@@ -1410,11 +1410,19 @@ WACC_INPUTS_TTL_DAYS = 7
 
 
 def _wacc_inputs_stale(db, company) -> bool:
-    """True si faltan inputs de mercado del WACC o el mas reciente supera el TTL.
+    """True si el ultimo refresh de inputs WACC falta o supera el TTL.
 
-    Sin este filtro el barrido haria miles de llamadas externas (FRED,
-    Damodaran, Yahoo) identicas cada noche. El refresh per-empresa es
-    idempotente; aqui solo decidimos si hace falta llamarlo."""
+    Contrato:
+    - Marca de frescura = ``equity_risk_premium``: el refresh la escribe
+      SIEMPRE (ERP implicito de Damodaran o prima de politica) con
+      ``period`` = fecha del refresh. Si falta, o es > TTL, hay que refrescar.
+      NO se usa la fecha de observacion de la tasa libre: la serie EUR
+      (Bund, OCDE) es mensual y saldria obsoleta todas las noches.
+    - ``risk_free_rate`` ausente para una divisa soportada (USD/EUR) tambien
+      fuerza refresco (FRED fallo la ultima vez); su fecha de observacion no
+      cuenta. El ``beta`` ausente NO fuerza refresco: Yahoo puede no darlo
+      y el barrido repetiria miles de llamadas cada noche.
+    El refresh per-empresa es idempotente; aqui solo decidimos si llamarlo."""
     from datetime import date, timedelta
 
     from sqlalchemy import func, select
@@ -1426,23 +1434,23 @@ def _wacc_inputs_stale(db, company) -> bool:
         select(FinancialFact.metric, func.max(FinancialFact.period))
         .where(
             FinancialFact.company_id == company.id,
-            FinancialFact.metric.in_(("risk_free_rate", "beta")),
+            FinancialFact.metric.in_(("risk_free_rate", "equity_risk_premium")),
             FinancialFact.tenant_id == db.info.get("tenant_id"),
         )
         .group_by(FinancialFact.metric)
     ).all()
     latest = {metric: (period or "") for metric, period in rows}
-    for metric in ("risk_free_rate", "beta"):
-        period = latest.get(metric, "")
-        try:
-            date.fromisoformat(period[:10])
-        except ValueError:
-            # Periodo ausente o no fechado ("unknown", legado): no es un
-            # input util, hay que refrescar.
-            return True
-        if period[:10] < cutoff:
-            return True
-    return False
+
+    erp_period = latest.get("equity_risk_premium", "")
+    try:
+        date.fromisoformat(erp_period[:10])
+    except ValueError:
+        # Ausente o no fechado ("unknown", legado): no es una marca util.
+        return True
+    if erp_period[:10] < cutoff:
+        return True
+    currency = (getattr(company, "currency", None) or "USD").upper()
+    return currency in ("USD", "EUR") and "risk_free_rate" not in latest
 
 
 def _send_next_recompute_chunk(tenant_id, user_id, start_from: str, limit: int) -> None:

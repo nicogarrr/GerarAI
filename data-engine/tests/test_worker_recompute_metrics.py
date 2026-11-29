@@ -262,56 +262,104 @@ def test_wacc_sweep_deshabilitado_por_env(env, monkeypatch):
     assert out["wacc_inputs"] == {}
 
 
-def test_wacc_inputs_stale_regla():
-    """La regla de frescura: sin hechos o con periodo no fechado -> stale;
-    hechos dentro del TTL -> no stale."""
-    from datetime import date, timedelta
-
-    from sqlalchemy import create_engine, select
+def _stale_env():
+    from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
 
-    from app.models.entities import Base, Company, FinancialFact
+    from app.models.entities import Base
 
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    with Session(engine) as db:
-        db.info["tenant_id"] = 1
-        company = Company(
-            ticker="AAA", name="A", exchange="NASDAQ", currency="USD",
-            sector="S", industry="I", company_type="holding",
-            valuation_model="unassigned", special_sources=[], special_risks=[],
-            factor_tags=[],
-        )
-        db.add(company)
-        db.commit()
+    db = Session(engine)
+    db.info["tenant_id"] = 1
+    return db
 
-        assert worker._wacc_inputs_stale(db, company) is True
 
-        fresh = date.today().isoformat()
-        old = (date.today() - timedelta(days=worker.WACC_INPUTS_TTL_DAYS + 1)).isoformat()
-        db.add(FinancialFact(
-            company_id=company.id, metric="risk_free_rate", value=1, unit="decimal",
-            period=fresh, source_type="FRED", is_reported=True, is_adjusted=False,
-            confidence=1, tenant_id=1,
-        ))
-        db.commit()
-        # Falta beta: sigue stale.
-        assert worker._wacc_inputs_stale(db, company) is True
+def _stale_company(db, ticker="AAA", currency="USD"):
+    from app.models.entities import Company
 
-        db.add(FinancialFact(
-            company_id=company.id, metric="beta", value=1, unit="decimal",
-            period="unknown", source_type="yfinance", is_reported=True,
-            is_adjusted=False, confidence=1, tenant_id=1,
-        ))
-        db.commit()
-        # Periodo legado no fechado: stale.
-        assert worker._wacc_inputs_stale(db, company) is True
+    company = Company(
+        ticker=ticker, name=ticker, exchange="NASDAQ", currency=currency,
+        sector="S", industry="I", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[],
+        factor_tags=[],
+    )
+    db.add(company)
+    db.commit()
+    return company
 
-        beta = db.scalar(select(FinancialFact).where(FinancialFact.metric == "beta"))
-        beta.period = old
-        db.commit()
-        assert worker._wacc_inputs_stale(db, company) is True
 
-        beta.period = fresh
-        db.commit()
-        assert worker._wacc_inputs_stale(db, company) is False
+def _stale_fact(db, company, metric, period):
+    from app.models.entities import FinancialFact
+
+    db.add(FinancialFact(
+        company_id=company.id, metric=metric, value=1, unit="decimal",
+        period=period, source_type="test", is_reported=True, is_adjusted=False,
+        confidence=1, tenant_id=1,
+    ))
+    db.commit()
+
+
+def _days_ago(n):
+    from datetime import date, timedelta
+
+    return (date.today() - timedelta(days=n)).isoformat()
+
+
+def test_wacc_inputs_stale_sin_hechos_o_periodo_no_fechado():
+    db = _stale_env()
+    company = _stale_company(db)
+    assert worker._wacc_inputs_stale(db, company) is True
+    _stale_fact(db, company, "equity_risk_premium", "unknown")
+    assert worker._wacc_inputs_stale(db, company) is True
+
+
+def test_wacc_inputs_stale_falta_erp_aunque_rf_y_beta_esten_frescos():
+    """Hallazgo del auditor: rf y beta frescos NO bastan si falta el ERP."""
+    db = _stale_env()
+    company = _stale_company(db)
+    _stale_fact(db, company, "risk_free_rate", _days_ago(0))
+    _stale_fact(db, company, "beta", _days_ago(0))
+    assert worker._wacc_inputs_stale(db, company) is True
+
+
+def test_wacc_inputs_stale_erp_fuera_de_ttl():
+    db = _stale_env()
+    company = _stale_company(db)
+    _stale_fact(db, company, "risk_free_rate", _days_ago(0))
+    _stale_fact(db, company, "equity_risk_premium", _days_ago(worker.WACC_INPUTS_TTL_DAYS + 1))
+    assert worker._wacc_inputs_stale(db, company) is True
+
+
+def test_wacc_inputs_stale_no_lo_es_con_erp_fresco_y_rf_eur_mensual_antigua():
+    """Hallazgo del auditor: la serie EUR (Bund, OCDE) es mensual; su fecha
+    de observacion de hace 40 dias NO debe forzar refresco cada noche."""
+    db = _stale_env()
+    company = _stale_company(db, ticker="BBB", currency="EUR")
+    _stale_fact(db, company, "risk_free_rate", _days_ago(40))
+    _stale_fact(db, company, "equity_risk_premium", _days_ago(1))
+    assert worker._wacc_inputs_stale(db, company) is False
+
+
+def test_wacc_inputs_stale_rf_ausente_en_divisa_soportada_fuerza_refresco():
+    db = _stale_env()
+    company = _stale_company(db)
+    _stale_fact(db, company, "equity_risk_premium", _days_ago(0))
+    assert worker._wacc_inputs_stale(db, company) is True
+
+
+def test_wacc_inputs_stale_divisa_no_soportada_sin_rf_no_repite():
+    """Para otra divisa no existe tasa libre de riesgo: ERP fresco basta."""
+    db = _stale_env()
+    company = _stale_company(db, ticker="CCC", currency="JPY")
+    _stale_fact(db, company, "equity_risk_premium", _days_ago(0))
+    assert worker._wacc_inputs_stale(db, company) is False
+
+
+def test_wacc_inputs_stale_beta_ausente_no_fuerza_refresco():
+    """Yahoo puede no dar beta: no se repiten miles de llamadas cada noche."""
+    db = _stale_env()
+    company = _stale_company(db)
+    _stale_fact(db, company, "risk_free_rate", _days_ago(0))
+    _stale_fact(db, company, "equity_risk_premium", _days_ago(0))
+    assert worker._wacc_inputs_stale(db, company) is False
