@@ -173,22 +173,27 @@ class PriceBar:
     session_end: datetime | None = None
 
 
-# Salto absurdo (>= 6x en un dia) que ademas REVIERTE al dia siguiente:
-# artefacto de la fuente (tick malo, split no ajustado), nunca un movimiento
-# real listado. La regla solo descarta ida-y-vuelta: un crash o un spike
-# real que se MANTIENE no se toca (p.ej. 100 -> 1 -> 1.01 se conserva,
-# 100 -> 0.001 -> 100.5 se descarta). Medido como ratio, no como retorno:
-# una caida nunca supera -100% en retorno pero si en ratio (49 -> 0.0021).
+# Contrato de la guarda de ticks (ida-y-vuelta):
+# una barra interior es un tick malo cuando se aleja >= 6x (en ratio, no en
+# retorno: una caida nunca pasa de -100% pero si de 6x, p.ej. 49 -> 0.0021)
+# de la ultima barra LIMPIA y, dentro de las siguientes MAX_CLUSTER barras,
+# el precio VUELVE cerca del origen: ratio < 6x respecto a esa barra limpia.
+# - Se descartan 1..MAX_CLUSTER barras seguidas del mismo lado (todas por
+#   debajo o todas por encima del origen): 100 -> 0.001 -> 0.001 -> 100.
+# - Recuperacion parcial NO cuenta: 100 -> 1 -> 7 conserva el 1 (7 sigue a
+#   14x del origen, es un movimiento real que se asienta).
+# - Una caida o subida sostenida o escalonada nunca se toca:
+#   100 -> 10 -> 1 y 100 -> 1 -> 1.01 se conservan.
+# - Primera y ultima barra se conservan siempre (sin contexto no hay vuelta
+#   demostrable). Una vuelta que tarda mas de MAX_CLUSTER barras se conserva:
+#   a esa escala ya no se distingue de un movimiento real.
 # Caso real: UBS 2026-09-25 (0.0021 entre dos cierres de ~49).
 ROUNDTRIP_TICK_MIN_RATIO = 6.0
+ROUNDTRIP_TICK_MAX_CLUSTER = 3
 
 
 def _drop_roundtrip_ticks(bars: list[PriceBar], *, ticker: str) -> list[PriceBar]:
-    """Descarta barras interiores que son tick ida-y-vuelta >= 6x.
-
-    Las barras de los extremos no tienen contexto suficiente y se conservan
-    siempre. La comparacion sigue desde la ultima barra LIMPIA, asi dos
-    ticks seguidos no se blindan entre si."""
+    """Descarta rachas de 1..3 barras interiores que son tick ida-y-vuelta."""
     ordered = sorted(bars, key=lambda b: b.day)
     if len(ordered) < 3:
         return ordered
@@ -196,28 +201,32 @@ def _drop_roundtrip_ticks(bars: list[PriceBar], *, ticker: str) -> list[PriceBar
     def _price(bar: PriceBar) -> float:
         return float(bar.adj_close or bar.close or 0)
 
+    ratio_min = ROUNDTRIP_TICK_MIN_RATIO
     keep = [ordered[0]]
     dropped = 0
-    for i in range(1, len(ordered) - 1):
-        prev_price = _price(keep[-1])
+    i = 1
+    last = len(ordered) - 1
+    while i < last:
+        base = _price(keep[-1])
         price = _price(ordered[i])
-        next_price = _price(ordered[i + 1])
-        if prev_price > 0 and price > 0 and next_price > 0:
-            jump_in = max(price / prev_price, prev_price / price)
-            jump_out = max(next_price / price, price / next_price)
-            # Reversion de direccion: sube y luego baja, o baja y luego sube.
-            # Una caida/subida sostenida (100 -> 10 -> 1) NO revierte.
-            reverses = (price > prev_price and next_price < price) or (
-                price < prev_price and next_price > price
-            )
-            if (
-                reverses
-                and jump_in >= ROUNDTRIP_TICK_MIN_RATIO
-                and jump_out >= ROUNDTRIP_TICK_MIN_RATIO
-            ):
-                dropped += 1
-                continue
+        skip_to = None
+        if base > 0 and price > 0 and max(price / base, base / price) >= ratio_min:
+            above = price > base
+            for j in range(i + 1, min(i + ROUNDTRIP_TICK_MAX_CLUSTER, last) + 1):
+                pj = _price(ordered[j])
+                if pj <= 0:
+                    break
+                if max(pj / base, base / pj) < ratio_min:
+                    skip_to = j  # vuelve cerca del origen: barras i..j-1 son ticks
+                    break
+                if (pj > base) != above:
+                    break  # cambia de lado: no es una racha coherente
+        if skip_to is not None:
+            dropped += skip_to - i
+            i = skip_to
+            continue
         keep.append(ordered[i])
+        i += 1
     keep.append(ordered[-1])
     if dropped:
         logger.warning(

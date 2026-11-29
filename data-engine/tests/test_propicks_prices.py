@@ -481,3 +481,72 @@ def test_upsert_descarta_pico_ida_y_vuelta_al_alza():
         assert upsert_prices(db, company, bars) == 2
         db.commit()
         assert list(_stored_days(db, company).values()) == [Decimal("100"), Decimal("101")]
+
+
+def _stored_values(db, company):
+    return list(_stored_days(db, company).values())
+
+
+def test_upsert_descarta_dos_ticks_consecutivos():
+    """100 -> 0.001 -> 0.001 -> 100: racha de 2 ticks que vuelve al origen."""
+    with _db() as db:
+        company = _company("TWO2")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "0.001", "0.001", "100")) == 2
+        db.commit()
+        assert _stored_values(db, company) == [Decimal("100"), Decimal("100")]
+
+
+def test_upsert_descarta_racha_maxima_de_tres_ticks():
+    with _db() as db:
+        company = _company("TRI3")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "1", "1", "1", "99")) == 2
+        db.commit()
+        assert _stored_values(db, company) == [Decimal("100"), Decimal("99")]
+
+
+def test_upsert_conserva_racha_de_cuatro_barras():
+    """Una vuelta que tarda 4 barras ya no se distingue de un movimiento real."""
+    with _db() as db:
+        company = _company("QUA4")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "1", "1", "1", "1", "99")) == 6
+        db.commit()
+        assert len(_stored_days(db, company)) == 6
+
+
+def test_upsert_conserva_recuperacion_parcial_lejos_del_origen():
+    """100 -> 1 -> 7: 7 sigue a 14x del origen; el 1 se conserva."""
+    with _db() as db:
+        company = _company("PART")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "1", "7")) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_descarta_recuperacion_cerca_del_origen():
+    """100 -> 1 -> 50: vuelve a 2x del origen (< 6x); el 1 es un tick."""
+    with _db() as db:
+        company = _company("NEAR")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "1", "50")) == 2
+        db.commit()
+        assert _stored_values(db, company) == [Decimal("100"), Decimal("50")]
+
+
+def test_upsert_conserva_racha_que_cambia_de_lado():
+    """100 -> 0.001 -> 1000 -> 100: no es una racha coherente; se conserva."""
+    with _db() as db:
+        company = _company("SIDE")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "0.001", "1000", "100")) == 4
+        db.commit()
+        assert len(_stored_days(db, company)) == 4
