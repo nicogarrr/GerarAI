@@ -60,7 +60,7 @@ export function CompanyCard({ company }: { company: InsiderOperationsCompany }) 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Link
                     href={`/insider?ticker=${encodeURIComponent(company.ticker)}`}
-                    className="relative font-mono text-base font-bold text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:text-teal-200 hover:underline"
+                    className="relative font-mono text-base font-bold text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:text-teal-200 hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center max-sm:before:content-none"
                 >
                     {company.ticker}
                 </Link>
