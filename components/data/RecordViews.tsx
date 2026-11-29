@@ -110,7 +110,10 @@ export function pickColumns(records: DataRecord[], preferred?: string[], max: nu
     return keys;
 }
 
-/** Construye el href a /research/[ticker] desde la clave `ticker` del registro (o null si no hay) */
+/** Construye el href a /research/[ticker] desde la clave `ticker` del registro (o null si no hay).
+ *  Los enlaces de celda llevan 44x44 reales bajo md (max-md:min-h/w-11): medido
+ *  a 375 px (29-nov-2026) la caja con pseudo-inset quedaba en ~20x34 px («V»).
+ *  En md+ se mantiene el pseudo-inset y el ritmo denso de la tabla. */
 export function researchHrefFor(record: DataRecord, key = 'ticker'): string | null {
     const value = record[key];
     if (typeof value !== 'string' || !value.trim()) return null;
@@ -303,7 +306,7 @@ export function RecordList({
                                                         {href ? (
                                                             <Link
                                                                 href={href}
-                                                                className="relative font-mono font-semibold text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:text-teal-200 hover:underline"
+                                                                className="relative inline-flex items-center font-mono font-semibold text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:text-teal-200 hover:underline max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:before:content-none"
                                                             >
                                                                 {cellText(record, column)}
                                                             </Link>
@@ -342,7 +345,7 @@ export function RecordList({
                                                         {href ? (
                                                             <Link
                                                                 href={href}
-                                                                className="relative font-mono font-semibold text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:text-teal-200 hover:underline"
+                                                                className="relative inline-flex items-center font-mono font-semibold text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:text-teal-200 hover:underline max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:before:content-none"
                                                             >
                                                                 {cellText(record, column)}
                                                             </Link>

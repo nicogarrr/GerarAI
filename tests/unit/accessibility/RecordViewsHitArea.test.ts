@@ -12,9 +12,17 @@ import { describe, expect, it } from 'vitest';
 const src = readFileSync('components/data/RecordViews.tsx', 'utf8');
 
 describe('RecordViews: enlaces de celda con zona táctil ampliada', () => {
+    // 29-nov-2026 (375px, prod): la pseudo-expansión sola dejaba «V» en
+    // ~20x34px efectivos. Bajo md las dos instancias llevan 44x44 reales con
+    // el pseudo desactivado; en md+ se mantiene el pseudo y la tabla densa.
     it('las dos instancias (tabla y tarjetas móviles) llevan before:-inset', () => {
-        const hits = src.match(/relative font-mono font-semibold text-teal-300 before:absolute before:-inset-x-1\.5 before:-inset-y-2 before:content-\[''\] hover:text-teal-200 hover:underline/g) ?? [];
+        const hits = src.match(/before:-inset-x-1\.5 before:-inset-y-2 before:content-\[''\]/g) ?? [];
         expect(hits, 'instancias del enlace de celda con expansión').toHaveLength(2);
+    });
+
+    it('las dos instancias llevan 44x44 reales bajo md', () => {
+        const hits = src.match(/max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:before:content-none/g) ?? [];
+        expect(hits).toHaveLength(2);
     });
 
     it('no queda la clase inline sin expansión', () => {
