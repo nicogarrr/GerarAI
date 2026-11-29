@@ -322,7 +322,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                           <span className="text-xs text-gray-500 md:hidden">Ticker</span>
                           <Link
                             href={`/research/${r.symbol}`}
-                            className="inline-flex min-h-[44px] items-center font-semibold text-teal-300 hover:text-teal-200"
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center font-semibold text-teal-300 hover:text-teal-200"
                           >
                             {r.symbol}
                           </Link>
