@@ -1520,6 +1520,9 @@ class NewsEvent(TenantOwnedMixin, Base, TimestampMixin):
             desc("id"),
             postgresql_where=text("(metadata ->> 'news_lane') = 'macro'"),
         ),
+        # 0140: dedup por url exacta (news_identity / news_service); sin indice era
+        # Seq Scan sobre toda la tabla por cada consulta.
+        Index("ix_news_events_url", "url"),
         UniqueConstraint("sec_filing_identity", name="uq_news_sec_filing_identity"),
     )
 
