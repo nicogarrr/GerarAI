@@ -30,7 +30,7 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
 }));
 
 import SavedScreenResultsPage, { generateMetadata } from '@/app/(root)/screeners/[screenId]/page';
-import type { ScreenResult, ScreenResultRow } from '@/lib/actions/research-tools.actions';
+import type { ScreenResult, ScreenResultRow } from '@/lib/screener-types';
 
 const rowOf = (over: Partial<ScreenResultRow> = {}): ScreenResultRow => ({
   company_id: 11,
