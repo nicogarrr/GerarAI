@@ -361,13 +361,16 @@ def upsert_prices(
     escrita aquí salía en /screener como «Cierre {hoy}» a media sesión.
     """
     now = now or datetime.now(UTC)
-    bars = _drop_roundtrip_ticks(list(bars), ticker=company.ticker)
+    # Primero solo barras admisibles (finales y con unidad conocida): una barra
+    # futura o intradia descartada no puede actuar como «vuelta» de un tick.
+    admissible = [
+        bar
+        for bar in bars
+        if _bar_is_final(company, bar, now) and bar_unit_is_known(company, bar)
+    ]
+    admissible = _drop_roundtrip_ticks(admissible, ticker=company.ticker)
     prepared: list[dict[str, Any]] = []
-    for bar in bars:
-        if not _bar_is_final(company, bar, now):
-            continue
-        if not bar_unit_is_known(company, bar):
-            continue
+    for bar in admissible:
         # None = ausente -> NULL/preserva; 0 explicito de la fuente es dato.
         prepared.append(
             {

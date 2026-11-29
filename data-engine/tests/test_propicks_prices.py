@@ -550,3 +550,21 @@ def test_upsert_conserva_racha_que_cambia_de_lado():
         assert upsert_prices(db, company, _bars("100", "0.001", "1000", "100")) == 4
         db.commit()
         assert len(_stored_days(db, company)) == 4
+
+
+def test_upsert_barra_futura_descartada_no_actua_como_vuelta_del_tick():
+    """26-nov=100, 27-nov=1, 30-nov=100 con now=29-nov: la barra del 30 no es
+    admisible (futura) y no puede servir de «vuelta». El 27 sin vuelta valida
+    es dato y no se borra."""
+    with _db() as db:
+        company = _company("FUTR")
+        db.add(company)
+        db.flush()
+        bars = [
+            PriceBar(day=date(2026, 11, d), close=Decimal(p), adj_close=Decimal(p), volume=100)
+            for d, p in ((26, "100"), (27, "1"), (30, "100"))
+        ]
+        now = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+        assert upsert_prices(db, company, bars, now=now) == 2
+        db.commit()
+        assert _stored_values(db, company) == [Decimal("100"), Decimal("1")]
