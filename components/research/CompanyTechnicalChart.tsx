@@ -264,7 +264,12 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                 if (disposed || !container.current) return;
                 chart = createChart(container.current, {
                     autoSize: true,
-                    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#71717a', fontSize: 11, attributionLogo: true, panes: { separatorColor: '#27272a' } },
+                    // attributionLogo: el logo de la librería (35×19 px) y su popup
+                    // («User Guide», «Manual (PDF)», 14 px) quedan bajo 44×44 en móvil
+                    // (auditoría 375px, 29-nov-2026). La atribución la da el enlace
+                    // «TradingView» propio bajo el gráfico (44×44), no el logo de la
+                    // librería; la opción existe en lightweight-charts para esto.
+                    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#71717a', fontSize: 11, attributionLogo: false, panes: { separatorColor: '#27272a' } },
                     grid: { vertLines: { visible: false }, horzLines: { color: '#27272a' } },
                     rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.08 } },
                     // minBarSpacing por defecto (0,5 px) ponía techo a lo que fitContent
