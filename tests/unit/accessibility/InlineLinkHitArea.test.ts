@@ -32,7 +32,8 @@ describe('zona táctil de enlaces inline', () => {
 
     it('los enlaces del flujo de /temas (gastadores y cuello) amplían su zona con el pseudo-elemento', () => {
         expect(src('app/(root)/temas/_components/ThemeFlow.tsx')).toMatch(/text-teal-300 before:absolute before:-inset-3\.5/);
-        expect(src('app/(root)/temas/page.tsx')).toMatch(/text-teal-300 underline before:absolute before:-inset-3\.5/);
+        // El cuello necesita -inset-4: con -inset-3.5 medía 42 px efectivos en prod (29-nov).
+        expect(src('app/(root)/temas/page.tsx')).toMatch(/text-teal-300 underline before:absolute before:-inset-4/);
     });
 
     it('los tickers de exposición del flujo de /temas son chips reales de 44 px, SIN pseudo-expansión (Auditoría 18-nov: el halo -inset-x-1.5 solapaba 5,33 px entre tickers seguidos)', () => {
