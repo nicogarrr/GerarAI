@@ -100,4 +100,12 @@ describe('zona táctil de enlaces inline', () => {
         const s = src('components/settings/LlmSettingsForm.tsx');
         expect(s).toContain("relative text-teal-300 underline underline-offset-4 before:absolute before:-inset-4 before:content-[''] hover:text-teal-200\" href=\"/privacidad\"");
     });
+
+    it('el enlace «Ver resultados simulados de la IA» de paper-trading amplía su zona con el pseudo-elemento', () => {
+        // Auditoría 375px (30-nov-2026, prod): 282x36 px; enlace inline en una
+        // frase, mismo patrón -inset-4 que el enlace del cuello en /temas.
+        const s = src('app/(root)/paper-trading/page.tsx');
+        expect(s).toContain("href=\"/propicks?tab=paper\" className=\"relative text-teal-300 underline before:absolute before:-inset-4 before:content-[''] hover:text-teal-200\"");
+    });
+
 });
