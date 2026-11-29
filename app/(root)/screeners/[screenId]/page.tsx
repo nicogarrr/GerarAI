@@ -86,7 +86,7 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
           >
             <div className="flex flex-col gap-3 md:flex-row md:items-center">
               <div>
-                <Link className="text-lg font-semibold text-teal-300" href={`/research/${row.ticker}`}>
+                <Link className="relative font-mono text-lg font-semibold text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:text-teal-200 max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:before:content-none" href={`/research/${row.ticker}`}>
                   {row.ticker}
                 </Link>
                 <p className="text-sm text-gray-500">{row.name}</p>
