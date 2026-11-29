@@ -196,3 +196,18 @@ describe('docsToLedger - split', () => {
         expect(r.violations).toHaveLength(2);
     });
 });
+
+describe('docsToLedger - split con datos de dinero', () => {
+    const b = { kind: 'split' as const, symbol: 'SAN', name: 'SAN', quantity: 2, status: 'filled' as const, fillPrice: null, fee: 0, clientOrderId: 'sd', executedAt: new Date(1_700_000_000_000), splitNew: 2, splitOld: 1 };
+    it.each([
+        ['fillPrice', { fillPrice: 123 }],
+        ['fee', { fee: 20 }],
+        ['fx', { fxFrom: 'EUR' as const, fxTo: 'USD' as const }],
+        ['contrato', { contract: { underlying: 'SAN', callPut: 'call' as const, strike: 1, expiry: '2026-12-18', multiplier: 100, deliverable: 'acciones' as const, adjusted: false } }],
+        ['quantity', { quantity: 3 }],
+    ])('split con %s incoherente queda en violations', (_n, patch) => {
+        const r = docsToLedger([{ ...b, ...patch }]);
+        expect(r.entries).toEqual([]);
+        expect(r.violations).toHaveLength(1);
+    });
+});

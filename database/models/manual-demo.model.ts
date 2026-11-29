@@ -156,6 +156,10 @@ ManualDemoTradeSchema.pre('validate', async function validateManualDemoCross(thi
         const n = this.splitNew; const o = this.splitOld;
         if (!(Number.isInteger(n) && (n as number) > 0 && Number.isInteger(o) && (o as number) > 0 && n !== o)) bad('split requiere razón entera positiva distinta de 1:1');
         if (this.contract != null) bad('split no lleva contrato');
+        if (this.fillPrice != null) bad('split no lleva fillPrice (no mueve efectivo)');
+        if (this.fee !== 0) bad('split no lleva comisión');
+        if (this.fxFrom != null || this.fxTo != null) bad('split no lleva datos fx');
+        if (this.quantity !== n) bad('split: quantity debe ser igual a splitNew');
     } else if (this.status === 'filled' && !this.currency) {
         bad('fill de acción/opción requiere divisa (currency)');
     }
@@ -168,6 +172,7 @@ ManualDemoTradeSchema.pre('validate', async function validateManualDemoCross(thi
         bad('acción no lleva contrato de opción');
     }
     if (this.kind === 'split') {
+        // fillPrice null ya se exige arriba para TODO status (filled o rejected).
         if (this.status === 'filled' && (!(this.executedAt instanceof Date) || Number.isNaN(this.executedAt.getTime()))) bad('filled requiere executedAt');
         return;
     }

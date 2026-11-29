@@ -89,6 +89,10 @@ export function docsToLedger(docs: PersistedTradeDoc[]): AdaptedLedger {
                 violations.push(`doc ${docId(doc)}: split sin executedAt válido; no entra en el libro`);
                 continue;
             }
+            if (doc.fillPrice != null || (doc.fee ?? 0) !== 0 || doc.fxFrom || doc.fxTo || doc.contract || doc.quantity !== n) {
+                violations.push(`doc ${docId(doc)}: split con datos de precio/comisión/fx/contrato o cantidad incoherente (corrupción); no entra en el libro`);
+                continue;
+            }
             if (!doc.symbol || !Number.isInteger(n) || !Number.isInteger(o) || (n as number) <= 0 || (o as number) <= 0 || n === o) {
                 violations.push(`doc ${docId(doc)}: split inválido (símbolo/razón); no entra en el libro`);
                 continue;
