@@ -361,6 +361,14 @@ def test_postgres_inventory_uses_bounded_probes_and_matches_portable_result(db, 
     assert len(recursive) == 4  # hechos + noticias + documentos + precios
     assert all("company_id >= -2147483648" in statement for statement in recursive)
     assert all("tenant_id = ?" in statement for statement in recursive if "FROM market_prices" not in statement)
+    # precios: ORDER BY (company_id, updated_at) casa con ix_market_prices_source_cov
+    # (el planner de prod elegia ix_market_prices_company_id con filtro, 36 s).
+    for statement in recursive:
+        if "FROM market_prices" in statement:
+            assert "ORDER BY company_id, updated_at LIMIT 1" in statement
+        else:
+            assert "ORDER BY company_id LIMIT 1" in statement
+            assert "company_id, updated_at LIMIT 1" not in statement
 
 
 def test_margin_isolated_on_both_models_and_outputs(db):

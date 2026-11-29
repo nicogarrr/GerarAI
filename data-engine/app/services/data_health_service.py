@@ -99,6 +99,12 @@ def _coverage_groups(db: Session, *, table: str, source_col: str,
         filters += " AND is_reported"
     if prices:
         filters += " AND close > 0"
+    # market_prices: con ORDER BY company_id a secas el planner de prod elegia
+    # ix_market_prices_company_id con filtro (5247 filas descartadas por sonda,
+    # ~480k buffers, 36 s). Ordenar por (company_id, updated_at) coincide con
+    # el orden de ix_market_prices_source_cov (source, company_id, updated_at):
+    # index-only scan en todas las sondas. El primer company_id es el mismo.
+    company_order = "company_id, updated_at" if prices else "company_id"
     # nosemgrep: gerarai-tenant-raw-sql -- every tenant-owned probe includes tenant_id=:tenant; global prices are intentionally shared, as before.
     statement = sa.text(f"""
       WITH RECURSIVE sources(src) AS (
@@ -110,12 +116,12 @@ def _coverage_groups(db: Session, *, table: str, source_col: str,
         FROM sources WHERE src IS NOT NULL
       ), pairs(src, cid) AS (
         SELECT src, (SELECT company_id FROM {table} WHERE {filters}
-          AND {source_col} = sources.src ORDER BY company_id LIMIT 1)
+          AND {source_col} = sources.src ORDER BY {company_order} LIMIT 1)
         FROM sources WHERE src IS NOT NULL
         UNION ALL
         SELECT src, (SELECT company_id FROM {table} WHERE {filters}
           AND {source_col} = pairs.src AND company_id > pairs.cid
-          ORDER BY company_id LIMIT 1)
+          ORDER BY {company_order} LIMIT 1)
         FROM pairs WHERE cid IS NOT NULL
       ), counts AS (
         SELECT src, count(*) AS covered FROM pairs WHERE cid IS NOT NULL GROUP BY src
