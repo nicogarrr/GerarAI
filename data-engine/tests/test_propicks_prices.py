@@ -368,3 +368,78 @@ def test_upsert_pg_on_conflict_coalesces_volume():
     compiled = str(_Db.executed.compile(dialect=postgresql.dialect()))
     assert "ON CONFLICT" in compiled.upper()
     assert "coalesce" in compiled.lower()
+
+
+def _bars(*prices: str) -> list[PriceBar]:
+    base = date(2026, 9, 20)
+    return [
+        PriceBar(
+            day=base + timedelta(days=i),
+            close=Decimal(p),
+            adj_close=Decimal(p),
+            volume=100,
+        )
+        for i, p in enumerate(prices)
+    ]
+
+
+def _stored_days(db, company):
+    return {
+        row.date: row.adj_close
+        for row in db.scalars(
+            select(MarketPrice).where(MarketPrice.company_id == company.id)
+        ).all()
+    }
+
+
+def test_upsert_descarta_tick_ida_y_vuelta():
+    """100 -> 0.001 -> 100.5: la barra interior es un tick malo (ratio >= 6x
+    en ambas piernas) y no se persiste. Caso real: UBS 2026-09-25."""
+    with _db() as db:
+        company = _company("TICK")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "0.001", "100.5")
+        assert upsert_prices(db, company, bars) == 2
+        db.commit()
+        stored = _stored_days(db, company)
+        assert list(stored.values()) == [Decimal("100"), Decimal("100.5")]
+
+
+def test_upsert_conserva_crash_real_que_se_mantiene():
+    """100 -> 1 -> 1.01: caida >= 6x pero SIN vuelta. Es dato (un crash real
+    se queda bajo); la guarda nunca borra un movimiento sostenido."""
+    with _db() as db:
+        company = _company("CRSH")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "1", "1.01")
+        assert upsert_prices(db, company, bars) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_conserva_spike_real_que_se_mantiene():
+    """10 -> 100 -> 101: subida >= 6x sostenida (p.ej. split inverso real
+    reflejado por la fuente). Se conserva."""
+    with _db() as db:
+        company = _company("SPIK")
+        db.add(company)
+        db.flush()
+        bars = _bars("10", "100", "101")
+        assert upsert_prices(db, company, bars) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_conserva_extremos_sin_contexto():
+    """Con menos de 3 barras no hay ida-y-vuelta demostrable: se conserva
+    todo (la guarda nunca inventa contexto)."""
+    with _db() as db:
+        company = _company("EDGE")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "0.001")
+        assert upsert_prices(db, company, bars) == 2
+        db.commit()
+        assert len(_stored_days(db, company)) == 2

@@ -11,6 +11,7 @@ suficiente no se escribe metrica.
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from collections.abc import Callable, Iterable, Sequence
@@ -158,6 +159,9 @@ def bar_unit_is_known(company: Company, bar: PriceBar) -> bool:
     return normalize_currency(venue_unit) == normalize_currency(declared_unit)
 
 
+logger = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True)
 class PriceBar:
     day: date
@@ -167,6 +171,56 @@ class PriceBar:
     quote_currency: str | None = None
     market_timezone: str | None = None
     session_end: datetime | None = None
+
+
+# Salto absurdo (>= 6x en un dia) que ademas REVIERTE al dia siguiente:
+# artefacto de la fuente (tick malo, split no ajustado), nunca un movimiento
+# real listado. La regla solo descarta ida-y-vuelta: un crash o un spike
+# real que se MANTIENE no se toca (p.ej. 100 -> 1 -> 1.01 se conserva,
+# 100 -> 0.001 -> 100.5 se descarta). Medido como ratio, no como retorno:
+# una caida nunca supera -100% en retorno pero si en ratio (49 -> 0.0021).
+# Caso real: UBS 2026-09-25 (0.0021 entre dos cierres de ~49).
+ROUNDTRIP_TICK_MIN_RATIO = 6.0
+
+
+def _drop_roundtrip_ticks(bars: list[PriceBar], *, ticker: str) -> list[PriceBar]:
+    """Descarta barras interiores que son tick ida-y-vuelta >= 6x.
+
+    Las barras de los extremos no tienen contexto suficiente y se conservan
+    siempre. La comparacion sigue desde la ultima barra LIMPIA, asi dos
+    ticks seguidos no se blindan entre si."""
+    ordered = sorted(bars, key=lambda b: b.day)
+    if len(ordered) < 3:
+        return ordered
+
+    def _price(bar: PriceBar) -> float:
+        return float(bar.adj_close or bar.close or 0)
+
+    keep = [ordered[0]]
+    dropped = 0
+    for i in range(1, len(ordered) - 1):
+        prev_price = _price(keep[-1])
+        price = _price(ordered[i])
+        next_price = _price(ordered[i + 1])
+        if prev_price > 0 and price > 0 and next_price > 0:
+            jump_in = max(price / prev_price, prev_price / price)
+            jump_out = max(next_price / price, price / next_price)
+            if (
+                jump_in >= ROUNDTRIP_TICK_MIN_RATIO
+                and jump_out >= ROUNDTRIP_TICK_MIN_RATIO
+            ):
+                dropped += 1
+                continue
+        keep.append(ordered[i])
+    keep.append(ordered[-1])
+    if dropped:
+        logger.warning(
+            "upsert_prices %s: %d barra(s) descartada(s) por tick ida-y-vuelta >= %sx",
+            ticker,
+            dropped,
+            ROUNDTRIP_TICK_MIN_RATIO,
+        )
+    return keep
 
 
 def _volume(raw: Any) -> int | None:
@@ -292,6 +346,7 @@ def upsert_prices(
     escrita aquí salía en /screener como «Cierre {hoy}» a media sesión.
     """
     now = now or datetime.now(UTC)
+    bars = _drop_roundtrip_ticks(list(bars), ticker=company.ticker)
     prepared: list[dict[str, Any]] = []
     for bar in bars:
         if not _bar_is_final(company, bar, now):
