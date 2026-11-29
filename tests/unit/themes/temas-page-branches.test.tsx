@@ -94,8 +94,8 @@ describe('/temas: cobertura de ramas', () => {
 
   it('badges turn-up y turn-down y tono negativo en orden 1m', async () => {
     mocks.getMarketThemes.mockResolvedValueOnce(payload([
-      themeOf('utilities', { turn: 'turn-up', m1: { pct: -3.2, n: 2 }, ytd: { pct: -8.1, n: 2 } }),
-      themeOf('nuclear', { turn: 'turn-down', m1: { pct: 1.1, n: 2 } }),
+      themeOf('utilities', { turn: 'sube', m1: { pct: -3.2, n: 2 }, ytd: { pct: -8.1, n: 2 } }),
+      themeOf('nuclear', { turn: 'baja', m1: { pct: 1.1, n: 2 } }),
     ]));
     const html = await renderHtml({ orden: '1m' });
     expect(html).toContain('utilities');
