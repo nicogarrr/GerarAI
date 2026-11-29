@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -1296,7 +1297,9 @@ class MarketPrice(Base, TimestampMixin):
     adj_close: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
     # NULL = la fuente no da el volumen (spot sin dato); un 0 fabricado
     # coronaba al ticker como el menos activo con un dato inexistente.
-    volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # BIGINT: sesiones con volumen > 2^31 son datos reales de la fuente
+    # (backfill 0139); INTEGER abortaba el INSERT.
+    volume: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # Exact unit supplied by the provider: GBP != GBp/GBX. NULL is legacy
     # or an upstream response without a verifiable quote unit, never guessed.
     quote_currency: Mapped[str | None] = mapped_column(String(12), nullable=True)
