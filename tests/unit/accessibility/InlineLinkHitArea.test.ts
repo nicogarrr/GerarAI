@@ -75,4 +75,10 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).toContain('inline-flex min-h-11 min-w-11 items-center underline underline-offset-2');
         expect(s).toContain('sm:min-h-9');
     });
+
+    it('el enlace de cuello de botella de /temas amplía su zona inline a 46 px (42 medidos en prod, 29-nov)', () => {
+        // Enlace inline en una frase: pseudo -inset-4 (14px de texto + 32px).
+        const s = src('app/(root)/temas/page.tsx');
+        expect(s).toContain("className=\"relative text-teal-300 underline before:absolute before:-inset-4 before:content-[''] hover:text-teal-200\" href=\"/cuellos\"");
+    });
 });
