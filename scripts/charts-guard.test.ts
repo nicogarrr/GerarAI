@@ -58,7 +58,18 @@ describe('charts: atribución obligatoria a TradingView', () => {
         // fuente única); el chart la usa como href del enlace visible.
         assert.match(chart, /href=\{TRADINGVIEW_URL\}/);
         assert.match(candles, /TRADINGVIEW_URL = 'https:\/\/www\.tradingview\.com\/'/);
-        assert.match(chart, /attributionLogo:\s*true/);
+        // El logo de la librería (35×19 px, popup a 14 px) puede desactivarse
+        // SOLO si la atribución sigue visible por duplicado: el enlace propio
+        // bajo el gráfico (asserts de arriba) y el aviso público de
+        // /metodologia con la NOTICE y el enlace (auditoría 375px, 29-nov-2026).
+        if (/attributionLogo:\s*false/.test(chart)) {
+            assert.match(chart, /min-h-11 min-w-11 items-center text-xs text-gray-500 underline">TradingView<\/a>/, 'con attributionLogo:false el enlace propio debe seguir a 44×44');
+            assert.match(metodologia, /landing\.metodologia\.chartsAttribution/, 'con attributionLogo:false el aviso público de /metodologia es obligatorio');
+            assert.match(metodologia, /https:\/\/www\.tradingview\.com\//);
+            assert.match(landingEs, /TradingView Lightweight Charts™ · Copyright \(c\) 2025 TradingView, Inc\./);
+        } else {
+            assert.match(chart, /attributionLogo:\s*true/);
+        }
     });
 
     it('la atribución pública vive en /metodologia: aviso de la NOTICE y enlace', () => {
