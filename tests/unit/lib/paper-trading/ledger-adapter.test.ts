@@ -182,3 +182,44 @@ describe('huecos restantes (ramas y línea 53)', () => {
         expect(entries[0].tiebreak).toBeUndefined();
     });
 });
+
+describe('docsToLedger - split', () => {
+    const base = { kind: 'split' as const, symbol: 'SAN', name: 'SAN', quantity: 2, status: 'filled' as const, fillPrice: null, fee: 0, clientOrderId: 'split-doc-1', executedAt: new Date(1_700_000_000_000) };
+    it('un split válido entra en el libro', () => {
+        const r = docsToLedger([{ ...base, splitNew: 2, splitOld: 1 }]);
+        expect(r.violations).toEqual([]);
+        expect(r.entries[0]).toMatchObject({ kind: 'split', symbol: 'SAN', ratioNew: 2, ratioOld: 1 });
+    });
+    it('un split corrupto deja violation visible y no entra', () => {
+        const r = docsToLedger([{ ...base, splitNew: 2, splitOld: 2 }, { ...base, clientOrderId: 'x', splitNew: null, splitOld: 1 }]);
+        expect(r.entries).toEqual([]);
+        expect(r.violations).toHaveLength(2);
+    });
+});
+
+describe('docsToLedger - split con datos de dinero', () => {
+    const b = { kind: 'split' as const, symbol: 'SAN', name: 'SAN', quantity: 2, status: 'filled' as const, fillPrice: null, fee: 0, clientOrderId: 'sd', executedAt: new Date(1_700_000_000_000), splitNew: 2, splitOld: 1 };
+    it.each([
+        ['fillPrice', { fillPrice: 123 }],
+        ['fee', { fee: 20 }],
+        ['fx', { fxFrom: 'EUR' as const, fxTo: 'USD' as const }],
+        ['contrato', { contract: { underlying: 'SAN', callPut: 'call' as const, strike: 1, expiry: '2026-12-18', multiplier: 100, deliverable: 'acciones' as const, adjusted: false } }],
+        ['quantity', { quantity: 3 }],
+    ])('split con %s incoherente queda en violations', (_n, patch) => {
+        const r = docsToLedger([{ ...b, ...patch }]);
+        expect(r.entries).toEqual([]);
+        expect(r.violations).toHaveLength(1);
+    });
+});
+
+describe('docsToLedger - mensajes de split en inglés', () => {
+    it('los tres mensajes de doc split se traducen', async () => {
+        const { paperTradingMessage } = await import('@/lib/paper-trading/messages-en');
+        const b = { kind: 'split' as const, symbol: 'SAN', name: 'SAN', quantity: 2, status: 'filled' as const, fillPrice: null, fee: 0, clientOrderId: 'm1', executedAt: new Date(1_700_000_000_000), splitNew: 2, splitOld: 1 };
+        const r = docsToLedger([{ ...b, executedAt: null }, { ...b, clientOrderId: 'm2', fee: 5 }, { ...b, clientOrderId: 'm3', splitOld: 2 }]);
+        const en = r.violations.map((v) => paperTradingMessage(v, 'en'));
+        expect(en.some((v) => /without a valid executedAt/.test(v))).toBe(true);
+        expect(en.some((v) => /inconsistent quantity/.test(v))).toBe(true);
+        expect(en.some((v) => /invalid split/.test(v))).toBe(true);
+    });
+});

@@ -239,5 +239,13 @@
     "submitPending": "Recording…",
     "submit": "Record simulated conversion"
   },
-  "numInputHint": "decimals with dot or comma, no thousands separator (1234.56)"
+  "numInputHint": "decimals with dot or comma, no thousands separator (1234.56)",
+  "violations": {
+    "splitRatio": "split {id} ({symbol}): invalid ratio {ratio}; not applied",
+    "splitFractional": "split {id} ({symbol}): {ratio} would leave fractional shares; not applied",
+    "splitOptions": "split {id} ({symbol}): there are open options on {symbol}; the demo does not adjust contracts",
+    "docSplitNoDate": "doc {id}: split without a valid executedAt; not entered in the ledger",
+    "docSplitIncoherent": "doc {id}: split with price, fee, fx or contract data, or an inconsistent quantity (corruption); not entered in the ledger",
+    "docSplitInvalid": "doc {id}: invalid split (symbol or ratio); not entered in the ledger"
+  }
 }

@@ -76,6 +76,12 @@ const EXACT_EN: Record<string, string> = {
 
 /** Textos con cifras: el patrón español y su versión inglesa. */
 const PATTERNS_EN: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+  [/^split (\S+) \((.+?)\): razón inválida (\S+); no aplicado$/, (m) => `split ${m[1]} (${m[2]}): invalid ratio ${m[3]}; not applied`],
+  [/^split (\S+) \((.+?)\): (\S+) dejaría acciones fraccionarias; no aplicado$/, (m) => `split ${m[1]} (${m[2]}): ${m[3]} would leave fractional shares; not applied`],
+  [/^split (\S+) \((.+?)\): hay opciones abiertas sobre .+?; la demo no ajusta contratos$/, (m) => `split ${m[1]} (${m[2]}): there are open options on ${m[2]}; the demo does not adjust contracts`],
+  [/^doc (.+?): split sin executedAt válido; no entra en el libro$/, (m) => `doc ${m[1]}: split without a valid executedAt; not entered in the ledger`],
+  [/^doc (.+?): split con datos de precio, comisión, fx o contrato, o cantidad incoherente \(corrupción\); no entra en el libro$/, (m) => `doc ${m[1]}: split with price, fee, fx or contract data, or an inconsistent quantity (corruption); not entered in the ledger`],
+  [/^doc (.+?): split inválido \(símbolo o razón\); no entra en el libro$/, (m) => `doc ${m[1]}: invalid split (symbol or ratio); not entered in the ledger`],
   [
     /^Saldo (\w+) insuficiente: la compra cuesta (.+?) y hay (.+?)\. Si es en USD, convierte EUR antes \(conversión manual simulada\)\.$/,
     (m) => `Insufficient ${m[1]} balance: the purchase costs ${m[2]} and there is ${m[3]}. If it is in USD, convert EUR first (simulated manual conversion).`,

@@ -194,3 +194,88 @@ describe('computeManualDemoAccount - presentación de posiciones', () => {
         expect(state.positions.map((p) => p.instrumentKey)).toEqual(['A:ZZZ']);
     });
 });
+
+describe('computeManualDemoAccount - split de acciones', () => {
+    const split = (patch: Partial<import('@/lib/paper-trading/types').SplitAdjustment>) => {
+        seq += 1;
+        return {
+            kind: 'split' as const, symbol: 'SAN', ratioNew: 2, ratioOld: 1,
+            executedAt: 1_700_000_000_000 + seq * 1000, source: 'manual-simulado' as const,
+            clientOrderId: `split-${seq}`, ...patch,
+        };
+    };
+
+    it('split 2:1 duplica cantidad, reduce el coste a la mitad y no mueve efectivo ni PyG', () => {
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [fill({ quantity: 10, price: 8 }), split({})]);
+        expect(state.positions[0]).toMatchObject({ quantity: 20, avgCost: 4, realizedPnl: 0 });
+        expect(state.cashByCurrency.EUR).toBe(920);
+        expect(state.violations).toEqual([]);
+    });
+
+    it('vender tras el split usa el coste ajustado en el FIFO', () => {
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            fill({ quantity: 10, price: 8 }), split({}),
+            fill({ side: 'sell', openClose: 'close', quantity: 20, price: 5 }),
+        ]);
+        expect(state.realizedPnlByCurrency.EUR).toBe(20);
+        expect(state.positions).toEqual([]);
+    });
+
+    it('una compra posterior al split no se reescala', () => {
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            fill({ quantity: 10, price: 8 }), split({}), fill({ quantity: 5, price: 4 }),
+        ]);
+        expect(state.positions[0]).toMatchObject({ quantity: 25, avgCost: 4 });
+    });
+
+    it('contrasplit que deja fracciones se rechaza visible y no cambia la posición', () => {
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            fill({ quantity: 15, price: 2 }), split({ ratioNew: 1, ratioOld: 10 }),
+        ]);
+        expect(state.positions[0]).toMatchObject({ quantity: 15, avgCost: 2 });
+        expect(state.violations.join(' ')).toContain('fraccionarias');
+    });
+
+    it('contrasplit exacto 1:10 funciona', () => {
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            fill({ quantity: 100, price: 1 }), split({ ratioNew: 1, ratioOld: 10 }),
+        ]);
+        expect(state.positions[0]).toMatchObject({ quantity: 10, avgCost: 10 });
+    });
+
+    it('razón inválida o 1:1 queda en violations', () => {
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            fill({ quantity: 10, price: 4 }), split({ ratioNew: 1, ratioOld: 1 }), split({ ratioNew: 0, ratioOld: 1 }),
+        ]);
+        expect(state.positions[0].quantity).toBe(10);
+        expect(state.violations).toHaveLength(2);
+    });
+
+    it('split de otro símbolo no toca la posición y avisa si hay opciones abiertas del subyacente', () => {
+        const other = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [fill({ quantity: 10, price: 4 }), split({ symbol: 'BBVA' })]);
+        expect(other.positions[0].quantity).toBe(10);
+        const opt = computeManualDemoAccount({ EUR: 0, USD: 10_000 }, [
+            fill({ instrument: CALL, quantity: 1, price: 2, currency: 'USD' }), split({ symbol: 'AAPL' }),
+        ]);
+        expect(opt.violations.join(' ')).toContain('opciones abiertas');
+    });
+});
+
+describe('split: mensajes de violation vía i18n', () => {
+    it('salen en español y se traducen al inglés', async () => {
+        const { paperTradingMessage } = await import('@/lib/paper-trading/messages-en');
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            fill({ quantity: 15, price: 2 }),
+            { kind: 'split', symbol: 'SAN', ratioNew: 1, ratioOld: 10, executedAt: 1_800_000_000_000, source: 'manual-simulado', clientOrderId: 'sp-es-1' },
+            { kind: 'split', symbol: 'SAN', ratioNew: 1, ratioOld: 1, executedAt: 1_800_000_001_000, source: 'manual-simulado', clientOrderId: 'sp-es-2' },
+        ]);
+        expect(state.violations[0]).toBe('split sp-es-1 (SAN): 1:10 dejaría acciones fraccionarias; no aplicado');
+        expect(paperTradingMessage(state.violations[0], 'en')).toBe('split sp-es-1 (SAN): 1:10 would leave fractional shares; not applied');
+        expect(paperTradingMessage(state.violations[1], 'en')).toBe('split sp-es-2 (SAN): invalid ratio 1:1; not applied');
+        const opt = computeManualDemoAccount({ EUR: 0, USD: 10_000 }, [
+            fill({ instrument: CALL, quantity: 1, price: 2, currency: 'USD' }),
+            { kind: 'split', symbol: 'AAPL', ratioNew: 2, ratioOld: 1, executedAt: 1_800_000_000_000, source: 'manual-simulado', clientOrderId: 'sp-es-3' },
+        ]);
+        expect(paperTradingMessage(opt.violations[0], 'en')).toContain('open options on AAPL');
+    });
+});
