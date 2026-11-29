@@ -89,7 +89,7 @@ export function ChangesSinceVisit({ ticker }: { ticker: string }) {
                     })}
                 </ul>
             ) : null}
-            <button type="button" className="mt-2 min-h-9 text-xs text-teal-300 underline-offset-2 hover:underline" onClick={() => {
+            <button type="button" className="mt-2 min-h-11 text-xs text-teal-300 underline-offset-2 hover:underline sm:min-h-9" onClick={() => {
                 try { markVisitRead(window.localStorage, window.sessionStorage, ticker, new Date()); } catch { /* almacenamiento bloqueado */ }
                 setData(null);
             }}>{t('research.changesSinceVisit.markRead')}</button>

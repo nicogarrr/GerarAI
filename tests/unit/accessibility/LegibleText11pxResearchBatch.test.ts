@@ -36,9 +36,10 @@ describe('texto legible lote research: nada de lectura bajo 12 px', () => {
         expect(s).toContain('text-xs text-gray-500">{t(\'research.chart.candlesUnavailable\')}</span>');
     });
 
-    it('los chips de filtro de eventos van a 12 px conservando min-h-9', () => {
+    it('los chips de filtro de eventos van a 12 px con 44px táctil en móvil', () => {
         const s = src('components/research/PriceEventsPanel.tsx');
-        expect(s).toContain('inline-flex min-h-9 items-center gap-1 rounded-full border px-2 text-xs');
+        // Móvil: zona táctil 44px (min-h-11); escritorio: ritmo denso (sm:min-h-9).
+        expect(s).toContain('inline-flex min-h-11 items-center gap-1 rounded-full border px-2 text-xs sm:min-h-9');
     });
 
     it('la pill superior de la landing va a 12 px fijos', () => {

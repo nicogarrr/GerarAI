@@ -47,3 +47,30 @@ describe('InsiderSignalsView: ticker del título y enlace SEC con 44px', () => {
         expect(signals).not.toContain('className="inline-flex items-center gap-1 text-xs text-teal-300 hover:text-teal-200 hover:underline"');
     });
 });
+
+// Barrido 375px en prod (29-nov-2026, cuenta de auditoría): tres objetivos
+// táctiles más por debajo de 44px en la ficha y el flujo de noticias.
+const changes = readFileSync('components/research/ChangesSinceVisit.tsx', 'utf8');
+const flow = readFileSync('components/research/NewsEventsFlow.tsx', 'utf8');
+
+describe('PriceEventsPanel: filtros de tipo (Filings/Insiders/Noticias) a 44px en móvil', () => {
+    it('el botón de filtro lleva min-h-11 con salida sm:min-h-9', () => {
+        expect(panel).toContain('inline-flex min-h-11 items-center gap-1 rounded-full border px-2 text-xs sm:min-h-9');
+    });
+    it('no queda el min-h-9 a secas (36px medidos)', () => {
+        expect(panel).not.toContain('inline-flex min-h-9 items-center gap-1 rounded-full border px-2 text-xs`');
+        expect(panel).not.toContain('inline-flex min-h-9 items-center gap-1 rounded-full border px-2 text-xs $');
+    });
+});
+
+describe('ChangesSinceVisit: «Marcar como leído» a 44px en móvil', () => {
+    it('lleva min-h-11 con salida sm:min-h-9', () => {
+        expect(changes).toContain('mt-2 min-h-11 text-xs text-teal-300 underline-offset-2 hover:underline sm:min-h-9');
+    });
+});
+
+describe('NewsEventsFlow: píldora «Revisar» a 44px en móvil', () => {
+    it('min-h real con salida md:min-h-0 (vecinos interactivos: sin pseudo)', () => {
+        expect(flow).toContain('inline-flex min-h-11 items-center rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300 hover:text-amber-200 md:min-h-0');
+    });
+});
