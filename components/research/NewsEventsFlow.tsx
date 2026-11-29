@@ -378,7 +378,12 @@ export async function NewsEventsFlow({
                       event.ticker ? (
                         <Link
                           aria-label={`${t('research.flow.review')}: ${t('research.fichaLatestChanges')}`}
-                          className="rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300 hover:text-amber-200"
+                          // Medido a 375 px (29-nov-2026): la píldora quedaba en
+                          // ~18 px de alto. min-h real, no pseudo: la celda tiene
+                          // vecinos interactivos (mismo criterio que la lista de
+                          // eventos del gráfico, 18-nov-2026). md:min-h-0 devuelve
+                          // el ritmo denso de escritorio.
+                          className="inline-flex min-h-11 items-center rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300 hover:text-amber-200 md:min-h-0"
                           href={reviewHref(event.ticker)}
                         >
                           {t('research.flow.review')}
