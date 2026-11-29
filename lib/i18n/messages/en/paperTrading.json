@@ -118,7 +118,8 @@
     "feePart": " · fee {fee}",
     "rejectedBadge": "Rejected",
     "manualBadge": "Manual simulated",
-    "nd": "N/A"
+    "nd": "N/A",
+    "splitRatio": "split {ratio} (no cash movement)"
   },
   "ticket": {
     "ariaLabel": "Record simulated trade",

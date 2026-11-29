@@ -88,7 +88,7 @@ export type DemoPositionView = {
  */
 export type HistoryRow = {
     clientOrderId: string;
-    kind: 'accion' | 'opcion' | 'fx';
+    kind: 'accion' | 'opcion' | 'fx' | 'split';
     symbol: string;
     name: string;
     side: 'buy' | 'sell';
@@ -98,6 +98,9 @@ export type HistoryRow = {
     fillPrice: number | null;
     currency: Currency;
     fee: number;
+    /** Solo kind 'split': razón splitNew:splitOld (nuevas por antiguas). */
+    splitNew?: number;
+    splitOld?: number;
     /** Null cuando la orden fue rechazada. */
     executedAt: number | null;
     rejectReason: string | null;
