@@ -205,8 +205,14 @@ def _drop_roundtrip_ticks(bars: list[PriceBar], *, ticker: str) -> list[PriceBar
         if prev_price > 0 and price > 0 and next_price > 0:
             jump_in = max(price / prev_price, prev_price / price)
             jump_out = max(next_price / price, price / next_price)
+            # Reversion de direccion: sube y luego baja, o baja y luego sube.
+            # Una caida/subida sostenida (100 -> 10 -> 1) NO revierte.
+            reverses = (price > prev_price and next_price < price) or (
+                price < prev_price and next_price > price
+            )
             if (
-                jump_in >= ROUNDTRIP_TICK_MIN_RATIO
+                reverses
+                and jump_in >= ROUNDTRIP_TICK_MIN_RATIO
                 and jump_out >= ROUNDTRIP_TICK_MIN_RATIO
             ):
                 dropped += 1

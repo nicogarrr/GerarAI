@@ -443,3 +443,41 @@ def test_upsert_conserva_extremos_sin_contexto():
         assert upsert_prices(db, company, bars) == 2
         db.commit()
         assert len(_stored_days(db, company)) == 2
+
+
+def test_upsert_conserva_caida_sostenida_escalonada():
+    """100 -> 10 -> 1: cada pierna es >= 6x pero van en la MISMA direccion
+    (no hay reversion). Es una caida sostenida y la barra intermedia se
+    conserva."""
+    with _db() as db:
+        company = _company("STEP")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "10", "1")
+        assert upsert_prices(db, company, bars) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_conserva_subida_sostenida_escalonada():
+    """1 -> 10 -> 100: misma direccion en ambas piernas, sin reversion."""
+    with _db() as db:
+        company = _company("STUP")
+        db.add(company)
+        db.flush()
+        bars = _bars("1", "10", "100")
+        assert upsert_prices(db, company, bars) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_descarta_pico_ida_y_vuelta_al_alza():
+    """100 -> 1000 -> 101: spike al alza que revierte; se descarta."""
+    with _db() as db:
+        company = _company("SPKR")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "1000", "101")
+        assert upsert_prices(db, company, bars) == 2
+        db.commit()
+        assert list(_stored_days(db, company).values()) == [Decimal("100"), Decimal("101")]
