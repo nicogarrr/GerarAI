@@ -240,7 +240,8 @@ export default async function PaperTradingPage() {
                 title={ti('paperTrading.page.title')}
                 description={ti('paperTrading.page.description')}
             />
-            <p className="mt-3 text-sm text-gray-400">{ti('paperTrading.page.aiLinkPre')}<Link href="/propicks?tab=paper" className="relative text-teal-300 underline before:absolute before:-inset-4 before:content-[''] hover:text-teal-200">{ti('paperTrading.page.aiLink')}</Link>.</p>
+            <p className="mt-3 text-sm text-gray-400">{ti('paperTrading.page.aiLinkPre')}</p>
+            <p className="mt-1 text-sm text-gray-400"><Link href="/propicks?tab=paper" className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200">{ti('paperTrading.page.aiLink')}</Link>.</p>
             {loadError ? (
                 <p role="alert" className="mt-4 rounded-lg border border-amber-900/60 bg-amber-950/40 px-3 py-2 text-sm text-amber-200">
                     {ti('paperTrading.page.loadError', { error: loadError })}
