@@ -58,7 +58,18 @@ _DAMODARAN_CRP_BY_COUNTRY: dict[str, Decimal] = {
 class WaccInputService:
     """Refresh dated, sourced market assumptions used by WACC_STANDARD_V1."""
 
-    async def refresh(self, db: Session, company: Company) -> dict:
+    async def refresh(
+        self, db: Session, company: Company, *, shared: dict | None = None
+    ) -> dict:
+        """Refresca los inputs de mercado del WACC de una empresa.
+
+        ``shared`` (opcional) es un dict de cache compartido entre llamadas
+        de un mismo barrido: la serie FRED es la misma para todas las
+        empresas de una divisa y el ERP implicito de Damodaran es el mismo
+        para todas; sin esta cache un barrido de universo haria miles de
+        llamadas externas identicas. Beta y market cap siguen yendo empresa
+        a empresa (Yahoo). Nunca se comparten objetos mutable-por-empresa:
+        solo el payload FRED por serie y el resultado del ERP."""
         settings = get_settings()
         as_of = datetime.now(UTC).date().isoformat()
         facts: list[FinancialFact] = []
@@ -83,12 +94,18 @@ class WaccInputService:
         risk_free_supported = risk_free_series is not None
         # Sin clave FRED se usa fredgraph.csv (publico, fuente declarada):
         # el dato es el mismo, la via queda en el documento fuente.
+        fred_cache_key = ("fred", risk_free_series)
         if not risk_free_supported:
             payload = {"observations": []}
-        elif fred.configured():
-            payload = await fred.series(risk_free_series, limit=10)
+        elif shared is not None and fred_cache_key in shared:
+            payload = shared[fred_cache_key]
         else:
-            payload = await fred.series_csv(risk_free_series, limit=10)
+            if fred.configured():
+                payload = await fred.series(risk_free_series, limit=10)
+            else:
+                payload = await fred.series_csv(risk_free_series, limit=10)
+            if shared is not None:
+                shared[fred_cache_key] = payload
         observation = next(
             (
                 item
@@ -133,7 +150,12 @@ class WaccInputService:
 
         # ERP implicito del mes vigente (Damodaran, gratuito y citado). Sin
         # dato se mantiene el valor fijo de settings y se declara la fuente.
-        implied_erp = await self._damodaran_implied_erp(as_of)
+        if shared is not None and "damodaran_erp" in shared:
+            implied_erp = shared["damodaran_erp"]
+        else:
+            implied_erp = await self._damodaran_implied_erp(as_of)
+            if shared is not None:
+                shared["damodaran_erp"] = implied_erp
         country = self._company_country(company)
         crp_table_value = _DAMODARAN_CRP_BY_COUNTRY.get(country or "")
         crp_source = "damodaran_ctryprem" if crp_table_value is not None else "settings_default"

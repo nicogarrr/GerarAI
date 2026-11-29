@@ -503,3 +503,52 @@ def test_yahoo_non_finite_inputs_are_absent(monkeypatch, field, value):
     rejected = 'market_cap' if field == 'marketCap' else field
     assert rejected not in result
     assert result.get('beta' if field == 'marketCap' else 'market_cap') is not None
+
+
+def _second_company(db: Session) -> Company:
+    company = Company(
+        ticker="MSFT", name="Microsoft", exchange="NASDAQ", currency="USD",
+        sector="Tech", industry="Tech", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(company)
+    db.commit()
+    return company
+
+
+def test_refresh_shared_cache_reuses_fred_and_damodaran(db, monkeypatch):
+    """El barrido nocturno pasa un dict compartido por chunk: la serie FRED
+    (misma para toda la divisa) y el ERP de Damodaran se piden una sola vez,
+    no una por empresa. Sin la cache el barrido haria miles de llamadas
+    externas identicas cada noche."""
+    _patch_no_yfinance(monkeypatch)
+    calls = {"fred": 0, "damodaran": 0}
+
+    class _CountingFred(_StubFred):
+        async def series(self, series_id: str, limit: int = 10) -> dict:
+            calls["fred"] += 1
+            return await super().series(series_id, limit)
+
+    _patch_fred(monkeypatch, _CountingFred(configured=True))
+
+    async def _counting_damodaran(self, as_of):
+        calls["damodaran"] += 1
+        return None
+
+    monkeypatch.setattr(WaccInputService, "_damodaran_implied_erp", _counting_damodaran)
+
+    shared: dict = {}
+    service = WaccInputService()
+    apple = _company(db)
+    first = _run(service.refresh(db, apple, shared=shared))
+    second = _run(service.refresh(db, _second_company(db), shared=shared))
+
+    assert first["status"] == second["status"] == "refreshed"
+    assert calls == {"fred": 1, "damodaran": 1}
+    # Ambas empresas persisten su propio hecho risk_free trazado.
+    count = db.scalar(select(func.count(FinancialFact.id)).where(FinancialFact.metric == "risk_free_rate"))
+    assert count == 2
+
+    # Sin cache compartida, un tercer refresh vuelve a llamar a FRED.
+    _run(service.refresh(db, apple))
+    assert calls["fred"] == 2

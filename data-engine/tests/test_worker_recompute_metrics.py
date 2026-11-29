@@ -51,7 +51,11 @@ def env(monkeypatch):
 
 
 def _patch_services(monkeypatch, calculate):
-    """MetricCalculationService y market cap derivado, sin hechos reales."""
+    """MetricCalculationService y market cap derivado, sin hechos reales.
+
+    El refresh de inputs WACC queda apagado por defecto (stale=False): los
+    tests del actor no tocan red; su comportamiento se fija en los tests
+    wacc_* de mas abajo."""
     class Service:
         def calculate_all(self, db, company, persist):
             return calculate(company)
@@ -61,6 +65,22 @@ def _patch_services(monkeypatch, calculate):
         "app.services.derived_market_cap_service.refresh_derived_market_cap",
         lambda db, company, ttl=None: {"status": "ok"},
     )
+    monkeypatch.setattr(worker, "_wacc_inputs_stale", lambda db, company: False)
+
+
+def _patch_wacc_refresh(monkeypatch, outcome=None, error=None):
+    """WaccInputService.refresh stub: devuelve outcome o lanza error."""
+    calls = []
+
+    class WaccStub:
+        async def refresh(self, db, company, *, shared=None):
+            calls.append({"ticker": company.ticker, "shared": shared})
+            if error is not None:
+                raise error
+            return outcome if outcome is not None else {"status": "refreshed", "missing": []}
+
+    monkeypatch.setattr("app.services.wacc_input_service.WaccInputService", WaccStub)
+    return calls
 
 
 def _companies(env, tickers):
@@ -184,3 +204,114 @@ def test_error_de_sesion_es_estructurado(env):
 
     assert out["status"] == "error"
     assert env.handled and isinstance(env.handled[0][1], ValueError)
+
+
+# --- refresh de inputs WACC en el barrido ------------------------------------
+
+
+def test_wacc_inputs_stale_se_refrescan_con_cache_compartida(env, monkeypatch):
+    _companies(env, ["AAA", "BBB"])
+    _patch_services(monkeypatch, lambda company: [SimpleNamespace(status="ok")])
+    monkeypatch.setattr(worker, "_wacc_inputs_stale", lambda db, company: True)
+    calls = _patch_wacc_refresh(monkeypatch)
+
+    out = worker.recompute_fundamental_metrics.fn(tenant_id=1, user_id="u", limit=5)
+
+    assert out["wacc_inputs"] == {"ok": 2}
+    assert [c["ticker"] for c in calls] == ["AAA", "BBB"]
+    # La cache del chunk es UNICA y se reutiliza entre empresas (FRED/ERP
+    # se piden una vez por chunk, no una por empresa).
+    assert calls[0]["shared"] is not None and calls[0]["shared"] is calls[1]["shared"]
+
+
+def test_wacc_refresh_con_missing_inputs_se_cuenta(env, monkeypatch):
+    _companies(env, ["AAA"])
+    _patch_services(monkeypatch, lambda company: [SimpleNamespace(status="ok")])
+    monkeypatch.setattr(worker, "_wacc_inputs_stale", lambda db, company: True)
+    _patch_wacc_refresh(monkeypatch, outcome={"status": "refreshed", "missing": ["beta"]})
+
+    out = worker.recompute_fundamental_metrics.fn(tenant_id=1, user_id="u", limit=5)
+
+    assert out["wacc_inputs"] == {"missing_inputs": 1}
+    assert out["companies_processed"] == 1
+
+
+def test_wacc_refresh_fallo_no_frena_el_calculo(env, monkeypatch):
+    _companies(env, ["AAA"])
+    _patch_services(monkeypatch, lambda company: [SimpleNamespace(status="ok")])
+    monkeypatch.setattr(worker, "_wacc_inputs_stale", lambda db, company: True)
+    _patch_wacc_refresh(monkeypatch, error=RuntimeError("red caida"))
+
+    out = worker.recompute_fundamental_metrics.fn(tenant_id=1, user_id="u", limit=5)
+
+    assert out["status"] == "ok"
+    assert out["companies_processed"] == 1
+    assert out["wacc_inputs"] == {"error": 1}
+
+
+def test_wacc_sweep_deshabilitado_por_env(env, monkeypatch):
+    _companies(env, ["AAA"])
+    _patch_services(monkeypatch, lambda company: [SimpleNamespace(status="ok")])
+    monkeypatch.setattr(worker, "_wacc_inputs_stale", lambda db, company: True)
+    calls = _patch_wacc_refresh(monkeypatch)
+    monkeypatch.setenv("WACC_INPUT_SWEEP", "0")
+
+    out = worker.recompute_fundamental_metrics.fn(tenant_id=1, user_id="u", limit=5)
+
+    assert calls == []
+    assert out["wacc_inputs"] == {}
+
+
+def test_wacc_inputs_stale_regla():
+    """La regla de frescura: sin hechos o con periodo no fechado -> stale;
+    hechos dentro del TTL -> no stale."""
+    from datetime import date, timedelta
+
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    from app.models.entities import Base, Company, FinancialFact
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.info["tenant_id"] = 1
+        company = Company(
+            ticker="AAA", name="A", exchange="NASDAQ", currency="USD",
+            sector="S", industry="I", company_type="holding",
+            valuation_model="unassigned", special_sources=[], special_risks=[],
+            factor_tags=[],
+        )
+        db.add(company)
+        db.commit()
+
+        assert worker._wacc_inputs_stale(db, company) is True
+
+        fresh = date.today().isoformat()
+        old = (date.today() - timedelta(days=worker.WACC_INPUTS_TTL_DAYS + 1)).isoformat()
+        db.add(FinancialFact(
+            company_id=company.id, metric="risk_free_rate", value=1, unit="decimal",
+            period=fresh, source_type="FRED", is_reported=True, is_adjusted=False,
+            confidence=1, tenant_id=1,
+        ))
+        db.commit()
+        # Falta beta: sigue stale.
+        assert worker._wacc_inputs_stale(db, company) is True
+
+        db.add(FinancialFact(
+            company_id=company.id, metric="beta", value=1, unit="decimal",
+            period="unknown", source_type="yfinance", is_reported=True,
+            is_adjusted=False, confidence=1, tenant_id=1,
+        ))
+        db.commit()
+        # Periodo legado no fechado: stale.
+        assert worker._wacc_inputs_stale(db, company) is True
+
+        beta = db.scalar(select(FinancialFact).where(FinancialFact.metric == "beta"))
+        beta.period = old
+        db.commit()
+        assert worker._wacc_inputs_stale(db, company) is True
+
+        beta.period = fresh
+        db.commit()
+        assert worker._wacc_inputs_stale(db, company) is False

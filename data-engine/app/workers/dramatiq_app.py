@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import threading
 import time
@@ -1400,6 +1401,50 @@ RECOMPUTE_METRICS_CHUNK = 60
 RECOMPUTE_CHAIN_DELAY_MS = 30_000
 
 
+# Inputs de mercado del WACC (risk_free/beta/ERP): se refrescan en el propio
+# barrido nocturno cuando faltan o superan este TTL. Sin esto, el WACC solo
+# se refrescaba al abrir la ficha de una empresa (POST /refresh/wacc) y la
+# cobertura del universo dependia de visitas: empresas nunca vistas quedaban
+# con wacc "unavailable" y la quality gate del funnel las descartaba.
+WACC_INPUTS_TTL_DAYS = 7
+
+
+def _wacc_inputs_stale(db, company) -> bool:
+    """True si faltan inputs de mercado del WACC o el mas reciente supera el TTL.
+
+    Sin este filtro el barrido haria miles de llamadas externas (FRED,
+    Damodaran, Yahoo) identicas cada noche. El refresh per-empresa es
+    idempotente; aqui solo decidimos si hace falta llamarlo."""
+    from datetime import date, timedelta
+
+    from sqlalchemy import func, select
+
+    from app.models import FinancialFact
+
+    cutoff = (date.today() - timedelta(days=WACC_INPUTS_TTL_DAYS)).isoformat()
+    rows = db.execute(
+        select(FinancialFact.metric, func.max(FinancialFact.period))
+        .where(
+            FinancialFact.company_id == company.id,
+            FinancialFact.metric.in_(("risk_free_rate", "beta")),
+            FinancialFact.tenant_id == db.info.get("tenant_id"),
+        )
+        .group_by(FinancialFact.metric)
+    ).all()
+    latest = {metric: (period or "") for metric, period in rows}
+    for metric in ("risk_free_rate", "beta"):
+        period = latest.get(metric, "")
+        try:
+            date.fromisoformat(period[:10])
+        except ValueError:
+            # Periodo ausente o no fechado ("unknown", legado): no es un
+            # input util, hay que refrescar.
+            return True
+        if period[:10] < cutoff:
+            return True
+    return False
+
+
 def _send_next_recompute_chunk(tenant_id, user_id, start_from: str, limit: int) -> None:
     """Encola el chunk siguiente del barrido sin que la cola KPI llena lo corte.
 
@@ -1468,8 +1513,16 @@ def recompute_fundamental_metrics(
         from app.services.derived_market_cap_service import (
             refresh_derived_market_cap,
         )
+        from app.services.wacc_input_service import WaccInputService
 
         derived_cap: dict[str, int] = {}
+        # WACC_INPUT_SWEEP=0 apaga el refresh de inputs sin desplegar.
+        wacc_sweep_enabled = os.getenv("WACC_INPUT_SWEEP", "1").strip() != "0"
+        wacc_input_service = WaccInputService()
+        # Cache del barrido: FRED por serie y ERP Damodaran se piden una vez
+        # por chunk, no una por empresa (ver WaccInputService.refresh).
+        wacc_shared: dict = {}
+        wacc_refresh: dict[str, int] = {}
         for company in companies:
             try:
                 # Respaldo de market_cap (precio x acciones) ANTES del calculo:
@@ -1477,6 +1530,20 @@ def recompute_fundamental_metrics(
                 # 6/6 candidatas N/D; watchlist europeas sin cap).
                 # ttl=None: el barrido no reescribe filas identicas;
                 # escribe solo cuando el valor cambia (ver servicio).
+                if wacc_sweep_enabled and _wacc_inputs_stale(db, company):
+                    try:
+                        outcome = _run(
+                            wacc_input_service.refresh(db, company, shared=wacc_shared)
+                        )
+                        key = (
+                            "ok"
+                            if not outcome.get("missing")
+                            else "missing_inputs"
+                        )
+                        wacc_refresh[key] = wacc_refresh.get(key, 0) + 1
+                    except Exception:  # noqa: BLE001 - un fallo de red no frena el calculo
+                        _rollback(db)
+                        wacc_refresh["error"] = wacc_refresh.get("error", 0) + 1
                 cap = refresh_derived_market_cap(db, company, ttl=None)
                 derived_cap[cap["status"]] = derived_cap.get(cap["status"], 0) + 1
                 results = service.calculate_all(db, company, persist=True)
@@ -1505,6 +1572,7 @@ def recompute_fundamental_metrics(
             "actor": actor_name,
             "companies_processed": processed,
             "metric_statuses": status_counts,
+            "wacc_inputs": wacc_refresh,
             "next_start_from": next_cursor,
             "errors": errors,
         }
