@@ -138,6 +138,9 @@ export type ManualDemoOrderRow = {
     rejectReason: string | null;
     createdAt: number;
     simulated: true;
+    /** Solo kind 'split': razón splitNew:splitOld. */
+    splitNew?: number;
+    splitOld?: number;
 };
 
 export type ManualDemoOrdersResult = { ok: true; orders: ManualDemoOrderRow[] } | ManualDemoFailure;
@@ -577,6 +580,7 @@ function toRow(doc: ManualDemoTradeDoc): ManualDemoOrderRow {
         rejectReason: doc.rejectReason,
         createdAt: doc.createdAt instanceof Date ? doc.createdAt.getTime() : 0,
         simulated: true,
+        ...(doc.kind === 'split' && doc.splitNew != null && doc.splitOld != null ? { splitNew: doc.splitNew, splitOld: doc.splitOld } : {}),
     };
 }
 

@@ -51,7 +51,9 @@ export function LedgerTable({ entries }: { entries: HistoryRow[] }) {
                                     {row.kind === 'fx' ? row.name : row.symbol}
                                 </span>
                                 <span className="block text-xs text-gray-500">
-                                    {row.kind === 'fx'
+                                    {row.kind === 'split'
+                                        ? ti('paperTrading.ledger.splitRatio', { ratio: `${row.splitNew ?? row.quantity}:${row.splitOld ?? '?'}` })
+                                        : row.kind === 'fx'
                                         ? ti('paperTrading.ledger.fxChange', { rate: f.formatNumber(row.fillPrice, { minimumFractionDigits: 2, maximumFractionDigits: 4 }) })
                                         : `${row.side === 'buy' ? ti('paperTrading.ledger.sideBuy') : ti('paperTrading.ledger.sideSell')}${
                                               row.kind === 'opcion' ? ` ${ti(row.openClose === 'open' ? 'paperTrading.ledger.open' : 'paperTrading.ledger.close')}` : ''
@@ -60,10 +62,10 @@ export function LedgerTable({ entries }: { entries: HistoryRow[] }) {
                                 </span>
                             </TableCell>
                             <TableCell className="block text-left md:table-cell md:text-right"><span className="block text-xs text-gray-400 md:hidden">{ti('paperTrading.ledger.colQuantity')}</span>
-                                {f.formatNumber(row.quantity, { maximumFractionDigits: 2 })}
+                                {row.kind === 'split' ? `${row.splitNew ?? row.quantity}:${row.splitOld ?? '?'}` : f.formatNumber(row.quantity, { maximumFractionDigits: 2 })}
                             </TableCell>
                             <TableCell className="block text-left md:table-cell md:text-right"><span className="block text-xs text-gray-400 md:hidden">{ti('paperTrading.ledger.colPrice')}</span>
-                                {rejected || row.fillPrice === null ? (
+                                {rejected || row.fillPrice === null || row.kind === 'split' ? (
                                     <span className="text-gray-500">{ti('paperTrading.ledger.nd')}</span>
                                 ) : row.kind === 'fx' ? (
                                     f.formatMoney(row.quantity, row.currency)

@@ -118,7 +118,8 @@
     "feePart": " · comisión {fee}",
     "rejectedBadge": "Rechazada",
     "manualBadge": "Manual simulada",
-    "nd": "N/D"
+    "nd": "N/D",
+    "splitRatio": "split {ratio} (sin movimiento de efectivo)"
   },
   "ticket": {
     "ariaLabel": "Registrar operación simulada",
