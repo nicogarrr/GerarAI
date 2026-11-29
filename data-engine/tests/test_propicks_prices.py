@@ -368,3 +368,203 @@ def test_upsert_pg_on_conflict_coalesces_volume():
     compiled = str(_Db.executed.compile(dialect=postgresql.dialect()))
     assert "ON CONFLICT" in compiled.upper()
     assert "coalesce" in compiled.lower()
+
+
+def _bars(*prices: str) -> list[PriceBar]:
+    base = date(2026, 9, 20)
+    return [
+        PriceBar(
+            day=base + timedelta(days=i),
+            close=Decimal(p),
+            adj_close=Decimal(p),
+            volume=100,
+        )
+        for i, p in enumerate(prices)
+    ]
+
+
+def _stored_days(db, company):
+    return {
+        row.date: row.adj_close
+        for row in db.scalars(
+            select(MarketPrice).where(MarketPrice.company_id == company.id)
+        ).all()
+    }
+
+
+def test_upsert_descarta_tick_ida_y_vuelta():
+    """100 -> 0.001 -> 100.5: la barra interior es un tick malo (ratio >= 6x
+    en ambas piernas) y no se persiste. Caso real: UBS 2026-09-25."""
+    with _db() as db:
+        company = _company("TICK")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "0.001", "100.5")
+        assert upsert_prices(db, company, bars) == 2
+        db.commit()
+        stored = _stored_days(db, company)
+        assert list(stored.values()) == [Decimal("100"), Decimal("100.5")]
+
+
+def test_upsert_conserva_crash_real_que_se_mantiene():
+    """100 -> 1 -> 1.01: caida >= 6x pero SIN vuelta. Es dato (un crash real
+    se queda bajo); la guarda nunca borra un movimiento sostenido."""
+    with _db() as db:
+        company = _company("CRSH")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "1", "1.01")
+        assert upsert_prices(db, company, bars) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_conserva_spike_real_que_se_mantiene():
+    """10 -> 100 -> 101: subida >= 6x sostenida (p.ej. split inverso real
+    reflejado por la fuente). Se conserva."""
+    with _db() as db:
+        company = _company("SPIK")
+        db.add(company)
+        db.flush()
+        bars = _bars("10", "100", "101")
+        assert upsert_prices(db, company, bars) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_conserva_extremos_sin_contexto():
+    """Con menos de 3 barras no hay ida-y-vuelta demostrable: se conserva
+    todo (la guarda nunca inventa contexto)."""
+    with _db() as db:
+        company = _company("EDGE")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "0.001")
+        assert upsert_prices(db, company, bars) == 2
+        db.commit()
+        assert len(_stored_days(db, company)) == 2
+
+
+def test_upsert_conserva_caida_sostenida_escalonada():
+    """100 -> 10 -> 1: cada pierna es >= 6x pero van en la MISMA direccion
+    (no hay reversion). Es una caida sostenida y la barra intermedia se
+    conserva."""
+    with _db() as db:
+        company = _company("STEP")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "10", "1")
+        assert upsert_prices(db, company, bars) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_conserva_subida_sostenida_escalonada():
+    """1 -> 10 -> 100: misma direccion en ambas piernas, sin reversion."""
+    with _db() as db:
+        company = _company("STUP")
+        db.add(company)
+        db.flush()
+        bars = _bars("1", "10", "100")
+        assert upsert_prices(db, company, bars) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_descarta_pico_ida_y_vuelta_al_alza():
+    """100 -> 1000 -> 101: spike al alza que revierte; se descarta."""
+    with _db() as db:
+        company = _company("SPKR")
+        db.add(company)
+        db.flush()
+        bars = _bars("100", "1000", "101")
+        assert upsert_prices(db, company, bars) == 2
+        db.commit()
+        assert list(_stored_days(db, company).values()) == [Decimal("100"), Decimal("101")]
+
+
+def _stored_values(db, company):
+    return list(_stored_days(db, company).values())
+
+
+def test_upsert_descarta_dos_ticks_consecutivos():
+    """100 -> 0.001 -> 0.001 -> 100: racha de 2 ticks que vuelve al origen."""
+    with _db() as db:
+        company = _company("TWO2")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "0.001", "0.001", "100")) == 2
+        db.commit()
+        assert _stored_values(db, company) == [Decimal("100"), Decimal("100")]
+
+
+def test_upsert_descarta_racha_maxima_de_tres_ticks():
+    with _db() as db:
+        company = _company("TRI3")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "1", "1", "1", "99")) == 2
+        db.commit()
+        assert _stored_values(db, company) == [Decimal("100"), Decimal("99")]
+
+
+def test_upsert_conserva_racha_de_cuatro_barras():
+    """Una vuelta que tarda 4 barras ya no se distingue de un movimiento real."""
+    with _db() as db:
+        company = _company("QUA4")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "1", "1", "1", "1", "99")) == 6
+        db.commit()
+        assert len(_stored_days(db, company)) == 6
+
+
+def test_upsert_conserva_recuperacion_parcial_lejos_del_origen():
+    """100 -> 1 -> 7: 7 sigue a 14x del origen; el 1 se conserva."""
+    with _db() as db:
+        company = _company("PART")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "1", "7")) == 3
+        db.commit()
+        assert len(_stored_days(db, company)) == 3
+
+
+def test_upsert_descarta_recuperacion_cerca_del_origen():
+    """100 -> 1 -> 50: vuelve a 2x del origen (< 6x); el 1 es un tick."""
+    with _db() as db:
+        company = _company("NEAR")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "1", "50")) == 2
+        db.commit()
+        assert _stored_values(db, company) == [Decimal("100"), Decimal("50")]
+
+
+def test_upsert_conserva_racha_que_cambia_de_lado():
+    """100 -> 0.001 -> 1000 -> 100: no es una racha coherente; se conserva."""
+    with _db() as db:
+        company = _company("SIDE")
+        db.add(company)
+        db.flush()
+        assert upsert_prices(db, company, _bars("100", "0.001", "1000", "100")) == 4
+        db.commit()
+        assert len(_stored_days(db, company)) == 4
+
+
+def test_upsert_barra_futura_descartada_no_actua_como_vuelta_del_tick():
+    """26-nov=100, 27-nov=1, 30-nov=100 con now=29-nov: la barra del 30 no es
+    admisible (futura) y no puede servir de «vuelta». El 27 sin vuelta valida
+    es dato y no se borra."""
+    with _db() as db:
+        company = _company("FUTR")
+        db.add(company)
+        db.flush()
+        bars = [
+            PriceBar(day=date(2026, 11, d), close=Decimal(p), adj_close=Decimal(p), volume=100)
+            for d, p in ((26, "100"), (27, "1"), (30, "100"))
+        ]
+        now = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+        assert upsert_prices(db, company, bars, now=now) == 2
+        db.commit()
+        assert _stored_values(db, company) == [Decimal("100"), Decimal("1")]
