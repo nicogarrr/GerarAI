@@ -131,8 +131,8 @@ describe('InsiderFeed', () => {
         expect(screen.getByText(/Fuente: tracefour/)).toBeInTheDocument();
         const sedi = screen.getByRole('link', { name: 'SEDI' });
         expect(sedi).toHaveAttribute('href', 'https://www.sedi.ca');
-        // Zona táctil inline a 34 px (auditoría móvil 18-nov-2026: 14 px en prod).
-        expect(sedi.className).toContain('before:-inset-y-2.5');
+        // Caja real 44×44 (auditoría móvil 29-nov-2026: 24 px en prod).
+        expect(sedi.className).toContain('min-h-11 min-w-11');
         expect(screen.getAllByRole('link', { name: /12\.500/ })).toHaveLength(1);
     });
 

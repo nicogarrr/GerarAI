@@ -47,12 +47,12 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).not.toContain('before:inset-x-0');
     });
 
-    it('el enlace SEDI del feed insider (14 px en prod) amplía su zona inline a 34 px', () => {
-        // Medido en prod: 21 px libres hasta el enlace de importe y sin solape
-        // en x, así que la expansión -inset-y-2.5/-x-1.5 no toca a nadie.
-        expect(src('components/insider/InsiderFeed.tsx')).toContain(
-            "className=\"relative underline before:absolute before:-inset-x-1.5 before:-inset-y-2.5 before:content-[''] hover:text-teal-300\"",
-        );
+    it('el enlace SEDI del feed insider (24 px medidos en prod, 29-nov) va a 44×44 reales', () => {
+        // El aviso canadiense solo se pinta en móvil (span md:hidden): caja real
+        // 44×44 inline-flex, sin pseudo-expansión (24 px de texto + inset daba ~30 px).
+        const s = src('components/insider/InsiderFeed.tsx');
+        expect(s).toContain('className="inline-flex min-h-11 min-w-11 items-center justify-center underline hover:text-teal-300"');
+        expect(s).not.toContain('-inset-x-1.5');
     });
 
     it('los cobradores del flujo de /temas amplían su zona con el pseudo-elemento (20 px medidos en prod, 18-nov)', () => {
