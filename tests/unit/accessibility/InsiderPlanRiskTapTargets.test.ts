@@ -25,11 +25,12 @@ function src(path: string): string {
 }
 
 describe('objetivos táctiles móviles: insider, plan, risk y security', () => {
-    it('los chips de ticker de PoliticianCard van a 44 px en móvil y 32 px en escritorio', () => {
-        // Auditoría 375px en prod (29-nov-2026): 32 px efectivos. Móvil 44
-        // (min-h-11), escritorio denso (sm:min-h-8), patrón PriceEventsPanel.
+    it('los chips de ticker de PoliticianCard van a 44×44 en móvil y densos en escritorio', () => {
+        // Auditoría 375px en prod (29-nov-2026): 32 px de alto; y el auditor
+        // midió chips cortos («V 2») a 33.86 px de ancho. Móvil 44×44 reales
+        // (min-h-11 min-w-11 centrado), escritorio denso (sm:min-h-8 sm:min-w-0).
         const s = src('components/research/PoliticianCard.tsx');
-        expect(s).toContain('inline-flex min-h-11 items-center rounded border border-gray-800 px-2 py-0.5 text-xs text-gray-200 hover:border-teal-700 sm:min-h-8');
+        expect(s).toContain('inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-gray-800 px-2 py-0.5 text-xs text-gray-200 hover:border-teal-700 sm:min-h-8 sm:min-w-0');
     });
 
     it('el ticker de InsiderOperationsView expande su área sin cambiar el layout', () => {
