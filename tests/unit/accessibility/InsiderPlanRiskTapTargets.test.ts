@@ -33,19 +33,22 @@ describe('objetivos táctiles móviles: insider, plan, risk y security', () => {
         expect(s).toContain('inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-gray-800 px-2 py-0.5 text-xs text-gray-200 hover:border-teal-700 sm:min-h-8 sm:min-w-0');
     });
 
-    it('el ticker de InsiderOperationsView expande su área sin cambiar el layout', () => {
+    it('el ticker de InsiderOperationsView va a 44×44 reales en móvil (41×40 medidos en prod, 29-nov)', () => {
         const s = src('components/insider/InsiderOperationsView.tsx');
         const link = s.match(/<Link[\s\S]*?company\.ticker[\s\S]*?<\/Link>/)?.[0] ?? '';
-        expect(link).toContain('before:absolute');
+        expect(link).toContain('max-sm:min-h-11');
+        expect(link).toContain('max-sm:min-w-11');
+        expect(link).toContain('max-sm:before:content-none');
+        // Escritorio conserva el pseudo-inset y el ritmo denso.
         expect(link).toContain('before:-inset-y-2');
-        expect(link).toContain('relative');
     });
 
-    it('los tickers de ContributionSplitCard expanden su área a 32 px', () => {
+    it('los tickers de ContributionSplitCard van a 44×44 reales en móvil (42×32 medidos en prod, 29-nov)', () => {
         const s = src('components/plan/ContributionSplitCard.tsx');
         const link = s.match(/<Link[\s\S]*?row\.ticker[\s\S]*?<\/Link>/)?.[0] ?? '';
-        expect(link).toContain('before:absolute');
-        expect(link).toContain('before:-inset-y-2');
+        expect(link).toContain('max-sm:min-h-11');
+        expect(link).toContain('max-sm:min-w-11');
+        expect(link).toContain('max-sm:before:content-none');
     });
 
     it('los tickers de risk (positionLink) expanden su área', () => {
