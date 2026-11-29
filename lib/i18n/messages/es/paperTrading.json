@@ -239,5 +239,13 @@
     "submitPending": "Registrando…",
     "submit": "Registrar conversión simulada"
   },
-  "numInputHint": "decimales con coma o punto, sin separador de miles (1234,56)"
+  "numInputHint": "decimales con coma o punto, sin separador de miles (1234,56)",
+  "violations": {
+    "splitRatio": "split {id} ({symbol}): razón inválida {ratio}; no aplicado",
+    "splitFractional": "split {id} ({symbol}): {ratio} dejaría acciones fraccionarias; no aplicado",
+    "splitOptions": "split {id} ({symbol}): hay opciones abiertas sobre {symbol}; la demo no ajusta contratos",
+    "docSplitNoDate": "doc {id}: split sin executedAt válido; no entra en el libro",
+    "docSplitIncoherent": "doc {id}: split con datos de precio, comisión, fx o contrato, o cantidad incoherente (corrupción); no entra en el libro",
+    "docSplitInvalid": "doc {id}: split inválido (símbolo o razón); no entra en el libro"
+  }
 }

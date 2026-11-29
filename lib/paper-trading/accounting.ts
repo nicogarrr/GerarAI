@@ -30,6 +30,10 @@ import {
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension
 // .ts en runtime; tsc la prohibe (TS5097). Mismo patron que los guards.
 } from './types.ts';
+// @ts-expect-error -- node --test exige la extension .ts en runtime; tsc la prohibe (TS5097).
+import { translateMessage } from '../i18n/translate.ts';
+
+const vmsg = (key: string, vars: Record<string, string | number>) => translateMessage('es', key, vars);
 
 type Lot = { quantity: number; price: number };
 
@@ -79,7 +83,7 @@ export function computeManualDemoAccount(
         const symbol = split.symbol.toUpperCase();
         const { ratioNew, ratioOld } = split;
         if (!Number.isInteger(ratioNew) || !Number.isInteger(ratioOld) || ratioNew <= 0 || ratioOld <= 0 || ratioNew === ratioOld) {
-            violations.push(`split ${split.clientOrderId} (${symbol}): razón inválida ${ratioNew}:${ratioOld}; no aplicado`);
+            violations.push(vmsg('paperTrading.violations.splitRatio', { id: split.clientOrderId, symbol, ratio: `${ratioNew}:${ratioOld}` }));
             return;
         }
         const suffix = `|A:${symbol}`;
@@ -89,7 +93,7 @@ export function computeManualDemoAccount(
         for (const k of keys) {
             for (const lot of lots.get(k)!) {
                 if ((lot.quantity * ratioNew) % ratioOld !== 0) {
-                    violations.push(`split ${split.clientOrderId} (${symbol}): ${ratioNew}:${ratioOld} dejaría acciones fraccionarias; no aplicado`);
+                    violations.push(vmsg('paperTrading.violations.splitFractional', { id: split.clientOrderId, symbol, ratio: `${ratioNew}:${ratioOld}` }));
                     return;
                 }
             }
@@ -101,7 +105,7 @@ export function computeManualDemoAccount(
             }
         }
         if ([...lots.keys()].some((k) => k.includes(`|O:${symbol}:`) && (lots.get(k) ?? []).length > 0)) {
-            violations.push(`split ${split.clientOrderId} (${symbol}): hay opciones abiertas sobre ${symbol}; la demo no ajusta contratos`);
+            violations.push(vmsg('paperTrading.violations.splitOptions', { id: split.clientOrderId, symbol }));
         }
     };
 

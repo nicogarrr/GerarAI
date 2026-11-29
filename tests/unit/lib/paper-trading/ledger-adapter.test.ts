@@ -211,3 +211,15 @@ describe('docsToLedger - split con datos de dinero', () => {
         expect(r.violations).toHaveLength(1);
     });
 });
+
+describe('docsToLedger - mensajes de split en inglés', () => {
+    it('los tres mensajes de doc split se traducen', async () => {
+        const { paperTradingMessage } = await import('@/lib/paper-trading/messages-en');
+        const b = { kind: 'split' as const, symbol: 'SAN', name: 'SAN', quantity: 2, status: 'filled' as const, fillPrice: null, fee: 0, clientOrderId: 'm1', executedAt: new Date(1_700_000_000_000), splitNew: 2, splitOld: 1 };
+        const r = docsToLedger([{ ...b, executedAt: null }, { ...b, clientOrderId: 'm2', fee: 5 }, { ...b, clientOrderId: 'm3', splitOld: 2 }]);
+        const en = r.violations.map((v) => paperTradingMessage(v, 'en'));
+        expect(en.some((v) => /without a valid executedAt/.test(v))).toBe(true);
+        expect(en.some((v) => /inconsistent quantity/.test(v))).toBe(true);
+        expect(en.some((v) => /invalid split/.test(v))).toBe(true);
+    });
+});

@@ -7,6 +7,10 @@
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension
 // .ts en runtime; tsc la prohibe (TS5097). Mismo patron que los guards.
 import { toFill, type Fill, type LedgerEntry } from './types.ts';
+// @ts-expect-error -- node --test exige la extension .ts en runtime; tsc la prohibe (TS5097).
+import { translateMessage } from '../i18n/translate.ts';
+
+const vmsg = (key: string, id: string) => translateMessage('es', key, { id });
 
 export type PersistedTradeDoc = {
     _id?: unknown;
@@ -86,15 +90,15 @@ export function docsToLedger(docs: PersistedTradeDoc[]): AdaptedLedger {
         if (doc.kind === 'split') {
             const n = doc.splitNew; const o = doc.splitOld;
             if (!Number.isFinite(executedAtMs) || executedAtMs <= 0) {
-                violations.push(`doc ${docId(doc)}: split sin executedAt válido; no entra en el libro`);
+                violations.push(vmsg('paperTrading.violations.docSplitNoDate', docId(doc)));
                 continue;
             }
             if (doc.fillPrice != null || (doc.fee ?? 0) !== 0 || doc.fxFrom || doc.fxTo || doc.contract || doc.quantity !== n) {
-                violations.push(`doc ${docId(doc)}: split con datos de precio/comisión/fx/contrato o cantidad incoherente (corrupción); no entra en el libro`);
+                violations.push(vmsg('paperTrading.violations.docSplitIncoherent', docId(doc)));
                 continue;
             }
             if (!doc.symbol || !Number.isInteger(n) || !Number.isInteger(o) || (n as number) <= 0 || (o as number) <= 0 || n === o) {
-                violations.push(`doc ${docId(doc)}: split inválido (símbolo/razón); no entra en el libro`);
+                violations.push(vmsg('paperTrading.violations.docSplitInvalid', docId(doc)));
                 continue;
             }
             entries.push({
