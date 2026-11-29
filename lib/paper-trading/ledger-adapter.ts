@@ -10,7 +10,9 @@ import { toFill, type Fill, type LedgerEntry } from './types.ts';
 
 export type PersistedTradeDoc = {
     _id?: unknown;
-    kind: 'accion' | 'opcion' | 'fx';
+    kind: 'accion' | 'opcion' | 'fx' | 'split';
+    splitNew?: number | null;
+    splitOld?: number | null;
     symbol?: string;
     name?: string;
     contract?: {
@@ -77,6 +79,22 @@ export function docsToLedger(docs: PersistedTradeDoc[]): AdaptedLedger {
             }
             entries.push({
                 kind: 'fx', from: doc.fxFrom, to: doc.fxTo, amountFrom: doc.quantity, rate: doc.fillPrice,
+                executedAt: executedAtMs, source: 'manual-simulado', clientOrderId: doc.clientOrderId, tiebreak,
+            });
+            continue;
+        }
+        if (doc.kind === 'split') {
+            const n = doc.splitNew; const o = doc.splitOld;
+            if (!Number.isFinite(executedAtMs) || executedAtMs <= 0) {
+                violations.push(`doc ${docId(doc)}: split sin executedAt válido; no entra en el libro`);
+                continue;
+            }
+            if (!doc.symbol || !Number.isInteger(n) || !Number.isInteger(o) || (n as number) <= 0 || (o as number) <= 0 || n === o) {
+                violations.push(`doc ${docId(doc)}: split inválido (símbolo/razón); no entra en el libro`);
+                continue;
+            }
+            entries.push({
+                kind: 'split', symbol: doc.symbol, ratioNew: n as number, ratioOld: o as number,
                 executedAt: executedAtMs, source: 'manual-simulado', clientOrderId: doc.clientOrderId, tiebreak,
             });
             continue;

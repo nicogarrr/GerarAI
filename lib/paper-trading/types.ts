@@ -91,7 +91,26 @@ export interface FxConversion {
     tiebreak?: number;
 }
 
-export type LedgerEntry = Fill | FxConversion;
+/**
+ * Ajuste manual por split de acciones (ledger entry explícita, no silenciosa).
+ * El usuario indica símbolo y razón: `ratioNew` acciones nuevas por cada
+ * `ratioOld` antiguas (2:1 directo = 2/1; contrasplit 1:10 = 1/10). No mueve
+ * efectivo; solo reescala cantidad y coste de los lotes abiertos del símbolo.
+ * Solo acciones: las opciones NO se ajustan (queda en violations si existen).
+ */
+export interface SplitAdjustment {
+    kind: 'split';
+    symbol: string;
+    ratioNew: number;
+    ratioOld: number;
+    /** MILISEGUNDOS epoch UTC (Date.getTime()). */
+    executedAt: number;
+    source: 'manual-simulado';
+    clientOrderId: string;
+    tiebreak?: number;
+}
+
+export type LedgerEntry = Fill | FxConversion | SplitAdjustment;
 
 export interface PaperPosition {
     instrumentKey: string;

@@ -182,3 +182,17 @@ describe('huecos restantes (ramas y línea 53)', () => {
         expect(entries[0].tiebreak).toBeUndefined();
     });
 });
+
+describe('docsToLedger - split', () => {
+    const base = { kind: 'split' as const, symbol: 'SAN', name: 'SAN', quantity: 2, status: 'filled' as const, fillPrice: null, fee: 0, clientOrderId: 'split-doc-1', executedAt: new Date(1_700_000_000_000) };
+    it('un split válido entra en el libro', () => {
+        const r = docsToLedger([{ ...base, splitNew: 2, splitOld: 1 }]);
+        expect(r.violations).toEqual([]);
+        expect(r.entries[0]).toMatchObject({ kind: 'split', symbol: 'SAN', ratioNew: 2, ratioOld: 1 });
+    });
+    it('un split corrupto deja violation visible y no entra', () => {
+        const r = docsToLedger([{ ...base, splitNew: 2, splitOld: 2 }, { ...base, clientOrderId: 'x', splitNew: null, splitOld: 1 }]);
+        expect(r.entries).toEqual([]);
+        expect(r.violations).toHaveLength(2);
+    });
+});

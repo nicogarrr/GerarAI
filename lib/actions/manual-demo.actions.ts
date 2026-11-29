@@ -124,7 +124,7 @@ export type ManualDemoOrderResult =
 
 export type ManualDemoOrderRow = {
     clientOrderId: string;
-    kind: 'accion' | 'opcion' | 'fx';
+    kind: 'accion' | 'opcion' | 'fx' | 'split';
     symbol: string;
     name: string;
     side: 'buy' | 'sell';

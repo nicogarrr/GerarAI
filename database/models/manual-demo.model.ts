@@ -56,7 +56,7 @@ export interface ManualDemoTradeDoc extends Document {
     userId: string;
     /** Idempotencia: el cliente genera uno por intento de orden. */
     clientOrderId: string;
-    kind: 'accion' | 'opcion' | 'fx';
+    kind: 'accion' | 'opcion' | 'fx' | 'split';
     symbol: string;
     name: string;
     /** Solo opciones: identidad completa del contrato. */
@@ -74,6 +74,9 @@ export interface ManualDemoTradeDoc extends Document {
     /** Solo fx: divisa origen (el importe va en quantity/price como from/rate). */
     fxFrom: 'EUR' | 'USD' | null;
     fxTo: 'EUR' | 'USD' | null;
+    /** Solo split: razón `splitNew` nuevas por `splitOld` antiguas (quantity=splitNew; fillPrice null). */
+    splitNew: number | null;
+    splitOld: number | null;
     quantity: number;
     status: 'filled' | 'rejected';
     /** Precio de ejecución por acción/prima; null si se rechazó. */
@@ -95,7 +98,7 @@ const ManualDemoTradeSchema = new Schema<ManualDemoTradeDoc>(
     {
         userId: { type: String, required: true },
         clientOrderId: { type: String, required: true },
-        kind: { type: String, enum: ['accion', 'opcion', 'fx'], required: true },
+        kind: { type: String, enum: ['accion', 'opcion', 'fx', 'split'], required: true },
         symbol: { type: String, required: true, uppercase: true, trim: true },
         name: { type: String, required: true, trim: true },
         contract: { type: Schema.Types.Mixed, default: null },
@@ -103,6 +106,8 @@ const ManualDemoTradeSchema = new Schema<ManualDemoTradeDoc>(
         openClose: { type: String, enum: ['open', 'close'], required: true },
         fxFrom: { type: String, enum: ['EUR', 'USD', null], default: null },
         fxTo: { type: String, enum: ['EUR', 'USD', null], default: null },
+        splitNew: { type: Number, default: null },
+        splitOld: { type: Number, default: null },
         // @ts-expect-error -- validador condicional por kind; el tipo de
         // Mongoose no admite `this` en validator de path.
         quantity: {
@@ -113,7 +118,7 @@ const ManualDemoTradeSchema = new Schema<ManualDemoTradeDoc>(
                 // Acciones y contratos: enteros. FX: importe con decimales
                 // permitido (convertir 50,50 EUR no puede exigir entero).
                 validator(this: { kind?: string }, v: number) {
-                    return this.kind === 'fx' ? v > 0 : Number.isInteger(v) && v >= 1;
+                    return this.kind === 'fx' ? v > 0 : Number.isInteger(v) && v >= 1;  // split: quantity = splitNew (entero)
                 },
                 message: 'acciones/contratos enteros; fx admite importe con decimales',
             },
@@ -147,6 +152,10 @@ ManualDemoTradeSchema.pre('validate', async function validateManualDemoCross(thi
         if (!this.fxFrom || !this.fxTo) bad('fx requiere fxFrom y fxTo');
         if (this.fxFrom === this.fxTo) bad('fx con origen === destino crearía dinero');
         if (!(this.fillPrice == null || this.fillPrice > 0)) bad('fx: tipo de cambio (fillPrice) debe ser > 0');
+    } else if (this.kind === 'split') {
+        const n = this.splitNew; const o = this.splitOld;
+        if (!(Number.isInteger(n) && (n as number) > 0 && Number.isInteger(o) && (o as number) > 0 && n !== o)) bad('split requiere razón entera positiva distinta de 1:1');
+        if (this.contract != null) bad('split no lleva contrato');
     } else if (this.status === 'filled' && !this.currency) {
         bad('fill de acción/opción requiere divisa (currency)');
     }
@@ -157,6 +166,10 @@ ManualDemoTradeSchema.pre('validate', async function validateManualDemoCross(thi
         }
     } else if (this.contract != null) {
         bad('acción no lleva contrato de opción');
+    }
+    if (this.kind === 'split') {
+        if (this.status === 'filled' && (!(this.executedAt instanceof Date) || Number.isNaN(this.executedAt.getTime()))) bad('filled requiere executedAt');
+        return;
     }
     if (this.status === 'filled') {
         if (!(typeof this.fillPrice === 'number' && this.fillPrice > 0)) bad('filled requiere fillPrice > 0');

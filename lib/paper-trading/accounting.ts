@@ -13,9 +13,9 @@
  * - Las entradas inválidas (toFill devuelve null) no llegan aquí: las
  *   acciones las rechazan y quedan en el historial como rejected.
  *
- * Limitación declarada: NO se aplican acciones corporativas (splits,
- * dividendos, ampliaciones); una posición mantenida a través de una de
- * ellas queda descuadrada y se dice en la pantalla.
+ * Acciones corporativas: solo los splits de acciones se aplican, y solo
+ * cuando el usuario los registra (SplitAdjustment). Dividendos, ampliaciones
+ * y ajustes de opciones NO se aplican; se dice en la pantalla.
  */
 
 import {
@@ -26,6 +26,7 @@ import {
     type FxConversion,
     type LedgerEntry,
     type PaperPosition,
+    type SplitAdjustment,
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension
 // .ts en runtime; tsc la prohibe (TS5097). Mismo patron que los guards.
 } from './types.ts';
@@ -72,6 +73,36 @@ export function computeManualDemoAccount(
         }
         cash[fx.from] = r2(cash[fx.from] - fx.amountFrom);
         cash[fx.to] = r2(cash[fx.to] + fx.amountFrom * fx.rate);
+    };
+
+    const applySplit = (split: SplitAdjustment) => {
+        const symbol = split.symbol.toUpperCase();
+        const { ratioNew, ratioOld } = split;
+        if (!Number.isInteger(ratioNew) || !Number.isInteger(ratioOld) || ratioNew <= 0 || ratioOld <= 0 || ratioNew === ratioOld) {
+            violations.push(`split ${split.clientOrderId} (${symbol}): razón inválida ${ratioNew}:${ratioOld}; no aplicado`);
+            return;
+        }
+        const suffix = `|A:${symbol}`;
+        const keys = [...lots.keys()].filter((k) => k.endsWith(suffix) && (lots.get(k) ?? []).length > 0);
+        // Sin acciones fraccionarias en la demo: si algún lote no queda entero
+        // (contrasplit), NO se aplica a ese símbolo y queda visible.
+        for (const k of keys) {
+            for (const lot of lots.get(k)!) {
+                if ((lot.quantity * ratioNew) % ratioOld !== 0) {
+                    violations.push(`split ${split.clientOrderId} (${symbol}): ${ratioNew}:${ratioOld} dejaría acciones fraccionarias; no aplicado`);
+                    return;
+                }
+            }
+        }
+        for (const k of keys) {
+            for (const lot of lots.get(k)!) {
+                lot.quantity = (lot.quantity * ratioNew) / ratioOld;
+                lot.price = (lot.price * ratioOld) / ratioNew;
+            }
+        }
+        if ([...lots.keys()].some((k) => k.includes(`|O:${symbol}:`) && (lots.get(k) ?? []).length > 0)) {
+            violations.push(`split ${split.clientOrderId} (${symbol}): hay opciones abiertas sobre ${symbol}; la demo no ajusta contratos`);
+        }
     };
 
     const applyFill = (fill: Fill) => {
@@ -131,6 +162,7 @@ export function computeManualDemoAccount(
 
     for (const { entry } of ordered) {
         if ('kind' in entry && entry.kind === 'fx') applyFx(entry);
+        else if ('kind' in entry && entry.kind === 'split') applySplit(entry);
         else applyFill(entry as Fill);
     }
 
@@ -139,7 +171,7 @@ export function computeManualDemoAccount(
     for (const [key, queue] of lots) {
         const quantity = queue.reduce((acc, lot) => acc + lot.quantity, 0);
         if (quantity <= 0) continue;
-        const last = ordered.map((o) => o.entry).filter((e): e is Fill => !('kind' in e) || e.kind !== 'fx')
+        const last = ordered.map((o) => o.entry).filter((e): e is Fill => !('kind' in e))
             .filter((f) => `${f.currency}|${instrumentKey(f.instrument)}` === key).at(-1);
         const cost = queue.reduce((acc, lot) => acc + lot.quantity * lot.price, 0);
         positions.push({
