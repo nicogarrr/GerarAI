@@ -35,7 +35,7 @@ export default async function SettingsContent({ declarant, llm, llmUsage, curren
         {[
           ['idioma', t('settings.sections.language')], ['ibkr', t('settings.sections.ibkr')], ['divisa', t('settings.sections.currency')], ['telegram', t('settings.sections.telegram')], ['dca', t('settings.sections.dca')], ['llm', t('settings.sections.llm')], ['fiscal', t('settings.sections.tax')],
         ].map(([id, label]) => (
-          <a className="flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-gray-300 transition hover:border-teal-500 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400" href={`#${id}`} key={id}>
+          <a className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-gray-300 transition hover:border-teal-500 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400" href={`#${id}`} key={id}>
             {label}
           </a>
         ))}

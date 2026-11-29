@@ -82,4 +82,10 @@ describe('zona táctil de enlaces inline', () => {
         const s = src('app/(root)/temas/page.tsx');
         expect(s).toContain("className=\"relative text-teal-300 underline before:absolute before:-inset-4 before:content-[''] hover:text-teal-200\" href=\"/cuellos\"");
     });
+
+    it('las anclas de sección de /settings son 44×44 también con etiquetas cortas («IA» medía 39,7 px de ancho, 29-nov)', () => {
+        const s = src('components/settings/SettingsContent.tsx');
+        expect(s).toContain('min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3');
+    });
+
 });
