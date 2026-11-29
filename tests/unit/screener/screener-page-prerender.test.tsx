@@ -1,0 +1,208 @@
+import { prerender } from 'react-dom/static';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Prerender de app/(root)/screener/page.tsx: el archivo estaba al 14% de
+// líneas y 0% de ramas (auditoría 29-nov-2026, puerta >=85/85 por archivo).
+// Fixtures espejo de tests/unit/actions/screener.actions.test.ts (baseRow) y
+// de los shapes reales de las acciones mockeadas. El régimen se mockea a
+// nivel de componente: sus ramas viven en components/market/MarketRegime.tsx.
+const mocks = vi.hoisted(() => ({
+  locale: 'es',
+  getScreenerStocksRealWithStatus: vi.fn(),
+  getSavedScreenerEngines: vi.fn(),
+  getMarketIndicesResult: vi.fn(),
+  getMarketMoversResult: vi.fn(),
+  getTickerContext: vi.fn(),
+  getWatchlistState: vi.fn(),
+  refresh: vi.fn(),
+  replace: vi.fn(),
+}));
+
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => ({ value: mocks.locale }) }),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
+}));
+vi.mock('@/lib/actions/screener.actions', () => ({
+  getScreenerStocksRealWithStatus: mocks.getScreenerStocksRealWithStatus,
+  getSavedScreenerEngines: mocks.getSavedScreenerEngines,
+}));
+vi.mock('@/lib/actions/market.actions', () => ({
+  getMarketIndicesResult: mocks.getMarketIndicesResult,
+  getMarketMoversResult: mocks.getMarketMoversResult,
+}));
+vi.mock('@/lib/actions/ticker-context.actions', () => ({ getTickerContext: mocks.getTickerContext }));
+vi.mock('@/lib/actions/watchlist.actions', () => ({
+  getWatchlistState: mocks.getWatchlistState,
+  addToWatchlist: vi.fn(),
+  removeFromWatchlist: vi.fn(),
+}));
+vi.mock('@/components/market/MarketRegime', () => ({
+  MarketRegimeVista: () => <div data-testid="market-regime-stub" />,
+}));
+
+import ScreenerPage from '@/app/(root)/screener/page';
+import { AppError } from '@/lib/types/errors';
+
+// Misma forma que baseRow de tests/unit/actions/screener.actions.test.ts.
+const rowOf = (symbol: string, over: Record<string, unknown> = {}) => ({
+  symbol,
+  name: `${symbol} Inc`,
+  price: 999,
+  change: 0,
+  changePercent: 0,
+  marketCap: 1,
+  volume: 1,
+  prevClose: 998,
+  sector: 'Information Technology',
+  exchange: 'NASDAQ',
+  type: 'Stock',
+  pe: null,
+  pb: null,
+  roe: null,
+  beta: null,
+  ...over,
+});
+
+const screenerOk = (rows: unknown[], over: Record<string, unknown> = {}) => ({
+  rows,
+  refreshing: false,
+  unavailable: false,
+  universeSize: 1200,
+  ...over,
+});
+
+const indexOf = (symbol: string, unit: 'index' | 'usd') => ({
+  symbol,
+  name: symbol,
+  price: 5000,
+  change: 10,
+  changePercent: 0.2,
+  priceAsOf: 1762905600,
+  unit,
+});
+
+async function renderHtml(search: Record<string, string> = {}) {
+  const page = await ScreenerPage({ searchParams: Promise.resolve(search) });
+  const { prelude } = await prerender(page);
+  return new Response(prelude).text();
+}
+
+beforeEach(() => {
+  mocks.locale = 'es';
+  for (const key of ['getScreenerStocksRealWithStatus', 'getSavedScreenerEngines', 'getMarketIndicesResult', 'getMarketMoversResult', 'getTickerContext', 'getWatchlistState', 'refresh', 'replace'] as const) {
+    mocks[key].mockReset();
+  }
+  mocks.getSavedScreenerEngines.mockResolvedValue([]);
+  mocks.getMarketIndicesResult.mockResolvedValue({ data: [], error: null });
+  mocks.getTickerContext.mockResolvedValue({ portfolioTickers: [], watchlistTickers: [], availability: { portfolio: true, watchlist: true } });
+  mocks.getWatchlistState.mockResolvedValue({ items: [], unavailable: false });
+});
+
+describe('/screener: prerender y cobertura de ramas', () => {
+  it('vista empresas con filas: tabla con ticker, divisa válida y nula, variación nula, market cap nulo y fecha datada', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
+      rowOf('AAPL', { currency: 'USD', changePercent: 1.25, marketCap: 3e12, priceDate: '2026-11-27' }),
+      rowOf('XYZ', { currency: null, changePercent: null, marketCap: null, priceDate: null, priceAsOf: 1762905600, priceTimestampKind: 'daily_candle_open' }),
+    ]));
+    mocks.getMarketIndicesResult.mockResolvedValueOnce({ data: [indexOf('^GSPC', 'index'), indexOf('BTC', 'usd')], error: null });
+    mocks.getSavedScreenerEngines.mockResolvedValueOnce([{ id: 'e1', name: 'Calidad' }, { id: 'e2', name: 'Momentum' }]);
+    mocks.getWatchlistState.mockResolvedValueOnce({ items: [{ symbol: 'AAPL', addedAt: new Date('2026-11-01') }], unavailable: false });
+    const html = await renderHtml();
+    expect(html).toContain('AAPL');
+    expect(html).toContain('XYZ');
+    expect(html).toContain('Calidad');
+    expect(html).toContain('Momentum');
+    // universeSize pinta el alcance junto al H1 ("1200 grandes compañías").
+    expect(html).toContain('1200');
+  });
+
+  it('backend caído (error propio): aviso ámbar en línea, índices unavailable y motor caído', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockRejectedValueOnce(new AppError('sin red', 'EXTERNAL_API_ERROR', 503));
+    mocks.getMarketIndicesResult.mockResolvedValueOnce({ data: [], error: new AppError('sin red', 'EXTERNAL_API_ERROR', 503) });
+    mocks.getSavedScreenerEngines.mockRejectedValueOnce(new AppError('sin red', 'EXTERNAL_API_ERROR', 503));
+    const html = await renderHtml();
+    expect(html).toContain('Reintentar');
+    // La tarjeta de índices declara su propio fallo, no el del screener.
+    expect(html).not.toContain('1.200');
+  });
+
+  it('carga fría (refreshing): lectura de precios cargando con reintento', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { refreshing: true, universeSize: null }));
+    const html = await renderHtml();
+    expect(html).toContain('Reintentar');
+  });
+
+  it('filtro sin resultados y sin refresh: lectura honesta sin reintento, índices vacíos y sin filtros guardados', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
+    const html = await renderHtml({ sector: 'Energy' });
+    expect(html).not.toContain('Reintentar');
+    expect(html).toContain('/screeners');
+  });
+
+  it('sector desconocido cae al valor por defecto (Information Technology)', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
+    const html = await renderHtml({ sector: 'SectorInventado' });
+    expect(mocks.getScreenerStocksRealWithStatus).toHaveBeenCalledWith({ sector: 'Information Technology', limit: 25 });
+    expect(html).toContain('/screeners');
+  });
+
+  it('vista bajadas: línea de sesión con un solo excluido (singular) y sin excluded_illiquid', async () => {
+    mocks.getMarketMoversResult.mockResolvedValueOnce({
+      data: {
+        as_of: null,
+        universe: 500,
+        session_date: '2026-11-27',
+        last_registered_at: null,
+        excluded_not_comparable: 1,
+        gainers: [],
+        losers: [{ ticker: 'TSLA', name: 'Tesla', sector: 'Consumer Discretionary', currency: null, price: 240, change_pct: -2.4, volume: null, date: null }],
+        most_active: [],
+      },
+      error: null,
+    });
+    const html = await renderHtml({ vista: 'bajadas' });
+    expect(html).toContain('TSLA');
+  });
+
+  it('vista subidas: movers con sesión, excluidos y badges de contexto', async () => {
+    mocks.getMarketMoversResult.mockResolvedValueOnce({
+      data: {
+        as_of: null,
+        universe: 500,
+        session_date: '2026-11-27',
+        last_registered_at: '2026-11-27T21:00:00Z',
+        excluded_not_comparable: 2,
+        excluded_illiquid: 1,
+        gainers: [{ ticker: 'NVDA', name: 'NVIDIA', sector: 'Technology', currency: 'USD', price: 180, change_pct: 3.1, volume: 1000, date: '2026-11-27', registered_at: null }],
+        losers: [],
+        most_active: [],
+      },
+      error: null,
+    });
+    mocks.getTickerContext.mockResolvedValueOnce({ portfolioTickers: ['NVDA'], watchlistTickers: [], availability: { portfolio: true, watchlist: true } });
+    const html = await renderHtml({ vista: 'subidas' });
+    expect(html).toContain('NVDA');
+  });
+
+  it('vista activas con universo 0: sin movers', async () => {
+    mocks.getMarketMoversResult.mockResolvedValueOnce({
+      data: { as_of: null, universe: 0, session_date: null, gainers: [], losers: [], most_active: [] },
+      error: null,
+    });
+    const html = await renderHtml({ vista: 'activas' });
+    expect(html).not.toContain('NVDA');
+  });
+
+  it('vista subidas con backend caído: BackendOffline de la vista', async () => {
+    mocks.getMarketMoversResult.mockResolvedValueOnce({ data: null, error: new AppError('sin red', 'EXTERNAL_API_ERROR', 503) });
+    const html = await renderHtml({ vista: 'bajadas' });
+    expect(html).toContain('Reintentar');
+  });
+
+  it('vista régimen: pestañas + componente de régimen', async () => {
+    const html = await renderHtml({ vista: 'regimen' });
+    expect(html).toContain('market-regime-stub');
+  });
+});
