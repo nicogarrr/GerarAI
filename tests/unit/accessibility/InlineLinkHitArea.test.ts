@@ -88,4 +88,10 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).toContain('min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3');
     });
 
+    it('el ticker del screener es 44×44 reales también en anchura (35-43 px medidos en prod, 29-nov)', () => {
+        // min-h-[44px] ya estaba; la auditoría rechaza altura sin anchura.
+        const s = src('app/(root)/screener/page.tsx');
+        expect(s).toContain('className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center font-semibold text-teal-300 hover:text-teal-200"');
+        expect(s).not.toContain('className="inline-flex min-h-[44px] items-center font-semibold text-teal-300 hover:text-teal-200"');
+    });
 });
