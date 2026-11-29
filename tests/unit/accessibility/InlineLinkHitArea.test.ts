@@ -69,4 +69,10 @@ describe('zona táctil de enlaces inline', () => {
         // Nada de pseudo-expansión en esta lista densa: solaparía la fila vecina.
         expect(s).not.toContain('underline before:-inset');
     });
+
+    it('el botón «Actualizar estado» del aviso de IA va a 44×44 reales en móvil (32 px medidos en prod, 29-nov)', () => {
+        const s = src('components/ai/AiAvailabilityNotice.tsx');
+        expect(s).toContain('inline-flex min-h-11 min-w-11 items-center underline underline-offset-2');
+        expect(s).toContain('sm:min-h-9');
+    });
 });
