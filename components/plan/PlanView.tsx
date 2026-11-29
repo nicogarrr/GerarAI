@@ -365,7 +365,8 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                                 <Link
                                     key={ticker}
                                     href={`/research/${encodeURIComponent(ticker)}`}
-                                    className="rounded-lg border border-gray-700 px-3 py-1.5 font-mono text-sm font-semibold text-teal-300 transition hover:border-teal-700 hover:text-teal-200"
+                                    // Medido a 375 px (29-nov-2026): 34-36 px de alto.
+                                    className="inline-flex items-center rounded-lg border border-gray-700 px-3 py-1.5 font-mono text-sm font-semibold text-teal-300 transition hover:border-teal-700 hover:text-teal-200 max-sm:min-h-11"
                                 >
                                     {ticker}
                                 </Link>

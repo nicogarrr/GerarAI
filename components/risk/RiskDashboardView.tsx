@@ -251,7 +251,10 @@ function positionLink(position: DataRecord) {
         return (
             <Link
                 href={href}
-                className="relative font-mono font-bold text-teal-300 before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:text-teal-200 hover:underline"
+                // Medido a 375 px (29-nov-2026): el area efectiva quedaba en
+                // 18-52 x 34 px («V» apenas 18 px de ancho). En movil la caja
+                // misma llega a 44x44 y el pseudo-elemento ya no hace falta.
+                className="relative inline-flex items-center font-mono font-bold text-teal-300 before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:text-teal-200 hover:underline max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center max-sm:before:content-none"
             >
                 {label}
             </Link>

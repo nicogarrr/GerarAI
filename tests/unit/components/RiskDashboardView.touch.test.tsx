@@ -34,4 +34,19 @@ describe('RiskDashboardView: objetivos tactiles', () => {
         expect(link.className).toContain('inline-flex');
         expect(link.className).toContain('items-center');
     });
+
+    it('cada ticker de posicion enlazado es un objetivo tactil de al menos 44px en movil', () => {
+        // Medido en prod a 375 px (29-nov-2026): el area efectiva quedaba en
+        // 18-52 x 34 px; un ticker de una letra («V») apenas tenia 18 px de ancho.
+        render(<RiskDashboardView initialDashboard={base} />);
+        const links = screen.getAllByRole('link', { name: 'ASTS' });
+        expect(links.length).toBeGreaterThan(0);
+        for (const link of links) {
+            expect(link.getAttribute('href')).toBe('/research/ASTS');
+            expect(link.className).toContain('max-sm:min-h-11');
+            expect(link.className).toContain('max-sm:min-w-11');
+            expect(link.className).toContain('inline-flex');
+            expect(link.className).toContain('items-center');
+        }
+    });
 });
