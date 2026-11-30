@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
 from app.api.routes.workflows import WorkflowRunRequest, run_workflow
-from app.core.database import Base
+from app.core.database import Base, _scope_tenant_queries
 from app.models import Company, Tenant, WorkflowRun
 from app.services import workflow_run_service as wrs
 
@@ -37,6 +37,21 @@ def db():
     yield session
     session.close()
     engine.dispose()
+
+
+@pytest.fixture
+def explicit_scope_only():
+    """Quita el listener global de scope por tenant.
+
+    Es una segunda capa: con ella activa, el predicado explicito de la ruta
+    (tenant_filters) es redundante y borrarlo no se notaria. Sin ella, solo el
+    predicado de la ruta separa los tenants.
+    """
+    event.remove(Session, "do_orm_execute", _scope_tenant_queries)
+    try:
+        yield
+    finally:
+        event.listen(Session, "do_orm_execute", _scope_tenant_queries)
 
 
 def _run(db, tenant_id, name, key):
@@ -63,10 +78,13 @@ def _patch(monkeypatch, cls_path, method, result):
 
 # --- ThesisApprovalWorkflow --------------------------------------------------
 
-def test_approval_without_run_id_is_resolved_by_key_within_tenant(db, monkeypatch):
-    mine = _run(db, db.info["tenant_id"], APPROVAL, "k-1")
-    _run(db, db.info["other_tenant_id"], APPROVAL, "k-1")  # misma clave, otro tenant
+def test_approval_without_run_id_is_resolved_by_key_within_tenant(db, monkeypatch, explicit_scope_only):
+    # Distractores ANTES del correcto: db.scalar devuelve la primera fila, asi que
+    # sin el filtro de clave o de tenant acertaria el distractor.
+    _run(db, db.info["tenant_id"], SHADOW, "k-1")  # misma clave, otro workflow
     _run(db, db.info["tenant_id"], APPROVAL, "k-2")  # otro run del mismo tenant
+    _run(db, db.info["other_tenant_id"], APPROVAL, "k-1")  # misma clave, otro tenant
+    mine = _run(db, db.info["tenant_id"], APPROVAL, "k-1")
     _patch(monkeypatch, "app.services.thesis_graph_approval_service.ThesisGraphApprovalService",
            "start", {"status": "awaiting_approval"})
     out = run_workflow(APPROVAL, _payload(), db=db, idempotency_key="k-1")
@@ -98,9 +116,11 @@ def test_approval_requires_tenant_context(db):
 
 # --- ThesisShadowComparisonWorkflow -------------------------------------------
 
-def test_shadow_replay_without_run_id_is_resolved_by_key_within_tenant(db, monkeypatch):
+def test_shadow_replay_without_run_id_is_resolved_by_key_within_tenant(db, monkeypatch, explicit_scope_only):
+    _run(db, db.info["tenant_id"], APPROVAL, "s-1")  # misma clave, otro workflow
+    _run(db, db.info["tenant_id"], SHADOW, "s-2")  # otra clave, mismo tenant
+    _run(db, db.info["other_tenant_id"], SHADOW, "s-1")  # misma clave, otro tenant
     mine = _run(db, db.info["tenant_id"], SHADOW, "s-1")
-    _run(db, db.info["other_tenant_id"], SHADOW, "s-1")
     _patch(monkeypatch, "app.services.thesis_shadow_service.ThesisShadowService", "run",
            {"status": "completed", "idempotent_replay": True})
     out = run_workflow(SHADOW, _payload(), db=db, idempotency_key="s-1")
