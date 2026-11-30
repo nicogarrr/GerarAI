@@ -11,12 +11,14 @@ from sqlalchemy import case, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.i18n import current_language
 from app.llm import LLMRequest, Message, ResponseFormat
 from app.llm.chat_provider import create_chat_llm_provider
 from app.llm.json import parse_json_response
 from app.llm.model_aliases import is_owner_approved_model
 from app.models import KnowledgeChunk, KnowledgeDocument
 from app.services import knowledge_analysis
+from app.services.llm_output_guard import inspect_text
 from app.services.prompt_registry import get_prompt
 
 _PROMPT = get_prompt("knowledge_chat", allow_remote=False)
@@ -195,6 +197,22 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
     return chosen, "semantica_y_texto" if semantic else "solo_texto"
 
 
+_SKIP_PROSE_GUARD_KEYS = frozenset({"quote", "quotes", "source_url", "title", "author", "citation", "citations"})
+
+
+def _iter_strings(node: object):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            if k in _SKIP_PROSE_GUARD_KEYS:
+                continue
+            yield from _iter_strings(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _iter_strings(v)
+
+
 def _citation(chunk, document, quote: str) -> dict:
     pages = {b.get("page") for b in (chunk.metadata_ or {}).get("block_metadata", [])
              if isinstance(b, dict) and isinstance(b.get("page"), int)}
@@ -262,6 +280,12 @@ async def ask_library(db: Session, question: str, *, scope: str = "letters",
             analysis = knowledge_analysis.validate(parse_json_response(response.text), sources)
             if analysis is None:
                 return degraded_analysis(result)
+            analysis_text = " ".join(
+                value
+                for value in _iter_strings(analysis)
+            )
+            if inspect_text(analysis_text, expected_language=current_language()):
+                return degraded_analysis(result)
             result.update(status="ok", answers=[], analysis=analysis, message=None)
             return result
         response = await provider.complete(LLMRequest(
@@ -314,6 +338,9 @@ async def ask_library(db: Session, question: str, *, scope: str = "letters",
             # Cifras nuevas se rechazan en vez de presentarlas como verificadas.
             if not set(re.findall(r"\d+(?:[.,]\d+)*", text)) <= set(re.findall(r"\d+(?:[.,]\d+)*", quote)):
                 drop("cifras_fuera_de_la_cita")
+                continue
+            if inspect_text(text, expected_language=current_language()):
+                drop("idioma_o_corrupcion")
                 continue
             answers.append({"text": text, "citation": {**source["citation"], "quote": quote}})
         if answers:

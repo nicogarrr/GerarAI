@@ -282,3 +282,44 @@ def test_answer_request_uses_registered_prompt_and_traces_it(monkeypatch):
     resolved = prompt_registry.get_prompt("knowledge_chat", allow_remote=False)
     assert provider.request.messages[0].content == resolved.text
     assert provider.request.metadata == resolved.trace_metadata()
+
+
+def test_knowledge_chat_rejects_cjk_output_in_answer_mode(monkeypatch):
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "0")
+    db = setup_library()
+    chunk = retrieve(db, "repurchases", scope="letters", author="Buffett")[0][0][0]
+    provider = Provider({"answers": [
+        {"text": "Las recompras añaden valor 문화?", "chunk_id": chunk.id,
+         "quote": "Repurchases can add value at sensible prices."}
+    ]})
+    result = asyncio.run(ask_library(db, "repurchases", author="Buffett", provider=provider))
+    assert result["status"] == "fragmentos"
+    assert "no superaron la verificacion de citas" in result["message"]
+
+
+def test_analysis_mode_degrades_when_validated_analysis_has_cjk_text(monkeypatch):
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "0")
+    from app.services import knowledge_analysis
+
+    monkeypatch.setattr(
+        knowledge_analysis, "validate",
+        lambda payload, sources: {"tesis": ["Las recompras crean valor 文化"], "error": "x"},
+    )
+    result = asyncio.run(ask_library(
+        setup_library(), "repurchases", author="Buffett",
+        mode="analisis", provider=Provider({"tesis": []})))
+    assert result["status"] == "fragmentos"
+    assert "no está disponible" in result["message"]
+
+
+def test_analysis_mode_keeps_clean_validated_analysis(monkeypatch):
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "0")
+    from app.services import knowledge_analysis
+
+    clean = {"tesis": ["Las recompras crean valor a precios razonables."], "error": "x"}
+    monkeypatch.setattr(knowledge_analysis, "validate", lambda payload, sources: clean)
+    result = asyncio.run(ask_library(
+        setup_library(), "repurchases", author="Buffett",
+        mode="analisis", provider=Provider({"tesis": []})))
+    assert result["status"] == "ok"
+    assert result["analysis"] == clean

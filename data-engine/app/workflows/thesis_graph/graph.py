@@ -236,7 +236,10 @@ def _build_fundamental_model_node(session_factory: Callable[[], Any]):
         with session_factory() as db:
             model = db.scalar(
                 select(FundamentalModelVersion)
-                .where(FundamentalModelVersion.company_id == company_id)
+                .where(
+                    FundamentalModelVersion.company_id == company_id,
+                    *tenant_filters(db, FundamentalModelVersion),
+                )
                 .order_by(desc(FundamentalModelVersion.version))
                 .limit(1)
             )
@@ -285,7 +288,10 @@ def _deterministic_valuation_node(session_factory: Callable[[], Any]):
         with session_factory() as db:
             snapshot = db.scalar(
                 select(FundamentalValuationSnapshot)
-                .where(FundamentalValuationSnapshot.company_id == company_id)
+                .where(
+                    FundamentalValuationSnapshot.company_id == company_id,
+                    *tenant_filters(db, FundamentalValuationSnapshot),
+                )
                 .order_by(
                     desc(FundamentalValuationSnapshot.created_at),
                     desc(FundamentalValuationSnapshot.id),
@@ -340,7 +346,10 @@ def _draft_synthesis_node(session_factory: Callable[[], Any]):
         with session_factory() as db:
             version = db.scalar(
                 select(ThesisVersion)
-                .where(ThesisVersion.company_id == company_id)
+                .where(
+                    ThesisVersion.company_id == company_id,
+                    *tenant_filters(db, ThesisVersion),
+                )
                 .order_by(desc(ThesisVersion.version))
                 .limit(1)
             )
@@ -478,7 +487,10 @@ def _deterministic_red_team_node(session_factory: Callable[[], Any]):
         with session_factory() as db:
             run = db.scalar(
                 select(RedTeamRun)
-                .where(RedTeamRun.company_id == company_id)
+                .where(
+                    RedTeamRun.company_id == company_id,
+                    *tenant_filters(db, RedTeamRun),
+                )
                 .order_by(desc(RedTeamRun.created_at), desc(RedTeamRun.id))
                 .limit(1)
             )
@@ -624,7 +636,10 @@ def _persisted_thesis_node(session_factory: Callable[[], Any]):
         with session_factory() as db:
             version = db.scalar(
                 select(ThesisVersion)
-                .where(ThesisVersion.company_id == company_id)
+                .where(
+                    ThesisVersion.company_id == company_id,
+                    *tenant_filters(db, ThesisVersion),
+                )
                 .order_by(desc(ThesisVersion.version))
                 .limit(1)
             )

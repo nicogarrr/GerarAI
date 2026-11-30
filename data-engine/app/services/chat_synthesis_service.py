@@ -666,6 +666,14 @@ def _reject_untrusted_output(payload: dict, baseline: Any, question: str) -> Non
     missing = _ungrounded_figures(answer, context)
     if missing:
         raise ValueError(f"Ungrounded number in model answer: {', '.join(missing[:5])}")
+    for section in payload.get("sections", []):
+        if not isinstance(section, dict) or section.get("kind") not in GROUNDED_SECTIONS:
+            continue
+        sec_missing = _ungrounded_figures(str(section.get("body") or ""), context)
+        if sec_missing:
+            raise ValueError(
+                f"Ungrounded number in model section ({section.get('kind')}): {', '.join(sec_missing[:5])}"
+            )
 
 
 def _figure_readings(token: str) -> list[tuple[float, int]]:

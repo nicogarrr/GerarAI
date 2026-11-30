@@ -34,6 +34,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.i18n import current_language
 from app.core.sql_chunks import sql_in_chunks
 from app.llm import (
     LLMRequest,
@@ -46,6 +47,8 @@ from app.models.entities import Company, Document, FinancialFact
 from app.services.async_bridge import run_from_any_context
 from app.services.budget import BudgetController
 from app.services.framework_terms_es import framework_term_es
+from app.services.llm_output_guard import inspect_text
+from app.services.llm_proposal_runner import paid_model_risk
 from app.services.memo_text_es import date_es, percent_es
 from app.services.number_format import format_compact_es
 from app.services.prompt_registry import get_prompt
@@ -727,6 +730,8 @@ def _validate_sections(
         seen.add(sid)
         if not isinstance(titulo, str) or not titulo.strip() or len(titulo) > 120:
             return None, "seccion_invalida"
+        if inspect_text(titulo.strip(), expected_language=current_language()):
+            return None, "idioma_o_corrupcion"
         if not isinstance(parrafos, list) or not 1 <= len(parrafos) <= 6:
             return None, "seccion_invalida"
         if not isinstance(cited, list) or not cited or any(c not in fact_ids for c in cited):
@@ -747,6 +752,8 @@ def _validate_sections(
                 return None, "parrafo_invalido"
             if _MARKUP_RE.search(text):
                 return None, "markup_detectado"
+            if inspect_text(text, expected_language=current_language()):
+                return None, "idioma_o_corrupcion"
             for match in _NUMBER_RE.findall(text):
                 surface = _surface_key(match)
                 if surface and _AMBIGUOUS_SURFACE_RE.match(surface):
@@ -922,9 +929,13 @@ def maybe_deep_narrative(
         return None
     if provider.name == "disabled":
         return None
+    if paid_model_risk(provider, request=_build_request(facts, None)):
+        logger.warning("narrativa extensa: proveedor rechazado por riesgo de coste (%s)", provider.name)
+        return None
+    hy4_mode = getattr(provider, "name", "") == "hy4-go-zero"
     try:
         # Una llamada de hasta 4000 tokens de salida; margen conservador.
-        if not budget.can_spend(db, 0.15):
+        if not budget.can_spend(db, 0 if hy4_mode else 0.15):
             return None
     except Exception:  # noqa: BLE001 - sin contexto de tenant, falla cerrado
         return None

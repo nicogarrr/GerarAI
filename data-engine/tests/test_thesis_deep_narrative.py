@@ -624,3 +624,39 @@ def test_wiring_usa_factoria_tesis_go_y_falla_cerrado(context, monkeypatch):
     assert svc.maybe_deep_narrative(
         db, _company(), _valuation(), _long_term_model(), "H.", NEWS) is None
     assert llamadas
+
+
+def test_deep_narrative_rejects_cjk_output_and_paid_model_risk(context, monkeypatch):
+    facts = _facts()
+    cjk_out = _model_output(facts)
+    cjk_out["secciones"][0]["parrafos"] = [
+        "Los ingresos fueron 100000.00 USD segun el cierre publicado y texto corrupto 문화."
+    ]
+    provider = Provider(payload=cjk_out)
+    assert _call(context, provider) is None
+
+    db, _ = context
+    monkeypatch.setattr(svc, "paid_model_risk", lambda p, request=None: "paid_risk")
+    ok_provider = Provider(payload=_model_output(facts))
+    assert svc.maybe_deep_narrative(
+        db, _company(), _valuation(), _long_term_model(), "H.", NEWS, provider=ok_provider
+    ) is None
+    assert ok_provider.requests == []
+
+
+def test_validate_sections_rejects_cjk_title_with_language_code():
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][0]["titulo"] = "Lo que sabemos 文化"
+    sections, reason = svc._validate_sections(out, facts)
+    assert sections is None
+    assert reason == "idioma_o_corrupcion"
+
+
+def test_validate_sections_rejects_cjk_paragraph_with_language_code():
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][0]["parrafos"][0] += " 文化"
+    sections, reason = svc._validate_sections(out, facts)
+    assert sections is None
+    assert reason == "idioma_o_corrupcion"
