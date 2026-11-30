@@ -39,7 +39,7 @@ export default function HelpTabs() {
         </p>
         <p className="mt-4 text-sm text-gray-400">
           {t('help.methodologyQuestion')}{' '}
-          <Link href="/metodologia" className="text-teal-400 underline underline-offset-4 hover:text-teal-300">
+          <Link href="/metodologia" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
             {t('help.methodologyLink')}
           </Link>
         </p>
@@ -172,7 +172,7 @@ export default function HelpTabs() {
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.glossaryTitle')}</h2>
               <p className="text-gray-200 mb-4">
                 {t('help.glossary.text')}{' '}
-                <Link href="/metodologia" className="text-teal-400 underline underline-offset-4 hover:text-teal-300">/metodologia</Link>.
+                <Link href="/metodologia" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">/metodologia</Link>.
               </p>
             </section>
           </div>

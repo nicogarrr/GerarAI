@@ -219,11 +219,11 @@ export default async function MetodologiaPage() {
           descubra el muro de sesión al pulsarlos. */}
       <p className="rounded-xl border border-gray-700/50 bg-surface-overlay p-4 text-sm leading-6 text-gray-300">
         {t('landing.metodologia.publicNotice.body')}{' '}
-        <Link href="/sign-up" className="public-footer-link">
+        <Link href="/sign-up" className="public-footer-link inline-flex min-h-11 items-center">
           {t('landing.metodologia.publicNotice.createAccount')}
         </Link>{' '}
         {t('landing.metodologia.publicNotice.or')}{' '}
-        <Link href="/sign-in" className="public-footer-link">
+        <Link href="/sign-in" className="public-footer-link inline-flex min-h-11 items-center">
           {t('landing.metodologia.publicNotice.signIn')}
         </Link>
         .
@@ -431,7 +431,7 @@ export default async function MetodologiaPage() {
           menos se ve, por decisión de producto (1 nov 2026). */}
       <p className="text-xs text-gray-500">
         {t('landing.metodologia.chartsAttribution')}{' '}
-        <a className="underline underline-offset-2 hover:text-teal-400" href="https://www.tradingview.com/" rel="noreferrer" target="_blank">
+        <a className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-teal-400" href="https://www.tradingview.com/" rel="noreferrer" target="_blank">
           TradingView
         </a>
         .

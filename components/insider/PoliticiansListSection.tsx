@@ -147,7 +147,7 @@ export function PoliticiansListSection({ view, locale = DEFAULT_LOCALE }: { view
             {data.politicians.map((card) => <PoliticianCardView card={card} key={card.member_key} locale={locale} />)}
           </ul>
           {data.total > data.politicians.length ? (
-            <Link className="self-center rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-200" href={politiciansHref(current, { n: String(shown + PAGE) })}>{t('insider.politicians.more')}</Link>
+            <Link className="inline-flex min-h-11 items-center self-center rounded-lg border border-gray-700 px-4 text-sm text-gray-200" href={politiciansHref(current, { n: String(shown + PAGE) })}>{t('insider.politicians.more')}</Link>
           ) : null}
         </>
       ) : (
