@@ -76,3 +76,12 @@ def test_enabled_config_invalida_disabled_nunca_bridge(kw, reason) -> None:
 
 def test_allowlist_es_solo_el_flash_aprobado() -> None:
     assert frozenset({"deepseek-v4.1-flash"}) == THESIS_GO_ALLOWED_MODELS
+
+
+def test_explicit_hy4_thesis_model_returns_disabled_after_cutoff(monkeypatch) -> None:
+    import app.llm.hy4 as hy4
+
+    monkeypatch.setattr(hy4, "promotion_ended", lambda now=None: True)
+    provider = create_thesis_narrative_provider(_settings(thesis_go_model="hy4-flash-free"))
+    assert isinstance(provider, DisabledProvider)
+    assert provider.reason == "hy4_promotion_window_ended_no_paid_restore"

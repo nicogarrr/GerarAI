@@ -385,6 +385,9 @@ def list_thesis_sections(ticker: str, db: Session = Depends(get_db)) -> list[The
     )
 
 
+_SYSTEM_THESIS_SECTION_KEYS = frozenset({"approval", "thesis_debate"})
+
+
 @router.post(
     "/thesis/{ticker}/versions/{thesis_version_id}/sections",
     response_model=ThesisSectionOut,
@@ -404,6 +407,17 @@ def upsert_thesis_section(
     )
     if not thesis:
         raise HTTPException(status_code=404, detail="Thesis version not found")
+    if (thesis.status or "").strip().lower() == "published":
+        raise HTTPException(
+            status_code=409,
+            detail="Una tesis publicada es inmutable; sus secciones no se editan a mano.",
+        )
+    normalized_key = payload.section_key.strip().lower()
+    if normalized_key in _SYSTEM_THESIS_SECTION_KEYS or normalized_key.startswith("narrative_"):
+        raise HTTPException(
+            status_code=409,
+            detail="Esta sección pertenece al motor de tesis y no admite edición manual.",
+        )
 
     section = db.scalar(
         select(ThesisSection).where(

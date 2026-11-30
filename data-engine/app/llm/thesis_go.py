@@ -61,7 +61,10 @@ def create_thesis_narrative_provider(
     # Explicit Hy4 selection uses the shared zero-cost transport, including
     # worker scope. Never feed this ID to the legacy Go/cascade path.
     if (settings.thesis_go_model or "").strip() == "hy4-flash-free":
-        from app.llm.hy4 import create_hy4_provider
+        from app.llm.hy4 import create_hy4_provider, promotion_ended
+
+        if promotion_ended():
+            return DisabledProvider("hy4_promotion_window_ended_no_paid_restore")
         return create_hy4_provider(settings, client)
     from app.llm.free_only import free_only_provider, restricted
     if restricted(settings):

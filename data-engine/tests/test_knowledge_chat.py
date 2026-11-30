@@ -282,3 +282,16 @@ def test_answer_request_uses_registered_prompt_and_traces_it(monkeypatch):
     resolved = prompt_registry.get_prompt("knowledge_chat", allow_remote=False)
     assert provider.request.messages[0].content == resolved.text
     assert provider.request.metadata == resolved.trace_metadata()
+
+
+def test_knowledge_chat_rejects_cjk_output_in_answer_mode(monkeypatch):
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "0")
+    db = setup_library()
+    chunk = retrieve(db, "repurchases", scope="letters", author="Buffett")[0][0][0]
+    provider = Provider({"answers": [
+        {"text": "Las recompras añaden valor 문화?", "chunk_id": chunk.id,
+         "quote": "Repurchases can add value at sensible prices."}
+    ]})
+    result = asyncio.run(ask_library(db, "repurchases", author="Buffett", provider=provider))
+    assert result["status"] == "fragmentos"
+    assert "no superaron la verificacion de citas" in result["message"]

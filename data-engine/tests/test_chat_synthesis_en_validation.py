@@ -141,3 +141,12 @@ def test_reject_untrusted_output_blocks_secrets_links_and_ungrounded_figures():
         )
     with pytest.raises(ValueError, match="Ungrounded number"):
         svc._reject_untrusted_output({"answer": "Ingresos de 777 millones", "sections": []}, base, "q")
+    with pytest.raises(ValueError, match="Ungrounded number in model section"):
+        svc._reject_untrusted_output(
+            {
+                "answer": "Sin cifras.",
+                "sections": [{"kind": "facts", "body": "Margen operativo inventado del 888%."}],
+            },
+            base,
+            "q",
+        )
