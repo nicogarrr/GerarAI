@@ -172,6 +172,19 @@
     "errDateFuture": "The date cannot be in the future.",
     "errAmbiguous": "Ambiguous number format: use a dot for decimals and a comma for thousands (e.g. 1,234.56)."
   },
+  "cashBalance": {
+    "trigger": "Cash",
+    "title": "Cash balance",
+    "description": "Record the available cash for one currency. This snapshot does not create a transaction: it replaces the previous balance for that currency.",
+    "currencyLabel": "Currency",
+    "amountLabel": "Available balance ({currency})",
+    "dateLabel": "Balance date",
+    "save": "Save balance",
+    "saving": "Saving...",
+    "saved": "Cash balance saved: {amount}",
+    "errorAmount": "Enter a valid balance with a decimal comma or point.",
+    "hint": "Use it after a sale, a contribution or a withdrawal. The summary, risk and projection will read this cash."
+  },
   "addTransaction": {
     "title": "New investment",
     "description": "Log a purchase or sale of shares",

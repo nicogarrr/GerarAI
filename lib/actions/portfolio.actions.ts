@@ -1,5 +1,7 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
+
 import type { TrackedAnalysisStatus } from '@/lib/tracked-analysis-status';
 import type { components } from '@/lib/research/openapi.generated';
 import { BACKEND_PAGE_SIZE, fetchAllBackendPages, type PaginatedBackendResponse } from '@/lib/paginated-backend';
@@ -192,6 +194,51 @@ export async function addTransaction(
     }
     invalidatePortfolioReads(canonicalUserId);
     return { success: true };
+}
+
+export type SavePortfolioCashResult =
+    | { ok: true; currency: string; balance: number }
+    | { ok: false; message: string };
+
+/**
+ * Fija el saldo de caja de una divisa (foto manual).
+ *
+ * No es una operación: el usuario lo usa para reflejar el efectivo que tiene
+ * tras una venta, una aportación o una retirada cuando no importa un extracto
+ * del bróker. La cifra alimenta el resumen, el riesgo y la previsión.
+ */
+export async function savePortfolioCash(input: {
+    currency: string;
+    balance: number;
+    asOf?: string;
+}): Promise<SavePortfolioCashResult> {
+    const userId = await resolveUserId();
+    if (!Number.isFinite(input.balance)) {
+        return { ok: false, message: 'El saldo debe ser un número.' };
+    }
+    try {
+        const result = await researchRequest<components['schemas']['CashBalanceOut']>('/api/portfolio/cash', {
+            method: 'PUT',
+            body: jsonBody({
+                currency: input.currency,
+                balance: input.balance,
+                as_of: input.asOf ?? null,
+            }),
+        });
+        invalidatePortfolioReads(userId);
+        revalidatePath('/portfolio');
+        revalidatePath('/risk');
+        revalidatePath('/plan');
+        revalidatePath('/inicio');
+        return { ok: true, currency: result.currency, balance: result.balance };
+    } catch (error) {
+        return {
+            ok: false,
+            message: error instanceof Error && error.message
+                ? error.message
+                : 'No se pudo guardar el saldo de caja.',
+        };
+    }
 }
 
 export async function getPortfolioTransactions(userId: string) {

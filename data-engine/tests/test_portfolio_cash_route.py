@@ -46,6 +46,48 @@ def test_cash_empty(monkeypatch) -> None:
     assert res.json() == []
 
 
+def test_cash_put_upserts_manual_balance(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+
+    first = signed_request(
+        client, SECRET, tenant, user, "PUT", "/api/portfolio/cash",
+        json_body={"currency": "EUR", "balance": 2500.5, "as_of": "2026-11-30"},
+    )
+    assert first.status_code == 200, first.text
+    row = first.json()
+    CashBalanceOut.model_validate(row)
+    assert row == {
+        "currency": "EUR",
+        "balance": 2500.5,
+        "settled_cash": 2500.5,
+        "interest_rate": 0.0,
+        "source": "manual",
+    }
+
+    second = signed_request(
+        client, SECRET, tenant, user, "PUT", "/api/portfolio/cash",
+        json_body={"currency": "EUR", "balance": 2600.0, "as_of": "2026-11-30"},
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["balance"] == 2600.0
+
+    listing = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/cash")
+    assert listing.status_code == 200, listing.text
+    mine = [entry for entry in listing.json() if entry["currency"] == "EUR" and entry["source"] == "manual"]
+    assert len(mine) == 1
+    assert mine[0]["balance"] == 2600.0
+
+
+def test_cash_put_rejects_future_date(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+
+    res = signed_request(
+        client, SECRET, tenant, user, "PUT", "/api/portfolio/cash",
+        json_body={"currency": "EUR", "balance": 100, "as_of": "2099-01-01"},
+    )
+    assert res.status_code == 422, res.text
+
+
 def test_cash_wire(monkeypatch) -> None:
     client, tenant, user = _client(monkeypatch)
     db = SessionLocal()

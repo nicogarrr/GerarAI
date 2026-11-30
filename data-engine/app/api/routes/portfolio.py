@@ -1,7 +1,7 @@
 import logging
 import math
 from datetime import date
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -214,6 +214,43 @@ MAX_NUMERIC_20_10 = Decimal("9999999999.9999999999")
 MIN_NUMERIC_20_10 = Decimal("0.0000000001")
 
 
+
+
+class CashBalanceInput(BaseModel):
+    """Foto manual del efectivo disponible de una divisa.
+
+    No crea una operación ni toca posiciones: sustituye el saldo de esa
+    divisa (el mismo que usa el importador IBKR). Sirve para reflejar una
+    venta, una aportación o una retirada cuando no hay extracto del bróker.
+    """
+
+    currency: str = Field(min_length=3, max_length=10)
+    balance: Decimal = Field(ge=Decimal("-9999999999999999.99"), le=Decimal("9999999999999999.99"))
+    as_of: date | None = None
+
+    @field_validator("currency")
+    @classmethod
+    def _currency_is_a_code(cls, value: str) -> str:
+        text = value.strip()
+        if is_currency_code(text):
+            return text
+        raise ValueError("currency must be a currency code such as EUR, USD or GBp")
+
+    @field_validator("balance")
+    @classmethod
+    def _balance_has_cents(cls, value: Decimal) -> Decimal:
+        # La columna guarda 2 decimales; redondear en silencio un saldo es
+        # peor que rechazarlo, porque el usuario cree que guardó otra cifra.
+        if value != value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP):
+            raise ValueError("balance allows at most 2 decimal places")
+        return value
+
+    @field_validator("as_of")
+    @classmethod
+    def _as_of_not_future(cls, value: date | None) -> date | None:
+        if value is not None and value > local_today():
+            raise ValueError("as_of cannot be in the future")
+        return value
 
 
 class PortfolioTransactionInput(BaseModel):
@@ -1651,6 +1688,71 @@ def refresh_portfolio_market_data(
         return run_from_any_context(MarketRefreshService().refresh(db, as_of=as_of))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/cash", response_model=CashBalanceOut)
+def upsert_cash(payload: CashBalanceInput, db: Session = Depends(get_db)) -> dict:
+    """Fija el saldo de caja de una divisa (foto manual, no una operación).
+
+    El resumen y el riesgo leen ``balance``; el listado de caja muestra
+    ``settled_cash``. Se escriben los dos con la misma cifra para que ambos
+    consumidores vean el mismo efectivo. La fila existente se actualiza en
+    lugar de duplicarse por divisa.
+    """
+    currency = canonical_currency_code(payload.currency)
+    as_of = payload.as_of or local_today()
+    row = db.scalar(
+        select(CashBalance)
+        .where(CashBalance.currency == currency, *tenant_filters(db, CashBalance))
+        .order_by(CashBalance.id.asc())
+        .limit(1)
+    )
+    before = None
+    if row is None:
+        row = CashBalance(
+            currency=currency,
+            balance=payload.balance,
+            settled_cash=payload.balance,
+            interest_rate=Decimal("0"),
+            source="manual",
+            as_of=as_of,
+        )
+        db.add(row)
+        db.flush()
+    else:
+        before = {
+            "balance": float(row.balance),
+            "settled_cash": float(row.settled_cash),
+            "as_of": row.as_of.isoformat() if row.as_of else None,
+            "source": row.source,
+        }
+        row.balance = payload.balance
+        row.settled_cash = payload.balance
+        row.source = "manual"
+        row.as_of = as_of
+    record_audit_event(
+        db,
+        action="portfolio_cash_updated",
+        resource_type="cash_balance",
+        resource_id=str(row.id),
+        before_state=before,
+        after_state={
+            "currency": currency,
+            "balance": float(payload.balance),
+            "as_of": as_of.isoformat(),
+            "source": "manual",
+        },
+    )
+    db.commit()
+    invalidate_portfolio_cache(db=db)
+    db.refresh(row)
+    return {
+        "currency": row.currency,
+        "balance": float(row.balance),
+        "settled_cash": float(row.settled_cash),
+        "interest_rate": float(row.interest_rate),
+        "source": row.source,
+    }
 
 
 @router.get("/cash", response_model=list[CashBalanceOut])
