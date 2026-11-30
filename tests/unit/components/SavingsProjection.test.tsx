@@ -70,4 +70,17 @@ describe('SavingsProjection',()=>{
   expect(screen.getByRole('status')).toHaveTextContent('Has cambiado los campos');
  });
 
+ it('importe fuera de rango no llama al servidor y muestra el aviso', async () => {
+  render(<SavingsProjection/>); await screen.findAllByText(/405.804,49/);
+  fireEvent.change(screen.getByLabelText('Aportación mensual'), { target: { value: '-1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Simular sin guardar' }));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(getSavingsProjection).toHaveBeenCalledTimes(1);
+ });
+ it('un fallo de la lectura inicial se muestra como error, no como cartera vacía', async () => {
+  getPlan.mockRejectedValueOnce(new Error('sin backend'));
+  render(<SavingsProjection/>);
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Simular sin guardar' })).toBeEnabled());
+ });
 });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 const getPlan = vi.fn();
 const getSavingsProjection = vi.fn();
@@ -19,12 +19,20 @@ describe('SavingsProjection: divisa del plan fuera de la lista habitual', () => 
         expect(Array.from(select.options).map((o) => o.value)).toContain('DKK');
     });
 
-    it('usa la divisa registrada en el plan si la proyección no la devuelve', async () => {
-        getPlan.mockResolvedValue({ plan_exists: true, monthly_contribution: 500, monthly_contribution_currency: 'EUR' });
+    it.each(['USD', 'eur'])('usa la divisa del plan %s cuando la proyección devuelve null', async (planCurrency) => {
+        let resolvePlan!: (value: Record<string, unknown>) => void;
+        getPlan.mockImplementation(() => new Promise((resolve) => { resolvePlan = resolve; }));
         getSavingsProjection.mockResolvedValue({ plan_exists: true, preview: false, monthly_contribution: 500, currency: null,
             horizon_years: 20, initial_capital: 0, portfolio_included: false, status: 'ok', scenarios: [], assumptions: [] });
         render(<SavingsProjection />);
         const select = screen.getByLabelText('Divisa de la aportación') as HTMLSelectElement;
-        await waitFor(() => expect(select.value).toBe('EUR'));
+        expect(select).toHaveValue('EUR'); // Estado inicial, no es la respuesta del plan.
+        await act(async () => {
+            resolvePlan({ plan_exists: true, monthly_contribution: 500, monthly_contribution_currency: planCurrency });
+        });
+        // Esperar el fin de la carga evita que EUR inicial dé un falso positivo.
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Simular sin guardar' })).toBeEnabled());
+        expect(select).toHaveValue(planCurrency.toUpperCase());
+        expect(select.selectedOptions[0].textContent).toBe(planCurrency.toUpperCase());
     });
 });
