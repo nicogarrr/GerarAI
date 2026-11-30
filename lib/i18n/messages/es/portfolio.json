@@ -83,6 +83,8 @@
     "covUncertain": "Importe de dividendo incierto (excluidos del total)",
     "covNoFx": "Sin tipo de cambio",
     "covWithholding": "Retención de origen sin verificar",
+    "autoSync": "Sincronizando dividendos por primera vez…",
+    "autoSyncFailed": "No se pudo sincronizar automáticamente; usa «Sincronizar dividendos».",
     "monthCountOne": "1 mes",
     "monthCountMany": "{n} meses",
     "projectionLine": "Proyección a {months} · datos al {date}",

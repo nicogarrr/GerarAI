@@ -83,6 +83,8 @@
     "covUncertain": "Uncertain dividend amount (excluded from the total)",
     "covNoFx": "Missing exchange rate",
     "covWithholding": "Unverified source withholding",
+    "autoSync": "Syncing dividends for the first time…",
+    "autoSyncFailed": "Automatic sync failed; use “Sync dividends”.",
     "monthCountOne": "1 month",
     "monthCountMany": "{n} months",
     "projectionLine": "Projection over {months} · data as of {date}",
