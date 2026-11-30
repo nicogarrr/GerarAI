@@ -19,12 +19,12 @@
 #   - qdrant: snapshots *.snapshot de scripts/ops/qdrant-snapshot.sh.
 #
 # Variables (todas opcionales salvo la vigilancia de garage):
-#   PG_DIR (defecto ~/backups)          PG_MAX_AGE_H (defecto 26)
-#   MONGO_DIR (defecto ~/backups-mongo) MONGO_MAX_AGE_H (defecto 26)
-#   GARAGE_DIR (sin defecto)            GARAGE_PATTERN (defecto 'garage-*')
-#   GARAGE_MAX_AGE_H (defecto 26)       GARAGE_CHECK=off lo desactiva a sabiendas
-#   QDRANT_DIR (defecto ~/backups/qdrant)  QDRANT_PATTERN (defecto '*.snapshot')
-#   QDRANT_MAX_AGE_H (defecto 26)       QDRANT_CHECK=off lo desactiva a sabiendas
+#   PG_DIR (defecto ~/backups)                   PG_MAX_AGE_H (defecto 26)
+#   MONGO_DIR (defecto <repo>/backups-mongo)      MONGO_MAX_AGE_H (defecto 192, cron semanal)
+#   GARAGE_DIR (sin defecto)                     GARAGE_PATTERN (defecto 'garage-*')
+#   GARAGE_MAX_AGE_H (defecto 26)                GARAGE_CHECK=off lo desactiva a sabiendas
+#   QDRANT_DIR (defecto ~/backups/qdrant)        QDRANT_PATTERN (defecto '*.snapshot')
+#   QDRANT_MAX_AGE_H (defecto 26)                QDRANT_CHECK=off lo desactiva a sabiendas
 #
 # Uso: ./scripts/ops/check-backup-freshness.sh
 # Cron sugerido (host): 30 8 * * * /ruta/check-backup-freshness.sh || avisar
@@ -32,10 +32,11 @@ set -euo pipefail
 
 es_entero() { case "${1}" in ''|*[!0-9]*) return 1;; esac; }
 
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PG_DIR="${PG_DIR:-$HOME/backups}"
-MONGO_DIR="${MONGO_DIR:-$HOME/backups-mongo}"
+MONGO_DIR="${MONGO_DIR:-$REPO_ROOT/backups-mongo}"
 PG_MAX_AGE_H="${PG_MAX_AGE_H:-26}"
-MONGO_MAX_AGE_H="${MONGO_MAX_AGE_H:-26}"
+MONGO_MAX_AGE_H="${MONGO_MAX_AGE_H:-192}"
 GARAGE_MAX_AGE_H="${GARAGE_MAX_AGE_H:-26}"
 GARAGE_DIR="${GARAGE_DIR:-}"
 GARAGE_PATTERN="${GARAGE_PATTERN:-garage-*}"

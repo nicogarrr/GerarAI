@@ -28,7 +28,7 @@ Clases (definicion completa en el docstring de `queue_taxonomy.py`):
 | `knowledge` | interactiva 1 | `worker-knowledge` | 1 |
 | `official-closes` | ingesta 1 | `worker-official-closes` | 1 |
 | `dca-manual` | interactiva 1, calculo 1 | `worker-dca-manual` | 1 |
-| `kpis` | calculo 2 | `worker-kpis` | 4 |
+| `kpis` | calculo 2 | `worker-kpis` | 1 |
 | `computed` | calculo 4, ingesta 1 | `worker-alerts` (`-Q alerts computed`) | 2 |
 | `alerts` | mantenimiento 10 | `worker-alerts` | 2 |
 | `thesis` | interactiva 2 | `worker-thesis` | 2 |

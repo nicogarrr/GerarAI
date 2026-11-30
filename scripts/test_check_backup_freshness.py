@@ -121,6 +121,17 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn('ALERTA mongo', r.stdout)
 
+    def test_mongo_semanal_por_defecto_acepta_5_dias_y_alerta_tras_8(self):
+        self._fresh_set()
+        self._touch(self.mongo / 'mongo-20261118-040000.archive.gz.age', 120)
+        r = self.run_case()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('OK mongo', r.stdout)
+        self._touch(self.mongo / 'mongo-20261118-040000.archive.gz.age', 200)
+        r = self.run_case()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('ALERTA mongo', r.stdout)
+
     def test_umbral_no_numerico_es_uso_incorrecto(self):
         r = self.run_case(PG_MAX_AGE_H='abc')
         self.assertEqual(r.returncode, 2)

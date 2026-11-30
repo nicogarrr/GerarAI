@@ -67,8 +67,7 @@ Si cambias dependencias de Python, `requirements.txt` se regenera con
   jobs de `ci.yml` (lint + pyright, tests, migraciones, E2E…); es el que debe exigir la
   protección de `main`.
 - No se mergea con el CI en rojo, tampoco desde una cuenta de administrador.
-- Las excepciones conocidas (Vercel preview, size guard y el check `qa` preexistente) están
-  listadas en AGENTS.md.
+- Las excepciones conocidas (Vercel preview y size guard) están listadas en AGENTS.md.
 
 ## Cobertura y calidad
 
