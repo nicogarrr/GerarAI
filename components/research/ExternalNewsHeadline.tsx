@@ -68,9 +68,19 @@ export function ExternalNewsHeadline({headline, url, className = ''}: {headline:
   // Si el titular es extranjero y no hay traducción utilizable, se dice: el
   // texto visible es el original, no una versión en español.
   const showOriginalLabel = !english && isTranslatable(headline) && (translationState === 'original' || !canTranslate);
+  // Zona táctil (auditoría 375px, 30-nov-2026): el titular era un inline
+  // fragmentado (247,28x40 medido en /inicio) e inline-flex rompe el clamp.
+  // Patrón: <a> exterior block min-h-11 y span interior con el line-clamp; el
+  // div conserva tipografía y márgenes. Una sola caja enlazable: titular corto
+  // 44px, 3 líneas 72px, >3 líneas 72px con ellipsis.
+  const clamp = /(?:^|\s)(line-clamp-\d+)(?=\s|$)/.exec(className)?.[1] ?? null;
+  const outerClassName = (clamp ? className.replace(clamp, '') : className).replace(/\s{2,}/g, ' ').trim();
+  const innerClassName = clamp ? `${clamp} break-words` : 'break-words';
   return <div ref={ref}>
-    <div className={className}>{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="hover:text-teal-200">{text ?? headline}</a> : (text ?? headline)}</div>
+    <div className={outerClassName}>{url
+      ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:text-teal-200"><span className={innerClassName}>{text ?? headline}</span></a>
+      : <span className={innerClassName}>{text ?? headline}</span>}</div>
     {showOriginalLabel && <p className="mt-1 text-xs text-amber-300">{t('researchShared.translate.originalHeadline')}</p>}
-    {text && <details className="mt-1 text-xs text-gray-400"><summary className="relative z-10 min-h-11 cursor-pointer py-2 sm:min-h-10">{t('researchShared.translate.autoViewOriginal')}</summary><p className="relative z-10 mt-1 break-words">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="hover:underline">{headline}</a> : headline}</p></details>}
+    {text && <details className="mt-1 text-xs text-gray-400"><summary className="relative z-10 min-h-11 cursor-pointer py-2 sm:min-h-10">{t('researchShared.translate.autoViewOriginal')}</summary><p className="relative z-10 mt-1 break-words">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:underline"><span className="break-words">{headline}</span></a> : headline}</p></details>}
   </div>;
 }
