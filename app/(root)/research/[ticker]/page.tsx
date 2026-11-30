@@ -1757,7 +1757,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
         {/* F249: las fichas enlazan a la fuente primaria cuando el
             documento tiene source_url (filings SEC la traen); sin URL la
             ficha queda como texto, nunca un enlace roto. */}
-        <Panel title={t('research.fichaDocuments')} actions={<Link className="text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t('research.fichaYearOverYearReport')}</Link>}>
+        <Panel title={t('research.fichaDocuments')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t('research.fichaYearOverYearReport')}</Link>}>
           {documents.length ? (
             <DocumentsList
               documents={documents.map((document) => ({
@@ -1988,7 +1988,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           // otra barra global de menús.
           <nav aria-label={t('research.fichaOnThisPage')} className="mb-6 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {sections.filter((section) => section.id && section.title).map((section) => (
-              <a className="inline-flex min-h-[44px] items-center text-gray-500 hover:text-teal-300 sm:min-h-0" href={`#${section.id}`} key={section.id}>
+              <a className="inline-flex min-h-[44px] min-w-11 items-center text-gray-500 hover:text-teal-300 sm:min-h-0 sm:min-w-0" href={`#${section.id}`} key={section.id}>
                 {section.title}
               </a>
             ))}

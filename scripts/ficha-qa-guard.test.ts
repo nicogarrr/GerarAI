@@ -60,6 +60,16 @@ describe('QA ficha: cabecera de panel sin solape en movil (6)', () => {
         const panel = readFileSync('components/ui/panel.tsx', 'utf8');
         assert.ok(panel.includes('flex flex-wrap items-start'), 'cabecera con flex-wrap');
     });
+    it('el enlace de accion del panel de documentos tiene caja tactil de 44px (375px)', () => {
+        const ficha = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+        // Medido en produccion a 375px: «Informe frente al año anterior» ~20px de alto.
+        assert.ok(ficha.includes('actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t(\'research.fichaYearOverYearReport\')}</Link>}'), 'enlace del panel con inline-flex min-h-11 items-center');
+    });
+    it('los anclas del sumario local tienen 44px de alto Y ancho en movil (375px)', () => {
+        const ficha = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+        // Medido en produccion a 375px: el ancla «Foso» media 32px de ancho.
+        assert.ok(ficha.includes('inline-flex min-h-[44px] min-w-11 items-center text-gray-500 hover:text-teal-300 sm:min-h-0 sm:min-w-0'), 'anclas del sumario con min-h y min-w de 44px en movil');
+    });
 });
 
 describe('QA ficha: navegación sin scrollbar ni niveles extra (10, revisado 29-oct-2026)', () => {
