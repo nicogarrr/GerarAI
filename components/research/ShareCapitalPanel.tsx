@@ -26,7 +26,7 @@ function useNums() {
 function Source({ fact }: { fact: CapitalFact }) {
   const t = useT();
   const { formatMarketDate } = useFormat();
-  return <a href={fact.source_url} target="_blank" rel="noopener noreferrer" className="text-xs text-teal-300">{fact.source} · {formatMarketDate(fact.date)}{fact.reported_on ? t('research.shareCapital.filed', { date: formatMarketDate(fact.reported_on) }) : ''}</a>;
+  return <a href={fact.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs text-teal-300">{fact.source} · {formatMarketDate(fact.date)}{fact.reported_on ? t('research.shareCapital.filed', { date: formatMarketDate(fact.reported_on) }) : ''}</a>;
 }
 function Fact({ fact }: { fact?: CapitalFact }) {
   const { compact, na } = useNums();
@@ -35,9 +35,9 @@ function Fact({ fact }: { fact?: CapitalFact }) {
 function Pager({ page, pages, onChange }: { page: number; pages: number; onChange: (value: number) => void }) {
   const t = useT();
   return <nav aria-label={t('research.shareCapital.pages')} className="flex items-center justify-between gap-4 text-sm">
-    <button className="text-teal-300 disabled:text-gray-600" disabled={page === 1} onClick={() => onChange(page - 1)}>{t('research.shareCapital.prev')}</button>
-    <span>{page} / {pages}</span>
-    <button className="text-teal-300 disabled:text-gray-600" disabled={page === pages} onClick={() => onChange(page + 1)}>{t('research.shareCapital.next')}</button>
+    <button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-600" disabled={page === 1} onClick={() => onChange(page - 1)}>{t('research.shareCapital.prev')}</button>
+    <span className="inline-flex min-h-11 items-center">{page} / {pages}</span>
+    <button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-600" disabled={page === pages} onClick={() => onChange(page + 1)}>{t('research.shareCapital.next')}</button>
   </nav>;
 }
 export function ShareCapitalPanel({ data }: { data: ShareCapital }) {

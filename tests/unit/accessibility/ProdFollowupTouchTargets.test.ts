@@ -29,6 +29,25 @@ describe('production mobile follow-up touch controls', () => {
         expect(total).toBeGreaterThan(0);
         expect(tactile).toBe(total);
     });
+    it('keeps share-capital source links and pager at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (deploy 3, vista finanzas): los enlaces
+        // de fuente «SEC · fecha · Presentado» median 14px y los botones del
+        // paginador «Anterior»/«Siguiente» 20px.
+        const panel = src('components/research/ShareCapitalPanel.tsx');
+        expect(panel).toContain('className="inline-flex min-h-11 items-center text-xs text-teal-300"');
+        const pagers = panel.match(/<button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-600"/g) ?? [];
+        expect(pagers).toHaveLength(2);
+    });
+    it('keeps driver-assumptions form inputs at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (deploy 3, vista valoracion): los 5
+        // inputs del formulario «nueva version» de supuestos median 40px.
+        // Fix scoped (el Input compartido no se toca).
+        const section = src('components/research/sections/DriverAssumptionsSection.tsx');
+        const total = (section.match(/<Input /g) || []).length;
+        const tactile = (section.match(/<Input className="min-h-11" /g) || []).length;
+        expect(total).toBeGreaterThan(0);
+        expect(tactile).toBe(total);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
