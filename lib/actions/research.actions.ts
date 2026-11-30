@@ -1009,21 +1009,44 @@ export async function refreshCompanyResearchModel(ticker: string) {
   revalidatePath(`/research/${normalizedTicker}`);
 }
 
+export type WaccRefreshResult = {
+  /** Métricas que el backend sigue sin poder resolver (`beta`, `market_cap`...). */
+  missing: string[];
+  /** Divisa sin tipo libre de riesgo verificado; null si no aplica. */
+  riskFreeUnavailableForCurrency: string | null;
+};
+
 /**
  * Calcula el WACC con fuentes fechadas (FRED, Damodaran, beta y market cap)
  * cuando la tesis está bloqueada por «WACC sin cálculo trazable». El endpoint
  * ya existía y se ejecutaba a mano; sin esta acción la UI no ofrecía ninguna
  * vía para desbloquear la publicación de la tesis.
+ *
+ * El 200 no implica WACC calculado: el backend devuelve `missing` cuando la
+ * fuente no trae beta o capitalización. La UI necesita ese detalle para no
+ * celebrar como éxito un WACC que seguirá bloqueado.
  */
-export async function refreshCompanyWacc(ticker: string): Promise<void> {
+export async function refreshCompanyWacc(ticker: string): Promise<WaccRefreshResult> {
   const normalizedTicker = ticker.toUpperCase();
   await requireAuthenticatedUser();
-  await researchRequest(`/api/companies/${encodeURIComponent(normalizedTicker)}/refresh/wacc`, {
+  const result = await researchRequest<{
+    missing?: unknown;
+    risk_free_unavailable_for_currency?: unknown;
+  }>(`/api/companies/${encodeURIComponent(normalizedTicker)}/refresh/wacc`, {
     method: 'POST',
     timeoutMs: 60_000,
   });
   revalidatePath(`/research/${normalizedTicker}`);
   revalidatePath('/research');
+  return {
+    missing: Array.isArray(result?.missing)
+      ? result.missing.filter((metric): metric is string => typeof metric === 'string')
+      : [],
+    riskFreeUnavailableForCurrency:
+      typeof result?.risk_free_unavailable_for_currency === 'string'
+        ? result.risk_free_unavailable_for_currency
+        : null,
+  };
 }
 /** Resultado como valor: un Server Action en producción oculta el mensaje de
  *  las excepciones, y el 422 del backend explica qué criterio no es válido. */

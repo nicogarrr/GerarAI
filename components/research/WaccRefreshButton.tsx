@@ -1,6 +1,6 @@
 'use client';
 
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,28 +19,48 @@ export default function WaccRefreshButton({ ticker }: { ticker: string }) {
   const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [note, setNote] = useState<string | null>(null);
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      disabled={pending}
-      aria-busy={pending}
-      onClick={() =>
-        startTransition(async () => {
-          try {
-            await refreshCompanyWacc(ticker);
-            toast.success(t('research.memo.waccRefreshOk'));
-            router.refresh();
-          } catch (error) {
-            showErrorToast(error);
-          }
-        })
-      }
-    >
-      <RefreshCw aria-hidden="true" className={pending ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
-      {pending ? t('research.memo.waccRefreshBusy') : t('research.memo.waccRefresh')}
-    </Button>
+    <div className="grid gap-1.5">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        aria-busy={pending}
+        onClick={() =>
+          startTransition(async () => {
+            try {
+              const result = await refreshCompanyWacc(ticker);
+              const riskFree = result.riskFreeUnavailableForCurrency
+                ? t('research.memo.waccMissingRiskFreeCurrency', { currency: result.riskFreeUnavailableForCurrency })
+                : t('research.memo.waccMissingRiskFree');
+              const missing = result.missing.map((metric) => {
+                if (metric === 'risk_free_rate') return riskFree;
+                if (metric === 'beta') return t('research.memo.waccMissingBeta');
+                if (metric === 'market_cap') return t('research.memo.waccMissingMarketCap');
+                return metric;
+              });
+              if (missing.length > 0) {
+                const message = t('research.memo.waccRefreshPartial', { missing: missing.join(', ') });
+                setNote(message);
+                toast.warning(message);
+              } else {
+                setNote(null);
+                toast.success(t('research.memo.waccRefreshOk'));
+              }
+              router.refresh();
+            } catch (error) {
+              showErrorToast(error);
+            }
+          })
+        }
+      >
+        <RefreshCw aria-hidden="true" className={pending ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
+        {pending ? t('research.memo.waccRefreshBusy') : t('research.memo.waccRefresh')}
+      </Button>
+      {note ? <p role="status" className="max-w-xs text-xs leading-5 text-amber-300">{note}</p> : null}
+    </div>
   );
 }
