@@ -122,7 +122,7 @@ function money(
 function NarrativeText({ text, sourceLabel }: { text: string; sourceLabel: string }) {
   const parts = text.split(/(https?:\/\/[^\s<>]+)/g);
   return <>{parts.map((part, index) => /^https?:\/\//.test(part)
-    ? <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">{sourceLabel}</a>
+    ? <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']">{sourceLabel}</a>
     : <span key={index}>{cleanThesisText(part)}</span>)}</>;
 }
 
@@ -447,7 +447,7 @@ export default function ThesisMemo({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 aria-label={t('research.memo.sourceN', { n: index + 1 })}
-                                className="ml-1 text-teal-400 underline"
+                                className="relative ml-1 whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']"
                               >
                                 [{index + 1}]
                               </a>
