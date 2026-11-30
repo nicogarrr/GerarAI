@@ -193,7 +193,8 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
         <div className="space-y-6">
             {userId ? (
                 <div className="flex flex-wrap items-center justify-end gap-3">
-                    {projection.months.length === 0 && projection.coverage.sin_datos.length > 0 ? (
+                    {(projection.gross_summary?.gross_total_base ?? 0) <= 0
+                        && (projection.positions.length > 0 || projection.coverage.sin_datos.length > 0) ? (
                         <AutoSyncDividends userId={userId} />
                     ) : null}
                     <SyncDividendsButton userId={userId} />

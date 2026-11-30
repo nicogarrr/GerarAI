@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 
 vi.mock('@/components/portfolio/SyncDividendsButton', () => ({ default: ({ userId }: { userId: string }) => <button>sync-{userId}</button> }));
+vi.mock('@/components/portfolio/AutoSyncDividends', () => ({ default: ({ userId }: { userId: string }) => <span>auto-{userId}</span> }));
 import PortfolioDividends from '@/components/portfolio/PortfolioDividends';
 
 beforeAll(() => {
@@ -41,6 +42,15 @@ describe('PortfolioDividends vacio', () => {
         expect(screen.getByText('sync-u9')).toBeInTheDocument();
         rerender(<PortfolioDividends projection={proj()} />);
         expect(screen.queryByText('sync-u9')).not.toBeInTheDocument();
+    });
+
+    it('auto-sincroniza cuando hay posiciones y el bruto proyectado es 0', () => {
+        render(<PortfolioDividends projection={proj({
+            positions: [position()],
+            gross_summary: { label: 'l', gross_total_base: 0, gross_unverified_base: 0, net_irpf: 'N/D' },
+            coverage: { with_data: 0, sin_datos: ['KO'], fx_missing: [], unknown_source_withholding: [] },
+        })} userId="u9" />);
+        expect(screen.getByText('auto-u9')).toBeInTheDocument();
     });
 });
 
