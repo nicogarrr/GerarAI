@@ -11,6 +11,7 @@
  * Uso: npm run sync:ir-live-links
  */
 import { writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
 
 // @ts-expect-error TS5097: node --experimental-strip-types exige la extension explicita.
 import { IR_REGISTRY } from '../lib/ir-registry.ts';
@@ -30,7 +31,7 @@ export function extractLiveLinks(registry) {
     return out;
 }
 
-const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop());
+const isMain = Boolean(process.argv[1]) && import.meta.url.endsWith(basename(process.argv[1]));
 if (isMain) {
     const json = `${JSON.stringify(extractLiveLinks(IR_REGISTRY), null, 2)}\n`;
     writeFileSync('data-engine/app/data/ir_live_links.json', json);

@@ -59,13 +59,29 @@ def test_portfolio_upcoming_lists_results_and_dividends_with_status_and_reminder
         out = portfolio_upcoming(db, date(2026, 10, 31), date(2027, 1, 31), now=NOW)
     rows = [(i["date"], i["ticker"], i["kind"], i["status"], i["reminder"]) for i in out["items"]]
     assert rows == [
-        ("2026-11-02", "ITX", "ex_dividend", "oficial", "2026-11-01"),
-        ("2026-11-04", "ITX", "dividend_payment", "oficial", "2026-11-03"),
+        ("2026-11-02", "ITX", "ex_dividend", "estimada", "2026-11-01"),
+        ("2026-11-04", "ITX", "dividend_payment", "estimada", "2026-11-03"),
         ("2026-11-20", "ITX", "results", "oficial", "2026-11-19"),
         ("2026-11-25", "SAN", "results", "estimada", "2026-11-24"),
     ]
     assert all(i["source"] for i in out["items"])
     assert any("Juntas" in line for line in out["limitations"])
+
+
+def test_portfolio_upcoming_no_official_label_for_unofficial_confirmed_sources():
+    with _db() as db:
+        ite = _held(db, "ITX")
+        db.add(EarningsDate(ticker="ITX", event_date=date(2026, 11, 20), confirmed=True, source="yahoo",
+                            source_label="Yahoo Finance", fetched_at=NOW))
+        db.add(DividendRecord(company_id=ite.id, ex_date=date(2026, 11, 2), pay_date=None,
+                              amount=Decimal("0.77"), currency="EUR", source="cnmv"))
+        db.commit()
+        out = portfolio_upcoming(db, date(2026, 10, 31), date(2027, 1, 31), now=NOW)
+    rows = [(i["kind"], i["status"], i["source"]) for i in out["items"]]
+    assert rows == [
+        ("ex_dividend", "oficial", "cnmv"),
+        ("results", "estimada", "Yahoo Finance"),
+    ]
 
 
 def test_feed_has_one_reminder_per_event_and_includes_dividends():

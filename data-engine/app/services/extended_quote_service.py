@@ -19,7 +19,7 @@ SOURCE = "Yahoo Finance (no oficial), retraso posible"
 # mapa que analyst_targets_service). Sin normalizar, "GBp" no pasa la
 # validacion de divisa del frontend (/^[A-Z]{3}$/) y la cabecera de la
 # ficha entera salia N/D pese a tener precio (CGEO.L, 19 oct 2026).
-_SUBUNIT_CURRENCY = {"GBp": "GBX", "ZAc": "ZAC"}
+_SUBUNIT_CURRENCY = {"GBp": "GBX", "ZAc": "ZAC", "ILa": "ILA"}
 
 
 def _display_currency(value: Any) -> str | None:
@@ -163,7 +163,20 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
         return ExtendedQuote(ticker=ticker, fetched_at=now, session=session)
     tz = ZoneInfo(timezone)
     result.trading_date = datetime.fromtimestamp(selected[0], tz).date().isoformat()
-    result.status = "retrasado" if session != "cerrado" and now - selected[0] > 1200 else "available"
+    raw_delay = meta.get("exchangeDataDelayedBy")
+    exchange_delay_seconds = (
+        int(raw_delay)
+        if isinstance(raw_delay, (int, float))
+        and not isinstance(raw_delay, bool)
+        and math.isfinite(raw_delay)
+        and raw_delay > 0
+        else 0
+    )
+    result.status = (
+        "retrasado"
+        if session != "cerrado" and (exchange_delay_seconds > 0 or now - selected[0] > 1200)
+        else "available"
+    )
     result.previous_close = _number(meta.get("previousClose"))
     # Yahoo normally omits the previous close's date. Do not invent it from
     # yesterday (holidays) or assign the current candle's date to it.

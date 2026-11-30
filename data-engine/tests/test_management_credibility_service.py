@@ -219,3 +219,26 @@ def test_promesa_con_documento_propio_entra(db):
     general = _document(db, None)
     assert _register_with_doc(db, company, own).source_document_id == own
     assert _register_with_doc(db, company, general).source_document_id == general
+
+
+def test_bare_year_promise_ignores_other_year_and_quarterly_facts(db):
+    c = _company(db)
+    _fact(db, c, 999, year=2024, quarter="FY")
+    _fact(db, c, 200, year=2025, quarter="Q3")
+    _promise(db, c, period="2025")
+    [p] = ManagementCredibilityService().reconcile(db, c)
+    assert p.status == "open"
+    assert p.actual_fact_id is None
+
+
+def test_unit_mismatch_does_not_emit_false_met_or_missed(db):
+    c = _company(db)
+    _fact(db, c, 120, year=2025, quarter="FY")
+    ManagementCredibilityService().register(
+        db, c, promise="Revenue >= 100 EUR",
+        promise_date=date(2024, 2, 1), expected_period="FY2025",
+        metric="revenue", operator=">=", target_value=Decimal("100"), unit="EUR",
+    )
+    [p] = ManagementCredibilityService().reconcile(db, c)
+    assert p.status == "outcome_recorded"
+    assert (p.metadata_ or {}).get("unit_mismatch") == {"promise_unit": "EUR", "actual_unit": "USD"}

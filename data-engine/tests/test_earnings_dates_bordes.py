@@ -342,5 +342,5 @@ def test_portfolio_dividend_dates_sin_cartera_y_con_ventana(db):
     assert len(items) == 2
     primero, segundo = items
     assert primero["kind"] == "ex_dividend" and primero["date"] == "2026-11-10"
-    assert primero["detail"] == "0.24 USD por acción" and primero["status"] == "oficial"
+    assert primero["detail"] == "0.24 USD por acción" and primero["status"] == "estimada"
     assert segundo["detail"] is None and segundo["kind"] == "ex_dividend"
