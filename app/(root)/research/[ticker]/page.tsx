@@ -1558,7 +1558,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                 {holders.holders.map((holder) => (
                   <li className="rounded-lg border border-gray-800 p-3 text-sm" key={holder.slug}>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <Link className="font-medium text-teal-300 hover:text-teal-200" href={`/inversores/${holder.slug}`}>{holder.name}</Link>
+                      <Link className="flex min-h-11 min-w-0 items-center font-medium text-teal-300 hover:text-teal-200" href={`/inversores/${holder.slug}`}><span className="truncate">{holder.name}</span></Link>
                       <span className="text-gray-200">{holder.value_usd !== null ? fmt.formatMarketCapUsd(holder.value_usd) : fmt.na}</span>
                     </div>
                     <p className="mt-1 text-xs text-gray-500">
