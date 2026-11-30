@@ -438,30 +438,6 @@ type ResearchAlert = {
   source_url?: string | null;
 };
 
-type ResearchThesisGraph = {
-  ticker: string;
-  thesis_version_id: number;
-  nodes: Array<{
-    id: number;
-    node_key: string;
-    node_type: string;
-    label: string;
-    description: string;
-    status: string;
-    confidence: string;
-    materiality_score: number;
-    claim_ids: number[];
-    invalidation_conditions: string[];
-  }>;
-  edges: Array<{
-    id: number;
-    from_node_id: number;
-    to_node_id: number;
-    edge_type: string;
-    strength: string;
-  }>;
-};
-
 type ResearchPeerAnalysis = {
   ticker: string;
   status: string;
@@ -493,23 +469,6 @@ export type ResearchMoat = {
     supporting_claim_ids: number[];
     contradicting_claim_ids: number[];
   }>;
-};
-
-type ResearchRedTeam = {
-  id: number;
-  score: number;
-  status: string;
-  strongest_bear_case: string;
-  findings: Array<{
-    severity: string;
-    type: string;
-    message: string;
-    trace: Record<string, unknown>;
-  }>;
-  broken_assumptions: string[];
-  missing_risks: string[];
-  falsification_tests: string[];
-  created_at: string;
 };
 
 type ResearchLongTermForecast = {
@@ -878,19 +837,17 @@ export async function getResearchThesisWorkspace(ticker: string) {
       return { value: fallback, error: getSafeErrorMessage(error) };
     }
   };
-  const [thesis, history, claims, sections, graph, redTeam, historyDetail] = await Promise.all([
+  const [thesis, history, claims, sections, historyDetail] = await Promise.all([
     getJson<ResearchThesis | null>(`/api/thesis/${encoded}/latest`, null),
     optional<ResearchThesisVersion[]>(`/api/thesis/${encoded}/versions`, []),
     optional<ResearchClaim[]>(`/api/memory/claims?ticker=${encoded}&limit=100`, []),
     optional<ResearchThesisSection[]>(`/api/memory/thesis/${encoded}/sections`, []),
-    optional<ResearchThesisGraph | null>(`/api/thesis/${encoded}/graph`, null),
-    optional<ResearchRedTeam | null>(`/api/companies/${encoded}/red-team/latest`, null),
     optional<{ count: number; history: ResearchThesisHistoryEntry[] }>(
       `/api/thesis/${encoded}/history`,
       { count: 0, history: [] },
     ),
   ]);
-  const errors = [history, claims, sections, graph, redTeam, historyDetail]
+  const errors = [history, claims, sections, historyDetail]
     .map((result) => result.error)
     .filter((error): error is string => Boolean(error));
   return {
@@ -898,8 +855,6 @@ export async function getResearchThesisWorkspace(ticker: string) {
     history: history.value,
     claims: claims.value,
     sections: sections.value,
-    graph: graph.value,
-    redTeam: redTeam.value,
     historyDetail: historyDetail.value,
     partial: errors.length > 0,
     errors,

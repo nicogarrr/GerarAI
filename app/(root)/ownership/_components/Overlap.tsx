@@ -48,7 +48,7 @@ export async function Overlap({ pagina, compras }: { pagina?: string; compras?: 
       <h2 className="text-xl font-semibold">{t('ownership.overlap.boughtTitle')}</h2>
       {data.unresolved_positions > 0 ? <p className="text-sm text-amber-300">{t('ownership.overlap.unresolved', { n: data.unresolved_positions })}</p> : data.not_owned.length === 0 ? <p className="text-sm text-gray-400">{t('ownership.overlap.noBought')}</p> :
         <ul className="grid gap-3 sm:grid-cols-2">{boughtPage.items.map(item => <li key={item.cusip} className="rounded-xl border border-gray-800 p-4">
-          <p className="font-medium">{item.name_of_issuer}</p><p className="text-xs text-gray-500">{t('ownership.overlap.buyers', { cusip: item.cusip, n: item.buyers_count })}</p>
+          <Link href={`/search?q=${encodeURIComponent(item.name_of_issuer)}`} className="font-medium text-gray-100 hover:text-teal-300 hover:underline">{item.name_of_issuer}</Link><p className="text-xs text-gray-500">{t('ownership.overlap.buyers', { cusip: item.cusip, n: item.buyers_count })}</p>
           <ul className="mt-2 text-sm">{item.buyers.map(buyer => <li key={buyer.slug}><Link className="text-teal-300" href={`/inversores/${buyer.slug}`}>{buyer.name}</Link>{buyer.report_date ? ` · ${periodLabel(buyer.report_date, locale)}` : ` · ${t('ownership.overlap.noPeriod')}`}</li>)}</ul>
         </li>)}</ul>}
       {boughtPage.total > 1 && <nav aria-label={t('ownership.overlap.pagerAria')} className="flex justify-between gap-3 text-sm text-teal-300">

@@ -111,6 +111,12 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
 
     const handleTabChange = (tab: string) => {
         setActiveTab(tab);
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            if (tab === 'picks') url.searchParams.delete('tab');
+            else url.searchParams.set('tab', tab);
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        }
         // El backtest arranca al entrar en su pestaña, una sola vez: es la
         // respuesta a un evento, no un efecto.
         if (tab === 'backtest' && !backtestStarted.current) {

@@ -1,5 +1,6 @@
 'use server';
 
+import { cache } from 'react';
 import { getT } from '@/lib/i18n/server';
 import { researchRequest } from '@/lib/research/client';
 import { AppError } from '@/lib/types/errors';
@@ -100,14 +101,18 @@ export async function getInvestors(): Promise<{ investors: InvestorSummary[]; li
   return requestJson<{ investors: InvestorSummary[]; limitations: string[] }>('/api/investors');
 }
 
-/** Ficha de un inversor; `null` si el slug no existe (la página responde 404). */
-export async function getInvestor(slug: string): Promise<InvestorDetail | null> {
+const fetchInvestorCached = cache(async (slug: string): Promise<InvestorDetail | null> => {
   try {
     return await requestJson<InvestorDetail>(`/api/investors/${encodeURIComponent(slug)}`);
   } catch (error) {
     if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 404) return null;
     throw error;
   }
+});
+
+/** Ficha de un inversor; `null` si el slug no existe (la página responde 404). */
+export async function getInvestor(slug: string): Promise<InvestorDetail | null> {
+  return fetchInvestorCached(slug);
 }
 
 export type MostBoughtItem = {

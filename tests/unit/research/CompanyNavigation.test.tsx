@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { CompanyNavigation } from '@/components/research/CompanyNavigation';
-vi.mock('next/link', () => ({ default: ({ children, scroll, ...props }: React.ComponentProps<'a'> & { scroll?: boolean }) => <a data-scroll={scroll === undefined ? 'default' : String(scroll)} {...props}>{children}</a> }));
+vi.mock('next/link', () => ({ default: ({ children, scroll, ...props }: React.ComponentProps<'a'> & { scroll?: boolean }) => <a data-scroll={scroll === undefined ? 'default' : String(scroll)} {...props}>{children}</a>, useLinkStatus: () => ({ pending: false }) }));
 describe('CompanyNavigation', () => {
   it('una sola fila con las seis pestañas, cada una a un toque', () => {
     render(<CompanyNavigation ticker="ASTS" activeView="overview" />);

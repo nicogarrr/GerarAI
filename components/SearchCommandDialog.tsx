@@ -366,7 +366,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 antes desaparecian con el primer caracter y cmdk no
                                 podia filtrarlas, asi que "ir a Temas" por teclado
                                 era imposible. */}
-                            {ROUTE_CATALOG.filter((section) => section.items.length > 1).map((section) => {
+                            {ROUTE_CATALOG.map((section) => {
                                 // Textos nav.* resueltos al locale activo: la
                                 // coincidencia del buscador y lo pintado son
                                 // siempre el mismo idioma.
@@ -395,6 +395,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                             value={`ir ${label}`}
                                             keywords={haystacks.filter(Boolean)}
                                             onSelect={() => go(item.href)}
+                                            onMouseEnter={() => router.prefetch(item.href)}
                                             className="flex min-h-11 items-center gap-2 px-4"
                                         >
                                             {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 text-gray-500" />}

@@ -5,6 +5,7 @@ import {usePathname} from 'next/navigation';
 import {useEffect, useState} from 'react';
 import {flattenNavItems, sectionForRoute} from '@/lib/constants';
 import {OverflowScrollRegion} from '@/components/ui/overflow-scroll-region';
+import {LinkPendingIndicator} from '@/components/layout/LinkPendingIndicator';
 import { useT } from '@/lib/i18n/client';
 
 const CALENDAR_ROUTES=['/calendar','/macro-calendar','/corporate-actions'];
@@ -79,7 +80,7 @@ export default function SectionNav(){
   </button>
   <nav aria-label={t('shell.sectionNav.ariaLabel')} className={`${open?'block':'hidden'} sm:block sm:border-b sm:border-gray-800 sm:pb-3`} id="subnav-seccion-lista"><OverflowScrollRegion hint={t('shell.sectionNav.scrollHint')} label={t('shell.sectionNav.ariaLabel')} regionClassName="[-ms-overflow-style:none] [scrollbar-width:none] sm:overflow-visible [&::-webkit-scrollbar]:hidden"><div className="flex flex-nowrap gap-1.5 sm:flex-wrap">{items.map((item)=>{
    const active=item.href===current;
-   return <Link key={item.href} href={item.href} scroll={false} aria-current={active?'page':undefined} className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${active?'bg-gray-800 font-medium text-gray-100':'text-gray-400 hover:bg-gray-800/60 hover:text-gray-100'}`}>{t(item.subnavLabelKey??item.labelKey)}</Link>;
+   return <Link key={item.href} href={item.href} scroll={false} aria-current={active?'page':undefined} className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${active?'bg-gray-800 font-medium text-gray-100':'text-gray-400 hover:bg-gray-800/60 hover:text-gray-100'}`}>{t(item.subnavLabelKey??item.labelKey)}<LinkPendingIndicator /></Link>;
   })}</div></OverflowScrollRegion></nav>
  </div>;
 }

@@ -157,7 +157,11 @@ describe('workspaces de empresa', () => {
         expect(ws.thesis).toEqual({ id: 1 });
         expect(ws.history).toEqual([]);
         expect(ws.partial).toBe(true);
-        expect(ws.errors).toHaveLength(6);
+        expect(ws.errors).toHaveLength(4);
+        expect(ws).not.toHaveProperty('graph');
+        expect(ws).not.toHaveProperty('redTeam');
+        const paths = researchRequest.mock.calls.map((c) => c[0]);
+        expect(paths.some((p) => p.includes('/graph') || p.includes('red-team'))).toBe(false);
     });
 
     it('thesis workspace sano -> partial false y errores vacíos', async () => {
@@ -566,5 +570,38 @@ describe('getResearchPortfolioPositions', () => {
     it('respuesta vacía paginada -> sin posiciones', async () => {
         researchRequest.mockResolvedValue({ items: [] });
         expect(await getResearchPortfolioPositions()).toEqual([]);
+    });
+});
+
+describe('validaciones de importación y workflow (ramas de entrada)', () => {
+    const form = (entries: Record<string, string | Blob>) => {
+        const fd = new FormData();
+        Object.entries(entries).forEach(([k, v]) => fd.set(k, v));
+        return fd;
+    };
+
+    it('importResearchDocumentFile exige ticker y título antes de llamar al backend', async () => {
+        const file = new File(['x'], 'a.txt');
+        await expect(importResearchDocumentFile(form({ title: 't', file }))).rejects.toMatchObject({ field: 'ticker' });
+        await expect(importResearchDocumentFile(form({ ticker: 'aapl', file }))).rejects.toMatchObject({ field: 'title' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('importResearchDocumentUrl exige ticker, título y URL', async () => {
+        await expect(importResearchDocumentUrl(form({ title: 't', url: 'https://x.test' }))).rejects.toMatchObject({ field: 'ticker' });
+        await expect(importResearchDocumentUrl(form({ ticker: 'a', url: 'https://x.test' }))).rejects.toMatchObject({ field: 'title' });
+        await expect(importResearchDocumentUrl(form({ ticker: 'a', title: 't' }))).rejects.toMatchObject({ field: 'url' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('runResearchWorkflow con ticker revalida la ficha en mayúsculas; sin ticker solo /research', async () => {
+        researchRequest.mockResolvedValue({ status: 'ok', workflow: 'w', ticker: 'aapl', steps: [] });
+        await runResearchWorkflow('w', 'aapl');
+        expect(revalidatePath).toHaveBeenCalledWith('/research');
+        expect(revalidatePath).toHaveBeenCalledWith('/research/AAPL');
+        revalidatePath.mockClear();
+        await runResearchWorkflow('w');
+        expect(revalidatePath).toHaveBeenCalledTimes(1);
+        expect(revalidatePath).toHaveBeenCalledWith('/research');
     });
 });

@@ -45,7 +45,12 @@ export async function MostBought({ pagina }: { pagina?: string }) {
                         <li className="flex flex-col gap-3 rounded-2xl border border-gray-800 bg-surface-1 p-6" key={item.cusip}>
                             <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
                                 <div className="min-w-0">
-                                    <p className="break-words text-base font-medium text-gray-100">{item.name_of_issuer}</p>
+                                    <Link
+                                        href={`/search?q=${encodeURIComponent(item.name_of_issuer)}`}
+                                        className="break-words text-base font-medium text-gray-100 hover:text-teal-300 hover:underline"
+                                    >
+                                        {item.name_of_issuer}
+                                    </Link>
                                     <p className="text-xs text-gray-500">CUSIP {item.cusip}</p>
                                 </div>
                                 <div className="min-w-0 sm:text-right">

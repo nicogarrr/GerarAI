@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LinkPendingIndicator } from "@/components/layout/LinkPendingIndicator";
 import { useT } from "@/lib/i18n/client";
 
 // Barra final del hub Inversores/Señales: 4 destinos, decidido por Nico
@@ -47,6 +48,7 @@ export function HubNav() {
           key={href}
         >
           {fixed ?? (href === '/inversores' ? t('investors.nav.investors') : t('investors.nav.learn'))}
+          <LinkPendingIndicator />
         </Link>
       ))}
     </nav>
