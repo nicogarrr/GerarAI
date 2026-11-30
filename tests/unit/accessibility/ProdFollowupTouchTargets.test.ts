@@ -111,6 +111,18 @@ describe('production mobile follow-up touch controls', () => {
         const NARR = /relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-\[''\]/g;
         expect(src('components/research/ThesisMemo.tsx').match(NARR) ?? []).toHaveLength(1);
     });
+    it('keeps "Volver" back links tactile on insider and corporate-actions (375px)', () => {
+        // Medido en produccion a 375px: «Volver a AAPL» w=343 h=20 tanto en
+        // /insider?ticker=AAPL como en /corporate-actions?ticker=AAPL.
+        // Convencion del repo: inline-flex min-h-11 (tesis page, inversores).
+        for (const file of ['app/(root)/insider/page.tsx', 'app/(root)/corporate-actions/page.tsx']) {
+            const page = src(file);
+            const backs = (page.match(/inline-flex [^"']*gap-2 text-sm text-gray-500/g) || []).length;
+            const tactile = (page.match(/inline-flex min-h-11 items-center gap-2 text-sm text-gray-500/g) || []).length;
+            expect(backs).toBeGreaterThan(0);
+            expect(tactile).toBe(backs);
+        }
+    });
     it('keeps short source links tactile in fuentes and valoracion (375px)', () => {
         // Medido en produccion a 375px: «Ver tesis vN» (x29, vista fuentes,
         // w=78 h=14), «ver sus 3 escenarios» (valoracion, w=123 h=14) y la
