@@ -13,7 +13,8 @@ test('más compradas pagina sin eliminar fechas, procedencia ni compradores', ()
     assert.match(page, /item\.cusip/);
 });
 test('el nombre del emisor completo es legible en móvil', () => {
-    assert.match(page, /break-words text-base font-medium text-gray-100">\{item\.name_of_issuer\}/);
+    // El nombre es ahora el enlace a /search?q= (class en el <Link>, texto en la línea siguiente).
+    assert.match(page, /className="break-words text-base font-medium text-gray-100[^"]*"\s*>\s*\{item\.name_of_issuer\}/);
     assert.match(page, /flex flex-col items-start justify-between gap-3 sm:flex-row/);
     assert.doesNotMatch(page, /truncate text-base/);
 });
