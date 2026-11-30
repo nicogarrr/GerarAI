@@ -9,6 +9,15 @@ describe('production mobile follow-up touch controls', () => {
         expect(src('components/insider/InsiderFeed.tsx')).toContain('inline-flex min-h-11 min-w-11 items-center gap-1');
         expect(src('components/markets/LiveMarketsPanel.tsx')).toContain('<Button className="min-w-11" variant="ghost"');
     });
+    it('keeps sotp edit inputs at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (valoracion): los inputs del formulario
+        // SOTP median 40px de alto. Fix scoped (el Input compartido no se toca).
+        const sotp = src('components/research/SotpBreakdownSection.tsx');
+        const total = (sotp.match(/<Input /g) || []).length;
+        const tactile = (sotp.match(/<Input className="min-h-11" /g) || []).length;
+        expect(total).toBeGreaterThan(0);
+        expect(tactile).toBe(total);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');

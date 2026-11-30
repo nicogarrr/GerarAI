@@ -362,47 +362,47 @@ function SotpEditor({ model, t, locale, ticker, saved, versions, fromAgents = fa
         <p className="text-xs text-gray-500">{t('research.sotp.unitsHint')}</p>
         {fromAgents ? <p className="text-xs text-amber-200/90">{t('research.sotp.editAgentsHint')}</p> : null}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <label className={LABEL}><span>{t('research.sotp.baseYear')}</span><Input name="base_year" inputMode="numeric" defaultValue={v(model?.base_year ?? new Date().getFullYear())} required /></label>
-          <label className={LABEL}><span>{t('research.sotp.valuationYear')}</span><Input name="valuation_year" inputMode="numeric" defaultValue={v(model?.valuation_year)} required /></label>
-          <label className={LABEL}><span>{t('research.sotp.rate')}</span><Input name="discount_rate" inputMode="decimal" defaultValue={v(model?.discount_rate, 100)} required /></label>
-          <label className={LABEL}><span>{t('research.sotp.sharesCurrent')}</span><Input name="shares_current" inputMode="decimal" defaultValue={v(model?.shares_current)} required /></label>
-          <label className={LABEL}><span>{t('research.sotp.currency')}</span><Input name="currency" defaultValue={model?.currency ?? ''} placeholder={t('research.sotp.currencyPh')} /></label>
-          <label className={LABEL}><span>{t('research.sotp.statedTotal')}</span><Input name="stated_value_per_share" inputMode="decimal" defaultValue={v(model?.stated_value_per_share)} /></label>
-          <label className={`${LABEL} col-span-2`}><span>{t('research.sotp.sourceField')}</span><Input name="source" defaultValue={model?.source ?? ''} /></label>
+          <label className={LABEL}><span>{t('research.sotp.baseYear')}</span><Input className="min-h-11" name="base_year" inputMode="numeric" defaultValue={v(model?.base_year ?? new Date().getFullYear())} required /></label>
+          <label className={LABEL}><span>{t('research.sotp.valuationYear')}</span><Input className="min-h-11" name="valuation_year" inputMode="numeric" defaultValue={v(model?.valuation_year)} required /></label>
+          <label className={LABEL}><span>{t('research.sotp.rate')}</span><Input className="min-h-11" name="discount_rate" inputMode="decimal" defaultValue={v(model?.discount_rate, 100)} required /></label>
+          <label className={LABEL}><span>{t('research.sotp.sharesCurrent')}</span><Input className="min-h-11" name="shares_current" inputMode="decimal" defaultValue={v(model?.shares_current)} required /></label>
+          <label className={LABEL}><span>{t('research.sotp.currency')}</span><Input className="min-h-11" name="currency" defaultValue={model?.currency ?? ''} placeholder={t('research.sotp.currencyPh')} /></label>
+          <label className={LABEL}><span>{t('research.sotp.statedTotal')}</span><Input className="min-h-11" name="stated_value_per_share" inputMode="decimal" defaultValue={v(model?.stated_value_per_share)} /></label>
+          <label className={`${LABEL} col-span-2`}><span>{t('research.sotp.sourceField')}</span><Input className="min-h-11" name="source" defaultValue={model?.source ?? ''} /></label>
           <input type="hidden" name="author" value={model?.author ?? ''} />
         </div>
         <fieldset className="grid gap-2"><legend className="text-sm font-semibold text-gray-200">{t('research.sotp.dilutionTitle')}</legend>
           {dilution.map((d, i) => (
             <div className="grid grid-cols-[1fr_7rem] gap-2" key={`dil-${i}`}>
-              <Input aria-label={t('research.sotp.dilutionLabel')} name={`dil_label_${i}`} placeholder={t('research.sotp.dilutionLabel')} defaultValue={d?.label ?? ''} />
-              <Input aria-label={t('research.sotp.dilutionShares')} name={`dil_shares_${i}`} inputMode="decimal" placeholder={t('research.sotp.dilutionShares')} defaultValue={v(d?.shares)} />
+              <Input className="min-h-11" aria-label={t('research.sotp.dilutionLabel')} name={`dil_label_${i}`} placeholder={t('research.sotp.dilutionLabel')} defaultValue={d?.label ?? ''} />
+              <Input className="min-h-11" aria-label={t('research.sotp.dilutionShares')} name={`dil_shares_${i}`} inputMode="decimal" placeholder={t('research.sotp.dilutionShares')} defaultValue={v(d?.shares)} />
             </div>
           ))}
         </fieldset>
         <fieldset className="grid gap-3"><legend className="text-sm font-semibold text-gray-200">{t('research.sotp.partsTitle')}</legend>
           {parts.map((p, i) => (
             <div className="grid grid-cols-2 gap-2 rounded-md border border-gray-800 p-2 sm:grid-cols-4" key={`part-${i}`}>
-              <label className={`${LABEL} col-span-2`}><span>{t('research.sotp.partName')}</span><Input name={`part_name_${i}`} defaultValue={p?.name ?? ''} /></label>
+              <label className={`${LABEL} col-span-2`}><span>{t('research.sotp.partName')}</span><Input className="min-h-11" name={`part_name_${i}`} defaultValue={p?.name ?? ''} /></label>
               <label className={LABEL}><span>{t('research.sotp.partKind')}</span>
                 <select className="h-11 rounded-md border border-gray-800 bg-black px-2 text-base text-gray-200 sm:h-9 sm:text-sm" name={`part_kind_${i}`} defaultValue={p?.kind ?? 'operating'}>
                   <option value="operating">{t('research.sotp.kindOperating')}</option>
                   <option value="asset">{t('research.sotp.kindAsset')}</option>
                 </select>
               </label>
-              <label className={LABEL}><span>{t('research.sotp.partGroup')}</span><Input name={`part_group_${i}`} defaultValue={p?.group ?? ''} /></label>
-              <label className={LABEL}><span>{t('research.sotp.revenue')}</span><Input name={`part_revenue_${i}`} inputMode="decimal" defaultValue={v(p?.revenue)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.ebitda')}</span><Input name={`part_ebitda_${i}`} inputMode="decimal" defaultValue={v(p?.ebitda)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.margin')}</span><Input name={`part_ebitda_margin_${i}`} inputMode="decimal" defaultValue={v(p?.ebitda_margin, 100)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.multiple')}</span><Input name={`part_multiple_${i}`} inputMode="decimal" defaultValue={v(p?.multiple)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.assetValue')}</span><Input name={`part_value_${i}`} inputMode="decimal" defaultValue={v(p?.value)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.probabilityField')}</span><Input name={`part_probability_${i}`} inputMode="decimal" defaultValue={v(p?.probability, 100)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.partGroup')}</span><Input className="min-h-11" name={`part_group_${i}`} defaultValue={p?.group ?? ''} /></label>
+              <label className={LABEL}><span>{t('research.sotp.revenue')}</span><Input className="min-h-11" name={`part_revenue_${i}`} inputMode="decimal" defaultValue={v(p?.revenue)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.ebitda')}</span><Input className="min-h-11" name={`part_ebitda_${i}`} inputMode="decimal" defaultValue={v(p?.ebitda)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.margin')}</span><Input className="min-h-11" name={`part_ebitda_margin_${i}`} inputMode="decimal" defaultValue={v(p?.ebitda_margin, 100)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.multiple')}</span><Input className="min-h-11" name={`part_multiple_${i}`} inputMode="decimal" defaultValue={v(p?.multiple)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.assetValue')}</span><Input className="min-h-11" name={`part_value_${i}`} inputMode="decimal" defaultValue={v(p?.value)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.probabilityField')}</span><Input className="min-h-11" name={`part_probability_${i}`} inputMode="decimal" defaultValue={v(p?.probability, 100)} /></label>
               <label className={LABEL}><span>{t('research.sotp.discounted')}</span>
                 <select className="h-11 rounded-md border border-gray-800 bg-black px-2 text-base text-gray-200 sm:h-9 sm:text-sm" name={`part_discounted_${i}`} defaultValue={p?.discounted === false ? 'no' : 'yes'}>
                   <option value="yes">{t('research.sotp.discountedYes')}</option>
                   <option value="no">{t('research.sotp.discountedNo')}</option>
                 </select>
               </label>
-              <label className={`${LABEL} col-span-2 sm:col-span-4`}><span>{t('research.sotp.note')}</span><Input name={`part_note_${i}`} defaultValue={p?.note ?? ''} /></label>
+              <label className={`${LABEL} col-span-2 sm:col-span-4`}><span>{t('research.sotp.note')}</span><Input className="min-h-11" name={`part_note_${i}`} defaultValue={p?.note ?? ''} /></label>
             </div>
           ))}
         </fieldset>
@@ -411,14 +411,14 @@ function SotpEditor({ model, t, locale, ticker, saved, versions, fromAgents = fa
           {scenarios.map((s, i) => (
             <div className="grid grid-cols-2 gap-2 rounded-md border border-gray-800 p-2 sm:grid-cols-4" key={`sc-${i}`}>
               <input type="hidden" name={`sc_key_${i}`} value={s?.key ?? ''} />
-              <label className={`${LABEL} col-span-2 sm:col-span-4`}><span>{t('research.sotp.scenarioLabel')}</span><Input name={`sc_label_${i}`} defaultValue={s?.label ?? ''} /></label>
-              <label className={LABEL}><span>{t('research.sotp.revenueFactor')}</span><Input name={`sc_revenue_factor_${i}`} inputMode="decimal" defaultValue={v(s?.revenue_factor)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.multipleFactor')}</span><Input name={`sc_multiple_factor_${i}`} inputMode="decimal" defaultValue={v(s?.multiple_factor)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.delay')}</span><Input name={`sc_delay_years_${i}`} inputMode="decimal" defaultValue={v(s?.delay_years)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.rate')}</span><Input name={`sc_discount_rate_${i}`} inputMode="decimal" defaultValue={v(s?.discount_rate, 100)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.sharesTotal')}</span><Input name={`sc_shares_total_${i}`} inputMode="decimal" defaultValue={v(s?.shares_total)} /></label>
-              <label className={LABEL}><span>{t('research.sotp.statedScenario')}</span><Input name={`sc_stated_value_per_share_${i}`} inputMode="decimal" defaultValue={v(s?.stated_value_per_share)} /></label>
-              <label className={`${LABEL} col-span-2`}><span>{t('research.sotp.note')}</span><Input name={`sc_note_${i}`} defaultValue={s?.note ?? ''} /></label>
+              <label className={`${LABEL} col-span-2 sm:col-span-4`}><span>{t('research.sotp.scenarioLabel')}</span><Input className="min-h-11" name={`sc_label_${i}`} defaultValue={s?.label ?? ''} /></label>
+              <label className={LABEL}><span>{t('research.sotp.revenueFactor')}</span><Input className="min-h-11" name={`sc_revenue_factor_${i}`} inputMode="decimal" defaultValue={v(s?.revenue_factor)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.multipleFactor')}</span><Input className="min-h-11" name={`sc_multiple_factor_${i}`} inputMode="decimal" defaultValue={v(s?.multiple_factor)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.delay')}</span><Input className="min-h-11" name={`sc_delay_years_${i}`} inputMode="decimal" defaultValue={v(s?.delay_years)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.rate')}</span><Input className="min-h-11" name={`sc_discount_rate_${i}`} inputMode="decimal" defaultValue={v(s?.discount_rate, 100)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.sharesTotal')}</span><Input className="min-h-11" name={`sc_shares_total_${i}`} inputMode="decimal" defaultValue={v(s?.shares_total)} /></label>
+              <label className={LABEL}><span>{t('research.sotp.statedScenario')}</span><Input className="min-h-11" name={`sc_stated_value_per_share_${i}`} inputMode="decimal" defaultValue={v(s?.stated_value_per_share)} /></label>
+              <label className={`${LABEL} col-span-2`}><span>{t('research.sotp.note')}</span><Input className="min-h-11" name={`sc_note_${i}`} defaultValue={s?.note ?? ''} /></label>
             </div>
           ))}
         </fieldset>
