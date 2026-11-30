@@ -52,7 +52,7 @@ export function DocumentsList({ documents }: { documents: DocumentRow[] }) {
             <div className="rounded-lg border border-gray-800 p-4" key={d.id}>
               <div className="flex flex-wrap items-center gap-2">
                 <FileText className="h-4 w-4 text-teal-300" />
-                {d.url ? <a className="font-medium text-gray-200 underline decoration-gray-700 underline-offset-4 transition hover:text-teal-200" href={d.url} rel="noopener noreferrer" target="_blank">{d.title}</a> : <span className="font-medium text-gray-200">{d.title}</span>}
+                {d.url ? <a className="inline-flex min-h-11 items-center font-medium text-gray-200 underline decoration-gray-700 underline-offset-4 transition hover:text-teal-200" href={d.url} rel="noopener noreferrer" target="_blank">{d.title}</a> : <span className="font-medium text-gray-200">{d.title}</span>}
                 <Badge variant="outline">{d.tier}</Badge>
               </div>
               <p className="mt-2 text-xs text-gray-500">{d.type} · {d.published}</p>
