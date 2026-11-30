@@ -30,6 +30,28 @@ describe('PlanSetupDialog precarga', () => {
     });
 });
 
+describe('PlanSetupDialog alta con contrato de divisa', () => {
+    it('muestra el selector de divisa en el alta cuando el backend lo permite', () => {
+        render(<PlanSetupDialog initial={{ plan_exists: false, currency_contract_enabled: true }} />);
+        fireEvent.click(screen.getByRole('button', { name: /configurar plan/i }));
+        expect(screen.getByLabelText(/divisa de la aportación/i)).toBeInTheDocument();
+        expect(screen.queryByText(/divisa no registrada/i)).not.toBeInTheDocument();
+    });
+
+    it('oculta el selector en el alta cuando la capability está apagada', () => {
+        render(<PlanSetupDialog initial={{ plan_exists: false, currency_contract_enabled: false }} />);
+        fireEvent.click(screen.getByRole('button', { name: /configurar plan/i }));
+        expect(screen.queryByLabelText(/divisa de la aportación/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/divisa no registrada/i)).not.toBeInTheDocument();
+    });
+
+    it('mantiene la nota legacy al editar un plan ya creado sin divisa', () => {
+        render(<PlanSetupDialog initial={{ plan_exists: true, currency_contract_enabled: true, monthly_contribution: 500 }} />);
+        fireEvent.click(screen.getByRole('button', { name: /configurar plan/i }));
+        expect(screen.getByText(/divisa no registrada/i)).toBeInTheDocument();
+    });
+});
+
 it('preserves a saved exchange-qualified SAN.MC target in the wider edit dialog', () => {
     render(<PlanSetupDialog triggerLabel="Editar plan" initial={{
         monthly_contribution: 300, start_date: '2026-10-28', horizon_years: 10,

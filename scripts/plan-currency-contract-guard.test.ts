@@ -22,6 +22,12 @@ describe('selector de divisa del plan', () => {
     it('depende de la capability del backend, no de un flag del cliente', () => {
         assert.match(dialog, /currencyEnabled = initial\?\.currency_contract_enabled === true/);
     });
+    it('el alta sin plan tambien recibe la capability del backend', () => {
+        // getPlan normaliza el stub sin plan a null; PlanPage pide la
+        // capability aparte y PlanView la inyecta en el dialogo de alta.
+        assert.match(view, /currency_contract_enabled: currencyContractEnabled/);
+        assert.match(view, /<PlanSetupDialog initial=\{\{ plan_exists: false, currency_contract_enabled: currencyContractEnabled \}\}/);
+    });
     it('no preselecciona divisa: el estado inicial sale solo de la divisa registrada', () => {
         assert.match(dialog, /useState\(\(\) => asText\(initial\?\.monthly_contribution_currency\)\.toUpperCase\(\)\)/);
         assert.doesNotMatch(dialog, /useState\(\(\) => asText\(initial\?\.monthly_contribution_currency\)[^;]*\|\| '(EUR|USD)'/);

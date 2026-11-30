@@ -30,6 +30,8 @@ type AllocationRow = { kind: PlanTargetInput['kind']; label: string; target_pct:
  * pero la UI no ofrecía ninguna vía para crear el plan.
  */
 type PlanInitial = {
+    /** false = no hay plan todavía; el diálogo solo lleva la capability. */
+    plan_exists?: unknown;
     monthly_contribution?: unknown;
     start_date?: unknown;
     horizon_years?: unknown;
@@ -70,7 +72,9 @@ export default function PlanSetupDialog({
     // Capability del backend: sin ella el contrato de divisa no existe (flag OFF).
     const currencyEnabled = initial?.currency_contract_enabled === true;
     const [currency, setCurrency] = useState(() => asText(initial?.monthly_contribution_currency).toUpperCase());
-    const legacyWithoutCurrency = Boolean(initial) && !currency;
+    // La nota es solo para un plan YA creado sin divisa. En el alta nueva la
+    // ausencia de divisa es normal (el selector aparece vacío para elegirla).
+    const legacyWithoutCurrency = initial?.plan_exists === true && !currency;
     const [monthly, setMonthly] = useState(() => asText(initial?.monthly_contribution));
     const [startDate, setStartDate] = useState(
         () => asText(initial?.start_date) || todayLocal(),
