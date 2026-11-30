@@ -39,7 +39,11 @@ describe('ForgotPasswordForm: con SMTP configurado', () => {
         expect(input).toHaveAttribute('type', 'email');
         expect(input).toHaveAttribute('required');
         expect(input).toHaveAttribute('autoComplete', 'email');
-        expect(screen.getByRole('link', { name: 'Volver a iniciar sesión' })).toHaveAttribute('href', '/sign-in');
+        const back = screen.getByRole('link', { name: 'Volver a iniciar sesión' });
+        expect(back).toHaveAttribute('href', '/sign-in');
+        // Auditoría 375px (30-nov-2026, prod): el enlace de regreso medía
+        // 136,64x19 px. Caja atómica de 44 px (el pie ya es línea propia).
+        expect(back).toHaveClass('inline-flex', 'min-h-11', 'items-center');
     });
 
     it('envía el email a la acción y muestra el mensaje como status, no alert', async () => {
