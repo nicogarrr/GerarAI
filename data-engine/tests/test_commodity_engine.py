@@ -152,3 +152,125 @@ def test_invalid_tax_or_multiple_blocks(db, tax, mult):
     r = _run(db)
     assert r["status"] == "insufficient_data"
     assert r["missing_inputs"] == ["valid_effective_tax_rate_and_commodity_earnings_multiple"]
+
+
+def test_mixed_quarter_and_fy_same_year_blocks(db):
+    _facts(db)
+    cost = db.query(FinancialFact).filter(FinancialFact.metric == "cash_cost_per_unit").one()
+    cost.period = "Q1 2024"
+    cost.fiscal_quarter = "Q1"
+    db.commit()
+    r = _run(db)
+    assert r["status"] == "insufficient_data"
+    assert r["missing_inputs"] == ["consistent_period_volume_cost_price"]
+
+
+def test_respects_as_of_cutoff_no_lookahead(db):
+    from datetime import date
+
+    _facts(db)
+    cid = db.query(Company).one().id
+    for row in db.query(FinancialFact).filter(FinancialFact.company_id == cid).all():
+        row.filed = date(2025, 2, 1)
+    # Hecho futuro posterior a as_of no debe entrar en la foto historica.
+    db.add(
+        FinancialFact(
+            company_id=cid,
+            metric="production_volume",
+            value=Decimal("9999"),
+            period="FY2025",
+            fiscal_year=2025,
+            filed=date(2026, 3, 1),
+            confidence=Decimal("0.9"),
+        )
+    )
+    db.commit()
+    company = db.query(Company).one()
+    snap = _Snap({"shares_diluted": 100.0, "net_debt": 50_000.0})
+    r = CommodityCycleEngine().value(
+        ValuationContext(
+            db=db,
+            company=company,
+            snapshot=snap,
+            current_price=40.0,
+            engine_key="commodity",
+            as_of=date(2025, 6, 1),
+        )
+    )
+    assert r["status"] == "ok"
+    assert r["base_value"] == pytest.approx(59_500.0)
+
+
+_FLOW = ("production_volume", "cash_cost_per_unit", "realized_commodity_price")
+
+
+def _relabel(db, metric, period, fiscal_quarter=None, fiscal_year=2024):
+    row = db.query(FinancialFact).filter(FinancialFact.metric == metric).one()
+    row.period = period
+    row.fiscal_quarter = fiscal_quarter
+    row.fiscal_year = fiscal_year
+    db.commit()
+
+
+def _relabel_all(db, period, fiscal_quarter=None, fiscal_year=2024):
+    for metric in _FLOW:
+        _relabel(db, metric, period, fiscal_quarter, fiscal_year)
+
+
+def test_ttm_flow_facts_with_same_label_are_consistent(db):
+    _facts(db)
+    _relabel_all(db, "TTM Q2 2024")
+    r = _run(db)
+    assert r["status"] == "ok"
+    assert r["base_value"] == pytest.approx(59_500.0)
+
+
+def test_ttm_cost_against_annual_volume_blocks(db):
+    _facts(db)
+    _relabel(db, "cash_cost_per_unit", "TTM 2024")
+    r = _run(db)
+    assert r["status"] == "insufficient_data"
+    assert r["missing_inputs"] == ["consistent_period_volume_cost_price"]
+
+
+def test_quarter_in_period_text_without_fiscal_quarter_is_consistent(db):
+    _facts(db)
+    _relabel_all(db, "Q2 2024")
+    r = _run(db)
+    assert r["status"] == "ok"
+    assert r["base_value"] == pytest.approx(59_500.0)
+
+
+def test_different_quarters_in_period_text_block(db):
+    _facts(db)
+    _relabel_all(db, "Q2 2024")
+    _relabel(db, "cash_cost_per_unit", "Q3 2024")
+    r = _run(db)
+    assert r["status"] == "insufficient_data"
+    assert r["missing_inputs"] == ["consistent_period_volume_cost_price"]
+
+
+def test_nonstandard_fiscal_quarter_is_kept_as_its_own_label(db):
+    _facts(db)
+    _relabel_all(db, "FY2024H1", "H1")
+    assert _run(db)["status"] == "ok"
+    _relabel(db, "cash_cost_per_unit", "FY2024H2", "H2")
+    r = _run(db)
+    assert r["status"] == "insufficient_data"
+    assert r["missing_inputs"] == ["consistent_period_volume_cost_price"]
+
+
+def test_annual_marker_in_fiscal_quarter_is_treated_as_fy(db):
+    _facts(db)
+    _relabel_all(db, "FY2024", "ANNUAL")
+    assert _run(db)["status"] == "ok"
+
+
+def test_without_fiscal_year_the_period_text_is_the_key(db):
+    _facts(db)
+    _relabel_all(db, "FY2024", None, fiscal_year=None)
+    assert _run(db)["status"] == "ok"
+    _relabel(db, "cash_cost_per_unit", "FY2023", None, fiscal_year=None)
+    r = _run(db)
+    assert r["status"] == "insufficient_data"
+    assert r["missing_inputs"] == ["consistent_period_volume_cost_price"]

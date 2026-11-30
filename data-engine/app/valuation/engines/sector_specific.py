@@ -138,10 +138,31 @@ def _period_kind(fact: FinancialFact) -> str:
     return "FY"
 
 
+def _normalized_quarter(fact: FinancialFact) -> str | None:
+    quarter = (fact.fiscal_quarter or "").strip().upper()
+    if quarter in {"Q1", "Q2", "Q3", "Q4"}:
+        return quarter
+    if quarter and quarter not in {"FY", "ANNUAL"}:
+        return quarter
+    text = (fact.period or "").upper()
+    for token in ("Q1", "Q2", "Q3", "Q4"):
+        if token in text:
+            return token
+    return None
+
+
 def _same_anchor_period(anchor: FinancialFact, candidate: FinancialFact) -> bool:
-    """True si ``candidate`` mide lo mismo que el ancla, en el mismo ejercicio."""
-    if _period_kind(anchor) != _period_kind(candidate):
+    """True si ``candidate`` mide lo mismo que el ancla, en el mismo ejercicio y trimestre."""
+    kind = _period_kind(anchor)
+    if kind != _period_kind(candidate):
         return False
+    if kind == "Q":
+        aq = _normalized_quarter(anchor)
+        cq = _normalized_quarter(candidate)
+        if aq is not None and cq is not None and aq != cq:
+            return False
+        if (aq is None) != (cq is None):
+            return False
     if anchor.fiscal_year is not None and candidate.fiscal_year is not None:
         return candidate.fiscal_year == anchor.fiscal_year
     return (anchor.period or "").upper() == (candidate.period or "").upper()

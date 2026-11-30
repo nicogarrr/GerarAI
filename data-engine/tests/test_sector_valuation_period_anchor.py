@@ -371,3 +371,224 @@ def test_reit_same_year_nav_is_unchanged():
             ] == 2024
     finally:
         db.close()
+
+
+def test_bank_different_quarters_same_year_are_not_mixed():
+    init_db()
+    db = SessionLocal()
+    try:
+        facts = [
+            ("tangible_book_value", 80000, 2024, "Q2"),
+            ("shares_diluted", 900, 2024, "Q4"),
+            ("roe", 0.12, 2024, "Q2"),
+            ("cost_of_equity", 0.11, 2024, "Q2"),
+            ("book_value_growth", 0.0, 2024, "Q2"),
+        ]
+        with _bank(db, "C2QMIX", facts) as result:
+            assert result["status"] == "insufficient_data"
+            assert result["missing_inputs"] == ["shares_diluted"]
+            excluded = result["trace"]["inputs_excluded_out_of_anchor_period"]
+            assert [item["fiscal_quarter"] for item in excluded["shares_diluted"]] == ["Q4"]
+    finally:
+        db.close()
+
+
+# --- helpers de periodo: ramas que el flujo de valoracion no recorre solo -----
+from types import SimpleNamespace  # noqa: E402
+
+from app.valuation.engines.sector_specific import (  # noqa: E402
+    _normalized_quarter,
+    _period_kind,
+    _same_anchor_period,
+)
+
+
+def _fact(period=None, fiscal_year=None, fiscal_quarter=None):
+    return SimpleNamespace(period=period, fiscal_year=fiscal_year, fiscal_quarter=fiscal_quarter)
+
+
+@pytest.mark.parametrize(
+    ("period", "fiscal_quarter", "expected"),
+    [
+        ("TTM 2024", None, "TTM"),
+        ("FY2024", "Q3", "Q"),
+        ("FY2024", "H1", "Q"),
+        ("FY2024", "FY", "FY"),
+        ("FY2024", "ANNUAL", "FY"),
+        ("Q2 2024", None, "Q"),
+        ("2024 Q4", None, "Q"),
+        ("FY2024", None, "FY"),
+        (None, None, "FY"),
+    ],
+)
+def test_period_kind(period, fiscal_quarter, expected):
+    assert _period_kind(_fact(period, 2024, fiscal_quarter)) == expected
+
+
+@pytest.mark.parametrize(
+    ("period", "fiscal_quarter", "expected"),
+    [
+        ("FY2024", "q2", "Q2"),
+        ("FY2024", "H1", "H1"),
+        ("Q3 2024", "FY", "Q3"),
+        ("Q4 2024", "annual", "Q4"),
+        ("Q1 2024", None, "Q1"),
+        ("FY2024", None, None),
+        (None, None, None),
+    ],
+)
+def test_normalized_quarter(period, fiscal_quarter, expected):
+    assert _normalized_quarter(_fact(period, 2024, fiscal_quarter)) == expected
+
+
+def test_same_anchor_period_quarter_rules():
+    q2 = _fact("FY2024Q2", 2024, "Q2")
+    assert _same_anchor_period(q2, _fact("FY2024Q2", 2024, "Q2"))
+    # otro trimestre del mismo ejercicio
+    assert not _same_anchor_period(q2, _fact("FY2024Q3", 2024, "Q3"))
+    # un lado sin trimestre identificable (periodo TTM/anual no cuenta como Q)
+    no_quarter = _fact("QUARTER", 2024, "FYQ")
+    assert _normalized_quarter(no_quarter) == "FYQ"
+    unlabeled = _fact("Q-ish", 2024, None)
+    assert _period_kind(unlabeled) == "Q"
+    assert _normalized_quarter(unlabeled) is None
+    assert not _same_anchor_period(q2, unlabeled)
+    assert not _same_anchor_period(unlabeled, q2)
+
+
+def test_same_anchor_period_kind_and_year_rules():
+    fy = _fact("FY2024", 2024)
+    assert not _same_anchor_period(fy, _fact("TTM 2024", 2024))
+    assert not _same_anchor_period(fy, _fact("FY2023", 2023))
+    # sin ejercicio fiscal se compara el texto del periodo, sin distinguir mayusculas
+    assert _same_anchor_period(_fact("fy2024"), _fact("FY2024"))
+    assert not _same_anchor_period(_fact("FY2024"), _fact("FY2023"))
+    assert not _same_anchor_period(_fact(None), _fact("FY2023"))
+
+
+# --- CAPM: rangos de cordura y corte as_of ---------------------------------
+from app.valuation.engines import sector_specific as _ss  # noqa: E402
+
+
+def _market_fact(metric, value, period="FY2024"):
+    return SimpleNamespace(metric=metric, value=value, period=period, unit=None, source_type="test",
+                           id=1, confidence=Decimal("0.9"), fiscal_year=2024, fiscal_quarter="FY",
+                           is_reported=True, filed=None)
+
+
+def _capm(monkeypatch, **values):
+    facts = {m: _market_fact(m, v) for m, v in values.items()}
+    monkeypatch.setattr(_ss, "_latest_usable", lambda _ctx, metric: facts.get(metric))
+    monkeypatch.setattr(_ss, "fact_confidence", lambda fact: 0.9)
+    return _ss.capm_cost_of_equity(SimpleNamespace())
+
+
+def test_capm_valid_inputs_give_an_estimate(monkeypatch):
+    result = _capm(monkeypatch, risk_free_rate=0.04, beta=1.0, equity_risk_premium=0.05)
+    assert result is not None
+    assert result.value == pytest.approx(0.09)
+    assert result.source_type == "calculated_capm"
+
+
+def test_capm_beta_out_of_range_is_refused(monkeypatch):
+    assert _capm(monkeypatch, risk_free_rate=0.04, beta=4.0, equity_risk_premium=0.05) is None
+    assert _capm(monkeypatch, risk_free_rate=0.04, beta=0.1, equity_risk_premium=0.05) is None
+
+
+def test_capm_cost_out_of_range_is_refused(monkeypatch):
+    # 1% + 0.5 x 2% = 2%: por debajo del suelo de cordura del 3%
+    assert _capm(monkeypatch, risk_free_rate=0.01, beta=0.5, equity_risk_premium=0.02) is None
+    # 10% + 3 x 8% = 34%: por encima del techo del 30%
+    assert _capm(monkeypatch, risk_free_rate=0.10, beta=3.0, equity_risk_premium=0.08) is None
+
+
+def test_capm_missing_piece_is_refused(monkeypatch):
+    assert _capm(monkeypatch, risk_free_rate=0.04, beta=1.0) is None
+
+
+def test_latest_usable_respects_as_of_cutoff():
+    from datetime import date
+
+    init_db()
+    db = SessionLocal()
+    ticker = "ASOF1"
+    try:
+        old = db.scalar(select(Company).where(Company.ticker == ticker))
+        if old:
+            db.execute(delete(FinancialFact).where(FinancialFact.company_id == old.id))
+            db.delete(old)
+            db.commit()
+        company = Company(ticker=ticker, name="asof", exchange="TEST", currency="USD", sector="Financials",
+                          industry="Test", company_type="bank", valuation_model="bank_residual_income",
+                          special_sources=[], special_risks=[], factor_tags=[])
+        db.add(company)
+        db.flush()
+        for year, filed in ((2023, date(2024, 2, 1)), (2024, date(2025, 2, 1))):
+            db.add(FinancialFact(company_id=company.id, metric="beta", value=Decimal("1.0" if year == 2023 else "1.5"),
+                                 period=f"FY{year}", fiscal_year=year, fiscal_quarter="FY", filed=filed,
+                                 source_type="test", is_reported=True, confidence=Decimal("0.9")))
+        db.commit()
+        ctx = SimpleNamespace(db=db, company=company, as_of=date(2024, 6, 1))
+        row = _ss._latest_usable(ctx, "beta")
+        assert row is not None and row.fiscal_year == 2023
+    finally:
+        db.rollback()
+        c = db.scalar(select(Company).where(Company.ticker == ticker))
+        if c:
+            db.execute(delete(FinancialFact).where(FinancialFact.company_id == c.id))
+            db.delete(c)
+            db.commit()
+        db.close()
+
+
+# --- aseguradoras: ROE y crecimiento derivados de dos ejercicios -------------
+def _derive(monkeypatch, *, book=1200.0, prior=1000.0, income=110.0, anchor=True):
+    anchor_obj = _ss.PeriodAnchor("book_value", 1, "FY2024", 2024, "FY") if anchor else None
+    values = {}
+    if book is not None:
+        values["book_value"] = _ss.SourcedValue(book, 1, "FY2024", 0.9)
+    if income is not None:
+        values["net_income"] = _ss.SourcedValue(income, 2, "FY2024", 0.9)
+    resolved = SimpleNamespace(values=values, anchor=anchor_obj)
+    prior_fact = None
+    if prior is not None:
+        prior_fact = SimpleNamespace(metric="book_value", value=prior, period="FY2023", source_type="test",
+                                     id=3, confidence=Decimal("0.9"))
+    monkeypatch.setattr(_ss, "_prior_year_book", lambda *_a, **_k: prior_fact)
+    monkeypatch.setattr(_ss, "fact_confidence", lambda fact: 0.9)
+    return _ss.derived_insurer_inputs(SimpleNamespace(), resolved, book_metrics=("book_value",))
+
+
+def test_insurer_derives_growth_and_roe_from_two_years(monkeypatch):
+    derived, reasons = _derive(monkeypatch)
+    assert reasons == {}
+    assert derived["book_value_growth"].value == pytest.approx(0.2)
+    assert derived["roe"].value == pytest.approx(110.0 / 1100.0)
+    assert derived["roe"].is_reported is False
+
+
+def test_insurer_without_book_or_anchor_declares_why(monkeypatch):
+    derived, reasons = _derive(monkeypatch, book=None)
+    assert derived == {} and set(reasons) == {"roe", "book_value_growth"}
+    derived, reasons = _derive(monkeypatch, anchor=False)
+    assert derived == {} and reasons["roe"] == "sin libro del ejercicio"
+
+
+def test_insurer_without_usable_prior_book_declares_why(monkeypatch):
+    derived, reasons = _derive(monkeypatch, prior=None)
+    assert derived == {} and "2023" in reasons["roe"]
+    derived, reasons = _derive(monkeypatch, prior=-5.0)
+    assert derived == {} and reasons["book_value_growth"] == reasons["roe"]
+
+
+def test_insurer_without_income_keeps_growth_and_declares_roe(monkeypatch):
+    derived, reasons = _derive(monkeypatch, income=None)
+    assert "book_value_growth" in derived and "roe" not in derived
+    assert reasons == {"roe": "sin beneficio del ejercicio del libro"}
+
+
+def test_insurer_non_positive_average_book_declares_roe(monkeypatch):
+    # libro medio = (-1000 + 1000) / 2 = 0 con libro previo positivo
+    derived, reasons = _derive(monkeypatch, book=-1000.0, prior=1000.0)
+    assert "roe" not in derived
+    assert reasons == {"roe": "libro medio no positivo"}
