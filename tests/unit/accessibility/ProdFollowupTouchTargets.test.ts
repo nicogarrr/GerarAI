@@ -48,6 +48,38 @@ describe('production mobile follow-up touch controls', () => {
         expect(total).toBeGreaterThan(0);
         expect(tactile).toBe(total);
     });
+    it('keeps seguimiento panel links at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (vista seguimiento, AAPL). Receta del
+        // auditor (NO-FAV de 4be7d48a): enlaces cortos de una linea
+        // («Ver Form 4», «Form 4 ->», «Ver PTR», «13F original», «Form 4
+        // original»): whitespace-nowrap + before:-inset-y-4 -inset-x-2 =>
+        // 14+16+16 = 46px efectivos, sin partir. Enlaces largos («SEC Form
+        // N-PORT Data Sets», dataset 13F, «Ver todos los politicos»): linea
+        // propia con flex min-h-11 w-fit items-center (caja atomica 44px).
+        // Nombres: ancla bloque flex min-h-11 min-w-0 + <span truncate>
+        // (patron #6063).
+        const SHORT = /relative whitespace-nowrap text-teal-300 underline [^"]*before:absolute before:-inset-x-2 before:-inset-y-4 before:content-\[''\]/g;
+        const shortExpected: Array<[string, number]> = [
+            ['components/research/InsidersSection.tsx', 2],
+            ['components/research/PoliticiansSection.tsx', 1],
+            ['app/(root)/research/[ticker]/page.tsx', 2],
+        ];
+        for (const [path, count] of shortExpected) {
+            expect(src(path).match(SHORT) ?? []).toHaveLength(count);
+        }
+        const LONG = /relative flex min-h-11 w-fit items-center text-teal-300 underline /g;
+        const longExpected: Array<[string, number]> = [
+            ['components/research/PoliticiansSection.tsx', 1],
+            ['components/research/FundHoldersPanel.tsx', 1],
+            ['components/research/InstitutionalHoldersPanel.tsx', 1],
+        ];
+        for (const [path, count] of longExpected) {
+            expect(src(path).match(LONG) ?? []).toHaveLength(count);
+        }
+        const NAME = /<a className="flex min-h-11 min-w-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"[^>]*><span className="truncate">\{(fund|holder)\.name\}<\/span><\/a>/;
+        expect(src('components/research/FundHoldersPanel.tsx')).toMatch(NAME);
+        expect(src('components/research/InstitutionalHoldersPanel.tsx')).toMatch(NAME);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');

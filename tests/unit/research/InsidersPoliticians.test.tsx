@@ -81,6 +81,27 @@ it('políticos: quién operó el ticker, rango declarado, retraso y enlace al PT
   expect(screen.getByRole('link', { name: 'Ver todos los políticos' })).toHaveAttribute('href', '/insider#politicos');
 });
 
+it('políticos: error de carga y sin datos muestran estado, no una lista vacía', () => {
+  const { unmount } = render(<PoliticiansSection data={null} ticker="MSFT" />);
+  expect(screen.getByRole('status')).toHaveTextContent(/No se pudieron cargar/);
+  unmount();
+  render(<PoliticiansSection data={{ ...tickerTrades, status: 'sin_datos', members: [], trades: [] }} ticker="MSFT" />);
+  expect(screen.getByRole('status')).toHaveTextContent(/MSFT/);
+  expect(screen.getByRole('link', { name: 'Ver todos los políticos' })).toBeInTheDocument();
+});
+
+it('políticos: fila tardía sin partido, sin miembro, sin PTR y sin fechas se degrada con marcas', () => {
+  const late = {
+    ...tickerTrades,
+    members: [{ ...tickerTrades.members[0], member: null, party: null, state_district: null, last_trade: null }],
+    trades: [{ ...tickerTrades.trades[0], member: null, party: null, state_district: null, type_label: 'otra' as const, days_late: 62, source_url: null, filing_date: null, tx_date: null, amount_min: null, amount_max: null }],
+  };
+  render(<PoliticiansSection data={late} ticker="MSFT" />);
+  expect(screen.getByText(/62 días tarde/)).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Ver PTR' })).toBeNull();
+  expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+});
+
 it('rango abierto («Over $50,000,000») se muestra como «más de», no como una cifra', () => {
   expect(amountRange(50000001, null, 'es-ES')).toBe('> 50.000.000 $');
   expect(amountRange(null, null, 'es-ES')).toBe('—');
