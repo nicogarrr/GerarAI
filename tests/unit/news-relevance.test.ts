@@ -31,6 +31,17 @@ describe('isFinanciallyRelevant', () => {
         expect(isFinanciallyRelevant({ headline: 'Parenting coach explains inflation to families' })).toBe(true);
     });
 
+    it('consejos de carrera sin señal de mercado se descartan aunque citen a un CEO', () => {
+        expect(isFinanciallyRelevant({
+            headline: "Don't make yourself indispensable at work, says expert",
+            summary: 'Career advice from a CEO',
+        })).toBe(false);
+        expect(isFinanciallyRelevant({
+            headline: 'Tech layoffs hit the job market as the economy cools',
+            summary: '',
+        })).toBe(true);
+    });
+
     it('titular sin relación con mercados: no relevante', () => {
         expect(isFinanciallyRelevant({ headline: 'Helicopter tours over the canyon reopen' })).toBe(false);
         expect(isFinanciallyRelevant({ headline: 'Local team wins the championship final' })).toBe(false);

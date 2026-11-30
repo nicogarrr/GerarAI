@@ -18,3 +18,14 @@ test('parenting advice is not promoted by generic financial words',()=>{
  assert.equal(isFinanciallyRelevant({headline:'A parenting coach shares tips from a CEO',summary:'CNBC Make It: investor advice for raising children'}),false);
  assert.equal(isFinanciallyRelevant({headline:'Parenting products company reports earnings growth'}),true);
 });
+
+test('career advice without a market signal is dropped, even if it quotes a CEO', () => {
+    assert.equal(isFinanciallyRelevant({
+        headline: "Don't make yourself indispensable at work, says expert",
+        summary: 'Career advice from a CEO',
+    }), false);
+    assert.equal(isFinanciallyRelevant({
+        headline: 'Tech layoffs hit the job market as the economy cools',
+        summary: '',
+    }), true);
+});

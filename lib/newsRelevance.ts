@@ -23,11 +23,22 @@ const FINANCE_PATTERN = new RegExp(
     'i',
 );
 
+/**
+ * Titulares de carrera o consumo que pueden citar a un CEO o hablar de dinero
+ * sin ser noticias de mercado. Solo se descartan si el titular y el resumen no
+ * traen una señal de mercado fuerte; así «Parenting coach explains inflation»
+ * entra y «No te hagas imprescindible en el trabajo» no.
+ */
+const LIFESTYLE_HEADLINE = /\b(career (?:advice|expert|coach|change|pivot|tips)|indispensable at work|work-life balance|job interview|r[eé]sum[eé]|salary negotiation)\b/i;
+const STRONG_MARKET_SIGNAL = /\b(stocks?|shares?|share price|markets?|earnings|revenue|profits?|guidance|ipo|dividends?|buybacks?|mergers?|acquisitions?|fed|federal reserve|interest rates?|inflation|cpi|payrolls|gdp|treasury|yields?|bonds?|oil|crude|gold|bitcoin|crypto|tariffs?|recession|economy|economic|banks?|etf|funds?|antitrust|semiconductors?|nasdaq|dow|s&p|ibex|bolsa|acciones|mercado|resultados|beneficio)\b/i;
+
 export function isFinanciallyRelevant(article: { headline?: string; summary?: string; related?: string | null }): boolean {
     if (article.related?.trim()) return true;
     const headline = article.headline ?? '';
+    const summary = article.summary ?? '';
     // Lifestyle advice can mention money or a CEO without being market news.
     if (/\b(parenting|parenting coach|raise (?:kids|children)|raising (?:kids|children)|toddler|crianza)\b/i.test(headline)
         && !/\b(earnings|stocks?|share price|inflation|revenue|bolsa|acciones|resultados)\b/i.test(headline)) return false;
-    return FINANCE_PATTERN.test(`${article.headline ?? ''} ${article.summary ?? ''}`);
+    if (LIFESTYLE_HEADLINE.test(headline) && !STRONG_MARKET_SIGNAL.test(`${headline} ${summary}`)) return false;
+    return FINANCE_PATTERN.test(`${headline} ${summary}`);
 }
