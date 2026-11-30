@@ -33,7 +33,7 @@ export default async function TermsPage() {
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s1.title')}</h2>
                     <p>
                         {t('landing.terminos.s1.pPre')}{' '}
-                        <a className="text-teal-300 underline" href={`mailto:${SUPPORT_EMAIL}`}>
+                        <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={`mailto:${SUPPORT_EMAIL}`}>
                             {SUPPORT_EMAIL}
                         </a>
                         .
@@ -54,7 +54,7 @@ export default async function TermsPage() {
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s3.title')}</h2>
                     <p>
                         {t('landing.terminos.s3.pPre')}{' '}
-                        <Link className="text-teal-300 underline" href="/security">/security</Link>{' '}
+                        <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/security">/security</Link>{' '}
                         <span className="text-xs text-gray-500">{t('landing.securityLinkNote')}</span>
                         {t('landing.terminos.s3.pPost')}
                     </p>
@@ -74,7 +74,7 @@ export default async function TermsPage() {
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s5.title')}</h2>
                     <p>
                         {t('landing.terminos.s5.pPre')}{' '}
-                        <Link className="text-teal-300 underline" href="/privacidad">{t('landing.terminos.s5.pLink')}</Link>{' '}
+                        <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.terminos.s5.pLink')}</Link>{' '}
                         {t('landing.terminos.s5.pPost')}
                     </p>
                 </section>
@@ -84,7 +84,7 @@ export default async function TermsPage() {
                     <p>
                         {t('landing.terminos.s6.pPre')}
                         <a
-                            className="text-teal-300 underline"
+                            className="inline-flex min-h-11 items-center text-teal-300 underline"
                             href="https://github.com/nicogarrr/gerarai"
                             rel="noreferrer"
                             target="_blank"
@@ -106,10 +106,10 @@ export default async function TermsPage() {
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s8.title')}</h2>
                     <p>
                         {t('landing.terminos.s8.pPre')}{' '}
-                        <Link className="text-teal-300 underline" href="/security">/security</Link>{' '}
+                        <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/security">/security</Link>{' '}
                         <span className="text-xs text-gray-500">{t('landing.securityLinkNote')}</span>
                         {t('landing.terminos.s8.pMid')}{' '}
-                        <Link className="text-teal-300 underline" href="/privacidad">{t('landing.terminos.s8.pLink')}</Link>
+                        <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.terminos.s8.pLink')}</Link>
                         {t('landing.terminos.s8.pPost')}
                     </p>
                 </section>
@@ -131,7 +131,7 @@ export default async function TermsPage() {
 
             <p className="mt-10 text-sm text-gray-500">
                 {t('landing.terminos.footer.pre')}{' '}
-                <Link className="text-teal-300 underline" href="/privacidad">{t('landing.terminos.footer.link')}</Link>.
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.terminos.footer.link')}</Link>.
             </p>
         </main>
     );

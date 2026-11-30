@@ -37,7 +37,7 @@ export default async function PrivacyPage() {
                         <li>{t('landing.privacidad.s1.identity')}</li>
                         <li>
                             {t('landing.privacidad.s1.contact')}{' '}
-                            <a className="text-teal-300 underline" href={`mailto:${SUPPORT_EMAIL}`}>
+                            <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={`mailto:${SUPPORT_EMAIL}`}>
                                 {SUPPORT_EMAIL}
                             </a>
                         </li>
@@ -127,14 +127,14 @@ export default async function PrivacyPage() {
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s6.title')}</h2>
                     <p>
                         {t('landing.privacidad.s6.p1Pre')}{' '}
-                        <Link className="text-teal-300 underline" href="/security">/security</Link>{' '}
+                        <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/security">/security</Link>{' '}
                         <span className="text-xs text-gray-500">{t('landing.securityLinkNote')}</span>{' '}
                         {t('landing.privacidad.s6.p1Post')}
                     </p>
                     <p>
                         {t('landing.privacidad.s6.p2Pre')}{' '}
                         <a
-                            className="text-teal-300 underline"
+                            className="inline-flex min-h-11 items-center text-teal-300 underline"
                             href="https://www.aepd.es"
                             rel="noreferrer"
                             target="_blank"
@@ -153,7 +153,7 @@ export default async function PrivacyPage() {
                     <p>
                         {t('landing.privacidad.s7.p2Pre')}{' '}
                         <a
-                            className="text-teal-300 underline"
+                            className="inline-flex min-h-11 items-center text-teal-300 underline"
                             href="https://github.com/nicogarrr/gerarai"
                             rel="noreferrer"
                             target="_blank"
@@ -174,9 +174,9 @@ export default async function PrivacyPage() {
 
             <p className="mt-10 text-sm text-gray-500">
                 {t('landing.privacidad.footer.pre')}{' '}
-                <Link className="text-teal-300 underline" href="/terminos">{t('landing.privacidad.footer.terms')}</Link>{' '}
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/terminos">{t('landing.privacidad.footer.terms')}</Link>{' '}
                 {t('landing.privacidad.footer.mid')}{' '}
-                <Link className="text-teal-300 underline" href="/metodologia">{t('landing.privacidad.footer.methodology')}</Link>.
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/metodologia">{t('landing.privacidad.footer.methodology')}</Link>.
             </p>
         </main>
     );
