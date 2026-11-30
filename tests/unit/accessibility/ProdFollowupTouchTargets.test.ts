@@ -111,6 +111,19 @@ describe('production mobile follow-up touch controls', () => {
         const NARR = /relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-\[''\]/g;
         expect(src('components/research/ThesisMemo.tsx').match(NARR) ?? []).toHaveLength(1);
     });
+    it('keeps superinvestor holder names tactile in seguimiento (375px)', () => {
+        // Medido en produccion a 375px (deploy 4, AAPL ?view=seguimiento):
+        // nombres de superinversor («Warren Buffett», «Markel», etc., x8)
+        // w=33-199 h=20. Receta auditor para nombres truncables: flex min-h-11
+        // min-w-0 items-center + span.truncate (nunca inline-flex+truncate).
+        const page = src('app/(root)/research/[ticker]/page.tsx');
+        const links = (page.match(/<Link className="[^"]*" href=\{\`\/inversores\//g) || []).length;
+        const tactile = (page.match(/<Link className="flex min-h-11 min-w-0 items-center[^"]*" href=\{\`\/inversores\//g) || []).length;
+        const spans = (page.match(/<span className="truncate">\{holder\.name\}<\/span>/g) || []).length;
+        expect(links).toBeGreaterThan(0);
+        expect(tactile).toBe(links);
+        expect(spans).toBe(links);
+    });
     it('keeps "Volver" back links tactile on insider and corporate-actions (375px)', () => {
         // Medido en produccion a 375px: «Volver a AAPL» w=343 h=20 tanto en
         // /insider?ticker=AAPL como en /corporate-actions?ticker=AAPL.
