@@ -31,6 +31,7 @@ import {
     linkResearchDecisionTrade,
     reviewResearchExpectations,
     refreshCompanyFinancials,
+    refreshCompanyWacc,
     refreshCompanyResearchModel,
     refreshCompanyFinancialsSEC,
     refreshCompanyFinancialsESEF,
@@ -603,5 +604,36 @@ describe('validaciones de importación y workflow (ramas de entrada)', () => {
         await runResearchWorkflow('w');
         expect(revalidatePath).toHaveBeenCalledTimes(1);
         expect(revalidatePath).toHaveBeenCalledWith('/research');
+    });
+});
+
+describe('refreshCompanyWacc', () => {
+    it('normaliza el ticker, hace POST con 60 s y revalida la ficha y /research', async () => {
+        researchRequest.mockResolvedValue({});
+        await refreshCompanyWacc('brk.b');
+        expect(researchRequest).toHaveBeenCalledTimes(1);
+        expect(researchRequest).toHaveBeenCalledWith('/api/companies/BRK.B/refresh/wacc', { method: 'POST', timeoutMs: 60_000 });
+        expect(revalidatePath).toHaveBeenCalledWith('/research/BRK.B');
+        expect(revalidatePath).toHaveBeenCalledWith('/research');
+        expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
+    it('codifica en la URL un ticker con caracteres reservados', async () => {
+        researchRequest.mockResolvedValue({});
+        await refreshCompanyWacc('a/b');
+        expect(researchRequest.mock.calls[0][0]).toBe('/api/companies/A%2FB/refresh/wacc');
+    });
+
+    it('sin sesión no llama al backend ni revalida', async () => {
+        requireAuthenticatedUser.mockRejectedValue(new Error('unauthenticated'));
+        await expect(refreshCompanyWacc('AAPL')).rejects.toThrow('unauthenticated');
+        expect(researchRequest).not.toHaveBeenCalled();
+        expect(revalidatePath).not.toHaveBeenCalled();
+    });
+
+    it('si el backend falla propaga el error y no revalida (no finge un WACC nuevo)', async () => {
+        researchRequest.mockRejectedValue(new Error('422 sin fuentes'));
+        await expect(refreshCompanyWacc('AAPL')).rejects.toThrow('422 sin fuentes');
+        expect(revalidatePath).not.toHaveBeenCalled();
     });
 });

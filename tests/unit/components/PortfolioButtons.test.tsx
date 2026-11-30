@@ -3,14 +3,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({
     refresh: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), showError: vi.fn(),
-    importIbkr: vi.fn(), importCsv: vi.fn(), importXml: vi.fn(), sync: vi.fn(), updateAll: vi.fn(),
+    importIbkr: vi.fn(), importCsv: vi.fn(), importXml: vi.fn(), sync: vi.fn(), updateAll: vi.fn(), quotes: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }));
 vi.mock('sonner', () => ({ toast: { success: h.success, error: h.error, warning: h.warning } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: h.showError }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({
     importFromIBKR: h.importIbkr, importIBKRCsv: h.importCsv, importIBKRXml: h.importXml,
-    syncPortfolioDividends: h.sync, updateAllPortfolioPrices: h.updateAll,
+    syncPortfolioDividends: h.sync, updateAllPortfolioPrices: h.updateAll, refreshPortfolioQuotes: h.quotes,
 }));
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import SyncDividendsButton from '@/components/portfolio/SyncDividendsButton';
@@ -187,19 +187,20 @@ describe('SyncDividendsButton', () => {
 });
 
 describe('RefreshPortfolioButton', () => {
-    it('el toast no promete precios nuevos', async () => {
-        h.updateAll.mockResolvedValue(undefined);
+    it('refresca las cotizaciones de las posiciones y lo dice', async () => {
+        h.quotes.mockResolvedValue(undefined);
         render(<RefreshPortfolioButton userId="u3" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Actualizar lecturas' }));
-        await waitFor(() => expect(h.success).toHaveBeenCalledWith('Lecturas de cartera actualizadas'));
-        expect(h.updateAll).toHaveBeenCalledWith('u3');
+        fireEvent.click(screen.getByRole('button', { name: 'Actualizar cartera y cotizaciones' }));
+        await waitFor(() => expect(h.success).toHaveBeenCalledWith('Cartera y cotizaciones actualizadas'));
+        expect(h.quotes).toHaveBeenCalledWith('u3');
+        expect(h.updateAll).not.toHaveBeenCalled();
         expect(h.refresh).toHaveBeenCalled();
     });
 
     it('queda ocupado 1 s tras terminar', async () => {
         vi.useFakeTimers();
         try {
-            h.updateAll.mockResolvedValue(undefined);
+            h.quotes.mockResolvedValue(undefined);
             render(<RefreshPortfolioButton userId="u3" />);
             fireEvent.click(screen.getByRole('button'));
             await act(async () => { await Promise.resolve(); });
@@ -210,7 +211,8 @@ describe('RefreshPortfolioButton', () => {
     });
 
     it('fallo: error, sin exito', async () => {
-        h.updateAll.mockRejectedValue(new Error('x'));
+        h.quotes.mockRejectedValue(new Error('x'));
+        h.updateAll.mockRejectedValue(new Error('y'));
         render(<RefreshPortfolioButton userId="u3" />);
         fireEvent.click(screen.getByRole('button'));
         await waitFor(() => expect(h.showError).toHaveBeenCalled());
