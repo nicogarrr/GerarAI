@@ -1778,7 +1778,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
             />
           )}
         </Panel>
-        <Panel title={t('research.fichaLibraryReadings')} actions={<Link className="text-sm text-teal-300" href="/knowledge?tab=subir">{t('research.fichaAddToLibrary')}</Link>}>
+        <Panel title={t('research.fichaLibraryReadings')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href="/knowledge?tab=subir">{t('research.fichaAddToLibrary')}</Link>}>
           {libraryReadings === null ? (
             <EmptyState title={t('research.fichaLibraryLoadError')} />
           ) : libraryReadings.length ? (

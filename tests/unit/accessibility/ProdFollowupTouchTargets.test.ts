@@ -111,6 +111,30 @@ describe('production mobile follow-up touch controls', () => {
         const NARR = /relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-\[''\]/g;
         expect(src('components/research/ThesisMemo.tsx').match(NARR) ?? []).toHaveLength(1);
     });
+    it('keeps short source links tactile in fuentes and valoracion (375px)', () => {
+        // Medido en produccion a 375px: «Ver tesis vN» (x29, vista fuentes,
+        // w=78 h=14), «ver sus 3 escenarios» (valoracion, w=123 h=14) y la
+        // accion de panel «Anadir a la biblioteca» (w=148 h=20) quedaban <44px.
+        const audit = src('components/research/SourceAuditDetail.tsx');
+        const thesisLinks = (audit.match(/view=thesis/g) || []).length;
+        const thesisTactile = (audit.match(/relative whitespace-nowrap[^"']*before:-inset-x-2 before:-inset-y-4[^"']*view=thesis/g) || []).length
+            + (audit.match(/before:-inset-x-2 before:-inset-y-4/g) || []).length;
+        expect(thesisLinks).toBeGreaterThan(0);
+        expect(thesisTactile).toBe(thesisLinks);
+
+        const model = src('components/research/FundamentalModelPanels.tsx');
+        const noteLinks = (model.match(/view=valuation/g) || []).length;
+        const noteTactile = (model.match(/before:-inset-x-2 before:-inset-y-4/g) || []).length;
+        expect(noteLinks).toBeGreaterThan(0);
+        expect(noteTactile).toBe(noteLinks);
+
+        // app/**: guarda estructural (fuera de cobertura, criterio auditor).
+        const page = src('app/(root)/research/[ticker]/page.tsx');
+        const panelActions = (page.match(/actions=\{<Link /g) || []).length;
+        const tactileActions = (page.match(/actions=\{<Link className="inline-flex min-h-11 items-center/g) || []).length;
+        expect(panelActions).toBeGreaterThan(0);
+        expect(tactileActions).toBe(panelActions);
+    });
     it('keeps terminal form inputs at 44px touch targets (375px)', () => {
         // Medido en produccion a 375px (vista finanzas#terminal, AAPL): los
         // inputs «metrics» y «years» del formulario del terminal median 40px
