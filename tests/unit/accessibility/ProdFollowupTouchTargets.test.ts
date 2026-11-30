@@ -97,6 +97,20 @@ describe('production mobile follow-up touch controls', () => {
         expect(total).toBeGreaterThan(0);
         expect(tactile).toBe(total);
     });
+    it('keeps thesis memo citation links at 46px effective touch targets (375px)', () => {
+        // Medido en produccion a 375px (vista tesis, AAPL): las citas de
+        // procedencia «[n]» median 14px. Receta del auditor para enlaces
+        // cortos de una linea: whitespace-nowrap + before:-inset-y-4
+        // -inset-x-2 (14+16+16 = 46px efectivos, sin partir).
+        // Citas [n] seguidas: caja atomica 44x44 inline-flex (el pseudo de
+        // -inset-x-2 se solapaba entre citas contiguas y robaba 4px; NO-FAV
+        // del auditor sobre 597ad9e2). Enlace «Fuente» de la narrativa:
+        // receta de pseudo 46px (validada).
+        const CITE = 'className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-teal-400 underline"';
+        expect(src('components/research/ThesisMemo.tsx')).toContain(CITE);
+        const NARR = /relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-\[''\]/g;
+        expect(src('components/research/ThesisMemo.tsx').match(NARR) ?? []).toHaveLength(1);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
