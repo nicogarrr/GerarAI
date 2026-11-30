@@ -71,8 +71,12 @@ export default function ThesisAudioPlayer({ ticker, version }: { ticker: string;
             {state === 'ready' ? (
                 <audio className="h-10 max-w-full" controls key={version ?? 'latest'} onError={() => setState('error')} preload="none" src={`${base}${query}`} />
             ) : state === 'pending' ? (
-                <span className="inline-flex items-center gap-2 text-sm text-gray-400" role="status">
-                    <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />{t('research.thesisAudio.generating')}
+                <span className="inline-flex flex-wrap items-center gap-2 text-sm text-gray-400" role="status">
+                    <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                    <span>
+                        {t('research.thesisAudio.generating')}
+                        <span className="block text-xs text-gray-500">{t('research.thesisAudio.generatingHint')}</span>
+                    </span>
                 </span>
             ) : state === 'missing' ? (
                 <Button disabled={requesting} onClick={generate} type="button" variant="outline">{t('research.thesisAudio.generate')}</Button>

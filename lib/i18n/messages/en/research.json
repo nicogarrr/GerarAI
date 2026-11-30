@@ -1636,6 +1636,7 @@
   "thesisAudio": {
     "group": "Listen to the thesis",
     "generating": "Generating audio…",
+    "generatingHint": "Synthesis can take several minutes. You can keep using the app.",
     "generate": "Generate audio",
     "unpublished": "No audio: there is no published thesis yet.",
     "failed": "Couldn't generate the audio.",

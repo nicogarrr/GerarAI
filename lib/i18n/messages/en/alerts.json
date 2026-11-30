@@ -20,7 +20,7 @@
     "title": "My alerts"
   },
   "dialog": {
-    "description": "Set up alerts to receive real-time notifications about changes in your stocks."
+    "description": "Set up alerts to be notified when your stocks cross a threshold. The engine checks the latest close every 5 minutes; this is not a real-time quote."
   },
   "form": {
     "symbol": "Symbol",

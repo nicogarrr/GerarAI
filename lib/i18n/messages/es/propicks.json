@@ -195,6 +195,7 @@
     "emptyNoRun": "El embudo todavía no ha publicado un run completado. Pulsa «Generar selección ahora» para ejecutarlo con las empresas disponibles.",
     "emptyNoEligible": "La selección del {date} no contiene candidatos que superen los criterios del embudo. Si el espacio de trabajo es nuevo o los datos se recargaron después, ejecuta la selección de nuevo para evaluar las empresas con los datos de mercado actuales.",
     "emptyFiltered": "Ninguna acción de la selección del {date} cumple los filtros actuales (puntuación ≥ {score}{sector}). Prueba a bajar la puntuación mínima o cambiar de sector.",
+    "tryLowerScore": "Probar con puntuación mínima {score}",
     "sectorSuffix": ", sector {sector}",
     "generating": "Generando selección...",
     "generateNow": "Generar selección ahora",

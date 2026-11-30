@@ -16,7 +16,7 @@
     "loadingAlerts": "Cargando alertas...",
     "alertsLoadError": "No se pudieron cargar tus alertas. Reintenta en unos segundos.",
     "noAlerts": "No tienes alertas configuradas",
-    "noAlertsHint": "Crea tu primera alerta para recibir notificaciones en tiempo real",
+    "noAlertsHint": "Crea tu primera alerta para recibir avisos cuando el precio cruce tu umbral",
     "neverTriggered": "Todavía no se ha disparado",
     "loading": "Cargando...",
     "empty": "Sin datos",
