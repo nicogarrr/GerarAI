@@ -228,7 +228,7 @@
       },
       "infra": {
         "title": "Infrastructure: self-hosted",
-        "text": "Frontend on Vercel; backend self-hosted on our own machine. No cloud bill: just the host's power and hardware."
+        "text": "Frontend and backend self-hosted on our own machine (Oracle Cloud server, served behind Caddy). No cloud bill: just the host's power and hardware."
       }
     }
   },
@@ -262,14 +262,14 @@
       "marketStrong": "Market data providers",
       "marketRest": ": Finnhub, Financial Modeling Prep, Yahoo Finance, SEC EDGAR, CNMV, FRED, GDELT and other configured free sources. These queries are made per ticker and do not include your personal data.",
       "hostingStrong": "Hosting and databases",
-      "hostingRest": ": Vercel (frontend, with functions in the Frankfurt region, fra1), Oracle Cloud (data engine server in the eu-madrid-1 region, Madrid, Spain), MongoDB Atlas (accounts and auxiliary data) and PostgreSQL on the server itself.",
+      "hostingRest": ": Oracle Cloud (self-hosted server for the frontend and the data engine in the eu-madrid-1 region, Madrid, Spain, served behind Caddy), MongoDB Atlas (accounts and auxiliary data) and PostgreSQL on the server itself.",
       "storageStrong": "Storage and search",
       "storageRest": ": MinIO or Garage (documents), Qdrant (vector index) and Redis (queues and cache), all on the server itself.",
       "backupsStrong": "Backups",
       "backupsRest": ": Cloudflare R2, when configured.",
       "mailStrong": "Outbound email",
       "mailRest": ": SMTP for notices and password reset, through the configured SMTP server.",
-      "transfers": "Regions and international transfers: the frontend runs in Vercel's Frankfurt region (fra1). The language model providers and the rest of the external services may process data outside the European Union under their own terms."
+      "transfers": "Regions and international transfers: the frontend runs on the self-hosted Oracle Cloud server (eu-madrid-1 region, Madrid, Spain). The language model providers and the rest of the external services may process data outside the European Union under their own terms."
     },
     "s5": {
       "title": "5. Retention",

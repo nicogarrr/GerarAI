@@ -228,7 +228,7 @@
       },
       "infra": {
         "title": "Infraestructura: autoalojada",
-        "text": "Frontend en Vercel; backend autoalojado en una máquina propia. Sin cuota cloud: solo energía y hardware del host."
+        "text": "Frontend y backend autoalojados en una máquina propia (servidor de Oracle Cloud, servido detrás de Caddy). Sin cuota cloud: solo energía y hardware del host."
       }
     }
   },
@@ -262,14 +262,14 @@
       "marketStrong": "Proveedores de datos de mercado",
       "marketRest": ": Finnhub, Financial Modeling Prep, Yahoo Finance, SEC EDGAR, CNMV, FRED, GDELT y otras fuentes gratuitas configuradas. Estas consultas se hacen por ticker y no incluyen tus datos personales.",
       "hostingStrong": "Hosting y bases de datos",
-      "hostingRest": ": Vercel (frontend, con las funciones en la región de Fráncfort, fra1), Oracle Cloud (servidor del motor de datos en la región eu-madrid-1, Madrid, España), MongoDB Atlas (cuentas y datos auxiliares) y PostgreSQL en el propio servidor.",
+      "hostingRest": ": Oracle Cloud (servidor autoalojado del frontend y del motor de datos en la región eu-madrid-1, Madrid, España, servido detrás de Caddy), MongoDB Atlas (cuentas y datos auxiliares) y PostgreSQL en el propio servidor.",
       "storageStrong": "Almacenamiento y búsqueda",
       "storageRest": ": MinIO o Garage (documentos), Qdrant (índice vectorial) y Redis (colas y caché), todos en el propio servidor.",
       "backupsStrong": "Copias de seguridad",
       "backupsRest": ": Cloudflare R2, cuando está configurado.",
       "mailStrong": "Correo saliente",
       "mailRest": ": SMTP para avisos y restablecimiento de contraseña, mediante el servidor SMTP configurado.",
-      "transfers": "Regiones y transferencias internacionales: el frontend se ejecuta en la región de Fráncfort (fra1) de Vercel. Los proveedores de modelos de lenguaje y el resto de servicios externos pueden tratar datos fuera de la Unión Europea conforme a sus condiciones."
+      "transfers": "Regiones y transferencias internacionales: el frontend se ejecuta en el servidor autoalojado de Oracle Cloud (región eu-madrid-1, Madrid, España). Los proveedores de modelos de lenguaje y el resto de servicios externos pueden tratar datos fuera de la Unión Europea conforme a sus condiciones."
     },
     "s5": {
       "title": "5. Conservación",
