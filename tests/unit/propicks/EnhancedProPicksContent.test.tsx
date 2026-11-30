@@ -286,3 +286,24 @@ describe('EnhancedProPicksContent: seguir en watchlist', () => {
         expect(buttons[1]).toBeEnabled();
     });
 });
+
+describe('EnhancedProPicksContent: probar con puntuación mínima 50', () => {
+    it('con candidatos y mínimo 70 ofrece 50; pulsarlo consulta con 50 y actualiza el filtro y el corte aplicado', async () => {
+        generateEnhancedProPicksWithRun.mockResolvedValue(result([], { passedCount: 12 }));
+        render(<EnhancedProPicksContent initialPicks={[]} generatedAt="2026-10-27" initialPassedCount={12} />);
+        fireEvent.click(screen.getByRole('button', { name: /Probar con puntuación mínima 50/i }));
+        await vi.waitFor(() => expect(generateEnhancedProPicksWithRun).toHaveBeenCalledWith(expect.objectContaining({ minScore: 50 })));
+        await vi.waitFor(() => expect(screen.queryByRole('button', { name: /Probar con puntuación mínima 50/i })).toBeNull());
+        expect(screen.getByRole('slider', { name: /Puntuación mínima/i })).toHaveAttribute('aria-valuenow', '50');
+        expect(screen.getByText(/Ninguna acción de la selección del .*50/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
+        await vi.waitFor(() => expect(generateEnhancedProPicksWithRun).toHaveBeenCalledTimes(2));
+        expect(generateEnhancedProPicksWithRun).toHaveBeenLastCalledWith(expect.objectContaining({ minScore: 50 }));
+    });
+
+    it('sin candidatos del embudo no ofrece bajar la puntuación', () => {
+        render(<EnhancedProPicksContent initialPicks={[]} generatedAt="2026-10-27" initialPassedCount={0} />);
+        expect(screen.getByRole('slider', { name: /Puntuación mínima/i })).toHaveAttribute('aria-valuenow', '70');
+        expect(screen.queryByRole('button', { name: /Probar con puntuación mínima 50/i })).toBeNull();
+    });
+});
