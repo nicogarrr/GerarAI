@@ -102,7 +102,7 @@ export default async function InsiderPage({ searchParams }: PageProps) {
         <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-6 overflow-x-clip">
             {ticker ? (
                 <HistoryBackLink
-                    className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-200"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm text-gray-500 hover:text-gray-200"
                     href={`/research/${encodeURIComponent(ticker)}`}
                 >
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
