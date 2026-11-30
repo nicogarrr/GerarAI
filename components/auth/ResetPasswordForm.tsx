@@ -34,7 +34,7 @@ export default function ResetPasswordForm({
     if (!token || linkError) {
         return (
             <AuthFormNotice title={t('auth.resetPassword.invalidLinkTitle')}>
-                {t('auth.resetPassword.invalidLinkPrefix')} <Link className="underline" href="/forgot-password">{t('auth.resetPassword.invalidLinkLink')}</Link>.
+                {t('auth.resetPassword.invalidLinkPrefix')} <Link className="inline-flex min-h-11 items-center underline" href="/forgot-password">{t('auth.resetPassword.invalidLinkLink')}</Link>.
             </AuthFormNotice>
         );
     }

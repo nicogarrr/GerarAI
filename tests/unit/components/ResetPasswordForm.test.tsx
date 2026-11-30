@@ -20,7 +20,10 @@ describe('ResetPasswordForm: enlace inválido', () => {
     it('sin token no muestra el formulario y enlaza a pedir uno nuevo', () => {
         render(<ResetPasswordForm token="" linkError={false} />);
         expect(screen.getByText(/El enlace no es válido o ha caducado/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'restablecer contraseña' })).toHaveAttribute('href', '/forgot-password');
+        const retry = screen.getByRole('link', { name: 'restablecer contraseña' });
+        expect(retry).toHaveAttribute('href', '/forgot-password');
+        // Auditoría 375px (30-nov-2026, prod): medía 151,05x19 px en la noticia de enlace inválido.
+        expect(retry).toHaveClass('inline-flex', 'min-h-11', 'items-center');
         expect(screen.queryByLabelText('Contraseña nueva')).not.toBeInTheDocument();
     });
 
