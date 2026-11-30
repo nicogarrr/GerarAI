@@ -73,7 +73,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   // #5381: el backend explica el N/D de la tasa base (plazo no medido, divisa sin tipo oficial…); sin esta línea la tarjeta callaba.
   const reachMissing = r.status === 'ok' ? reverseBaseRateMissing(r.base_rate_check, locale === 'en' ? 'en' : 'es') : null;
   return <article className="min-w-0 rounded-xl border border-gray-800 bg-gray-900/40 p-4">
-    <h3 className="font-semibold text-gray-100"><Link className="inline-flex min-h-[44px] items-center underline decoration-gray-700 underline-offset-4" href={`/research/${encodeURIComponent(item.ticker)}`}>{item.ticker}</Link></h3>
+    <h3 className="font-semibold text-gray-100"><Link className="inline-flex min-h-[44px] min-w-11 items-center underline decoration-gray-700 underline-offset-4" href={`/research/${encodeURIComponent(item.ticker)}`}>{item.ticker}</Link></h3>
     <dl className="mt-3 space-y-3 text-sm">
       <div><dt className="text-gray-400">{t('researchShared.valuationSummary.fairValue')}</dt><dd className="text-gray-100">{fair.value != null && fair.currency && isValidCurrencyCode(fair.currency) ? formatPrice(fair.value, fair.currency) : na}</dd>
         <dd className="text-xs text-gray-400">{valuationSummaryText(fair.label, locale)}{fair.as_of ? ` · ${formatMarketDate(fair.as_of)}` : ''}{fair.stale ? ` · ${t('researchShared.valuationSummary.reviewAge')}` : ''}</dd>
