@@ -111,6 +111,16 @@ describe('production mobile follow-up touch controls', () => {
         const NARR = /relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-\[''\]/g;
         expect(src('components/research/ThesisMemo.tsx').match(NARR) ?? []).toHaveLength(1);
     });
+    it('keeps terminal form inputs at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (vista finanzas#terminal, AAPL): los
+        // inputs «metrics» y «years» del formulario del terminal median 40px
+        // (w=309 h=40). Fix scoped (el Input compartido no se toca).
+        const section = src('components/research/sections/FinancialTerminalSection.tsx');
+        const total = (section.match(/<Input /g) || []).length;
+        const tactile = (section.match(/<Input className="min-h-11" /g) || []).length;
+        expect(total).toBeGreaterThan(0);
+        expect(tactile).toBe(total);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
