@@ -127,7 +127,7 @@ export function InstitutionalHoldersPanel({ data, locale = DEFAULT_LOCALE }: { d
       </div>
       <p className="text-xs text-gray-500">
         {t('research.institucionales.source', { period: fmtDate(data.period, intl), prior: fmtDate(data.prior_period, intl) })}{' '}
-        {data.source ? <a className="relative text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-3.5 before:content-['']" href={data.source.dataset_url} rel="noopener noreferrer" target="_blank">{t('research.institucionales.sourceLink')}</a> : null}
+        {data.source ? <a className="relative flex min-h-11 w-fit items-center text-teal-300 underline decoration-gray-700 underline-offset-4" href={data.source.dataset_url} rel="noopener noreferrer" target="_blank">{t('research.institucionales.sourceLink')}</a> : null}
         {' · '}{t('research.institucionales.limits')}
       </p>
     </section>

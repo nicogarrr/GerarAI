@@ -1567,7 +1567,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                       {holder.filing_url ? (
                         <>
                           {' · '}
-                          <a className="relative text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200" href={holder.filing_url} rel="noopener noreferrer" target="_blank">{t('research.fichaOriginal13f')}</a>
+                          <a className="relative whitespace-nowrap text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-[''] hover:text-teal-200" href={holder.filing_url} rel="noopener noreferrer" target="_blank">{t('research.fichaOriginal13f')}</a>
                         </>
                       ) : null}
                     </p>
@@ -1605,7 +1605,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                       {filing.form}{filing.is_amendment ? t('research.fichaAmendmentSuffix') : ''} · {filing.filing_date ? fmt.formatDate(filing.filing_date) : t('research.fichaUnknownDate')}
                     </span>
                     {safeHttpUrl(filing.source_url) ? (
-                      <a className="relative text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200" href={safeHttpUrl(filing.source_url) ?? undefined} rel="noopener noreferrer" target="_blank">{t('research.fichaOriginalForm4')}</a>
+                      <a className="relative whitespace-nowrap text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-[''] hover:text-teal-200" href={safeHttpUrl(filing.source_url) ?? undefined} rel="noopener noreferrer" target="_blank">{t('research.fichaOriginalForm4')}</a>
                     ) : null}
                   </div>
                   <ul className="mt-2 space-y-1 text-xs text-gray-400">

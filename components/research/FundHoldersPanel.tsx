@@ -110,7 +110,7 @@ export function FundHoldersPanel({ data, locale = DEFAULT_LOCALE }: { data: Fund
       <p className="text-xs text-gray-500">
         {t('research.fondos.source')}{' '}
         {data.source ? (
-          <a className="relative text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200" href={data.source.page} rel="noopener noreferrer" target="_blank">SEC Form N-PORT Data Sets</a>
+          <a className="relative flex min-h-11 w-fit items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={data.source.page} rel="noopener noreferrer" target="_blank">SEC Form N-PORT Data Sets</a>
         ) : 'SEC Form N-PORT Data Sets'}
         {' · '}{t('research.fondos.limits')}
       </p>
