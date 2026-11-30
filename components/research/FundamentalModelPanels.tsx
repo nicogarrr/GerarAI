@@ -220,7 +220,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
         {ticker ? (
           <>
             {' ('}
-            <Link className="text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=valuation`}>
+            <Link className="relative whitespace-nowrap text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-[''] hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=valuation`}>
               {ti('research.model.noteLink')}
             </Link>
             )
