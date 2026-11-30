@@ -49,17 +49,28 @@ describe('production mobile follow-up touch controls', () => {
         expect(tactile).toBe(total);
     });
     it('keeps seguimiento panel links at 44px touch targets (375px)', () => {
-        // Medido en produccion a 375px (vista seguimiento, AAPL): «Ver Form 4»
-        // y «Ver PTR» 14px, «Ver todos los politicos» 14px, «13F original» 14px,
-        // «Form 4 original» 20px, «SEC Form N-PORT» 14px y los nombres de fondos
-        // e inversores 20px. Fix: inline-flex min-h-11 (nombres tambien min-w-11).
-        const FIX = 'inline-flex min-h-11 items-center text-teal-300 underline';
-        for (const path of ['components/research/InsidersSection.tsx', 'components/research/PoliticiansSection.tsx', 'components/research/FundHoldersPanel.tsx', 'components/research/InstitutionalHoldersPanel.tsx', 'app/(root)/research/[ticker]/page.tsx']) {
-            expect(src(path)).toContain(FIX);
+        // Medido en produccion a 375px (vista seguimiento, AAPL): enlaces a
+        // fuente primaria y «ver mas» de 14-20px y nombres de fondos e
+        // inversores de 20px. Enlaces dentro de parrafo: pseudo-expansion
+        // before:-inset-3.5 (patron aceptado screener/temas) para no partir
+        // la linea ni dejar «·» huerfano. Nombres: ancla bloque
+        // flex min-h-11 min-w-0 + <span className="truncate"> (patron #6063,
+        // validado por el auditor tras el NO-FAV de 7cb4ab75).
+        const PSEUDO = "before:absolute before:-inset-3.5 before:content-['']";
+        const expected: Array<[string, number]> = [
+            ['components/research/InsidersSection.tsx', 2],
+            ['components/research/PoliticiansSection.tsx', 2],
+            ['components/research/FundHoldersPanel.tsx', 1],
+            ['components/research/InstitutionalHoldersPanel.tsx', 1],
+            ['app/(root)/research/[ticker]/page.tsx', 2],
+        ];
+        for (const [path, count] of expected) {
+            const found = src(path).split(PSEUDO).length - 1;
+            expect(found).toBe(count);
         }
-        const NAME = 'inline-flex min-h-11 min-w-11 items-center truncate text-sm font-medium text-teal-300 hover:text-teal-200';
-        expect(src('components/research/FundHoldersPanel.tsx')).toContain(NAME);
-        expect(src('components/research/InstitutionalHoldersPanel.tsx')).toContain(NAME);
+        const NAME = /<a className="flex min-h-11 min-w-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"[^>]*><span className="truncate">\{(fund|holder)\.name\}<\/span><\/a>/;
+        expect(src('components/research/FundHoldersPanel.tsx')).toMatch(NAME);
+        expect(src('components/research/InstitutionalHoldersPanel.tsx')).toMatch(NAME);
     });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
