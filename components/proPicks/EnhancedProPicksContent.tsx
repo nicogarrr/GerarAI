@@ -83,11 +83,10 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
         }
     };
 
-    const loadPicks = async () => {
+    const loadPicksWith = async (requestedFilters: ProPicksFilters) => {
         // El ref cierra también dos clics antes del siguiente render de React.
         if (requestInFlight.current) return;
         requestInFlight.current = true;
-        const requestedFilters = { ...filters };
         setLoading(true);
         setError(null);
         setRefreshStatus(null);
@@ -113,8 +112,14 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
         }
     };
 
+    const loadPicks = async () => loadPicksWith({ ...filters });
     const handleApplyFilters = loadPicks;
     const handleRefresh = loadPicks;
+    const tryLowerScore = (score: number) => {
+        const next = { ...filters, minScore: score };
+        setFilters(next);
+        void loadPicksWith(next);
+    };
 
     // Sin ningún run publicado, «Actualizar» relee una lista vacía: la acción
     // real es ejecutar el embudo (POST /api/propicks/runs) y consultar después.
@@ -305,6 +310,16 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                             )}
 <span>{emptyStateNeedsRun ? (loading ? t('propicks.content.generating') : t('propicks.content.generateNow')) : (loading ? t('propicks.content.refreshing') : t('propicks.content.refresh'))}</span>
                         </Button>
+                        {lastGenerated && passedCount !== 0 && appliedFilters.minScore > 50 ? (
+                            <Button
+                                onClick={() => tryLowerScore(50)}
+                                disabled={loading}
+                                variant="outline"
+                                className="mt-2 h-11 w-full gap-2 sm:w-auto"
+                            >
+                                {t('propicks.content.tryLowerScore', { score: 50 })}
+                            </Button>
+                        ) : null}
                     </Card>
                 ) : picks.length > 0 ? (
                     <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">

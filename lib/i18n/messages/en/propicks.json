@@ -195,6 +195,7 @@
     "emptyNoRun": "The funnel hasn't published a completed run yet. Press «Generate selection now» to run it with the available companies.",
     "emptyNoEligible": "The {date} selection has no candidates that pass the funnel's criteria. If the workspace is new or the data was reloaded afterwards, run the selection again to evaluate companies with current market data.",
     "emptyFiltered": "No stock in the {date} selection meets the current filters (score ≥ {score}{sector}). Try lowering the minimum score or changing the sector.",
+    "tryLowerScore": "Try with a minimum score of {score}",
     "sectorSuffix": ", sector {sector}",
     "generating": "Generating selection...",
     "generateNow": "Generate selection now",
