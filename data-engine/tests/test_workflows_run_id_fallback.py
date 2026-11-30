@@ -81,7 +81,7 @@ def _patch(monkeypatch, cls_path, method, result):
 def test_approval_without_run_id_is_resolved_by_key_within_tenant(db, monkeypatch, explicit_scope_only):
     # Distractores ANTES del correcto: db.scalar devuelve la primera fila, asi que
     # sin el filtro de clave o de tenant acertaria el distractor.
-    _run(db, db.info["tenant_id"], SHADOW, "k-1")  # misma clave, otro workflow
+    _run(db, db.info["tenant_id"], "AAAOtherWorkflow", "k-1")  # misma clave, otro workflow (ordena antes)
     _run(db, db.info["tenant_id"], APPROVAL, "k-2")  # otro run del mismo tenant
     _run(db, db.info["other_tenant_id"], APPROVAL, "k-1")  # misma clave, otro tenant
     mine = _run(db, db.info["tenant_id"], APPROVAL, "k-1")
