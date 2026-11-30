@@ -263,3 +263,15 @@ def test_blank_funnel_version_does_not_label_score(db):
     _cand(db, run, 1, score=50.0)
     (it,) = load_unified(db, as_of=AS_OF).items
     assert it.quality.score.value is None and it.quality.score.status == "missing"
+
+
+def test_latest_prices_picks_most_recent_and_handles_empty(db):
+    _co(db, 1)
+    _price(db, 1, AS_OF - timedelta(days=5), 10.0)
+    _price(db, 1, AS_OF, 25.0)
+    assert adapter._latest_prices(db, []) == {}
+    got = adapter._latest_prices(db, [1])
+    assert float(got[1].close) == 25.0
+    assert got[1].date == AS_OF
+    assert "CROSS JOIN LATERAL" in adapter._UNIFIED_LATEST_PRICE_LATERAL_PG
+    assert "ORDER BY date DESC LIMIT 1" in adapter._UNIFIED_LATEST_PRICE_LATERAL_PG

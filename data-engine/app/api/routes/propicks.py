@@ -5,7 +5,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import desc, func, select
@@ -121,28 +123,45 @@ def get_run(
     )
     rows = db.execute(stmt).all()
     # Ultimo precio persistido por empresa (F2/yfinance); None honesto si aun no hay.
-    # row_number por empresa (anti lectura historica): antes se traia TODA la
-    # historia de barras de cada candidata para quedarse con la ultima fila.
-    latest_prices: dict[int, MarketPrice] = {}
+    # CROSS JOIN LATERAL en Postgres usa el indice unico (company_id, date) sin
+    # escanear/ordenar toda la historia (~7.5 s -> ~175 ms en prod con run_id=552);
+    # ORM row_number() queda como respaldo en SQLite/tests.
+    # nosemgrep: gerarai-tenant-raw-sql -- market_prices es global (sin tenant); ids ligados como array tipado.
+    _RUN_DETAIL_PRICE_LATERAL_PG = """
+        SELECT m.company_id, m.close, m.date
+        FROM unnest(CAST(:ids AS integer[])) AS v(cid)
+        CROSS JOIN LATERAL (
+          SELECT company_id, close, date FROM market_prices
+          WHERE company_id = v.cid
+          ORDER BY date DESC LIMIT 1
+        ) m
+    """
+    latest_prices: dict[int, Any] = {}
     company_ids = [c.company_id for c, _ in rows]
     if company_ids:
-        numbered = (
-            select(
-                MarketPrice.id.label("id"),
-                func.row_number()
-                .over(
-                    partition_by=MarketPrice.company_id,
-                    order_by=(MarketPrice.date.desc().nullslast(), desc(MarketPrice.id)),
+        if db.get_bind().dialect.name == "postgresql":
+            for price_row in db.execute(
+                sa.text(_RUN_DETAIL_PRICE_LATERAL_PG), {"ids": company_ids}
+            ).all():
+                latest_prices.setdefault(price_row.company_id, price_row)
+        else:
+            numbered = (
+                select(
+                    MarketPrice.id.label("id"),
+                    func.row_number()
+                    .over(
+                        partition_by=MarketPrice.company_id,
+                        order_by=(MarketPrice.date.desc().nullslast(), desc(MarketPrice.id)),
+                    )
+                    .label("rn"),
                 )
-                .label("rn"),
+                .where(MarketPrice.company_id.in_(company_ids))
+                .subquery("latest_market_price")
             )
-            .where(MarketPrice.company_id.in_(company_ids))
-            .subquery("latest_market_price")
-        )
-        for price in db.scalars(
-            select(MarketPrice).join(numbered, numbered.c.id == MarketPrice.id).where(numbered.c.rn == 1)
-        ).all():
-            latest_prices.setdefault(price.company_id, price)
+            for price in db.scalars(
+                select(MarketPrice).join(numbered, numbered.c.id == MarketPrice.id).where(numbered.c.rn == 1)
+            ).all():
+                latest_prices.setdefault(price.company_id, price)
     out = ProPickRunDetailOut(**ProPickRunOut.model_validate(run).model_dump(), candidates=[])
     out.candidates = [
         ProPickCandidateOut(

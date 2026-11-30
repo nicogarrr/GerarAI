@@ -57,7 +57,7 @@ def _run(db, tool):
 def test_valuation_engine_links_to_the_valuation_view(db):
     by_table = {o.source["table"]: o.source for o in _run(db, "valuation_engine")}
     assert by_table["valuation_engine"]["url"] == "/research/BRK.B?view=valoracion"
-    assert by_table["thesis_versions"]["url"] == "/research/BRK.B?view=thesis"
+    assert by_table["thesis_versions"]["url"] == "/research/BRK.B?view=tesis"
 
 
 def test_portfolio_weight_links_to_the_portfolio(db):
@@ -72,6 +72,8 @@ def test_risk_events_have_no_invented_link(db):
 
 def test_saved_thesis_keeps_internal_links_and_drops_others():
     assert _url({"url": "/research/BRK.B?view=valoracion"}) == "/research/BRK.B?view=valoracion"
+    assert _url({"url": "/research/BRK.B?view=tesis"}) == "/research/BRK.B?view=tesis"
+    assert _url({"url": "/research/BRK.B?view=finanzas"}) == "/research/BRK.B?view=finanzas"
     assert _url({"url": "/portfolio"}) == "/portfolio"
     assert _url({"url": "https://www.sec.gov/x"}) == "https://www.sec.gov/x"
     assert _url({"url": "//evil.example/x"}) is None

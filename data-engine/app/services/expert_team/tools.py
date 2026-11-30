@@ -169,7 +169,7 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
                 ToolOutput(
                     source={"table": "thesis_versions", "id": str(thesis.id), "version": str(thesis.version),
                             "date": _day(getattr(thesis, "created_at", None)),
-                            "url": _app_path(company.ticker, "thesis")},
+                            "url": _app_path(company.ticker, "tesis")},
                     data={"rating": thesis.rating, **data},
                 )
             )

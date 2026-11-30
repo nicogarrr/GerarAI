@@ -2,6 +2,10 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# yfinance cachea zonas horarias/cookies bajo XDG_CACHE_HOME (~/.cache por defecto);
+# `cavaai` se crea con `--no-create-home`, asi que sin esto falla en runtime con Permission denied.
+ENV XDG_CACHE_HOME=/tmp/.cache
+
 # Salud: la capa de salud es docker-compose (healthcheck del servicio
 # backend con /health/ready). Este Dockerfile no declara HEALTHCHECK propio
 # para no duplicar la sonda ni enmascarar el estado real del compose.

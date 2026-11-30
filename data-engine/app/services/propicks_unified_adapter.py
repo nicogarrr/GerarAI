@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from datetime import date
 
+import sqlalchemy as sa
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
@@ -45,7 +46,27 @@ def _latest_run(db: Session) -> ProPickRun | None:
     )
 
 
+# nosemgrep: gerarai-tenant-raw-sql -- market_prices es global (sin tenant); ids ligados como array tipado.
+_UNIFIED_LATEST_PRICE_LATERAL_PG = """
+    SELECT m.id
+    FROM unnest(CAST(:ids AS integer[])) AS v(cid)
+    CROSS JOIN LATERAL (
+      SELECT id FROM market_prices
+      WHERE company_id = v.cid AND close IS NOT NULL
+      ORDER BY date DESC LIMIT 1
+    ) m
+"""
+
+
 def _latest_prices(db: Session, company_ids: list[int]) -> dict[int, MarketPrice]:
+    if not company_ids:
+        return {}
+    if db.get_bind().dialect.name == "postgresql":
+        latest_ids = list(db.scalars(sa.text(_UNIFIED_LATEST_PRICE_LATERAL_PG), {"ids": company_ids}).all())
+        if not latest_ids:
+            return {}
+        rows = db.scalars(select(MarketPrice).where(MarketPrice.id.in_(latest_ids))).all()
+        return {r.company_id: r for r in rows}
     numbered = (
         select(
             MarketPrice.id.label("id"),
