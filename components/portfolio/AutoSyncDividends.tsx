@@ -6,6 +6,9 @@ import { useRouter } from 'next/navigation';
 import { syncPortfolioDividends } from '@/lib/actions/portfolio.actions';
 import { useT } from '@/lib/i18n/client';
 
+// Todos los montajes activos esperan la misma ingesta, también en StrictMode.
+const inFlight = new Map<string, Promise<void>>();
+
 /**
  * Primera sincronización de dividendos automática.
  *
@@ -21,30 +24,39 @@ export default function AutoSyncDividends({ userId }: { userId: string }) {
     useEffect(() => {
         const key = `gerarai:dividends-auto-sync:${userId}`;
         let active = true;
-        try {
-            const previous = sessionStorage.getItem(key);
-            if (previous === 'done' || previous === 'running') {
-                setState('done');
-                return () => { active = false; };
-            }
-            // Marca de intento en curso: evita dos montajes simultáneos.
-            sessionStorage.setItem(key, 'running');
-        } catch {
-            // Sin sessionStorage (modo privado estricto) se intenta igual.
-        }
-        void (async () => {
+        let task = inFlight.get(userId);
+        if (!task) {
             try {
-                await syncPortfolioDividends(userId);
-                try { sessionStorage.setItem(key, 'done'); } catch { /* sin storage */ }
-                if (active) {
+                if (sessionStorage.getItem(key) === 'done') {
                     setState('done');
-                    router.refresh();
+                    return () => { active = false; };
                 }
+                sessionStorage.setItem(key, 'running');
             } catch {
-                try { sessionStorage.removeItem(key); } catch { /* sin storage */ }
-                if (active) setState('failed');
+                // Sin sessionStorage se comparte igualmente la promesa local.
             }
-        })();
+            task = (async () => {
+                try {
+                    await syncPortfolioDividends(userId);
+                    try { sessionStorage.setItem(key, 'done'); } catch { /* sin storage */ }
+                } catch (error) {
+                    try { sessionStorage.removeItem(key); } catch { /* sin storage */ }
+                    throw error;
+                } finally {
+                    inFlight.delete(userId);
+                }
+            })();
+            inFlight.set(userId, task);
+        }
+        setState('working');
+        void task.then(() => {
+            if (active) {
+                setState('done');
+                router.refresh();
+            }
+        }, () => {
+            if (active) setState('failed');
+        });
         return () => { active = false; };
     }, [router, userId]);
 

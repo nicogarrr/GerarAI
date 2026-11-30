@@ -57,12 +57,18 @@ describe('AutoSyncDividends: estados y concurrencia', () => {
         expect(refresh).not.toHaveBeenCalled();
     });
 
-    it('un segundo montaje con running no lanza otra sincronización', () => {
-        sessionStorage.setItem('gerarai:dividends-auto-sync:u-1', 'running');
-        const view = render(<AutoSyncDividends userId="u-1" />);
-        expect(syncPortfolioDividends).not.toHaveBeenCalled();
-        expect(view.container).toBeEmptyDOMElement();
-        expect(refresh).not.toHaveBeenCalled();
+    it('un segundo montaje espera running y refresca cuando finaliza la ingesta compartida', async () => {
+        let resolve!: () => void;
+        syncPortfolioDividends.mockImplementation(() => new Promise<void>((r) => { resolve = r; }));
+        const first = render(<AutoSyncDividends userId="u-shared" />);
+        expect(sessionStorage.getItem('gerarai:dividends-auto-sync:u-shared')).toBe('running');
+        first.unmount();
+        render(<AutoSyncDividends userId="u-shared" />);
+        expect(syncPortfolioDividends).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('status')).toHaveTextContent('Sincronizando dividendos por primera vez');
+        await act(async () => { resolve(); });
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('status')).toBeNull();
     });
 
     it('StrictMode no duplica la sincronización en sus dos efectos', async () => {
@@ -72,6 +78,8 @@ describe('AutoSyncDividends: estados y concurrencia', () => {
         expect(syncPortfolioDividends).toHaveBeenCalledTimes(1);
         await act(async () => { resolve(); });
         expect(sessionStorage.getItem('gerarai:dividends-auto-sync:strict')).toBe('done');
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('status')).toBeNull();
     });
 
     it.each([false, true])('sin sessionStorage intenta igualmente (fallo=%s)', async (fails) => {
@@ -89,4 +97,12 @@ describe('AutoSyncDividends: estados y concurrencia', () => {
             expect(refresh).toHaveBeenCalledTimes(1);
         }
     });
+});
+
+it('una marca running huérfana de otra página no deja la proyección bloqueada', async () => {
+    sessionStorage.setItem('gerarai:dividends-auto-sync:orphan', 'running');
+    const view = render(<AutoSyncDividends userId="orphan" />);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(syncPortfolioDividends).toHaveBeenCalledTimes(1);
+    expect(view.container).toBeEmptyDOMElement();
 });

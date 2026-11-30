@@ -303,6 +303,7 @@ describe('EnhancedProPicksContent: probar con puntuación mínima 50', () => {
 
     it('sin candidatos del embudo no ofrece bajar la puntuación', () => {
         render(<EnhancedProPicksContent initialPicks={[]} generatedAt="2026-10-27" initialPassedCount={0} />);
+        expect(screen.getByRole('slider', { name: /Puntuación mínima/i })).toHaveAttribute('aria-valuenow', '70');
         expect(screen.queryByRole('button', { name: /Probar con puntuación mínima 50/i })).toBeNull();
     });
 });
