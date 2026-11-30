@@ -31,7 +31,7 @@ export function FactSource({ fact, locale }: { fact: ResearchFact; locale: Local
         <div className="mt-2 space-y-1 text-left text-xs leading-5 text-gray-400 [overflow-wrap:anywhere]" title={provider ?? undefined}>
             {isUnofficialSource(fact.source_type) ? <p>{t('research.facts.unofficial')}</p> : null}
             {href ? (
-                <a href={href} target="_blank" rel="noopener noreferrer" className="block text-teal-300 underline underline-offset-2 hover:text-teal-200">
+                <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200">
                     {title || t('research.facts.sourceTitle')}
                 </a>
             ) : title ? <p>{title}</p> : null}

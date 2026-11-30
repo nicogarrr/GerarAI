@@ -25,6 +25,14 @@ const baseFact: ResearchFact = {
 
 const derivedFact: ResearchFact = { ...baseFact, id: 2, is_reported: false };
 
+describe('caja táctil de los enlaces de datos (375px)', () => {
+    it('el enlace del valor del hecho tiene caja de 44px (patrón denso: alto y ancho)', () => {
+        const linked = { ...baseFact, source_url: 'https://www.sec.gov/example', source_title: 'SEC XBRL' };
+        const html = renderToStaticMarkup(<FactCard fact={linked} ticker="AAPL" staleness={null} />);
+        expect(html).toContain('inline-flex min-h-11 min-w-11 items-center');
+    });
+});
+
 describe('Hechos derivados conservan la marca «Calculado» (no es etiqueta de fuente)', () => {
     it('FactCard: un hecho con is_reported=false muestra «Calculado» junto al valor', () => {
         const html = renderToStaticMarkup(<FactCard fact={derivedFact} ticker="MSFT" staleness={null} />);

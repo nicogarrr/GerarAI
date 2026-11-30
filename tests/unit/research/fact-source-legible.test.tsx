@@ -47,6 +47,12 @@ const fact = (sourceType: string): ResearchFact => ({
 });
 
 describe('FactSource: proveedor legible', () => {
+    it('el enlace de la fuente tiene caja táctil de 44px (375px)', () => {
+        const linked = { ...fact('sec'), source_url: 'https://www.sec.gov/example', source_title: 'SEC XBRL facts - AAPL' };
+        const html = renderToString(<FactSource fact={linked} locale="es" />);
+        expect(html).toContain('inline-flex min-h-11 items-center');
+        expect(html).toContain('rel="noopener noreferrer"');
+    });
     it('es: id conocido traducido en el tooltip, no en el texto visible', () => {
         const html = renderToString(<FactSource fact={fact('YAHOO_FUNDAMENTALS')} locale="es" />);
         expect(html).toContain('title="Yahoo Finance (fuente no oficial)"');
