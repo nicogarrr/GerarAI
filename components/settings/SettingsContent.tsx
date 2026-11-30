@@ -72,7 +72,7 @@ export default async function SettingsContent({ declarant, llm, llmUsage, curren
         {llmUsage ? <div className="mt-4"><LlmUsagePanel usage={llmUsage} /></div> : null}
         {/* Preferencia local del navegador: no depende de la config LLM del
             servidor, por eso se muestra siempre (producto, 17-nov-2026). */}
-        <div className="mt-4 border-t border-gray-800 pt-4"><BrainChatModelForm /></div>
+        <div className="mt-4 border-t border-gray-800 pt-4"><BrainChatModelForm serverModel={llm?.model} /></div>
       </SettingsSection>
       <SettingsSection
         description={t('settings.tax.description')}

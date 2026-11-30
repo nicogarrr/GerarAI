@@ -202,7 +202,10 @@
     },
     "chatModelLabel": "General chat model",
     "chatModelDefault": "Current brain (default)",
-    "chatModelHy4": "HY 4 Flash (Go)"
+    "chatModelServer": "Server model: {model}",
+    "chatModelHy4": "HY 4 Flash (Go)",
+    "chatModelHint": "The server model is selected in “AI model”.",
+    "chatModelManage": "Configure provider and model"
   },
   "tax": {
     "title": "Declarant tax details",
