@@ -20,6 +20,8 @@ interface PlanViewProps {
     initialDrift: DataRecord | null;
     /** Reparto de la aportación de este mes por nivel DCA (null = no disponible). */
     initialSplit?: ContributionSplit | null;
+    /** Capability del backend para el alta: sin plan, getPlan la normaliza a null. */
+    currencyContractEnabled?: boolean;
 }
 
 const BASE_HIDDEN_PLAN_KEYS = ['id', 'plan_exists', 'currency_contract_enabled', 'monthly_currency_recorded', 'monthly_contribution_currency', 'expected_basis', 'expected_conversion_complete'];
@@ -76,7 +78,7 @@ function extractPlanTickers(drift: DataRecord | null, plan: DataRecord | null): 
     return [...found].filter(Boolean).sort();
 }
 
-export default function PlanView({ initialPlan, initialContributions, initialDrift, initialSplit = null }: PlanViewProps) {
+export default function PlanView({ initialPlan, initialContributions, initialDrift, initialSplit = null, currencyContractEnabled = false }: PlanViewProps) {
     const t = useT();
     const f = useFormat();
     const locale = useLocale();
@@ -301,7 +303,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 icon={Target}
                 title={t('plan.empty')}
                 description={t('plan.emptyGuide')}
-                action={<PlanSetupDialog />}
+                action={<PlanSetupDialog initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled }} />}
             />
         );
     }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import PlanView from '@/components/plan/PlanView';
 import BackendOffline from '@/components/system/BackendOffline';
-import { getPlan, getPlanContributionSplit, getPlanContributions, getPlanDrift } from '@/lib/actions/plan.actions';
+import { getPlan, getPlanContributionSplit, getPlanContributions, getPlanCurrencyContractEnabled, getPlanDrift } from '@/lib/actions/plan.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
 
@@ -22,6 +22,7 @@ export default async function PlanPage() {
     let contributions: Awaited<ReturnType<typeof getPlanContributions>>;
     let drift: Awaited<ReturnType<typeof getPlanDrift>>;
     let split: Awaited<ReturnType<typeof getPlanContributionSplit>>;
+    let currencyContractEnabled = false;
     try {
         [plan, contributions, drift, split] = await Promise.all([
             getPlan(),
@@ -29,6 +30,12 @@ export default async function PlanPage() {
             getPlanDrift(),
             getPlanContributionSplit(),
         ]);
+        // Con plan, la capability ya viaja en su respuesta. Sin plan,
+        // getPlan la normaliza a null y hace falta una lectura extra para
+        // que el diálogo de alta no esconda el selector de divisa.
+        currencyContractEnabled = plan === null
+            ? await getPlanCurrencyContractEnabled()
+            : plan.currency_contract_enabled === true;
     } catch (error) {
         // Sin este catch, un backend apagado llegaba al ErrorBoundary global y
         // un fallo parcial se traducía en un `null`/`[]` indistinguible de
@@ -55,6 +62,7 @@ export default async function PlanPage() {
                 initialContributions={contributions}
                 initialDrift={drift}
                 initialSplit={split}
+                currencyContractEnabled={currencyContractEnabled}
             />
         </main>
     );

@@ -41,6 +41,10 @@ x-app-env: &app-env
   REDIS_URL: redis://:${REDIS_PASSWORD:?Define REDIS_PASSWORD en .env.production}@redis:6379/0
   KPI_QUEUE_MAX_PENDING: ${KPI_QUEUE_MAX_PENDING:-100}
   KPI_DEFER_LEASE_SECONDS: ${KPI_DEFER_LEASE_SECONDS:-900}
+  # Contrato de divisa de la cuota mensual del plan (1 = activo). Default 0
+  # para no reinterpretar despliegues existentes; produccion lo activa en
+  # .env.production.example y el dialogo de alta pide la divisa.
+  PLAN_CURRENCY_ENFORCED: ${PLAN_CURRENCY_ENFORCED:-0}
   QDRANT_URL: http://qdrant:6333
   VECTOR_STORE: qdrant
   # Backend de objetos: por defecto MinIO; el corte a Garage es solo cambiar

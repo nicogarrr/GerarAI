@@ -22,6 +22,21 @@ export async function getPlan(): Promise<PlanRecord | null> {
     return nullIfPlanStub(await researchRequest<PlanRecord>('/api/plan'));
 }
 
+/**
+ * Capability del contrato de divisa incluso cuando todavía no hay plan.
+ *
+ * `getPlan` normaliza el stub sin plan a null (la UI necesita null para
+ * pintar el estado vacío), así que el diálogo de alta no tenía forma de saber
+ * que el backend soporta `monthly_contribution_currency`. Sin esta lectura el
+ * selector se ocultaba en el primer alta y todo plan nuevo nacía con divisa
+ * desconocida, justo lo que el contrato quiere evitar.
+ */
+export async function getPlanCurrencyContractEnabled(): Promise<boolean> {
+    await requireAuthenticatedUser();
+    const record = await researchRequest<PlanRecord>('/api/plan');
+    return record?.currency_contract_enabled === true;
+}
+
 /** GET /api/plan/contributions — historial de aportaciones */
 export async function getPlanContributions(): Promise<PlanRecord[]> {
     await requireAuthenticatedUser();
