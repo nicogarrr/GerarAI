@@ -24,15 +24,22 @@ describe('QA ficha: tesis en borrador sin callejon sin salida (4)', () => {
         assert.ok(tesis.includes('EmptyLink'), 'usa EmptyLink');
         assert.ok(tesis.includes("?view=thesis`}>{t('research.thesisDoc.reviewVersion'") && es.reviewVersion.startsWith('Revisar la v'), 'accion al borrador en la ficha');
     });
-    it('una version datos insuficientes se lee como PROVISIONAL rotulada, nunca vacia (Nico HYMC, 2026-10-21)', () => {
-        assert.ok(tesis.includes("latest.status === 'insufficient_data'"), 'rama provisional solo para datos insuficientes (sin cifras por construccion)');
-        assert.ok(tesis.includes("t('research.thesisDoc.provisionalBadge')") && es.provisionalBadge === 'PROVISIONAL — no publicada', 'badge provisional explicito');
-        assert.ok(tesis.includes('/pdf?draft=1'), 'PDF del borrador por la ruta draft existente (lista blanca backend, sin cifras)');
-        assert.ok(tesis.includes("t('research.thesisDoc.draftNoFigures')") && es.draftNoFigures.startsWith('Sin cifras de valoración en esta vista'), 'declara la ausencia de valoracion con causa, sin tabla de escenarios');
-        // Rechazada/sustituida/obsoleta/borrador CON cifras: caen al estado
-        // vacio honesto con salida a la ficha; nunca se presentan como
-        // provisional valida.
-        assert.ok(tesis.indexOf("latest.status === 'insufficient_data'") < tesis.indexOf('!published ? ('), 'el resto de estados sigue al estado vacio');
+    it('una version datos insuficientes nunca muestra texto: la retencion se anticipa (contrato publicado-only)', () => {
+        // canShowThesisText (components/research/ThesisSummary.tsx) exige
+        // thesisIsPublic(status) && model.publishable, y thesisIsPublic
+        // (lib/research/thesis-publication.ts) solo admite 'published': la
+        // rama de retencion se anticipa a cualquier variante no publicada.
+        assert.ok(tesis.includes('!canShowThesisText(displayedVersion'), 'la puerta de retencion existe');
+        assert.ok(tesis.indexOf('!canShowThesisText(displayedVersion') < tesis.indexOf('!published ? ('), 'la retencion se anticipa al estado vacio');
+        // La antigua variante «provisional» era inalcanzable y se elimino:
+        // ningun rastro del badge provisional ni del copy del borrador.
+        assert.ok(!tesis.includes('provisionalBadge') && !tesis.includes('draftNoFigures'), 'sin variante provisional');
+        // El estado sigue traducido para el lector (nunca «insufficient_data» en crudo).
+        assert.ok(tesis.includes("insufficient_data: 'datos insuficientes'"), 'estado traducido en statusLabel');
+        // Rechazada/sustituida/obsoleta/borrador/datos insuficientes: caen
+        // a la retencion o al estado vacio honesto con salida a la ficha;
+        // nunca se presentan como publicada valida.
+        assert.ok(tesis.includes("t('research.thesisDoc.withheldNote')"), 'nota de retencion explicita');
     });
     it('los botones de exportacion se ocultan sin version publicada (eran un 404)', () => {
         assert.ok(tesis.includes('{published ? ('), 'exportacion condicionada a publicada');

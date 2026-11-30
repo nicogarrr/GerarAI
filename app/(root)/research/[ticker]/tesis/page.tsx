@@ -322,7 +322,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
     return (
       <main id="content" className={`print-document min-h-screen bg-surface-0 text-gray-100 ${publicEditorial.variable}`}>
         <div className="mx-auto max-w-[40rem]">
-          <Link href={`/research/${encoded}?view=thesis`} className="text-sm text-teal-300 underline">{t('research.thesisDoc.backToFicha', { ticker })}</Link>
+          <Link href={`/research/${encoded}?view=thesis`} className="text-sm text-teal-300 underline inline-flex min-h-11 items-center">{t('research.thesisDoc.backToFicha', { ticker })}</Link>
           <h1 className="mt-8 text-3xl text-gray-50">{ticker} · {name}</h1>
           <WithheldThesisText thesis={displayedVersion} model={snapshot?.model_summary} locale={locale} />
           <p className="mt-4 text-sm leading-6 text-gray-400">{t('research.thesisDoc.withheldNote')}</p>
@@ -388,105 +388,6 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               title={t('research.thesisDoc.loadFailedTitle', { ticker })}
               titleAs="h1"
             />
-          </div>
-        ) : !published && latest && latest.status === 'insufficient_data' ? (
-          <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,40rem)_13rem] lg:justify-between lg:gap-12">
-          <article className="min-w-0 max-w-full space-y-10 [overflow-wrap:anywhere]">
-            <header className="space-y-4 border-b border-gray-800 pb-6">
-              <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{t('research.thesisDoc.eyebrow')}</p>
-              <h1 style={EDITORIAL} className="text-3xl leading-tight text-gray-50 sm:text-4xl">
-                {ticker} · {name}
-              </h1>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge className="thesis-meta-badge" variant="outline">{t('research.thesisDoc.provisionalBadge')}</Badge>
-                <Badge className="thesis-meta-badge" variant="outline">{statusLabel(latest.status, t, locale)}</Badge>
-                <Badge className="thesis-meta-badge" variant="outline">v{latest.version}</Badge>
-                {latest.created_at ? <span className="text-xs text-gray-500">{t('research.thesisDoc.generatedOn', { date: formatGeneratedDate(latest.created_at) ?? '' })}</span> : null}
-              </div>
-              <p role="status" className="rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
-                {t('research.thesisDoc.provisionalNote')}
-              </p>
-              <div className="flex flex-wrap items-center gap-2 print:hidden">
-                <PrintButton />
-                <a
-                  href={`/api/thesis/${encoded}/pdf?draft=1`}
-                  download
-                  className={EXPORT_LINK}
-                >
-                  <FileDown className="h-4 w-4" />{t('research.thesisDoc.draftPdf', { version: latest.version })}
-                </a>
-                <EmptyLink href={`/research/${encoded}?view=thesis`}>{t('research.thesisDoc.reviewVersion', { version: latest.version })}</EmptyLink>
-              </div>
-              <p className="text-xs text-gray-500 print:hidden">
-                {t('research.thesisDoc.draftPdfNote')}
-              </p>
-              <ThesisToc items={toc} variant="inline" t={t} />
-            </header>
-
-            {latest.executive_summary ? (
-              <section>
-                <SectionTitle id="resumen">{t('research.thesisDoc.summary')}</SectionTitle>
-                <p className={PARAGRAPH}>{cleanThesisText(latest.executive_summary)}</p>
-              </section>
-            ) : null}
-
-            {latest.hypothesis ? (
-              <section>
-                <SectionTitle id="hipotesis">{t('research.thesisDoc.hypothesis')}</SectionTitle>
-                <p className={PARAGRAPH}>{cleanThesisText(latest.hypothesis)}</p>
-              </section>
-            ) : null}
-
-            <section>
-              <SectionTitle id="escenarios">{t('research.thesisDoc.scenarios')}</SectionTitle>
-              <p className="mt-4 text-sm leading-6 text-gray-400">
-                {t('research.thesisDoc.draftNoFigures')}
-              </p>
-            </section>
-
-            {(latest.narrative_sections ?? []).map((section, index) => (
-              <section key={section.titulo}>
-                <SectionTitle id={narrativeId(index)}>{section.titulo}</SectionTitle>
-                {section.parrafos.map((parrafo, paragraphIndex) => (
-                  <p key={paragraphIndex} className={PARAGRAPH}>{cleanThesisText(parrafo)}</p>
-                ))}
-              </section>
-            ))}
-
-            {(latest.catalysts ?? []).length > 0 ? (
-              <section>
-                <SectionTitle id="catalizadores">{t('research.thesisDoc.catalysts')}</SectionTitle>
-                <ul className={LIST}>
-                  {(latest.catalysts ?? []).map((catalyst, index) => (
-                    <li key={index}>
-                      {catalyst.label ? thesisCatalystLabel(catalyst.label, locale, t) : t('research.thesisDoc.catalyst')}{catalyst.date ? ` (${formatUserDate(catalyst.date)})` : ''}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-
-            {(latest.invalidation_criteria ?? []).length > 0 ? (
-              <section>
-                <SectionTitle id="invalidacion">{t('research.thesisDoc.invalidation')}</SectionTitle>
-                <ul className={LIST}>
-                  {(latest.invalidation_criteria ?? []).map((criterion, index) => (
-                    <li key={index}>{criterion}</li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-
-            <footer className="border-t border-gray-800 pt-4 text-xs leading-6 text-gray-500">
-              <p>
-                {t('research.thesisDoc.draftScores', { data: latest.data_confidence_score ?? '', sources: latest.source_coverage_score ?? '', redTeam: latest.red_team_score ?? '' })}
-              </p>
-              <p className="mt-2">
-                {t('research.thesisDoc.draftDisclaimer')}
-              </p>
-            </footer>
-          </article>
-          <ThesisToc items={toc} variant="aside" t={t} />
           </div>
         ) : !published ? (
           <div className="mt-10">
