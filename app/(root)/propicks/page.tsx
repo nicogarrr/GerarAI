@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { generateEnhancedProPicksWithRun, getAvailableStrategies } from '@/lib/actions/proPicks.actions';
+import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import ProPicksTabs from '@/components/proPicks/ProPicksTabs';
 import ProPicksLoadError from '@/components/proPicks/ProPicksLoadError';
 import { MethodologyDisclosure } from '@/components/ui/methodology-disclosure';
@@ -26,8 +27,10 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
     // El render inicial usa el run persistido: no consulta fuentes externas opcionales.
     let initialResult: Awaited<ReturnType<typeof generateEnhancedProPicksWithRun>>;
     let strategies: Awaited<ReturnType<typeof getAvailableStrategies>>;
+    let watchlistItems: Array<{ symbol: string }> = [];
     try {
-        [initialResult, strategies] = await Promise.all([
+        let watchlistState: { items: Array<{ symbol: string }> };
+        [initialResult, strategies, watchlistState] = await Promise.all([
             generateEnhancedProPicksWithRun({
                 timePeriod: 'month',
                 limit: 20,
@@ -36,7 +39,9 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
                 sortBy: 'score',
             }, { includeSignalOverlays: false }),
             getAvailableStrategies(),
+            getWatchlistState().catch(() => ({ items: [] as Array<{ symbol: string }>, unavailable: true })),
         ]);
+        watchlistItems = watchlistState.items ?? [];
     } catch (error) {
         // Esta página es de las más frágiles cuando el motor importa: sin catch
         // el fallo subía al ErrorBoundary global.
@@ -53,6 +58,8 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
     // es null y la tarjeta lo dice en vez de inventar una fecha.
     const generatedAt = initialResult.runAsOf ?? undefined;
 
+    const initialFollowedSymbols = watchlistItems.map((item) => item.symbol);
+
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col overflow-x-clip p-4 sm:p-6">
             {/* Header */}
@@ -65,7 +72,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
             </div>
 
             {/* Picks IA + Backtesting por estrategia */}
-            <ProPicksTabs initialTab={tab === 'paper' ? 'paper' : 'picks'} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} />
+            <ProPicksTabs initialTab={tab === 'paper' ? 'paper' : 'picks'} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} initialFollowedSymbols={initialFollowedSymbols} />
         </main>
     );
 }

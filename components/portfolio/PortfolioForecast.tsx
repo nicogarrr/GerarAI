@@ -45,7 +45,7 @@ function ExcludedList({ items, ti = esT, f = esF }: { items: PortfolioForecastEx
           <li key={item.ticker}>
             <Link
               href={`/research/${encodeURIComponent(item.ticker)}?view=thesis`}
-              className="font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200"
+              className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200 sm:min-h-0"
             >
               {item.ticker}
             </Link>{' '}

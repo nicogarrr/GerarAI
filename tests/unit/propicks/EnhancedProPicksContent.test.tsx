@@ -270,4 +270,19 @@ describe('EnhancedProPicksContent: seguir en watchlist', () => {
         await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
         expect(toastSuccess).not.toHaveBeenCalled();
     });
+
+    it('marca de inicio como Siguiendo y deshabilitado cualquier ticker recibido en initialFollowedSymbols', () => {
+        render(
+            <EnhancedProPicksContent
+                initialPicks={[pick({ symbol: 'NVDA', company: 'NVIDIA' }), pick({ symbol: 'AAPL', company: 'Apple Inc' })]}
+                initialFollowedSymbols={['nvda']}
+                generatedAt="2026-10-27"
+            />,
+        );
+        const buttons = screen.getAllByRole('button').filter((b) => b.closest('a'));
+        expect(buttons[0]).toHaveTextContent('Siguiendo');
+        expect(buttons[0]).toBeDisabled();
+        expect(buttons[1]).toHaveTextContent('Seguir');
+        expect(buttons[1]).toBeEnabled();
+    });
 });

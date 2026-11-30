@@ -108,6 +108,17 @@
     "netDebtAtTargetValue": "deuda neta en la fecha del valor objetivo",
     "totalDebtOrCompleteComponents": "deuda total o todos sus componentes",
     "costOfDebt": "coste de la deuda",
-    "taxRate": "tipo impositivo"
+    "taxRate": "tipo impositivo",
+    "ebitdaMargin": "Margen EBITDA",
+    "priceToBook": "Precio / valor contable (P/VC)",
+    "dividendYieldTtm": "Rentabilidad por dividendo (12m)",
+    "beta": "Beta",
+    "riskFreeRate": "Tasa libre de riesgo",
+    "equityRiskPremium": "Prima de riesgo de renta variable",
+    "countryRiskPremium": "Prima de riesgo país",
+    "momentum12m": "Impulso 12 meses",
+    "momentum6m": "Impulso 6 meses",
+    "momentum121": "Impulso 12-1 meses",
+    "standardDcf": "DCF estándar"
   }
 }

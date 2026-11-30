@@ -29,13 +29,14 @@ interface EnhancedProPicksContentProps {
     initialPicks: ProPick[];
     generatedAt?: string;
     initialPassedCount?: number | null;
+    initialFollowedSymbols?: string[];
     /** Avisa al contenedor cuando la selección visible pasa a venir de otro run
      *  (generación o actualización): invalida los picks cacheados por estrategia
      *  para que «Estrategia y rebalanceo» no muestre el run viejo (o 0 valores). */
     onRunUpdated?: (asOf: string | null) => void;
 }
 
-export default function EnhancedProPicksContent({ initialPicks, generatedAt, initialPassedCount = null, onRunUpdated }: EnhancedProPicksContentProps) {
+export default function EnhancedProPicksContent({ initialPicks, generatedAt, initialPassedCount = null, initialFollowedSymbols = [], onRunUpdated }: EnhancedProPicksContentProps) {
     const t = useT();
     const locale = useLocale();
     const { formatCompanyName, formatNumber, formatPercent, formatPrice, formatUserDate, formatUserDateTime } = useFormat();
@@ -56,18 +57,21 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
     // Los controles son un borrador; solo una respuesta válida cambia el corte visible.
     const [appliedFilters, setAppliedFilters] = useState<ProPicksFilters>(filters);
     const requestInFlight = useRef(false);
-    const [followed, setFollowed] = useState<Record<string, boolean>>({});
+    const [followed, setFollowed] = useState<Record<string, boolean>>(() =>
+        Object.fromEntries(initialFollowedSymbols.map((s) => [s.trim().toUpperCase(), true])),
+    );
     const [following, setFollowing] = useState<string | null>(null);
 
     const handleFollow = async (e: React.MouseEvent, symbol: string, company: string) => {
         e.preventDefault();
         e.stopPropagation();
-        if (followed[symbol] || following) return;
+        const key = symbol.trim().toUpperCase();
+        if (followed[key] || following) return;
         setFollowing(symbol);
         try {
             const res = await addToWatchlist(symbol, company);
             if (res.success) {
-                setFollowed((prev) => ({ ...prev, [symbol]: true }));
+                setFollowed((prev) => ({ ...prev, [key]: true }));
                 toast.success(t('propicks.content.followAdded', { symbol }));
             } else {
                 toast.error(t('propicks.content.followError'));
@@ -419,23 +423,28 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                     )}
 
                                     <div className="flex items-center justify-between pt-3 border-t border-gray-700 mt-auto">
+                                        {(() => {
+                                            const isFollowed = Boolean(followed[pick.symbol.trim().toUpperCase()]);
+                                            return (
                                         <Button
                                             variant="ghost"
                                             size="sm"
                                             onClick={(e) => handleFollow(e, pick.symbol, pick.company)}
-                                            disabled={!!followed[pick.symbol] || following === pick.symbol}
+                                            disabled={isFollowed || following === pick.symbol}
                                             aria-busy={following === pick.symbol}
                                             className="h-11 gap-1.5 text-xs text-gray-400 hover:text-teal-400 sm:h-8"
                                         >
                                             {following === pick.symbol ? (
                                                 <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
-                                            ) : followed[pick.symbol] ? (
+                                            ) : isFollowed ? (
                                                 <Check aria-hidden="true" className="h-3 w-3 text-teal-400" />
                                             ) : (
                                                 <Plus aria-hidden="true" className="h-3 w-3" />
                                             )}
-                                            {followed[pick.symbol] ? t('propicks.followed') : t('propicks.follow')}
+                                            {isFollowed ? t('propicks.followed') : t('propicks.follow')}
                                         </Button>
+                                            );
+                                        })()}
                                         {/* No es un <Button>: esta tarjeta entera
                                             es un <Link> y anidar un boton sin
                                             onClick dentro de un enlace produce

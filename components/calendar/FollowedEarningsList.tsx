@@ -17,11 +17,20 @@ import type { EventMaterials, MaterialDocument } from '@/lib/earnings-materials'
 import { irLinksFor, irLiveAssetFor, type IrSectionLabelKey } from '@/lib/ir-registry';
 
 
-/** "Sep/2026" -> "T. Sep 2026"; formato desconocido: se muestra tal cual, nunca se reinterpreta. */
+const EN_TO_ES_MONTH: Record<string, string> = {
+    Jan: 'Ene', Feb: 'Feb', Mar: 'Mar', Apr: 'Abr', May: 'May', Jun: 'Jun',
+    Jul: 'Jul', Aug: 'Ago', Sep: 'Sep', Oct: 'Oct', Nov: 'Nov', Dec: 'Dic',
+};
+
+/** "Sep/2026" -> "Cierre Sep 2026", "Dec/2026" -> "Cierre Dic 2026"; formato desconocido: se muestra tal cual, nunca se reinterpreta. */
 export function fiscalLabel(raw: string | null, ti: TiFn = esT): string | null {
     if (!raw) return null;
     const match = /^([A-Za-z]{3})\/(\d{4})$/.exec(raw);
-    return match ? ti('calendar.earnings.fiscalClose', { label: `${match[1]} ${match[2]}` }) : raw;
+    if (!match) return raw;
+    const key = match[1].charAt(0).toUpperCase() + match[1].slice(1).toLowerCase();
+    const isSpanish = ti('calendar.earnings.fiscalClose', { label: '' }).startsWith('Cierre');
+    const month = isSpanish ? (EN_TO_ES_MONTH[key] ?? match[1]) : match[1];
+    return ti('calendar.earnings.fiscalClose', { label: `${month} ${match[2]}` });
 }
 
 /** Título de día al estilo "Mañana, 20 oct" / "mié, 21 oct"; el idioma es el del formateador recibido. */

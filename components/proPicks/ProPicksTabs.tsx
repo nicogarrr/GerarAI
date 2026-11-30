@@ -48,9 +48,10 @@ interface ProPicksTabsProps {
     initialPicks: ProPick[];
     generatedAt?: string;
     passedCount?: number | null;
+    initialFollowedSymbols?: string[];
 }
 
-export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, initialTab = 'picks' }: ProPicksTabsProps) {
+export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, initialTab = 'picks', initialFollowedSymbols = [] }: ProPicksTabsProps) {
     const locale = useLocale();
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
@@ -205,7 +206,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                 `hidden` explícito manda: montado siempre, visible solo en su
                 pestaña. */}
             <TabsContent value="picks" forceMount hidden={activeTab !== 'picks'} className="mt-6">
-                <EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} onRunUpdated={handleRunUpdated} />
+                <EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} />
             </TabsContent>
 
             <TabsContent value="joyas" className="mt-6">

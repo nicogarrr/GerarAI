@@ -6,8 +6,9 @@
  * Si ninguna da un logo visible, CompanyLogo pinta las iniciales (NameAvatar).
  */
 export function logoSources(ticker: string): string[] {
-    const t = encodeURIComponent(ticker.trim());
-    if (!t) return [];
+    const raw = ticker.trim();
+    if (!raw || /^[A-Z]{3}[./-][A-Z]{3}$/i.test(raw)) return [];
+    const t = encodeURIComponent(raw);
     return [`https://financialmodelingprep.com/image-stock/${t}.png`, `/api/logo/${t}`];
 }
 

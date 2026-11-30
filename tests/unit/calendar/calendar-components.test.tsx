@@ -235,8 +235,10 @@ describe('EarningsDayStrip', () => {
 });
 
 describe('FollowedEarningsList helpers', () => {
-    it('fiscalLabel: formato Mmm/AAAA se reescribe, el desconocido se muestra tal cual, null es null', () => {
+    it('fiscalLabel: formato Mmm/AAAA se reescribe y traduce meses ingleses, el desconocido se muestra tal cual, null es null', () => {
         expect(fiscalLabel('Sep/2026')).toBe('Cierre Sep 2026');
+        expect(fiscalLabel('Dec/2026')).toBe('Cierre Dic 2026');
+        expect(fiscalLabel('Aug/2026')).toBe('Cierre Ago 2026');
         expect(fiscalLabel('Q3 FY26')).toBe('Q3 FY26');
         expect(fiscalLabel(null)).toBeNull();
         expect(fiscalLabel('')).toBeNull();
