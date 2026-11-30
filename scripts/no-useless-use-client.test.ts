@@ -230,6 +230,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/layout/ScrollPreserver.tsx': 'usePathname, useSearchParams, useEffect+useRef, browser:document/window',
   'components/layout/Breadcrumbs.tsx': 'usePathname',
   'components/layout/IntentLink.tsx': 'useState, jsx-onClick',
+  'components/layout/LinkPendingIndicator.tsx': 'useLinkStatus (indicador discreto de transición RSC en Link)',
   'components/layout/SectionNav.tsx': 'usePathname',
   'components/layout/Sidebar.tsx': 'usePathname, useState, browser:document, jsx-onClick',
   // pestañas, sondeo cada minuto y botón de refresco manual del panel /mercados.

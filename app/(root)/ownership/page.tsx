@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { ExternalLink, FileText } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -92,17 +93,20 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
     // nada que mostrar. Antes su fallo se tragaba con `.catch(() => null)` y la
     // pantalla decía "no hay gestores (o el backend no responde)": dos estados
     // en un mismo texto, imposible de distinguir para el usuario.
-    let managersResult: Awaited<ReturnType<typeof getOwnershipManagers>>;
-    try {
-        managersResult = await getOwnershipManagers();
-    } catch (error) {
-        if (isBackendUnavailableError(error)) {
-            return <BackendOffline feature={t('ownership.page.feature')} retryHref={activeHref} />;
+    let managers: Awaited<ReturnType<typeof getOwnershipManagers>>['managers'] = [];
+    let limitations: Awaited<ReturnType<typeof getOwnershipManagers>>['limitations'] = [];
+    if (view === 'gestor') {
+        try {
+            const managersResult = await getOwnershipManagers();
+            managers = managersResult.managers;
+            limitations = managersResult.limitations;
+        } catch (error) {
+            if (isBackendUnavailableError(error)) {
+                return <BackendOffline feature={t('ownership.page.feature')} retryHref={activeHref} />;
+            }
+            throw error;
         }
-        throw error;
     }
-    const managers = managersResult.managers;
-    const limitations = managersResult.limitations;
     const activeCik = selectedCik ?? managers[0]?.cik ?? null;
 
     let holdings: ManagerHoldings | null = null;
@@ -150,8 +154,16 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                 ))}
             </nav>
 
-            {view === 'mas-compradas' ? <MostBought pagina={pagina} /> : null}
-            {view === 'solape' ? <Overlap compras={compras} pagina={pagina} /> : null}
+            {view === 'mas-compradas' ? (
+                <Suspense fallback={<div className="h-48 animate-pulse rounded-2xl border border-gray-800 bg-surface-1" aria-hidden="true" />}>
+                    <MostBought pagina={pagina} />
+                </Suspense>
+            ) : null}
+            {view === 'solape' ? (
+                <Suspense fallback={<div className="h-48 animate-pulse rounded-2xl border border-gray-800 bg-surface-1" aria-hidden="true" />}>
+                    <Overlap compras={compras} pagina={pagina} />
+                </Suspense>
+            ) : null}
 
             {view !== 'gestor' ? null : !managers.length ? (
                 <EmptyState

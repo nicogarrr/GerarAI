@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { CompanyNavigationScroll } from './CompanyNavigationScroll';
+import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -55,6 +56,7 @@ export function CompanyNavigation({ ticker, activeView, locale = 'es' }: { ticke
           scroll={false}
         >
           {t(TAB_LABEL_KEYS[tab.key])}
+          <LinkPendingIndicator />
         </Link>
       ))}
     </nav>

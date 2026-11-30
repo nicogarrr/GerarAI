@@ -4,7 +4,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import SectionNav from '@/components/layout/SectionNav';
 
 vi.mock('next/navigation',()=>({usePathname:()=>'/research'}));
-vi.mock('next/link',()=>({default:({children,scroll:_scroll,...props}:React.PropsWithChildren<Record<string,unknown>>)=><a {...props}>{children}</a>}));
+vi.mock('next/link',()=>({default:({children,scroll:_scroll,...props}:React.PropsWithChildren<Record<string,unknown>>)=><a {...props}>{children}</a>,useLinkStatus:()=>({pending:false})}));
 vi.mock('@/lib/i18n/client',()=>({useT:()=> (key:string)=>key}));
 vi.mock('@/components/ui/overflow-scroll-region',()=>({OverflowScrollRegion:({children}:React.PropsWithChildren)=><div>{children}</div>}));
 

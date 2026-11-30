@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Panel } from '@/components/ui/panel';
@@ -77,7 +78,7 @@ function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; tick
             {t('research.changesFeed.openInBrain')}
           </button>
         ) : null}
-        <a className="inline-flex min-h-11 items-center text-xs text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=thesis`}>{t('research.changesFeed.viewThesis')}</a>
+        <Link className="inline-flex min-h-11 items-center text-xs text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=thesis`}>{t('research.changesFeed.viewThesis')}</Link>
       </div>
       {records > 1 || event.reviews.length || event.alerts.length ? (
         <details className="mt-3 text-sm text-gray-400" onToggle={onToggle ? (e) => onToggle(e.currentTarget.open) : undefined} open={open ?? false}>

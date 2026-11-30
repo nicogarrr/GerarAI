@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { LinkPendingIndicator } from "@/components/layout/LinkPendingIndicator";
 import { useT } from "@/lib/i18n/client";
 import type { TranslationKey as Key } from "@/lib/i18n/t";
 
@@ -76,6 +77,7 @@ export function CalendarTabs() {
             key={href}
           >
             {ti(labelKey)}
+            <LinkPendingIndicator />
           </Link>
         );
       })}

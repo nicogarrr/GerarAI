@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
+import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import Link from 'next/link';
 import { RefreshCcw } from 'lucide-react';
 import FollowButton from '@/components/screener/FollowButton';
@@ -95,7 +96,7 @@ async function VistaTabs({ vista }: { vista: Vista }) {
     <nav aria-label={t('screener.vistasAria')} className="flex flex-wrap gap-1.5">
       {VISTAS.map((v) => (
         <Button key={v.id} asChild variant={vista === v.id ? 'default' : 'outline'} size="sm" className="min-h-11 shrink-0 rounded-md px-3 text-sm">
-          <Link aria-current={vista === v.id ? 'page' : undefined} href={v.href} scroll={false}>{labels[v.id]}</Link>
+          <Link aria-current={vista === v.id ? 'page' : undefined} href={v.href} scroll={false}>{labels[v.id]}<LinkPendingIndicator /></Link>
         </Button>
       ))}
     </nav>

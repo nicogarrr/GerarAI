@@ -878,19 +878,17 @@ export async function getResearchThesisWorkspace(ticker: string) {
       return { value: fallback, error: getSafeErrorMessage(error) };
     }
   };
-  const [thesis, history, claims, sections, graph, redTeam, historyDetail] = await Promise.all([
+  const [thesis, history, claims, sections, historyDetail] = await Promise.all([
     getJson<ResearchThesis | null>(`/api/thesis/${encoded}/latest`, null),
     optional<ResearchThesisVersion[]>(`/api/thesis/${encoded}/versions`, []),
     optional<ResearchClaim[]>(`/api/memory/claims?ticker=${encoded}&limit=100`, []),
     optional<ResearchThesisSection[]>(`/api/memory/thesis/${encoded}/sections`, []),
-    optional<ResearchThesisGraph | null>(`/api/thesis/${encoded}/graph`, null),
-    optional<ResearchRedTeam | null>(`/api/companies/${encoded}/red-team/latest`, null),
     optional<{ count: number; history: ResearchThesisHistoryEntry[] }>(
       `/api/thesis/${encoded}/history`,
       { count: 0, history: [] },
     ),
   ]);
-  const errors = [history, claims, sections, graph, redTeam, historyDetail]
+  const errors = [history, claims, sections, historyDetail]
     .map((result) => result.error)
     .filter((error): error is string => Boolean(error));
   return {
@@ -898,8 +896,8 @@ export async function getResearchThesisWorkspace(ticker: string) {
     history: history.value,
     claims: claims.value,
     sections: sections.value,
-    graph: graph.value,
-    redTeam: redTeam.value,
+    graph: null as ResearchThesisGraph | null,
+    redTeam: null as ResearchRedTeam | null,
     historyDetail: historyDetail.value,
     partial: errors.length > 0,
     errors,

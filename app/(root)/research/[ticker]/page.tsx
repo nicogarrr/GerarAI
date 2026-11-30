@@ -807,10 +807,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
     return Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), 1000) : 1;
   })();
   const fichaNewsPromise = activeView === 'overview'
-    ? settleResearchBatch(
-        [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
-        RESEARCH_RENDER_BUDGET_MS,
-      )
+    ? (fichaNewsPageNumber === 1
+        ? newsPromise.then((entries) => entries.map((entry) => ({ ...entry, key: 'ficha-news' as const })))
+        : settleResearchBatch(
+            [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
+            RESEARCH_RENDER_BUDGET_MS,
+          ))
     : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
   // "Estado seguido" real del usuario. Antes esperaba al snapshot para pedirlo,
   // y no hay NINGÚN motivo: el watchlist es del tenant, no depende del ticker.
@@ -1124,7 +1126,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                       regenerarla es la secundaria.
                   */}
                   <Button asChild variant="outline">
-                    <Link href={`/research/${encodeURIComponent(ticker)}?view=thesis`}>
+                    <Link href={`/research/${encodeURIComponent(ticker)}?view=tesis`}>
                       <FileText className="mr-2 h-4 w-4" />{t('research.fichaReadFullThesis')}
                     </Link>
                   </Button>
@@ -1833,7 +1835,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           </div>
         ) : (
           <EmptyState
-            action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}?view=thesis`}>{t('research.fichaGenerateThesisForAudit')}</EmptyLink>}
+            action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}?view=tesis`}>{t('research.fichaGenerateThesisForAudit')}</EmptyLink>}
             title={t('research.fichaNoSourceAudits')}
           />
         )}
@@ -1946,7 +1948,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
       <Suspense fallback={null}><ResearchHashScroll /></Suspense>
       <div className="mx-auto max-w-[1600px]">
         {/* Desde md las migas ya llevan a Research: la flecha solo queda en movil. */}
-        <HistoryBackLink className="mb-3 inline-flex min-h-[44px] items-center text-sm text-gray-500 hover:text-gray-200 md:hidden" href="/research" sameDestinationOnly={false} historyChildren={<><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackHistory')}</>}><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackResearch')}</HistoryBackLink>
+        <HistoryBackLink className="mb-3 inline-flex min-h-[44px] items-center text-sm text-gray-500 hover:text-gray-200 md:min-h-0" href="/research" sameDestinationOnly={false} historyChildren={<><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackHistory')}</>}><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackResearch')}</HistoryBackLink>
         <header className="mb-6 flex flex-col gap-4 border-b border-gray-800 pb-6">
           <div className="flex items-start gap-3 sm:gap-4">
             <CompanyLogo ticker={ticker} name={company.name || ticker} className="size-12 shrink-0 rounded-xl sm:size-14" />

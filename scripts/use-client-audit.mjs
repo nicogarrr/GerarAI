@@ -74,6 +74,7 @@ export const NEXT_NAV_HOOKS = new Set([
   'useParams',
   'useSelectedLayoutSegment',
   'useSelectedLayoutSegments',
+  'useLinkStatus',
 ]);
 
 /**

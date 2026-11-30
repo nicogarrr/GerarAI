@@ -30,6 +30,10 @@ export default async function FollowedEarningsPage() {
     const ti = await getT();
     const f = await getFormat();
     const today = todayInMadrid();
+    // Material de la SEC de resultados ya publicados: se lanza en paralelo al
+    // calendario y nunca rechaza (la acción traga fallos); cada fila la espera
+    // dentro de Suspense, así la página sale al instante y un fallo de tercero no la rompe.
+    const materialsPromise: Promise<Record<string, EventMaterials>> = getEarningsMaterials();
     let calendar: FollowedEarningsCalendar;
     try {
         calendar = await getFollowedEarnings({ desde: addDays(today, -HISTORY_DAYS), hasta: addDays(today, 60) });
@@ -39,9 +43,6 @@ export default async function FollowedEarningsPage() {
         }
         throw error;
     }
-    // Material de la SEC de resultados ya publicados: promesa que nunca rechaza (la acción traga fallos); cada fila la espera
-    // dentro de Suspense, asi la pagina sale al instante y un fallo de tercero no la rompe.
-    const materialsPromise: Promise<Record<string, EventMaterials>> = getEarningsMaterials();
     const upcoming = calendar.days.filter((day) => day.date >= today);
     const recent = calendar.days.filter((day) => day.date < today).reverse();
     const staleDates = calendar.stale_date_in_range ?? [];

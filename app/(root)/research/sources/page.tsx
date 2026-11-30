@@ -369,7 +369,7 @@ export default async function ResearchSourcesPage({
             {!audits.length ? (
               <div className="rounded-md border border-dashed border-gray-800 p-4 text-center text-sm text-gray-500">
                 <p>{t('research.sourcesPage.noAudits')}</p>
-                <Link className="mt-3 inline-flex items-center gap-2 rounded-md border border-teal-800 px-3 py-2 text-xs font-medium text-teal-300 hover:border-teal-600 hover:text-teal-200" href={ticker ? `/research/${encodeURIComponent(ticker)}?view=thesis` : '/research'}>
+                <Link className="mt-3 inline-flex items-center gap-2 rounded-md border border-teal-800 px-3 py-2 text-xs font-medium text-teal-300 hover:border-teal-600 hover:text-teal-200" href={ticker ? `/research/${encodeURIComponent(ticker)}?view=tesis` : '/research'}>
                   {t('research.sourcesPage.generateThesis')}
                 </Link>
               </div>
