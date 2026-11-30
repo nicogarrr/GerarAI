@@ -187,3 +187,16 @@ describe('production mobile follow-up touch controls', () => {
         expect(src('app/(root)/portfolio/intelligence/page.tsx')).toContain('className="min-h-11 w-24"');
     });
 });
+
+
+describe('configuración del modelo del chat: enlace táctil', () => {
+    it('el enlace de proveedor y modelo conserva min-h-11 y alineación inline-flex', () => {
+        const source = src('components/settings/BrainChatModelForm.tsx');
+        const anchor = /<a\s+className="([^"]*)"\s+href="#llm">\s*\{t\('settings\.llm\.chatModelManage'\)\}/.exec(source);
+        expect(anchor).not.toBeNull();
+        const classes = anchor![1].split(/\s+/);
+        expect(classes).toContain('min-h-11');
+        expect(classes).toContain('inline-flex');
+        expect(classes).toContain('items-center');
+    });
+});

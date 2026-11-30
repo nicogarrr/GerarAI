@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ locale: 'es' }));
@@ -39,6 +39,19 @@ describe('Ajustes: estados de datos', () => {
         expect(text).toContain('No disponible ahora.');
         // Preferencia local del navegador: no depende de la config del servidor.
         expect(text).toContain('Modelo del chat general');
+    });
+
+    it('el modelo del servidor llega desde SettingsContent al texto del combobox', async () => {
+        window.localStorage.clear();
+        h.locale = 'es';
+        const ui = await SettingsContent({
+            dca: null, declarant: null, llmUsage: null, currency: null, ibkr: null,
+            llm: { ...FRESH['/api/settings/llm'], model: 'deepseek-v4.1-flash' },
+        } as never);
+        render(<LocaleProvider locale="es">{ui}</LocaleProvider>);
+        fireEvent.click(document.querySelector('#llm > summary')!);
+        expect(screen.getByRole('combobox', { name: 'Modelo del chat general' }))
+            .toHaveDisplayValue('Modelo del servidor: deepseek-v4.1-flash');
     });
 
     it('con LLM de tenant la seccion describe la configuracion con clave propia', async () => {
