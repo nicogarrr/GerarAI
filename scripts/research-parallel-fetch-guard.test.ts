@@ -61,6 +61,39 @@ const RESEARCH_READERS =
   /getResearch\w+|getMoatQualityScore|getCompanyMarketSnapshot|getWatchlist\(|getProfile\(|askResearchCompanyChat/;
 
 /**
+ * Cuerpo del bucle: desde la cabecera hasta la llave que cierra su bloque. Una
+ * ventana fija de 400 caracteres cruzaba el final de un bucle síncrono y
+ * contaba los `await` de la función siguiente (falso positivo en el
+ * agrupado de métricas). Sin bloque `{}` (bucle de una línea) se usa la
+ * ventana fija de antes.
+ */
+function loopBody(source: string, start: number, headerEnd: number): string {
+  const fallback = source.slice(start, start + 400);
+  // `while (` termina el patrón en el paréntesis de apertura: saltar la condición.
+  let i = headerEnd;
+  if (source[headerEnd - 1] === '(') {
+    let depth = 1;
+    while (i < source.length && depth > 0) {
+      if (source[i] === '(') depth += 1;
+      else if (source[i] === ')') depth -= 1;
+      i += 1;
+    }
+  }
+  const open = source.indexOf('{', i);
+  const between = open === -1 ? '' : source.slice(i, open);
+  if (open === -1 || between.trim() !== '') return fallback;
+  let depth = 0;
+  for (let j = open; j < source.length; j += 1) {
+    if (source[j] === '{') depth += 1;
+    else if (source[j] === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, j + 1);
+    }
+  }
+  return fallback;
+}
+
+/**
  * (1) `await` dentro de un bucle: el antipatron clasico del fan-out secuencial.
  * Se busca el `for`/`for...of`/`while` y se comprueba si su cuerpo tiene un
  * `await` (que no este en un `Promise.all`).
@@ -70,7 +103,7 @@ export function findSequentialLoopAwaits(source: string): string[] {
   const loop = /\b(for\s*\([^)]*\)|for\s+await\s*\([^)]*\)|for\s*\([^)]*\sof\b[^)]*\)|while\s*\()/g;
   let match: RegExpExecArray | null;
   while ((match = loop.exec(source)) !== null) {
-    const body = source.slice(match.index, match.index + 400);
+    const body = loopBody(source, match.index, loop.lastIndex);
     // El await de un Promise.all SI es paralelo: no cuenta.
     const awaits = body.match(/await\s+\w+/g) ?? [];
     const parallel = body.match(/Promise\.all(?:Settled)?\s*\(/g) ?? [];
@@ -200,6 +233,55 @@ describe('detectores: ven los antipatrones', () => {
     const found = findNakedPromiseAll(ANTIPATRON_ALL_NAKED);
     assert.ok(found.length > 0, 'el detector debe marcar el Promise.all');
     assert.match(found[0]!, /Promise\.all naked/);
+  });
+
+  it('un bucle síncrono seguido de una función async no hereda sus await', () => {
+    const code = `function group(items) {
+  for (const item of items) {
+    if (item) { seen.add(item); }
+  }
+  return seen;
+}
+
+async function Next() {
+  const t = await getT();
+  const locale = await getLocale();
+  return t(locale);
+}`;
+    assert.deepEqual(findSequentialLoopAwaits(code), []);
+  });
+
+  it('sigue marcando el await dentro del bloque aunque haya llaves anidadas antes', () => {
+    const code = `async function f(urls) {
+  for (const u of urls) {
+    if (u) { log(u); }
+    const r = await fetch(u);
+  }
+}`;
+    assert.equal(findSequentialLoopAwaits(code).length, 1);
+  });
+
+  it('un while con condición entre paréntesis anidados se analiza por su bloque', () => {
+    const code = `async function f() {
+  while (cond(a(b))) {
+    await step();
+  }
+}
+async function g() {
+  while (cond(a(b))) {
+    count += 1;
+  }
+  await after();
+}`;
+    const found = findSequentialLoopAwaits(code);
+    assert.equal(found.length, 1);
+  });
+
+  it('un bucle de una línea sin llaves usa la ventana de respaldo', () => {
+    const code = `async function f(urls) {
+  for (const u of urls) await fetch(u);
+}`;
+    assert.equal(findSequentialLoopAwaits(code).length, 1);
   });
 
   it('no marca el codigo que ya esta bien', () => {

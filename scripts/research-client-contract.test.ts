@@ -109,23 +109,27 @@ describe('getResearchThesisWorkspace: fallos opcionales no tumban el workspace',
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname;
       calls.push(path);
-      if (path.endsWith('/red-team/latest')) {
+      if (path.endsWith('/sections')) {
         throw new Error('optional fetch timed out');
       }
       if (path.endsWith('/latest')) return jsonResponse({ id: 7, thesis_markdown: 'Tesis' });
       if (path.endsWith('/versions')) return jsonResponse([{ id: 7 }]);
-      if (path.endsWith('/sections')) return jsonResponse([{ id: 1 }]);
-      if (path.endsWith('/graph')) return jsonResponse({ nodes: [], edges: [] });
       if (path.includes('/memory/claims')) return jsonResponse([{ id: 2 }]);
       return jsonResponse({ count: 0, history: [] });
     }) as typeof fetch;
 
     const result = await getResearchThesisWorkspace('AAPL');
     assert.equal(result.partial, true);
-    assert.ok(result.errors?.length && result.errors.some((entry) => entry.includes('red-team')));
+    assert.equal(result.errors.length, 1);
+    assert.deepEqual(result.sections, []);
     assert.equal(result.thesis?.id, 7);
     assert.equal(result.history.length, 1);
-    assert.equal(calls.length, 7);
+    assert.equal(result.claims.length, 1);
+    // 5 capas: latest, versions, claims, sections, history. graph y red-team
+    // salieron del workspace (nadie los consumía): no se piden ni se devuelven.
+    assert.equal(calls.length, 5);
+    assert.ok(!calls.some((path) => path.endsWith('/graph') || path.includes('red-team')));
+    assert.ok(!('graph' in result) && !('redTeam' in result));
   });
 });
 
