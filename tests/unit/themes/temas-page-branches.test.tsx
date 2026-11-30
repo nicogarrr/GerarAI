@@ -146,6 +146,18 @@ describe('/temas: cobertura de ramas', () => {
     expect(html).toContain('ASML');
   });
 
+  it('cuello detectado para el tema: enlace a /cuellos con caja atómica de 44px', async () => {
+    // Auditoría 375px (30-nov-2026, prod): el enlace medía 103,75x14 px con un
+    // halo before:-inset-4 que solo cubre el primer fragmento si parte.
+    mocks.getMarketThemes.mockResolvedValueOnce(payload([themeOf('semiconductores')]));
+    mocks.getFlowHoldings.mockResolvedValueOnce({ portfolio: new Set(), watchlist: new Set(), unavailable: false });
+    mocks.getBottlenecks.mockResolvedValueOnce({ signals: [{ status: 'detectado', theme: 'Semiconductores' }] });
+    const html = await renderHtml();
+    expect(html).toContain('href="/cuellos"');
+    expect(html).toContain('inline-flex min-h-11 items-center text-teal-300 underline');
+    expect(html).not.toContain('before:-inset-4');
+  });
+
   it('exposición no disponible: sin líneas de cartera', async () => {
     mocks.getMarketThemes.mockResolvedValueOnce(payload([themeOf('semiconductores')]));
     mocks.getFlowHoldings.mockResolvedValueOnce({ portfolio: new Set(), watchlist: new Set(), unavailable: true });
