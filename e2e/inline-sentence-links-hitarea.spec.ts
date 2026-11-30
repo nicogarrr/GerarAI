@@ -74,16 +74,21 @@ async function realAppCss(page: Page): Promise<string> {
     return css.join('\n');
 }
 
-type Geom = { fragments: number; height: number; centerHit: boolean };
+type Geom = { fragments: number; fragHeights: number[]; height: number; centerHit: boolean };
 
 async function measure(page: Page, testid: string): Promise<Geom> {
     return page.evaluate((id) => {
         const a = document.querySelector<HTMLAnchorElement>(`a[data-testid="${id}"]`);
-        if (!a) return { fragments: 0, height: 0, centerHit: false };
+        if (!a) return { fragments: 0, fragHeights: [], height: 0, centerHit: false };
         a.scrollIntoView({ block: 'center' });
         const r = a.getBoundingClientRect();
         const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return { fragments: a.getClientRects().length, height: Math.round(r.height * 100) / 100, centerHit: el ? el.closest('a') === a : false };
+        return {
+            fragments: a.getClientRects().length,
+            fragHeights: Array.from(a.getClientRects()).map(fr => Math.round(fr.height * 100) / 100),
+            height: Math.round(r.height * 100) / 100,
+            centerHit: el ? el.closest('a') === a : false,
+        };
     }, testid);
 }
 
@@ -103,7 +108,7 @@ for (const width of [320, 375]) {
                     <p class="mt-1 ${c.sentenceCls}"><a data-testid="n-link" class="${newCls ?? ''}" href="${c.href}">${c.label}</a>${c.post}</p>
                 </div>
                 <div data-testid="viejo" class="mt-6">
-                    <p class="${c.sentenceCls}">${c.pre} <a data-testid="v-link" class="${c.oldCls}" href="${c.href}">${c.label}</a>${c.post}</p>
+                    <p class="${c.sentenceCls}" style="width:120px">${c.pre} <a data-testid="v-link" class="${c.oldCls}" href="${c.href}">${c.label}</a>${c.post}</p>
                 </div>
             </main>`);
             try {
@@ -112,9 +117,14 @@ for (const width of [320, 375]) {
                 expect(nuevo.height).toBeGreaterThanOrEqual(44);
                 expect(nuevo.centerHit).toBe(true);
 
+                // Control determinista: contenedor de 120 px, más estrecho
+                // que cualquier palabra del enlace, así que el inline viejo
+                // se parte SIEMPRE; si no lo hace, el fixture no discrimina.
+                // La señal del fallo es por fragmento (cada línea responde
+                // en 14-16 px), no la caja unión.
                 const viejo = await measure(fixture, 'v-link');
                 expect(viejo.fragments, 'el control con la clase antigua debe fragmentarse').toBeGreaterThan(1);
-                expect(viejo.height).toBeLessThan(44);
+                expect(Math.max(...viejo.fragHeights), 'cada fragmento del control queda por debajo de 44 px').toBeLessThan(44);
             } finally {
                 await context.close();
             }
