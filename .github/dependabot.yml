@@ -20,13 +20,25 @@
 #     falla con "derived content differs". Ver informe E3: la correccion es que
 #     E2 decida como se regenera y si pip se queda en /data-engine o se mueve al
 #     pyproject, no lo reconfigura este fichero a ciegas.
-#   - No se ignoran versiones ni paquetes: ignorar sin fecha es la misma
-#     vulnerabilidad silenciada que evita scripts/security/trivy-policy.yaml en
-#     las imagenes.
+#   - Los ignores de version se limitan a majors bloqueados por peers y van
+#     siempre con motivo y punto de reevaluacion: ignorar sin fecha es la
+#     misma vulnerabilidad silenciada que evita scripts/security/trivy-policy.yaml
+#     en las imagenes.
+#     Hoy: `typescript` 7.x (openapi-typescript@7.13.0 exige peer TS 5.x;
+#     ERESOLVE en npm ci, NO-FAV de #6075; se reevalua cuando
+#     openapi-typescript admita TS 7) y `@testing-library/jest-dom` 8.x
+#     (major de test-only pendiente de migracion de matchers).
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@testing-library/jest-dom"
+        update-types:
+          - version-update:semver-major
     schedule:
       interval: weekly
       day: monday
