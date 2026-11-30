@@ -188,6 +188,17 @@ export function metricLabel(metric: string, locale: 'es' | 'en' = 'es'): string 
         case 'total_debt_or_complete_components': return t('researchShared.missingMetricLabels.totalDebtOrCompleteComponents');
         case 'cost_of_debt': return t('researchShared.missingMetricLabels.costOfDebt');
         case 'tax_rate': return t('researchShared.missingMetricLabels.taxRate');
+        case 'ebitda_margin': return t('researchShared.missingMetricLabels.ebitdaMargin');
+        case 'price_to_book': return t('researchShared.missingMetricLabels.priceToBook');
+        case 'dividend_yield_ttm': return t('researchShared.missingMetricLabels.dividendYieldTtm');
+        case 'beta': return t('researchShared.missingMetricLabels.beta');
+        case 'risk_free_rate': return t('researchShared.missingMetricLabels.riskFreeRate');
+        case 'equity_risk_premium': return t('researchShared.missingMetricLabels.equityRiskPremium');
+        case 'country_risk_premium': return t('researchShared.missingMetricLabels.countryRiskPremium');
+        case 'momentum_12m': return t('researchShared.missingMetricLabels.momentum12m');
+        case 'momentum_6m': return t('researchShared.missingMetricLabels.momentum6m');
+        case 'momentum_12_1': return t('researchShared.missingMetricLabels.momentum121');
+        case 'standard_dcf': return t('researchShared.missingMetricLabels.standardDcf');
     }
     const table = locale === 'en' ? METRIC_LABELS_EN : METRIC_LABELS;
     const known = (Object.hasOwn(table, metric) ? table[metric] : null) ?? (Object.hasOwn(table, metric.toLowerCase()) ? table[metric.toLowerCase()] : null);

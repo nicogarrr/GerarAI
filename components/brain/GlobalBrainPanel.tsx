@@ -572,7 +572,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                         <button
                             type="button"
                             onClick={() => void onCopy(i, m.content)}
-                            className="mt-2 block min-h-11 text-xs text-indigo-300 hover:text-indigo-200"
+                            className="mt-2 block min-h-11 min-w-11 px-1 text-left text-xs text-indigo-300 hover:text-indigo-200"
                         >
                             {copied ? t('brain.panel.copied') : copyFailed ? <span role="alert">{t('brain.panel.copyFailed')}</span> : t('brain.panel.copy')}
                         </button>

@@ -40,7 +40,7 @@ export default function DcaSignalsPanel({ data, unavailable, ti = esT, locale = 
     return (
         <details className="group rounded-lg border border-gray-700 bg-gray-800/30" data-testid="dca-signals">
             <summary className="min-h-11 cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold text-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400">
-                {ti('watchlist.dca.panel.title')}
+                {ti('watchlist.dca.panel.title')}{' '}
                 <span className="ml-2 text-xs font-normal text-gray-400">({formatCountEs(data.items.length, ti('watchlist.dca.panel.companyOne'), ti('watchlist.dca.panel.companyOther'), locale)})</span>
             </summary>
             <div className="space-y-3 px-4 pb-4">

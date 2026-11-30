@@ -344,6 +344,52 @@ function metricValue(value: number | string | null | undefined, unit: string, t:
 }
 
 
+const MULTIPLE_RATIO_METRICS = new Set([
+  'price_to_book',
+  'pe',
+  'pb',
+  'ev_ebitda',
+  'ev_sales',
+  'p_fcf',
+  'net_debt_to_ebitda',
+  'debt_to_equity',
+]);
+const PLAIN_RATIO_METRICS = new Set(['beta']);
+
+function calculatedMetricUnit(metricName: string, rawUnit: string): string {
+  const normalized = metricName.trim().toLowerCase();
+  const unit = rawUnit.trim().toLowerCase();
+  if ((unit === 'ratio' || unit === 'decimal' || unit === 'fraction') && MULTIPLE_RATIO_METRICS.has(normalized)) {
+    return 'x';
+  }
+  if ((unit === 'ratio' || unit === 'decimal' || unit === 'fraction') && PLAIN_RATIO_METRICS.has(normalized)) {
+    return '';
+  }
+  return rawUnit;
+}
+
+function splitLatestCalculatedMetrics(metrics: ResearchCalculatedMetric[]): {
+  latest: ResearchCalculatedMetric[];
+  historical: ResearchCalculatedMetric[];
+} {
+  const sorted = metrics
+    .map((item, idx) => ({ item, idx }))
+    .sort((a, b) => b.item.period.localeCompare(a.item.period) || a.idx - b.idx)
+    .map((entry) => entry.item);
+  const seen = new Set<string>();
+  const latest: ResearchCalculatedMetric[] = [];
+  const historical: ResearchCalculatedMetric[] = [];
+  for (const item of sorted) {
+    if (!seen.has(item.metric)) {
+      seen.add(item.metric);
+      latest.push(item);
+    } else {
+      historical.push(item);
+    }
+  }
+  return { latest, historical };
+}
+
 async function MetricsGrid({ metrics }: { metrics: ResearchCalculatedMetric[] }) {
   const t = await getT();
   const locale = await getLocale();
@@ -355,22 +401,36 @@ async function MetricsGrid({ metrics }: { metrics: ResearchCalculatedMetric[] })
       />
     );
   }
+  const { latest, historical } = splitLatestCalculatedMetrics(metrics);
+  const renderCard = (metric: ResearchCalculatedMetric, idx: number) => (
+    <div className="rounded-lg border border-gray-800 p-4" key={`${metric.metric}-${metric.period}-${metric.definition_version}-${idx}`}>
+      {/* F320: el nombre de métrica es un token largo irrompible
+          (net_debt_to_ebitda): sin min-w-0/break-all empujaba el badge
+          fuera de la tarjeta a 768px. */}
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 break-all font-medium text-gray-200">{metricLabel(metric.metric, locale)}</span>
+        <Badge className="shrink-0" variant="outline">{label(metric.status, locale)}</Badge>
+      </div>
+      <div className="mt-2 text-xl text-teal-300">{metricValue(metric.value, calculatedMetricUnit(metric.metric, metric.unit), t, locale)}</div>
+      <div className="mt-2 text-xs text-gray-500">{financialPeriod(metric.period, locale)} · {financialVersionLabel(metric.definition_version, locale)}</div>
+      <div className="mt-2 text-xs leading-5 text-gray-400">{financialFormula(metric.formula, locale)}</div>
+    </div>
+  );
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {metrics.map((metric) => (
-        <div className="rounded-lg border border-gray-800 p-4" key={`${metric.metric}-${metric.period}-${metric.definition_version}`}>
-          {/* F320: el nombre de métrica es un token largo irrompible
-              (net_debt_to_ebitda): sin min-w-0/break-all empujaba el badge
-              fuera de la tarjeta a 768px. */}
-          <div className="flex items-center justify-between gap-3">
-            <span className="min-w-0 break-all font-medium text-gray-200">{metricLabel(metric.metric, locale)}</span>
-            <Badge className="shrink-0" variant="outline">{label(metric.status, locale)}</Badge>
+    <div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {latest.map(renderCard)}
+      </div>
+      {historical.length > 0 ? (
+        <details className="mt-4 rounded-lg border border-gray-800/80 bg-gray-900/30 px-3 py-1">
+          <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-teal-300 hover:text-teal-200">
+            {t('research.ficha.metricsHistorySummary', { count: historical.length })}
+          </summary>
+          <div className="mt-2 grid grid-cols-1 gap-3 pb-3 sm:grid-cols-2 xl:grid-cols-3">
+            {historical.map(renderCard)}
           </div>
-          <div className="mt-2 text-xl text-teal-300">{metricValue(metric.value, metric.unit, t, locale)}</div>
-          <div className="mt-2 text-xs text-gray-500">{financialPeriod(metric.period, locale)} · {financialVersionLabel(metric.definition_version, locale)}</div>
-          <div className="mt-2 text-xs leading-5 text-gray-400">{financialFormula(metric.formula, locale)}</div>
-        </div>
-      ))}
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -431,6 +491,16 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
   const modelPriceLabel = priceAsOf
     ? t('research.ficha.modelPriceAt', { date: formatMarketDate(priceAsOf, { day: 'numeric', month: 'short' }, undefined, locale) })
     : t('research.ficha.modelPriceNoDate');
+  const modelLabel = termLabel(valuation.model_type, locale);
+  const engineText = engine ? t('research.ficha.engineSuffix', { engine: termLabel(engine, locale) }) : '';
+  const resolvedMethod = method && method !== 'unassigned' ? methodLabel(method, locale) : '';
+  const methodText = resolvedMethod && resolvedMethod !== modelLabel ? ` · ${resolvedMethod}` : '';
+  const valuationHead = t('research.ficha.persistedHead', {
+    model: modelLabel,
+    engine: engineText,
+    method: methodText,
+    status: label(valuation.status ?? 'unknown', locale),
+  });
   if (notPublishable) {
     return (
       <div className="space-y-3">
@@ -467,7 +537,7 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
       {sbcLine ? <p className="text-xs leading-5 text-gray-500">{sbcLine}</p> : null}
         {assumptionsText ? <p className="text-xs leading-5 text-gray-500">{assumptionsText}</p> : null}
         <p className="text-xs leading-5 text-gray-500">
-          {t('research.ficha.persistedHead', { model: termLabel(valuation.model_type, locale), engine: engine ? t('research.ficha.engineSuffix', { engine }) : '', method: method ? ` · ${methodLabel(method, locale)}` : '', status: label(valuation.status ?? 'unknown', locale) })}{' '}
+          {valuationHead}{' '}
           {t('research.ficha.persistedNoteGuidance')}{' '}
           {t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}
         </p>
@@ -512,7 +582,7 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
       {sbcLine ? <p className="text-xs leading-5 text-gray-500">{sbcLine}</p> : null}
       {assumptionsText ? <p className="text-xs leading-5 text-gray-500">{assumptionsText}</p> : null}
       <p className="text-xs leading-5 text-gray-500">
-        {t('research.ficha.persistedHead', { model: termLabel(valuation.model_type, locale), engine: engine ? t('research.ficha.engineSuffix', { engine }) : '', method: method ? ` · ${methodLabel(method, locale)}` : '', status: label(valuation.status ?? 'unknown', locale) })}{' '}
+        {valuationHead}{' '}
         {t('research.ficha.persistedNote')}{' '}
         {t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}
       </p>

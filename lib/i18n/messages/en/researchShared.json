@@ -108,6 +108,17 @@
     "netDebtAtTargetValue": "net debt at target valuation date",
     "totalDebtOrCompleteComponents": "total debt or complete debt components",
     "costOfDebt": "cost of debt",
-    "taxRate": "tax rate"
+    "taxRate": "tax rate",
+    "ebitdaMargin": "EBITDA margin",
+    "priceToBook": "Price to book (P/B)",
+    "dividendYieldTtm": "Dividend yield (TTM)",
+    "beta": "Beta",
+    "riskFreeRate": "Risk-free rate",
+    "equityRiskPremium": "Equity risk premium",
+    "countryRiskPremium": "Country risk premium",
+    "momentum12m": "12-month momentum",
+    "momentum6m": "6-month momentum",
+    "momentum121": "12-1 month momentum",
+    "standardDcf": "Standard DCF"
   }
 }

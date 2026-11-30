@@ -63,6 +63,8 @@ describe('cadena de fuentes', () => {
     assert.deepEqual(logoSources('UBER'), ['https://financialmodelingprep.com/image-stock/UBER.png', '/api/logo/UBER']);
     assert.deepEqual(logoSources('CGEO.L')[1], '/api/logo/CGEO.L');
     assert.equal(logoSources('A/B')[1], '/api/logo/A%2FB');
+    assert.deepEqual(logoSources('EUR.USD'), []);
+    assert.deepEqual(logoSources('GBP-USD'), []);
     assert.deepEqual(logoSources('  '), []);
   });
 
