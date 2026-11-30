@@ -202,7 +202,10 @@
     },
     "chatModelLabel": "Modelo del chat general",
     "chatModelDefault": "Cerebro actual (predeterminado)",
-    "chatModelHy4": "HY 4 Flash (Go)"
+    "chatModelServer": "Modelo del servidor: {model}",
+    "chatModelHy4": "HY 4 Flash (Go)",
+    "chatModelHint": "El modelo del servidor se elige en «Modelo de IA».",
+    "chatModelManage": "Configurar proveedor y modelo"
   },
   "tax": {
     "title": "Datos fiscales del declarante",
