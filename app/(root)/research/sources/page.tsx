@@ -219,7 +219,7 @@ export default async function ResearchSourcesPage({
         <ViewportDedup query="(min-width: 1024px)" mobile={documents.length > 0 ? <div className="space-y-3 lg:hidden print:hidden">
           {documents.map(document => <section key={document.id} aria-label={`${document.ticker ?? 'GLOBAL'} · ${document.title}`} className="min-w-0 rounded-lg border border-gray-800 p-3 [overflow-wrap:anywhere]">
             <p className="text-xs font-semibold text-teal-300">{document.ticker ?? 'GLOBAL'}</p>
-            <h3 className="mt-1 text-sm font-semibold text-gray-200">{document.source_url ? <a className="underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={document.source_url} rel="noreferrer" target="_blank">{document.title}</a> : document.title}</h3>
+            <h3 className="mt-1 text-sm font-semibold text-gray-200">{document.source_url ? <a className="block min-h-11 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={document.source_url} rel="noreferrer" target="_blank">{document.title}</a> : document.title}</h3>
             <dl className="mt-3 space-y-3 text-sm">
               <div><dt className="text-xs text-gray-400">{t('research.sourcesPage.colSource')}</dt><dd>{sourceTypeLabel(document.source_type, locale === 'en' ? t : undefined)}</dd></div>
               <div><dt className="text-xs text-gray-400">{t('research.sourcesPage.colTier')}</dt><dd>{sourceTierDisplay(document.source_tier, locale)}</dd></div>
