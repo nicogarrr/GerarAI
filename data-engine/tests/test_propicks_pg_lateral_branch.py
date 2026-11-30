@@ -124,7 +124,8 @@ def _seed_run(real, company_ids):
 
 
 def _price_row(company_id, close, day):
-    return SimpleNamespace(company_id=company_id, close=close, date=day)
+    # Modelo real sin persistir: mismas columnas que devuelve el SELECT LATERAL.
+    return MarketPrice(company_id=company_id, close=close, date=day)
 
 
 def test_route_postgres_branch_maps_prices_and_keeps_first_row_per_company(real):
