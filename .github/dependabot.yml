@@ -70,6 +70,23 @@ updates:
 
   - package-ecosystem: uv
     directory: /data-engine
+    # Majors ignorados con motivo y punto de reevaluacion (ver cabecera):
+    #   - edgartools 6.x: cambia valores SEC reales (riesgo de veracidad);
+    #     reevaluar con comparacion de salidas sobre filings de referencia.
+    #   - pypdf 7.x: major del parser PDF de ingesta; reevaluar con la suite
+    #     de ingesta y PDFs de muestra.
+    #   - arch 9.x: major de modelos de volatilidad; reevaluar comparando
+    #     estimaciones GARCH sobre series fijas.
+    ignore:
+      - dependency-name: edgartools
+        update-types:
+          - version-update:semver-major
+      - dependency-name: pypdf
+        update-types:
+          - version-update:semver-major
+      - dependency-name: arch
+        update-types:
+          - version-update:semver-major
     schedule:
       interval: weekly
       day: monday
