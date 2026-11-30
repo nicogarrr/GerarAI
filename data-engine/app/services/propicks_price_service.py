@@ -192,14 +192,21 @@ ROUNDTRIP_TICK_MIN_RATIO = 6.0
 ROUNDTRIP_TICK_MAX_CLUSTER = 3
 
 
+def _bar_price(bar: PriceBar) -> float | None:
+    """Precio de la barra para la guarda de ticks; None = N/D.
+
+    Sin precio (adj_close y close ausentes o 0) es N/D, no un precio 0: un 0
+    inventado se compararia como si fuera un dato. La guarda no filtra nunca
+    con una barra sin precio (no hay ratio demostrable)."""
+    raw = bar.adj_close or bar.close
+    return float(raw) if raw else None
+
+
 def _drop_roundtrip_ticks(bars: list[PriceBar], *, ticker: str) -> list[PriceBar]:
     """Descarta rachas de 1..3 barras interiores que son tick ida-y-vuelta."""
     ordered = sorted(bars, key=lambda b: b.day)
     if len(ordered) < 3:
         return ordered
-
-    def _price(bar: PriceBar) -> float:
-        return float(bar.adj_close or bar.close or 0)
 
     ratio_min = ROUNDTRIP_TICK_MIN_RATIO
     keep = [ordered[0]]
@@ -207,14 +214,16 @@ def _drop_roundtrip_ticks(bars: list[PriceBar], *, ticker: str) -> list[PriceBar
     i = 1
     last = len(ordered) - 1
     while i < last:
-        base = _price(keep[-1])
-        price = _price(ordered[i])
+        base = _bar_price(keep[-1])
+        price = _bar_price(ordered[i])
         skip_to = None
-        if base > 0 and price > 0 and max(price / base, base / price) >= ratio_min:
+        if base is not None and price is not None and base > 0 and price > 0 and (
+            max(price / base, base / price) >= ratio_min
+        ):
             above = price > base
             for j in range(i + 1, min(i + ROUNDTRIP_TICK_MAX_CLUSTER, last) + 1):
-                pj = _price(ordered[j])
-                if pj <= 0:
+                pj = _bar_price(ordered[j])
+                if pj is None or pj <= 0:
                     break
                 if max(pj / base, base / pj) < ratio_min:
                     skip_to = j  # vuelve cerca del origen: barras i..j-1 son ticks
