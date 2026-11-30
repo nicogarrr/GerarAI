@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 
 vi.mock('@/components/portfolio/SyncDividendsButton', () => ({ default: ({ userId }: { userId: string }) => <button>sync-{userId}</button> }));
+vi.mock('@/components/portfolio/AutoSyncDividends', () => ({ default: ({ userId }: { userId: string }) => <p data-testid="auto-sync">{userId}</p> }));
 import PortfolioDividends from '@/components/portfolio/PortfolioDividends';
 
 beforeAll(() => {
@@ -180,5 +181,17 @@ describe('PortfolioDividends declarados y cobertura', () => {
     it('supuestos fiscales se listan', () => {
         render(<PortfolioDividends projection={proj({ positions: [position()], fiscal_conditions: ['Condicion A', 'Condicion B'] })} />);
         expect(screen.getByText('Condicion B')).toBeInTheDocument();
+    });
+});
+
+describe('PortfolioDividends: montaje de la sincronización automática', () => {
+    it.each([
+        [[], ['KO'], true],
+        [[{ month: '2026-12', gross_base: 5, covered_tickers: [], excluded_tickers: [] }], ['KO'], false],
+        [[], [], false],
+    ])('months=%j sin_datos=%j -> auto=%s', (months, missing, expected) => {
+        render(<PortfolioDividends userId="u-auto" projection={proj({ months, coverage: { with_data: 0, sin_datos: missing, fx_missing: [], unknown_source_withholding: [] } })} />);
+        if (expected) expect(screen.getByTestId('auto-sync')).toHaveTextContent('u-auto');
+        else expect(screen.queryByTestId('auto-sync')).toBeNull();
     });
 });
