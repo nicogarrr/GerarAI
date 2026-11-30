@@ -618,6 +618,18 @@ describe('refreshCompanyWacc', () => {
         expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
 
+    it('devuelve missing (solo strings) y la divisa sin tipo libre de riesgo', async () => {
+        researchRequest.mockResolvedValue({ missing: ['beta', 3, null, 'risk_free_rate'], risk_free_unavailable_for_currency: 'JPY' });
+        await expect(refreshCompanyWacc('AAPL')).resolves.toEqual({ missing: ['beta', 'risk_free_rate'], riskFreeUnavailableForCurrency: 'JPY' });
+    });
+
+    it('respuesta sin missing, con tipos raros o vacía -> missing [] y divisa null', async () => {
+        researchRequest.mockResolvedValue({ missing: 'beta', risk_free_unavailable_for_currency: 5 });
+        await expect(refreshCompanyWacc('AAPL')).resolves.toEqual({ missing: [], riskFreeUnavailableForCurrency: null });
+        researchRequest.mockResolvedValue(null);
+        await expect(refreshCompanyWacc('AAPL')).resolves.toEqual({ missing: [], riskFreeUnavailableForCurrency: null });
+    });
+
     it('codifica en la URL un ticker con caracteres reservados', async () => {
         researchRequest.mockResolvedValue({});
         await refreshCompanyWacc('a/b');
