@@ -31,7 +31,7 @@ export function AuthFormResult({ message, isError }: { message: string | null; i
 export function AuthFormFooterLink({ href, children }: { href: string; children: ReactNode }) {
     return (
         <p className="text-sm text-gray-500">
-            <Link className="underline hover:text-teal-300" href={href}>{children}</Link>
+            <Link className="inline-flex min-h-11 items-center underline hover:text-teal-300" href={href}>{children}</Link>
         </p>
     );
 }
