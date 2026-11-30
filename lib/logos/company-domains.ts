@@ -65,6 +65,13 @@ export const COMPANY_DOMAINS: Readonly<Record<string, string>> = {
     'DIS': 'thewaltdisneycompany.com',
     'AENA': 'aena.es',
     'AENA.MC': 'aena.es',
+    // BME sin sufijo tal y como aparece en /research (29-nov-2026):
+    // A3M = Atresmedia, ACX = Acerinox, ACS = ACS.
+    'A3M': 'atresmediacorporacion.com',
+    'A3M.MC': 'atresmediacorporacion.com',
+    'ACX': 'acerinox.com',
+    'ACX.MC': 'acerinox.com',
+    'ACS': 'grupoacs.com',
     // 31-oct-2026: huecos medidos en la watchlist real de pruebas (FMP daba
     // logo y /api/logo 404). Dominios oficiales verificados uno a uno:
     // BFIT = Basic-Fit N.V. (Euronext Ámsterdam) — corporate.basic-fit.com/investors

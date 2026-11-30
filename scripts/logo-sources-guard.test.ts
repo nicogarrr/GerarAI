@@ -75,6 +75,10 @@ describe('cadena de fuentes', () => {
     assert.equal(companyDomainFor('ZZZZQ'), null);
   });
 
+  it('los tickers BME que aparecen sin sufijo en /research tienen dominio', () => {
+    for (const t of ['A3M', 'ACX', 'ACS']) assert.ok(companyDomainFor(t), `sin dominio: ${t}`);
+  });
+
   it('BRK.B y BRK-B son el mismo valor; los sufijos de bolsa no se tocan', () => {
     assert.equal(normalizeLogoTicker('brk.b'), 'BRK-B');
     assert.equal(normalizeLogoTicker('RR.L'), 'RR.L');
