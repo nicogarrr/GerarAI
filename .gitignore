@@ -123,3 +123,6 @@ data-engine/mutants/
 .env.frontend.production
 
 !.env.frontend.production.example
+
+# estado local de herramientas CLI (p. ej. gh); nunca se versiona
+.local/
