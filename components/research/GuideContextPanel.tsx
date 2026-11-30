@@ -60,7 +60,7 @@ export function GuideContextPanel({ ticker, context, hideReviews = false }: { ti
                             {context.latest_news.map((news) => (
                                 <li key={news.id} className="rounded-lg border border-gray-800 p-2">
                                     <Badge variant="outline">{t('research.guideContext.attributedNews')}</Badge>
-                                    <p className="mt-1 break-words text-gray-300">{safeAssistantSourceUrl(news.source_url) ? <a href={safeAssistantSourceUrl(news.source_url)!} target="_blank" rel="noopener noreferrer" className="text-teal-300 underline">{news.title}</a> : news.title}</p>
+                                    <p className="mt-1 break-words text-gray-300">{safeAssistantSourceUrl(news.source_url) ? <a href={safeAssistantSourceUrl(news.source_url)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-0 max-w-full items-center [overflow-wrap:anywhere] text-teal-300 underline">{news.title}</a> : news.title}</p>
                                     <p className="mt-1 text-xs text-gray-500">{news.source || t('research.guideContext.sourceUnknown')} · {news.date_source === 'gdelt_first_seen' ? t('research.guideContext.detected') : news.date_source === 'ingested_at_fallback' ? t('research.guideContext.ingested') : news.date_source === 'source' ? t('research.guideContext.published') : t('research.guideContext.recorded')}: {news.date ? formatUserDateTime(news.date) : t('signals.noDate')}</p>
                                 </li>
                             ))}
