@@ -220,6 +220,33 @@ async def test_refresh_barra_unidad_incompatible_y_volumen_nuevo(db, monkeypatch
 
 
 @pytest.mark.anyio
+async def test_refresh_backfill_legacy_null_currency_si_coincide_con_empresa(db, monkeypatch):
+    """Una fila legacy sin unidad no bloquea para siempre una barra USD de una
+    empresa USD: la unidad declarada de la empresa es la evidencia mínima para
+    backfillar `quote_currency`. Sigue siendo N/D si la unidad no coincide."""
+    company = _company(db, "AAPL")
+    db.add(MarketPrice(
+        company_id=company.id, date=AS_OF, open=1, high=1, low=1,
+        close=Decimal("100"), volume=100, source="FMP", quote_currency=None,
+    ))
+    db.commit()
+    observations = {
+        "AAPL": PriceObservation(
+            "AAPL", Decimal("101"), AS_OF, "FMP", volume=500, quote_currency="USD",
+        ),
+    }
+    servicio, _, _ = _servicio(monkeypatch, observations=observations)
+
+    resultado = await servicio.refresh(db, as_of=AS_OF, companies=[company])
+
+    etapa_precios = resultado["stages"][0]
+    assert etapa_precios["status"] == "ok"
+    barra = db.query(MarketPrice).filter_by(company_id=company.id).one()
+    assert barra.close == Decimal("101")
+    assert barra.quote_currency == "USD"
+
+
+@pytest.mark.anyio
 async def test_refresh_sin_empresas_salta_bloque_de_unidades(db, monkeypatch):
     servicio, _, fx_provider = _servicio(monkeypatch)
 

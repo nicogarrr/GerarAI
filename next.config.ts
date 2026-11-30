@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
     distDir: process.env.NEXT_DIST_DIR ?? '.next',
+    // pdfkit carga sus fuentes base 14 desde node_modules en runtime. Si el
+    // bundler lo mete en un chunk de Next, `path.dirname(require.resolve())`
+    // deja de existir en standalone y el PDF de tesis responde 500 con
+    // «Cannot load the standard font Helvetica». Mantenerlo externo conserva
+    // su paquete y sus standard-fonts en la imagen final.
+    serverExternalPackages: ['pdfkit'],
     devIndicators: false,
     outputFileTracingIncludes: { '/temas': ['./data/theme-fundamentals/*.json'] },
     /* Performance optimizations */

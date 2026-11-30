@@ -1008,6 +1008,23 @@ export async function refreshCompanyResearchModel(ticker: string) {
   );
   revalidatePath(`/research/${normalizedTicker}`);
 }
+
+/**
+ * Calcula el WACC con fuentes fechadas (FRED, Damodaran, beta y market cap)
+ * cuando la tesis está bloqueada por «WACC sin cálculo trazable». El endpoint
+ * ya existía y se ejecutaba a mano; sin esta acción la UI no ofrecía ninguna
+ * vía para desbloquear la publicación de la tesis.
+ */
+export async function refreshCompanyWacc(ticker: string): Promise<void> {
+  const normalizedTicker = ticker.toUpperCase();
+  await requireAuthenticatedUser();
+  await researchRequest(`/api/companies/${encodeURIComponent(normalizedTicker)}/refresh/wacc`, {
+    method: 'POST',
+    timeoutMs: 60_000,
+  });
+  revalidatePath(`/research/${normalizedTicker}`);
+  revalidatePath('/research');
+}
 /** Resultado como valor: un Server Action en producción oculta el mensaje de
  *  las excepciones, y el 422 del backend explica qué criterio no es válido. */
 export type SaveInvalidationRulesResult = { ok: true; count: number } | { ok: false; error: string };

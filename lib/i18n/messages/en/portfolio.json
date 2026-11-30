@@ -535,10 +535,11 @@
     "methodLimits": "Yahoo Finance is a secondary provider, not an official source. No substitutes for companies not yet listed. Positions without history are not excluded to manufacture a portfolio result. Current weights introduce survivorship bias; the scenario does not predict the next crisis."
   },
   "refresh": {
-    "toast": "Portfolio readings updated",
-    "ariaUpdating": "Updating readings",
-    "ariaUpdate": "Update readings",
-    "title": "Re-reads positions and KPIs from the server, bypassing the cache. It does not force new quotes: prices are the latest ones stored by the server."
+    "toast": "Portfolio and quotes updated",
+    "toastFallback": "Could not fetch new quotes; showing the latest stored ones",
+    "ariaUpdating": "Updating portfolio and quotes",
+    "ariaUpdate": "Update portfolio and quotes",
+    "title": "Updates your positions' quotes and re-reads the portfolio. If the provider is slow, the latest stored prices are kept."
   },
   "addButton": {
     "label": "Add investment"

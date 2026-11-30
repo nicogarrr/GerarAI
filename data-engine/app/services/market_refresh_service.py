@@ -541,14 +541,28 @@ class MarketRefreshService:
                 # only the close, never the session's open/high/low.
                 close = observation.price
                 if market.quote_currency != observation.quote_currency:
-                    # Preserve adjusted history in its stored unit. Unknown
-                    # legacy units cannot be reconciled from price magnitude.
-                    close = (
-                        price_in_currency(
-                            observation.price, quote_currency=observation.quote_currency,
-                            target_currency=market.quote_currency, company=company,
-                        ) if market.quote_currency and observation.quote_currency else None
-                    )
+                    # Una fila legacy sin divisa no se puede convertir por
+                    # magnitud. Pero si la barra nueva coincide con la divisa
+                    # declarada de la empresa, esa es evidencia suficiente
+                    # para backfillar la unidad y no bloquear el precio
+                    # intradía para siempre (AAPL: fila FMP con NULL frente a
+                    # Yahoo USD). Si no coincide, se mantiene el N/D honesto.
+                    if market.quote_currency is None and observation.quote_currency:
+                        new_unit = normalize_currency(observation.quote_currency)[0]
+                        company_unit = normalize_currency(company.currency)[0]
+                        if new_unit and new_unit == company_unit:
+                            market.quote_currency = observation.quote_currency
+                            close = observation.price
+                        else:
+                            close = None
+                    else:
+                        # Preserve adjusted history in its stored unit.
+                        close = (
+                            price_in_currency(
+                                observation.price, quote_currency=observation.quote_currency,
+                                target_currency=market.quote_currency, company=company,
+                            ) if market.quote_currency and observation.quote_currency else None
+                        )
                     if close is None:
                         price_errors.append({"ticker": company.ticker, "reason": "incompatible_bar_unit"})
                         continue

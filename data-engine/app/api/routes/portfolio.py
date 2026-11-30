@@ -1599,6 +1599,42 @@ def update_price(payload: PortfolioPriceInput, db: Session = Depends(get_db)) ->
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.post("/refresh-quotes")
+def refresh_portfolio_quotes(db: Session = Depends(get_db)) -> dict:
+    """Refresca solo las empresas con posiciones abiertas.
+
+    El botón de la cartera necesita cotizaciones nuevas sin pagar el barrido
+    del universo completo de `/refresh-market` (minutos). Si no hay posiciones
+    responde un skip explícito; si el proveedor falla, el servicio ya devuelve
+    el error por etapa en vez de inventar precios.
+    """
+    from app.services.async_bridge import run_from_any_context
+
+    company_ids = (
+        select(Position.company_id)
+        .where(
+            Position.company_id.is_not(None),
+            *tenant_filters(db, Position),
+        )
+        .distinct()
+    )
+    companies = list(
+        db.scalars(
+            select(Company)
+            .where(Company.id.in_(company_ids))
+            .order_by(Company.ticker)
+        ).all()
+    )
+    if not companies:
+        return {"status": "skipped", "reason": "no_positions"}
+    try:
+        return run_from_any_context(
+            MarketRefreshService().refresh(db, companies=companies)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/refresh-market", response_model=PortfolioRefreshMarketOut, response_model_exclude_unset=True)
 def refresh_portfolio_market_data(
     as_of: date | None = None,
