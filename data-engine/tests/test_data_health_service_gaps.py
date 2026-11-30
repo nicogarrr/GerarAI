@@ -190,3 +190,36 @@ def test_read_inventory_caches_and_evicts_when_cache_is_large(db, monkeypatch):
     db.info["tenant_id"] = 2
     assert dh.read_inventory(db) == {"n": 2}
     assert list(dh._CACHE) == [2]
+
+
+def test_read_inventory_single_flight_and_passes_timeout(db, monkeypatch):
+    import threading
+
+    monkeypatch.setattr(dh, "_CACHE", {})
+    monkeypatch.setattr(dh, "_TENANT_LOCKS", {})
+    seen_timeouts = []
+    entered = threading.Event()
+    release = threading.Event()
+
+    def slow_inventory(_db, *, statement_timeout_ms=None):
+        seen_timeouts.append(statement_timeout_ms)
+        entered.set()
+        release.wait(timeout=2)
+        return {"ok": True}
+
+    monkeypatch.setattr(dh, "inventory", slow_inventory)
+    results = []
+
+    def worker():
+        results.append(dh.read_inventory(db))
+
+    t1 = threading.Thread(target=worker)
+    t1.start()
+    assert entered.wait(timeout=2)
+    t2 = threading.Thread(target=worker)
+    t2.start()
+    release.set()
+    t1.join(timeout=2)
+    t2.join(timeout=2)
+    assert seen_timeouts == [dh._READ_STATEMENT_TIMEOUT_MS]
+    assert results == [{"ok": True}, {"ok": True}]

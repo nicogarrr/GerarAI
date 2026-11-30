@@ -134,3 +134,19 @@ def test_xlsx_with_xml_entities_is_rejected_not_expanded():
         zf.writestr("xl/worksheets/sheet1.xml", bomb_sheet)
     with pytest.raises((EntitiesForbidden, ValueError)):
         DocumentIngestionService()._parse_native(buf.getvalue(), ".xlsx")
+
+
+def test_pdf_rejects_missing_header_page_cap_and_text_cap(monkeypatch):
+    with pytest.raises(ValueError, match="cabecera ausente"):
+        DocumentIngestionService()._parse_pdf(b"not a pdf")
+
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.add_blank_page(width=72, height=72)
+    pdf_buf = BytesIO()
+    writer.write(pdf_buf)
+    monkeypatch.setattr(ingestion, "MAX_PDF_PAGES", 1)
+    with pytest.raises(ValueError, match="paginas"):
+        DocumentIngestionService()._parse_pdf(pdf_buf.getvalue())

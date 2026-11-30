@@ -201,3 +201,11 @@ def test_context_without_numeric_facts_has_no_validated_entity(monkeypatch):
 
     with pytest.raises(nsm.NsmError, match="no declara un LEI"):
         asyncio.run(go())
+
+
+def test_report_from_package_rejects_zip_bomb():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("reports/annual.xhtml", b"\0" * (2 * 1024 * 1024))
+    with pytest.raises(nsm.NsmError, match="zip bomb"):
+        nsm.report_from_package(buf.getvalue())

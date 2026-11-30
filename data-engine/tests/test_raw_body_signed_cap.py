@@ -64,3 +64,13 @@ def test_without_secret_presence_still_lifts_the_cap(monkeypatch):
     client = TestClient(_app())
     assert client.post("/echo", content=BODY, headers={"X-CavaAI-Signature": "x"}).status_code == 200
     assert client.post("/echo", content=BODY).status_code == 413
+
+
+def test_main_configures_ibkr_and_portfolio_import_prefix_caps():
+    import main
+
+    middleware = next(m for m in main.app.user_middleware if m.cls is RawBodyMiddleware)
+    caps = middleware.kwargs["max_body_bytes_by_prefix"]
+    assert caps["/api/portfolio/import/ibkr/xml"] == 16 * 1024 * 1024
+    assert caps["/api/portfolio/import/ibkr/csv"] == 16 * 1024 * 1024
+    assert caps["/api/portfolio/import/file"] == 11 * 1024 * 1024
