@@ -28,7 +28,7 @@ function FactValueLink({ fact, children, locale }: { fact: ResearchFact; childre
   if (!href) return <>{children}</>;
   return (
     <a
-      className="underline-offset-2 transition hover:text-teal-200 hover:underline"
+      className="inline-flex min-h-11 min-w-11 items-center underline-offset-2 transition hover:text-teal-200 hover:underline"
       href={href}
       rel="noopener noreferrer"
       target="_blank"
