@@ -22,7 +22,7 @@ def test_margin_same_period_not_gross_and_stores_no_dump():
         response = metric_question_answer(db, "¿Cuál es el margen FCF de Apple?", company)
         assert "25,00 %" in response.answer and "($25.00) / ingresos ($100.00)" in response.answer
         assert len(response.sources) == 2
-        assert all(source["url"] for source in response.sources)
+        assert all(source["url"] == "/research/AAPL?view=finanzas" for source in response.sources)
         stores = metric_question_answer(db, "¿Cuántas tiendas físicas tiene Apple?", company)
         assert "No tengo un recuento verificado" in stores.answer
         assert "25,00" not in stores.answer

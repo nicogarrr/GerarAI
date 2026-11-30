@@ -178,7 +178,7 @@ def run_summary(run: WorkflowRun, result: dict[str, Any], lang: str) -> ExpertTh
 
 
 # Enlaces internos que el chat ya acepta (lib/chat/citations.ts): la ficha y sus vistas, y la cartera.
-_APP_PATH = re.compile(r"^(?:/portfolio|/research/[A-Za-z0-9.%_-]+(?:\?view=(?:financials|thesis|news|valoracion))?)$")
+_APP_PATH = re.compile(r"^(?:/portfolio|/research/[A-Za-z0-9.%_-]+(?:\?view=(?:financials|finanzas|thesis|tesis|news|valoracion))?)$")
 
 
 def _url(src: dict[str, Any]) -> str | None:

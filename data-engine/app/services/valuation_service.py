@@ -661,12 +661,19 @@ def _multiple_screens(screens: object, scale: float) -> dict:
     return out
 
 
+def _fmt_multiple_es(value: object) -> str:
+    """Formatea un múltiplo de comparables en es-ES («23,9x»), nunca un float de 15 decimales."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "N/D"
+    return f"{float(value):.1f}x".replace(".", ",")
+
+
 def _fair_value_range(result: dict, cross: dict) -> dict | None:
-    """Rango de valor: DCF + múltiplos de peers (+ P/FCF con FCF normalizado).
+    """Rango de valor: DCF + múltiplos de comparables (+ P/FCF con FCF normalizado).
 
     Solo cifras ya calculadas con fuente: el valor esperado del DCF, la
-    mediana implícita de cada múltiplo con peers válidos y, si el capex se
-    normalizó, la mediana P/FCF de los peers aplicada al FCF normalizado por
+    mediana implícita de cada múltiplo con comparables válidos y, si el capex se
+    normalizó, la mediana P/FCF de los comparables aplicada al FCF normalizado por
     acción. Sin al menos dos métodos no hay rango (uno solo no es contraste).
     """
     components: list[dict] = []
@@ -678,10 +685,11 @@ def _fair_value_range(result: dict, cross: dict) -> dict | None:
         )
     screens = cross.get("screens") or {}
     for kind, screen in screens.items():
+        med_str = _fmt_multiple_es(screen.get("peer_median_multiple"))
         components.append(
             {
                 "method": kind,
-                "label": f"{screen['label']} de peers (mediana {screen.get('peer_median_multiple')})",
+                "label": f"{screen['label']} de comparables (mediana {med_str})",
                 "value": screen["median"],
                 "low": screen.get("p25"),
                 "high": screen.get("p75"),
@@ -695,7 +703,7 @@ def _fair_value_range(result: dict, cross: dict) -> dict | None:
         components.append(
             {
                 "method": "p_to_fcf_normalized",
-                "label": f"P/FCF normalizado (capex de mantenimiento, mediana peers {p_fcf:.1f}x)",
+                "label": f"P/FCF normalizado (capex de mantenimiento, mediana comparables {_fmt_multiple_es(p_fcf)})",
                 "value": per_share * scale * p_fcf,
             }
         )

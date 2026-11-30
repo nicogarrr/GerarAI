@@ -254,7 +254,7 @@ def test_fair_value_range_combines_dcf_and_multiples():
     screens = _multiple_screens(
         {
             "pe": {"status": "ok", "implied_value_per_share": {"p25": 202.8, "median": 315.5, "p75": 585.3},
-                   "peer_stats": {"median": 44.0, "peer_set_size": 8}},
+                   "peer_stats": {"median": 44.12345678901234, "peer_set_size": 8}},
             "p_to_fcf": {"status": "ok", "implied_value_per_share": {"p25": 20.0, "median": 30.0, "p75": 40.0},
                          "peer_stats": {"median": 40.0, "peer_set_size": 6}},
             "ev_to_sales": {"status": "no_peer_multiple", "implied_value_per_share": {"median": None}},
@@ -269,12 +269,16 @@ def test_fair_value_range_combines_dcf_and_multiples():
     }
     fair_range = _fair_value_range(result, {"screens": screens, "value_currency": "USD", "scale_factor_to_listing": 1.0})
     methods = {item["method"]: item["value"] for item in fair_range["components"]}
+    labels = {item["method"]: item["label"] for item in fair_range["components"]}
     assert methods["dcf"] == 85.0
     assert methods["pe"] == 315.5
     # Mediana P/FCF de los peers (40x) sobre el FCF con capex de mantenimiento.
     assert methods["p_to_fcf_normalized"] == pytest.approx(6.81 * 40.0)
     assert fair_range["low"] == 30.0 and fair_range["high"] == 315.5
-    assert "capex normalizado" in fair_range["components"][0]["label"]
+    assert "capex normalizado" in labels["dcf"]
+    assert labels["pe"] == "PER de comparables (mediana 44,1x)"
+    assert "44.123" not in labels["pe"]
+    assert "mediana comparables 40,0x" in labels["p_to_fcf_normalized"]
     # Un solo método no es contraste.
     assert _fair_value_range({"expected_value": 85.0, "trace": {}}, {"screens": {}}) is None
 
