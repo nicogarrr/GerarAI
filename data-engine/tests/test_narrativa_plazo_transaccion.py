@@ -52,6 +52,7 @@ def test_la_narrativa_amplia_el_plazo_antes_de_llamar_al_modelo(monkeypatch):
     monkeypatch.setattr(N, "fact_pack", lambda *a, **k: [{"id": i} for i in range(3)])
     monkeypatch.setattr(N, "_resolve_fact_locators", lambda *a, **k: {})
     monkeypatch.setattr(N, "BudgetController", _Budget)
+    monkeypatch.setattr(N, "paid_model_risk", lambda *a, **k: None)
     monkeypatch.setattr(N, "_build_request", lambda facts, note: object())
     company = SimpleNamespace(ticker="X", name="X")
     assert N.maybe_deep_narrative(db, company, {}, {}, None, [], provider=_Provider()) is None
