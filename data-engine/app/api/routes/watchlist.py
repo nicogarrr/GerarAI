@@ -1012,13 +1012,17 @@ def watchlist_new_13f(db: Session = Depends(get_db)) -> dict:
     del tenant firmado: cuantas son nuevas este trimestre y las mayores.
     Lectura de datos ya guardados (sin red). Sin snapshot -> sin_datos con
     motivo; nunca se inventa una lista."""
-    from app.services.institutional_holders import institutional_holders
+    from app.services.institutional_holders import institutional_holders_many
 
+    watch_items = list(
+        db.scalars(
+            select(WatchItem).where(*tenant_filters(db, WatchItem)).order_by(WatchItem.symbol)
+        )
+    )
+    results = institutional_holders_many(db, [item.symbol for item in watch_items])
     items = []
-    for item in db.scalars(
-        select(WatchItem).where(*tenant_filters(db, WatchItem)).order_by(WatchItem.symbol)
-    ):
-        result = institutional_holders(db, item.symbol)
+    for item in watch_items:
+        result = results.get(item.symbol.strip().upper())
         if result is None:
             items.append({"ticker": item.symbol, "status": "sin_datos", "reason": "empresa_desconocida",
                           "period": None, "new_positions": None})

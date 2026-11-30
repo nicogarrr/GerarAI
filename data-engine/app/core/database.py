@@ -272,6 +272,7 @@ def get_db(
             detail=MSG_IDENTITY_REQUIRED,
         )
     db = SessionLocal()
+    tenant = None
     try:
         if principal:
             from app.models import Tenant
@@ -325,15 +326,22 @@ def get_db(
                 # La direccion llega firmada con la identidad: es la de la
                 # sesion, no un dato del cliente. Se guarda como destino
                 # propio para los avisos por correo del usuario.
-                from app.services.email_alerts import sync_binding
+                from app.services.email_alerts import (
+                    clear_binding_cache,
+                    is_binding_cached,
+                    sync_binding,
+                )
 
-                try:
-                    sync_binding(db, tenant.id, principal.user_id, principal_email)
-                    db.commit()
-                except IntegrityError:
-                    # Carrera con otra peticion del mismo usuario: la fila ya
-                    # existe; la siguiente peticion la actualiza si hace falta.
-                    db.rollback()
+                if not is_binding_cached(db, tenant.id, principal.user_id, principal_email):
+                    try:
+                        sync_binding(db, tenant.id, principal.user_id, principal_email)
+                        if db.new or db.dirty or db.deleted:
+                            db.commit()
+                    except IntegrityError:
+                        # Carrera con otra peticion del mismo usuario: la fila ya
+                        # existe; la siguiente peticion la actualiza si hace falta.
+                        db.rollback()
+                        clear_binding_cache(db, tenant_id=tenant.id, user_id=principal.user_id)
             # #E5: el middleware de latencia por endpoint tiene que particionar
             # sus filas por tenant, y el id interno del tenant SOLO se resuelve
             # aqui (la identidad firmada lleva el external_id). request.state
@@ -344,11 +352,20 @@ def get_db(
                 request.state.tenant_id = tenant.id
         # Idioma de generacion de la peticion (i18n): los servicios que
         # puentean hilos propios (chat) copian db.info, no el contextvar.
-        from app.core.i18n import DEFAULT_LANGUAGE, current_language, tenant_stored_language
+        from app.core.i18n import (
+            DEFAULT_LANGUAGE,
+            current_language,
+            extract_tenant_language,
+            language_enabled,
+            tenant_stored_language,
+        )
 
         language = current_language()
-        if language == DEFAULT_LANGUAGE:
-            language = tenant_stored_language(db) or DEFAULT_LANGUAGE
+        if language == DEFAULT_LANGUAGE and language_enabled():
+            if tenant is not None:
+                language = extract_tenant_language(tenant) or DEFAULT_LANGUAGE
+            else:
+                language = tenant_stored_language(db) or DEFAULT_LANGUAGE
         db.info["language"] = language
         # Preflight writes (new tenant/email binding) were committed above.
         # Release the read transaction before an endpoint queues for a worker

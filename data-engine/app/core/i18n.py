@@ -86,6 +86,18 @@ def language_from_db(db) -> str:
     return resolve_language(info.get("language"))
 
 
+def extract_tenant_language(tenant) -> str | None:
+    """Normaliza la preferencia de idioma ya cargada en una fila Tenant."""
+    if tenant is None:
+        return None
+    meta = getattr(tenant, "metadata_", None) or {}
+    raw = meta.get("language")
+    if not raw:
+        return None
+    language = resolve_language(str(raw))
+    return language if language in SUPPORTED_LANGUAGES else None
+
+
 def tenant_stored_language(db) -> str | None:
     """Preferencia persistida del tenant (metadata["language"]) o None.
 
@@ -103,14 +115,7 @@ def tenant_stored_language(db) -> str | None:
         tenant = db.scalar(select(Tenant).where(Tenant.id == info["tenant_id"]))
     except Exception:  # noqa: BLE001 - sin preferencia legible no se bloquea nada
         return None
-    if tenant is None:
-        return None
-    meta = tenant.metadata_ or {}
-    raw = meta.get("language")
-    if not raw:
-        return None
-    language = resolve_language(str(raw))
-    return language if language in SUPPORTED_LANGUAGES else None
+    return extract_tenant_language(tenant)
 
 
 def generation_language(db=None) -> str:

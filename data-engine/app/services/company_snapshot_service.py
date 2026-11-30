@@ -29,6 +29,20 @@ from app.valuation.margin_convention import known_margin_status, margin_conventi
 
 
 class CompanySnapshotService:
+    _UNUSED_PAYLOADS = {
+        ThesisVersion: ("thesis_markdown", "narrative_sections", "invalidation_rules"),
+        FundamentalModelVersion: ("model_snapshot",),
+        ValuationModel: ("calculation_trace",),
+    }
+
+    @classmethod
+    def _defer_payloads(cls, entity, target=None) -> tuple:
+        target = entity if target is None else target
+        return tuple(
+            defer(getattr(target, name), raiseload=True)
+            for name in cls._UNUSED_PAYLOADS.get(entity, ())
+        )
+
     @staticmethod
     def _held_company_ids(db: Session, company_ids: list[int]) -> set[int]:
         """company_ids con posicion viva (cantidad > 0) del tenant actual.
@@ -67,18 +81,21 @@ class CompanySnapshotService:
             .where(ThesisVersion.company_id == company.id)
             .order_by(desc(ThesisVersion.version))
             .limit(1)
+            .options(*self._defer_payloads(ThesisVersion))
         )
         model = db.scalar(
             select(FundamentalModelVersion)
             .where(FundamentalModelVersion.company_id == company.id)
             .order_by(desc(FundamentalModelVersion.version))
             .limit(1)
+            .options(*self._defer_payloads(FundamentalModelVersion))
         )
         valuation_model = db.scalar(
             select(ValuationModel)
             .where(ValuationModel.company_id == company.id)
             .order_by(desc(ValuationModel.version), desc(ValuationModel.created_at))
             .limit(1)
+            .options(*self._defer_payloads(ValuationModel))
         )
         recent_changes = self._enrich_changes_many(
             db,
@@ -183,16 +200,10 @@ class CompanySnapshotService:
         # The bootstrap never reads these full report/model payloads. Keep
         # them deferred with raiseload so an accidental consumer cannot turn
         # this into one payload query per company.
-        unused_payloads = {
-            ThesisVersion: ("thesis_markdown", "narrative_sections", "invalidation_rules"),
-            FundamentalModelVersion: ("model_snapshot",),
-            ValuationModel: ("calculation_trace",),
-        }
         rows = db.scalars(
             select(aliased_entity)
             .where(ranked.c.rank_ == 1)
-            .options(*(defer(getattr(aliased_entity, name), raiseload=True)
-                       for name in unused_payloads.get(entity, ())))
+            .options(*CompanySnapshotService._defer_payloads(entity, aliased_entity))
         ).all()
         return {row.company_id: row for row in rows}
 
