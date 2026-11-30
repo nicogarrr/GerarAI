@@ -46,23 +46,25 @@ async function isolatedFixture(browser: Browser, css: string, width: number) {
             <p class="mt-1 text-sm text-gray-400"><a data-testid="n-link" class="${linkClass ?? ''}" href="/propicks?tab=paper">${LABEL}</a>.</p>
         </div>
         <div data-testid="viejo" class="mt-6">
-            <p class="mt-3 text-sm text-gray-400">${INTRO}<a data-testid="v-link" class="${oldClass}" href="/propicks?tab=paper">${LABEL}</a>.</p>
+            <p class="mt-3 text-sm text-gray-400" style="width:140px">${INTRO}<a data-testid="v-link" class="${oldClass}" href="/propicks?tab=paper">${LABEL}</a>.</p>
         </div>
     </main>`);
     return { context, page };
 }
 
-type Geom = { fragments: number; height: number; width: number; centerHit: boolean; topLeftHit: boolean };
+type Geom = { fragments: number; fragHeights: number[]; height: number; width: number; centerHit: boolean; topLeftHit: boolean };
 
 async function measure(page: Page, testid: string): Promise<Geom> {
     return page.evaluate((id) => {
         const a = document.querySelector<HTMLAnchorElement>(`a[data-testid="${id}"]`);
-        if (!a) return { fragments: 0, height: 0, width: 0, centerHit: false, topLeftHit: false };
+        if (!a) return { fragments: 0, fragHeights: [], height: 0, width: 0, centerHit: false, topLeftHit: false };
+        a.scrollIntoView({ block: 'center' });
         const rects = a.getClientRects();
         const r = a.getBoundingClientRect();
         const at = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('a') === a;
         return {
             fragments: rects.length,
+            fragHeights: Array.from(rects).map(fr => Math.round(fr.height * 100) / 100),
             height: Math.round(r.height * 100) / 100,
             width: Math.round(r.width * 100) / 100,
             centerHit: at(r.left + r.width / 2, r.top + r.height / 2),
@@ -86,11 +88,14 @@ for (const width of [320, 375]) {
             expect(nuevo.centerHit).toBe(true);
             expect(nuevo.topLeftHit).toBe(true);
 
-            // Control: la clase antigua DEBE seguir fragmentándose en la
-            // misma frase; si no, el fixture no discrimina y no vale.
+            // Control determinista: contenedor de 140 px, más estrecho que
+            // cualquier palabra del enlace, así que el inline viejo se parte
+            // SIEMPRE; si no lo hace, el fixture no discrimina. La señal del
+            // fallo es por fragmento (cada línea responde en ~16 px), no la
+            // caja unión.
             const viejo = await measure(fixture, 'v-link');
             expect(viejo.fragments, 'el control con la clase antigua debe fragmentarse').toBeGreaterThan(1);
-            expect(viejo.height).toBeLessThan(44);
+            expect(Math.max(...viejo.fragHeights), 'cada fragmento del control queda por debajo de 44 px').toBeLessThan(44);
         } finally {
             await context.close();
         }
