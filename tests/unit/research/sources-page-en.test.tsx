@@ -34,6 +34,11 @@ describe('fuentes y paginador en inglés', () => {
         const card=screen.getByRole('region',{name:'AAPL · 10-K 2025'});
         expect(within(card).getByText('no date')).toBeInTheDocument();
         expect(within(card).getByRole('link',{name:/Open/})).toHaveAttribute('href','https://www.sec.gov/x');
+        // Auditoría 375px (30-nov-2026, prod): los títulos enlazados de la tarjeta
+        // móvil eran inline fragmentados (<44px; «8-K presentado…» 259x36 en dos
+        // líneas, «Download» 78x16). Caja única block min-h-11 (patrón del
+        // auditor para enlaces multilínea).
+        expect(within(card).getByRole('link',{name:'10-K 2025'})).toHaveClass('block','min-h-11');
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sources');
         expect(screen.getAllByText('Regulatory filing').length).toBeGreaterThan(1);
         expect(screen.getAllByText('no date')).toHaveLength(2);
