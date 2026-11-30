@@ -15,6 +15,10 @@ describe('Access wording matches the server signup mode', () => {
         render(<SignInForm passwordResetAvailable publicSignUpOpen />);
         expect(screen.getByRole('link', { name: 'Crear cuenta' })).toHaveAttribute('href', '/sign-up');
         expect(screen.getByRole('link', { name: '¿Has olvidado tu contraseña?' })).toHaveAttribute('href', '/forgot-password');
+        // Auditoría 375px (30-nov-2026, prod sin sesión): «Crear cuenta» 85,72x19
+        // (footer-link) y «¿Has olvidado tu contraseña?» 190,19x24 (min-h-6).
+        expect(screen.getByRole('link', { name: 'Crear cuenta' })).toHaveClass('min-h-11');
+        expect(screen.getByRole('link', { name: '¿Has olvidado tu contraseña?' })).toHaveClass('min-h-11');
     });
     it('does not promise account creation on the closed request page', () => {
         render(<SignUpForm signUpOpen={false} />);
@@ -22,6 +26,27 @@ describe('Access wording matches the server signup mode', () => {
         expect(screen.getByRole('form', { name: 'Pedir acceso a GerarAI' })).toBeInTheDocument();
         expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute('href', '/sign-in');
+        // 375px: «Iniciar sesión» (FooterLink) medía 85,95x19 en prod.
+        expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveClass('min-h-11');
+        // Aviso de alta cerrada: «inicia sesión» era un inline de 19px.
+        expect(screen.getByRole('link', { name: 'inicia sesión' })).toHaveClass('min-h-11');
+    });
+});
+
+describe('objetivos táctiles de los enlaces de alta (auditoría 375px)', () => {
+    it('avisos condicionales (alta cerrada con invitaciones / solo invitación): enlaces a 44px', () => {
+        const { unmount } = render(<SignUpForm signUpOpen={false} invitationsEnabled />);
+        expect(screen.getByRole('link', { name: 'Crea tu cuenta con el email invitado' })).toHaveClass('min-h-11');
+        unmount();
+        render(<SignUpForm signUpOpen={false} inviteOnly />);
+        expect(screen.getByRole('link', { name: 'pedir acceso' })).toHaveClass('min-h-11');
+    });
+
+    it('consentimiento: términos y privacidad como cajas de 44px', () => {
+        render(<SignUpForm signUpOpen />);
+        // Prod 30-nov-2026: 105,61x19 y 135,92x19 respectivamente.
+        expect(screen.getByRole('link', { name: 'Términos de uso' })).toHaveClass('min-h-11');
+        expect(screen.getByRole('link', { name: 'Política de privacidad' })).toHaveClass('min-h-11');
     });
 });
 

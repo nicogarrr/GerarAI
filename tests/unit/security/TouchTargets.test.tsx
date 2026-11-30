@@ -29,6 +29,9 @@ describe('mobile touch targets', () => {
   it('covers legal, consent, settings, fiscal and sorting targets without broad table changes', () => {
     const source = (path: string) => readFileSync(path, 'utf8');
     for (const file of ['app/(auth)/layout.tsx','app/(public)/layout.tsx']) expect(source(file)).toContain('inline-flex min-h-11 items-center');
+    // «Ayuda» en el pie público medía 34,25x44 en prod (30-nov-2026): el alto ya
+    // estaba, el ancho no. El ancho mínimo vive en la clase compartida.
+    expect(source('app/globals.css')).toMatch(/\.public-footer-link\s*\{[^}]*min-w-11/);
     for (const file of ['components/forms/SignUpForm.tsx','components/settings/LlmSettingsForm.tsx','components/settings/IBKRConnectionForm.tsx']) expect(source(file)).toContain('size-5 shrink-0');
     expect(source('components/forms/SignUpForm.tsx')).toContain('min-h-11 cursor-pointer');
     expect(source('app/(root)/watchlist/page.tsx')).toContain('flex min-h-11 items-center px-3 py-2 text-xs');

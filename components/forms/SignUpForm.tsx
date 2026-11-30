@@ -105,7 +105,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     <p className="text-sm font-semibold text-amber-200">{t('auth.signUp.closedTitle')}</p>
                     <p className="mt-1 text-sm leading-6 text-amber-100/90">
                         {t('auth.signUp.closedBody')}{' '}
-                        <a href="/sign-in" className="underline underline-offset-4 hover:text-amber-100">
+                        <a href="/sign-in" className="underline underline-offset-4 hover:text-amber-100 inline-flex min-h-11 items-center">
                             {t('auth.signUp.closedSignIn')}
                         </a>
                         .
@@ -113,7 +113,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     {invitationsEnabled ? (
                         <p className="mt-2 text-sm leading-6 text-amber-100/90">
                             {t('auth.signUp.inviteBody')}{' '}
-                            <a href="/sign-up?invitacion=1" className="underline underline-offset-4 hover:text-amber-100">
+                            <a href="/sign-up?invitacion=1" className="underline underline-offset-4 hover:text-amber-100 inline-flex min-h-11 items-center">
                                 {t('auth.signUp.inviteLink')}
                             </a>
                             .
@@ -127,7 +127,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     <p className="text-sm font-semibold text-teal-200">{t('auth.signUp.inviteOnlyTitle')}</p>
                     <p className="mt-1 text-sm leading-6 text-teal-100/90">
                         {t('auth.signUp.inviteOnlyBody')}{' '}
-                        <a href="/sign-up" className="underline underline-offset-4 hover:text-teal-100">
+                        <a href="/sign-up" className="underline underline-offset-4 hover:text-teal-100 inline-flex min-h-11 items-center">
                             {t('auth.signUp.inviteOnlyLink')}
                         </a>
                         .
@@ -197,7 +197,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         <span>
                             {t('auth.signUp.acceptTermsPrefix')}{' '}
                             <a
-                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center"
                                 href="/terminos"
                                 target="_blank"
                                 rel="noreferrer"
@@ -206,7 +206,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                             </a>{' '}
                             {t('auth.signUp.acceptTermsMiddle')}{' '}
                             <a
-                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center"
                                 href="/privacidad"
                                 target="_blank"
                                 rel="noreferrer"

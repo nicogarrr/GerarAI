@@ -11,6 +11,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }
 const signUpWithEmail = vi.fn();
 vi.mock('@/lib/actions/auth.actions', () => ({ signUpWithEmail: (...a: unknown[]) => signUpWithEmail(...a) }));
 vi.mock('@/components/forms/AccessRequestForm', () => ({ default: () => <form aria-label="Pedir acceso a GerarAI" /> }));
+const toastError = vi.fn();
+vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastError(...a) } }));
 
 import SignUpForm from '@/components/forms/SignUpForm';
 
@@ -44,6 +46,32 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
         signUpWithEmail.mockResolvedValue({ success: true });
         await submitValidForm();
         await waitFor(() => expect(replaceState).toHaveBeenCalledWith(null, '', '/cuenta-pendiente?estado=pendiente'));
+    });
+
+    it('error del servidor: toast con el motivo y sin pantalla de estado', async () => {
+        signUpWithEmail.mockResolvedValue({ success: false, error: 'Email ya registrado' });
+        await submitValidForm();
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: 'Email ya registrado' }));
+        expect(replaceState).not.toHaveBeenCalled();
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it('error del servidor sin motivo: descripción genérica', async () => {
+        signUpWithEmail.mockResolvedValue({ success: false });
+        await submitValidForm();
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: expect.any(String) }));
+    });
+
+    it('la acción lanza Error: el toast muestra su mensaje', async () => {
+        signUpWithEmail.mockRejectedValue(new Error('boom de red'));
+        await submitValidForm();
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: 'boom de red' }));
+    });
+
+    it('la acción lanza algo que no es Error: mensaje inesperado genérico', async () => {
+        signUpWithEmail.mockRejectedValue('fallo opaco');
+        await submitValidForm();
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: expect.any(String) }));
     });
 
     it('aprobada: entra directo a /inicio sin tocar la URL a mano', async () => {
