@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { RefreshCw } from 'lucide-react';
-import { updateAllPortfolioPrices } from '@/lib/actions/portfolio.actions';
+import { refreshPortfolioQuotes, updateAllPortfolioPrices } from '@/lib/actions/portfolio.actions';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/client';
@@ -18,28 +18,24 @@ export default function RefreshPortfolioButton({ userId }: RefreshPortfolioButto
     const [isRefreshing, setIsRefreshing] = useState(false);
     const router = useRouter();
 
-    async function handleFullRefresh() {
+    async function handleRefresh() {
+        setIsRefreshing(true);
         try {
-            setIsRefreshing(true);
-
-            // Invalida las lecturas cacheadas (15 s) y las relee del backend.
-            // NO dispara POST /api/portfolio/refresh-market: ese endpoint
-            // refresca el universo completo de empresas del tenant y tarda
-            // minutos, así que aquí solo se releen los datos que el servidor
-            // tiene guardados.
-            await updateAllPortfolioPrices(userId);
-
-            // Vuelve a renderizar los KPIs del servidor con lo releído.
+            try {
+                // Solo las empresas con posiciones: el barrido del universo
+                // completo (/refresh-market) tarda minutos y no cabe en un
+                // botón. Si el proveedor falla, conservamos las últimas
+                // lecturas guardadas y lo decimos, nunca inventamos precios.
+                await refreshPortfolioQuotes(userId);
+                toast.success(ti('portfolio.refresh.toast'));
+            } catch {
+                await updateAllPortfolioPrices(userId);
+                toast.warning(ti('portfolio.refresh.toastFallback'));
+            }
             router.refresh();
-            // El toast dice lo que pasó: lecturas rehechas contra el servidor.
-            // «Cartera actualizada» afirmaba precios nuevos que este botón no
-            // puede pedir.
-            toast.success(ti('portfolio.refresh.toast'));
-
         } catch (error) {
-            showErrorToast(error, { onRetry: handleFullRefresh });
+            showErrorToast(error, { onRetry: handleRefresh });
         } finally {
-            // Small delay to allow the page to refresh
             setTimeout(() => setIsRefreshing(false), 1000);
         }
     }
@@ -48,7 +44,7 @@ export default function RefreshPortfolioButton({ userId }: RefreshPortfolioButto
         <Button
             variant="outline"
             size="icon"
-            onClick={handleFullRefresh}
+            onClick={handleRefresh}
             disabled={isRefreshing}
             aria-busy={isRefreshing}
             aria-label={isRefreshing ? ti('portfolio.refresh.ariaUpdating') : ti('portfolio.refresh.ariaUpdate')}

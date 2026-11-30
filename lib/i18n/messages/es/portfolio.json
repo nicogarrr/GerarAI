@@ -535,10 +535,11 @@
     "methodLimits": "Yahoo Finance es un proveedor secundario, no una fuente oficial. Sin sustitutos para compañías que aún no cotizaban. No se excluyen posiciones sin histórico para fabricar un resultado de cartera. Los pesos actuales introducen sesgo de supervivencia; el escenario no predice la próxima crisis."
   },
   "refresh": {
-    "toast": "Lecturas de cartera actualizadas",
-    "ariaUpdating": "Actualizando lecturas",
-    "ariaUpdate": "Actualizar lecturas",
-    "title": "Vuelve a leer posiciones y KPIs del servidor, sin caché. No fuerza cotizaciones nuevas: los precios son los últimos que guardó el servidor."
+    "toast": "Cartera y cotizaciones actualizadas",
+    "toastFallback": "No se pudieron traer cotizaciones nuevas; se muestran las últimas guardadas",
+    "ariaUpdating": "Actualizando cartera y cotizaciones",
+    "ariaUpdate": "Actualizar cartera y cotizaciones",
+    "title": "Actualiza las cotizaciones de tus posiciones y relee la cartera. Si el proveedor tarda, se mantienen las últimas guardadas."
   },
   "addButton": {
     "label": "Añadir inversión"

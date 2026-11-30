@@ -13,6 +13,7 @@ import { capitalizeLabel, formatProvenanceValue } from '@/lib/research/provenanc
 import { metricLabel } from '@/lib/research/metric-labels';
 import { cleanThesisText } from '@/lib/research/thesis-text';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
+import WaccRefreshButton from '@/components/research/WaccRefreshButton';
 import ScenarioAssumptions from '@/components/research/ScenarioAssumptions';
 import ThesisMarkdownPager from '@/components/research/ThesisMarkdownPager';
 import { coerceInvalidationRules } from '@/lib/research/thesis-invalidation-rules';
@@ -333,6 +334,12 @@ export default function ThesisMemo({
               <li key={item}>{frameworkTerm(item, locale) ?? metricLabel(item, locale)}</li>
             ))}
           </ul>
+          {ticker && thesis.missing_inputs.some((item) => /wacc/i.test(item)) ? (
+            <div className="mt-3">
+              <WaccRefreshButton ticker={ticker} />
+              <p className="mt-1.5 text-xs leading-5 text-gray-400">{t('research.memo.waccRefreshHint')}</p>
+            </div>
+          ) : null}
         </section>
       ) : null}
 

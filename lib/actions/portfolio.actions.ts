@@ -790,6 +790,24 @@ export async function updateAllPortfolioPrices(userId: string): Promise<{
 }
 
 /**
+ * Refresca las cotizaciones SOLO de las empresas con posiciones y relee la
+ * cartera. El barrido del universo completo tarda minutos; este endpoint
+ * acotado es apto para un botón. Si el proveedor no termina, el llamador
+ * conserva las últimas lecturas guardadas y lo dice.
+ */
+export async function refreshPortfolioQuotes(userId: string): Promise<{
+    summary: PortfolioSummary;
+    scores: PortfolioScores;
+}> {
+    const canonicalUserId = await resolveUserId(userId);
+    await researchRequest('/api/portfolio/refresh-quotes', {
+        method: 'POST',
+        timeoutMs: 55_000,
+    });
+    return updateAllPortfolioPrices(canonicalUserId);
+}
+
+/**
  * Dispara la descarga del Flex statement de IBKR (via IBKR_FLEX_TOKEN /
  * IBKR_FLEX_QUERY_ID) y la importación en el research backend.
  */
