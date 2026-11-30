@@ -42,6 +42,53 @@
     "deviceTablet": "Ver en tablet",
     "deviceMobile": "Ver en móvil"
   },
+  "product": {
+    "kicker": "Todo el ciclo de inversión",
+    "title": "De la evidencia a la decisión, sin saltar entre diez webs",
+    "subtitle": "Research, cartera, plan, alertas y descubrimiento comparten la misma fuente y la misma fecha. Lo que no está, se dice.",
+    "features": {
+      "research": {
+        "title": "Research con fuentes",
+        "body": "Cada afirmación conserva su documento y su fecha. Las tesis se versionan, se aprueban y se descargan en PDF."
+      },
+      "portfolio": {
+        "title": "Tu cartera de verdad",
+        "body": "Posiciones, FIFO, impuestos, caja por divisa, riesgo, estrés histórico y dividendos en una sola vista."
+      },
+      "plan": {
+        "title": "Plan y DCA",
+        "body": "Aportación mensual, asignación objetivo, desviación y reparto por nivel DCA. Sin órdenes automáticas."
+      },
+      "alerts": {
+        "title": "Alertas que entiendes",
+        "body": "Precio, tesis, documentos SEC, insiders, cortos, resultados y macro; en la app o por email."
+      },
+      "discovery": {
+        "title": "Descubre sin ruido",
+        "body": "Screeners guardados, 13F, insiders, ProPicks, temas y cuellos de botella con datos y límites visibles."
+      },
+      "library": {
+        "title": "Biblioteca y Cerebro",
+        "body": "Sube libros, cartas o notas y pregunta con fuentes. La doctrina se separa de los datos de empresas."
+      }
+    },
+    "transparency": {
+      "kicker": "Transparencia",
+      "title": "Transparencia, no magia",
+      "body": "Cada cifra declara su origen. Si falta un dato, la app lo marca como SIN_DATOS en lugar de rellenarlo con una estimación.",
+      "cta": "Ver metodología y fuentes",
+      "official": "Dato reportado por una fuente primaria o un proveedor identificado, con fecha.",
+      "inferred": "Cálculo, escenario o réplica declarada como tal; no es un hecho reportado.",
+      "missing": "No hay dato verificable. La app no lo sustituye por cero ni por una media inventada."
+    },
+    "access": {
+      "kicker": "Acceso",
+      "title": "Si inviertes a medio plazo, esto es para ti",
+      "body": "GerarAI está pensado para inversores que quieren entender qué poseen, no para trading intradía. El acceso es por invitación y aprobación manual.",
+      "methodology": "Ver qué hay dentro",
+      "note": "Solicita acceso y te contamos las condiciones. No hay cobro automático dentro de la app."
+    }
+  },
   "help": {
     "metaTitle": "Centro de ayuda",
     "metaDescription": "Documentación por módulo, preguntas frecuentes y contacto de GerarAI"
