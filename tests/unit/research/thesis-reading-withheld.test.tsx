@@ -37,6 +37,9 @@ describe('printable thesis does not bypass current valuation gate', () => {
   render(await ThesisReadingPage({ params: Promise.resolve({ ticker: 'AAPL' }) }));
   expect(screen.getByRole('link', { name: 'Revisar la tesis en la ficha' })).toHaveAttribute('href', '/research/AAPL?view=thesis');
   expect(screen.getByRole('button', { name: 'Regenerar tesis' })).toBeInTheDocument();
+  // Auditoría 375px (30-nov-2026, prod): «Ficha de AAPL» medía 98,27x16 (inline
+  // suelto). Caja atómica inline-flex min-h-11 items-center (patrón aceptado).
+  expect(screen.getByRole('link', { name: 'Ficha de AAPL' })).toHaveClass('inline-flex', 'min-h-11', 'items-center');
  });
  it('withholds provisional free text even when the current model is publishable', async () => {
   setup(true, 'insufficient_data');

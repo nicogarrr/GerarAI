@@ -322,7 +322,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
     return (
       <main id="content" className={`print-document min-h-screen bg-surface-0 text-gray-100 ${publicEditorial.variable}`}>
         <div className="mx-auto max-w-[40rem]">
-          <Link href={`/research/${encoded}?view=thesis`} className="text-sm text-teal-300 underline">{t('research.thesisDoc.backToFicha', { ticker })}</Link>
+          <Link href={`/research/${encoded}?view=thesis`} className="text-sm text-teal-300 underline inline-flex min-h-11 items-center">{t('research.thesisDoc.backToFicha', { ticker })}</Link>
           <h1 className="mt-8 text-3xl text-gray-50">{ticker} · {name}</h1>
           <WithheldThesisText thesis={displayedVersion} model={snapshot?.model_summary} locale={locale} />
           <p className="mt-4 text-sm leading-6 text-gray-400">{t('research.thesisDoc.withheldNote')}</p>
