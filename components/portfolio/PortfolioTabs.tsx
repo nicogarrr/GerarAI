@@ -13,6 +13,7 @@ import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { hasCostBasis } from '@/lib/portfolio-insight';
 import { windowNav } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
+import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
 const NavChartLoading = () => {
@@ -269,8 +270,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         {/* Acción principal de la página: antes solo existía dentro de la
                             pestaña «Posiciones», y con la cartera vacía el «Resumen» era un
                             callejón sin salida (auditoría UX 2026-10-27). */}
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
                             <AddTransactionButton userId={userId} />
+                            <CashBalanceDialog baseCurrency={summary.baseCurrency} />
                             <RefreshPortfolioButton userId={userId} />
                         </div>
                     </div>

@@ -969,6 +969,10 @@ export interface paths {
          *     proveedor externo (60 req/min en plan free, compartida por toda la
          *     app) y devuelve los tickers CANONICOS del master. Orden: ticker
          *     exacto, prefijo de ticker, prefijo de nombre y resto de parciales.
+         *     Sin ninguna coincidencia literal hay un respaldo tolerante a erratas
+         *     (caso real 2026-11-19: «Antrophic» no devolvía nada y la app solo
+         *     ofrecía «Abrir la ficha de ANTROPHIC», una ficha vacía, el mismo día
+         *     de la IPO de Anthropic).
          */
         get: operations["search_companies_api_companies_search_get"];
         put?: never;

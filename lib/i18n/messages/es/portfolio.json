@@ -172,6 +172,19 @@
     "errDateFuture": "La fecha no puede ser futura.",
     "errAmbiguous": "Formato de número ambiguo: usa la coma para los decimales y el punto para los miles (ej. 1.234,56)."
   },
+  "cashBalance": {
+    "trigger": "Caja",
+    "title": "Saldo de caja",
+    "description": "Registra el efectivo disponible de una divisa. Esta foto no crea una operación: sustituye el saldo anterior de esa divisa.",
+    "currencyLabel": "Divisa",
+    "amountLabel": "Saldo disponible ({currency})",
+    "dateLabel": "Fecha del saldo",
+    "save": "Guardar saldo",
+    "saving": "Guardando...",
+    "saved": "Saldo de caja guardado: {amount}",
+    "errorAmount": "Escribe un saldo válido con coma o punto decimal.",
+    "hint": "Úsalo después de una venta, una aportación o una retirada. El resumen, el riesgo y la previsión leerán este efectivo."
+  },
   "addTransaction": {
     "title": "Nueva inversión",
     "description": "Registra una compra o venta de acciones",
