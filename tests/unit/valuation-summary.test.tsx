@@ -27,6 +27,13 @@ describe('shared valuation', () => {
     expect(screen.queryByTestId('fair-value-warnings')).toBeNull();
   });
 
+  it('the ticker heading link is 44x44 (width included) at 375px', () => {
+    // Auditoría 375px (30-nov-2026, prod): altura 44 pero anchura 25-37 px
+    // en tickers cortos (BN 25,59 px). min-w-11 completa la caja.
+    render(<ValuationSummaryCard item={item} quote={quote} />);
+    expect(screen.getByRole('link', { name: 'DEMO' })).toHaveClass('min-h-[44px]', 'min-w-11');
+  });
+
   it('shows the cash-burn base rate beside the fair value, only when present', () => {
     const msg = 'Punto de partida: la empresa aún pierde dinero y quema caja.';
     const { unmount } = render(<ValuationSummaryCard item={{ ...item, base_rate: { message_es: msg, message_en: 'Starting point.' } }} quote={quote} />);
