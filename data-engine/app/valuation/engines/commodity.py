@@ -66,12 +66,20 @@ class CommodityCycleEngine(ValuationEngine):
         def latest(metric: str) -> FinancialFact | None:
             # Sin LIMIT 1 + filtro de cuarentena: la fila mas reciente puede
             # estar envenenada (cuarentena ESEF); la usable es la anterior.
+            conditions = [
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric == metric,
+            ]
+            if context.as_of is not None:
+                # Misma regla punto-en-el-tiempo que sector_specific y sotp: un
+                # hecho presentado despues de as_of no existia en esa foto.
+                conditions.append(FinancialFact.filed <= context.as_of)
             return next(
                 (
                     candidate
                     for candidate in context.db.scalars(
                         select(FinancialFact)
-                        .where(FinancialFact.company_id == company.id, FinancialFact.metric == metric)
+                        .where(*conditions)
                         .order_by(FinancialFact.fiscal_year.desc().nullslast(), desc(FinancialFact.created_at))
                     ).all()
                     if usable_fact(candidate)
@@ -123,7 +131,22 @@ class CommodityCycleEngine(ValuationEngine):
         assert volume_fact and cost_fact and price_fact and tax_fact and multiple_fact and shares
 
         def _period_key(fact: FinancialFact):
-            return fact.fiscal_year if fact.fiscal_year is not None else fact.period
+            text = (fact.period or "").upper()
+            raw_q = (fact.fiscal_quarter or "").strip().upper()
+            if "TTM" in text:
+                kind, q = "TTM", None
+            elif raw_q in {"Q1", "Q2", "Q3", "Q4"}:
+                kind, q = "Q", raw_q
+            elif any(token in text for token in ("Q1", "Q2", "Q3", "Q4")):
+                kind = "Q"
+                q = next(token for token in ("Q1", "Q2", "Q3", "Q4") if token in text)
+            elif raw_q and raw_q not in {"FY", "ANNUAL"}:
+                kind, q = "Q", raw_q
+            else:
+                kind, q = "FY", None
+            if fact.fiscal_year is not None:
+                return (kind, fact.fiscal_year, q)
+            return (kind, text, q)
 
         # Cada hecho se elige por separado ("el ultimo"): volumen y coste de
         # periodos distintos dan un margen que nunca existio. El precio spot es

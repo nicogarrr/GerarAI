@@ -371,3 +371,23 @@ def test_reit_same_year_nav_is_unchanged():
             ] == 2024
     finally:
         db.close()
+
+
+def test_bank_different_quarters_same_year_are_not_mixed():
+    init_db()
+    db = SessionLocal()
+    try:
+        facts = [
+            ("tangible_book_value", 80000, 2024, "Q2"),
+            ("shares_diluted", 900, 2024, "Q4"),
+            ("roe", 0.12, 2024, "Q2"),
+            ("cost_of_equity", 0.11, 2024, "Q2"),
+            ("book_value_growth", 0.0, 2024, "Q2"),
+        ]
+        with _bank(db, "C2QMIX", facts) as result:
+            assert result["status"] == "insufficient_data"
+            assert result["missing_inputs"] == ["shares_diluted"]
+            excluded = result["trace"]["inputs_excluded_out_of_anchor_period"]
+            assert [item["fiscal_quarter"] for item in excluded["shares_diluted"]] == ["Q4"]
+    finally:
+        db.close()

@@ -152,3 +152,50 @@ def test_invalid_tax_or_multiple_blocks(db, tax, mult):
     r = _run(db)
     assert r["status"] == "insufficient_data"
     assert r["missing_inputs"] == ["valid_effective_tax_rate_and_commodity_earnings_multiple"]
+
+
+def test_mixed_quarter_and_fy_same_year_blocks(db):
+    _facts(db)
+    cost = db.query(FinancialFact).filter(FinancialFact.metric == "cash_cost_per_unit").one()
+    cost.period = "Q1 2024"
+    cost.fiscal_quarter = "Q1"
+    db.commit()
+    r = _run(db)
+    assert r["status"] == "insufficient_data"
+    assert r["missing_inputs"] == ["consistent_period_volume_cost_price"]
+
+
+def test_respects_as_of_cutoff_no_lookahead(db):
+    from datetime import date
+
+    _facts(db)
+    cid = db.query(Company).one().id
+    for row in db.query(FinancialFact).filter(FinancialFact.company_id == cid).all():
+        row.filed = date(2025, 2, 1)
+    # Hecho futuro posterior a as_of no debe entrar en la foto historica.
+    db.add(
+        FinancialFact(
+            company_id=cid,
+            metric="production_volume",
+            value=Decimal("9999"),
+            period="FY2025",
+            fiscal_year=2025,
+            filed=date(2026, 3, 1),
+            confidence=Decimal("0.9"),
+        )
+    )
+    db.commit()
+    company = db.query(Company).one()
+    snap = _Snap({"shares_diluted": 100.0, "net_debt": 50_000.0})
+    r = CommodityCycleEngine().value(
+        ValuationContext(
+            db=db,
+            company=company,
+            snapshot=snap,
+            current_price=40.0,
+            engine_key="commodity",
+            as_of=date(2025, 6, 1),
+        )
+    )
+    assert r["status"] == "ok"
+    assert r["base_value"] == pytest.approx(59_500.0)
