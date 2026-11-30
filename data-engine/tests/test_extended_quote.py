@@ -58,6 +58,15 @@ def test_stale_boundary_and_future_points():
     assert q.price == 101  # Still a dated delayed quote, never promoted to live.
 
 
+def test_exchange_data_delayed_by_marks_quote_retrasado_and_ila_subunit():
+    node = chart()
+    node['meta']['currency'] = 'ILa'
+    node['meta']['exchangeDataDelayedBy'] = 900
+    q = parse_extended_chart('TASE.TA', node, START + 60)
+    assert q.currency == 'ILA'
+    assert q.status == 'retrasado'
+
+
 def test_ohlc_regular_only_and_previous_close_without_date():
     q = parse_extended_chart('MSFT', chart(), START + 24000)
     assert (q.open, q.high, q.low) == (100, None, None)  # Sparse fixture is not complete daily OHLC.

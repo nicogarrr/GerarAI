@@ -1825,11 +1825,11 @@ def _validated_probabilities(raw: dict | None) -> tuple[dict[str, float] | None,
     return probs, mass, invalid
 
 
-_OFFICIAL_PRICE_SOURCES = frozenset({"ibkr_flex", "market_refresh"})
+_OFFICIAL_PRICE_SOURCES = frozenset({"ibkr_flex"})
 
 
 def _price_veracity(source: str | None) -> str:
-    """OFICIAL solo con procedencia conocida; manual y desconocidas se rotulan."""
+    """OFICIAL solo con procedencia oficial de bróker (ibkr_flex); market_refresh (Yahoo/FMP/Finnhub), manual y desconocidas se rotulan."""
     if source == "manual":
         return "MANUAL/NO OFICIAL"
     if source in _OFFICIAL_PRICE_SOURCES:

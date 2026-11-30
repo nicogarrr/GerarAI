@@ -413,6 +413,7 @@ def followed_calendar(
                 "fiscal_label": chosen.fiscal_label,
                 "confirmed": chosen.confirmed,
                 "source": chosen.source_label,
+                "source_key": chosen.source,
                 "source_url": chosen.source_url,
             })
     events.sort(key=lambda e: (e["date"], e["ticker"]))
@@ -431,10 +432,19 @@ def followed_calendar(
 
 
 
+_OFFICIAL_DIVIDEND_SOURCES = frozenset({"sec", "cnmv", "esef", "ir", "ibkr_flex", "official", "manual_official"})
+_OFFICIAL_EARNINGS_SOURCES = frozenset({"sec", "cnmv", "esef", "ir", "manual", "official"})
+
+
+def _is_official_source(source: str | None, allowed: frozenset[str]) -> bool:
+    return (source or "").strip().lower() in allowed
+
+
 def portfolio_dividend_dates(db: Session, desde: date, hasta: date) -> list[dict[str, Any]]:
     """Ex-dividendo y pago de las posiciones abiertas (tabla ``dividend_records``, sin proveedores).
 
-    Son fechas publicadas por la fuente que ya se guardó: «oficial». Sin fila no hay fecha.
+    Solo las fuentes regulatorias/oficiales (SEC/CNMV/ESEF/IR/IBKR) llevan ``oficial``;
+    agregadores como ``fmp`` o ``yahoo`` se rotulan ``estimada``. Sin fila no hay fecha.
     """
     held = {t: v for t, v in followed_companies(db).items() if v["origin"] == "cartera"}
     if not held:
@@ -450,12 +460,13 @@ def portfolio_dividend_dates(db: Session, desde: date, hasta: date) -> list[dict
         ticker, company = by_id[row.company_id]
         amount = float(row.amount) if row.amount is not None else None
         detail = f"{amount:g} {row.currency} por acción" if amount else None
+        status = "oficial" if _is_official_source(row.source, _OFFICIAL_DIVIDEND_SOURCES) else "estimada"
         for kind, day in (("ex_dividend", row.ex_date), ("dividend_payment", row.pay_date)):
             if day is None or not (desde <= day <= hasta):
                 continue
             items.append({
                 "date": day.isoformat(), "ticker": ticker, "company": company.name, "kind": kind,
-                "status": "oficial", "detail": detail, "source": row.source, "source_url": None,
+                "status": status, "detail": detail, "source": row.source, "source_url": None,
             })
     return items
 
@@ -477,9 +488,13 @@ def portfolio_upcoming(db: Session, desde: date, hasta: date, *, now: datetime |
         for event in day["events"]:
             if event["origin"] != "cartera" or event["date"] < desde.isoformat():
                 continue
+            is_official = (
+                event["confirmed"] is True
+                and _is_official_source(event.get("source_key") or event.get("source"), _OFFICIAL_EARNINGS_SOURCES)
+            )
             items.append({
                 "date": event["date"], "ticker": event["ticker"], "company": event["company"], "kind": "results",
-                "status": "oficial" if event["confirmed"] is True else "estimada",
+                "status": "oficial" if is_official else "estimada",
                 "detail": event.get("fiscal_label"), "source": event["source"], "source_url": event["source_url"],
             })
     items += portfolio_dividend_dates(db, desde, hasta)

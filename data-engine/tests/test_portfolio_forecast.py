@@ -457,6 +457,18 @@ def test_forecast_unknown_source_is_not_official(db_session):
     assert item["price_veracity"] == "NO VERIFICADA"
     assert any("NO VERIFICADA en: AAA" in a for a in result["assumptions"])
 
+
+def test_forecast_market_refresh_source_is_not_labeled_official(db_session):
+    """market_refresh (Yahoo/FMP/Finnhub) no es fuente oficial de broker."""
+    aaa = _company(db_session, "AAA")
+    pos = _position(db_session, aaa, price=100, value=1000)
+    pos.source = "market_refresh"
+    _thesis(db_session, aaa, version=1, status="published", bear=90, base=150, bull=200)
+    db_session.commit()
+
+    result = portfolio_forecast(db=db_session)
+    assert result["positions"][0]["price_veracity"] == "NO VERIFICADA"
+
 def test_forecast_invalid_entry_blocks_full_expected(db_session):
     """bull=1.0 con base=-0.5 invalida y descartada: masa restante 1 pero hay
     entrada invalida -> esperado completo N/D; parcial visible."""

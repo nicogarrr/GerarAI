@@ -19,6 +19,18 @@ from app.models import (
     Transcript,
 )
 
+_PERCENT_UNITS = frozenset({"%", "PCT", "PERCENT", "PORCENTAJE", "PERCENTAGE"})
+
+
+def _normalize_unit(unit: str | None) -> str | None:
+    if unit is None:
+        return None
+    cleaned = unit.strip().upper()
+    if not cleaned:
+        return None
+    return "%" if cleaned in _PERCENT_UNITS else cleaned
+
+
 OPERATORS = {
     ">": lambda actual, target: actual > target,
     ">=": lambda actual, target: actual >= target,
@@ -348,6 +360,17 @@ class ManagementCredibilityService:
                             FinancialFact.fiscal_quarter.is_(None),
                         )
                     )
+                else:
+                    # Año sin FY/Qn explícito (p. ej. "2026"): acotar al ejercicio
+                    # anual de ese año; sin esto, la consulta devolvía el último
+                    # hecho de cualquier año o trimestre.
+                    statement = statement.where(
+                        FinancialFact.fiscal_year == year,
+                        or_(
+                            FinancialFact.fiscal_quarter == "FY",
+                            FinancialFact.fiscal_quarter.is_(None),
+                        ),
+                    )
             else:
                 statement = statement.where(
                     FinancialFact.period == promise.expected_period
@@ -360,7 +383,18 @@ class ManagementCredibilityService:
             promise.actual_fact_id = actual.id
             promise.actual_value = actual.value
             promise.verified_at = datetime.now(UTC)
-            if promise.target_value is None or promise.operator not in OPERATORS:
+            promise_unit = _normalize_unit(promise.unit)
+            actual_unit = _normalize_unit(actual.unit)
+            unit_mismatch = bool(promise_unit and actual_unit and promise_unit != actual_unit)
+            if unit_mismatch:
+                promise.status = "outcome_recorded"
+                meta = dict(promise.metadata_ or {})
+                meta["unit_mismatch"] = {
+                    "promise_unit": promise.unit,
+                    "actual_unit": actual.unit,
+                }
+                promise.metadata_ = meta
+            elif promise.target_value is None or promise.operator not in OPERATORS:
                 promise.status = "outcome_recorded"
             else:
                 met = OPERATORS[promise.operator](actual.value, promise.target_value)
