@@ -29,3 +29,15 @@ test('career advice without a market signal is dropped, even if it quotes a CEO'
         summary: '',
     }), true);
 });
+
+test('career advice with a strong signal in the headline is kept', () => {
+    assert.equal(isFinanciallyRelevant({ headline: 'Career advice for graduates as Fed raises interest rates' }), true);
+});
+
+test('career advice with a strong signal only in the summary is kept', () => {
+    assert.equal(isFinanciallyRelevant({ headline: 'Career advice for graduates', summary: 'The Fed raises interest rates.' }), true);
+});
+
+test('the parenting inflation example from the comment is kept', () => {
+    assert.equal(isFinanciallyRelevant({ headline: 'Parenting coach explains inflation' }), true);
+});

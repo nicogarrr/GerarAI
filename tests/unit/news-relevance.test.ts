@@ -47,3 +47,22 @@ describe('isFinanciallyRelevant', () => {
         expect(isFinanciallyRelevant({ headline: 'Local team wins the championship final' })).toBe(false);
     });
 });
+
+describe('lifestyle con una señal fuerte de mercado', () => {
+    it('conserva career advice cuando la señal está en el titular', () => {
+        expect(isFinanciallyRelevant({ headline: 'Career advice for graduates as Fed raises interest rates' })).toBe(true);
+    });
+
+    it('conserva career advice cuando la señal solo está en el resumen', () => {
+        expect(isFinanciallyRelevant({ headline: 'Career advice for graduates', summary: 'The Fed raises interest rates.' })).toBe(true);
+    });
+
+    it('conserva el ejemplo de inflación del comentario', () => {
+        expect(isFinanciallyRelevant({ headline: 'Parenting coach explains inflation' })).toBe(true);
+    });
+
+    it('tolera artículos vacíos y una asociación en blanco sin inventar relevancia', () => {
+        expect(isFinanciallyRelevant({})).toBe(false);
+        expect(isFinanciallyRelevant({ related: ' ' })).toBe(false);
+    });
+});

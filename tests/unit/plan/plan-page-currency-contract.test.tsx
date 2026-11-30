@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const m = vi.hoisted(() => ({
+    plan: vi.fn(), contributions: vi.fn(), drift: vi.fn(), split: vi.fn(), capability: vi.fn(), offline: vi.fn(),
+}));
+vi.mock('@/lib/actions/plan.actions', () => ({
+    getPlan: m.plan, getPlanContributions: m.contributions, getPlanDrift: m.drift,
+    getPlanContributionSplit: m.split, getPlanCurrencyContractEnabled: m.capability,
+}));
+vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: m.offline }));
+vi.mock('@/lib/i18n/server', () => ({ getT: async () => (key: string) => key }));
+vi.mock('@/components/plan/PlanView', () => ({ default: () => null }));
+vi.mock('@/components/system/BackendOffline', () => ({ default: () => null }));
+
+import PlanPage, { generateMetadata } from '@/app/(root)/plan/page';
+import PlanView from '@/components/plan/PlanView';
+import BackendOffline from '@/components/system/BackendOffline';
+
+type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
+
+function findByType(node: unknown, type: unknown): El | null {
+    if (!node || typeof node !== 'object') return null;
+    const el = node as El;
+    if (el.type === type) return el;
+    const children = el.props?.children;
+    for (const child of Array.isArray(children) ? children : [children]) {
+        const found = findByType(child, type);
+        if (found) return found;
+    }
+    return null;
+}
+
+beforeEach(() => {
+    Object.values(m).forEach((fn) => { fn.mockReset(); });
+    m.contributions.mockResolvedValue([]);
+    m.drift.mockResolvedValue(null);
+    m.split.mockResolvedValue(null);
+    m.offline.mockReturnValue(false);
+});
+
+const props = async () => findByType(await PlanPage(), PlanView)!.props;
+
+describe('/plan: capability del contrato de divisa', () => {
+    it('sin plan (getPlan -> null) lee la capability aparte y la pasa al alta', async () => {
+        m.plan.mockResolvedValue(null);
+        m.capability.mockResolvedValue(true);
+        const p = await props();
+        expect(m.capability).toHaveBeenCalledTimes(1);
+        expect(p.currencyContractEnabled).toBe(true);
+        expect(p.initialPlan).toBeNull();
+    });
+
+    it('sin plan y backend sin capability -> false', async () => {
+        m.plan.mockResolvedValue(null);
+        m.capability.mockResolvedValue(false);
+        expect((await props()).currencyContractEnabled).toBe(false);
+    });
+
+    it('con plan que declara la capability usa la del plan y NO hace la lectura extra', async () => {
+        m.plan.mockResolvedValue({ id: 1, currency_contract_enabled: true });
+        const p = await props();
+        expect(p.currencyContractEnabled).toBe(true);
+        expect(m.capability).not.toHaveBeenCalled();
+        expect(p.initialPlan).toEqual({ id: 1, currency_contract_enabled: true });
+    });
+
+    it('con plan sin capability (false, ausente o no booleana) -> false y sin lectura extra', async () => {
+        for (const plan of [{ id: 1, currency_contract_enabled: false }, { id: 1 }, { id: 1, currency_contract_enabled: 'true' }]) {
+            m.plan.mockResolvedValue(plan);
+            m.capability.mockResolvedValue(true); // un true del endpoint extra no debe colarse
+            expect((await props()).currencyContractEnabled).toBe(false);
+        }
+        expect(m.capability).not.toHaveBeenCalled();
+    });
+
+    it('pasa al PlanView aportaciones, desviación y reparto leídos', async () => {
+        m.plan.mockResolvedValue({ id: 1 });
+        m.contributions.mockResolvedValue([{ a: 1 }]);
+        m.drift.mockResolvedValue({ d: 1 });
+        m.split.mockResolvedValue({ s: 1 });
+        const p = await props();
+        expect(p.initialContributions).toEqual([{ a: 1 }]);
+        expect(p.initialDrift).toEqual({ d: 1 });
+        expect(p.initialSplit).toEqual({ s: 1 });
+    });
+
+    it('backend caído -> BackendOffline con reintento a /plan; otros errores se propagan', async () => {
+        m.plan.mockImplementation(() => Promise.reject(new Error('down')));
+        m.offline.mockReturnValue(true);
+        const offline = findByType(await PlanPage(), BackendOffline)!;
+        expect(offline.props.retryHref).toBe('/plan');
+        expect(offline.props.feature).toBe('plan.offlineFeature');
+        m.offline.mockReturnValue(false);
+        await expect(PlanPage()).rejects.toThrow('down');
+    });
+
+    it('si la lectura extra de capability falla también se trata como caída/propaga', async () => {
+        m.plan.mockResolvedValue(null);
+        m.capability.mockImplementation(() => Promise.reject(new Error('cap down')));
+        await expect(PlanPage()).rejects.toThrow('cap down');
+    });
+});
+
+it('metadata usa las traducciones de plan', async () => {
+    expect(await generateMetadata()).toEqual({ title: 'plan.meta.title', description: 'plan.meta.description' });
+});
