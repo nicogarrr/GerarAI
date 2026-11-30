@@ -16,6 +16,8 @@ describe('HelpTabs: todos los paneles usan el locale',()=>{
   expect(screen.getByRole('heading',{name:en?'First steps: thesis → valuation → decision':'Primeros pasos: tesis → valoración → decisión'})).toBeInTheDocument();
   expect(screen.getByRole('link',{name:en?'Portfolio':'Cartera'})).toHaveAttribute('href','/portfolio');
   expect(screen.getByRole('link',{name:'/export'})).toHaveAttribute('href','/export');
+  // Auditoría 375px (30-nov-2026, prod): este enlace de prosa medía 144,44x19 px.
+  expect(screen.getByRole('link',{name:en?'Methodology and sources':'Metodología y fuentes'})).toHaveClass('inline-flex','min-h-11','items-center');
   expect(screen.getByText(en?'3. Decision.':'3. Decisión.')).toBeInTheDocument();
   expect(screen.getByText(en?'Glossary and methodology':'Glosario y metodología')).toBeInTheDocument();
   expect(screen.queryByRole('heading',{name:en?'Primeros pasos: tesis → valoración → decisión':'First steps: thesis → valuation → decision'})).not.toBeInTheDocument();
