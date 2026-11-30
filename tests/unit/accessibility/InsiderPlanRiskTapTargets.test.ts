@@ -58,17 +58,23 @@ describe('objetivos táctiles móviles: insider, plan, risk y security', () => {
         expect(fn).toContain('before:-inset-y-2');
     });
 
-    it('el enlace inline a Inteligencia de cartera en /risk expande su área', () => {
+    it('el enlace inline a Inteligencia de cartera en /risk es una caja atómica de 44 px, sin pseudo', () => {
+        // Auditoría 375px (30-nov-2026, prod): el inline partía en dos
+        // líneas (103,38x16 y 50,48x16) y el ::before solo cubría el
+        // primer fragmento. Caja inline-flex min-h-11 atómica, sin pseudo.
         const s = src('app/(root)/risk/page.tsx');
         const link = s.match(/<Link[^>]*portfolio\/intelligence[^>]*>/)?.[0] ?? '';
-        expect(link).toContain('before:absolute');
-        expect(link).toContain('before:-inset-y-2');
+        expect(link).toContain('inline-flex min-h-11 items-center');
+        expect(link).not.toContain('before:');
     });
 
-    it('el enlace «restablecer contraseña» de /security expande su área', () => {
+    it('el enlace «restablecer contraseña» de /security es una caja atómica de 44 px, sin pseudo', () => {
+        // Auditoría 375px (30-nov-2026, prod): el inline partía en dos
+        // líneas (78,89x16 y 78,33x16) y el ::before solo cubría el
+        // primer fragmento. Caja inline-flex min-h-11 atómica, sin pseudo.
         const s = src('app/(root)/security/page.tsx');
         const link = s.match(/<Link[^>]*forgot-password[^>]*>/)?.[0] ?? '';
-        expect(link).toContain('before:absolute');
-        expect(link).toContain('before:-inset-y-2');
+        expect(link).toContain('inline-flex min-h-11 items-center');
+        expect(link).not.toContain('before:');
     });
 });

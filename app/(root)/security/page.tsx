@@ -56,13 +56,17 @@ export default async function SecurityPage() {
                 <div className="space-y-4">
                     <ChangePassword />
                     {emailResetAvailable ? (
-                        <p className="text-sm text-gray-400">
-                            {t('security.page.forgotBefore')}{' '}
-                            <Link className="relative text-teal-300 before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:underline" href="/forgot-password">
-                                {t('security.page.forgotLink')}
-                            </Link>
-                            .
-                        </p>
+                        <>
+                            <p className="text-sm text-gray-400">
+                                {t('security.page.forgotBefore')}
+                            </p>
+                            <p className="mt-1 text-sm text-gray-400">
+                                <Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/forgot-password">
+                                    {t('security.page.forgotLink')}
+                                </Link>
+                                .
+                            </p>
+                        </>
                     ) : (
                         <p className="text-sm text-amber-200">
                             {t('security.page.noSmtp')}

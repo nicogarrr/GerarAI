@@ -362,7 +362,10 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
 
             <p className="text-xs text-gray-500">
                 {t('settings.llm.paidNote')}{' '}
-                {t('settings.llm.privacyPrefix')} <a className="relative text-teal-300 underline underline-offset-4 before:absolute before:-inset-4 before:content-[''] hover:text-teal-200" href="/privacidad">{t('settings.llm.privacyLink')}</a>.
+                {t('settings.llm.privacyPrefix')}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+                <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/privacidad">{t('settings.llm.privacyLink')}</a>.
             </p>
 
             {testResult ? (
