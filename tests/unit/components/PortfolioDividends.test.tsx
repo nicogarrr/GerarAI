@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 
 vi.mock('@/components/portfolio/SyncDividendsButton', () => ({ default: ({ userId }: { userId: string }) => <button>sync-{userId}</button> }));
-vi.mock('@/components/portfolio/AutoSyncDividends', () => ({ default: ({ userId }: { userId: string }) => <span>auto-{userId}</span> }));
+vi.mock('@/components/portfolio/AutoSyncDividends', () => ({ default: ({ userId }: { userId: string }) => <span data-testid="auto-sync">auto-{userId}</span> }));
 import PortfolioDividends from '@/components/portfolio/PortfolioDividends';
 
 beforeAll(() => {
@@ -190,5 +190,24 @@ describe('PortfolioDividends declarados y cobertura', () => {
     it('supuestos fiscales se listan', () => {
         render(<PortfolioDividends projection={proj({ positions: [position()], fiscal_conditions: ['Condicion A', 'Condicion B'] })} />);
         expect(screen.getByText('Condicion B')).toBeInTheDocument();
+    });
+});
+
+describe('PortfolioDividends: auto-sync según bruto y posiciones pendientes', () => {
+    it.each([
+        ['bruto positivo con posiciones', 100, true, false, false],
+        ['bruto cero con posiciones sin sin_datos', 0, true, false, true],
+        ['bruto cero sin posiciones con sin_datos', 0, false, true, true],
+        ['bruto cero sin posiciones ni sin_datos', 0, false, false, false],
+        ['sin gross_summary con posiciones', undefined, true, false, true],
+    ])('%s', (_label, gross, hasPositions, hasMissing, expected) => {
+        const projection = proj({
+            gross_summary: gross === undefined ? undefined : { gross_total_base: gross, gross_unverified_base: 0, complete: true },
+            positions: hasPositions ? [position()] : [],
+            coverage: { with_data: 0, sin_datos: hasMissing ? ['KO'] : [], fx_missing: [], unknown_source_withholding: [] },
+        });
+        render(<PortfolioDividends projection={projection} userId="u-auto" />);
+        if (expected) expect(screen.getByTestId('auto-sync')).toHaveTextContent('u-auto');
+        else expect(screen.queryByTestId('auto-sync')).toBeNull();
     });
 });
