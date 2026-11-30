@@ -39,6 +39,16 @@ describe('DocumentsList orden', () => {
         expect(screen.queryAllByRole('link').length).toBe(0); // sin URL no hay enlace (la ficha queda como texto)
     });
 
+    it('el enlace del documento tiene caja táctil de 44px (375px)', () => {
+        render(<DocumentsList documents={[row({ id: 9, title: 'AAPL 10-Q (2026-06-27)', url: 'https://www.sec.gov/example' })]} />);
+        const link = screen.getByRole('link', { name: 'AAPL 10-Q (2026-06-27)' });
+        // Enlace independiente: inline-flex min-h-11 items-center (contrato 44px).
+        expect(link.className).toContain('inline-flex');
+        expect(link.className).toContain('min-h-11');
+        expect(link.className).toContain('items-center');
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+
     it('dentro del mismo tier ordena por fecha descendente y sin fecha al final', () => {
         render(
             <DocumentsList
