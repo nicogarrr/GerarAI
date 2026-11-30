@@ -22,7 +22,8 @@ export default function AutoSyncDividends({ userId }: { userId: string }) {
         const key = `gerarai:dividends-auto-sync:${userId}`;
         let active = true;
         try {
-            if (sessionStorage.getItem(key) === 'done') {
+            const previous = sessionStorage.getItem(key);
+            if (previous === 'done' || previous === 'running') {
                 setState('done');
                 return () => { active = false; };
             }
