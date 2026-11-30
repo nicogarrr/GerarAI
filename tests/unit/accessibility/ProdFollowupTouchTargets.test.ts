@@ -170,6 +170,16 @@ describe('production mobile follow-up touch controls', () => {
         expect(total).toBeGreaterThan(0);
         expect(tactile).toBe(total);
     });
+    it('keeps portfolio forecast thesis links at 44px touch targets (375px)', () => {
+        // Medido a 375px en local (cuenta audit, pestaña Previsión): el enlace
+        // «GOOGL» de la posición más pesada medía h=16 w=52. Hermanos del
+        // ExcludedList de #6102 (mismo destino view=thesis, misma receta).
+        const forecast = src('components/portfolio/PortfolioForecast.tsx');
+        const thesis = (forecast.match(/\?view=thesis`\}/g) || []).length;
+        const tactile = (forecast.match(/\?view=thesis`\}\s*\n\s*className="inline-flex min-h-11 items-center/g) || []).length;
+        expect(thesis).toBeGreaterThan(0);
+        expect(tactile).toBe(thesis);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
