@@ -80,6 +80,12 @@ describe('production mobile follow-up touch controls', () => {
         expect(src('components/research/FundHoldersPanel.tsx')).toMatch(NAME);
         expect(src('components/research/InstitutionalHoldersPanel.tsx')).toMatch(NAME);
     });
+    it('keeps guide-context news headlines at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (vista seguimiento): los titulares de
+        // «Ultimas noticias» del panel de contexto median 36px (multilinea
+        // inline). Mismo patron aceptado que NewsHeadline (#6063).
+        expect(src('components/research/GuideContextPanel.tsx')).toContain('className="inline-flex min-h-11 min-w-0 max-w-full items-center [overflow-wrap:anywhere] text-teal-300 underline">{news.title}</a>');
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
