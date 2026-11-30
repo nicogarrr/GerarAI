@@ -50,3 +50,23 @@ describe('ThesisMemo barra de riesgo de valoración', () => {
         expect(riskBar().className).toContain('bg-amber-400');
     });
 });
+
+describe('ThesisMemo scores ausentes', () => {
+    it('score ausente o no numerico sale «N/D», nunca «NaN/100» ni 0/100 inventado', () => {
+        render(<ThesisMemo thesis={thesis({
+            data_confidence_score: undefined,
+            source_coverage_score: null,
+            red_team_score: 'ochenta',
+            valuation_risk_score: Number.NaN,
+        })} />);
+        expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+        expect(screen.queryByText('0/100')).not.toBeInTheDocument();
+        expect(screen.getAllByText('N/D').length).toBeGreaterThanOrEqual(4);
+    });
+    it('score numerico sigue saliendo como n/100', () => {
+        render(<ThesisMemo thesis={thesis({})} />);
+        expect(screen.getByText('80/100')).toBeInTheDocument();
+        expect(screen.getByText('90/100')).toBeInTheDocument();
+        expect(screen.getByText('70/100')).toBeInTheDocument();
+    });
+});

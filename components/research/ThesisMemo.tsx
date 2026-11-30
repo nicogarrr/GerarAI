@@ -126,18 +126,21 @@ function NarrativeText({ text, sourceLabel }: { text: string; sourceLabel: strin
     : <span key={index}>{cleanThesisText(part)}</span>)}</>;
 }
 
-function ScoreBar({ label, value, scale = 'quality', legend }: { label: string; value: number; scale?: 'quality' | 'risk'; legend: string }) {
-  const clamped = Math.max(0, Math.min(100, value));
+function ScoreBar({ label, value, scale = 'quality', legend }: { label: string; value: number | null | undefined; scale?: 'quality' | 'risk'; legend: string }) {
+  // Score ausente o no numerico (backend antiguo sin el campo): N/D, nunca
+  // «NaN/100» ni un 0/100 inventado (veracidad).
+  const numeric = typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const clamped = numeric === null ? 0 : Math.max(0, Math.min(100, numeric));
   // 'quality': cuanto más alto, mejor. 'risk' (riesgo de valoración): cuanto
   // más alto, peor; sin invertir, una especulativa (75/100) salía en verde.
   const good = scale === 'risk' ? clamped < 40 : clamped >= 70;
   const mid = scale === 'risk' ? clamped < 70 : clamped >= 40;
-  const tone = good ? 'bg-teal-400' : mid ? 'bg-amber-400' : 'bg-red-400';
+  const tone = numeric === null ? 'bg-gray-800' : good ? 'bg-teal-400' : mid ? 'bg-amber-400' : 'bg-red-400';
   return (
     <div className="min-w-0">
       <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="truncate text-gray-400">{label}</span>
-        <span className="font-mono text-gray-300">{clamped}/100</span>
+        <span className="font-mono text-gray-300">{numeric === null ? 'N/D' : `${clamped}/100`}</span>
       </div>
       <div className="mt-1 h-1.5 w-full rounded-full bg-gray-800">
         <div className={`h-1.5 rounded-full ${tone}`} style={{ width: `${clamped}%` }} />
