@@ -397,7 +397,7 @@
         @apply flex flex-col items-center gap-3 py-5 text-xs leading-5 text-gray-500 sm:flex-row sm:items-center sm:justify-between;
     }
     .public-footer-link {
-        @apply text-gray-400 underline-offset-4 transition-colors hover:text-teal-400 hover:underline;
+        @apply text-gray-400 underline-offset-4 transition-colors hover:text-teal-400 hover:underline min-w-11 justify-center;
     }
 }
 /* Market News Component Styles */
