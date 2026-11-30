@@ -46,6 +46,8 @@ MAX_XLSX_SHEETS = 100
 MAX_XLSX_ROWS = 50_000
 MAX_XLSX_COLUMNS = 512
 MAX_XLSX_CELLS = 1_000_000
+MAX_PDF_PAGES = 1000
+MAX_PDF_TEXT_CHARS = 5_000_000
 
 
 def _guard_ooxml_zip(content: bytes) -> None:
@@ -541,11 +543,19 @@ class DocumentIngestionService:
     def _parse_pdf(self, content: bytes) -> ParsedDocument:
         from pypdf import PdfReader
 
+        if b"%PDF-" not in content[:1024]:
+            raise ValueError("El documento no es un PDF valido (cabecera ausente)")
         reader = PdfReader(BytesIO(content))
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise ValueError(f"El PDF supera el limite de {MAX_PDF_PAGES} paginas")
         blocks = []
+        total_chars = 0
         for page_index, page in enumerate(reader.pages):
             text = _compact(page.extract_text() or "")
             if text:
+                total_chars += len(text)
+                if total_chars > MAX_PDF_TEXT_CHARS:
+                    raise ValueError("El texto extraido del PDF supera el limite de ingesta")
                 blocks.append(ParsedBlock(text=text, metadata={"page": page_index + 1}))
         return ParsedDocument(blocks=blocks, parser="pypdf")
 

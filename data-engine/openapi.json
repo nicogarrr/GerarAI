@@ -36258,7 +36258,7 @@
     },
     "/api/companies/search": {
       "get": {
-        "description": "Busqueda de empresas en el master propio (ticker y nombre).\n\nPrimera fuente del buscador de la app: no consume la cuota del\nproveedor externo (60 req/min en plan free, compartida por toda la\napp) y devuelve los tickers CANONICOS del master. Orden: ticker\nexacto, prefijo de ticker, prefijo de nombre y resto de parciales.",
+        "description": "Busqueda de empresas en el master propio (ticker y nombre).\n\nPrimera fuente del buscador de la app: no consume la cuota del\nproveedor externo (60 req/min en plan free, compartida por toda la\napp) y devuelve los tickers CANONICOS del master. Orden: ticker\nexacto, prefijo de ticker, prefijo de nombre y resto de parciales.\nSin ninguna coincidencia literal hay un respaldo tolerante a erratas\n(caso real 2026-11-19: \u00abAntrophic\u00bb no devolv\u00eda nada y la app solo\nofrec\u00eda \u00abAbrir la ficha de ANTROPHIC\u00bb, una ficha vac\u00eda, el mismo d\u00eda\nde la IPO de Anthropic).",
         "operationId": "search_companies_api_companies_search_get",
         "parameters": [
           {

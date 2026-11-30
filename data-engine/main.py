@@ -204,6 +204,10 @@ app.add_middleware(
         # decodificado contra MAX_DOCUMENT_BYTES (15MB) y el middleware deja
         # margen de ~1MB para el overhead multipart (boundaries + headers).
         "/api/sources/documents/ingest-file": 16 * 1024 * 1024,
+        # Importaciones de cartera (MAX_IBKR_IMPORT_BYTES=15MB, MAX_IMPORT_BYTES=10MB + multipart).
+        "/api/portfolio/import/ibkr/xml": 16 * 1024 * 1024,
+        "/api/portfolio/import/ibkr/csv": 16 * 1024 * 1024,
+        "/api/portfolio/import/file": 11 * 1024 * 1024,
     },
 )
 app.add_middleware(

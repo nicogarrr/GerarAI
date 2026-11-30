@@ -165,6 +165,11 @@ def tagged_annual_reports(filings: list[NsmFiling], max_filings: int = 5) -> lis
     return [by_period[p] for p in sorted(by_period, reverse=True)][:max_filings]
 
 
+_MAX_PACKAGE_REPORT_BYTES = 50 * 1024 * 1024
+_MAX_PACKAGE_RATIO = 200
+_MIN_RATIO_CHECK_BYTES = 1024 * 1024
+
+
 def report_from_package(blob: bytes) -> tuple[bytes, str]:
     """(bytes del informe iXBRL, ruta dentro del paquete).
 
@@ -184,7 +189,23 @@ def report_from_package(blob: bytes) -> tuple[bytes, str]:
             if not candidates:
                 raise NsmError("paquete sin informe xhtml")
             name = max(candidates, key=lambda n: zf.getinfo(n).file_size)
-            return zf.read(name), name
+            info = zf.getinfo(name)
+            if info.file_size > _MAX_PACKAGE_REPORT_BYTES:
+                raise NsmError("paquete excede el tamano maximo permitido")
+            if (
+                info.file_size >= _MIN_RATIO_CHECK_BYTES
+                and info.file_size > _MAX_PACKAGE_RATIO * max(info.compress_size, 1)
+            ):
+                raise NsmError("paquete con compresion anomala (posible zip bomb)")
+            chunks: list[bytes] = []
+            read_total = 0
+            with zf.open(info, "r") as stream:
+                while chunk := stream.read(64 * 1024):
+                    read_total += len(chunk)
+                    if read_total > _MAX_PACKAGE_REPORT_BYTES:
+                        raise NsmError("paquete excede el tamano maximo permitido")
+                    chunks.append(chunk)
+            return b"".join(chunks), name
     except zipfile.BadZipFile as exc:
         raise NsmError(f"paquete ilegible: {exc}") from exc
 

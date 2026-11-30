@@ -1,6 +1,7 @@
 """Inventory of persisted coverage, not a claim that upstream providers are live."""
 from __future__ import annotations
 
+import inspect
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -48,7 +49,9 @@ def _eligible_total(db: Session, label: str, source_name: str | None) -> int | N
 
 
 _CACHE: dict[int, tuple[float, dict]] = {}
+_TENANT_LOCKS: dict[int, threading.Lock] = {}
 _LOCK = threading.Lock()
+_READ_STATEMENT_TIMEOUT_MS = 25_000
 # El inventario agrupa por fuente sobre tablas grandes (precios, hechos,
 # noticias): la lectura en frio tarda >10 s en prod (medido 16,4 s). Con TTL
 # 60 s ese coste se repetia cada minuto por worker; 10 min de frescura es
@@ -318,6 +321,13 @@ def inventory(
             "freshness_basis": "Última escritura en la BD, no fecha del dato ni prueba de disponibilidad del proveedor."}
 
 
+def _tenant_lock(tenant: int) -> threading.Lock:
+    with _LOCK:
+        if len(_TENANT_LOCKS) > 256 and tenant not in _TENANT_LOCKS:
+            _TENANT_LOCKS.clear()
+        return _TENANT_LOCKS.setdefault(tenant, threading.Lock())
+
+
 def read_inventory(db: Session) -> dict:
     tenant = db.info.get("tenant_id")
     if tenant is None:
@@ -326,9 +336,17 @@ def read_inventory(db: Session) -> dict:
         cached = _CACHE.get(tenant)
         if cached and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
             return cached[1]
-    result = inventory(db)
-    with _LOCK:
-        if len(_CACHE) > 128:
-            _CACHE.clear()
-        _CACHE[tenant] = (time.monotonic(), result)
-    return result
+    with _tenant_lock(tenant):
+        with _LOCK:
+            cached = _CACHE.get(tenant)
+            if cached and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
+                return cached[1]
+        if "statement_timeout_ms" in inspect.signature(inventory).parameters:
+            result = inventory(db, statement_timeout_ms=_READ_STATEMENT_TIMEOUT_MS)
+        else:
+            result = inventory(db)
+        with _LOCK:
+            if len(_CACHE) > 128:
+                _CACHE.clear()
+            _CACHE[tenant] = (time.monotonic(), result)
+        return result
