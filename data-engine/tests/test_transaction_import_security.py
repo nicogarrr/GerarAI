@@ -135,10 +135,15 @@ def test_upload_file_just_under_limit_is_parsed(env):
 def test_preview_endpoint_rejects_oversized_content(env):
     """El preview JSON acota el campo content (validacion 422 de pydantic)."""
     client = env
+    # Cuerpo JSON ya serializado: evita copias extra de ~10 MB (json.dumps +
+    # encode) que, con xdist y poca memoria, tumbaban el worker.
+    payload = b'{"filename": "big.csv", "content": "' + b"a" * (MAX_IMPORT_BYTES + 1) + b'"}'
     resp = client.post(
         "/api/portfolio/import/preview",
-        json={"filename": "big.csv", "content": "a" * (MAX_IMPORT_BYTES + 1)},
+        content=payload,
+        headers={"Content-Type": "application/json"},
     )
+    del payload
     assert resp.status_code == 422
 
 

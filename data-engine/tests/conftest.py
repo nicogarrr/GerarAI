@@ -435,3 +435,19 @@ def _redis_db_por_worker():
 def _reset_shared_redis_dedup_state():
     reset_shared_redis_dedup_state()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _hy4_window_open_unless_test_sets_it(request, monkeypatch):
+    """Los tests hy4 no dependen del reloj real.
+
+    `promotion_ended()` compara con la fecha actual y devuelve True para
+    siempre despues del tope; sin esto, estos tests pasan solo antes de esa
+    fecha. Se fija "ventana abierta"; el test que prueba el cierre la
+    sustituye por `lambda: True` (ver test_promotion_ceiling_*).
+    """
+    if not request.module.__name__.rsplit(".", 1)[-1].startswith("test_hy4"):
+        return
+    from app.llm import hy4
+
+    monkeypatch.setattr(hy4, "promotion_ended", lambda: False)
