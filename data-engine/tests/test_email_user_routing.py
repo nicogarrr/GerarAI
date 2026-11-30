@@ -348,3 +348,64 @@ def test_api_activar_con_binding_y_apagar(db):
     assert status["email"] == "propio@example.com"
     row = next(r for r in status["preferences"] if r["event_type"] == "earnings")
     assert row["enabled"] is True
+
+
+def test_sync_binding_commitea_y_cachea_solo_tras_commit(db):
+    """Con la cache TTL activa el correo ya esta guardado (no espera al TTL)."""
+    email_alerts.clear_binding_cache()
+    row = _bind(db, address="uno@example.com")
+    db.rollback()  # lo no commiteado se perderia: la fila debe seguir ahi
+    assert email_alerts.binding_for(db, 1, "user-a").id == row.id
+    assert email_alerts.is_binding_cached(db, 1, "user-a", "uno@example.com")
+    _bind(db, address="dos@example.com")
+    db.rollback()
+    assert email_alerts.binding_for(db, 1, "user-a").address == "dos@example.com"
+    # Sin cambio: no hay escritura ni error y la cache sigue vigente.
+    _bind(db, address="dos@example.com")
+    assert email_alerts.is_binding_cached(db, 1, "user-a", "dos@example.com")
+
+
+def test_sync_binding_fallo_de_commit_no_cachea(db, monkeypatch):
+    email_alerts.clear_binding_cache()
+
+    def boom():
+        raise RuntimeError("commit fallido")
+
+    monkeypatch.setattr(db, "commit", boom)
+    try:
+        _bind(db, address="tres@example.com")
+    except RuntimeError:
+        pass
+    assert not email_alerts.is_binding_cached(db, 1, "user-a", "tres@example.com")
+
+
+def test_cache_binding_ramas(db):
+    email_alerts.clear_binding_cache()
+    _bind(db, address="a@example.com")
+    assert not email_alerts.is_binding_cached(db, 1, "user-a", "otra@example.com")
+    _bind(db, address="a@example.com")
+    assert email_alerts.is_binding_cached(db, 1, "user-a", "a@example.com")
+    email_alerts.clear_binding_cache(db, tenant_id=1, user_id="user-a")
+    assert not email_alerts.is_binding_cached(db, 1, "user-a", "a@example.com")
+    _bind(db, address="a@example.com")
+    email_alerts.clear_binding_cache(db)
+    assert not email_alerts.is_binding_cached(db, 1, "user-a", "a@example.com")
+    _bind(db, address="a@example.com")
+    email_alerts.clear_binding_cache(tenant_id=1)
+    assert not email_alerts.is_binding_cached(db, 1, "user-a", "a@example.com")
+    email_alerts.clear_binding_cache()
+
+
+def test_cache_binding_caduca_y_expulsa(db, monkeypatch):
+    email_alerts.clear_binding_cache()
+    _bind(db, address="a@example.com")
+    monkeypatch.setattr(email_alerts, "_BINDING_CACHE_TTL_SECONDS", -1.0)
+    _bind(db, address="b@example.com")
+    assert not email_alerts.is_binding_cached(db, 1, "user-a", "b@example.com")
+    monkeypatch.setattr(email_alerts, "_BINDING_CACHE_TTL_SECONDS", 600.0)
+    monkeypatch.setattr(email_alerts, "_BINDING_CACHE_MAX_ENTRIES", 1)
+    _bind(db, user="user-x", address="x@example.com")
+    _bind(db, user="user-y", address="y@example.com")
+    assert not email_alerts.is_binding_cached(db, 1, "user-x", "x@example.com")
+    assert email_alerts.is_binding_cached(db, 1, "user-y", "y@example.com")
+    email_alerts.clear_binding_cache()

@@ -13,12 +13,49 @@ Mismas garantias que Telegram (``subscription_for``) y push
 """
 from __future__ import annotations
 
+import threading
+import time
+import weakref
+from collections import OrderedDict
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import EmailPreference, ResearchAlert, UserEmailBinding
+
+_BINDING_CACHE_TTL_SECONDS = 600.0
+_BINDING_CACHE_MAX_ENTRIES = 1024
+_BINDING_LOCK = threading.Lock()
+_BINDING_CACHES: weakref.WeakKeyDictionary[object, OrderedDict[tuple[int, str], tuple[str, float]]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def clear_binding_cache(db: Session | None = None, *, tenant_id: int | None = None, user_id: str | None = None) -> None:
+    """Limpia la cache de bindings (totalmente o para un bind/usuario concreto)."""
+    with _BINDING_LOCK:
+        if db is None and tenant_id is None and user_id is None:
+            _BINDING_CACHES.clear()
+            return
+        bind = db.get_bind() if db is not None else None
+        targets = [_BINDING_CACHES[bind]] if bind is not None and bind in _BINDING_CACHES else list(_BINDING_CACHES.values())
+        for cache in targets:
+            if tenant_id is not None and user_id is not None:
+                cache.pop((tenant_id, user_id), None)
+            else:
+                cache.clear()
+
+
+def _cache_for_db(db: Session) -> OrderedDict[tuple[int, str], tuple[str, float]] | None:
+    bind = db.get_bind()
+    if bind is None:
+        return None
+    cache = _BINDING_CACHES.get(bind)
+    if cache is None:
+        cache = OrderedDict()
+        _BINDING_CACHES[bind] = cache
+    return cache
 
 
 @dataclass(frozen=True)
@@ -39,19 +76,54 @@ def binding_for(db: Session, tenant_id: int, user_id: str) -> UserEmailBinding |
     )
 
 
+def is_binding_cached(db: Session, tenant_id: int, user_id: str, address: str) -> bool:
+    """True si el mismo binding (tenant, user, address) sigue vigente en cache TTL."""
+    now = time.monotonic()
+    key = (tenant_id, user_id)
+    with _BINDING_LOCK:
+        cache = _cache_for_db(db)
+        if cache is None:
+            return False
+        hit = cache.get(key)
+        if hit is not None:
+            cached_address, expires_at = hit
+            if expires_at > now and cached_address == address:
+                cache.move_to_end(key)
+                return True
+            cache.pop(key, None)
+    return False
+
+
 def sync_binding(db: Session, tenant_id: int, user_id: str, address: str) -> UserEmailBinding:
     """Crea o actualiza la direccion del usuario (solo con direccion firmada).
 
-    Idempotente: si no cambio, no escribe. El commit lo hace el llamador.
+    Idempotente: si no cambio, no escribe. Si crea o cambia la fila, hace el
+    commit aqui y SOLO despues rellena la cache TTL: una cache anterior al
+    commit dejaria el correo sin guardar hasta que expirase.
     """
     row = binding_for(db, tenant_id, user_id)
+    changed = False
     if row is not None:
         if row.address != address:
             row.address = address
-        return row
-    row = UserEmailBinding(tenant_id=tenant_id, user_id=user_id, address=address)
-    db.add(row)
-    db.flush()
+            changed = True
+    else:
+        row = UserEmailBinding(tenant_id=tenant_id, user_id=user_id, address=address)
+        db.add(row)
+        db.flush()
+        changed = True
+    if changed:
+        db.commit()
+
+    now = time.monotonic()
+    key = (tenant_id, user_id)
+    with _BINDING_LOCK:
+        cache = _cache_for_db(db)
+        if cache is not None:
+            cache[key] = (address, now + _BINDING_CACHE_TTL_SECONDS)
+            cache.move_to_end(key)
+            while len(cache) > _BINDING_CACHE_MAX_ENTRIES:
+                cache.popitem(last=False)
     return row
 
 

@@ -120,3 +120,26 @@ def test_partial_bootstrap_load_does_not_erase_archived_payload_on_write(db):
     full = db.scalar(select(ThesisVersion).where(ThesisVersion.company_id == cid))
     assert full.thesis_markdown == '# T'
     assert full.rating == 'hold'
+
+
+def test_single_build_defers_unused_payload_columns(db):
+    company = _company(db, 'QB')
+    _fill(db, company, thesis_versions=1, changes=1)
+    cid = company.id
+    db.expunge_all()
+    fresh_company = db.get(type(company), cid)
+    statements = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(db.get_bind(), 'before_cursor_execute', capture)
+    try:
+        snapshot = CompanySnapshotService().build(db, fresh_company)
+    finally:
+        event.remove(db.get_bind(), 'before_cursor_execute', capture)
+
+    assert snapshot.company.ticker == 'QB'
+    select_list = ' '.join(s.split('FROM', 1)[0] for s in statements)
+    for col in ('thesis_markdown', 'narrative_sections', 'invalidation_rules', 'model_snapshot', 'calculation_trace'):
+        assert col not in select_list

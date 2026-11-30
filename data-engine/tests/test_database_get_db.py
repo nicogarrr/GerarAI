@@ -230,3 +230,51 @@ def test_idioma_de_peticion_entra_en_db_info(entorno, monkeypatch):
         assert db.info["language"] == "en"
     finally:
         i18n.reset_language_scope(token)
+
+
+def test_email_binding_cache_avoids_repeated_reads_and_commits(entorno):
+    from sqlalchemy import event
+
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement.strip())
+
+    _agota(coredb.get_db(principal=_principal(email="cache@example.com"), request=_request()))
+    statements.clear()
+    event.listen(entorno, "before_cursor_execute", record)
+    try:
+        db = _agota(coredb.get_db(principal=_principal(email="cache@example.com"), request=_request()))
+    finally:
+        event.remove(entorno, "before_cursor_execute", record)
+
+    assert db.info["user_email"] == "cache@example.com"
+    assert not any("user_email_bindings" in s for s in statements)
+
+
+def test_tenant_language_reuses_loaded_tenant_metadata(entorno, monkeypatch):
+    from sqlalchemy import event
+
+    import app.core.i18n as i18n
+
+    with Session(entorno) as s:
+        s.add(Tenant(external_id=EXT, name="Lang", metadata_={"language": "en"}))
+        s.commit()
+
+    monkeypatch.setattr(
+        i18n, "get_settings", lambda: SimpleNamespace(i18n_generation_enabled=True)
+    )
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement.strip())
+
+    event.listen(entorno, "before_cursor_execute", record)
+    try:
+        db = _agota(coredb.get_db(principal=_principal(), request=_request()))
+    finally:
+        event.remove(entorno, "before_cursor_execute", record)
+
+    assert db.info["language"] == "en"
+    tenant_selects = [s for s in statements if "FROM tenants" in s]
+    assert len(tenant_selects) == 1

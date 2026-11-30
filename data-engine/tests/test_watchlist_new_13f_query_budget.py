@@ -1,4 +1,4 @@
-"""Measure the current linear read budget, not a claim of batching or latency."""
+"""Assert O(1) batched read budget for GET /api/watchlist/new-13f."""
 from datetime import date
 
 import pytest
@@ -13,7 +13,7 @@ from tests.test_institutional_new_positions import parsed_pair
 
 
 @pytest.mark.parametrize("count", [0, 1, 5, 12])
-def test_stored_snapshot_read_budget_is_one_plus_four_per_ticker(count):
+def test_stored_snapshot_read_budget_is_constant(count):
     with _db() as db:
         tenant = Tenant(external_id="budget", name="Budget tenant")
         other = Tenant(external_id="other", name="Other tenant")
@@ -47,5 +47,12 @@ def test_stored_snapshot_read_budget_is_one_plus_four_per_ticker(count):
             event.remove(db.bind, "before_cursor_execute", record)
         assert len(output["items"]) == count
         assert all(row["new_positions"]["count"] == 14 for row in output["items"])
-        assert len(statements) == 1 + 4 * count
+        expected_max = 1 if count == 0 else 5
+        assert len(statements) <= expected_max
         assert all(statement.lstrip().upper().startswith("SELECT") for statement in statements)
+        if count > 0:
+            single = ih.institutional_holders(db, "T0")
+            assert single is not None
+            first = next(row for row in output["items"] if row["ticker"] == "T0")
+            assert first["new_positions"] == single["new_positions"]
+            assert first["period"] == single["period"]

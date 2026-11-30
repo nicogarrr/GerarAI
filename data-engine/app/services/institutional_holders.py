@@ -31,8 +31,8 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import redact_secrets
 from app.models.entities import Company, ConnectorState, InstrumentReference
@@ -299,11 +299,8 @@ def linked_cusip_snapshot(db: Session, ticker: str, *, provider: str) -> LinkedS
     return LinkedSnapshot(company=company, cusip=cusip, identity=identity, doc=doc)
 
 
-def institutional_holders(db: Session, ticker: str) -> dict[str, Any] | None:
-    """Lectura para la ficha (sin red): el último trimestre guardado. None si el ticker no existe."""
-    snap = linked_cusip_snapshot(db, ticker, provider=PROVIDER)
-    if snap is None:
-        return None
+def _assemble_holder_payload(snap: LinkedSnapshot, facts: list[PublicFinancialFact]) -> dict[str, Any]:
+    """Construye la respuesta 13F de un snapshot vinculado y sus facts ya cargados."""
     base: dict[str, Any] = {"ticker": snap.company.ticker, "name": snap.company.name, "cusip": snap.cusip,
                             "identity_source": snap.identity, "limitations": list(LIMITATIONS),
                             "top_holders": [], "buyers": [], "sellers": [],
@@ -315,7 +312,7 @@ def institutional_holders(db: Session, ticker: str) -> dict[str, Any] | None:
             out_status["reason"] = snap.reason
         return out_status
     doc = snap.doc
-    facts = list(db.scalars(select(PublicFinancialFact).where(PublicFinancialFact.source_document_id == doc.id).order_by(PublicFinancialFact.id)))
+    assert doc is not None
     current = date.fromisoformat(doc.listing_key.split(":")[1])
     totals: dict[str, Any] = {}
     prior: date | None = None
@@ -374,6 +371,110 @@ def institutional_holders(db: Session, ticker: str) -> dict[str, Any] | None:
             "value_basis": "Valor USD declarado en el 13F al cierre del trimestre; no valor actual. Errores del declarante no corregidos.",
         },
     }
+
+
+def institutional_holders(db: Session, ticker: str) -> dict[str, Any] | None:
+    """Lectura para la ficha (sin red): el último trimestre guardado. None si el ticker no existe."""
+    snap = linked_cusip_snapshot(db, ticker, provider=PROVIDER)
+    if snap is None:
+        return None
+    facts = (
+        list(db.scalars(select(PublicFinancialFact).where(PublicFinancialFact.source_document_id == snap.doc.id)
+                        .order_by(PublicFinancialFact.id)))
+        if snap.status is None and snap.doc is not None
+        else []
+    )
+    return _assemble_holder_payload(snap, facts)
+
+
+def institutional_holders_many(db: Session, tickers: list[str]) -> dict[str, dict[str, Any] | None]:
+    """Lectura agregada por lote (queries O(1), sin N+1) del último 13F guardado."""
+    unique = list(dict.fromkeys(t.strip().upper() for t in tickers if t.strip()))
+    if not unique:
+        return {}
+    companies = {c.ticker: c for c in db.scalars(select(Company).where(Company.ticker.in_(unique)))}
+    if not companies:
+        return dict.fromkeys(unique)
+    refs = {
+        r.ticker_normalized: r
+        for r in db.scalars(select(InstrumentReference).where(InstrumentReference.ticker_normalized.in_(list(companies))))
+    }
+    snaps: dict[str, LinkedSnapshot] = {}
+    with_cusip: list[tuple[str, Company, str, str | None]] = []
+    for ticker, company in companies.items():
+        cusip, identity = _cusip(company, refs.get(ticker))
+        if cusip is None:
+            snaps[ticker] = LinkedSnapshot(company=company, cusip=None, identity=identity, doc=None, status="sin_identificador")
+        else:
+            with_cusip.append((ticker, company, cusip, identity))
+
+    docs_by_cid: dict[int, PublicSourceDocument] = {}
+    listing = PublicSourceDocument.listing_key
+    for start in range(0, len(with_cusip), 100):
+        chunk = with_cusip[start:start + 100]
+        match_conds = or_(*(
+            and_(PublicSourceDocument.company_id == company.id, listing.like(f"%:{cusip}"))
+            for _, company, cusip, _ in chunk
+        ))
+        ranked = (
+            select(
+                PublicSourceDocument,
+                func.row_number()
+                .over(
+                    partition_by=PublicSourceDocument.company_id,
+                    order_by=[listing.desc(), PublicSourceDocument.fetched_at.desc(), PublicSourceDocument.id.desc()],
+                )
+                .label("rank_"),
+            )
+            .where(PublicSourceDocument.provider == PROVIDER, match_conds)
+            .subquery()
+        )
+        aliased_doc = aliased(PublicSourceDocument, ranked)
+        for doc in db.scalars(select(aliased_doc).where(ranked.c.rank_ == 1)):
+            docs_by_cid[doc.company_id] = doc
+
+    missing_cids = [company.id for _, company, _, _ in with_cusip if company.id not in docs_by_cid]
+    pendiente_cids = (
+        set(db.scalars(select(PublicSourceDocument.company_id).where(
+            PublicSourceDocument.company_id.in_(missing_cids),
+            PublicSourceDocument.provider == PROVIDER,
+        ).distinct()))
+        if missing_cids
+        else set()
+    )
+    for ticker, company, cusip, identity in with_cusip:
+        doc = docs_by_cid.get(company.id)
+        if doc is not None:
+            snaps[ticker] = LinkedSnapshot(company=company, cusip=cusip, identity=identity, doc=doc)
+        elif company.id in pendiente_cids:
+            snaps[ticker] = LinkedSnapshot(
+                company=company, cusip=cusip, identity=identity, doc=None,
+                status="sin_snapshot_vinculado",
+                reason="hay snapshots guardados pero ninguno calculado para el CUSIP actual; "
+                       "el refresh lo recalcula (un snapshot legado u otro identificador no se sirve)",
+            )
+        else:
+            snaps[ticker] = LinkedSnapshot(company=company, cusip=cusip, identity=identity, doc=None, status="sin_datos")
+
+    facts_by_doc: dict[int, list[PublicFinancialFact]] = {}
+    if docs_by_cid:
+        doc_ids = [doc.id for doc in docs_by_cid.values()]
+        for fact in db.scalars(
+            select(PublicFinancialFact)
+            .where(PublicFinancialFact.source_document_id.in_(doc_ids))
+            .order_by(PublicFinancialFact.source_document_id, PublicFinancialFact.id)
+        ):
+            facts_by_doc.setdefault(fact.source_document_id, []).append(fact)
+
+    out: dict[str, dict[str, Any] | None] = {}
+    for ticker in unique:
+        snap = snaps.get(ticker)
+        if snap is None:
+            out[ticker] = None
+            continue
+        facts = facts_by_doc.get(snap.doc.id, []) if snap.status is None and snap.doc is not None else []
+        out[ticker] = _assemble_holder_payload(snap, facts)
+    return out
 
 
 def universe_cusips(db: Session) -> dict[str, Company]:
