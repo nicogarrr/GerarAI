@@ -17,6 +17,7 @@ function sourceHost(url: string): string {
     }
 }
 import SyncDividendsButton from '@/components/portfolio/SyncDividendsButton';
+import AutoSyncDividends from '@/components/portfolio/AutoSyncDividends';
 import { Panel } from '@/components/ui/panel';
 import {
     declaredFutureNoteView,
@@ -190,7 +191,14 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
 
     return (
         <div className="space-y-6">
-            {userId ? <div className="flex justify-end"><SyncDividendsButton userId={userId} /></div> : null}
+            {userId ? (
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                    {projection.months.length === 0 && projection.coverage.sin_datos.length > 0 ? (
+                        <AutoSyncDividends userId={userId} />
+                    ) : null}
+                    <SyncDividendsButton userId={userId} />
+                </div>
+            ) : null}
             {/* Sin badge INFERIDO/INGESTADO en cada tarjeta: la procedencia se explica
                 en «Supuestos fiscales y fuentes» y en el aviso junto al bruto. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
