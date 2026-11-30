@@ -30,10 +30,9 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).toMatch(/text-gray-300 before:absolute before:-inset-3\.5/);
     });
 
-    it('los enlaces del flujo de /temas (gastadores y cuello) amplían su zona con el pseudo-elemento', () => {
+    it('los enlaces de gastadores del flujo de /temas amplían su zona con el pseudo-elemento', () => {
         expect(src('app/(root)/temas/_components/ThemeFlow.tsx')).toMatch(/text-teal-300 before:absolute before:-inset-3\.5/);
-        // El cuello necesita -inset-4: con -inset-3.5 medía 42 px efectivos en prod (29-nov).
-        expect(src('app/(root)/temas/page.tsx')).toMatch(/text-teal-300 underline before:absolute before:-inset-4/);
+        // El cuello de /temas ya no usa halo: caja atómica de 44 px (#6063), ver el caso de abajo.
     });
 
     it('los tickers de exposición del flujo de /temas son chips reales de 44 px, SIN pseudo-expansión (Auditoría 18-nov: el halo -inset-x-1.5 solapaba 5,33 px entre tickers seguidos)', () => {
@@ -77,10 +76,9 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).toContain('sm:min-h-9');
     });
 
-    it('el enlace de cuello de botella de /temas amplía su zona inline a 46 px (42 medidos en prod, 29-nov)', () => {
-        // Enlace inline en una frase: pseudo -inset-4 (14px de texto + 32px).
+    it('el enlace de cuello de botella de /temas es una caja atómica de 44 px, sin halo (#6063: el halo solo cubría el primer fragmento si partía)', () => {
         const s = src('app/(root)/temas/page.tsx');
-        expect(s).toContain("className=\"relative text-teal-300 underline before:absolute before:-inset-4 before:content-[''] hover:text-teal-200\" href=\"/cuellos\"");
+        expect(s).toContain('className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/cuellos"');
     });
 
     it('las anclas de sección de /settings son 44×44 también con etiquetas cortas («IA» medía 39,7 px de ancho, 29-nov)', () => {
