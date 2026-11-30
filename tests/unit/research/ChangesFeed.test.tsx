@@ -23,6 +23,14 @@ describe('ChangesFeed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(screen.getAllByTestId('change-event')).toHaveLength(5);
   });
+  it('el enlace «Ver la tesis» tiene caja táctil de 44px (375px)', () => {
+    render(<ChangesFeed alerts={[]} changes={[mk(1)]} reviews={[]} ticker="AAPL" />);
+    const link = screen.getByRole('link', { name: 'Ver la tesis' });
+    // Enlace independiente: inline-flex min-h-11 items-center (contrato 44px).
+    expect(link.className).toContain('inline-flex');
+    expect(link.className).toContain('min-h-11');
+    expect(link.className).toContain('items-center');
+  });
   it('«Revisiones abiertas» es un filtro y conserva el registro original dentro', () => {
     const reviews = [{ id: 7, title: 'Revisar guía', summary: '', status: 'open', thesis_change_id: 1, news_event_id: null, created_at: '2026-10-02T00:00:00Z' }];
     render(<ChangesFeed alerts={[]} changes={[mk(1), mk(2)]} reviews={reviews} ticker="ASTS" />);
