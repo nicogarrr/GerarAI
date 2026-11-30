@@ -84,9 +84,8 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
             setKnowledge(readLibraryContext(marker));
         };
         queueMicrotask(sync);
-        const root = document.getElementById('content') ?? document.body;
         const observer = new MutationObserver(sync);
-        observer.observe(root, { childList: true, subtree: true });
+        observer.observe(document.body, { childList: true, subtree: true });
         return () => observer.disconnect();
     }, [pathname]);
 
@@ -94,9 +93,7 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
     // contexto vigente, p. ej. el de la Biblioteca; con detalle manda él.
     function openWithDetail(detail?: OpenBrainDetail | null) {
         setIsOpen(true);
-        if (detail) {
-            setKnowledge(knowledgeHandoff(detail));
-        }
+        if (detail) setKnowledge(knowledgeHandoff(detail));
         openSeqRef.current += 1;
         setOpenDetail({ detail: detail ?? null, seq: openSeqRef.current });
         void loadBrainPanel();

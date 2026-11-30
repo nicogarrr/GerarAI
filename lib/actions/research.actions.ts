@@ -438,30 +438,6 @@ type ResearchAlert = {
   source_url?: string | null;
 };
 
-type ResearchThesisGraph = {
-  ticker: string;
-  thesis_version_id: number;
-  nodes: Array<{
-    id: number;
-    node_key: string;
-    node_type: string;
-    label: string;
-    description: string;
-    status: string;
-    confidence: string;
-    materiality_score: number;
-    claim_ids: number[];
-    invalidation_conditions: string[];
-  }>;
-  edges: Array<{
-    id: number;
-    from_node_id: number;
-    to_node_id: number;
-    edge_type: string;
-    strength: string;
-  }>;
-};
-
 type ResearchPeerAnalysis = {
   ticker: string;
   status: string;
@@ -493,23 +469,6 @@ export type ResearchMoat = {
     supporting_claim_ids: number[];
     contradicting_claim_ids: number[];
   }>;
-};
-
-type ResearchRedTeam = {
-  id: number;
-  score: number;
-  status: string;
-  strongest_bear_case: string;
-  findings: Array<{
-    severity: string;
-    type: string;
-    message: string;
-    trace: Record<string, unknown>;
-  }>;
-  broken_assumptions: string[];
-  missing_risks: string[];
-  falsification_tests: string[];
-  created_at: string;
 };
 
 type ResearchLongTermForecast = {
@@ -896,8 +855,6 @@ export async function getResearchThesisWorkspace(ticker: string) {
     history: history.value,
     claims: claims.value,
     sections: sections.value,
-    graph: null as ResearchThesisGraph | null,
-    redTeam: null as ResearchRedTeam | null,
     historyDetail: historyDetail.value,
     partial: errors.length > 0,
     errors,

@@ -658,8 +658,6 @@ const EMPTY_VIEW_DATA: { [K in keyof ViewWorkspaces]: ViewWorkspaces[K] } = {
     history: [],
     claims: [],
     sections: [],
-    graph: null,
-    redTeam: null,
     historyDetail: { count: 0, history: [] },
     partial: true,
     errors: [],
