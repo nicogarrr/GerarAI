@@ -86,6 +86,17 @@ describe('production mobile follow-up touch controls', () => {
         // inline). Mismo patron aceptado que NewsHeadline (#6063).
         expect(src('components/research/GuideContextPanel.tsx')).toContain('className="inline-flex min-h-11 min-w-0 max-w-full items-center [overflow-wrap:anywhere] text-teal-300 underline">{news.title}</a>');
     });
+    it('keeps management-credibility form inputs at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (vista seguimiento, AAPL): los 6 inputs
+        // del formulario «Registrar promesa» (promise_date, expected_period,
+        // metric, target_value, unit, source_document_id) y el de explicacion
+        // median 40px. Fix scoped (el Input compartido no se toca).
+        const section = src('components/research/sections/ManagementCredibilitySection.tsx');
+        const total = (section.match(/<Input /g) || []).length;
+        const tactile = (section.match(/<Input className="min-h-11" /g) || []).length;
+        expect(total).toBeGreaterThan(0);
+        expect(tactile).toBe(total);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
