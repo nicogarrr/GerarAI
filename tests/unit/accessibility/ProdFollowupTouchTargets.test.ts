@@ -18,6 +18,17 @@ describe('production mobile follow-up touch controls', () => {
         expect(total).toBeGreaterThan(0);
         expect(tactile).toBe(total);
     });
+    it('keeps fuentes import/upload inputs at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (vista fuentes): los 4 inputs de los
+        // paneles «Subir fuente primaria» e «Importar desde URL» median 40px
+        // (w=267 h=40). Fix scoped (el Input compartido no se toca).
+        const ficha = src('app/(root)/research/[ticker]/page.tsx');
+        const addSource = ficha.split('data-testid="add-source"')[1] ?? '';
+        const total = (addSource.match(/<Input /g) || []).length;
+        const tactile = (addSource.match(/<Input className="min-h-11" /g) || []).length;
+        expect(total).toBeGreaterThan(0);
+        expect(tactile).toBe(total);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
