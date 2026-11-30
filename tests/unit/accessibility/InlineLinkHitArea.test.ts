@@ -100,4 +100,16 @@ describe('zona táctil de enlaces inline', () => {
         const s = src('components/settings/LlmSettingsForm.tsx');
         expect(s).toContain("relative text-teal-300 underline underline-offset-4 before:absolute before:-inset-4 before:content-[''] hover:text-teal-200\" href=\"/privacidad\"");
     });
+
+    it('el enlace «Ver resultados simulados de la IA» de paper-trading es una caja atómica de 44 px, sin pseudo', () => {
+        // Auditoría 375px (30-nov-2026, prod): el enlace partía en dos
+        // líneas (fragmentos 22,86x16 y 205,08x16) y el ::before solo
+        // cubría el primer fragmento: la segunda línea respondía en 16 px.
+        // Solución: caja inline-flex min-h-11 atómica (no fragmenta), sin
+        // pseudo-elemento. Geometría hit-testeada en
+        // e2e/paper-trading-ai-link-hitarea.spec.ts.
+        const s = src('app/(root)/paper-trading/page.tsx');
+        expect(s).toContain('href="/propicks?tab=paper" className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200"');
+    });
+
 });
