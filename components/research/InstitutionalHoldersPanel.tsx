@@ -33,7 +33,7 @@ function Row({ holder, intl, t, mode }: { holder: InstitutionalHolder; intl: str
     <li className="flex flex-col gap-1 border-b border-gray-800/70 py-2 last:border-0">
       <div className="flex items-baseline justify-between gap-3">
         {holder.filing_url ?? holder.prev_filing_url ? (
-          <a className="min-w-0 truncate text-sm font-medium text-teal-300 hover:text-teal-200" href={(holder.filing_url ?? holder.prev_filing_url) as string} rel="noopener noreferrer" target="_blank">{holder.name}</a>
+          <a className="inline-flex min-h-11 min-w-11 items-center truncate text-sm font-medium text-teal-300 hover:text-teal-200" href={(holder.filing_url ?? holder.prev_filing_url) as string} rel="noopener noreferrer" target="_blank">{holder.name}</a>
         ) : (
           <span className="min-w-0 truncate text-sm font-medium text-gray-100">{holder.name}</span>
         )}
@@ -127,7 +127,7 @@ export function InstitutionalHoldersPanel({ data, locale = DEFAULT_LOCALE }: { d
       </div>
       <p className="text-xs text-gray-500">
         {t('research.institucionales.source', { period: fmtDate(data.period, intl), prior: fmtDate(data.prior_period, intl) })}{' '}
-        {data.source ? <a className="text-teal-300 underline decoration-gray-700 underline-offset-4" href={data.source.dataset_url} rel="noopener noreferrer" target="_blank">{t('research.institucionales.sourceLink')}</a> : null}
+        {data.source ? <a className="inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4" href={data.source.dataset_url} rel="noopener noreferrer" target="_blank">{t('research.institucionales.sourceLink')}</a> : null}
         {' · '}{t('research.institucionales.limits')}
       </p>
     </section>

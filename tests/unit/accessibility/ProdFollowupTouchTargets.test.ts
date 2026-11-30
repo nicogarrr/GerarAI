@@ -48,6 +48,19 @@ describe('production mobile follow-up touch controls', () => {
         expect(total).toBeGreaterThan(0);
         expect(tactile).toBe(total);
     });
+    it('keeps seguimiento panel links at 44px touch targets (375px)', () => {
+        // Medido en produccion a 375px (vista seguimiento, AAPL): «Ver Form 4»
+        // y «Ver PTR» 14px, «Ver todos los politicos» 14px, «13F original» 14px,
+        // «Form 4 original» 20px, «SEC Form N-PORT» 14px y los nombres de fondos
+        // e inversores 20px. Fix: inline-flex min-h-11 (nombres tambien min-w-11).
+        const FIX = 'inline-flex min-h-11 items-center text-teal-300 underline';
+        for (const path of ['components/research/InsidersSection.tsx', 'components/research/PoliticiansSection.tsx', 'components/research/FundHoldersPanel.tsx', 'components/research/InstitutionalHoldersPanel.tsx', 'app/(root)/research/[ticker]/page.tsx']) {
+            expect(src(path)).toContain(FIX);
+        }
+        const NAME = 'inline-flex min-h-11 min-w-11 items-center truncate text-sm font-medium text-teal-300 hover:text-teal-200';
+        expect(src('components/research/FundHoldersPanel.tsx')).toContain(NAME);
+        expect(src('components/research/InstitutionalHoldersPanel.tsx')).toContain(NAME);
+    });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
         expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');

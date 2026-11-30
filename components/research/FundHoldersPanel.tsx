@@ -24,7 +24,7 @@ function Row({ fund, intl, t, mode }: { fund: FundHolder; intl: string; t: Retur
     <li className="flex flex-col gap-1 border-b border-gray-800/70 py-2 last:border-0">
       <div className="flex items-baseline justify-between gap-3">
         {fund.filing_url ? (
-          <a className="min-w-0 truncate text-sm font-medium text-teal-300 hover:text-teal-200" href={fund.filing_url} rel="noopener noreferrer" target="_blank">{fund.name}</a>
+          <a className="inline-flex min-h-11 min-w-11 items-center truncate text-sm font-medium text-teal-300 hover:text-teal-200" href={fund.filing_url} rel="noopener noreferrer" target="_blank">{fund.name}</a>
         ) : (
           <span className="min-w-0 truncate text-sm font-medium text-gray-100">{fund.name}</span>
         )}
@@ -110,7 +110,7 @@ export function FundHoldersPanel({ data, locale = DEFAULT_LOCALE }: { data: Fund
       <p className="text-xs text-gray-500">
         {t('research.fondos.source')}{' '}
         {data.source ? (
-          <a className="text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={data.source.page} rel="noopener noreferrer" target="_blank">SEC Form N-PORT Data Sets</a>
+          <a className="inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={data.source.page} rel="noopener noreferrer" target="_blank">SEC Form N-PORT Data Sets</a>
         ) : 'SEC Form N-PORT Data Sets'}
         {' · '}{t('research.fondos.limits')}
       </p>
