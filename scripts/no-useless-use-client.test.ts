@@ -164,7 +164,10 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'app/(root)/inversores/_components/InvestorViewSelector.tsx': 'useRouter, jsx-onChange',
 
   'components/forms/SignInForm.tsx': 'useRouter, useState, jsx-onSubmit, jsx-onClick, libreria cliente: react-hook-form, libreria cliente: sonner',
-  'app/(root)/error.tsx': 'useEffect, jsx-onClick',
+  'components/errors/RouteErrorView.tsx': 'useEffect, jsx-onClick (vista compartida de errores de ruta)',
+  'app/(root)/error.tsx': 'importa cliente: components/errors/RouteErrorView.tsx',
+  'app/(public)/error.tsx': 'importa cliente: components/errors/RouteErrorView.tsx',
+  'app/(auth)/error.tsx': 'importa cliente: components/errors/RouteErrorView.tsx',
   'components/settings/DcaAlertsForm.tsx': 'useState, jsx-onSubmit, jsx-onChange (ajustes globales DCA por tenant)',
   'components/watchlist/DcaAlertSettingsList.tsx': 'useState, jsx-onClick (paginación acotada de ajustes de aviso DCA)',
   'components/watchlist/LazyDcaControls.tsx': 'dynamic (frontera perezosa de las islas del panel DCA: DcaEvaluateButton, DcaHitRatesPopover)',

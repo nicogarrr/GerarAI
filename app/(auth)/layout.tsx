@@ -34,7 +34,9 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
         if (session?.user && isAccountActive(accountStatus)) redirect('/inicio');
     }
     return (
-        <main className={`auth-layout ${publicSans.className}`}>
+        <>
+            <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
+            <main id="content" tabIndex={-1} className={`auth-layout ${publicSans.className}`}>
             <section className="auth-left-section !px-6 sm:!px-8 lg:!px-12 xl:!px-20 scrollbar-hide-default">
                 {/* Tope de ancho: sin el, en pantallas ultrawide (2560px) el
                     formulario se estiraba a ~1150px y las lineas de texto
@@ -95,6 +97,7 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
             </section>
 
         </main>
+        </>
     )
 }
 export default Layout

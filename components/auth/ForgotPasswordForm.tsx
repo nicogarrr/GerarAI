@@ -31,11 +31,11 @@ export default function ForgotPasswordForm({
         return (
             <AuthFormNotice title={t('auth.forgotPassword.unavailableTitle')}>
                 {t('auth.forgotPassword.unavailableBody')}{' '}
-                <Link className="underline" href="/security">{t('auth.forgotPassword.securityLink')}</Link>.
+                <Link className="inline-flex min-h-11 items-center underline" href="/security">{t('auth.forgotPassword.securityLink')}</Link>.
                 {supportEmail ? (
-                    <> {t('auth.forgotPassword.unavailableContactPrefix')} <a className="underline" href={`mailto:${supportEmail}`}>{supportEmail}</a>.</>
+                    <> {t('auth.forgotPassword.unavailableContactPrefix')} <a className="inline-flex min-h-11 items-center underline" href={`mailto:${supportEmail}`}>{supportEmail}</a>.</>
                 ) : (
-                    <> {t('auth.forgotPassword.unavailableHelpPrefix')} <Link className="underline" href="/help">{t('auth.forgotPassword.helpLink')}</Link> {t('auth.forgotPassword.unavailableHelpSuffix')}</>
+                    <> {t('auth.forgotPassword.unavailableHelpPrefix')} <Link className="inline-flex min-h-11 items-center underline" href="/help">{t('auth.forgotPassword.helpLink')}</Link> {t('auth.forgotPassword.unavailableHelpSuffix')}</>
                 )}
             </AuthFormNotice>
         );
@@ -62,7 +62,7 @@ export default function ForgotPasswordForm({
                 <Label htmlFor="forgot-email">{t('auth.forgotPassword.emailLabel')}</Label>
                 <Input
                     autoComplete="email"
-                    className="mt-2"
+                    className="mt-2 min-h-11"
                     id="forgot-email"
                     onChange={(event) => setEmail(event.target.value)}
                     required
@@ -70,7 +70,7 @@ export default function ForgotPasswordForm({
                     value={email}
                 />
             </div>
-            <Button disabled={!hydrated || busy} type="submit">
+            <Button className="min-h-11" disabled={!hydrated || busy} type="submit">
                 {busy ? t('auth.forgotPassword.submitting') : t('auth.forgotPassword.submit')}
             </Button>
             <AuthFormResult message={message} isError={isError} />

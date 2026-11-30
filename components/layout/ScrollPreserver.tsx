@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { readScrollMemory, rememberScroll, restoreStep, writeScrollMemory } from '@/lib/nav/scroll-memory';
 
@@ -16,6 +16,21 @@ function sessionStore(): Storage | null {
 function maxScrollY(): number {
     const doc = document.scrollingElement ?? document.documentElement;
     return Math.max(0, doc.scrollHeight - window.innerHeight);
+}
+
+const SCROLL_WRITE_DEBOUNCE_MS = 150;
+
+function extractPageParam(queryString: string): string | null {
+    const params = new URLSearchParams(queryString);
+    return params.get('page') ?? params.get('pagina');
+}
+
+function pageParamChanged(currentSearch: string, href: string): boolean {
+    const qIdx = href.indexOf('?');
+    if (qIdx < 0) return extractPageParam(currentSearch) !== null;
+    const hashIdx = href.indexOf('#', qIdx);
+    const nextSearch = hashIdx >= 0 ? href.slice(qIdx + 1, hashIdx) : href.slice(qIdx + 1);
+    return extractPageParam(currentSearch) !== extractPageParam(nextSearch);
 }
 
 function navigationType(): string | undefined {
@@ -60,9 +75,24 @@ export function ScrollPreserver() {
     const savedRef = useRef<{ pathname: string; y: number } | null>(null);
     const firstRef = useRef(true);
     const navKeyRef = useRef(navKey);
+    const searchRef = useRef(search);
     const trackingRef = useRef(true);
     const popPendingRef = useRef(false);
     const cancelRestoreRef = useRef<(() => void) | null>(null);
+    const pendingWriteRef = useRef<{ key: string; y: number } | null>(null);
+    const writeTimerRef = useRef<number | null>(null);
+
+    const flushPendingWrite = useCallback((explicit?: { key: string; y: number }) => {
+        if (writeTimerRef.current !== null) {
+            window.clearTimeout(writeTimerRef.current);
+            writeTimerRef.current = null;
+        }
+        const entry = explicit ?? pendingWriteRef.current;
+        pendingWriteRef.current = null;
+        if (!entry) return;
+        const store = sessionStore();
+        writeScrollMemory(store, rememberScroll(readScrollMemory(store), entry.key, entry.y));
+    }, []);
 
     // Restauración manual: la del navegador llega antes que el contenido y
     // con la posición equivocada (y aquí se hace la buena).
@@ -83,16 +113,24 @@ export function ScrollPreserver() {
         const save = () => {
             frame = 0;
             if (!trackingRef.current) return;
-            const store = sessionStore();
-            writeScrollMemory(store, rememberScroll(readScrollMemory(store), navKeyRef.current, window.scrollY));
+            pendingWriteRef.current = { key: navKeyRef.current, y: window.scrollY };
+            if (writeTimerRef.current !== null) window.clearTimeout(writeTimerRef.current);
+            writeTimerRef.current = window.setTimeout(() => {
+                flushPendingWrite();
+            }, SCROLL_WRITE_DEBOUNCE_MS);
         };
         const onScroll = () => {
             if (!frame) frame = requestAnimationFrame(save);
         };
         const onPopState = () => {
-            // La URL ya es la de destino: lo último guardado es lo bueno.
+            // La URL ya es la de destino: vuelca cualquier escritura pendiente.
+            flushPendingWrite();
             trackingRef.current = false;
             popPendingRef.current = true;
+        };
+        const onPageHide = () => flushPendingWrite();
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') flushPendingWrite();
         };
         // Tocar un enlace congela la memoria (abajo); si no navega (se
         // arrastra para hacer scroll, se suelta fuera), el siguiente gesto de
@@ -103,18 +141,23 @@ export function ScrollPreserver() {
         };
         window.addEventListener('scroll', onScroll, { passive: true });
         window.addEventListener('popstate', onPopState);
+        window.addEventListener('pagehide', onPageHide);
+        document.addEventListener('visibilitychange', onVisibilityChange);
         for (const type of ['wheel', 'touchmove', 'keydown'] as const) {
             window.addEventListener(type, onIntent, { passive: true });
         }
         return () => {
             window.removeEventListener('scroll', onScroll);
             window.removeEventListener('popstate', onPopState);
+            window.removeEventListener('pagehide', onPageHide);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
             for (const type of ['wheel', 'touchmove', 'keydown'] as const) {
                 window.removeEventListener(type, onIntent);
             }
             if (frame) cancelAnimationFrame(frame);
+            flushPendingWrite();
         };
-    }, []);
+    }, [flushPendingWrite]);
 
     useEffect(() => {
         const onPointerDown = (event: PointerEvent) => {
@@ -124,20 +167,24 @@ export function ScrollPreserver() {
             if (!href.startsWith('/') || href.startsWith('//')) return;
             // Antes de la transición (y del recorte): posición real del usuario.
             cancelRestoreRef.current?.();
-            const store = sessionStore();
-            writeScrollMemory(store, rememberScroll(readScrollMemory(store), navKeyRef.current, window.scrollY));
+            flushPendingWrite({ key: navKeyRef.current, y: window.scrollY });
             trackingRef.current = false;
-            // Solo enlaces internos a la misma ruta (pestañas por query string).
-            if (href.startsWith(pathname + '?') || href === pathname) {
+            // Solo enlaces internos a la misma ruta sin ancla ni cambio de página.
+            if (
+                (href.startsWith(pathname + '?') || href === pathname) &&
+                !href.includes('#') &&
+                !pageParamChanged(searchRef.current, href)
+            ) {
                 savedRef.current = { pathname, y: window.scrollY };
             }
         };
         document.addEventListener('pointerdown', onPointerDown, true);
         return () => document.removeEventListener('pointerdown', onPointerDown, true);
-    }, [pathname]);
+    }, [flushPendingWrite, pathname]);
 
     useEffect(() => {
         navKeyRef.current = navKey;
+        searchRef.current = search;
         // Una restauración en curso es de la URL anterior.
         cancelRestoreRef.current?.();
         const resume = () => {
