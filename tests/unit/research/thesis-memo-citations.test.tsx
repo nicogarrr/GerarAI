@@ -14,7 +14,8 @@ const thesis = (over: Record<string, unknown>): ResearchThesis => ({
     ...over,
 } as unknown as ResearchThesis);
 
-const RECIPE = /relative (ml-1 )?whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4/;
+const CITE_RECIPE = /ml-1 inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-teal-400 underline/;
+const NARR_RECIPE = /relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4/;
 
 describe('ThesisMemo citas y ramas de procedencia', () => {
     it('las citas [n] de procedencia llevan la receta tactil de 46px y enlazan su URL', () => {
@@ -28,7 +29,7 @@ describe('ThesisMemo citas y ramas de procedencia', () => {
         })} />);
         const cite = screen.getByRole('link', { name: 'Fuente 1' });
         expect(cite).toHaveAttribute('href', 'https://sec.gov/x');
-        expect(cite.className).toMatch(RECIPE);
+        expect(cite.className).toMatch(CITE_RECIPE);
     });
 
     it('la URL de la narrativa se pinta como «Fuente» con la misma receta', () => {
@@ -37,7 +38,7 @@ describe('ThesisMemo citas y ramas de procedencia', () => {
         })} />);
         const link = screen.getByRole('link', { name: 'Fuente' });
         expect(link).toHaveAttribute('href', 'https://example.com/informe');
-        expect(link.className).toMatch(RECIPE);
+        expect(link.className).toMatch(NARR_RECIPE);
     });
 
     it('catalizadores con franja horaria y estimación de BPA las muestran', () => {

@@ -447,7 +447,7 @@ export default function ThesisMemo({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 aria-label={t('research.memo.sourceN', { n: index + 1 })}
-                                className="relative ml-1 whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']"
+                                className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-teal-400 underline"
                               >
                                 [{index + 1}]
                               </a>
