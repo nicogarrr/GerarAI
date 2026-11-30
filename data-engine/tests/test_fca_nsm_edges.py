@@ -209,3 +209,45 @@ def test_report_from_package_rejects_zip_bomb():
         zf.writestr("reports/annual.xhtml", b"\0" * (2 * 1024 * 1024))
     with pytest.raises(nsm.NsmError, match="zip bomb"):
         nsm.report_from_package(buf.getvalue())
+
+
+def _fake_zip_declaring_small(real_size: int, declared: int):
+    """ZipFile falso: la cabecera declara ``declared`` bytes y el flujo trae ``real_size``."""
+    info = SimpleNamespace(file_size=declared, compress_size=declared)
+
+    class _FakeZip:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def namelist(self):
+            return ["reports/annual.xhtml"]
+
+        def getinfo(self, _name):
+            return info
+
+        def open(self, _info, _mode="r"):
+            return io.BytesIO(b"x" * real_size)
+
+    return _FakeZip
+
+
+def test_report_from_package_rejects_stream_larger_than_declared_size(monkeypatch):
+    # El tope sobre file_size declarado no basta: un zip puede mentir. El tope
+    # sobre los bytes realmente leidos es el que corta la descompresion.
+    monkeypatch.setattr(nsm, "_MAX_PACKAGE_REPORT_BYTES", 100)
+    monkeypatch.setattr(nsm.zipfile, "ZipFile", _fake_zip_declaring_small(real_size=300, declared=10))
+    with pytest.raises(nsm.NsmError, match="tamano maximo"):
+        nsm.report_from_package(b"PK\x03\x04fake")
+
+
+def test_report_from_package_accepts_stream_within_cap(monkeypatch):
+    monkeypatch.setattr(nsm, "_MAX_PACKAGE_REPORT_BYTES", 100)
+    monkeypatch.setattr(nsm.zipfile, "ZipFile", _fake_zip_declaring_small(real_size=80, declared=80))
+    data, name = nsm.report_from_package(b"PK\x03\x04fake")
+    assert data == b"x" * 80 and name == "reports/annual.xhtml"

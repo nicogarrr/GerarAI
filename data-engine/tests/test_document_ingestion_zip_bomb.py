@@ -150,3 +150,34 @@ def test_pdf_rejects_missing_header_page_cap_and_text_cap(monkeypatch):
     monkeypatch.setattr(ingestion, "MAX_PDF_PAGES", 1)
     with pytest.raises(ValueError, match="paginas"):
         DocumentIngestionService()._parse_pdf(pdf_buf.getvalue())
+
+
+def _fake_pdf_reader(monkeypatch, page_texts):
+    import pypdf
+
+    class _Page:
+        def __init__(self, text):
+            self._text = text
+
+        def extract_text(self):
+            return self._text
+
+    class _Reader:
+        def __init__(self, _stream):
+            self.pages = [_Page(t) for t in page_texts]
+
+    monkeypatch.setattr(pypdf, "PdfReader", _Reader)
+
+
+def test_pdf_text_cap_rejects_extracted_text_over_the_limit(monkeypatch):
+    _fake_pdf_reader(monkeypatch, ["a" * 6, "b" * 6])
+    monkeypatch.setattr(ingestion, "MAX_PDF_TEXT_CHARS", 10)
+    with pytest.raises(ValueError, match="limite de ingesta"):
+        DocumentIngestionService()._parse_pdf(b"%PDF-1.4 fake")
+
+
+def test_pdf_text_cap_accepts_text_at_the_limit(monkeypatch):
+    _fake_pdf_reader(monkeypatch, ["a" * 5, "b" * 5])
+    monkeypatch.setattr(ingestion, "MAX_PDF_TEXT_CHARS", 10)
+    parsed = DocumentIngestionService()._parse_pdf(b"%PDF-1.4 fake")
+    assert [b.metadata["page"] for b in parsed.blocks] == [1, 2]
