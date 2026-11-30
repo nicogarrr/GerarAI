@@ -104,7 +104,7 @@ Coste 0 EUR, solo lectura sobre Atlas:
   Instalacion actual en la VM desconocida, pendiente de verificar; cuando se
   instale, la frescura la vigila `scripts/ops/check-backup-freshness.sh`.
 - M0 no tiene backups gestionados: si el cron no corre, no hay segunda copia.
-  Verifica el primer domingo que aparece un `backups/mongo-*.age` nuevo.
+  Verifica el primer domingo que aparece un `backups-mongo/mongo-*.archive.gz.age` nuevo.
 
 ## Backup diario PG: verificacion estricta
 

@@ -2,8 +2,8 @@
 
 Base auditada: bc11ea711fd42ef2d539479f160afdf278f8e907.
 
-Los carriles ya estaban separados por proceso: default, prices, KPI (4
-hilos), thesis (2), alerts (2, colas alerts+computed), GDELT (2). Los hilos
+Los carriles ya estaban separados por proceso: default, prices, KPI (1
+hilo en `docker-compose.prod.yml`), thesis (2), alerts (2, colas alerts+computed), GDELT (2). Los hilos
 de default y prices son configurables con `WORKER_THREADS` (defectos 4 y 2 en
 `docker-compose.prod.yml`). Un proceso por servicio, con pool SQLAlchemy por
 proceso segun `docker-compose.prod.yml`: workers 4+2 y worker principal 8+2
@@ -33,9 +33,10 @@ fisica de la VM 2 OCPU / 12 GB: no ejecuta carga ni despliega en produccion.
   ya aceptado. Pueden superar temporalmente el tope durante retry/promocion;
   en ese estado no se admiten documentos nuevos. No es un limite duro de RAM.
 
-Configuracion compartida por productores: `KPI_QUEUE_MAX_PENDING=500`,
-`KPI_DEFER_LEASE_SECONDS=900`. El worker KPI mantiene 4 hilos y limita el
-prefetch local normal/diferido a 4. Backfill sigue cada 5 minutos. No se
+Configuracion compartida por productores: `KPI_QUEUE_MAX_PENDING=100`
+(`docker-compose.prod.yml`), `KPI_DEFER_LEASE_SECONDS=900`. El worker KPI
+mantiene 1 hilo y limita el prefetch local normal/diferido a 1. Backfill
+sigue cada 5 minutos. No se
 purga ninguna cola ni documento. Documentos agotados conservan su flag.
 
 ## Benchmark reproducible, sintetico (no datos de produccion)
