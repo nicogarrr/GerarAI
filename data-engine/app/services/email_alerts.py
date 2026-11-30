@@ -97,16 +97,23 @@ def is_binding_cached(db: Session, tenant_id: int, user_id: str, address: str) -
 def sync_binding(db: Session, tenant_id: int, user_id: str, address: str) -> UserEmailBinding:
     """Crea o actualiza la direccion del usuario (solo con direccion firmada).
 
-    Idempotente: si no cambio, no escribe. El commit lo hace el llamador.
+    Idempotente: si no cambio, no escribe. Si crea o cambia la fila, hace el
+    commit aqui y SOLO despues rellena la cache TTL: una cache anterior al
+    commit dejaria el correo sin guardar hasta que expirase.
     """
     row = binding_for(db, tenant_id, user_id)
+    changed = False
     if row is not None:
         if row.address != address:
             row.address = address
+            changed = True
     else:
         row = UserEmailBinding(tenant_id=tenant_id, user_id=user_id, address=address)
         db.add(row)
         db.flush()
+        changed = True
+    if changed:
+        db.commit()
 
     now = time.monotonic()
     key = (tenant_id, user_id)
