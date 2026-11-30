@@ -38,7 +38,14 @@ export default function SavingsProjection() {
             setPlan(record);
             setProjection(data);
             if (typeof data.monthly_contribution === 'number') setMonthly(f.formatNumberForInput(data.monthly_contribution));
+            // La proyección puede no devolver divisa aunque el plan ya la tenga
+            // registrada (p. ej. plan legacy que acaba de fijarla): la divisa
+            // del plan es la fuente y evita que el formulario vuelva a pedirla.
+            const planCurrency = typeof record?.monthly_contribution_currency === 'string'
+                ? record.monthly_contribution_currency.toUpperCase()
+                : '';
             if (data.currency) setCurrency(data.currency);
+            else if (planCurrency) setCurrency(planCurrency);
             else if (data.plan_exists) setCurrency('');
             if (data.horizon_years) setYears(data.horizon_years);
         }).catch(() => { if (active) setError(ti('portfolio.savings.errReadPlan')); })

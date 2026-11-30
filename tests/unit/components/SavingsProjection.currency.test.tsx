@@ -18,4 +18,13 @@ describe('SavingsProjection: divisa del plan fuera de la lista habitual', () => 
         await waitFor(() => expect(select.value).toBe('DKK'));
         expect(Array.from(select.options).map((o) => o.value)).toContain('DKK');
     });
+
+    it('usa la divisa registrada en el plan si la proyección no la devuelve', async () => {
+        getPlan.mockResolvedValue({ plan_exists: true, monthly_contribution: 500, monthly_contribution_currency: 'EUR' });
+        getSavingsProjection.mockResolvedValue({ plan_exists: true, preview: false, monthly_contribution: 500, currency: null,
+            horizon_years: 20, initial_capital: 0, portfolio_included: false, status: 'ok', scenarios: [], assumptions: [] });
+        render(<SavingsProjection />);
+        const select = screen.getByLabelText('Divisa de la aportación') as HTMLSelectElement;
+        await waitFor(() => expect(select.value).toBe('EUR'));
+    });
 });
