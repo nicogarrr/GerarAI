@@ -252,7 +252,6 @@ const KNOWN_ORPHANS = {
   'common.labels.price': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.score': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.coverage': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
-  'common.labels.confidence': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.missing': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'ui.dialog.close': 'copy del dialogo/modal; el cierre todavia se localiza inline',
   'ui.dialog.confirm': 'copy del dialogo/modal; la confirmacion todavia se localiza inline',

@@ -511,7 +511,7 @@ export function DecisionAndRealityPanel({
                   <p className="text-gray-400" title={ti('research.journal.marginHint')}>{describeFairValue(entry.fair_value_on_day, ti, locale)}</p>
                   <MutationForm action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-1" successMessage={ti('research.journal.unlinked')}>
                     <input name="transaction_id" type="hidden" value="" />
-                    <button className="text-gray-500 underline hover:text-gray-300" type="submit">{isAutoLinked(entry.metadata) ? ti('research.journal.fixUnlink') : ti('research.journal.unlink')}</button>
+                    <button className="inline-flex min-h-11 items-center text-gray-500 underline hover:text-gray-300 sm:min-h-0" type="submit">{isAutoLinked(entry.metadata) ? ti('research.journal.fixUnlink') : ti('research.journal.unlink')}</button>
                   </MutationForm>
                 </div>
               ) : trades.length > 0 ? (
@@ -531,7 +531,7 @@ export function DecisionAndRealityPanel({
                   ) : null}
                   {tradesForEntry(trades, entry.metadata).length > 0 ? (
                     <>
-                  <select aria-label={ti('research.journal.linkLabel')} className={`${selectClass} h-8 text-xs`} defaultValue="" name="transaction_id" required>
+                  <select aria-label={ti('research.journal.linkLabel')} className={`${selectClass} min-h-11 text-base sm:h-9 sm:min-h-0 sm:text-sm`} defaultValue="" name="transaction_id" required>
                     <option disabled value="">{ti('research.journal.linkPlaceholder')}</option>
                     {tradesForEntry(trades, entry.metadata).map((item) => (
                       <option key={item.id} value={item.id}>{trade(item)}</option>
@@ -548,7 +548,7 @@ export function DecisionAndRealityPanel({
               {!entry.transaction && ambiguousCandidateIds(entry.metadata) ? (
                 <MutationForm action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-1" successMessage={ti('research.journal.markedNoTrade')}>
                   <input name="transaction_id" type="hidden" value="" />
-                  <button className="text-gray-500 underline hover:text-gray-300" type="submit">{ti('research.journal.noLink')}</button>
+                  <button className="inline-flex min-h-11 items-center text-gray-500 underline hover:text-gray-300 sm:min-h-0" type="submit">{ti('research.journal.noLink')}</button>
                 </MutationForm>
               ) : null}
             </div>

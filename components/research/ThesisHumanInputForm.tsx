@@ -53,14 +53,16 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
       <form onSubmit={submit} className="mt-3 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-xs text-gray-300">{t('research.thesisHumanInput.driverKey')}
-            <input name="driver_key" required maxLength={160} className={inputClass} placeholder="revenue" />
+            <input name="driver_key" required maxLength={160} className={inputClass} placeholder={t('research.thesisHumanInput.driverPlaceholder')} />
           </label>
           <label className="text-xs text-gray-300">{t('research.thesisHumanInput.fiscalYear')}
             <input name="fiscal_year" type="number" inputMode="numeric" required min={1900} max={2200} step={1} className={inputClass} />
           </label>
           <label className="text-xs text-gray-300">{t('research.thesisHumanInput.scenario')}
             <select name="scenario" defaultValue="base" className={inputClass}>
-              <option value="bear">Bear</option><option value="base">Base</option><option value="bull">Bull</option>
+              <option value="bear">{t('research.thesisHumanInput.scenarioBear')}</option>
+              <option value="base">{t('research.thesisHumanInput.scenarioBase')}</option>
+              <option value="bull">{t('research.thesisHumanInput.scenarioBull')}</option>
             </select>
           </label>
           <label className="text-xs text-gray-300">{t('research.thesisHumanInput.value')}

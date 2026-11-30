@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
     outputFileTracingIncludes: { '/temas': ['./data/theme-fundamentals/*.json'] },
     /* Performance optimizations */
     compress: false, // Caddy owns response compression in the VM.
+    poweredByHeader: false,
     productionBrowserSourceMaps: false, // Disable source maps in production for smaller bundle
     
     // Configuración vacía para Turbopack (Next.js 16+)

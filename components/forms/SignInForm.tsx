@@ -143,7 +143,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
 
                     <button
                         type="button"
-                        className="w-full text-center text-sm text-gray-500 hover:text-gray-300"
+                        className="min-h-11 w-full text-center text-sm text-gray-500 hover:text-gray-300"
                         onClick={() => {
                             setTwoFactorRequired(false);
                             setPendingCredentials(null);

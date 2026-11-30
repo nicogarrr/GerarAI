@@ -50,7 +50,7 @@ function materialLabel(doc: MaterialDocument, ti: TiFn): string {
  *  la vez y desplazaban las filas visibles (CLS medido 0,32 en el rig, umbral 0,1). */
 export function MaterialsLineSkeleton() {
     return (
-        <div className="mt-1.5" aria-hidden="true">
+        <div className="mt-1.5 flex h-11 items-center sm:h-6" aria-hidden="true">
             <Skeleton className="h-6 w-2/3" />
         </div>
     );
@@ -77,7 +77,7 @@ export function MaterialsLine({ materials, ti = esT, f }: { materials: EventMate
                     target="_blank"
                     rel="noopener noreferrer"
                     title={ti('calendar.earnings.materialsDocTitle', { exhibit: doc.exhibit, date: fmt(materials.filed_at) })}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-teal-800/60 px-1.5 py-0.5 font-medium text-teal-300 hover:bg-gray-800"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-teal-800/60 px-2.5 py-2 font-medium text-teal-300 hover:bg-gray-800 sm:min-h-0 sm:px-1.5 sm:py-0.5"
                 >
                     {materialLabel(doc, ti)}
                     <ExternalLink aria-hidden="true" className="h-3 w-3" />

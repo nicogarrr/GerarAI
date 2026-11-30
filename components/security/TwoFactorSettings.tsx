@@ -236,7 +236,7 @@ export default function TwoFactorSettings({ initiallyEnabled }: Props) {
                         </Button>
                         <button
                             type="button"
-                            className="block text-sm text-gray-500 hover:text-gray-300"
+                            className="inline-flex min-h-11 items-center text-sm text-gray-500 hover:text-gray-300"
                             onClick={() => setSetup(null)}
                         >
                             {t('security.twoFactor.cancel')}

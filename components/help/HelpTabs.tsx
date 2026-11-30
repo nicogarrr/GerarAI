@@ -138,14 +138,14 @@ export default function HelpTabs() {
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.firstStepsTitle')}</h2>
               <ol className="space-y-4 text-gray-200">
                 <li><strong className="text-teal-400">{t('help.steps.thesis')}</strong>{' '}
-                {t('help.steps.in')}{' '}<Link href="/research" className="text-teal-400 underline underline-offset-4 hover:text-teal-300">Research</Link>{' '}{t('help.steps.thesisText')}{' '}
-                <Link href="/export" className="text-teal-400 underline underline-offset-4 hover:text-teal-300">/export</Link>{' '}{t('help.steps.exportText')}</li>
+                {t('help.steps.in')}{' '}<Link href="/research" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">Research</Link>{' '}{t('help.steps.thesisText')}{' '}
+                <Link href="/export" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">/export</Link>{' '}{t('help.steps.exportText')}</li>
                 <li><strong className="text-teal-400">{t('help.steps.valuation')}</strong>{' '}{t('help.steps.valuationText')}</li>
                 <li><strong className="text-teal-400">{t('help.steps.decision')}</strong>{' '}{t('help.steps.decisionText')}</li>
                 <li>
                   <strong className="text-teal-400">{t('help.firstSteps.evidenceTitle')}</strong>{' '}
                   {t('help.firstSteps.evidenceText')}{' '}
-                  <Link href="/knowledge?tab=subir" className="text-teal-400 underline underline-offset-4 hover:text-teal-300">{t('help.firstSteps.evidenceLink')}</Link>
+                  <Link href="/knowledge?tab=subir" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">{t('help.firstSteps.evidenceLink')}</Link>
                 </li>
               </ol>
             </section>
@@ -157,7 +157,7 @@ export default function HelpTabs() {
                 {modules.map((module) => (
                   <div className="bg-gray-900/40 p-4 rounded-lg" key={module.title}>
                     <h3 className="font-semibold text-teal-400 mb-2">
-                      <Link href={module.href} className="underline underline-offset-4 hover:text-teal-300">
+                      <Link href={module.href} className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-teal-300 sm:min-h-0">
                         {module.title}
                       </Link>
                     </h3>

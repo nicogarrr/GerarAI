@@ -538,7 +538,9 @@
     .animate-pulse,
     .animate-spin,
     .animate-bounce,
-    .animate-ping {
+    .animate-ping,
+    .animate-in,
+    .animate-out {
         animation: none;
     }
 }

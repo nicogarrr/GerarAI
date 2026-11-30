@@ -46,7 +46,7 @@ const AccountStatusNotice = ({ state, onBack }: Props) => {
                 <button
                     type="button"
                     onClick={onBack}
-                    className="mt-3 text-sm font-semibold text-gray-400 underline-offset-4 hover:underline"
+                    className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-gray-400 underline-offset-4 hover:underline"
                 >
                     {t('auth.pendingAccount.backLink')}
                 </button>
