@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 
 vi.mock('@/components/portfolio/SyncDividendsButton', () => ({ default: ({ userId }: { userId: string }) => <button>sync-{userId}</button> }));
-vi.mock('@/components/portfolio/AutoSyncDividends', () => ({ default: ({ userId }: { userId: string }) => <p data-testid="auto-sync">{userId}</p> }));
+vi.mock('@/components/portfolio/AutoSyncDividends', () => ({ default: ({ userId }: { userId: string }) => <span data-testid="auto-sync">auto-{userId}</span> }));
 import PortfolioDividends from '@/components/portfolio/PortfolioDividends';
 
 beforeAll(() => {
@@ -42,6 +42,15 @@ describe('PortfolioDividends vacio', () => {
         expect(screen.getByText('sync-u9')).toBeInTheDocument();
         rerender(<PortfolioDividends projection={proj()} />);
         expect(screen.queryByText('sync-u9')).not.toBeInTheDocument();
+    });
+
+    it('auto-sincroniza cuando hay posiciones y el bruto proyectado es 0', () => {
+        render(<PortfolioDividends projection={proj({
+            positions: [position()],
+            gross_summary: { label: 'l', gross_total_base: 0, gross_unverified_base: 0, net_irpf: 'N/D' },
+            coverage: { with_data: 0, sin_datos: ['KO'], fx_missing: [], unknown_source_withholding: [] },
+        })} userId="u9" />);
+        expect(screen.getByText('auto-u9')).toBeInTheDocument();
     });
 });
 
@@ -184,13 +193,20 @@ describe('PortfolioDividends declarados y cobertura', () => {
     });
 });
 
-describe('PortfolioDividends: montaje de la sincronización automática', () => {
+describe('PortfolioDividends: auto-sync según bruto y posiciones pendientes', () => {
     it.each([
-        [[], ['KO'], true],
-        [[{ month: '2026-12', gross_base: 5, covered_tickers: [], excluded_tickers: [] }], ['KO'], false],
-        [[], [], false],
-    ])('months=%j sin_datos=%j -> auto=%s', (months, missing, expected) => {
-        render(<PortfolioDividends userId="u-auto" projection={proj({ months, coverage: { with_data: 0, sin_datos: missing, fx_missing: [], unknown_source_withholding: [] } })} />);
+        ['bruto positivo con posiciones', 100, true, false, false],
+        ['bruto cero con posiciones sin sin_datos', 0, true, false, true],
+        ['bruto cero sin posiciones con sin_datos', 0, false, true, true],
+        ['bruto cero sin posiciones ni sin_datos', 0, false, false, false],
+        ['sin gross_summary con posiciones', undefined, true, false, true],
+    ])('%s', (_label, gross, hasPositions, hasMissing, expected) => {
+        const projection = proj({
+            gross_summary: gross === undefined ? undefined : { gross_total_base: gross, gross_unverified_base: 0, complete: true },
+            positions: hasPositions ? [position()] : [],
+            coverage: { with_data: 0, sin_datos: hasMissing ? ['KO'] : [], fx_missing: [], unknown_source_withholding: [] },
+        });
+        render(<PortfolioDividends projection={projection} userId="u-auto" />);
         if (expected) expect(screen.getByTestId('auto-sync')).toHaveTextContent('u-auto');
         else expect(screen.queryByTestId('auto-sync')).toBeNull();
     });
