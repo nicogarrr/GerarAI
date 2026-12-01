@@ -42,6 +42,53 @@
     "deviceTablet": "View on tablet",
     "deviceMobile": "View on phone"
   },
+  "product": {
+    "kicker": "The full investment loop",
+    "title": "From evidence to decision, without jumping across ten sites",
+    "subtitle": "Research, portfolio, plan, alerts and discovery share the same source and the same date. What is missing is stated.",
+    "features": {
+      "research": {
+        "title": "Research with sources",
+        "body": "Every claim keeps its document and date. Theses are versioned, approved and downloadable as PDF."
+      },
+      "portfolio": {
+        "title": "Your real portfolio",
+        "body": "Positions, FIFO, taxes, cash by currency, risk, historical stress and dividends in one view."
+      },
+      "plan": {
+        "title": "Plan and DCA",
+        "body": "Monthly contribution, target allocation, drift and DCA-level split. No automatic orders."
+      },
+      "alerts": {
+        "title": "Alerts you understand",
+        "body": "Price, thesis, SEC filings, insiders, shorts, earnings and macro; in the app or by email."
+      },
+      "discovery": {
+        "title": "Discovery without noise",
+        "body": "Saved screeners, 13F, insiders, ProPicks, themes and bottlenecks with visible data and limits."
+      },
+      "library": {
+        "title": "Library and Brain",
+        "body": "Upload books, letters or notes and ask with sources. Doctrine is kept separate from company data."
+      }
+    },
+    "transparency": {
+      "kicker": "Transparency",
+      "title": "Transparency, not magic",
+      "body": "Every figure declares its origin. If data is missing, the app marks it as NO_DATA instead of filling it with an estimate.",
+      "cta": "See methodology and sources",
+      "official": "Data reported by a primary source or an identified provider, with a date.",
+      "inferred": "A calculation, scenario or replay declared as such; it is not a reported fact.",
+      "missing": "There is no verifiable data. The app does not replace it with zero or an invented average."
+    },
+    "access": {
+      "kicker": "Access",
+      "title": "If you invest for the long term, this is for you",
+      "body": "GerarAI is built for investors who want to understand what they own, not for intraday trading. Access is invite-only and manually approved.",
+      "methodology": "See what is inside",
+      "note": "Request access and we will share the terms. There is no automatic charge inside the app."
+    }
+  },
   "help": {
     "metaTitle": "Help center",
     "metaDescription": "Documentation by module, frequently asked questions and GerarAI contact"

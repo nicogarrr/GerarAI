@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, BellRing, Briefcase, Compass, FileSearch, Library, ShieldCheck, Target } from 'lucide-react';
 
 import LandingMockup from '@/components/landing/LandingMockup';
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PublicLanding() {
     const t = await getT();
     const signUpOpen = isPublicSignUpOpen();
+    const features = [
+        { icon: FileSearch, title: t('landing.product.features.research.title'), body: t('landing.product.features.research.body') },
+        { icon: Briefcase, title: t('landing.product.features.portfolio.title'), body: t('landing.product.features.portfolio.body') },
+        { icon: Target, title: t('landing.product.features.plan.title'), body: t('landing.product.features.plan.body') },
+        { icon: BellRing, title: t('landing.product.features.alerts.title'), body: t('landing.product.features.alerts.body') },
+        { icon: Compass, title: t('landing.product.features.discovery.title'), body: t('landing.product.features.discovery.body') },
+        { icon: Library, title: t('landing.product.features.library.title'), body: t('landing.product.features.library.body') },
+    ];
 
     return (
         <main id="content" tabIndex={-1} className="w-full overflow-x-clip">
@@ -74,6 +82,71 @@ export default async function PublicLanding() {
                 <p className="mx-auto mt-16 max-w-xl text-xs text-gray-500">
                     {t('landing.hero.caption')}
                 </p>
+            </section>
+
+            <section className="border-y border-gray-800/60 bg-surface-1/40 py-16 sm:py-24">
+                <div className="container">
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">{t('landing.product.kicker')}</p>
+                    <h2 className="mt-3 max-w-3xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">
+                        {t('landing.product.title')}
+                    </h2>
+                    <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.subtitle')}</p>
+                    <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {features.map(({ icon: Icon, title, body }) => (
+                            <article className="rounded-2xl border border-gray-800 bg-black/20 p-5" key={title}>
+                                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-teal-400/20 bg-teal-400/10 text-teal-300">
+                                    <Icon aria-hidden="true" className="h-5 w-5" />
+                                </span>
+                                <h3 className="mt-4 text-lg font-semibold text-gray-100">{title}</h3>
+                                <p className="mt-2 text-sm leading-6 text-gray-400">{body}</p>
+                            </article>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            <section className="py-16 sm:py-24">
+                <div className="container grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-start">
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">{t('landing.product.transparency.kicker')}</p>
+                        <h2 className="mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.transparency.title')}</h2>
+                        <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.transparency.body')}</p>
+                        <Link className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-teal-300 hover:text-teal-200" href="/metodologia">
+                            {t('landing.product.transparency.cta')} <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                        </Link>
+                    </div>
+                    <div className="grid gap-3">
+                        <div className="rounded-2xl border border-gray-800 bg-black/20 p-5">
+                            <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-teal-300"><ShieldCheck aria-hidden="true" className="h-4 w-4" />OFICIAL</span>
+                            <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.product.transparency.official')}</p>
+                        </div>
+                        <div className="rounded-2xl border border-gray-800 bg-black/20 p-5">
+                            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-300">INFERIDO</span>
+                            <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.product.transparency.inferred')}</p>
+                        </div>
+                        <div className="rounded-2xl border border-gray-800 bg-black/20 p-5">
+                            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-gray-400">SIN_DATOS</span>
+                            <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.product.transparency.missing')}</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section className="border-t border-gray-800/60 py-16 sm:py-24">
+                <div className="container rounded-3xl border border-teal-400/20 bg-teal-400/5 p-6 text-center sm:p-10">
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">{t('landing.product.access.kicker')}</p>
+                    <h2 className="mx-auto mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.access.title')}</h2>
+                    <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.access.body')}</p>
+                    <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                        <Button asChild size="lg">
+                            <Link href="/sign-up">{signUpOpen ? t('landing.hero.ctaStart') : t('landing.hero.ctaAccess')}<ArrowRight aria-hidden="true" /></Link>
+                        </Button>
+                        <Button asChild size="lg" variant="outline">
+                            <Link href="/metodologia">{t('landing.product.access.methodology')}</Link>
+                        </Button>
+                    </div>
+                    <p className="mx-auto mt-5 max-w-2xl text-xs leading-5 text-gray-500">{t('landing.product.access.note')}</p>
+                </div>
             </section>
         </main>
     );
