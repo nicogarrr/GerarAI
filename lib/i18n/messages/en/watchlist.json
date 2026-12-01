@@ -232,7 +232,10 @@
   "remove": {
     "removed": "{symbol} removed from the watchlist",
     "failed": "Couldn't remove it from the watchlist",
-    "label": "Remove {symbol} from the watchlist"
+    "label": "Remove {symbol} from the watchlist",
+    "confirmTitle": "Remove {symbol} from the watchlist?",
+    "confirmDescription": "You will stop seeing its prices, alerts and changes on the home page. You can add it again whenever you want.",
+    "confirmCta": "Remove from watchlist"
   },
   "hitRates": {
     "popoverLabel": "DCA signal history for {symbol}",

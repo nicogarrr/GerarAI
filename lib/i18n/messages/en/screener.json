@@ -171,6 +171,7 @@
   "clearSelection": "Clear selection",
   "formulaOption": "Formula…",
   "chooseMetric": "Choose metric",
+  "metricRequired": "Choose a metric to run the filter.",
   "condition": "Condition",
   "conditionN": "Condition {number} (optional)",
   "metricLabel": "Metric",

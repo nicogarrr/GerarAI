@@ -12,6 +12,11 @@ import { WatchlistMembership, WatchlistEntry, WatchlistCount } from '@/component
 // hay que casar por textContent normalizado, no por texto plano.
 const byTextContent = (text: string) => (_: string, el?: Element | null) =>
     (el?.textContent ?? '').replace(/\s+/g, ' ').trim() === text;
+function clickRemove() {
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar AAPL de la watchlist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar de la watchlist' }));
+}
+
 function View() {
     return <WatchlistMembership><WatchlistCount symbols={['AAPL', 'MSFT']} page={1} totalPages={1} /><WatchlistEntry as="article" symbol="AAPL"><span>AAPL card</span><WatchlistRemoveButton symbol="AAPL" /></WatchlistEntry><table><tbody><WatchlistEntry as="tr" symbol="AAPL"><td>AAPL row</td></WatchlistEntry></tbody></table><WatchlistEntry as="article" symbol="MSFT"><span>MSFT card</span></WatchlistEntry></WatchlistMembership>;
 }
@@ -20,7 +25,7 @@ describe('Confirmed watchlist removal while server refresh is pending', () => {
     it('hides mobile card and desktop row and updates count immediately after success', async () => {
         remove.mockResolvedValue({ success: true });
         render(<View />);
-        fireEvent.click(screen.getByRole('button', { name: 'Quitar AAPL de la watchlist' }));
+        clickRemove();
         await waitFor(() => expect(success).toHaveBeenCalled());
         expect(screen.queryByText('AAPL card')).not.toBeInTheDocument();
         expect(screen.queryByText('AAPL row')).not.toBeInTheDocument();
@@ -31,7 +36,7 @@ describe('Confirmed watchlist removal while server refresh is pending', () => {
     it('keeps membership and count unchanged on failure', async () => {
         remove.mockResolvedValue({ success: false, message: 'Error' });
         render(<View />);
-        fireEvent.click(screen.getByRole('button', { name: 'Quitar AAPL de la watchlist' }));
+        clickRemove();
         await waitFor(() => expect(showError).toHaveBeenCalled());
         expect(screen.getByText('AAPL card')).toBeInTheDocument();
         expect(screen.getByText(byTextContent('2 empresas · Página 1 de 1'))).toBeInTheDocument();
@@ -41,7 +46,7 @@ describe('Confirmed watchlist removal while server refresh is pending', () => {
         const error = new Error('Offline');
         remove.mockRejectedValueOnce(error).mockResolvedValueOnce({ success: true });
         render(<View />);
-        fireEvent.click(screen.getByRole('button', { name: 'Quitar AAPL de la watchlist' }));
+        clickRemove();
         await waitFor(() => expect(showError).toHaveBeenCalledWith(error, { onRetry: expect.any(Function) }));
         expect(screen.getByText('AAPL card')).toBeInTheDocument();
         expect(screen.getByRole('button')).toBeEnabled();
@@ -56,7 +61,7 @@ describe('Confirmed watchlist removal while server refresh is pending', () => {
     it('an unsuccessful response exposes retry and never flashes a success', async () => {
         remove.mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({ success: true });
         render(<View />);
-        fireEvent.click(screen.getByRole('button', { name: 'Quitar AAPL de la watchlist' }));
+        clickRemove();
         await waitFor(() => expect(showError).toHaveBeenCalledWith('No se pudo eliminar de la watchlist', { onRetry: expect.any(Function) }));
         expect(success).not.toHaveBeenCalled();
         expect(screen.getByText(byTextContent('2 empresas · Página 1 de 1'))).toBeInTheDocument();
@@ -68,7 +73,7 @@ describe('Confirmed watchlist removal while server refresh is pending', () => {
         let resolve!: (value: { success: boolean }) => void;
         remove.mockReturnValue(new Promise((done) => { resolve = done; }));
         render(<View />);
-        fireEvent.click(screen.getByRole('button', { name: 'Quitar AAPL de la watchlist' }));
+        clickRemove();
         expect(screen.getByText('AAPL card')).toBeInTheDocument();
         expect(screen.getByRole('button')).toBeDisabled();
         await act(async () => resolve({ success: true }));
