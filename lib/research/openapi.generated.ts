@@ -14486,6 +14486,11 @@ export interface components {
             scenario_probabilities?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
             /** Source Coverage Score */
             source_coverage_score: number;
             /** Status */
@@ -15102,6 +15107,11 @@ export interface components {
             scenario_probabilities?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
             /** Source Coverage Score */
             source_coverage_score: number;
             /**

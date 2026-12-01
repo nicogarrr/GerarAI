@@ -218,6 +218,8 @@ export type ResearchThesis = {
   company_id: number;
   version: number;
   status: string;
+  /** Publicada por otro tenant: solo lectura, sin aprobar/rechazar. */
+  shared?: boolean;
   thesis_markdown: string;
   executive_summary: string;
   narrative_sections?: { titulo: string; parrafos: string[] }[] | null;

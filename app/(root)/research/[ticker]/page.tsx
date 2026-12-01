@@ -1186,6 +1186,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               <>
                 <div className="flex flex-wrap gap-2">
                   {thesisIsPublic(snapshot.latest_thesis.status) && visibleThesisRating(snapshot.latest_thesis.rating, snapshot) ? <Badge>{label(snapshot.latest_thesis.rating, locale)}</Badge> : null}
+                  {snapshot.latest_thesis.shared ? <Badge variant="outline">{t('research.fichaSharedThesis')}</Badge> : null}
                   <Badge variant="outline">v{snapshot.latest_thesis.version}</Badge>
                   {label(snapshot.latest_thesis.status, locale) !== label(snapshot.latest_thesis.rating, locale) ? (
                     <Badge variant="outline">{label(snapshot.latest_thesis.status, locale)}</Badge>
@@ -1429,6 +1430,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
       <div className="min-w-0 max-w-full space-y-6 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center gap-3">
           <ThesisGenerateButton ticker={ticker} />
+          {/* Una tesis compartida es de otro tenant: se lee, no se aprueba. */}
+          {data.thesis?.shared ? null : (
           <ThesisApproveButton
             ticker={ticker}
             disabled={data.history.length === 0}
@@ -1446,6 +1449,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                 .reduce<number | null>((a, b) => (a === null ? b : Math.max(a, b)), null)
             }
           />
+          )}
           <ThesisExportMenu
             hasPublished={data.historyDetail.history.some((entry) => entry.status === 'published')}
             latestDraftVersion={data.historyDetail.history.filter((entry) => entry.status !== 'published').map((entry) => entry.version).reduce((a, b) => Math.max(a, b), 0) || null}

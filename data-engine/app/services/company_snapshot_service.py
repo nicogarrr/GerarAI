@@ -83,6 +83,12 @@ class CompanySnapshotService:
             .limit(1)
             .options(*self._defer_payloads(ThesisVersion))
         )
+        shared_thesis = False
+        if thesis is None or thesis.status != "published":
+            shared = self._shared_published_theses(db, [int(company.id)]).get(int(company.id))
+            if shared is not None:
+                thesis = shared
+                shared_thesis = True
         model = db.scalar(
             select(FundamentalModelVersion)
             .where(FundamentalModelVersion.company_id == company.id)
@@ -120,6 +126,7 @@ class CompanySnapshotService:
             recent_changes,
             counts,
             in_portfolio=company.id in held,
+            shared_thesis=shared_thesis,
         )
 
     def build_many(
@@ -155,6 +162,13 @@ class CompanySnapshotService:
         theses = self._latest_by_company(
             db, ThesisVersion, company_ids, desc(ThesisVersion.version)
         )
+        shared_theses = self._shared_published_theses(db, company_ids)
+        shared_ids: set[int] = set()
+        for company_id in company_ids:
+            current = theses.get(company_id)
+            if (current is None or current.status != "published") and company_id in shared_theses:
+                theses[company_id] = shared_theses[company_id]
+                shared_ids.add(company_id)
         models = self._latest_by_company(
             db, FundamentalModelVersion, company_ids, desc(FundamentalModelVersion.version)
         )
@@ -177,6 +191,7 @@ class CompanySnapshotService:
                 changes.get(company.id, []),
                 counts[company.id],
                 in_portfolio=company.id in held,
+                shared_thesis=company.id in shared_ids,
             )
             for company in companies
         }
@@ -206,6 +221,37 @@ class CompanySnapshotService:
             .options(*CompanySnapshotService._defer_payloads(entity, aliased_entity))
         ).all()
         return {row.company_id: row for row in rows}
+
+    @staticmethod
+    def _shared_published_theses(
+        db: Session, company_ids: list[int]
+    ) -> dict[int, ThesisVersion]:
+        """Última tesis publicada por empresa, de cualquier tenant (solo lectura).
+
+        La investigación sobre empresas públicas se comparte; la cartera,
+        watchlist, notas y alertas no. Se pide el escape explícito del filtro
+        de tenant y se filtra por ``published``: nunca se expone un borrador
+        de otro workspace.
+        """
+        if not company_ids:
+            return {}
+        rows = db.scalars(
+            select(ThesisVersion)
+            .where(
+                ThesisVersion.company_id.in_(company_ids),
+                ThesisVersion.status == "published",
+            )
+            .order_by(
+                ThesisVersion.company_id,
+                desc(ThesisVersion.version),
+                desc(ThesisVersion.created_at),
+            )
+            .execution_options(include_all_tenants=True)
+        ).all()
+        out: dict[int, ThesisVersion] = {}
+        for row in rows:
+            out.setdefault(int(row.company_id), row)
+        return out
 
     @staticmethod
     def _recent_changes_many(
@@ -394,6 +440,7 @@ class CompanySnapshotService:
         recent_changes: list[dict],
         counts: dict[str, int],
         in_portfolio: bool = False,
+        shared_thesis: bool = False,
     ) -> CompanySnapshotOut:
         missing: list[str] = []
         if counts["documents"] == 0:
@@ -446,6 +493,7 @@ class CompanySnapshotService:
                 "id": thesis.id,
                 "version": thesis.version,
                 "status": thesis.status,
+                "shared": shared_thesis,
                 "executive_summary": thesis.executive_summary,
                 "rating": thesis.rating,
                 "current_price": thesis.current_price,
@@ -463,7 +511,13 @@ class CompanySnapshotService:
                 "created_at": thesis.created_at,
             }
 
-            thesis_summary = withhold_thesis_payload(thesis_summary, thesis, model_withheld_reason(thesis, model))
+            # Una tesis publicada compartida ya pasó la puerta de publicación:
+            # el modelo del tenant actual puede no existir y no debe retenerla.
+            thesis_summary = withhold_thesis_payload(
+                thesis_summary,
+                thesis,
+                None if shared_thesis else model_withheld_reason(thesis, model),
+            )
 
         if thesis_summary and thesis_summary["margin_of_safety_status"] == "withheld":
             margin_fields = {key: thesis_summary[key] for key in margin_fields}

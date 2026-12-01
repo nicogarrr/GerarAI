@@ -941,6 +941,27 @@ class ThesisService:
             .limit(1)
         )
 
+    def latest_shared_published(self, db: Session, ticker: str) -> ThesisVersion | None:
+        """Tesis publicada de CUALQUIER tenant para una empresa pública.
+
+        La investigación sobre empresas cotizadas no es un dato privado del
+        tenant: una tesis aprobada se comparte en solo lectura. La cartera,
+        la watchlist, las notas y las alertas siguen siendo privadas.
+        """
+        company = resolve_company(db, ticker)
+        if not company:
+            return None
+        return db.scalar(
+            select(ThesisVersion)
+            .where(
+                ThesisVersion.company_id == company.id,
+                ThesisVersion.status == "published",
+            )
+            .order_by(desc(ThesisVersion.version), desc(ThesisVersion.created_at))
+            .limit(1)
+            .execution_options(include_all_tenants=True)
+        )
+
     def by_version(self, db: Session, ticker: str, version: int) -> ThesisVersion | None:
         company = resolve_company(db, ticker)
         if not company:

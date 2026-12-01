@@ -138,6 +138,7 @@
   "fichaPerUnavailable": "The P/E could not be fetched",
   "fichaHoldingLoadError": "Your position in this company could not be loaded.",
   "fichaLatestThesis": "Latest thesis",
+  "fichaSharedThesis": "Shared",
   "fichaReadFullThesis": "Read full thesis",
   "fichaRegenerateThesis": "Regenerate thesis",
   "fichaGenerateFirstThesis": "Generate the first thesis",

@@ -206,8 +206,10 @@ def test_build_many_queries_do_not_grow_with_n(db: Session):
         service.build(db, company)
     loop_statements = len(statements)
 
-    # El lote agrega: ~13 queries para las 5 empresas, no 5 x N.
-    assert batch_statements <= 15
+    # El lote agrega: ~14 queries para las 5 empresas, no 5 x N. La capa de
+    # research compartida añade UNA query constante (tesis publicadas de
+    # cualquier tenant), no una por empresa.
+    assert batch_statements <= 16
     assert batch_statements < loop_statements
 
 
