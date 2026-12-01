@@ -126,3 +126,37 @@ describe('SOTP · escenarios y brecha: lados ausentes', () => {
         expect(screen.queryByText(/brecha/i)).toBeNull();
     });
 });
+
+describe('SOTP — cobertura del precio', () => {
+    it('no afirma que el precio está cubierto si los acumulados no llegan', () => {
+        const variant = {
+            ...base,
+            result: {
+                ...base.result,
+                price: 354,
+                price_covered_by: [
+                    { name: 'Base de ingresos consolidada', value_per_share: 36.94, cumulative_per_share: 36.94, covers_price: false },
+                ],
+            },
+        } as unknown as SotpResponse;
+        renderView(variant);
+        expect(screen.queryByText(/ya lo cubre/i)).toBeNull();
+    });
+
+    it('solo lista las partes que realmente cubren el precio', () => {
+        const variant = {
+            ...base,
+            result: {
+                ...base.result,
+                price: 100,
+                price_covered_by: [
+                    { name: 'Base', value_per_share: 60, cumulative_per_share: 60, covers_price: false },
+                    { name: 'Caja', value_per_share: 50, cumulative_per_share: 110, covers_price: true },
+                ],
+            },
+        } as unknown as SotpResponse;
+        renderView(variant);
+        expect(screen.getByText(/ya lo cubre: Caja \(/i)).toBeTruthy();
+        expect(screen.queryByText(/ya lo cubre: Base \(/i)).toBeNull();
+    });
+});

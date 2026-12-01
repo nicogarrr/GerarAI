@@ -135,6 +135,7 @@ export default function SubscriptionManager({
     const [freshToken, setFreshToken] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [regenerateOpen, setRegenerateOpen] = useState(false);
     const [pending, startTransition] = useTransition();
 
     const create = (nextScope: CalendarFeedScope) => {
@@ -204,7 +205,7 @@ export default function SubscriptionManager({
                     </p>
                     {state.scope ? <p className="text-xs text-gray-500">{SCOPE_HINT[state.scope]}</p> : null}
                     <div className="flex flex-col gap-2 sm:flex-row">
-                        <Button disabled={pending} onClick={() => create(state.scope ?? scope)} className="min-h-11 flex-1">
+                        <Button disabled={pending} onClick={() => setRegenerateOpen(true)} className="min-h-11 flex-1">
                             {ti('calendar.subscription.regenerate')}
                         </Button>
                         <Button disabled={pending} variant="outline" onClick={() => setConfirmOpen(true)} className="min-h-11 flex-1">
@@ -227,6 +228,15 @@ export default function SubscriptionManager({
                 description={ti('calendar.subscription.deactivateConfirmDescription')}
                 confirmLabel={ti('calendar.subscription.deactivate')}
                 onConfirm={revoke}
+            />
+            <ConfirmDialog
+                open={regenerateOpen}
+                onOpenChange={setRegenerateOpen}
+                title={ti('calendar.subscription.regenerateConfirmTitle')}
+                description={ti('calendar.subscription.regenerateConfirmDescription')}
+                confirmLabel={ti('calendar.subscription.regenerate')}
+                tone="default"
+                onConfirm={() => create(state.scope ?? scope)}
             />
         </div>
     );
