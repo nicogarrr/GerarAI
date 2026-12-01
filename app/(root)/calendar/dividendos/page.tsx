@@ -92,7 +92,7 @@ export default async function DividendCalendarPage({
             {ti('calendar.dividends.rangeFrom')}
           </label>
           <input
-            className="min-h-11 rounded-lg border border-gray-700 bg-black/20 px-3 text-sm text-gray-100"
+            className="min-h-11 rounded-lg border border-gray-700 bg-black/20 px-3 text-base text-gray-100 sm:text-sm"
             defaultValue={calendar.desde}
             id="dividends-desde"
             name="desde"
@@ -104,7 +104,7 @@ export default async function DividendCalendarPage({
             {ti('calendar.dividends.rangeTo')}
           </label>
           <input
-            className="min-h-11 rounded-lg border border-gray-700 bg-black/20 px-3 text-sm text-gray-100"
+            className="min-h-11 rounded-lg border border-gray-700 bg-black/20 px-3 text-base text-gray-100 sm:text-sm"
             defaultValue={calendar.hasta}
             id="dividends-hasta"
             name="hasta"

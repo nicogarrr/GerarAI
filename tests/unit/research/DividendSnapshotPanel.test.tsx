@@ -94,6 +94,10 @@ describe('DividendSnapshotPanel', () => {
     expect(screen.getByText('FMP (no oficial)')).toBeVisible();
     expect(screen.getAllByText('Yahoo Finance (no oficial)').length).toBeGreaterThan(0);
     expect(screen.getByText(/no se descuentan retenciones/)).toBeVisible();
+
+    const linkTokens = (screen.getByRole('link', { name: 'Calendario de dividendos' }).getAttribute('class') ?? '').split(/\s+/);
+    expect(linkTokens).toContain('min-h-11');
+    expect(linkTokens).toContain('sm:min-h-0');
   });
 
   it('sin historial guardado pinta N/D con motivo y no inventa pagos', async () => {
