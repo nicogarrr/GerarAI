@@ -36,7 +36,7 @@ def test_publishable_engine_wins_over_stale_thesis():
     thesis = Candidate(value=150.0, as_of=TODAY - timedelta(days=181), thesis_version=1)
     engine = Candidate(value=90.0, as_of=TODAY, publishable=True)
     out = choose(thesis, engine, today=TODAY)
-    assert (out["value"], out["source"], out["label"]) == (90.0, "motor", "Motor de valoración")
+    assert (out["value"], out["source"], out["label"]) == (90.0, "motor", "Motor de valoración · valor esperado")
     assert out["as_of"] == TODAY.isoformat()
 
 
@@ -58,7 +58,7 @@ def test_thesis_without_date_counts_as_stale():
 def test_orientative_engine_is_labelled_and_not_publishable():
     out = choose(None, Candidate(value=42.5, as_of=TODAY, publishable=False), today=TODAY)
     assert out["source"] == "motor_orientativo"
-    assert out["label"] == "Motor de valoración (orientativo)"
+    assert out["label"] == "Motor de valoración (orientativo) · valor esperado"
     assert out["publishable"] is False
 
 
