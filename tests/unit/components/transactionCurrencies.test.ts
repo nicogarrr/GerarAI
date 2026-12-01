@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { currencyOptions, defaultCurrencyFor, SUFFIX_CURRENCY_FOR_TESTS, TRANSACTION_CURRENCIES } from '@/components/portfolio/transactionCurrencies';
+import { currencyOptions, defaultCurrencyFor, presetTransactionCurrency, SUFFIX_CURRENCY_FOR_TESTS, TRANSACTION_CURRENCIES } from '@/components/portfolio/transactionCurrencies';
 
 describe('divisa por defecto segun el sufijo del ticker', () => {
     it('nordicos y Varsovia en su divisa, no en EUR', () => {
@@ -25,6 +25,16 @@ describe('divisa por defecto segun el sufijo del ticker', () => {
             .map(([suffix, cur]) => `.${suffix}: front ${cur} / back ${backend[suffix]}`);
         expect(Object.keys(backend).length).toBeGreaterThan(20);
         expect(mismatches).toEqual([]);
+    });
+
+    it('la divisa verificada del listado manda sobre el sufijo ausente', () => {
+        // ITX llega del maestro sin .MC: sin la divisa verificada se guardaba
+        // en USD y la posición salía infravalorada por el FX.
+        expect(presetTransactionCurrency('ITX', 'EUR')).toBe('EUR');
+        expect(presetTransactionCurrency('ITX', null)).toBe('USD');
+        expect(presetTransactionCurrency('SAN.MC', null)).toBe('EUR');
+        // Una subunidad de cotización no es la divisa de la operación.
+        expect(presetTransactionCurrency('VOD.L', 'GBp')).toBe('GBP');
     });
 
     it('cada divisa por defecto se puede elegir en el selector', () => {

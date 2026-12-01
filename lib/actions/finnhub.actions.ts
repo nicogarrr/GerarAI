@@ -409,6 +409,7 @@ async function searchMasterCompanies(query: string): Promise<StockWithWatchlistS
             .map((r) => ({
                 symbol: String(r.ticker).toUpperCase(),
                 name: String(r.name),
+                currency: r.currency ? String(r.currency).toUpperCase() : undefined,
                 // El master guarda la bolsa en texto largo del proveedor
                 // («NASDAQ NMS - GLOBAL MARKET»); la UI mostraba ese slug
                 // crudo en ingles. exchangeDisplayName lo reduce al mercado

@@ -79,6 +79,8 @@ declare global {
         name: string;
         exchange: string;
         type: string;
+        /** Divisa verificada del listado (EUR para BME), si la fuente la conoce. */
+        currency?: string;
     };
 
     type StockWithWatchlistStatus = Stock & {
