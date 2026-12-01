@@ -234,6 +234,13 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         ) : null}
       </div>
 
+      <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-teal-900/50 bg-teal-950/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm leading-6 text-gray-300">{t('screener.fullMarketCta')}</p>
+        <Button asChild className="min-h-11 shrink-0" variant="outline">
+          <Link href="/screeners">{t('screener.fullMarketButton')}</Link>
+        </Button>
+      </div>
+
       <div aria-label={t('screener.filtersAria')} className="flex min-w-0 flex-col gap-2 rounded-lg border border-gray-800 bg-gray-900/30 p-2 xl:flex-row xl:items-center xl:justify-between">
         <VistaTabs vista={vista} />
         <SectorSelect
