@@ -250,6 +250,30 @@ def thesis_pdf(ticker: str, db: Session = Depends(get_db)) -> Response:
     )
 
 
+def _vote_call(fn, db: Session, ticker: str) -> dict:
+    from app.services import thesis_votes
+
+    try:
+        return getattr(thesis_votes, fn)(db, ticker)
+    except thesis_votes.VoteError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.get("/{ticker}/votes")
+def thesis_votes_summary(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _vote_call("read_votes", db, ticker)
+
+
+@router.put("/{ticker}/vote")
+def thesis_vote_put(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _vote_call("cast_vote", db, ticker)
+
+
+@router.delete("/{ticker}/vote")
+def thesis_vote_delete(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _vote_call("remove_vote", db, ticker)
+
+
 @router.get("/{ticker}/latest", response_model=ThesisOut)
 def latest_thesis(ticker: str, db: Session = Depends(get_db)) -> dict:
     service = ThesisService()
