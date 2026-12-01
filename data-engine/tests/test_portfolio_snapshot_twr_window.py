@@ -74,7 +74,7 @@ def test_manual_cash_jump_with_a_transaction_in_the_window_does_not_block_twr(db
     _tx(db, D1)  # una compra el mismo dia de la foto: dentro de la ventana
     snap = _capture(db, cash, D1, "2000")
     assert snap.metadata_["manual_cash_change"] is False
-    assert snap.daily_return == pytest.approx(Decimal("1"))  # sin aportacion registrada: no se atribuye a ciegas, pero no se bloquea
+    assert snap.daily_return == pytest.approx(Decimal("1"))  # con operacion en la ventana no se marca cambio manual y el salto se publica tal cual (daily_return == 1); no se atribuye a aportacion
 
 
 def test_manual_cash_jump_without_any_transaction_is_blocked(db, cash):
