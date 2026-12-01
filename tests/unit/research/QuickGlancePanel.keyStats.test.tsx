@@ -94,3 +94,50 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(out).toBeNull();
     });
 });
+
+describe('QuickGlancePanel: filas opcionales sin relleno', () => {
+    const only = (over: Partial<KeyStats>) => stats({ range_52w: null, next_earnings: null, ex_dividend: null, beta: null, ...over });
+
+    it.each([0, null, undefined])('dividend_yield %s no crea fila de dividendo', async (dividend_yield) => {
+        render(await QuickGlancePanel({ ...base, keyStats: only({ dividend_yield, eps_ttm: 1 }) }));
+        expect(screen.queryByText('Rentabilidad por dividendo')).toBeNull();
+    });
+
+    it('sin payout, dividend_rate y divisa crean la nota anual con importe monetario', async () => {
+        render(await QuickGlancePanel({ ...base, keyStats: only({ dividend_yield: .02, payout_ratio: null, dividend_rate: 2.5 }) }));
+        expect(screen.getByText(/Dividendo anual.*2,50.*US\$/)).toBeVisible();
+        expect(screen.queryByText(/Payout/)).toBeNull();
+    });
+
+    it.each([null, undefined])('sin dividend_rate %s no crea nota anual', async (dividend_rate) => {
+        render(await QuickGlancePanel({ ...base, keyStats: only({ dividend_yield: .02, payout_ratio: null, dividend_rate }) }));
+        expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
+        expect(screen.queryByText(/Dividendo anual/)).toBeNull();
+    });
+
+    it('sin divisa no crea nota anual y BPA sale sin símbolo monetario', async () => {
+        const view = render(await QuickGlancePanel({ ...base, currency: null, keyStats: only({ currency: null, dividend_yield: .02, payout_ratio: null, dividend_rate: 2.5, eps_ttm: 8.98 }) }));
+        expect(screen.getByText('BPA (TTM)')).toBeVisible();
+        expect(screen.getByText('8,98')).toBeVisible();
+        expect(screen.queryByText(/Dividendo anual/)).toBeNull();
+        expect(view.container.textContent).not.toMatch(/US\$|EUR|USD|€/);
+    });
+
+    it('con divisa BPA usa precio monetario y no un número sin unidad', async () => {
+        render(await QuickGlancePanel({ ...base, currency: 'EUR', keyStats: only({ currency: 'USD', eps_ttm: 8.98 }) }));
+        expect(screen.getByText('8,98 US$')).toBeVisible();
+        expect(screen.queryByText('8,98')).toBeNull();
+    });
+
+    it('sin divisa de keyStats usa la de la ficha', async () => {
+        render(await QuickGlancePanel({ ...base, currency: 'EUR', keyStats: only({ currency: null, eps_ttm: 8.98, dividend_yield: .02, dividend_rate: 1 }) }));
+        expect(screen.getByText('8,98 €')).toBeVisible();
+        expect(screen.getByText(/Dividendo anual.*1,00.*€/)).toBeVisible();
+    });
+
+    it.each([null, undefined])('sin avg_volume %s no crea nota de media', async (avg_volume) => {
+        render(await QuickGlancePanel({ ...base, keyStats: only({ volume: 10_000, avg_volume }) }));
+        expect(screen.getByText('Volumen (sesión)')).toBeVisible();
+        expect(screen.queryByText(/Media/)).toBeNull();
+    });
+});
