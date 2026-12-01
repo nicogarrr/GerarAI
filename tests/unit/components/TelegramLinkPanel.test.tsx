@@ -1,0 +1,193 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TelegramLinkStart, TelegramStatus } from '@/lib/actions/telegram.actions';
+
+const api = vi.hoisted(() => ({
+    getTelegramStatus: vi.fn(),
+    startTelegramLink: vi.fn(),
+    getTelegramLinkStatus: vi.fn(),
+    confirmTelegramLink: vi.fn(),
+}));
+vi.mock('@/lib/actions/telegram.actions', () => api);
+
+import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
+
+const configured: TelegramStatus = {
+    enabled: true,
+    has_bot_token: true,
+    has_chat_id: true,
+    configured: true,
+    bot_username: 'GerarAI_bot',
+};
+
+const link: TelegramLinkStart = {
+    challenge_id: 7,
+    command: '/link token-de-prueba',
+    expires_at: '2099-01-01T00:00:00+00:00',
+};
+
+const writeText = vi.hoisted(() => vi.fn());
+
+beforeEach(() => {
+    for (const fn of Object.values(api)) fn.mockReset();
+    writeText.mockReset();
+    Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+    });
+    api.getTelegramStatus.mockResolvedValue(configured);
+    api.startTelegramLink.mockResolvedValue({ ok: true, link });
+    api.getTelegramLinkStatus.mockResolvedValue({ chat_id: null, confirmed: false });
+    api.confirmTelegramLink.mockResolvedValue({
+        ok: true,
+        link: { chat_id: '123456', verified: true },
+    });
+});
+
+describe('TelegramLinkPanel', () => {
+    it('sin configurar avisa del servidor y no afirma que Telegram esté conectado', async () => {
+        api.getTelegramStatus.mockResolvedValue({
+            enabled: false,
+            has_bot_token: false,
+            has_chat_id: false,
+            configured: false,
+            bot_username: null,
+        });
+
+        render(<TelegramLinkPanel />);
+
+        expect(await screen.findByText(/no está activo en el servidor/)).toBeInTheDocument();
+        expect(screen.queryByText(/Telegram vinculado/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Conectar Telegram' })).toBeInTheDocument();
+    });
+
+    it('inicia el enlace y muestra el comando con los atajos para copiarlo y abrir el bot', async () => {
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+
+        expect(await screen.findByText('/link token-de-prueba')).toBeInTheDocument();
+        expect(api.startTelegramLink).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('button', { name: 'Copiar comando' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Abrir Telegram' })).toHaveAttribute(
+            'href',
+            'https://t.me/GerarAI_bot',
+        );
+        expect(screen.getByText(/Esperando a que el bot reciba el comando/)).toBeInTheDocument();
+    });
+
+    it('copia el comando y confirma el enlace cuando el bot ya recibió el chat', async () => {
+        api.getTelegramLinkStatus.mockResolvedValue({ chat_id: '123456', confirmed: false });
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+        await screen.findByText('/link token-de-prueba');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Copiar comando' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('/link token-de-prueba'));
+        expect(await screen.findByText('Comando copiado')).toBeInTheDocument();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Confirmar enlace' }));
+        expect(await screen.findByText(/Telegram vinculado/)).toBeInTheDocument();
+        expect(api.confirmTelegramLink).toHaveBeenCalledWith(7, '123456');
+    });
+
+    it('sin nombre de bot abre Telegram genérico y lo advierte', async () => {
+        api.getTelegramStatus.mockResolvedValue({ ...configured, bot_username: null });
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+        await screen.findByText('/link token-de-prueba');
+
+        expect(screen.getByRole('link', { name: 'Abrir Telegram' })).toHaveAttribute(
+            'href',
+            'https://t.me/',
+        );
+        expect(screen.getByText(/no ha configurado el nombre del bot/)).toBeInTheDocument();
+    });
+
+    it('muestra la caducidad y ofrece generar otro código', async () => {
+        api.startTelegramLink.mockResolvedValue({
+            ok: true,
+            link: { ...link, expires_at: '2020-01-01T00:00:00+00:00' },
+        });
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+
+        expect(await screen.findByText('El código ha caducado. Genera uno nuevo.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Generar un código nuevo' })).toBeInTheDocument();
+        expect(api.getTelegramLinkStatus).not.toHaveBeenCalled();
+    });
+
+    it('visible error si no se puede consultar el estado, con reintento', async () => {
+        api.getTelegramStatus
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce(configured);
+        render(<TelegramLinkPanel />);
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'No se pudo consultar el estado de Telegram.',
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        expect(await screen.findByRole('button', { name: 'Conectar Telegram' })).toBeInTheDocument();
+        expect(api.getTelegramStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('visible error si no se puede iniciar el enlace', async () => {
+        api.startTelegramLink.mockResolvedValue({ ok: false, reason: 'error' });
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'No se pudo iniciar la vinculación. Inténtalo de nuevo.',
+        );
+        expect(screen.queryByText('/link token-de-prueba')).not.toBeInTheDocument();
+    });
+
+    it('un fallo al sondear el enlace se muestra sin borrar el comando', async () => {
+        api.getTelegramLinkStatus.mockRejectedValue(new Error('offline'));
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'No se pudo comprobar el enlace. Seguimos intentándolo.',
+        );
+        expect(screen.getByText('/link token-de-prueba')).toBeInTheDocument();
+    });
+
+    it('si el servidor sigue sin configurar, confirma el chat sin prometer envíos', async () => {
+        api.getTelegramStatus.mockResolvedValue({
+            ...configured,
+            enabled: false,
+            has_bot_token: false,
+            has_chat_id: false,
+            configured: false,
+        });
+        api.getTelegramLinkStatus.mockResolvedValue({ chat_id: '123456', confirmed: false });
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Confirmar enlace' }));
+
+        expect(await screen.findByText(/Chat vinculado, pero el canal de Telegram sigue desactivado/)).toBeInTheDocument();
+        expect(screen.queryByText(/Telegram vinculado\. Los avisos activos/)).not.toBeInTheDocument();
+    });
+
+    it('un chat que no coincide no se confirma y se avisa', async () => {
+        api.getTelegramLinkStatus.mockResolvedValue({ chat_id: '123456', confirmed: false });
+        api.confirmTelegramLink.mockResolvedValue({ ok: false, reason: 'mismatch' });
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Confirmar enlace' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            'El chat no coincide con la prueba del bot. Vuelve a conectar para generar otro código.',
+        );
+        expect(screen.queryByText(/Telegram vinculado/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Conectar Telegram' })).toBeInTheDocument();
+    });
+});

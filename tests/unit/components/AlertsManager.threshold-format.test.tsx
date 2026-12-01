@@ -11,8 +11,9 @@ vi.mock('@/lib/actions/alerts.actions', () => ({
             { _id: 'a2', symbol: 'AAPL', type: 'price_above', condition: { operator: '>', value: 1522.6 }, isActive: true, createdAt: '2026-10-01T10:00:00Z', updatedAt: '2026-10-01T10:00:00Z', channels: ['in_app'], triggerCount: 0 },
         ],
     })),
-    getTelegramStatus: vi.fn(async () => null), getRecentTriggeredAlerts: vi.fn(async () => []),
+    getRecentTriggeredAlerts: vi.fn(async () => []),
 }));
+vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: vi.fn(async () => null) }));
 vi.mock('@/lib/actions/research.actions', () => ({ reviewResearchExpectations: vi.fn() }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Símbolo" /> }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));

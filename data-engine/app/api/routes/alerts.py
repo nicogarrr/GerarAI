@@ -158,7 +158,8 @@ def list_alert_rules(
 def telegram_status() -> dict:
     """Presencia de la configuracion Telegram para la guia de /alerts.
 
-    Solo booleanos: ningun secreto (token, chat_id, URL) sale por la API.
+    Solo presencia de config y el nombre publico del bot: ningun secreto
+    (token, chat_id, URL) sale por la API.
     """
     settings = get_settings()
     enabled = bool(settings.telegram_enabled)
@@ -169,6 +170,7 @@ def telegram_status() -> dict:
         "has_bot_token": has_token,
         "has_chat_id": has_chat,
         "configured": enabled and has_token and has_chat,
+        "bot_username": settings.telegram_bot_username or None,
     }
 
 

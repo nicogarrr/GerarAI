@@ -321,6 +321,17 @@
       },
       "AlertsTelegramStatusOut": {
         "properties": {
+          "bot_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Username"
+          },
           "configured": {
             "title": "Configured",
             "type": "boolean"
@@ -29905,7 +29916,7 @@
     },
     "/api/alerts/telegram-status": {
       "get": {
-        "description": "Presencia de la configuracion Telegram para la guia de /alerts.\n\nSolo booleanos: ningun secreto (token, chat_id, URL) sale por la API.",
+        "description": "Presencia de la configuracion Telegram para la guia de /alerts.\n\nSolo presencia de config y el nombre publico del bot: ningun secreto\n(token, chat_id, URL) sale por la API.",
         "operationId": "telegram_status_api_alerts_telegram_status_get",
         "parameters": [
           {

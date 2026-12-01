@@ -7,7 +7,6 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { AppError, isNextRedirectError, ValidationError } from '@/lib/types/errors';
 import { paginateAll } from '@/lib/paginate-all';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
-import type { components } from '@/lib/research/openapi.generated';
 
 export type AlertType = 'price_above' | 'price_below' | 'price_change' | 'news' | 'earnings';
 
@@ -150,13 +149,12 @@ export async function createAlertResult(input: CreateAlertInput): Promise<Create
  * servidor Next, así que una clave global ("alerts:user:active") podría
  * devolver las alertas de OTRO usuario en el mismo proceso.
  */
-async function alertCacheKeys(): Promise<{ user: string; active: string; recent: (limit: number) => string; telegram: string }> {
+async function alertCacheKeys(): Promise<{ user: string; active: string; recent: (limit: number) => string }> {
     const { id } = await requireAuthenticatedUser();
     return {
         user: id,
         active: `alerts:user:${id}:active`,
         recent: (limit: number) => `alerts:user:${id}:recent:${limit}`,
-        telegram: `alerts:user:${id}:telegram-status`,
     };
 }
 
@@ -229,15 +227,6 @@ export async function deleteAlert(alertId: string): Promise<void> {
     requestCache.invalidate(keys.active);
     requestCache.invalidate(keys.recent(10));
     requestCache.invalidate(keys.recent(20));
-}
-
-export type TelegramStatus = components['schemas']['AlertsTelegramStatusOut'];
-
-/** GET /api/alerts/telegram-status — presencia de config Telegram (sin secretos). */
-// Telegram configuration changes rarely; cache 30s to avoid a request on every render.
-export async function getTelegramStatus(): Promise<TelegramStatus> {
-    const keys = await alertCacheKeys();
-    return cachedFetch(keys.telegram, () => researchRequest<TelegramStatus>('/api/alerts/telegram-status'), 30);
 }
 
 export interface TriggeredAlertDelivery {

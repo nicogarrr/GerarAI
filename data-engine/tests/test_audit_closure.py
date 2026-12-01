@@ -226,8 +226,14 @@ def test_insider_filings_unknown_ticker_is_empty_not_500(db):
 
 def test_telegram_status_exposes_presence_only():
     result = telegram_status()
-    assert set(result) == {"enabled", "has_bot_token", "has_chat_id", "configured"}
-    assert all(isinstance(value, bool) for value in result.values())
+    assert set(result) == {
+        "enabled", "has_bot_token", "has_chat_id", "configured", "bot_username",
+    }
+    assert all(
+        isinstance(result[key], bool)
+        for key in ("enabled", "has_bot_token", "has_chat_id", "configured")
+    )
+    assert result["bot_username"] is None
     assert result["configured"] == (
         result["enabled"] and result["has_bot_token"] and result["has_chat_id"]
     )
