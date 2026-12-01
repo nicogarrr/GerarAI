@@ -257,6 +257,7 @@
       "other": "{count} open to verify"
     },
     "moatLabel": "Financial quality (moat framework)",
+    "moatChecksNote": "criteria met out of {total}",
     "earningsLabel": "Next earnings",
     "earningsConfirmed": "Confirmed date",
     "earningsEstimated": "Estimated date",

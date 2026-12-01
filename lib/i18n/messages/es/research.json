@@ -257,6 +257,7 @@
       "other": "{count} abiertas por comprobar"
     },
     "moatLabel": "Calidad financiera (marco de foso)",
+    "moatChecksNote": "criterios superados de {total}",
     "earningsLabel": "Próximos resultados",
     "earningsConfirmed": "Fecha confirmada",
     "earningsEstimated": "Fecha estimada",
