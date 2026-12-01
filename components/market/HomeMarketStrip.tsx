@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import { getMarketIndicesResult } from '@/lib/actions/market.actions';
 import { marketIndexName } from '@/lib/market/index-name';
+import { marketIndexCurrency } from '@/lib/marketIndexUnit';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 
 /**
@@ -48,8 +49,11 @@ export default async function HomeMarketStrip() {
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                     {indices.map((index) => {
                         const change = Number.isFinite(index.changePercent) ? index.changePercent : null;
-                        const value = index.unit === 'usd'
-                            ? fmt.formatPrice(index.price, 'USD')
+                        // F152: la divisa se deriva de la unidad declarada por el
+                        // backend (marketIndexCurrency); un índice va como número plano.
+                        const currency = marketIndexCurrency(index.unit);
+                        const value = currency
+                            ? fmt.formatPrice(index.price, currency)
                             : `${fmt.formatNumber(index.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('screener.indexPoints')}`;
                         const session = typeof index.priceAsOf === 'number' && index.priceAsOf > 0
                             ? fmt.formatMarketDate(index.priceAsOf * 1000, { day: 'numeric', month: 'short' })

@@ -21,3 +21,15 @@ export function marketIndexUnit(symbol: string, unit?: string | null): MarketInd
     if (symbol.startsWith('^')) return 'index';
     return KNOWN_UNITS[symbol] ?? null;
 }
+
+/**
+ * Divisa de la serie DERIVADA de la unidad que declara el backend: solo las
+ * series `usd` (Bitcoin/oro/plata) tienen divisa verificada, y es USD. Un
+ * nivel de índice o una unidad desconocida devuelven null —nunca USD por
+ * defecto— y el front los pinta como número plano (F152, mismo contrato que
+ * marketIndexUnit). Es el único sitio donde la unidad se traduce a divisa:
+ * los call sites no escriben el literal.
+ */
+export function marketIndexCurrency(unit?: MarketIndexUnit | null): 'USD' | null {
+    return unit === 'usd' ? 'USD' : null;
+}

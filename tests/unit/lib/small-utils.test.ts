@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { form13fValueToUsd } from '@/lib/form13f-value';
-import { marketIndexUnit } from '@/lib/marketIndexUnit';
+import { marketIndexCurrency, marketIndexUnit } from '@/lib/marketIndexUnit';
 import { createLatestRequestGate } from '@/lib/latest-request';
 import { buildAllocationSlices, CASH_SLICE_SYMBOL } from '@/lib/portfolio-allocation';
 
@@ -41,6 +41,13 @@ describe('marketIndexUnit', () => {
         expect(marketIndexUnit('BTC-USD')).toBe('usd');
         expect(marketIndexUnit('GC=F')).toBe('usd');
         expect(marketIndexUnit('SI=F')).toBe('usd');
+    });
+
+    it('la divisa se deriva de la unidad: solo las series usd son USD, el resto null', () => {
+        expect(marketIndexCurrency('usd')).toBe('USD');
+        expect(marketIndexCurrency('index')).toBeNull();
+        expect(marketIndexCurrency(undefined)).toBeNull();
+        expect(marketIndexCurrency(null)).toBeNull();
     });
 
     it('símbolo desconocido sin unit devuelve null: no se inventa la unidad', () => {
