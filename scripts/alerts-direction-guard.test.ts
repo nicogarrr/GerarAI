@@ -25,30 +25,36 @@ const alerts = readFileSync('components/alerts/AlertsManager.tsx', 'utf8');
 
 describe('alta de alerta: dirección coherente con el tipo', () => {
     it('el select de tipo sincroniza el operador con la dirección del tipo', () => {
-        const typeSelect = alerts.indexOf('onValueChange={(value: AlertType) =>');
+        const typeSelect = alerts.indexOf('onValueChange={(type: AlertType) =>');
         assert.ok(typeSelect !== -1);
         const block = alerts.slice(typeSelect, typeSelect + 2000);
-        assert.match(block, /value === 'price_above'\s*\?\s*'>'/);
-        assert.match(block, /value === 'price_below'\s*\?\s*'<'/);
+        assert.match(block, /type === 'price_above'\s*\?\s*'>'/);
+        assert.match(block, /type === 'price_below'\s*\?\s*'<'/);
     });
 
-    it('el alta deriva el operador del tipo (red de seguridad)', () => {
-        const submit = alerts.indexOf('await createAlertResult({');
-        assert.ok(submit !== -1);
-        const block = alerts.slice(submit, submit + 1500);
+    it('el alta y la edición derivan el operador del tipo (red de seguridad)', () => {
+        const helper = alerts.indexOf('const buildAlertInput');
+        assert.ok(helper !== -1);
+        const block = alerts.slice(helper, helper + 2500);
         assert.match(block, /operator:/);
-        assert.match(block, /formData\.type === 'price_above'\s*\?\s*'>'/);
-        assert.match(block, /formData\.type === 'price_below'\s*\?\s*'<'/);
+        assert.match(block, /data\.type === 'price_above'\s*\?\s*'>'/);
+        assert.match(block, /data\.type === 'price_below'\s*\?\s*'<'/);
+        // Alta y edición pasan por el mismo helper: ninguna guarda al revés.
+        assert.match(alerts, /buildAlertInput\(formData\)/);
+        assert.match(alerts, /buildAlertInput\(editData\)/);
     });
 
     it('el select de operador solo se muestra para price_change', () => {
-        assert.match(alerts, /\{formData\.type === 'price_change' && \(\s*<div>\s*<Label htmlFor="operator"/);
+        assert.match(alerts, /\{value\.type === 'price_change' && \(\s*<div>\s*<Label htmlFor=\{ids\.operator\}/);
     });
 
     it('el operador de price_change solo admite las direcciones que la etiqueta pinta', () => {
-        assert.doesNotMatch(alerts, /Menor o igual \(&lt;=\)/);
-        assert.doesNotMatch(alerts, /Mayor o igual \(&gt;=\)/);
-        assert.doesNotMatch(alerts, /Igual a \(==\)/);
-        assert.match(alerts, /formData\.condition\.operator === '<' \? '<' : '>'/);
+        const labelAt = alerts.indexOf('htmlFor={ids.operator}');
+        assert.ok(labelAt !== -1);
+        const operatorBlock = alerts.slice(labelAt, labelAt + 1500);
+        assert.match(operatorBlock, /<SelectItem value=">">/);
+        assert.match(operatorBlock, /<SelectItem value="<">/);
+        assert.doesNotMatch(operatorBlock, /<SelectItem value="(>=|<=|==)">/);
+        assert.match(alerts, /value\.condition\.operator === '<' \? '<' : '>'/);
     });
 });
