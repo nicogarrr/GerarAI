@@ -1,0 +1,92 @@
+import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+let pathname = '/calendar/dividendos';
+vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('@/components/calendar/CompanyLogo', () => ({
+  CompanyLogo: ({ ticker }: { ticker: string }) => <span data-testid="logo">{ticker}</span>,
+}));
+
+import { CalendarTabs } from '@/components/calendar/CalendarTabs';
+import { DividendCalendarEvents } from '@/components/calendar/DividendCalendarEvents';
+import type { DividendCalendar } from '@/lib/actions/catalysts.actions';
+
+const calendar: DividendCalendar = {
+  status: 'ok',
+  desde: '2026-12-01',
+  hasta: '2026-12-07',
+  count: 2,
+  errors: [],
+  events: [
+    {
+      symbol: 'AAPL',
+      company: 'Apple Inc.',
+      date: '2026-12-02',
+      ex_date: '12/02/2026',
+      payment_date: '2026-12-12',
+      record_date: null,
+      amount: 0.25,
+    },
+    {
+      symbol: 'MSFT',
+      company: null,
+      date: '2026-12-02',
+      ex_date: '12/02/2026',
+      payment_date: null,
+      record_date: null,
+      amount: null,
+    },
+  ],
+};
+
+beforeEach(() => {
+  pathname = '/calendar/dividendos';
+});
+
+describe('CalendarTabs: Dividendos', () => {
+  it('incluye la pestana y la activa solo en /calendar/dividendos', () => {
+    render(<CalendarTabs />);
+    const tab = screen.getByRole('link', { name: 'Dividendos' });
+    expect(tab).toHaveAttribute('href', '/calendar/dividendos');
+    expect(tab).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Catalizadores' })).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('DividendCalendarEvents', () => {
+  it('agrupa por dia, enlaza a la ficha y muestra importe o ausencia declarada', async () => {
+    render(await DividendCalendarEvents({ calendar }));
+
+    const headings = screen.getAllByRole('heading', { level: 2 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent(/2 de diciembre/);
+
+    expect(screen.getByRole('link', { name: 'AAPL' })).toHaveAttribute('href', '/research/AAPL');
+    expect(screen.getByText('Apple Inc.')).toBeVisible();
+    expect(screen.getByText('0,25 por acción')).toBeVisible();
+    expect(screen.getByText('Pago: 12 dic 2026')).toBeVisible();
+    expect(screen.getAllByText('NASDAQ (calendario público)')).toHaveLength(2);
+    expect(screen.getByText('Empresa sin nombre en la fuente')).toBeVisible();
+    expect(screen.getByText('Importe no publicado por la fuente')).toBeVisible();
+  });
+
+  it('un calendario degradado lo declara y no lo confunde con un rango vacio', async () => {
+    render(await DividendCalendarEvents({
+      calendar: { ...calendar, status: 'partial', count: 0, events: [] },
+    }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('la lista puede estar incompleta');
+    expect(screen.queryByText('Sin dividendos publicados por NASDAQ en este rango.')).toBeNull();
+  });
+
+  it('avisa de la copia guardada y del rango sin eventos', async () => {
+    const view = render(await DividendCalendarEvents({
+      calendar: { ...calendar, status: 'ok', count: 0, events: [], stale_days: ['2026-12-02'] },
+    }));
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(/Copia guardada de 2 dic/);
+    expect(within(view.container).getByText('Sin dividendos publicados por NASDAQ en este rango.')).toBeVisible();
+  });
+});

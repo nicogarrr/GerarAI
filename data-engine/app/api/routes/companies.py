@@ -1,5 +1,5 @@
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import safe_detail
+from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
 from app.models import (
@@ -21,6 +22,7 @@ from app.models import (
     Company,
     CompanyKPI,
     DecisionLesson,
+    DividendRecord,
     FinancialFact,
     FundamentalDriver,
     InferredInput,
@@ -31,6 +33,9 @@ from app.schemas import (
     CalculatedMetricOut,
     CalculatedMetricsResponse,
     CompanyBasicsBatchOut,
+    CompanyDividendRecordOut,
+    CompanyDividendsOut,
+    CompanyDividendUncertainOut,
     CompanyKPIOut,
     CompanyOut,
     CompanySearchItemOut,
@@ -164,6 +169,101 @@ async def company_key_stats(ticker: str, db: Session = Depends(get_db)) -> KeySt
     ex-dividendo, beta). Fuentes gratuitas ya presentes; cada dato lleva su
     fuente y un dato sin fuente queda vacio, nunca estimado."""
     return await key_stats_service.get(db, ticker)
+
+
+# Ventana del historial de la ficha. No es configurable: la UI lo declara
+# como "ultimos 5 anos" y una empresa sin filas se sirve vacia, nunca rellena.
+DIVIDEND_HISTORY_DAYS = 365 * 5
+DIVIDEND_FREQUENCY_DAYS = 365
+
+
+def _company_dividends(db: Session, company: Company) -> CompanyDividendsOut:
+    """Filas DividendRecord del tenant y la empresa, sin llamar a proveedores."""
+    from app.services.dividend_records import resolve_yahoo_events
+
+    as_of = local_today()
+    desde = as_of - timedelta(days=DIVIDEND_HISTORY_DAYS)
+    rows = list(
+        db.scalars(
+            select(DividendRecord)
+            .where(
+                DividendRecord.company_id == company.id,
+                DividendRecord.ex_date >= desde,
+                DividendRecord.ex_date <= as_of,
+                *tenant_filters(db, DividendRecord),
+            )
+            .order_by(DividendRecord.ex_date.desc(), DividendRecord.id.desc())
+            .execution_options(yield_per=128)
+        )
+    )
+    usable, uncertain = resolve_yahoo_events(rows)
+    records = sorted(
+        (
+            CompanyDividendRecordOut(
+                ex_date=row.ex_date,
+                pay_date=row.pay_date,
+                amount=float(row.amount),
+                currency=row.currency,
+                source=row.source,
+            )
+            for row in usable
+        ),
+        key=lambda item: item.ex_date,
+        reverse=True,
+    )
+    # Frecuencia SOLO si el historial guardado cubre 12 meses completos; un
+    # alta reciente no permite inferirla y se declara como cobertura
+    # insuficiente en vez de contar pagos parciales.
+    ex_dates = sorted({row.ex_date for row in usable})
+    cutoff = as_of - timedelta(days=DIVIDEND_FREQUENCY_DAYS)
+    if not ex_dates:
+        frequency_basis: Literal["trailing_12m", "insufficient_coverage", "no_records"] = "no_records"
+        frequency_per_year = None
+    elif ex_dates[0] > cutoff:
+        frequency_basis = "insufficient_coverage"
+        frequency_per_year = None
+    else:
+        frequency_basis = "trailing_12m"
+        frequency_per_year = sum(1 for day in ex_dates if day > cutoff)
+    fetched = [row.fetched_at for row in rows if row.fetched_at is not None]
+    return CompanyDividendsOut(
+        ticker=company.ticker,
+        company_name=company.name,
+        as_of=as_of,
+        desde=desde,
+        hasta=as_of,
+        count=len(records),
+        records=records,
+        uncertain=[
+            CompanyDividendUncertainOut(
+                ex_date=group.ex_date,
+                currency=group.currency,
+                amounts=[float(amount) for amount in group.amounts],
+            )
+            for group in sorted(uncertain, key=lambda item: item.ex_date, reverse=True)
+        ],
+        frequency_per_year=frequency_per_year,
+        frequency_basis=frequency_basis,
+        last_fetched_at=max(fetched) if fetched else None,
+    )
+
+
+@router.get("/{ticker}/dividends", response_model=CompanyDividendsOut)
+def company_dividends(ticker: str, db: Session = Depends(get_db)) -> CompanyDividendsOut:
+    """Historial de dividendos declarados de la empresa para el tenant activo.
+
+    Solo lee ``dividend_records`` ya ingeridas (Yahoo/FMP) y acota por tenant.
+    Una empresa del maestro sin filas devuelve 200 con ``count=0``; un ticker
+    fuera del maestro, 404. Los grupos Yahoo con varios importes para la misma
+    fecha se excluyen y se declaran en ``uncertain``, sin consolidarlos.
+    """
+    company = resolve_company(db, ticker)
+    if company is None:
+        raise HTTPException(
+            status_code=404,
+            detail=ui_error(404, "company_not_found_ticker", ticker=ticker).detail,
+        )
+    return _company_dividends(db, company)
 
 
 @router.get("/{ticker}/extended-quote", response_model=ExtendedQuote)

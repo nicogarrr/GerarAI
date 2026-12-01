@@ -12,6 +12,7 @@ const TABS: ReadonlyArray<readonly [string, Key]> = [
   ["/calendar/resultados", 'calendar.tabs.resultados'],
   ["/calendar/suscripcion", 'calendar.tabs.suscripcion'],
   ["/calendar", 'calendar.tabs.catalizadores'],
+  ["/calendar/dividendos", 'calendar.tabs.dividendos'],
   ["/calendar/ipos", 'calendar.tabs.ipos'],
   ["/macro-calendar", 'calendar.tabs.macro'],
   ["/corporate-actions", 'calendar.tabs.corporate'],

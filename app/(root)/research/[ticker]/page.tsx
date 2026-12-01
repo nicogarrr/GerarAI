@@ -36,7 +36,9 @@ import { ManagementCredibilitySection } from '@/components/research/sections/Man
 import { DecisionLessonsSection } from '@/components/research/sections/DecisionLessonsSection';
 import { SectionLoadError } from '@/components/research/sections/SectionLoadError';
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
+import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
 import { getAnalystTargets } from '@/lib/research/analyst-targets';
+import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { researchValuability, researchValuabilityLabel, visibleThesisRating } from '@/lib/research/coverage-state';
 import type { Metadata } from 'next';
@@ -1034,6 +1036,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
   const overviewAnalystsPromise = activeView === 'overview'
     ? getAnalystTargets(quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker).catch(() => null) : undefined;
   const overviewKeyStatsPromise = activeView === 'overview' ? getKeyStats(ticker).catch(() => null) : undefined;
+  // Historial de dividendos: solo se pide en las pestañas que lo pintan.
+  const overviewDividendsPromise = activeView === 'overview' ? getCompanyDividends(ticker) : undefined;
 
   // D2a: market, watchlist y workspace de la vista vuelan juntos desde arriba.
   // Aquí ya no se encadena ninguna lectura: solo se recogen, cada una con su
@@ -1152,12 +1156,13 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
     // Panel de vistazo rápido: datos reales ya existentes, cada fila a su
     // sección. En móvil va arriba (bajo el precio de la cabecera); en PC
     // es la columna lateral derecha (estilo Investing, opción 1).
-    const [glanceModel, glanceCapital, glanceCredibility, glanceAnalysts, glanceKeyStats] = await Promise.all([
+    const [glanceModel, glanceCapital, glanceCredibility, glanceAnalysts, glanceKeyStats, glanceDividends] = await Promise.all([
       glanceModelPromise ?? Promise.resolve(null),
       glanceCapitalPromise ?? Promise.resolve(null),
       glanceCredibilityPromise ?? Promise.resolve(null),
       overviewAnalystsPromise ?? Promise.resolve(null),
       overviewKeyStatsPromise ?? Promise.resolve(null),
+      overviewDividendsPromise ?? Promise.resolve(null),
     ]);
     return (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
@@ -1217,6 +1222,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               retira del overview; motor, datos y vista Modelo intactos. */}
           <CompanyPositionPanel context={holdingContext} locale={locale} />
         </div>
+        <DividendSnapshotPanel
+          currency={company.currency}
+          dividends={glanceDividends}
+          keyStats={glanceKeyStats}
+        />
         <Panel collapsible="mobile"
           actions={
             <Link
@@ -1703,7 +1713,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
 
   const buildFinancialsContent = async (): Promise<React.ReactNode> => {
     const t = await getT();
-    const data = await viewData('financials');
+    const [data, keyStats, dividends] = await Promise.all([
+      viewData('financials'),
+      getKeyStats(ticker),
+      getCompanyDividends(ticker),
+    ]);
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap gap-3">
@@ -1722,6 +1736,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           <MutationForm action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelMetricsRefreshed')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaRecalculate')}</Button></MutationForm>
         </div>
         <Panel title={t('research.fichaCurrentFundamentals')}><TtmPanel ttm={data.ttm} locale={locale} /></Panel>
+        <DividendSnapshotPanel
+          currency={company.currency}
+          dividends={dividends}
+          keyStats={keyStats}
+        />
         <Panel title={t('research.fichaTraceableMetrics')}><MetricsGrid metrics={data.calculatedMetrics} /></Panel>
         <Panel title={t('research.fichaCanonicalFacts')}><FactTable ticker={ticker} locale={locale} facts={data.facts} refreshLabel={
             fmpCovers(ticker, company.exchange)

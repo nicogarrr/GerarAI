@@ -2453,6 +2453,40 @@ class PortfolioDividendYieldsOut(BaseModel):
     provenance: ProvenanceOut
 
 
+# --- GET /api/companies/{ticker}/dividends -----------------------------------
+# Historial declarado de UNA empresa para el tenant activo. Solo filas
+# DividendRecord ya ingeridas; los grupos Yahoo ambiguos se excluyen y se
+# declaran aparte, nunca se consolidan ni se elige "la ultima".
+
+
+class CompanyDividendRecordOut(BaseModel):
+    ex_date: date
+    pay_date: date | None
+    amount: float
+    currency: str
+    source: str
+
+
+class CompanyDividendUncertainOut(BaseModel):
+    ex_date: date
+    currency: str
+    amounts: list[float]
+
+
+class CompanyDividendsOut(BaseModel):
+    ticker: str
+    company_name: str
+    as_of: date
+    desde: date
+    hasta: date
+    count: int
+    records: list[CompanyDividendRecordOut]
+    uncertain: list[CompanyDividendUncertainOut]
+    frequency_per_year: int | None
+    frequency_basis: Literal["trailing_12m", "insufficient_coverage", "no_records"]
+    last_fetched_at: datetime | None
+
+
 # --- GET /api/portfolio/dividends/projection ---------------------------------
 # Formas medidas contra DividendProjectionService.project (servicio real).
 # fiscal_by_year: las ramas sin escenario completo (todo excluido o base no
