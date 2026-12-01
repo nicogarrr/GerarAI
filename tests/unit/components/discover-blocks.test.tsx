@@ -196,9 +196,10 @@ describe('DiscoverMarketBlock', () => {
         expect(gain.className.split(/\s+/)).toContain('text-good');
         const loss = screen.getByText('-0,50 %');
         expect(loss.className.split(/\s+/)).toContain('text-bad');
-        // 0 % no es una bajada: se pinta en verde (el formateador omite el signo en cero a propósito).
+        // 0 % exacto no es ni subida ni bajada: se pinta neutro, nunca verde.
         const flat = screen.getByText('0,00 %');
-        expect(flat.className.split(/\s+/)).toContain('text-good');
+        expect(flat.className.split(/\s+/)).toContain('text-gray-500');
+        expect(flat.className.split(/\s+/)).not.toContain('text-good');
     });
 });
 
@@ -375,17 +376,31 @@ describe('DiscoverWeekBlock', () => {
         expect(screen.getByText(esDiscover.week.emptyNoFollow)).toBeTruthy();
     });
 
-    it('etiqueta el origen watchlist y no inventa origen cuando falta', async () => {
+    it('etiqueta cartera y watchlist, y no inventa origen cuando falta', async () => {
         const sinOrigen = event('SOR', 'dividend_ex', 'Ex de SOR', '2026-12-02') as Record<string, unknown>;
         delete sinOrigen.origin;
         mocks.calendar = calendar([
             { ...event('WL', 'earnings', 'Resultados de WL', '2026-12-01'), origin: 'watchlist' },
             sinOrigen,
+            event('CAR', 'dividend_payment', 'Pago de CAR', '2026-12-03'),
         ]);
         render(await DiscoverWeekBlock());
 
         expect(screen.getByText('1 dic 2026 · Resultados · watchlist')).toBeTruthy();
         expect(screen.getByText('2 dic 2026 · Ex-dividendo')).toBeTruthy();
+        expect(screen.getByText('3 dic 2026 · Pago de dividendo · cartera')).toBeTruthy();
+    });
+
+    it('ordena por fecha aunque el calendario llegue desordenado', async () => {
+        mocks.calendar = calendar([
+            event('TARDE', 'earnings', 'Resultados de TARDE', '2026-12-05'),
+            event('PRONTO', 'earnings', 'Resultados de PRONTO', '2026-12-01'),
+            event('MEDIO', 'earnings', 'Resultados de MEDIO', '2026-12-03'),
+        ]);
+        render(await DiscoverWeekBlock());
+
+        const tickers = screen.getAllByText(/^(TARDE|PRONTO|MEDIO)$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['PRONTO', 'MEDIO', 'TARDE']);
     });
 
     it('a misma fecha ordena por tipo y luego por ticker', async () => {
