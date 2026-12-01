@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import {
+    researchValuability,
+    researchValuabilityReason,
+    researchValuabilityReasonLabel,
+    type ResearchValuabilitySnapshot,
+} from '@/lib/research/coverage-state';
+import { researchIndexCoverage, researchIndexMargin, researchIndexRating, type ResearchIndexSnapshot } from '@/lib/research/index-metrics';
+import { createTranslator } from '@/lib/i18n/translate';
+
+const good: ResearchValuabilitySnapshot = {
+    latest_thesis: { status: 'published', rating: 'attractive' },
+    model_summary: { status: 'ok', publishable: true },
+    valuation_summary: { status: 'ok' },
+};
+
+const withMargin = (over: Partial<ResearchIndexSnapshot> = {}): ResearchIndexSnapshot => ({
+    latest_thesis: {
+        status: 'published',
+        rating: 'attractive',
+        margin_of_safety: '0.18',
+        margin_of_safety_status: 'verified',
+    },
+    model_summary: { status: 'ok', publishable: true },
+    valuation_summary: { status: 'ok' },
+    research_health: { score: 80 },
+    ...over,
+} as ResearchIndexSnapshot);
+
+describe('researchValuabilityReason: motivo exacto del índice', () => {
+    it('todo publicado y valoración ok: valorable', () => {
+        expect(researchValuabilityReason(good)).toBe('valuable');
+    });
+
+    it('sin tesis publicada: tesis ausente o no publicada', () => {
+        expect(researchValuabilityReason({ ...good, latest_thesis: null })).toBe('no_thesis');
+        for (const status of ['draft', 'approved', 'final', 'insufficient_data', 'blocked', 'preview_only']) {
+            expect(researchValuabilityReason({ ...good, latest_thesis: { status } })).toBe('thesis_not_published');
+        }
+    });
+
+    it('modelo ausente o no publicable', () => {
+        expect(researchValuabilityReason({ ...good, model_summary: null })).toBe('no_model');
+        expect(researchValuabilityReason({ ...good, model_summary: { status: 'ok', publishable: false } })).toBe('model_not_publishable');
+        for (const status of ['insufficient_data', 'blocked', 'preview_only']) {
+            expect(researchValuabilityReason({ ...good, model_summary: { status, publishable: true } })).toBe('model_not_publishable');
+        }
+    });
+
+    it('sin valoración o valoración no publicable', () => {
+        for (const status of ['', 'missing', 'empty', 'not_generated']) {
+            expect(researchValuabilityReason({ ...good, valuation_summary: { status } })).toBe('no_valuation');
+        }
+        for (const status of ['draft', 'insufficient_data', 'blocked', 'preview_only', 'stale']) {
+            expect(researchValuabilityReason({ ...good, valuation_summary: { status } })).toBe('valuation_not_publishable');
+        }
+        expect(researchValuabilityReason({ ...good, valuation_summary: { status: 'partial' } })).toBe('valuable');
+    });
+
+    it('no cambia la semántica existente de researchValuability (ficha)', () => {
+        expect(researchValuability(good)).toBe('Revisar tesis y supuestos');
+        expect(researchValuability({ ...good, latest_thesis: { status: 'draft' } })).toBe('Revisar tesis y supuestos');
+    });
+
+    it('etiquetas es/en exactas y sin clave cruda', () => {
+        const es = createTranslator('es');
+        const en = createTranslator('en');
+        expect(researchValuabilityReasonLabel('no_thesis', es)).toBe('Sin tesis publicada');
+        expect(researchValuabilityReasonLabel('thesis_not_published', es)).toBe('Tesis sin publicar');
+        expect(researchValuabilityReasonLabel('no_model', es)).toBe('Sin modelo');
+        expect(researchValuabilityReasonLabel('model_not_publishable', es)).toBe('Modelo no publicable');
+        expect(researchValuabilityReasonLabel('no_valuation', es)).toBe('Sin valoración');
+        expect(researchValuabilityReasonLabel('valuation_not_publishable', es)).toBe('Valoración no publicable');
+        expect(researchValuabilityReasonLabel('no_thesis', en)).toBe('No published thesis');
+        expect(researchValuabilityReasonLabel('model_not_publishable', en)).toBe('Model not publishable');
+        expect(researchValuabilityReasonLabel('no_valuation', en)).toBe('No valuation');
+    });
+});
+
+describe('researchIndexMargin: valor justo vs precio sin inventar', () => {
+    it('usa el margen verificado del snapshot', () => {
+        expect(researchIndexMargin(withMargin())).toEqual({ value: 0.18, indicative: false });
+    });
+    it('declara indicativo el margen de una tesis no final', () => {
+        expect(researchIndexMargin(withMargin({
+            latest_thesis: { status: 'draft', margin_of_safety: 0.1, margin_of_safety_status: 'indicative' },
+        }))).toEqual({ value: 0.1, indicative: true });
+    });
+    it('ignora convención desconocida, margen retenido o ausente', () => {
+        expect(researchIndexMargin(withMargin({
+            latest_thesis: { status: 'published', margin_of_safety: 0.2, margin_of_safety_status: 'unknown_convention' },
+            valuation_summary: { status: 'ok' },
+        }))).toBeNull();
+        expect(researchIndexMargin(withMargin({
+            latest_thesis: { status: 'published', margin_of_safety: 0.2, margin_of_safety_status: 'withheld' },
+            valuation_summary: { status: 'ok' },
+        }))).toBeNull();
+        expect(researchIndexMargin(withMargin({
+            latest_thesis: { status: 'published', margin_of_safety: null, margin_of_safety_status: 'missing' },
+            valuation_summary: { status: 'ok' },
+        }))).toBeNull();
+    });
+    it('cae a valuation_summary si la tesis no trae margen utilizable', () => {
+        expect(researchIndexMargin(withMargin({
+            latest_thesis: { status: 'published', margin_of_safety: null, margin_of_safety_status: 'missing' },
+            valuation_summary: { status: 'ok', margin_of_safety: '0.25', margin_of_safety_status: 'verified' },
+        }))).toEqual({ value: 0.25, indicative: false });
+    });
+});
+
+describe('cobertura y rating visibles', () => {
+    it('cobertura null si no hay score legible', () => {
+        expect(researchIndexCoverage(withMargin())).toBe(80);
+        expect(researchIndexCoverage(withMargin({ research_health: null }))).toBeNull();
+        expect(researchIndexCoverage(withMargin({ research_health: { score: Number.NaN } }))).toBeNull();
+    });
+    it('rating solo si la tesis está publicada y la valoración es publicable', () => {
+        expect(researchIndexRating(withMargin())).toBe('attractive');
+        expect(researchIndexRating(withMargin({ latest_thesis: { status: 'draft', rating: 'attractive' } }))).toBeNull();
+        expect(researchIndexRating(withMargin({ model_summary: { status: 'ok', publishable: false } }))).toBeNull();
+        expect(researchIndexRating(withMargin({ latest_thesis: null }))).toBeNull();
+    });
+});

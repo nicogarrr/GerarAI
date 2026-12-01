@@ -1,6 +1,10 @@
 import { Suspense } from 'react';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
-import { NOT_VALUABLE, researchValuability, visibleThesisRating } from '@/lib/research/coverage-state';
+import {
+    researchValuabilityReason,
+    researchValuabilityReasonLabel,
+    type ResearchNotValuableReason,
+} from '@/lib/research/coverage-state';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FileSearch } from 'lucide-react';
@@ -8,11 +12,12 @@ import { FileSearch } from 'lucide-react';
 import { getResearchCompanySnapshots, getResearchDashboard, getResearchPortfolioPositions } from '@/lib/actions/research.actions';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { portfolioMembership } from '@/lib/research/portfolio-membership';
-import { getWatchlist } from '@/lib/actions/watchlist.actions';
+import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import BackendOffline from '@/components/system/BackendOffline';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import WorkProductButton from '@/components/work-products/WorkProductButton';
-import { formatDate, formatNumber } from '@/lib/format';
+import { formatDate, formatNumber, isValidCurrencyCode } from '@/lib/format';
+import type { Formatters } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -24,12 +29,26 @@ import { Panel } from '@/components/ui/panel';
 import { sectorIndustryLine } from '@/lib/labels';
 import { sortCompaniesByRelevance } from '@/lib/research/relevance';
 import { fetchInBatches } from '@/lib/research/snapshots';
+import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
+import {
+    researchIndexCoverage,
+    researchIndexMargin,
+    researchIndexRating,
+    type ResearchIndexSnapshot,
+    type ResearchMargin,
+} from '@/lib/research/index-metrics';
 import {
     filterResearchIndex,
+    filterResearchIndexScope,
     firstSearchParam,
     paginateResearchIndex,
     parseIndexPage,
+    parseResearchIndexScope,
+    parseResearchIndexSort,
     researchIndexHref,
+    sortResearchIndex,
+    type ResearchIndexScope,
+    type ResearchIndexSort,
 } from '@/lib/research/index-filter';
 
 export const dynamic = 'force-dynamic';
@@ -47,10 +66,14 @@ export async function generateMetadata(): Promise<Metadata> {
  * El registro de empresas (`/api/companies`) solo trae la ficha de la empresa,
  * así que el rating y la fecha de la última tesis salen de su snapshot. Se
  * piden en llamadas batch (`/api/companies/snapshots?tickers=...`, queries
- * agregadas por IN en el backend). Quick win UX 6: el orden por relevancia
- * (tesis > cartera > watchlist > resto) exige saber qué empresas tienen
- * tesis, así que se piden TODAS en lotes del tope del endpoint (50) y se
- * reutilizan para las tarjetas de la página visible (sin segunda llamada).
+ * agregadas por IN en el backend).
+ *
+ * Presupuesto de carga: el orden por relevancia necesita saber qué empresas
+ * tienen tesis (`/api/companies/thesis-tickers`, una query DISTINCT) y el
+ * recuento de «Valorables» exige clasificar esas empresas. Se piden SUS
+ * snapshots en lotes del tope del endpoint (50), nunca uno por empresa. Las
+ * tarjetas visibles reutilizan ese snapshot; solo se pide un lote extra para
+ * las visibles sin clasificación (lista de tesis caída o lote fallido).
  */
 const SNAPSHOT_BATCH_SIZE = 50;
 
@@ -74,31 +97,161 @@ const RATING_KEYS = {
     insufficient_data: 'research.rating.insufficientData',
 } as const;
 
+const SORT_OPTIONS = [
+    { key: 'relevance', label: 'research.sort.relevance' },
+    { key: 'margin', label: 'research.sort.margin' },
+    { key: 'valuation', label: 'research.sort.valuation' },
+    { key: 'coverage', label: 'research.sort.coverage' },
+] as const;
+
 type Dashboard = Awaited<ReturnType<typeof getResearchDashboard>>;
 type Company = Dashboard['companies'][number];
 type CompanySnapshot = Awaited<ReturnType<typeof getResearchCompanySnapshots>>['snapshots'][string];
+type DatedMap = Record<string, DatedChange>;
 
 type CompanyRow = {
+    ticker: string;
+    name: string;
     company: Company;
     /** null = la empresa existe en el registro pero aún no tiene research. */
     snapshot: CompanySnapshot | null;
     /** true = el snapshot no se pudo leer (backend intermitente). */
     unreadable: boolean;
+    /** null = valorable; si no, el motivo exacto que se pinta en la tarjeta. */
+    reason: ResearchNotValuableReason | null;
+    margin: ResearchMargin | null;
+    /** Margen numérico para el orden; null si no hay convención conocida. */
+    marginValue: number | null;
+    rating: string | null;
+    coverage: number | null;
+    /** Posición en el orden por relevancia (tesis > cartera > watchlist > resto). */
+    relevance: number;
 };
+
+function normalizeTicker(ticker: string): string {
+    return ticker.trim().toUpperCase();
+}
 
 function ratingLabel(value: string | null | undefined, t: TranslateFn): string {
     if (!value) return t('research.noRating');
     return Object.hasOwn(RATING_KEYS, value) ? t(RATING_KEYS[value as keyof typeof RATING_KEYS]) : value.replaceAll('_', ' ');
 }
 
-/** Una fila del índice: ticker, nombre, cobertura del research y última tesis. */
-function CompanyCard({ row, t, locale }: { row: CompanyRow; t: TranslateFn; locale: Locale }) {
-    const { company, snapshot, unreadable } = row;
+/**
+ * Snapshots de una lista de tickers en lotes del tope del endpoint, con el
+ * fallo de un lote aislado: sus tarjetas se marcan no leídas y las demás
+ * conservan su detalle. `missing` (ticker sin company en el registro) también
+ * se declara no legible, nunca se fabrica un snapshot vacío.
+ */
+async function loadSnapshots(tickers: string[]): Promise<{
+    snapshots: Record<string, CompanySnapshot>;
+    unreadable: Set<string>;
+}> {
+    const unique = [...new Set(tickers.map(normalizeTicker).filter(Boolean))];
+    const batches = await fetchInBatches(unique, SNAPSHOT_BATCH_SIZE, (batch) => getResearchCompanySnapshots(batch));
+    const snapshots: Record<string, CompanySnapshot> = {};
+    const unreadable = new Set<string>();
+    batches.forEach((part, index) => {
+        const batchTickers = unique.slice(
+            index * SNAPSHOT_BATCH_SIZE,
+            (index + 1) * SNAPSHOT_BATCH_SIZE,
+        );
+        if (part === null) {
+            batchTickers.forEach((ticker) => unreadable.add(ticker));
+            return;
+        }
+        for (const [ticker, snapshot] of Object.entries(part.snapshots)) {
+            snapshots[normalizeTicker(ticker)] = snapshot;
+        }
+        (part.missing ?? [])
+            .filter((ticker): ticker is string => Boolean(ticker))
+            .forEach((ticker) => unreadable.add(normalizeTicker(ticker)));
+    });
+    return { snapshots, unreadable };
+}
+
+function buildRow(
+    company: Company,
+    snapshot: CompanySnapshot | null,
+    unreadable: boolean,
+    hasThesis: boolean,
+    relevance: number,
+): CompanyRow {
+    const base = { ticker: company.ticker, name: company.name, company, relevance };
+    if (unreadable) {
+        return {
+            ...base,
+            snapshot: null,
+            unreadable: true,
+            reason: null,
+            margin: null,
+            marginValue: null,
+            rating: null,
+            coverage: null,
+        };
+    }
+    if (!snapshot) {
+        // La lista de tesis dice que esta empresa debería tener snapshot: si no
+        // llegó, se declara no legible en vez de inventar «sin tesis».
+        if (hasThesis) {
+            return {
+                ...base,
+                snapshot: null,
+                unreadable: true,
+                reason: null,
+                margin: null,
+                marginValue: null,
+                rating: null,
+                coverage: null,
+            };
+        }
+        return {
+            ...base,
+            snapshot: null,
+            unreadable: false,
+            reason: 'no_thesis',
+            margin: null,
+            marginValue: null,
+            rating: null,
+            coverage: null,
+        };
+    }
+    const reasonValue = researchValuabilityReason(snapshot as ResearchIndexSnapshot);
+    const margin = researchIndexMargin(snapshot as ResearchIndexSnapshot);
+    return {
+        ...base,
+        snapshot,
+        unreadable: false,
+        reason: reasonValue === 'valuable' ? null : reasonValue,
+        margin,
+        marginValue: margin?.value ?? null,
+        rating: researchIndexRating(snapshot as ResearchIndexSnapshot),
+        coverage: researchIndexCoverage(snapshot as ResearchIndexSnapshot),
+    };
+}
+
+/** Una fila del índice: ticker, nombre, cobertura del research, valoración y precio de sesión. */
+function CompanyCard({
+    row,
+    t,
+    fmt,
+    locale,
+    dated,
+}: {
+    row: CompanyRow;
+    t: TranslateFn;
+    fmt: Formatters;
+    locale: Locale;
+    /** undefined = precio todavía en vuelo; null = sin cierre comparable. */
+    dated: DatedChange | null | undefined;
+}) {
+    const { company, snapshot, unreadable, reason, margin, rating } = row;
     const health = snapshot?.research_health;
     const thesis = snapshot?.latest_thesis ?? null;
-    const valuable = snapshot ? researchValuability(snapshot) !== NOT_VALUABLE : false;
-
     const sectorLine = sectorIndustryLine(company.sector, company.industry, locale);
+    const price = dated?.price ?? null;
+    const change = dated?.changePercent ?? null;
+    const pricePending = dated === undefined;
 
     return (
         <li>
@@ -130,234 +283,134 @@ function CompanyCard({ row, t, locale }: { row: CompanyRow; t: TranslateFn; loca
                         </p>
                     </div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {unreadable ? (
-                        <span className="text-xs text-warn">{t('research.unreadable')}</span>
-                    ) : !snapshot ? (
-                        <span className="text-xs text-gray-500">{t('research.noResearch')}</span>
-                    ) : (
-                        <>
-                            {valuable ? (
-                                <>
-                                    {thesis && visibleThesisRating(thesis.rating, snapshot) ? <Badge>{ratingLabel(thesis.rating, t)}</Badge> : null}
-                                    {thesis ? (
-                                        <span className="text-xs text-gray-500">
-                                            v{formatNumber(thesis.version, undefined, undefined, locale)} · {formatDate(thesis.created_at, undefined, undefined, locale)}
-                                        </span>
-                                    ) : null}
+                <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {unreadable ? (
+                            <span className="text-xs text-warn">{t('research.unreadable')}</span>
+                        ) : !snapshot ? (
+                            <span className="text-xs text-gray-500">{t('research.noResearch')}</span>
+                        ) : (
+                            <>
+                                {reason ? (
                                     <span
                                         className="text-xs text-gray-500"
-                                        title={t('research.layersTitle')}
+                                        title={t('research.reasonTitle')}
                                     >
-                                        {t('research.layersAvailable', { score: formatNumber(health?.score, undefined, undefined, locale) })}
+                                        {researchValuabilityReasonLabel(reason, t)}
                                     </span>
-                                </>
+                                ) : null}
+                                {rating ? <Badge>{ratingLabel(rating, t)}</Badge> : null}
+                                {margin ? (
+                                    <span
+                                        className="text-xs text-gray-400"
+                                        title={t('research.marginTitle')}
+                                    >
+                                        {t('research.margin', {
+                                            pct: fmt.formatPercent(margin.value, { digits: 1, signDisplay: 'always' }),
+                                        })}
+                                        {margin.indicative ? ` · ${t('research.marginIndicative')}` : ''}
+                                    </span>
+                                ) : reason === null ? (
+                                    <span className="text-xs text-gray-500" title={t('research.marginTitle')}>
+                                        {t('research.marginMissing')}
+                                    </span>
+                                ) : null}
+                                {thesis ? (
+                                    <span className="text-xs text-gray-500">
+                                        v{formatNumber(thesis.version, undefined, undefined, locale)} · {formatDate(thesis.created_at, undefined, undefined, locale)}
+                                    </span>
+                                ) : null}
+                                <span
+                                    className="text-xs text-gray-500"
+                                    title={t('research.layersTitle')}
+                                >
+                                    {t('research.layersAvailable', { score: formatNumber(health?.score, undefined, undefined, locale) })}
+                                </span>
+                            </>
+                        )}
+                    </div>
+                    <div className="shrink-0 text-right">
+                        <p className="font-mono text-sm text-gray-200">
+                            {pricePending ? (
+                                <Skeleton className="ml-auto h-4 w-16" />
+                            ) : price === null ? (
+                                <span className="text-xs text-gray-500">{t('research.priceMissing')}</span>
+                            ) : isValidCurrencyCode(dated?.currency) ? (
+                                fmt.formatPrice(price, dated?.currency)
                             ) : (
-                                <>
-                                    <span
-                                        className="text-xs text-gray-500"
-                                        title={t('research.layersTitle')}
-                                    >
-                                        {t('research.layersAvailable', { score: formatNumber(health?.score, undefined, undefined, locale) })}
-                                    </span>
-                                    <span
-                                        className="text-xs text-gray-500"
-                                        title={t('research.notValuableTitle')}
-                                    >
-                                        {t('research.notValuable')}
-                                    </span>
-                                </>
+                                fmt.formatNumber(price)
                             )}
-                        </>
-                    )}
+                        </p>
+                        <p className={`font-mono text-xs ${change === null ? 'text-gray-500' : change >= 0 ? 'text-good' : 'text-bad'}`}>
+                            {pricePending ? (
+                                <Skeleton className="ml-auto mt-1 h-3 w-12" />
+                            ) : change === null ? (
+                                t('research.changeMissing')
+                            ) : (
+                                fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })
+                            )}
+                        </p>
+                        <p className="mt-1 text-[11px] text-gray-500">
+                            {pricePending || !dated ? null : dated.date ? (
+                                t('research.sessionDate', { date: fmt.formatMarketDate(dated.date) })
+                            ) : (
+                                t('research.dateMissing')
+                            )}
+                        </p>
+                    </div>
                 </div>
             </Link>
         </li>
     );
 }
 
-async function ResearchIndexSection({ query, requestedPage }: { query: string; requestedPage: number }) {
-    const t = await getT();
-    const fmt = await getFormat();
-    const locale = await getLocale();
-    // Las lecturas de contexto del usuario (cartera, watchlist) no dependen del
-    // dashboard: se lanzan a la vez en vez de esperar a que termine el
-    // dashboard. Antes eran dos tramos secuenciales (dashboard, luego
-    // resumen+watchlist) y el TTFB sumaba ambos.
-    const userContext = (async () => {
-        return Promise.all([
-            getResearchPortfolioPositions().catch(() => []),
-            getWatchlist().catch(() => [] as Array<{ symbol: string }>),
-        ]);
-    })();
-    // Evita un rechazo sin manejar si el dashboard falla antes de esperarlo.
-    userContext.catch(() => undefined);
-    let dashboard: Dashboard;
-    try {
-        dashboard = await getResearchDashboard();
-    } catch (error) {
-        if (isBackendUnavailableError(error)) {
-            return <BackendOffline feature="Research" retryHref="/research" />;
-        }
-        throw error;
-    }
-    const { companies, thesisTickers } = dashboard;
-
-    // Contexto del usuario para el orden por relevancia. Degradación
-    // honesta: una lectura fallida degrada su bucket a «resto», nunca
-    // fabrica pertenencia a cartera o watchlist.
-    const [portfolioPositions, watchlist] = await userContext;
-    const portfolioTickers = portfolioMembership(portfolioPositions);
-    const watchlistTickers = new Set(watchlist.map((item) => item.symbol.trim().toUpperCase()));
-
-    // Quick win UX 6: tesis > cartera > watchlist > resto; empate por
-    // ticker. Estable entre renders (los buckets son deterministas). La
-    // pertenencia al bucket «tesis» sale de UNA query DISTINCT del backend
-    // (/api/companies/thesis-tickers, misma semántica que latest_thesis del
-    // snapshot), no de un snapshot por empresa: con el universo completo
-    // eso eran decenas de llamadas batch en paralelo antes de paginar.
-    // thesisTickers null = lectura fallida: el bucket degrada sin afirmar
-    // tesis inexistentes.
-    const thesisSet = new Set(thesisTickers ?? []);
-    const ordered = sortCompaniesByRelevance(
-        companies,
-        (company) => thesisSet.has(company.ticker.trim().toUpperCase()),
-        portfolioTickers,
-        watchlistTickers,
-    );
-
-    // F308: filtro y paginación en servidor. Solo la página visible se
-    // materializa en el HTML.
-    const filtered = filterResearchIndex(ordered, query);
-    const slice = paginateResearchIndex(filtered, requestedPage);
-
-    // Snapshots SOLO de la página visible (rating/fecha de las tarjetas),
-    // en lotes con fallo aislado: un lote caído marca solo sus tarjetas
-    // como no leídas y conserva las demás (fetchInBatches, guard node).
-    const sliceTickers = slice.rows.map((company) => company.ticker);
-    const snapshotBatches = await fetchInBatches(
-        sliceTickers,
-        SNAPSHOT_BATCH_SIZE,
-        (batch) => getResearchCompanySnapshots(batch),
-    );
-    const snapshotsByTicker: Record<string, CompanySnapshot> = {};
-    const unreadableTickers = new Set<string>();
-    snapshotBatches.forEach((part, index) => {
-        const batchTickers = sliceTickers.slice(
-            index * SNAPSHOT_BATCH_SIZE,
-            (index + 1) * SNAPSHOT_BATCH_SIZE,
-        );
-        if (part === null) {
-            // Lote fallido: sus tarjetas se marcan no leídas, nunca se
-            // fabrican snapshots vacíos.
-            batchTickers.forEach((ticker) => unreadableTickers.add(ticker));
-            return;
-        }
-        for (const [ticker, snapshot] of Object.entries(part.snapshots)) {
-            snapshotsByTicker[ticker] = snapshot;
-        }
-        (part.missing ?? [])
-            .filter((ticker): ticker is string => Boolean(ticker))
-            .forEach((ticker) => unreadableTickers.add(ticker));
-    });
-    const rows: CompanyRow[] = slice.rows.map((company): CompanyRow => {
-        if (unreadableTickers.has(company.ticker)) {
-            return { company, snapshot: null, unreadable: true };
-        }
-        return { company, snapshot: snapshotsByTicker[company.ticker] ?? null, unreadable: false };
-    });
-
+function CompanyGrid({
+    rows,
+    t,
+    fmt,
+    locale,
+    dated,
+    pricePending = false,
+}: {
+    rows: CompanyRow[];
+    t: TranslateFn;
+    fmt: Formatters;
+    locale: Locale;
+    dated: DatedMap | null;
+    pricePending?: boolean;
+}) {
     return (
-        <>
-                {ordered.length ? (
-                    <>
-                        <form action="/research" className="mb-4 flex flex-wrap items-center gap-2" method="get">
-                            <label className="sr-only" htmlFor="research-index-q">
-                                {t('research.filterLabel')}
-                            </label>
-                            <TickerSearchInput
-                                className="min-w-0 flex-1 rounded-lg border border-gray-700 bg-surface-1 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus:border-teal-600 focus:outline-none sm:max-w-xs sm:flex-none"
-                                defaultValue={query}
-                                id="research-index-q"
-                                name="q"
-                                placeholder={t('research.filterLabel')}
-                                options={ordered.map(company => ({symbol: company.ticker, name: company.name}))}
-                            />
-                            <button
-                                className="min-h-[44px] rounded-lg border border-gray-700 px-3 py-2 text-sm text-gray-200 transition hover:border-teal-700 sm:min-h-0"
-                                type="submit"
-                            >
-                                {t('research.filterSubmit')}
-                            </button>
-                            {query ? (
-                                <Link
-                                    className="text-sm text-teal-300 hover:text-teal-200"
-                                    href="/research"
-                                >
-                                    {t('research.filterClear')}
-                                </Link>
-                            ) : null}
-                        </form>
-                        <p className="mb-3 text-xs text-gray-500">
-                            {query
-                                ? slice.total
-                                    ? t('research.showingMatches', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total), query, companies: fmt.formatNumber(ordered.length) })
-                                    : t('research.zeroMatches', { query, companies: fmt.formatNumber(ordered.length) })
-                                : t('research.showingAll', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total) })}
-                        </p>
-                        {rows.length ? (
-                            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                {rows.map((row) => (
-                                    <CompanyCard key={row.company.ticker} row={row} t={t} locale={locale} />
-                                ))}
-                            </ul>
-                        ) : (
-                            <EmptyState
-                                action={<EmptyLink href="/research">{t('research.filterClearLong')}</EmptyLink>}
-                                description={t('research.noMatchDescription')}
-                                icon={FileSearch}
-                                title={t('research.noMatchTitle', { query })}
-                            />
-                        )}
-                        {slice.pages > 1 ? (
-                            <nav aria-label={t('research.paginationAria')} className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-                                {slice.page > 1 ? (
-                                    <Link
-                                        className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-gray-200 transition hover:border-teal-700 sm:min-h-0"
-                                        href={researchIndexHref(query, slice.page - 1)}
-                                    >
-                                        {t('research.previous')}
-                                    </Link>
-                                ) : null}
-                                <span className="text-xs whitespace-nowrap text-gray-500">
-                                    {t('researchShared.pageOf', { current: fmt.formatNumber(slice.page), total: fmt.formatNumber(slice.pages) })}
-                                </span>
-                                {slice.page < slice.pages ? (
-                                    <Link
-                                        className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-gray-200 transition hover:border-teal-700 sm:min-h-0"
-                                        href={researchIndexHref(query, slice.page + 1)}
-                                    >
-                                        {t('research.next')}
-                                    </Link>
-                                ) : null}
-                            </nav>
-                        ) : null}
-                    </>
-                ) : (
-                    <EmptyState
-                        action={
-                            <div className="flex flex-wrap justify-center gap-3">
-                                <EmptyLink href="/search">{t('research.emptyActionSearch')}</EmptyLink>
-                                <EmptyLink href="/watchlist">{t('research.emptyActionWatchlist')}</EmptyLink>
-                            </div>
-                        }
-                        description={t('research.emptyDescription')}
-                        icon={FileSearch}
-                        title={t('research.emptyTitle')}
-                    />
-                )}
-        </>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {rows.map((row) => (
+                <CompanyCard
+                    key={row.company.ticker}
+                    dated={pricePending ? undefined : dated?.[normalizeTicker(row.company.ticker)] ?? null}
+                    fmt={fmt}
+                    locale={locale}
+                    row={row}
+                    t={t}
+                />
+            ))}
+        </ul>
     );
+}
+
+/** Repinta la página visible cuando llega el lote único de precios. */
+async function PricedCompanyGrid({
+    rows,
+    t,
+    fmt,
+    locale,
+    datedPromise,
+}: {
+    rows: CompanyRow[];
+    t: TranslateFn;
+    fmt: Formatters;
+    locale: Locale;
+    datedPromise: Promise<DatedMap>;
+}) {
+    const dated = await datedPromise.catch((): DatedMap => ({}));
+    return <CompanyGrid dated={dated} fmt={fmt} locale={locale} rows={rows} t={t} />;
 }
 
 function ResearchIndexSkeleton() {
@@ -379,16 +432,347 @@ function ResearchIndexSkeleton() {
     );
 }
 
+async function ResearchIndexSection({
+    query,
+    requestedPage,
+    scope,
+    sort,
+}: {
+    query: string;
+    requestedPage: number;
+    scope: ResearchIndexScope;
+    sort: ResearchIndexSort;
+}) {
+    const t = await getT();
+    const fmt = await getFormat();
+    const locale = await getLocale();
+    // Las lecturas de contexto del usuario (cartera, watchlist) no dependen del
+    // dashboard: se lanzan a la vez en vez de esperar a que termine el
+    // dashboard. allSettled distingue «vacío» de «no se pudo leer»: el contador
+    // de «Mis empresas» no puede afirmar cero si una de las dos lecturas cayó.
+    const userContext = (async () => {
+        return Promise.allSettled([
+            getResearchPortfolioPositions(),
+            getWatchlistState(),
+        ]);
+    })();
+    // Evita un rechazo sin manejar si el dashboard falla antes de esperarlo.
+    userContext.catch(() => undefined);
+    let dashboard: Dashboard;
+    try {
+        dashboard = await getResearchDashboard();
+    } catch (error) {
+        if (isBackendUnavailableError(error)) {
+            return <BackendOffline feature="Research" retryHref="/research" />;
+        }
+        throw error;
+    }
+    const { companies, thesisTickers } = dashboard;
+
+    // Contexto del usuario para el ámbito y el orden por relevancia. Degradación
+    // honesta: una lectura fallida degrada su bucket a «resto» y marca el
+    // contador como parcial, nunca fabrica pertenencia a cartera o watchlist.
+    const [portfolioResult, watchlistResult] = await userContext;
+    const portfolioOk = portfolioResult.status === 'fulfilled';
+    const portfolioPositions = portfolioOk ? portfolioResult.value : [];
+    const watchlistOk = watchlistResult.status === 'fulfilled' && !watchlistResult.value.unavailable;
+    const watchlist = watchlistResult.status === 'fulfilled' ? watchlistResult.value.items : [];
+    const portfolioTickers = portfolioMembership(portfolioPositions);
+    const watchlistTickers = new Set(watchlist.map((item) => normalizeTicker(item.symbol)));
+    const mineAvailable = portfolioOk || watchlistOk;
+    const minePartial = !portfolioOk || !watchlistOk;
+
+    // Quick win UX 6: tesis > cartera > watchlist > resto; empate por ticker.
+    // La pertenencia al bucket «tesis» sale de UNA query DISTINCT del backend
+    // (/api/companies/thesis-tickers, misma semántica que latest_thesis del
+    // snapshot). null = lectura fallida: el bucket degrada sin afirmar tesis.
+    const thesisSet = thesisTickers === null ? null : new Set(thesisTickers.map(normalizeTicker));
+    const hasThesis = (company: Company) => thesisSet?.has(normalizeTicker(company.ticker)) ?? false;
+    const ordered = sortCompaniesByRelevance(companies, hasThesis, portfolioTickers, watchlistTickers);
+    const relevanceByTicker = new Map(ordered.map((company, index) => [normalizeTicker(company.ticker), index]));
+
+    // «Valorables» = tesis publicada + modelo publicable + valoración ok/partial.
+    // Solo las empresas con tesis pueden serlo, así que se clasifican SUS
+    // snapshots en lotes; el resto no necesita una llamada. Si la lista de
+    // tesis no se pudo leer, el recuento se declara N/D y el filtro no afirma
+    // que no haya valorables.
+    const thesisCompanies = thesisSet ? ordered.filter((company) => thesisSet.has(normalizeTicker(company.ticker))) : [];
+    const classification = thesisCompanies.length
+        ? await loadSnapshots(thesisCompanies.map((company) => company.ticker))
+        : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
+    const valuableTickers = new Set<string>();
+    let unreadableClassified = 0;
+    if (thesisSet) {
+        for (const company of thesisCompanies) {
+            const ticker = normalizeTicker(company.ticker);
+            const snapshot = classification.snapshots[ticker];
+            if (!snapshot || classification.unreadable.has(ticker)) {
+                unreadableClassified += 1;
+                continue;
+            }
+            if (researchValuabilityReason(snapshot as ResearchIndexSnapshot) === 'valuable') {
+                valuableTickers.add(ticker);
+            }
+        }
+    }
+    const valuableAvailable = thesisSet !== null;
+    const valuablePartial = !valuableAvailable || unreadableClassified > 0;
+
+    const scopeContext = { portfolioTickers, watchlistTickers, valuableTickers };
+    const allRows = ordered.map((company): CompanyRow => {
+        const ticker = normalizeTicker(company.ticker);
+        return buildRow(
+            company,
+            classification.snapshots[ticker] ?? null,
+            classification.unreadable.has(ticker),
+            thesisSet?.has(ticker) ?? false,
+            relevanceByTicker.get(ticker) ?? 0,
+        );
+    });
+
+    // F308: filtro, ámbito, orden y paginación en servidor. Solo la página
+    // visible se materializa en el HTML.
+    const scoped = filterResearchIndexScope(allRows, scope, scopeContext);
+    const filtered = filterResearchIndex(scoped, query);
+    const sorted = sortResearchIndex(filtered, sort);
+    const slice = paginateResearchIndex(sorted, requestedPage);
+
+    // Snapshots de la página visible que no vinieron de la clasificación:
+    // lista de tesis caída (no se pidió nada) o lote fallido (se reintenta una
+    // vez con el lote pequeño de la página). Las empresas sin tesis no
+    // necesitan snapshot: su motivo ya es «Sin tesis publicada».
+    const sliceTickers = slice.rows.map((row) => row.company.ticker);
+    const snapshotsToRead = sliceTickers.filter((ticker) => {
+        const normalized = normalizeTicker(ticker);
+        if (classification.unreadable.has(normalized)) return true;
+        if (classification.snapshots[normalized]) return false;
+        return thesisSet === null || thesisSet.has(normalized);
+    });
+    const visible = snapshotsToRead.length
+        ? await loadSnapshots(snapshotsToRead)
+        : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
+    const rows = slice.rows.map((row): CompanyRow => {
+        const ticker = normalizeTicker(row.company.ticker);
+        if (visible.unreadable.has(ticker)) {
+            return buildRow(row.company, null, true, thesisSet?.has(ticker) ?? false, row.relevance);
+        }
+        const visibleSnapshot = visible.snapshots[ticker];
+        if (visibleSnapshot) {
+            return buildRow(row.company, visibleSnapshot, false, thesisSet?.has(ticker) ?? false, row.relevance);
+        }
+        return row;
+    });
+
+    // Un solo lote de precios para las tarjetas visibles. No bloquea la
+    // cuadrícula: el <Suspense> pinta las tarjetas con el precio en esqueleto
+    // (nunca un N/D que parezca dato ausente) y las repinta al llegar.
+    const datedPromise: Promise<DatedMap> = sliceTickers.length
+        ? fetchDatedChanges(sliceTickers)
+        : Promise.resolve({});
+
+    const allCount = companies.length;
+    const mineCount = filterResearchIndexScope(ordered, 'mine', scopeContext).length;
+    const valuableCount = valuableAvailable ? valuableTickers.size : null;
+    const scopeTabs: Array<{
+        scope: ResearchIndexScope;
+        label: string;
+        count: number | null;
+        partial: boolean;
+    }> = [
+        { scope: 'mine', label: t('research.scope.mine'), count: mineAvailable ? mineCount : null, partial: mineAvailable && minePartial },
+        { scope: 'valuable', label: t('research.scope.valuable'), count: valuableCount, partial: valuablePartial && valuableAvailable },
+        { scope: 'all', label: t('research.scope.all'), count: allCount, partial: false },
+    ];
+
+    const scopeEmpty = (() => {
+        if (query) {
+            return (
+                <EmptyState
+                    action={<EmptyLink href={researchIndexHref('', 1, scope, sort)}>{t('research.filterClearLong')}</EmptyLink>}
+                    description={t('research.noMatchDescription')}
+                    icon={FileSearch}
+                    title={t('research.noMatchTitle', { query })}
+                />
+            );
+        }
+        if (scope === 'mine') {
+            return (
+                <EmptyState
+                    action={
+                        <div className="flex flex-wrap justify-center gap-3">
+                            <EmptyLink href={researchIndexHref('', 1, 'all', sort)}>{t('research.scopeEmptyActionAll')}</EmptyLink>
+                            <EmptyLink href="/watchlist">{t('research.emptyActionWatchlist')}</EmptyLink>
+                        </div>
+                    }
+                    description={mineAvailable ? t('research.scopeMineDescription') : t('research.scopeMineUnavailableDescription')}
+                    icon={FileSearch}
+                    title={mineAvailable ? t('research.scopeMineTitle') : t('research.scopeMineUnavailableTitle')}
+                />
+            );
+        }
+        if (scope === 'valuable') {
+            return (
+                <EmptyState
+                    action={<EmptyLink href={researchIndexHref('', 1, 'all', sort)}>{t('research.scopeEmptyActionAll')}</EmptyLink>}
+                    description={valuableAvailable ? t('research.scopeValuableDescription') : t('research.scopeValuableUnavailableDescription')}
+                    icon={FileSearch}
+                    title={valuableAvailable ? t('research.scopeValuableTitle') : t('research.scopeValuableUnavailableTitle')}
+                />
+            );
+        }
+        return (
+            <EmptyState
+                action={<EmptyLink href="/search">{t('research.emptyActionSearch')}</EmptyLink>}
+                description={t('research.emptyDescription')}
+                icon={FileSearch}
+                title={t('research.emptyTitle')}
+            />
+        );
+    })();
+
+    return (
+        <>
+            {ordered.length ? (
+                <>
+                    <nav aria-label={t('research.scopeAria')} className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+                        {scopeTabs.map((tab) => {
+                            const active = tab.scope === scope;
+                            const countText = tab.count === null ? fmt.na : `${fmt.formatNumber(tab.count)}${tab.partial ? '*' : ''}`;
+                            return (
+                                <Link
+                                    key={tab.scope}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3 py-1.5 transition sm:min-h-0 ${
+                                        active
+                                            ? 'border-teal-700 bg-teal-400/10 text-teal-300'
+                                            : 'border-gray-700 text-gray-300 hover:border-teal-700 hover:text-gray-100'
+                                    }`}
+                                    href={researchIndexHref(query, 1, tab.scope, sort)}
+                                    title={tab.partial ? t('research.scopePartial') : undefined}
+                                >
+                                    <span>{tab.label}</span>
+                                    <span className={`text-xs ${active ? 'text-teal-200' : 'text-gray-500'}`}>{countText}</span>
+                                </Link>
+                            );
+                        })}
+                    </nav>
+                    {scopeTabs.some((tab) => tab.partial) ? (
+                        <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p>
+                    ) : null}
+                    <form action="/research" className="mb-3 flex flex-wrap items-center gap-2" method="get">
+                        <label className="sr-only" htmlFor="research-index-q">
+                            {t('research.filterLabel')}
+                        </label>
+                        {scope !== 'mine' ? <input name="scope" type="hidden" value={scope} /> : null}
+                        {sort !== 'relevance' ? <input name="sort" type="hidden" value={sort} /> : null}
+                        <TickerSearchInput
+                            className="min-w-0 flex-1 rounded-lg border border-gray-700 bg-surface-1 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus:border-teal-600 focus:outline-none sm:max-w-xs sm:flex-none"
+                            defaultValue={query}
+                            id="research-index-q"
+                            name="q"
+                            placeholder={t('research.filterLabel')}
+                            options={ordered.map(company => ({symbol: company.ticker, name: company.name}))}
+                        />
+                        <button
+                            className="min-h-[44px] rounded-lg border border-gray-700 px-3 py-2 text-sm text-gray-200 transition hover:border-teal-700 sm:min-h-0"
+                            type="submit"
+                        >
+                            {t('research.filterSubmit')}
+                        </button>
+                        {query ? (
+                            <Link
+                                className="text-sm text-teal-300 hover:text-teal-200"
+                                href={researchIndexHref('', 1, scope, sort)}
+                            >
+                                {t('research.filterClear')}
+                            </Link>
+                        ) : null}
+                    </form>
+                    <nav aria-label={t('research.sortAria')} className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                        <span className="text-gray-500">{t('research.sortLabel')}</span>
+                        {SORT_OPTIONS.map((option) => {
+                            const active = option.key === sort;
+                            return (
+                                <Link
+                                    key={option.key}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={`inline-flex min-h-[44px] items-center rounded-full px-2.5 py-1 transition sm:min-h-0 ${
+                                        active ? 'bg-teal-400/10 font-medium text-teal-300' : 'text-gray-400 hover:text-gray-200'
+                                    }`}
+                                    href={researchIndexHref(query, 1, scope, option.key)}
+                                >
+                                    {t(option.label)}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+                    <p className="mb-3 text-xs text-gray-500">
+                        {query
+                            ? slice.total
+                                ? t('research.showingMatches', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total), query, companies: fmt.formatNumber(ordered.length) })
+                                : t('research.zeroMatches', { query, companies: fmt.formatNumber(ordered.length) })
+                            : t('research.showingAll', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total) })}
+                    </p>
+                    {rows.length ? (
+                        <Suspense fallback={<CompanyGrid dated={null} fmt={fmt} locale={locale} pricePending rows={rows} t={t} />}>
+                            <PricedCompanyGrid datedPromise={datedPromise} fmt={fmt} locale={locale} rows={rows} t={t} />
+                        </Suspense>
+                    ) : (
+                        scopeEmpty
+                    )}
+                    {slice.pages > 1 ? (
+                        <nav aria-label={t('research.paginationAria')} className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+                            {slice.page > 1 ? (
+                                <Link
+                                    className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-gray-200 transition hover:border-teal-700 sm:min-h-0"
+                                    href={researchIndexHref(query, slice.page - 1, scope, sort)}
+                                >
+                                    {t('research.previous')}
+                                </Link>
+                            ) : null}
+                            <span className="text-xs whitespace-nowrap text-gray-500">
+                                {t('researchShared.pageOf', { current: fmt.formatNumber(slice.page), total: fmt.formatNumber(slice.pages) })}
+                            </span>
+                            {slice.page < slice.pages ? (
+                                <Link
+                                    className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-gray-200 transition hover:border-teal-700 sm:min-h-0"
+                                    href={researchIndexHref(query, slice.page + 1, scope, sort)}
+                                >
+                                    {t('research.next')}
+                                </Link>
+                            ) : null}
+                        </nav>
+                    ) : null}
+                </>
+            ) : (
+                <EmptyState
+                    action={
+                        <div className="flex flex-wrap justify-center gap-3">
+                            <EmptyLink href="/search">{t('research.emptyActionSearch')}</EmptyLink>
+                            <EmptyLink href="/watchlist">{t('research.emptyActionWatchlist')}</EmptyLink>
+                        </div>
+                    }
+                    description={t('research.emptyDescription')}
+                    icon={FileSearch}
+                    title={t('research.emptyTitle')}
+                />
+            )}
+        </>
+    );
+}
+
 export default async function ResearchPage({
     searchParams,
 }: {
-    searchParams?: Promise<{ q?: string | string[]; page?: string | string[] }>;
+    searchParams?: Promise<{ q?: string | string[]; page?: string | string[]; scope?: string | string[]; sort?: string | string[] }>;
 }) {
     const t = await getT();
     const params = (await searchParams) ?? {};
     // Claves repetidas (?q=A&q=B) llegan como array: sin normalizar rompen la página.
     const query = firstSearchParam(params.q).trim();
     const requestedPage = parseIndexPage(firstSearchParam(params.page));
+    const scope = parseResearchIndexScope(firstSearchParam(params.scope));
+    const sort = parseResearchIndexSort(firstSearchParam(params.sort));
 
     // Una sola lectura del índice, detrás de Suspense: cabecera y Panel
     // pintan sin esperar al dashboard (LCP 3,6 s medido en prod a 390px,
@@ -406,7 +790,7 @@ export default async function ResearchPage({
             >
                 <p className="mb-4 text-sm text-gray-400">{t('research.coverageNote')}</p>
                 <Suspense fallback={<ResearchIndexSkeleton />}>
-                    <ResearchIndexSection query={query} requestedPage={requestedPage} />
+                    <ResearchIndexSection query={query} requestedPage={requestedPage} scope={scope} sort={sort} />
                 </Suspense>
             </Panel>
         </main>

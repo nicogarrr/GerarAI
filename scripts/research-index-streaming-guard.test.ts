@@ -13,14 +13,15 @@ test('la página no espera datos: el índice va en una sección async hija', () 
   assert.ok(!page.includes('await getResearchCompanySnapshots('), 'la página no espera los snapshots');
   const section = src.slice(src.indexOf('async function ResearchIndexSection'));
   assert.match(section, /await getResearchDashboard\(/);
-  assert.match(section, /await fetchInBatches\(/);
+  assert.match(section, /await loadSnapshots\(/);
+  assert.match(src.slice(src.indexOf('async function loadSnapshots')), /await fetchInBatches\(/);
 });
 
 test('cabecera y Panel fuera de Suspense con skeleton de tarjetas', () => {
   const page = src.slice(src.indexOf('export default async function ResearchPage'));
   assert.ok(page.indexOf('<PageHeader') < page.indexOf('<Suspense fallback'), 'PageHeader antes del Suspense');
   assert.match(page, /<Suspense fallback=\{<ResearchIndexSkeleton \/>\}>/);
-  assert.match(page, /<ResearchIndexSection query=\{query\} requestedPage=\{requestedPage\} \/>/);
+  assert.match(page, /<ResearchIndexSection query=\{query\} requestedPage=\{requestedPage\} scope=\{scope\} sort=\{sort\} \/>/);
   assert.ok(page.indexOf("title={t('research.registryTitle')}") < page.indexOf('<Suspense fallback'), 'Panel antes del Suspense');
 });
 

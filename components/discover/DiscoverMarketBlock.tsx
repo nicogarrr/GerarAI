@@ -1,0 +1,98 @@
+import Link from 'next/link';
+
+import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
+import { getMarketIndicesResult, getMarketMoversResult, type MarketMover } from '@/lib/actions/market.actions';
+import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+
+function MoverList({
+    rows,
+    empty,
+    fmt,
+}: {
+    rows: MarketMover[];
+    empty: string;
+    fmt: Awaited<ReturnType<typeof getFormat>>;
+}) {
+    if (rows.length === 0) {
+        return <p className="mt-2 text-sm text-gray-500">{empty}</p>;
+    }
+    return (
+        <ul className="mt-2 divide-y divide-gray-800">
+            {rows.map((row) => (
+                <li key={row.ticker} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                        <Link className="text-sm font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(row.ticker)}`}>
+                            {row.ticker}
+                        </Link>
+                        {row.name && row.name.trim().toUpperCase() !== row.ticker.trim().toUpperCase() ? (
+                            <p className="truncate text-xs text-gray-500" title={row.name}>{row.name}</p>
+                        ) : null}
+                    </div>
+                    <span className={`shrink-0 font-mono text-sm ${row.change_pct === null ? 'text-gray-500' : row.change_pct >= 0 ? 'text-good' : 'text-bad'}`}>
+                        {row.change_pct === null
+                            ? fmt.na
+                            : fmt.formatPercent(row.change_pct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                    </span>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/**
+ * «Hoy en el mercado»: índices y movimientos de la última sesión. Cada lectura
+ * degrada por separado (un fallo de movers no oculta los índices y viceversa).
+ */
+export default async function DiscoverMarketBlock() {
+    const [t, fmt, locale, indicesResult, moversResult] = await Promise.all([
+        getT(),
+        getFormat(),
+        getLocale(),
+        getMarketIndicesResult(),
+        getMarketMoversResult(5),
+    ]);
+
+    const movers = moversResult.data;
+    return (
+        <section aria-labelledby="discover-market-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="min-w-0">
+                    <h2 id="discover-market-title" className="text-lg font-semibold text-gray-100">{t('discover.market.title')}</h2>
+                    <p className="mt-1 text-sm text-gray-400">{t('discover.market.subtitle')}</p>
+                </div>
+                <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/screener">
+                    {t('discover.market.open')}
+                </Link>
+            </div>
+
+            <MarketIndicesGrid
+                emptyLabel={t('discover.market.indicesEmpty')}
+                error={indicesResult.error}
+                fmt={fmt}
+                indices={indicesResult.data}
+                locale={locale}
+                t={t}
+                unavailableLabel={t('discover.market.indicesUnavailable')}
+            />
+
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="min-w-0 rounded-lg border border-gray-800 bg-gray-900/40 p-3">
+                    <h3 className="text-sm font-semibold text-gray-200">{t('discover.market.gainers')}</h3>
+                    {moversResult.error ? (
+                        <p className="mt-2 text-sm text-gray-500">{t('discover.market.moversUnavailable')}</p>
+                    ) : (
+                        <MoverList empty={t('discover.market.moversEmpty')} fmt={fmt} rows={movers?.gainers ?? []} />
+                    )}
+                </div>
+                <div className="min-w-0 rounded-lg border border-gray-800 bg-gray-900/40 p-3">
+                    <h3 className="text-sm font-semibold text-gray-200">{t('discover.market.losers')}</h3>
+                    {moversResult.error ? (
+                        <p className="mt-2 text-sm text-gray-500">{t('discover.market.moversUnavailable')}</p>
+                    ) : (
+                        <MoverList empty={t('discover.market.moversEmpty')} fmt={fmt} rows={movers?.losers ?? []} />
+                    )}
+                </div>
+            </div>
+        </section>
+    );
+}

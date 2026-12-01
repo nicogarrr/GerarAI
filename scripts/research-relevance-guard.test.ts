@@ -35,13 +35,16 @@ test('el orden es estable: bucket y luego ticker', () => {
 });
 
 test('la página degrada sin fabricar pertenencia ni tesis', () => {
-    // Lectura de tesis fallida (null): el bucket queda vacío, nunca afirma
-    // tesis inexistentes.
-    assert.match(page, /new Set\(thesisTickers \?\? \[\]\)/);
-    assert.match(page, /thesisSet\.has\(company\.ticker\.trim\(\)\.toUpperCase\(\)\)/);
+    // Lectura de tesis fallida (null): el bucket queda vacío y el recuento de
+    // «Valorables» se declara N/D, nunca afirma tesis inexistentes.
+    assert.match(page, /thesisTickers === null \? null : new Set\(thesisTickers\.map\(normalizeTicker\)\)/);
+    assert.match(page, /thesisSet\?\.has\(ticker\) \?\? false/);
     // Lecturas de contexto degradan a vacío, no a badges/orden fabricados.
-    assert.match(page, /getResearchPortfolioPositions\(\)\.catch\(\(\) => \[\]\)/);
-    assert.match(page, /getWatchlist\(\)\.catch\(\(\) => \[\]/);
+    // allSettled distingue «vacío» de «no se pudo leer» para los contadores.
+    assert.match(page, /Promise\.allSettled\(\[/);
+    assert.match(page, /getResearchPortfolioPositions\(\),/);
+    assert.match(page, /getWatchlistState\(\),/);
+    assert.match(page, /portfolioResult\.status === 'fulfilled'/);
     // Solo posiciones abiertas cuentan como cartera (misma semántica que los badges).
     assert.match(readFileSync('lib/research/portfolio-membership.ts', 'utf8'), /row\.quantity !== 0/);
 });
@@ -55,18 +58,19 @@ test('el bucket tesis sale de UNA query DISTINCT, no de un snapshot por empresa'
     assert.match(page, /sortCompaniesByRelevance\(/);
 });
 
-test('los snapshots son solo de la página visible y un lote fallido se aísla', () => {
+test('los snapshots van en lotes acotados y un lote fallido se aísla', () => {
     assert.match(page, /SNAPSHOT_BATCH_SIZE = 50/);
-    // El fetch de snapshots va DESPUÉS de filtrar y paginar: solo la página
-    // visible pide detalle.
+    // La clasificación de «Valorables» solo pide snapshots de empresas con
+    // tesis; la página visible solo pide los que no vinieron de ahí. Nunca
+    // hay una llamada por empresa.
     assert.ok(
-        page.indexOf('paginateResearchIndex(filtered') < page.indexOf('fetchInBatches('),
-        'los snapshots se piden tras paginar',
+        page.indexOf('paginateResearchIndex(sorted') < page.indexOf('loadSnapshots(snapshotsToRead)'),
+        'los snapshots visibles se piden tras paginar',
     );
-    assert.match(page, /fetchInBatches\(\s*sliceTickers,/);
+    assert.match(page, /fetchInBatches\(unique, SNAPSHOT_BATCH_SIZE, \(batch\) => getResearchCompanySnapshots\(batch\)\)/);
     // Una sola llamada al endpoint (dentro del helper de lotes).
     assert.equal((page.match(/getResearchCompanySnapshots\(/g) ?? []).length, 1);
     // El lote caído marca sus tarjetas como no leídas, nunca fabrica snapshots.
     assert.match(page, /part === null/);
-    assert.match(page, /unreadableTickers\.add\(ticker\)/);
+    assert.match(page, /unreadable\.add\(ticker\)/);
 });

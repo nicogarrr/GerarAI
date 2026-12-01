@@ -1,0 +1,122 @@
+import Link from 'next/link';
+
+import { getCatalystCalendar, type CatalystCalendar, type CatalystEvent } from '@/lib/actions/catalysts.actions';
+import { getFormat, getT } from '@/lib/i18n/server';
+import type { TranslateFn } from '@/lib/i18n/translate';
+
+const WEEK_DAYS = 7;
+const MAX_EVENTS = 6;
+const EVENT_TYPES = new Set<CatalystEvent['type']>(['earnings', 'dividend_ex', 'dividend_payment']);
+const TYPE_ORDER: Record<CatalystEvent['type'], number> = {
+    earnings: 0,
+    dividend_ex: 1,
+    dividend_payment: 2,
+    filing_deadline: 3,
+    corporate_action: 4,
+};
+
+function todayInMadrid(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+}
+
+function addDaysIso(iso: string, days: number): string {
+    const date = new Date(`${iso}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+}
+
+function eventTypeLabel(event: CatalystEvent, t: TranslateFn): string {
+    switch (event.type) {
+        case 'earnings': return t('discover.week.earnings');
+        case 'dividend_ex': return t('discover.week.dividendEx');
+        case 'dividend_payment': return t('discover.week.dividendPayment');
+        default: return event.type.replaceAll('_', ' ');
+    }
+}
+
+function originLabel(event: CatalystEvent, t: TranslateFn): string | null {
+    if (event.origin === 'cartera') return t('discover.week.originPortfolio');
+    if (event.origin === 'watchlist') return t('discover.week.originWatchlist');
+    return null;
+}
+
+/**
+ * «Esta semana»: resultados y dividendos de cartera/watchlist desde el
+ * calendario de catalizadores existente (misma fuente NASDAQ + historial de
+ * dividendos, sin proveedores nuevos). Un fallo del backend solo degrada este
+ * bloque.
+ */
+export default async function DiscoverWeekBlock() {
+    const [t, fmt] = await Promise.all([getT(), getFormat()]);
+    const today = todayInMadrid();
+    let calendar: CatalystCalendar;
+    try {
+        calendar = await getCatalystCalendar({ desde: today, hasta: addDaysIso(today, WEEK_DAYS - 1) });
+    } catch {
+        return (
+            <section aria-labelledby="discover-week-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
+                <h2 id="discover-week-title" className="text-lg font-semibold text-gray-100">{t('discover.week.title')}</h2>
+                <p className="mt-2 text-sm text-gray-500">{t('discover.week.unavailable')}</p>
+            </section>
+        );
+    }
+
+    const events = calendar.events
+        .filter((event) => EVENT_TYPES.has(event.type))
+        .sort((left, right) => left.date.localeCompare(right.date) || TYPE_ORDER[left.type] - TYPE_ORDER[right.type] || left.ticker.localeCompare(right.ticker, 'es'));
+    const visible = events.slice(0, MAX_EVENTS);
+    const followed = (calendar.held_count ?? 0) + (calendar.watchlist_count ?? 0);
+    const partial = calendar.status !== 'ok' || (calendar.stale_days?.length ?? 0) > 0;
+
+    return (
+        <section aria-labelledby="discover-week-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="min-w-0">
+                    <h2 id="discover-week-title" className="text-lg font-semibold text-gray-100">{t('discover.week.title')}</h2>
+                    <p className="mt-1 text-sm text-gray-400">{t('discover.week.subtitle')}</p>
+                </div>
+                <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/calendar">
+                    {t('discover.week.open')}
+                </Link>
+            </div>
+
+            {partial && visible.length > 0 ? <p className="mb-3 text-xs text-warn">{t('discover.week.partial')}</p> : null}
+
+            {followed === 0 ? (
+                <p className="text-sm text-gray-500">{t('discover.week.emptyNoFollow')}</p>
+            ) : visible.length === 0 ? (
+                <p className="text-sm text-gray-500">
+                    {calendar.status === 'unavailable' ? t('discover.week.unavailable') : t('discover.week.empty')}
+                </p>
+            ) : (
+                <ul className="divide-y divide-gray-800">
+                    {visible.map((event) => {
+                        const origin = originLabel(event, t);
+                        return (
+                            <li key={`${event.date}-${event.ticker}-${event.type}`} className="flex items-start justify-between gap-3 py-2.5">
+                                <div className="min-w-0">
+                                    <p className="text-xs text-gray-500">
+                                        {fmt.formatMarketDate(event.date)} · {eventTypeLabel(event, t)}
+                                        {origin ? ` · ${origin}` : ''}
+                                    </p>
+                                    <Link className="text-sm font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(event.ticker)}`}>
+                                        {event.ticker}
+                                    </Link>
+                                    <p className="line-clamp-1 text-xs text-gray-400" title={event.title}>{event.title}</p>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+
+            {events.length > visible.length ? (
+                <p className="mt-3 text-xs text-gray-500">
+                    <Link className="text-teal-300 hover:text-teal-200" href="/calendar">
+                        {t('discover.week.more', { count: events.length - visible.length })}
+                    </Link>
+                </p>
+            ) : null}
+        </section>
+    );
+}

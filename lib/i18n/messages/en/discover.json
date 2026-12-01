@@ -1,5 +1,46 @@
 {
   "title": "Discover",
   "kicker": "Companies and signals",
-  "metaTitle": "Discover"
+  "metaTitle": "Discover",
+  "market": {
+    "title": "Today in the market",
+    "subtitle": "Indices and the most active stocks from the latest session.",
+    "open": "Open market",
+    "indicesUnavailable": "Indices could not be loaded. The rest of Discover remains available.",
+    "indicesEmpty": "No index data right now.",
+    "gainers": "Top gainers",
+    "losers": "Top losers",
+    "moversUnavailable": "Movers could not be loaded.",
+    "moversEmpty": "No comparable moves in the latest session."
+  },
+  "ideas": {
+    "title": "Ideas",
+    "subtitle": "The 5 ProPicks opportunities with the highest margin of safety.",
+    "open": "View the 20",
+    "empty": "ProPicks has no eligible ideas right now.",
+    "unavailable": "ProPicks ideas could not be loaded.",
+    "partial": "ProPicks returned partial data; available ideas are shown.",
+    "margin": "Margin {pct}",
+    "quality": "Quality {score}/100",
+    "missing": "Not available",
+    "asOf": "Data as of: {date}"
+  },
+  "week": {
+    "title": "This week",
+    "subtitle": "Earnings and dividends from your portfolio and watchlist.",
+    "open": "View calendar",
+    "empty": "No earnings or dividends in the next 7 days.",
+    "emptyNoFollow": "You have no companies in your portfolio or watchlist.",
+    "unavailable": "The calendar could not be loaded.",
+    "partial": "Partial calendar: sources or days are missing.",
+    "more": "{count} more in the calendar",
+    "earnings": "Earnings",
+    "dividendEx": "Ex-dividend",
+    "dividendPayment": "Dividend payment",
+    "originPortfolio": "portfolio",
+    "originWatchlist": "watchlist"
+  },
+  "tools": {
+    "title": "Tools"
+  }
 }

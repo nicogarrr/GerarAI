@@ -74,20 +74,26 @@ void test('claves repetidas (?q=A&q=B) se normalizan y no rompen la página', ()
     const page = readSource(PAGE);
     assert.match(page, /q\?: string \| string\[\]/, 'q se tipa como string | string[]');
     assert.match(page, /page\?: string \| string\[\]/, 'page se tipa como string | string[]');
+    assert.match(page, /scope\?: string \| string\[\]/, 'scope se tipa como string | string[]');
+    assert.match(page, /sort\?: string \| string\[\]/, 'sort se tipa como string | string[]');
     assert.match(page, /firstSearchParam\(params\.q\)\.trim\(\)/, 'q se normaliza antes de trim');
     assert.match(page, /parseIndexPage\(firstSearchParam\(params\.page\)\)/, 'page se normaliza antes de parsear');
+    assert.match(page, /parseResearchIndexScope\(firstSearchParam\(params\.scope\)\)/, 'scope inválido cae a «Mis empresas»');
+    assert.match(page, /parseResearchIndexSort\(firstSearchParam\(params\.sort\)\)/, 'sort inválido cae a relevancia');
 });
 
 void test('la página usa el helper y declara el contador honesto de lo visible', () => {
     const page = readSource(PAGE);
-    assert.match(page, /filterResearchIndex\(ordered, query\)/, 'filtra en servidor con el helper');
-    assert.match(page, /paginateResearchIndex\(filtered, requestedPage\)/, 'pagina en servidor con el helper');
+    assert.match(page, /filterResearchIndex\(scoped, query\)/, 'filtra en servidor con el helper');
+    assert.match(page, /paginateResearchIndex\(sorted, requestedPage\)/, 'pagina en servidor con el helper');
     // Quick win UX 6: el bucket «tesis» del orden sale de UNA query
     // DISTINCT del backend (thesis-tickers); los snapshots (rating/fecha
-    // de las tarjetas) se piden SOLO para la página visible, en lotes del
-    // tope del endpoint y con el fallo de un lote aislado del resto.
+    // de las tarjetas) se piden en lotes del tope del endpoint y con el
+    // fallo de un lote aislado del resto.
     assert.match(page, /SNAPSHOT_BATCH_SIZE = 50/, 'lotes del tope del endpoint de snapshots');
-    assert.match(page, /fetchInBatches\(\s*sliceTickers,/, 'snapshots solo de la página visible');
+    assert.match(page, /loadSnapshots\(snapshotsToRead\)/, 'snapshots visibles tras paginar');
+    assert.match(page, /filterResearchIndexScope\(ordered, 'mine', scopeContext\)/, 'contador real de «Mis empresas»');
+    assert.match(page, /researchValuabilityReason\(snapshot as ResearchIndexSnapshot\) === 'valuable'/, '«Valorables» usa el motivo exacto, no una etiqueta genérica');
     assert.match(page, /part === null/, 'un lote fallido no borra los demás');
     assert.ok(!page.includes('THESIS_DETAIL_LIMIT'), 'ya no hay recorte de detalle por página');
     assert.ok(!page.includes('pendiente'), 'desaparece el estado «pendiente»: ninguna tarjeta visible sale sin detalle por recorte');

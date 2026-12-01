@@ -1,9 +1,17 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { flattenNavItems } from '@/lib/constants';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
+import { Skeleton } from '@/components/ui/skeleton';
+import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
+import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
+import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 // Las tarjetas se derivan del ROUTE_CATALOG (items con hub '/discover' y
 // descripcion): una sola fuente. Antes la pagina mantenia su propia lista y se
@@ -13,7 +21,59 @@ const tools = flattenNavItems().filter(
 );
 
 export async function generateMetadata(): Promise<Metadata> {
-    return i18nPageTitle('discover.metaTitle');
+  return i18nPageTitle('discover.metaTitle');
 }
 
-export default async function Discover(){const t = await getT(); return <main id="content" className="mx-auto max-w-6xl"><header className="mb-8"><p className="mb-2 text-xs font-semibold uppercase tracking-widest text-teal-400">{t('discover.kicker')}</p><h1 className="text-3xl font-semibold text-gray-100">{t('discover.title')}</h1></header><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{tools.map(({href,labelKey,descriptionKey,icon:Icon})=><Link key={href} href={href} className="group rounded-xl border border-gray-800 bg-gray-900/40 p-5 transition-colors hover:border-teal-400/40 hover:bg-gray-900"><div className="mb-5 flex items-center justify-between"><Icon aria-hidden="true" className="h-5 w-5 text-teal-400"/><ArrowUpRight aria-hidden="true" className="h-4 w-4 text-gray-600 group-hover:text-teal-300"/></div><h2 className="text-lg font-medium text-gray-100">{t(labelKey)}</h2><p className="mt-2 text-sm leading-relaxed text-gray-400">{descriptionKey ? t(descriptionKey) : null}</p></Link>)}</div></main>}
+function BlockSkeleton() {
+  return (
+    <div aria-hidden="true" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
+      <Skeleton className="h-5 w-40 max-w-full" />
+      <Skeleton className="mt-2 h-3 w-72 max-w-full" />
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton className="h-20 w-full" key={i} />)}
+      </div>
+    </div>
+  );
+}
+
+export default async function Discover() {
+  const t = await getT();
+  return (
+    <main id="content" className="mx-auto max-w-6xl">
+      <header className="mb-8">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-teal-400">{t('discover.kicker')}</p>
+        <h1 className="text-3xl font-semibold text-gray-100">{t('discover.title')}</h1>
+      </header>
+
+      <div className="mb-8 flex flex-col gap-4">
+        <Suspense fallback={<BlockSkeleton />}>
+          <DiscoverMarketBlock />
+        </Suspense>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Suspense fallback={<BlockSkeleton />}>
+            <DiscoverIdeasBlock />
+          </Suspense>
+          <Suspense fallback={<BlockSkeleton />}>
+            <DiscoverWeekBlock />
+          </Suspense>
+        </div>
+      </div>
+
+      <section aria-labelledby="discover-tools-title">
+        <h2 id="discover-tools-title" className="mb-3 text-lg font-semibold text-gray-100">{t('discover.tools.title')}</h2>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {tools.map(({ href, labelKey, descriptionKey, icon: Icon }) => (
+            <Link key={href} href={href} className="group rounded-xl border border-gray-800 bg-gray-900/40 p-5 transition-colors hover:border-teal-400/40 hover:bg-gray-900">
+              <div className="mb-5 flex items-center justify-between">
+                <Icon aria-hidden="true" className="h-5 w-5 text-teal-400" />
+                <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-gray-600 group-hover:text-teal-300" />
+              </div>
+              <h3 className="text-lg font-medium text-gray-100">{t(labelKey)}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-gray-400">{descriptionKey ? t(descriptionKey) : null}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}
