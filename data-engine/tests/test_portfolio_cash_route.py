@@ -62,6 +62,7 @@ def test_cash_put_upserts_manual_balance(monkeypatch) -> None:
         "settled_cash": 2500.5,
         "interest_rate": 0.0,
         "source": "manual",
+        "as_of": "2026-11-30",
     }
 
     second = signed_request(
@@ -111,4 +112,53 @@ def test_cash_wire(monkeypatch) -> None:
     assert row["balance"] == 1234.56
     assert row["settled_cash"] == 1200.0
     assert row["interest_rate"] == 0.015
-    assert set(row) == {"currency", "balance", "settled_cash", "interest_rate", "source"}
+    assert row["as_of"] is not None
+    assert set(row) == {"currency", "balance", "settled_cash", "interest_rate", "source", "as_of"}
+
+
+def test_cash_put_consolidates_duplicate_rows(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+    db = SessionLocal()
+    tenant_row = db.query(Tenant).filter(Tenant.external_id == tenant).one()
+    db.info["tenant_id"] = tenant_row.id
+    for amount in ("100.00", "50.00"):
+        db.add(CashBalance(currency="EUR", balance=Decimal(amount), settled_cash=Decimal(amount), source="ibkr"))
+    db.commit()
+    db.close()
+
+    res = signed_request(
+        client, SECRET, tenant, user, "PUT", "/api/portfolio/cash",
+        json_body={"currency": "EUR", "balance": 200, "as_of": "2026-11-30"},
+    )
+    assert res.status_code == 200, res.text
+    listing = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/cash")
+    mine = [entry for entry in listing.json() if entry["currency"] == "EUR"]
+    assert len(mine) == 1
+    assert mine[0]["balance"] == 200.0
+
+
+def test_sell_with_credit_cash_adds_net_proceeds(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+    buy = signed_request(
+        client, SECRET, tenant, user, "POST", "/api/portfolio/transactions",
+        json_body={
+            "ticker": "AAPL", "action": "buy", "quantity": 5, "price": 100,
+            "trade_date": "2026-11-30", "currency": "USD",
+        },
+    )
+    assert buy.status_code == 201, buy.text
+    sell = signed_request(
+        client, SECRET, tenant, user, "POST", "/api/portfolio/transactions",
+        json_body={
+            "ticker": "AAPL", "action": "sell", "quantity": 2, "price": 150,
+            "fees": 1, "trade_date": "2026-11-30", "currency": "USD",
+            "credit_cash": True,
+        },
+    )
+    assert sell.status_code == 201, sell.text
+    cash = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/cash")
+    assert cash.status_code == 200, cash.text
+    usd = [entry for entry in cash.json() if entry["currency"] == "USD"]
+    assert len(usd) == 1
+    assert usd[0]["balance"] == 299.0
+    assert usd[0]["source"] == "sale"

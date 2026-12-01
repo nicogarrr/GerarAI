@@ -2628,6 +2628,8 @@ class CashBalanceOut(BaseModel):
     settled_cash: float
     interest_rate: float
     source: str
+    # Fecha de la foto de caja. La UI la muestra y evita backdates silenciosos.
+    as_of: str | None = None
 
 
 # --- GET /api/portfolio/forecast ---------------------------------------------
