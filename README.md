@@ -298,7 +298,7 @@ Never commit a real `.env`; only the `.example` files are versioned. Generate se
 | `OPENCODE_GO_API_KEY`, `OPENCODE_GO_MODEL`, `OPENCODE_GO_REASONING_EFFORT` | Default LLM provider | Optional |
 | `FINNHUB_API_KEY`, `FMP_API_KEY`, `FRED_API_KEY`, `NEWSAPI_KEY`, `MARKETAUX_API_KEY`, `ALPHA_VANTAGE_API_KEY` | Optional data providers | Optional |
 | `IBKR_FLEX_TOKEN`, `IBKR_FLEX_QUERY_ID` | Interactive Brokers Flex import | Optional |
-| `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_LINK_SECRET` | Telegram alerts | Optional |
+| `TELEGRAM_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_CHAT_ID`, `TELEGRAM_LINK_SECRET` | Telegram alerts and linking (`TELEGRAM_BOT_USERNAME` is public, not a secret) | Optional |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_STARTTLS`, `SMTP_SSL` | Outbound email for alerts, including DCA signals | Optional |
 
 The complete list, including LLM fallbacks, observability and data-retention settings, is in the example files. LLM-specific variables are documented in [docs/AI_PROVIDER_STRATEGY.md](docs/AI_PROVIDER_STRATEGY.md).

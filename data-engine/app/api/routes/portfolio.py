@@ -81,7 +81,10 @@ from app.services.portfolio_ledger_service import (
     ValuationHeldError,
 )
 from app.services.portfolio_ledger_service import (
-    trade_price_fallbacks as _trade_price_fallbacks,  # export.py lo importa de aquí
+    trade_price_fallback_marks as _trade_price_fallback_marks,
+)
+from app.services.portfolio_ledger_service import (  # noqa: F401 - export.py lo importa de aquí
+    trade_price_fallbacks as _trade_price_fallbacks,
 )
 from app.services.portfolio_snapshot_service import PortfolioSnapshotService
 from app.services.tax_report_service import (
@@ -963,7 +966,7 @@ def positions(
     from app.services.ibkr_cost_reconciliation import mask_cost_under_review, reconcile_ibkr_costs
 
     cost_checks = reconcile_ibkr_costs(db, [position for position, _ in rows])
-    trade_price_fallbacks = _trade_price_fallbacks(db, [position for position, _ in rows])
+    fallback_marks = _trade_price_fallback_marks(db, [position for position, _ in rows])
     payloads = []
     for position, company in rows:
         fiscal_info = fiscal.get(company.id) or _fiscal_info(db, company.id, local_today())
@@ -1047,10 +1050,24 @@ def positions(
             # A3: el precio es el de la última operación, no una cotización. El
             # valor se conserva (es la mejor estimación), pero la plusvalía es
             # desconocida: null, nunca un 0 que parece medido.
-            "quote_missing": company.id in trade_price_fallbacks,
+            "quote_missing": company.id in fallback_marks,
+            # Si el precio usado es el de una VENTA ejecutada, la G/P es una
+            # estimación observable (INFERIDO), no un cero inventado. Si es el
+            # de una compra, sigue siendo desconocida y se oculta.
+            "pnl_basis": (
+                "last_sell"
+                if fallback_marks.get(company.id) is not None
+                and fallback_marks[company.id].action == "sell"
+                else None
+            ),
+            "mark_date": (
+                fallback_marks[company.id].trade_date.isoformat()
+                if company.id in fallback_marks
+                else None
+            ),
             }
         )
-        if company.id in trade_price_fallbacks:
+        if company.id in fallback_marks and payloads[-1]["pnl_basis"] != "last_sell":
             payloads[-1].update(dict.fromkeys(_QUOTE_MISSING_PNL_KEYS))
     items = [mask_cost_under_review(payload, cost_checks.get(position.id))
             for payload, (position, _) in zip(payloads, rows, strict=True)]
@@ -1841,7 +1858,12 @@ def _apply_cash_delta(
         db.flush()
         return row
     current = sum((row.balance for row in rows), Decimal("0"))
-    return _consolidate_cash_rows(db, rows, balance=current + delta, as_of=as_of, source=source)
+    # Una venta retroactiva no puede hacer retroceder la fecha de la foto de
+    # caja: el saldo es actual y se valora con el FX de hoy, no con el de 2024.
+    snapshot_as_of = max((row.as_of for row in rows), default=as_of)
+    return _consolidate_cash_rows(
+        db, rows, balance=current + delta, as_of=max(snapshot_as_of, as_of), source=source
+    )
 
 
 @router.put("/cash", response_model=CashBalanceOut)

@@ -321,6 +321,17 @@
       },
       "AlertsTelegramStatusOut": {
         "properties": {
+          "bot_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Username"
+          },
           "configured": {
             "title": "Configured",
             "type": "boolean"
@@ -2740,6 +2751,167 @@
           "items"
         ],
         "title": "CompanyBasicsBatchOut",
+        "type": "object"
+      },
+      "CompanyDividendRecordOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "ex_date": {
+            "format": "date",
+            "title": "Ex Date",
+            "type": "string"
+          },
+          "pay_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Date"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ex_date",
+          "pay_date",
+          "amount",
+          "currency",
+          "source"
+        ],
+        "title": "CompanyDividendRecordOut",
+        "type": "object"
+      },
+      "CompanyDividendUncertainOut": {
+        "properties": {
+          "amounts": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Amounts",
+            "type": "array"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "ex_date": {
+            "format": "date",
+            "title": "Ex Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ex_date",
+          "currency",
+          "amounts"
+        ],
+        "title": "CompanyDividendUncertainOut",
+        "type": "object"
+      },
+      "CompanyDividendsOut": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "desde": {
+            "format": "date",
+            "title": "Desde",
+            "type": "string"
+          },
+          "frequency_basis": {
+            "enum": [
+              "trailing_12m",
+              "insufficient_coverage",
+              "no_records"
+            ],
+            "title": "Frequency Basis",
+            "type": "string"
+          },
+          "frequency_per_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency Per Year"
+          },
+          "hasta": {
+            "format": "date",
+            "title": "Hasta",
+            "type": "string"
+          },
+          "last_fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fetched At"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyDividendRecordOut"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "uncertain": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyDividendUncertainOut"
+            },
+            "title": "Uncertain",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ticker",
+          "company_name",
+          "as_of",
+          "desde",
+          "hasta",
+          "count",
+          "records",
+          "uncertain",
+          "frequency_per_year",
+          "frequency_basis",
+          "last_fetched_at"
+        ],
+        "title": "CompanyDividendsOut",
         "type": "object"
       },
       "CompanyEnsureRequest": {
@@ -16318,6 +16490,17 @@
             ],
             "title": "Holding Days"
           },
+          "mark_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark Date"
+          },
           "market_price": {
             "anyOf": [
               {
@@ -16369,6 +16552,18 @@
           "native_currency": {
             "title": "Native Currency",
             "type": "string"
+          },
+          "pnl_basis": {
+            "anyOf": [
+              {
+                "const": "last_sell",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl Basis"
           },
           "pnl_fx_effect_base": {
             "anyOf": [
@@ -16503,6 +16698,8 @@
           "holding_days",
           "fiscal_bucket",
           "quote_missing",
+          "pnl_basis",
+          "mark_date",
           "cost_reconciliation"
         ],
         "title": "PortfolioPositionItemOut",
@@ -29767,7 +29964,7 @@
     },
     "/api/alerts/telegram-status": {
       "get": {
-        "description": "Presencia de la configuracion Telegram para la guia de /alerts.\n\nSolo booleanos: ningun secreto (token, chat_id, URL) sale por la API.",
+        "description": "Presencia de la configuracion Telegram para la guia de /alerts.\n\nSolo presencia de config y el nombre publico del bot: ningun secreto\n(token, chat_id, URL) sale por la API.",
         "operationId": "telegram_status_api_alerts_telegram_status_get",
         "parameters": [
           {
@@ -40456,6 +40653,209 @@
           }
         },
         "summary": "Decide Decision Lesson",
+        "tags": [
+          "companies"
+        ]
+      }
+    },
+    "/api/companies/{ticker}/dividends": {
+      "get": {
+        "description": "Historial de dividendos declarados de la empresa para el tenant activo.\n\nSolo lee ``dividend_records`` ya ingeridas (Yahoo/FMP) y acota por tenant.\nUna empresa del maestro sin filas devuelve 200 con ``count=0``; un ticker\nfuera del maestro, 404. Los grupos Yahoo con varios importes para la misma\nfecha se excluyen y se declaran en ``uncertain``, sin consolidarlos.",
+        "operationId": "company_dividends_api_companies__ticker__dividends_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDividendsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Company Dividends",
         "tags": [
           "companies"
         ]
@@ -76168,6 +76568,7 @@
     },
     "/api/portfolio/cash": {
       "get": {
+        "description": "Una fila por divisa con el efectivo SUMADO.\n\nEl resumen y el riesgo suman todas las filas de ``cash_balances``; con\nduplicados antiguos (importaciones repetidas) el listado devolvia una fila\npor registro y el dialogo, que usa la primera, perdia el saldo de las demas.",
         "operationId": "cash_api_portfolio_cash_get",
         "parameters": [
           {

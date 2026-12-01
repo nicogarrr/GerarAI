@@ -39,8 +39,9 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
     const nativeCostKnown = !holding.costReviewMessage && holding.avgPrice > 0;
     const costKnown = nativeCostKnown && holding.cost > 0;
     const value = valueKnown ? money(fmt, holding.value, base) : null;
-    const gain = valueKnown && costKnown && !holding.quoteMissing ? money(fmt, holding.gain, base) : null;
-    const nativeGain = nativeCostKnown && !holding.valuationHold && !holding.quoteMissing && native !== base ? money(fmt, holding.nativeGain, native) : null;
+    const estimatedFromSale = holding.quoteMissing === true && holding.pnlBasis === 'last_sell';
+    const gain = valueKnown && costKnown && (!holding.quoteMissing || estimatedFromSale) ? money(fmt, holding.gain, base) : null;
+    const nativeGain = nativeCostKnown && !holding.valuationHold && (!holding.quoteMissing || estimatedFromSale) && native !== base ? money(fmt, holding.nativeGain, native) : null;
     const asOf = positionsAsOf ? formatDate(positionsAsOf) : null;
     return <Panel density="compact" description={asOf ? t('research.positionPanel.asOf', { date: asOf }) : t('research.positionPanel.noDate')} title={t('research.positionPanel.title')}>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
@@ -57,7 +58,8 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
             {holding.firstBuyDate ? <div><dt className="text-gray-500">{t('research.positionPanel.firstBuy')}</dt><dd className="font-semibold text-gray-100">{formatDate(holding.firstBuyDate)}</dd></div> : null}
         </dl>
         {holding.valuationHold ? <p className="mt-3 text-xs text-amber-200" role="status">{t('research.positionPanel.valuationHold', { reason: valuationHoldReason(holding.valuationHold.reason, locale) })}</p> : null}
-        {holding.quoteMissing && !holding.valuationHold ? <p className="mt-3 text-xs text-amber-200" role="status">{t('research.positionPanel.noQuote')}</p> : null}
+        {estimatedFromSale && !holding.valuationHold ? <p className="mt-3 text-xs text-amber-200" role="status">{t('research.positionPanel.estimatedGain', { date: holding.markDate ? formatDate(holding.markDate) : NA })}</p> : null}
+        {holding.quoteMissing && !estimatedFromSale && !holding.valuationHold ? <p className="mt-3 text-xs text-amber-200" role="status">{t('research.positionPanel.noQuote')}</p> : null}
         {!holding.valuationHold && holding.valueMissing ? <p className="mt-3 text-xs text-amber-200" role="status">{t('research.positionPanel.noValue', { currency: base })}</p> : null}
         {!nativeCostKnown && !holding.costReviewMessage ? <p className="mt-3 text-xs text-amber-200" role="status">{t('research.positionPanel.costUnknown')}</p> : null}
         {nativeCostKnown && !costKnown ? <p className="mt-3 text-xs text-amber-200" role="status">{t('research.positionPanel.noBaseCost', { currency: base })}</p> : null}

@@ -82,8 +82,12 @@ export type PortfolioHolding = {
     nativeCurrency: string;
     baseCurrency: string;
     fxMissing: boolean;
-    /** A3: sin cotización real (el precio es el de la última operación): la plusvalía es desconocida. */
+    /** A3: sin cotización real (el precio es el de la última operación). */
     quoteMissing?: boolean;
+    /** `last_sell` = el precio es una venta ejecutada y la G/P es una estimación observable. */
+    pnlBasis?: 'last_sell' | null;
+    /** Fecha de la operación usada como marca cuando `pnlBasis` no es null. */
+    markDate?: string | null;
     /** G/P y coste en divisa nativa tal como los expone la API (null si no hay dato). */
     nativeGain: number | null;
     nativeCost: number | null;
@@ -367,6 +371,8 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
             // (la UI muestra el motivo real vía valuationHold, no «conversión»).
             fxMissing: held || position.market_value_base === null || position.cost_basis_base === null,
             quoteMissing: position.quote_missing === true,
+            pnlBasis: position.pnl_basis ?? null,
+            markDate: position.mark_date ?? null,
             nativeGain: position.unrealized_pnl_native ?? null,
             nativeCost: position.cost_basis_native ?? null,
             priceEffect: position.pnl_price_effect_base ?? null,

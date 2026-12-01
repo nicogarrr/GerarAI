@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { Monitor, Smartphone, Tablet } from 'lucide-react';
 
@@ -18,6 +18,14 @@ type Device = 'pc' | 'tablet' | 'movil';
 export default function LandingMockup() {
     const t = useT();
     const [device, setDevice] = useState<Device>('pc');
+
+    // En móvil/tablet la captura de escritorio se ve diminuta; se elige el
+    // marco del viewport tras montar para no romper la hidratación.
+    useEffect(() => {
+        if (typeof window.matchMedia !== 'function') return;
+        if (window.matchMedia('(max-width: 639px)').matches) setDevice('movil');
+        else if (window.matchMedia('(min-width: 640px) and (max-width: 1023px)').matches) setDevice('tablet');
+    }, []);
 
     const options = [
         { id: 'pc' as const, Icon: Monitor, label: t('landing.hero.devicePc') },

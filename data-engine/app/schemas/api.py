@@ -1763,6 +1763,10 @@ class PortfolioPositionItemOut(BaseModel):
     holding_days: int | None
     fiscal_bucket: Literal["corto_plazo", "largo_plazo"] | None
     quote_missing: bool
+    # "last_sell": el precio es el de una venta ejecutada y la G/P es una
+    # estimación observable; None: sin cotización y sin marca publicable.
+    pnl_basis: Literal["last_sell"] | None
+    mark_date: str | None
     cost_reconciliation: PortfolioCostReconciliationOut | None
 
 
@@ -2055,8 +2059,9 @@ class WatchlistAttentionThesisOut(BaseModel):
 
 
 # --- GET /api/alerts/telegram-status -----------------------------------------
-# Forma medida contra la ruta: cuatro booleanos siempre (solo presencia de
-# config; ningun secreto sale por la API, ver docstring de la ruta).
+# Forma medida contra la ruta: cuatro booleanos y el nombre publico del bot
+# (solo presencia de config; ningun secreto sale por la API, ver docstring de
+# la ruta).
 
 
 class AlertsTelegramStatusOut(BaseModel):
@@ -2064,6 +2069,8 @@ class AlertsTelegramStatusOut(BaseModel):
     has_bot_token: bool
     has_chat_id: bool
     configured: bool
+    # Nombre publico (sin @) para abrir el bot desde Ajustes; null si no consta.
+    bot_username: str | None = None
 
 
 # --- GET /api/alerts/{alert_id}/analysis --------------------------------------
@@ -2454,6 +2461,40 @@ class PortfolioDividendYieldsOut(BaseModel):
     portfolio_yield: float | None
     coverage: DividendYieldCoverageOut
     provenance: ProvenanceOut
+
+
+# --- GET /api/companies/{ticker}/dividends -----------------------------------
+# Historial declarado de UNA empresa para el tenant activo. Solo filas
+# DividendRecord ya ingeridas; los grupos Yahoo ambiguos se excluyen y se
+# declaran aparte, nunca se consolidan ni se elige "la ultima".
+
+
+class CompanyDividendRecordOut(BaseModel):
+    ex_date: date
+    pay_date: date | None
+    amount: float
+    currency: str
+    source: str
+
+
+class CompanyDividendUncertainOut(BaseModel):
+    ex_date: date
+    currency: str
+    amounts: list[float]
+
+
+class CompanyDividendsOut(BaseModel):
+    ticker: str
+    company_name: str
+    as_of: date
+    desde: date
+    hasta: date
+    count: int
+    records: list[CompanyDividendRecordOut]
+    uncertain: list[CompanyDividendUncertainOut]
+    frequency_per_year: int | None
+    frequency_basis: Literal["trailing_12m", "insufficient_coverage", "no_records"]
+    last_fetched_at: datetime | None
 
 
 # --- GET /api/portfolio/dividends/projection ---------------------------------

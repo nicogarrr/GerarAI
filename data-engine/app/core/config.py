@@ -435,6 +435,9 @@ class Settings(BaseSettings):
     telegram_link_secret: str | None = Field(default=None, repr=False)
     telegram_enabled: bool = False
     telegram_bot_token: str | None = Field(default=None, repr=False)
+    # Nombre publico del bot (sin @) para abrirlo desde Ajustes. No es secreto.
+    # Env: TELEGRAM_BOT_USERNAME.
+    telegram_bot_username: str | None = None
     telegram_chat_id: str | None = None
     telegram_api_base_url: str = "https://api.telegram.org"
     telegram_timeout_seconds: float = Field(default=10.0, gt=0, le=60)

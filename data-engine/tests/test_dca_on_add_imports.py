@@ -24,7 +24,7 @@ def test_importar_xml_ibkr_encola_la_senal_dca(monkeypatch):
     xml = (
         '<FlexQueryResponse><FlexStatements><FlexStatement accountId="U1" '
         f'toDate="{day}"><Trade symbol="AAPL" tradeID="X1" buySell="BUY" '
-        f'quantity="1" tradePrice="10" tradeDate="{day}"/>'
+        f'quantity="1" tradePrice="10" tradeDate="{day}" currency="USD"/>'
         "</FlexStatement></FlexStatements></FlexQueryResponse>"
     )
     res = signed_request(client, SECRET, tenant, user, "POST", "/api/portfolio/import/ibkr/xml", json_body={"xml": xml})

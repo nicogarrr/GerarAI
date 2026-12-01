@@ -183,6 +183,39 @@ class PortfolioSnapshotService:
             base_currency=portfolio.base_currency,
             after=previous.snapshot_date if previous else None,
         )
+        # Una foto manual de caja puede cambiar el patrimonio sin ser una
+        # aportación/retirada registrada. Si no hay NINGUNA operación en la
+        # ventana, ese salto no es rentabilidad: se bloquea la TWR en vez de
+        # publicar un +50 % falso. Con operaciones no se atribuye a ciegas.
+        manual_cash_change = False
+        if previous is not None:
+            previous_cash = {
+                row.currency: row.balance_native
+                for row in db.scalars(
+                    select(CashDailySnapshot).where(
+                        CashDailySnapshot.portfolio_snapshot_id == previous.id
+                    )
+                )
+                if row.balance_native is not None
+            }
+            has_window_transactions = db.scalar(
+                select(Transaction.id)
+                .where(
+                    Transaction.portfolio_id == portfolio.id,
+                    Transaction.trade_date > previous.snapshot_date,
+                    Transaction.trade_date <= snapshot_date,
+                    *tenant_filters(db, Transaction),
+                )
+                .limit(1)
+            ) is not None
+            manual_cash_change = not has_window_transactions and any(
+                cash.source == "manual"
+                and (
+                    cash.currency not in previous_cash
+                    or abs(cash.balance - previous_cash[cash.currency]) > Decimal("0.005")
+                )
+                for cash in cash_rows
+            )
         observations = len(position_values) + len(cash_values)
         pricing_coverage = Decimal(observations - len(missing_pricing)) / Decimal(
             observations or 1
@@ -238,6 +271,7 @@ class PortfolioSnapshotService:
             and pricing_coverage == Decimal("1")
             and not ambiguous_flows
             and not intermediate_flows
+            and not manual_cash_change
             and (previous.cumulative_twr is not None or previous_is_base)
         ):
             daily_return = (
@@ -262,6 +296,7 @@ class PortfolioSnapshotService:
             "missing_pricing": missing_pricing,
             "cash_carried_forward": cash_carried_forward,
             "ambiguous_external_flows": ambiguous_flows,
+            "manual_cash_change": manual_cash_change,
             "flow_timing": "end_of_day",
             "interval_days": interval_days,
             "unvalued_intermediate_flows": intermediate_flows,
@@ -483,6 +518,7 @@ class PortfolioSnapshotService:
                 and previous.base_currency == current.base_currency
                 and current.pricing_coverage == Decimal("1")
                 and not meta.get("ambiguous_external_flows")
+                and not meta.get("manual_cash_change")
                 and (previous.cumulative_twr is not None or previous_is_base)
             )
             if linkable:
@@ -585,5 +621,8 @@ class PortfolioSnapshotService:
                 ambiguous.append(transaction.id)
                 continue
             amount = transaction.quantity * transaction.price * rate
-            total += amount if transaction.action == "deposit" else -amount
+            # El import IBKR guarda la retirada con importe NEGATIVO y la manual
+            # con importe positivo: una retirada resta siempre, sea cual sea el
+            # signo guardado (antes la importada sumaba y falseaba el TWR).
+            total += amount if transaction.action == "deposit" else -abs(amount)
         return total, ambiguous

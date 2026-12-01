@@ -27,8 +27,10 @@ describe('ajustes', () => {
     }
     assert.match(page, /id="llm"/);
     assert.match(page, /LlmSettingsForm/);
-    assert.match(page, /href="\/alerts"/);
+    assert.match(page, /id="telegram"/);
+    assert.match(page, /TelegramLinkPanel/);
     assert.doesNotMatch(page, /getResearchSettings|Conectores|Presupuesto|Entorno de ejecuci/);
+    assert.doesNotMatch(page, /TELEGRAM_(BOT_TOKEN|LINK_SECRET|CHAT_ID)/);
   });
   it('el formulario guarda lo que lee el Modelo 720', () => {
     for (const key of ['apellidos_nombre', 'nif', 'numero_declaracion', 'telefono']) {

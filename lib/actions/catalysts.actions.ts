@@ -74,6 +74,39 @@ export async function getFollowedEarnings(options?: { desde?: string; hasta?: st
     return researchRequest<FollowedEarningsCalendar>(`/api/calendar/followed${query}`);
 }
 
+export type DividendCalendarEvent = {
+    symbol: string;
+    company: string | null;
+    /** Día del calendario publicado por NASDAQ (fecha ex-dividendo). */
+    date: string;
+    ex_date: string | null;
+    payment_date: string | null;
+    record_date: string | null;
+    /** Importe por acción tal como lo publica la fuente; null si no lo da. */
+    amount: number | null;
+};
+
+export type DividendCalendar = {
+    status: 'ok' | 'partial' | 'unavailable';
+    desde: string;
+    hasta: string;
+    count: number;
+    events: DividendCalendarEvent[];
+    errors: string[];
+    stale_days?: string[];
+};
+
+/** GET /api/calendar/dividends — todo el mercado US que publica NASDAQ (7 días por defecto). */
+export async function getDividendCalendar(options?: { desde?: string; hasta?: string }): Promise<DividendCalendar> {
+    await requireAuthenticatedUser();
+    const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+    const params = new URLSearchParams();
+    if (options?.desde && isoDay.test(options.desde)) params.set('desde', options.desde);
+    if (options?.hasta && isoDay.test(options.hasta)) params.set('hasta', options.hasta);
+    const query = params.size > 0 ? `?${params.toString()}` : '';
+    return researchRequest<DividendCalendar>(`/api/calendar/dividends${query}`);
+}
+
 export type IpoEvent = {
     /** Ticker propuesto; null si la fuente aún no lo publica. */
     symbol: string | null;

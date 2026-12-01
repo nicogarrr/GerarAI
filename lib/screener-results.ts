@@ -1,6 +1,12 @@
-import { formatCompact, formatNumber, naFor } from '@/lib/format';
+import { formatCompact, formatNumber, formatPercent, naFor } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
+import { metricUnit } from '@/lib/screener-metrics';
+
+/** Operador del backend con su símbolo legible (>= -> ≥). */
+export function formatScreenOperator(operator: string): string {
+  return ({ '>=': '≥', '<=': '≤', '!=': '≠', '==': '=' } as Record<string, string>)[operator] ?? operator;
+}
 
 /** Ranking is a metric value, often serialized Decimal, not an ordinal rank. */
 export function formatScreenRank(value: string | number | null, formula?: string | null, locale: Locale = DEFAULT_LOCALE): string {
@@ -11,8 +17,16 @@ export function formatScreenRank(value: string | number | null, formula?: string
 }
 
 /** Valor real con el que la empresa cumple el criterio del filtro (Decimal serializado). */
-export function formatScreenCriterionValue(value: string | number | null | undefined, locale: Locale = DEFAULT_LOCALE): string {
+export function formatScreenCriterionValue(
+  value: string | number | null | undefined,
+  metric?: string | null,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return naFor(locale);
+  const unit = metric ? metricUnit(metric) : 'number';
+  if (unit === 'ratio') return formatPercent(Number(value), { fromRatio: true, digits: 2 }, undefined, locale);
+  if (unit === 'multiple') return `${formatNumber(value, { maximumFractionDigits: 2 }, undefined, locale)}×`;
+  if (unit === 'usd') return formatCompact(value, { maximumFractionDigits: 2 }, undefined, locale);
   return formatNumber(value, { maximumFractionDigits: 4 }, undefined, locale);
 }
 
@@ -25,12 +39,19 @@ export function screenCriterionMetricLabel(metric: string, locale: Locale = DEFA
  * Operando derecho del criterio tal como lo escribió el usuario («0.4»):
  * número -> formato es-ES («0,4»); nombre de métrica -> etiqueta legible.
  */
-export function formatScreenCriterionRight(value: string | null | undefined, locale: Locale = DEFAULT_LOCALE): string {
+export function formatScreenCriterionRight(
+  value: string | null | undefined,
+  metric?: string | null,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   if (value === null || value === undefined || value.trim() === '') return naFor(locale);
   const trimmed = value.trim();
-  return Number.isFinite(Number(trimmed))
-    ? formatNumber(trimmed, { maximumFractionDigits: 4 }, undefined, locale)
-    : metricLabel(trimmed, locale);
+  if (!Number.isFinite(Number(trimmed))) return metricLabel(trimmed, locale);
+  const unit = metric ? metricUnit(metric) : 'number';
+  if (unit === 'ratio') return formatPercent(Number(trimmed), { fromRatio: true, digits: 2 }, undefined, locale);
+  if (unit === 'multiple') return `${formatNumber(trimmed, { maximumFractionDigits: 2 }, undefined, locale)}×`;
+  if (unit === 'usd') return formatCompact(trimmed, { maximumFractionDigits: 2 }, undefined, locale);
+  return formatNumber(trimmed, { maximumFractionDigits: 4 }, undefined, locale);
 }
 
 /**

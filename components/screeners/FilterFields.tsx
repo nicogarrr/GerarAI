@@ -59,6 +59,7 @@ function MetricPicker({ id, name, value, onChange, options, placeholder, require
   const t = useT();
   const locale = useLocale();
   const [open, setOpen] = useState(false);
+  const [invalid, setInvalid] = useState(false);
   const [formula, setFormula] = useState(() => value.trim() !== '' && !options.some((option) => option.key === value.trim()));
   const selected = options.find((option) => option.key === value.trim());
   const groups = useMemo(() => {
@@ -75,10 +76,26 @@ function MetricPicker({ id, name, value, onChange, options, placeholder, require
   }
 
   return <div className="min-w-0">
-    <input aria-hidden="true" className="sr-only" name={name} onChange={() => undefined} readOnly required={required} tabIndex={-1} value={value} />
+    <input
+      aria-hidden="true"
+      className="sr-only"
+      name={name}
+      onChange={() => undefined}
+      onInvalid={(event) => {
+        // El campo real es el botón visible: sin esto el navegador enfocaba
+        // un input sr-only y el usuario no veía por qué no se enviaba.
+        event.preventDefault();
+        setInvalid(true);
+        document.getElementById(id)?.focus();
+      }}
+      readOnly
+      required={required}
+      tabIndex={-1}
+      value={value}
+    />
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
-        <Button aria-controls={`${id}-list`} aria-expanded={open} className="h-11 w-full justify-between border-gray-700 bg-black px-3 text-sm font-normal text-gray-200 hover:bg-gray-900" id={id} role="combobox" type="button" variant="outline">
+        <Button aria-controls={`${id}-list`} aria-describedby={invalid && !value.trim() ? `${id}-error` : undefined} aria-expanded={open} aria-invalid={invalid && !value.trim() ? true : undefined} className="h-11 w-full justify-between border-gray-700 bg-black px-3 text-sm font-normal text-gray-200 hover:bg-gray-900" id={id} role="combobox" type="button" variant="outline">
           <span className={cn('truncate', !selected && 'text-gray-500')}>{selected ? selected.label : placeholder}</span>
           <ChevronsUpDown aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 text-gray-500" />
         </Button>
@@ -90,7 +107,7 @@ function MetricPicker({ id, name, value, onChange, options, placeholder, require
             <CommandEmpty>{t('common.states.noResults')}</CommandEmpty>
             {options.length === 0 ? <EmptyCoverageNote /> : null}
             {groups.map(([title, items]) => <CommandGroup heading={metricGroupLabel(title, locale)} key={title}>
-              {items.map((option) => <CommandItem key={option.key} onSelect={() => { onChange(option.key); setOpen(false); }} value={`${option.label} ${option.key}`}>
+              {items.map((option) => <CommandItem key={option.key} onSelect={() => { setInvalid(false); onChange(option.key); setOpen(false); }} value={`${option.label} ${option.key}`}>
                 <Check aria-hidden="true" className={cn('mr-2 h-4 w-4', selected?.key === option.key ? 'opacity-100' : 'opacity-0')} />
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 <span className="ml-2 text-xs text-gray-500">{UNITS[option.unit].suffix}</span>
@@ -104,6 +121,7 @@ function MetricPicker({ id, name, value, onChange, options, placeholder, require
         </Command>
       </PopoverContent>
     </Popover>
+    {invalid && !value.trim() ? <p className="mt-1.5 text-xs text-red-300" id={`${id}-error`} role="alert">{t('screener.metricRequired')}</p> : null}
   </div>;
 }
 

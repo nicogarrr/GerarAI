@@ -44,7 +44,7 @@ def test_owner_wrong_account_or_statement_date_rejected_without_writes(monkeypat
     with _tenant_session(engine) as db:
         monkeypatch.setattr(portfolio, 'get_settings', lambda: settings(owner=db.info['tenant_id']))
         day = (date.today() - timedelta(days=age)).strftime('%Y%m%d')
-        xml = f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="{account}" toDate="{day}"><Trade symbol="AAPL" tradeID="X" buySell="BUY" quantity="1" tradePrice="10" tradeDate="{day}"/></FlexStatement></FlexStatements></FlexQueryResponse>'
+        xml = f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="{account}" toDate="{day}"><Trade symbol="AAPL" tradeID="X" buySell="BUY" quantity="1" tradePrice="10" tradeDate="{day}" currency="USD"/></FlexStatement></FlexStatements></FlexQueryResponse>'
         class Client:
             def configured(self): return True
             async def fetch_latest_xml(self): return xml

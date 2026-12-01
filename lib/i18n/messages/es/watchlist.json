@@ -249,7 +249,10 @@
   "remove": {
     "removed": "{symbol} eliminado de la watchlist",
     "failed": "No se pudo eliminar de la watchlist",
-    "label": "Quitar {symbol} de la watchlist"
+    "label": "Quitar {symbol} de la watchlist",
+    "confirmTitle": "¿Quitar {symbol} de la watchlist?",
+    "confirmDescription": "Dejarás de ver sus precios, alertas y cambios en el inicio. Podrás volver a añadirla cuando quieras.",
+    "confirmCta": "Quitar de la watchlist"
   },
   "hitRates": {
     "popoverLabel": "Histórico de señales DCA de {symbol}",

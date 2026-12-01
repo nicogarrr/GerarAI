@@ -57,6 +57,15 @@ describe('BottomNav', () => {
         expect(nav.querySelectorAll('li')).toHaveLength(6);
         expect(screen.getByRole('button', { name: 'Abrir el cerebro' })).toBeInTheDocument();
     });
+    it('el botón Cerebro va en gris y solo el icono en teal (tokens exactos)', () => {
+        render(<BottomNav />);
+        const button = screen.getByRole('button', { name: 'Abrir el cerebro' });
+        const buttonTokens = (button.getAttribute('class') ?? '').split(/\s+/);
+        expect(buttonTokens).toContain('text-gray-400');
+        expect(buttonTokens).not.toContain('text-teal-300');
+        const iconTokens = (button.querySelector('img')?.getAttribute('class') ?? '').split(/\s+/);
+        expect(iconTokens).toContain('text-teal-300');
+    });
     it.each([true, false])('el botón Cerebro entrega la apertura sin navegar (ready=%s)', async (ready) => {
         markBrainReady(ready);
         const onOpen = vi.fn();

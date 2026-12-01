@@ -8,6 +8,7 @@ import { removeFromWatchlist } from '@/lib/actions/watchlist.actions';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/toast';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useConfirmWatchlistRemoval } from '@/components/watchlist/WatchlistMembership';
 
 interface WatchlistRemoveButtonProps {
@@ -19,6 +20,7 @@ export default function WatchlistRemoveButton({ symbol }: WatchlistRemoveButtonP
     const t = useT();
     const confirmRemoval = useConfirmWatchlistRemoval();
     const [loading, setLoading] = useState(false);
+    const [confirmOpen, setConfirmOpen] = useState(false);
 
     const handleRemove = async () => {
         setLoading(true);
@@ -41,17 +43,27 @@ export default function WatchlistRemoveButton({ symbol }: WatchlistRemoveButtonP
     };
 
     return (
-        <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleRemove}
-            disabled={loading}
-            aria-busy={loading}
-            aria-label={t('watchlist.remove.label', { symbol })}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-500 hover:text-red-400 hover:bg-red-900/20"
-            title={t('watchlist.remove.label', { symbol })}
-        >
-            <Trash2 aria-hidden="true" className="w-4 h-4" />
-        </Button>
+        <>
+            <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setConfirmOpen(true)}
+                disabled={loading}
+                aria-busy={loading}
+                aria-label={t('watchlist.remove.label', { symbol })}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-500 hover:text-red-400 hover:bg-red-900/20"
+                title={t('watchlist.remove.label', { symbol })}
+            >
+                <Trash2 aria-hidden="true" className="w-4 h-4" />
+            </Button>
+            <ConfirmDialog
+                open={confirmOpen}
+                onOpenChange={setConfirmOpen}
+                title={t('watchlist.remove.confirmTitle', { symbol })}
+                description={t('watchlist.remove.confirmDescription')}
+                confirmLabel={t('watchlist.remove.confirmCta')}
+                onConfirm={handleRemove}
+            />
+        </>
     );
 }

@@ -34,6 +34,17 @@ from app.services.review_alert_service import ReviewAlertService
 
 router = APIRouter()
 
+# Tipos operativos que nunca son una alerta del inversor. Los nuevos ya llevan
+# metadata.audience=internal_ops; esta lista oculta también las filas antiguas
+# anteriores a esa marca (el feed mostraba «Cola finnhub atascada»).
+INTERNAL_ALERT_TYPES = frozenset({
+    "typesafe_credit_exhausted",
+    "queue_stuck",
+    "source_freshness",
+    "source_health",
+    "db_connection",
+})
+
 
 _PRICE_DIRECTION: dict[str, frozenset[str]] = {
     "price_above": frozenset({">", ">="}),
@@ -147,7 +158,8 @@ def list_alert_rules(
 def telegram_status() -> dict:
     """Presencia de la configuracion Telegram para la guia de /alerts.
 
-    Solo booleanos: ningun secreto (token, chat_id, URL) sale por la API.
+    Solo presencia de config y el nombre publico del bot: ningun secreto
+    (token, chat_id, URL) sale por la API.
     """
     settings = get_settings()
     enabled = bool(settings.telegram_enabled)
@@ -158,6 +170,7 @@ def telegram_status() -> dict:
         "has_bot_token": has_token,
         "has_chat_id": has_chat,
         "configured": enabled and has_token and has_chat,
+        "bot_username": settings.telegram_bot_username or None,
     }
 
 
@@ -250,7 +263,7 @@ def list_alerts(
     # regresion (p50 25,4 -> 27,9/26,3 ms, ~4-10 % peor) y la consulta IN
     # separada como la forma rapida. Solo lo que mide mejor se queda.
     statement = select(ResearchAlert).where(
-        ResearchAlert.alert_type != "typesafe_credit_exhausted",
+        ResearchAlert.alert_type.notin_(INTERNAL_ALERT_TYPES),
         or_(
             ResearchAlert.metadata_["audience"].as_string().is_(None),
             ResearchAlert.metadata_["audience"].as_string() != "internal_ops",

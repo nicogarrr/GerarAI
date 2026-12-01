@@ -1,0 +1,133 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { CalendarDays } from 'lucide-react';
+
+import BackendOffline from '@/components/system/BackendOffline';
+import { DividendCalendarEvents } from '@/components/calendar/DividendCalendarEvents';
+import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
+import { getDividendCalendar, type DividendCalendar } from '@/lib/actions/catalysts.actions';
+import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { getFormat, getT } from '@/lib/i18n/server';
+import { i18nPageMetadata } from '@/lib/i18n/metadata';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_RANGE_DAYS = 31;
+
+export async function generateMetadata(): Promise<Metadata> {
+  return i18nPageMetadata('calendar.meta.dividendsTitle', 'calendar.meta.dividendsDescription');
+}
+
+function validDay(value: string | undefined): string | null {
+  if (!value || !ISO_DAY.test(value)) return null;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? null : value;
+}
+
+function rangeInDays(desde: string, hasta: string): number {
+  return Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000);
+}
+
+/** Un rango solo se usa si ambos extremos son fechas reales y caben en NASDAQ. */
+function requestedRange(params: Record<string, string | string[] | undefined>): { desde?: string; hasta?: string; invalid: boolean } {
+  const rawDesde = typeof params.desde === 'string' ? params.desde : undefined;
+  const rawHasta = typeof params.hasta === 'string' ? params.hasta : undefined;
+  if (!rawDesde && !rawHasta) return { invalid: false };
+  const desde = validDay(rawDesde);
+  const hasta = validDay(rawHasta);
+  if (!desde || !hasta || desde > hasta || rangeInDays(desde, hasta) + 1 > MAX_RANGE_DAYS) {
+    return { invalid: true };
+  }
+  return { desde, hasta, invalid: false };
+}
+
+export default async function DividendCalendarPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const ti = await getT();
+  const f = await getFormat();
+  const range = requestedRange(await searchParams);
+  let calendar: DividendCalendar;
+  try {
+    calendar = await getDividendCalendar({ desde: range.desde, hasta: range.hasta });
+  } catch (error) {
+    if (isBackendUnavailableError(error)) {
+      return <BackendOffline feature={ti('calendar.dividends.offlineFeature')} retryHref="/calendar/dividendos" />;
+    }
+    throw error;
+  }
+
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <PageHeader
+        kicker={ti('calendar.dividends.kicker')}
+        title={ti('calendar.dividends.headerTitle')}
+        description={ti('calendar.dividends.headerDescription', {
+          desde: f.formatMarketDate(calendar.desde),
+          hasta: f.formatMarketDate(calendar.hasta),
+        })}
+        actions={
+          <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
+            <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />
+            {f.formatNumber(calendar.count, { maximumFractionDigits: 0 })}{' '}
+            {calendar.count === 1 ? ti('calendar.dividends.countSingular') : ti('calendar.dividends.countPlural')}
+          </div>
+        }
+      />
+
+      {range.invalid ? (
+        <p role="status" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
+          {ti('calendar.dividends.invalidRange')}
+        </p>
+      ) : null}
+
+      <form action="/calendar/dividendos" className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-800 bg-surface-1 p-4" method="get">
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-semibold uppercase tracking-wide text-gray-500" htmlFor="dividends-desde">
+            {ti('calendar.dividends.rangeFrom')}
+          </label>
+          <input
+            className="min-h-11 rounded-lg border border-gray-700 bg-black/20 px-3 text-sm text-gray-100"
+            defaultValue={calendar.desde}
+            id="dividends-desde"
+            name="desde"
+            type="date"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-semibold uppercase tracking-wide text-gray-500" htmlFor="dividends-hasta">
+            {ti('calendar.dividends.rangeTo')}
+          </label>
+          <input
+            className="min-h-11 rounded-lg border border-gray-700 bg-black/20 px-3 text-sm text-gray-100"
+            defaultValue={calendar.hasta}
+            id="dividends-hasta"
+            name="hasta"
+            type="date"
+          />
+        </div>
+        <Button type="submit" variant="outline">{ti('calendar.dividends.rangeApply')}</Button>
+      </form>
+
+      <div className="flex flex-wrap gap-3 text-sm">
+        <Link className="inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20" href="/calendar/suscripcion">
+          {ti('calendar.dividends.subscribe')}
+        </Link>
+        <Link className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-gray-300 hover:bg-gray-800 hover:text-gray-100" href="/calendar">
+          {ti('calendar.dividends.portfolioLink')}
+        </Link>
+      </div>
+
+      <p className="text-xs leading-5 text-gray-500">{ti('calendar.dividends.scopeNote')}</p>
+
+      <DividendCalendarEvents calendar={calendar} />
+
+      <p className="text-xs leading-5 text-gray-500">{ti('calendar.dividends.footnote')}</p>
+    </main>
+  );
+}

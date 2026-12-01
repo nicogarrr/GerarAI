@@ -81,7 +81,12 @@ def test_venta_sin_cotizacion_valora_con_su_precio(monkeypatch):
     position = _position(client, tenant, user, ticker)
     assert position["market_price"] == 15.0
     assert position["market_value"] == 45.0
-    _assert_unknown_pnl(position)
+    # Una venta ejecutada es una referencia observable: la G/P se publica como
+    # estimación, no como un cero ni como un N/D mudo.
+    assert position["quote_missing"] is True
+    assert position["pnl_basis"] == "last_sell"
+    assert position["unrealized_pnl"] == 15.0
+    assert position["unrealized_pnl_native"] == 15.0
 
 
 def test_precio_manual_se_conserva_tras_otra_compra(monkeypatch):

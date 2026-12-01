@@ -303,7 +303,8 @@ export interface paths {
          * Telegram Status
          * @description Presencia de la configuracion Telegram para la guia de /alerts.
          *
-         *     Solo booleanos: ningun secreto (token, chat_id, URL) sale por la API.
+         *     Solo presencia de config y el nombre publico del bot: ningun secreto
+         *     (token, chat_id, URL) sale por la API.
          */
         get: operations["telegram_status_api_alerts_telegram_status_get"];
         put?: never;
@@ -1336,6 +1337,31 @@ export interface paths {
         put?: never;
         /** Decide Decision Lesson */
         post: operations["decide_decision_lesson_api_companies__ticker__decision_lessons__lesson_id__action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{ticker}/dividends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company Dividends
+         * @description Historial de dividendos declarados de la empresa para el tenant activo.
+         *
+         *     Solo lee ``dividend_records`` ya ingeridas (Yahoo/FMP) y acota por tenant.
+         *     Una empresa del maestro sin filas devuelve 200 con ``count=0``; un ticker
+         *     fuera del maestro, 404. Los grupos Yahoo con varios importes para la misma
+         *     fecha se excluyen y se declaran en ``uncertain``, sin consolidarlos.
+         */
+        get: operations["company_dividends_api_companies__ticker__dividends_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4319,7 +4345,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cash */
+        /**
+         * Cash
+         * @description Una fila por divisa con el efectivo SUMADO.
+         *
+         *     El resumen y el riesgo suman todas las filas de ``cash_balances``; con
+         *     duplicados antiguos (importaciones repetidas) el listado devolvia una fila
+         *     por registro y el dialogo, que usa la primera, perdia el saldo de las demas.
+         */
         get: operations["cash_api_portfolio_cash_get"];
         /**
          * Upsert Cash
@@ -7370,6 +7403,8 @@ export interface components {
         };
         /** AlertsTelegramStatusOut */
         AlertsTelegramStatusOut: {
+            /** Bot Username */
+            bot_username?: string | null;
             /** Configured */
             configured: boolean;
             /** Enabled */
@@ -8181,6 +8216,71 @@ export interface components {
             };
             /** Missing */
             missing?: string[];
+        };
+        /** CompanyDividendRecordOut */
+        CompanyDividendRecordOut: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+            /** Pay Date */
+            pay_date: string | null;
+            /** Source */
+            source: string;
+        };
+        /** CompanyDividendUncertainOut */
+        CompanyDividendUncertainOut: {
+            /** Amounts */
+            amounts: number[];
+            /** Currency */
+            currency: string;
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+        };
+        /** CompanyDividendsOut */
+        CompanyDividendsOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Company Name */
+            company_name: string;
+            /** Count */
+            count: number;
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /**
+             * Frequency Basis
+             * @enum {string}
+             */
+            frequency_basis: "trailing_12m" | "insufficient_coverage" | "no_records";
+            /** Frequency Per Year */
+            frequency_per_year: number | null;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /** Last Fetched At */
+            last_fetched_at: string | null;
+            /** Records */
+            records: components["schemas"]["CompanyDividendRecordOut"][];
+            /** Ticker */
+            ticker: string;
+            /** Uncertain */
+            uncertain: components["schemas"]["CompanyDividendUncertainOut"][];
         };
         /** CompanyEnsureRequest */
         CompanyEnsureRequest: {
@@ -12516,6 +12616,8 @@ export interface components {
             fx_rate: number | null;
             /** Holding Days */
             holding_days: number | null;
+            /** Mark Date */
+            mark_date: string | null;
             /** Market Price */
             market_price: number | null;
             /** Market Value */
@@ -12528,6 +12630,8 @@ export interface components {
             name: string;
             /** Native Currency */
             native_currency: string;
+            /** Pnl Basis */
+            pnl_basis: "last_sell" | null;
             /** Pnl Fx Effect Base */
             pnl_fx_effect_base: number | null;
             /** Pnl Price Effect Base */
@@ -18671,6 +18775,48 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    company_dividends_api_companies__ticker__dividends_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDividendsOut"];
                 };
             };
             /** @description Validation Error */

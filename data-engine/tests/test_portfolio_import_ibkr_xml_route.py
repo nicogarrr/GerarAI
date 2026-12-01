@@ -55,7 +55,7 @@ def test_xml_import_wire(monkeypatch) -> None:
     xml = (
         '<FlexQueryResponse><FlexStatements><FlexStatement accountId="U1" '
         f'toDate="{day}"><Trade symbol="AAPL" tradeID="X1" buySell="BUY" '
-        f'quantity="1" tradePrice="10" tradeDate="{day}"/>'
+        f'quantity="1" tradePrice="10" tradeDate="{day}" currency="USD"/>'
         "</FlexStatement></FlexStatements></FlexQueryResponse>"
     )
 

@@ -137,7 +137,11 @@ function holdingSortLabels(ti: TFunction): Record<HoldingSort, string> {
  * en medio de las reales en «Mejor/Peor rentabilidad».
  */
 export function holdingGainKnown(h: PortfolioHolding): boolean {
-  return !h.fxMissing && !h.quoteMissing && h.cost > 0 && Number.isFinite(h.gainPercent);
+  // Sin cotización posterior, una venta ejecutada sí es una marca observable:
+  // la G/P se muestra como estimación, no como N/D. Una compra sola sigue
+  // siendo desconocida (daría un 0 falso).
+  const estimatedFromSale = h.quoteMissing === true && h.pnlBasis === 'last_sell';
+  return !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost > 0 && Number.isFinite(h.gainPercent);
 }
 
 type HoldingItemProps = {
@@ -210,6 +214,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           </dd>
         </div>
         <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
+        {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-xs text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
         {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         {/* Dato decisional fiscal reubicado (SERIE 1, auditoría): accesible por fila, nulo honesto. */}
         <div className="flex items-center justify-between gap-2">
@@ -304,6 +309,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
             {gainKnown ? f.formatPercent(holding.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na')) : ti('common.na')}
           </Badge>
           <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
+          {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-xs text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
       {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         </div>
       </TableCell>

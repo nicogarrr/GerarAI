@@ -192,6 +192,15 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
 const VALID_TABS = ['resumen', 'prevision', 'dividendos', 'posiciones', 'movimientos', 'estrategia'] as const;
 type PortfolioTab = (typeof VALID_TABS)[number];
 
+const TAB_TITLE_KEYS = {
+    resumen: 'portfolio.tabs.tabSummary',
+    posiciones: 'portfolio.tabs.tabPositions',
+    movimientos: 'portfolio.tabs.tabTransactions',
+    dividendos: 'portfolio.tabs.tabDividends',
+    prevision: 'portfolio.tabs.tabForecast',
+    estrategia: 'portfolio.tabs.tabFactors',
+} as const;
+
 // Alias legibles: la pestaña visible se llama "Factores" pero el valor
 // interno es "estrategia"; un enlace a ?tab=factores no debe caer a resumen.
 const TAB_ALIASES: Record<string, PortfolioTab> = { factores: 'estrategia' };
@@ -263,7 +272,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                 <Wallet aria-hidden="true" className="h-5 w-5 text-white" />
                             </div>
                             <div className="min-w-0 flex-1">
-                                <h1 className="text-xl font-bold text-gray-100 sm:text-2xl">{ti('portfolio.tabs.headerTitle')}</h1>
+                                <h1 className="text-xl font-bold text-gray-100 sm:text-2xl">{ti(TAB_TITLE_KEYS[activeTab])}</h1>
 
                             </div>
                         </div>

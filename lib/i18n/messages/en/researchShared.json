@@ -119,6 +119,16 @@
     "momentum12m": "12-month momentum",
     "momentum6m": "6-month momentum",
     "momentum121": "12-1 month momentum",
-    "standardDcf": "Standard DCF"
+    "standardDcf": "Standard DCF",
+    "acquisitions": "Acquisitions",
+    "backlog": "Order backlog",
+    "financeIncomeCost": "Finance income and costs",
+    "financeLeaseAdditions": "New finance lease liabilities",
+    "leaseLiabilitiesCurrent": "Current lease liabilities",
+    "leaseLiabilitiesNoncurrent": "Non-current lease liabilities",
+    "netIncomeMinority": "Net income attributable to minority interests",
+    "netIncomeTotal": "Total net income",
+    "sharesRepurchased": "Shares repurchased",
+    "shortTermInvestments": "Short-term investments"
   }
 }

@@ -199,6 +199,32 @@ export function metricLabel(metric: string, locale: 'es' | 'en' = 'es'): string 
         case 'momentum_6m': return t('researchShared.missingMetricLabels.momentum6m');
         case 'momentum_12_1': return t('researchShared.missingMetricLabels.momentum121');
         case 'standard_dcf': return t('researchShared.missingMetricLabels.standardDcf');
+        case 'acquisitions': return t('researchShared.missingMetricLabels.acquisitions');
+        case 'backlog': return t('researchShared.missingMetricLabels.backlog');
+        case 'finance_income_cost':
+        case 'finance income cost':
+            return t('researchShared.missingMetricLabels.financeIncomeCost');
+        case 'finance_lease_additions':
+        case 'finance lease additions':
+            return t('researchShared.missingMetricLabels.financeLeaseAdditions');
+        case 'lease_liabilities_current':
+        case 'lease liabilities current':
+            return t('researchShared.missingMetricLabels.leaseLiabilitiesCurrent');
+        case 'lease_liabilities_noncurrent':
+        case 'lease liabilities noncurrent':
+            return t('researchShared.missingMetricLabels.leaseLiabilitiesNoncurrent');
+        case 'net_income_minority':
+        case 'net income minority':
+            return t('researchShared.missingMetricLabels.netIncomeMinority');
+        case 'net_income_total':
+        case 'net income total':
+            return t('researchShared.missingMetricLabels.netIncomeTotal');
+        case 'shares_repurchased':
+        case 'shares repurchased':
+            return t('researchShared.missingMetricLabels.sharesRepurchased');
+        case 'short_term_investments':
+        case 'short term investments':
+            return t('researchShared.missingMetricLabels.shortTermInvestments');
     }
     const table = locale === 'en' ? METRIC_LABELS_EN : METRIC_LABELS;
     const known = (Object.hasOwn(table, metric) ? table[metric] : null) ?? (Object.hasOwn(table, metric.toLowerCase()) ? table[metric.toLowerCase()] : null);

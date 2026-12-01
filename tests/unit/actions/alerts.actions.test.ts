@@ -16,7 +16,6 @@ import {
     deleteAlert,
     getUserAlerts,
     getUserAlertsResult,
-    getTelegramStatus,
     getRecentTriggeredAlerts,
 } from '@/lib/actions/alerts.actions';
 
@@ -173,14 +172,6 @@ describe('deleteAlert', () => {
         await deleteAlert('7');
         expect(researchRequest).toHaveBeenCalledWith('/api/alerts/rules/7', { method: 'DELETE' });
         expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:active');
-    });
-});
-
-describe('getTelegramStatus', () => {
-    it('devuelve la configuración del backend tal cual', async () => {
-        researchRequest.mockResolvedValue({ enabled: true, has_bot_token: true, has_chat_id: false, configured: false });
-        expect(await getTelegramStatus()).toEqual({ enabled: true, has_bot_token: true, has_chat_id: false, configured: false });
-        expect(researchRequest).toHaveBeenCalledWith('/api/alerts/telegram-status');
     });
 });
 

@@ -406,6 +406,13 @@ def _validate_flex_xml(xml_text: str) -> list[str]:
                     f"Fila {index} (Trade): falta el símbolo (atributo symbol). "
                     "Esa operación se omite; revisa que la query incluya la columna Symbol."
                 )
+            missing_trade_fields = _missing_trade_fields(element)
+            if symbol and missing_trade_fields:
+                errors.append(
+                    f"Fila {index} (Trade {symbol}): faltan {', '.join(missing_trade_fields)}. "
+                    "Esa operación se omite para no inventar 0 ni USD; incluye esas "
+                    "columnas en la Flex Query."
+                )
             raw_qty = _attr(element, "quantity", "shares")
             if raw_qty is not None and not _is_number(raw_qty):
                 errors.append(
@@ -423,6 +430,18 @@ def _validate_flex_xml(xml_text: str) -> list[str]:
                     f"Fila {index} (Trade {symbol or '?'}): el precio '{raw_price}' es negativo. "
                     "Esa operación se omite; revísala a mano."
                 )
+            elif (
+                _is_number(raw_price)
+                and _decimal(raw_price) == 0
+                and (_attr(element, "assetCategory") or "").upper() != "CASH"
+                and not _is_non_share_row(element)
+            ):
+                # Un precio 0 explícito puede ser una entrega gratuita legítima:
+                # se importa, pero no en silencio.
+                errors.append(
+                    f"Fila {index} (Trade {symbol or '?'}): precio 0 explícito; no se "
+                    "omite, pero queda marcada para revisión."
+                )
             errors.extend(_flex_trade_amount_errors(f"Fila {index} (Trade {symbol or '?'})", element))
             raw_date = _attr(element, "tradeDate", "dateTime", "date")
             if raw_date is not None and not _is_date(raw_date):
@@ -432,6 +451,13 @@ def _validate_flex_xml(xml_text: str) -> list[str]:
                 )
         elif tag == "CashTransaction":
             raw_amount = _attr(element, "amount", "netCash", "proceeds")
+            missing_cash_fields = _missing_cash_fields(element)
+            if missing_cash_fields:
+                errors.append(
+                    f"Fila {index} (CashTransaction): faltan {', '.join(missing_cash_fields)}. "
+                    "Esa fila se omite para no inventar 0 ni USD; incluye esas columnas "
+                    "en la Flex Query."
+                )
             if raw_amount is not None and not _is_number(raw_amount):
                 errors.append(
                     f"Fila {index} (CashTransaction): el importe '{raw_amount}' {_nan_reason(raw_amount)}. "
@@ -842,6 +868,36 @@ def _missing_position_fields(element: ElementTree.Element) -> list[str]:
     return missing
 
 
+def _missing_trade_fields(element: ElementTree.Element) -> list[str]:
+    """Campos económicos que un Trade de acciones necesita para no inventar 0/USD.
+
+    Un precio, una cantidad o una divisa ausentes se guardaban como 0 / USD: la
+    operación entraba en el FIFO fiscal con un coste falso. Los cambios de divisa
+    (assetCategory=CASH) y los productos no accionarios se omiten por su propio
+    camino y no exigen estos campos.
+    """
+    if (_attr(element, "assetCategory") or "").upper() == "CASH" or _is_non_share_row(element):
+        return []
+    missing: list[str] = []
+    if _attr(element, "quantity", "shares") is None:
+        missing.append("cantidad (quantity)")
+    if _attr(element, "tradePrice", "price") is None:
+        missing.append("precio (tradePrice)")
+    if _attr(element, "currency") is None:
+        missing.append("divisa (currency)")
+    return missing
+
+
+def _missing_cash_fields(element: ElementTree.Element) -> list[str]:
+    """Campos que una CashTransaction necesita para no inventar 0/USD."""
+    missing: list[str] = []
+    if _attr(element, "amount", "netCash", "proceeds") is None:
+        missing.append("importe (amount)")
+    if _attr(element, "currency") is None:
+        missing.append("divisa (currency)")
+    return missing
+
+
 def _missing_date_notice(
     tag: str, symbol: str | None, element: ElementTree.Element, raw_date: str | None = None
 ) -> str:
@@ -883,7 +939,8 @@ def _is_non_share_row(element: ElementTree.Element) -> bool:
     if (_attr(element, "assetCategory") or "").upper() in _NON_SHARE_ASSET_CATEGORIES:
         return True
     multiplier = _attr(element, "multiplier")
-    return multiplier is not None and _is_number(multiplier) and Decimal(multiplier) != 1
+    parsed = parse_localized_number(multiplier) if multiplier is not None else None
+    return parsed is not None and parsed[0] != 1
 
 def parse_fx_trade(element: ElementTree.Element) -> dict | None:
     """Cambio de divisa de un Trade con assetCategory CASH (simbolo ``EUR.USD``).
@@ -1872,10 +1929,16 @@ class IBKRImportService:
                     continue
                 raw_qty = _attr(element, "quantity", "shares")
                 raw_price = _attr(element, "tradePrice", "price")
+                raw_currency = _attr(element, "currency")
                 raw_date = _attr(element, "tradeDate", "dateTime", "date")
                 if (
-                    (raw_qty is not None and not _is_number(raw_qty))
-                    or (raw_price is not None and not _is_number(raw_price))
+                    # Missing quantity/price/currency is not 0/USD: the row is
+                    # skipped so a fake cost never enters the FIFO tax ledger.
+                    raw_qty is None
+                    or raw_price is None
+                    or raw_currency is None
+                    or (not _is_number(raw_qty))
+                    or (not _is_number(raw_price))
                     or _is_negative_number(raw_price)
                     or _flex_trade_amount_errors("", element)
                     # A missing or invalid date is never replaced with today:
@@ -1955,12 +2018,15 @@ class IBKRImportService:
                     trade_date=_date(_attr(element, "tradeDate", "dateTime", "date")),
                     action=action,
                     quantity=quantity,
-                    price=_decimal(_attr(element, "tradePrice", "price")),
+                    price=_decimal(raw_price),
                     fees=abs(_decimal(_attr(element, "ibCommission", "commission", "fees"))),
-                    currency=_attr(element, "currency") or company.currency,
+                    currency=raw_currency,
                     external_id=external_id,
                     raw_payload=_flex_raw_payload(element),
                 )
+                if _decimal(raw_price) == 0:
+                    # Precio 0 explícito: permitido, pero visible para revisión.
+                    transaction.raw_payload = {**transaction.raw_payload, "review": "precio 0"}
                 if external_id:
                     # F364: se registra SOLO tras validar y crear la fila; un id
                     # repetido dentro del XML se importa una vez, y una fila
@@ -1972,10 +2038,14 @@ class IBKRImportService:
 
             elif tag == "CashTransaction":
                 raw_amount = _attr(element, "amount", "netCash", "proceeds")
+                raw_currency = _attr(element, "currency")
                 raw_date = _attr(element, "dateTime", "date", "tradeDate")
                 if (
-                    (raw_amount is not None and not _is_number(raw_amount))
-                    or (raw_amount is not None and _exceeds(raw_amount, _MAX_NUMERIC_20_6))
+                    # A missing amount/currency is not 0/USD: the row is skipped.
+                    raw_amount is None
+                    or raw_currency is None
+                    or not _is_number(raw_amount)
+                    or _exceeds(raw_amount, _MAX_NUMERIC_20_6)
                     or raw_date is None
                     or not _is_date(raw_date)
                 ):
@@ -1986,7 +2056,7 @@ class IBKRImportService:
                         )
                     continue
                 type_attr = (_attr(element, "type", "transactionType", "activityType") or "").lower()
-                amount = _decimal(_attr(element, "amount", "netCash", "proceeds"))
+                amount = _decimal(raw_amount)
                 if "withholding" in type_attr or "tax" in type_attr:
                     # Withheld tax arrives as its own CashTransaction with the
                     # gross dividend. Mapping it to cash_misc erased the
@@ -2054,7 +2124,7 @@ class IBKRImportService:
                     quantity=Decimal("1"),
                     price=amount,
                     fees=Decimal("0"),
-                    currency=_attr(element, "currency") or "USD",
+                    currency=raw_currency,
                     external_id=external_id,
                     raw_payload=_flex_raw_payload(element),
                 )

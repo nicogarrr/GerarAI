@@ -192,6 +192,35 @@ def _usd_cash(client, tenant: str, user: str) -> float:
     return usd[0]["balance"] if usd else 0.0
 
 
+def test_backdated_sale_does_not_move_cash_as_of(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+    buy = signed_request(
+        client, SECRET, tenant, user, "POST", "/api/portfolio/transactions",
+        json_body={
+            "ticker": "AAPL", "action": "buy", "quantity": 5, "price": 100,
+            "trade_date": "2024-01-02", "currency": "USD",
+        },
+    )
+    assert buy.status_code == 201, buy.text
+    cash = signed_request(
+        client, SECRET, tenant, user, "PUT", "/api/portfolio/cash",
+        json_body={"currency": "USD", "balance": 1000, "as_of": "2026-12-01"},
+    )
+    assert cash.status_code == 200, cash.text
+    sell = signed_request(
+        client, SECRET, tenant, user, "POST", "/api/portfolio/transactions",
+        json_body={
+            "ticker": "AAPL", "action": "sell", "quantity": 1, "price": 150,
+            "trade_date": "2024-06-03", "currency": "USD", "credit_cash": True,
+        },
+    )
+    assert sell.status_code == 201, sell.text
+    listing = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/cash")
+    usd = [entry for entry in listing.json() if entry["currency"] == "USD"][0]
+    assert usd["balance"] == 1150.0
+    assert usd["as_of"] == "2026-12-01"
+
+
 def test_delete_sale_reverses_cash_credit(monkeypatch) -> None:
     client, tenant, user = _client(monkeypatch)
     _, sell_id = _buy_sell_credited(client, tenant, user)

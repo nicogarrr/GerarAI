@@ -12,6 +12,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/": ["auth","brain","labels","landing","researchShared","signals"],
   "/alerts": ["alerts","auth","brain","labels","researchShared","signals"],
   "/calendar": ["auth","brain","calendar","labels","researchShared","signals"],
+  "/calendar/dividendos": ["auth","brain","calendar","labels","researchShared","signals"],
   "/calendar/ipos": ["auth","brain","calendar","labels","researchShared","signals"],
   "/calendar/resultados": ["auth","brain","calendar","labels","researchShared","signals"],
   "/calendar/suscripcion": ["auth","brain","calendar","labels","researchShared","signals"],
