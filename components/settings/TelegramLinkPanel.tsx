@@ -219,7 +219,7 @@ export default function TelegramLinkPanel() {
                     </div>
                     <p className="text-xs text-gray-400">
                         {t('settings.telegram.expiresAt', {
-                            time: fmt.formatDateTime(link.expires_at, { hour: '2-digit', minute: '2-digit' }),
+                            time: fmt.formatUserDateTime(link.expires_at, { hour: '2-digit', minute: '2-digit' }),
                         })}
                     </p>
                     {!botUsername ? (
