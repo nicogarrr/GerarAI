@@ -1030,7 +1030,9 @@ def run_thesis_job(run_id: int) -> None:
             ).all()
             for stale_step in stale:
                 stale_step.status = "failed" if terminal else "retrying"
-                stale_step.finished_at = datetime.now(UTC)
+                # Misma convencion que el paso recreado abajo: finished_at solo
+                # en estado terminal; en "retrying" el intento sigue abierto.
+                stale_step.finished_at = datetime.now(UTC) if terminal else None
                 stale_step.error_class = type(exc).__name__
                 closed_names.add(stale_step.step_name)
             if open_step_name is not None and open_step_name not in closed_names:
