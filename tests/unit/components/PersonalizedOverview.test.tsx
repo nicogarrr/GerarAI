@@ -568,4 +568,49 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         expect(screen.queryByText(/Oportunidades por valor intrínseco/)).not.toBeInTheDocument();
     });
+
+    it('posición: si solo se conoce una fuente (posiciones o alertas), el paso 4 queda sin dato', async () => {
+        // positionKnown exige AMBAS lecturas (&&): con alertas caidas y cartera leida
+        // el paso no puede afirmar nada. Mutante && -> ||: marcaria «done» por la cartera.
+        setup({ portfolio: summary([holding('AAA')]), alerts: new Error('caído'), thesis: [] });
+        await renderHome();
+        const step = within(onboardingList()).getByText('Registra una posición o crea una alerta').closest('li')!;
+        expect(step).toHaveAttribute('data-status', 'unknown');
+        expect(within(step).getByText(/No pudimos leer tus posiciones ni tus alertas/)).toBeInTheDocument();
+    });
+
+    it('posición: solo alertas ya marcan el paso 4 como hecho', async () => {
+        // El estado es holdingsDone || alertsDone: con 0 posiciones y 2 alertas es «done».
+        // Mutante (quitar alertsDone): quedaria «pending».
+        setup({ portfolio: summary([]), alerts: [rule('1'), rule('2')], thesis: [] });
+        await renderHome();
+        expect(await screen.findByText('Hecho: tienes 2 alertas.')).toBeInTheDocument();
+        expect(within(onboardingList()).getByText('Registra una posición o crea una alerta').closest('li')).toHaveAttribute('data-status', 'done');
+    });
+
+    it('tesis: prefiere la empresa personal (cartera) sobre la primera de la lista', async () => {
+        // thesisList.find(personalSymbols) ?? thesisList[0]: con ZZZ primero y AAPL en cartera
+        // el objetivo es AAPL. Mutante (find siempre vacio): enlazaria ZZZ.
+        setup({ portfolio: summary([holding('AAPL')]), thesis: ['ZZZ', 'AAPL'] });
+        await renderHome();
+        const step = within(onboardingList()).getByText('Lee una tesis o genera la tuya con evidencia').closest('li')!;
+        expect(within(step).getByText('Hecho: hay 2 tesis guardadas; por ejemplo, AAPL.')).toBeInTheDocument();
+        expect(within(step).getByRole('link', { name: 'Abrir tesis de AAPL' })).toHaveAttribute('href', '/research/AAPL?view=tesis');
+    });
+
+    it('brief: prefiere la ficha visitada que es personal (watchlist) sobre la primera visitada', async () => {
+        // visitedPersonal ?? visited.tickers[0]: con ZZZ visitada antes y MSFT en watchlist
+        // el brief apunta a MSFT. Mutante (find siempre vacio): enlazaria ZZZ.
+        // Nota (mutante equivalente documentado en briefDone): setVisited solo escribe
+        // {status:'pending',tickers:[]} (inicial), {status:'ok',tickers} (lectura) o
+        // {status:'unavailable',tickers:[]} (fallo), asi que tickers.length > 0 es
+        // alcanzable unicamente con status === 'ok': el chequeo de status no es observable.
+        window.localStorage.setItem('cavaai:last-visit:ZZZ', '2026-11-01T10:00:00.000Z');
+        window.localStorage.setItem('cavaai:last-visit:MSFT', '2026-11-01T11:00:00.000Z');
+        setup({ watch: { unavailable: false, total: 1, items: [watch('MSFT')] }, thesis: [] });
+        await renderHome();
+        const step = within(onboardingList()).getByText('Mira el brief con fuentes de una empresa').closest('li')!;
+        expect(within(step).getByText('Hecho: abriste la ficha de MSFT en este navegador.')).toBeInTheDocument();
+        expect(within(step).getByRole('link', { name: 'Abrir MSFT' })).toHaveAttribute('href', '/research/MSFT');
+    });
 });
