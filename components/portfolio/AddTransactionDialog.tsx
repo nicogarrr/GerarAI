@@ -129,7 +129,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
       });
       setSearchQuery('');
       setCurrencyChosen(false);
-      toast.success(ti('portfolio.addTransaction.toastSuccess'));
+      toast.success(ti(formData.type === 'sell' ? 'portfolio.addTransaction.toastSellCash' : 'portfolio.addTransaction.toastSuccess'));
       router.refresh();
     } catch (error) {
       // Nunca tragar un redirect de Next (p. ej. sesión caducada): debe navegar.

@@ -34,7 +34,7 @@ async function resolveUserId(requestedUserId?: string): Promise<string> {
 }
 
 function invalidatePortfolioReads(userId: string): void {
-    for (const suffix of ['positions', 'summary', 'transactions', 'scores', 'tearsheet', 'dividends']) {
+    for (const suffix of ['positions', 'summary', 'transactions', 'scores', 'tearsheet', 'dividends', 'quality']) {
         requestCache.invalidate(`portfolio:${userId}:${suffix}`);
     }
 }
@@ -179,6 +179,10 @@ export async function addTransaction(
             body: jsonBody({
                 ticker: symbol.toUpperCase(),
                 action: type,
+                // Una venta manual mete el neto en la caja: antes la posición
+                // desaparecía y el patrimonio caía como si el dinero se hubiera
+                // perdido. El importador/batch no envía este flag.
+                credit_cash: type === 'sell',
                 quantity,
                 price,
                 trade_date: date.toISOString().slice(0, 10),
@@ -200,23 +204,29 @@ export type SavePortfolioCashResult =
     | { ok: true; currency: string; balance: number }
     | { ok: false; message: string };
 
+/** Saldos de caja por divisa (para precargar el diálogo, no para sumar en cliente). */
+export async function getPortfolioCashBalances(): Promise<components['schemas']['CashBalanceOut'][]> {
+    await requireAuthenticatedUser();
+    return researchRequest<components['schemas']['CashBalanceOut'][]>('/api/portfolio/cash', { cache: 'no-store' });
+}
+
 /**
  * Fija el saldo de caja de una divisa (foto manual).
  *
- * No es una operación: el usuario lo usa para reflejar el efectivo que tiene
- * tras una venta, una aportación o una retirada cuando no importa un extracto
- * del bróker. La cifra alimenta el resumen, el riesgo y la previsión.
+ * No es una operación: el usuario lo usa para depósitos, retiradas, dividendos
+ * no importados o para corregir el efectivo. Las ventas manuales desde la app
+ * ya suman su neto automáticamente. La cifra alimenta resumen y riesgo.
  */
 export async function savePortfolioCash(input: {
     currency: string;
     balance: number;
     asOf?: string;
 }): Promise<SavePortfolioCashResult> {
-    const userId = await resolveUserId();
     if (!Number.isFinite(input.balance)) {
         return { ok: false, message: 'El saldo debe ser un número.' };
     }
     try {
+        const userId = await resolveUserId();
         const result = await researchRequest<components['schemas']['CashBalanceOut']>('/api/portfolio/cash', {
             method: 'PUT',
             body: jsonBody({

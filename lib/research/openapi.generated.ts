@@ -4327,8 +4327,8 @@ export interface paths {
          *
          *     El resumen y el riesgo leen ``balance``; el listado de caja muestra
          *     ``settled_cash``. Se escriben los dos con la misma cifra para que ambos
-         *     consumidores vean el mismo efectivo. La fila existente se actualiza en
-         *     lugar de duplicarse por divisa.
+         *     consumidores vean el mismo efectivo. Si había filas duplicadas por una
+         *     importación antigua, se consolidan en una sola.
          */
         put: operations["upsert_cash_api_portfolio_cash_put"];
         post?: never;
@@ -7920,6 +7920,8 @@ export interface components {
         };
         /** CashBalanceOut */
         CashBalanceOut: {
+            /** As Of */
+            as_of?: string | null;
             /** Balance */
             balance: number;
             /** Currency */
@@ -12917,6 +12919,11 @@ export interface components {
              * @enum {string}
              */
             action: "buy" | "sell" | "dividend" | "interest" | "fee" | "cash_misc";
+            /**
+             * Credit Cash
+             * @default false
+             */
+            credit_cash: boolean;
             /**
              * Currency
              * @default USD

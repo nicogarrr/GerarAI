@@ -25,6 +25,8 @@ export default function PortfolioSummary({ summary }: Props) {
   const emptyNote = <p className="text-xs text-gray-500 mt-1">{ti('portfolio.summary.emptyNote')}</p>;
   const isPositive = summary.totalGain >= 0;
   const excluded = summary.totalsExcluded ?? 0;
+  const marginDebt = summary.marginDebt ?? 0;
+  const cashAssets = summary.cashAssets ?? summary.cash;
   const format = (value: number) => f.formatMoney(value, summary.baseCurrency, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -66,7 +68,13 @@ export default function PortfolioSummary({ summary }: Props) {
         </p>
         {nothingYet ? emptyNote : (
           <p className="text-xs text-gray-500 mt-1">
-            {ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
+            {marginDebt > 0
+              ? ti('portfolio.summary.netWorthWithDebt', {
+                  equity: format(summary.equityValue),
+                  cash: format(cashAssets),
+                  debt: format(marginDebt),
+                })
+              : ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
           </p>
         )}
       </div>

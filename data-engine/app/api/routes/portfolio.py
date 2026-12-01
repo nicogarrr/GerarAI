@@ -256,6 +256,10 @@ class CashBalanceInput(BaseModel):
 class PortfolioTransactionInput(BaseModel):
     ticker: str = Field(min_length=1, max_length=20, pattern=r"^[A-Za-z0-9]+(?:[.\-][A-Za-z0-9]+)*$")
     action: Literal["buy", "sell", "dividend", "interest", "fee", "cash_misc"]
+    # Solo para ventas manuales: suma el neto de la venta a la caja de esa
+    # divisa en la misma transacción. El importador y el lote lo dejan en
+    # False porque ya concilian la caja desde el extracto.
+    credit_cash: bool = False
     # Topes = lo que cabe en Transaction (Numeric(20, 6) / Numeric(20, 4) en fees).
     # Sin ellos, "1e400" pasaba la validación, se guardaba como precio nulo y
     # cada transacción posterior del ticker daba 500 al recalcular la posición.
@@ -1160,8 +1164,36 @@ def create_transaction(
             currency=payload.currency,
             notes=payload.notes,
         )
+        if payload.action == "sell" and payload.credit_cash:
+            # Venta manual desde la ficha/cartera: el efectivo entra en la
+            # misma transacción. Antes la posición desaparecía, la caja seguía
+            # en 0 y el patrimonio caía como si el dinero se hubiera perdido.
+            proceeds = (payload.quantity * payload.price - payload.fees).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            cash_row = _apply_cash_delta(
+                db,
+                currency=payload.currency,
+                delta=proceeds,
+                as_of=payload.trade_date,
+                source="sale",
+            )
+            record_audit_event(
+                db,
+                action="portfolio_cash_updated",
+                resource_type="cash_balance",
+                resource_id=str(cash_row.id),
+                after_state={
+                    "currency": cash_row.currency,
+                    "balance": float(cash_row.balance),
+                    "as_of": cash_row.as_of.isoformat() if cash_row.as_of else None,
+                    "source": "sale",
+                },
+            )
         db.commit()
         db.refresh(transaction)
+        if payload.action == "sell" and payload.credit_cash:
+            invalidate_portfolio_cache(db=db)
         company = db.get(Company, transaction.company_id)
         assert company is not None
         if payload.action in {"buy", "sell"}:
@@ -1690,25 +1722,76 @@ def refresh_portfolio_market_data(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _cash_rows(db: Session, currency: str) -> list[CashBalance]:
+    return list(
+        db.scalars(
+            select(CashBalance)
+            .where(CashBalance.currency == currency, *tenant_filters(db, CashBalance))
+            .order_by(CashBalance.id.asc())
+        ).all()
+    )
+
+
+def _consolidate_cash_rows(db: Session, rows: list[CashBalance], *, balance: Decimal, as_of: date, source: str) -> CashBalance:
+    """Deja una sola fila por divisa con el saldo indicado.
+
+    El resumen y el riesgo suman TODAS las filas de ``cash_balances``; la
+    tabla no tiene unique(tenant,currency). Si quedaron duplicados de una
+    importación o de dos pestañas, actualizar solo la primera hacía que el
+    usuario guardara 1.000 y viera 2.000. Se conserva la fila más antigua y se
+    eliminan las demás.
+    """
+    row = rows[0]
+    for duplicate in rows[1:]:
+        db.delete(duplicate)
+    row.balance = balance
+    row.settled_cash = balance
+    row.source = source
+    row.as_of = as_of
+    return row
+
+
+def _apply_cash_delta(
+    db: Session,
+    *,
+    currency: str,
+    delta: Decimal,
+    as_of: date,
+    source: str,
+) -> CashBalance:
+    """Suma un movimiento de caja (venta manual, ajuste) a la divisa."""
+    code = canonical_currency_code(currency)
+    rows = _cash_rows(db, code)
+    if not rows:
+        row = CashBalance(
+            currency=code,
+            balance=delta,
+            settled_cash=delta,
+            interest_rate=Decimal("0"),
+            source=source,
+            as_of=as_of,
+        )
+        db.add(row)
+        db.flush()
+        return row
+    current = sum((row.balance for row in rows), Decimal("0"))
+    return _consolidate_cash_rows(db, rows, balance=current + delta, as_of=as_of, source=source)
+
+
 @router.put("/cash", response_model=CashBalanceOut)
 def upsert_cash(payload: CashBalanceInput, db: Session = Depends(get_db)) -> dict:
     """Fija el saldo de caja de una divisa (foto manual, no una operación).
 
     El resumen y el riesgo leen ``balance``; el listado de caja muestra
     ``settled_cash``. Se escriben los dos con la misma cifra para que ambos
-    consumidores vean el mismo efectivo. La fila existente se actualiza en
-    lugar de duplicarse por divisa.
+    consumidores vean el mismo efectivo. Si había filas duplicadas por una
+    importación antigua, se consolidan en una sola.
     """
     currency = canonical_currency_code(payload.currency)
     as_of = payload.as_of or local_today()
-    row = db.scalar(
-        select(CashBalance)
-        .where(CashBalance.currency == currency, *tenant_filters(db, CashBalance))
-        .order_by(CashBalance.id.asc())
-        .limit(1)
-    )
+    rows = _cash_rows(db, currency)
     before = None
-    if row is None:
+    if not rows:
         row = CashBalance(
             currency=currency,
             balance=payload.balance,
@@ -1721,15 +1804,11 @@ def upsert_cash(payload: CashBalanceInput, db: Session = Depends(get_db)) -> dic
         db.flush()
     else:
         before = {
-            "balance": float(row.balance),
-            "settled_cash": float(row.settled_cash),
-            "as_of": row.as_of.isoformat() if row.as_of else None,
-            "source": row.source,
+            "balance": float(sum((item.balance for item in rows), Decimal("0"))),
+            "as_of": rows[0].as_of.isoformat() if rows[0].as_of else None,
+            "source": rows[0].source,
         }
-        row.balance = payload.balance
-        row.settled_cash = payload.balance
-        row.source = "manual"
-        row.as_of = as_of
+        row = _consolidate_cash_rows(db, rows, balance=payload.balance, as_of=as_of, source="manual")
     record_audit_event(
         db,
         action="portfolio_cash_updated",
@@ -1752,6 +1831,7 @@ def upsert_cash(payload: CashBalanceInput, db: Session = Depends(get_db)) -> dic
         "settled_cash": float(row.settled_cash),
         "interest_rate": float(row.interest_rate),
         "source": row.source,
+        "as_of": row.as_of.isoformat() if row.as_of else None,
     }
 
 
@@ -1764,6 +1844,7 @@ def cash(db: Session = Depends(get_db)) -> list[dict]:
             "settled_cash": float(row.settled_cash),
             "interest_rate": float(row.interest_rate),
             "source": row.source,
+            "as_of": row.as_of.isoformat() if row.as_of else None,
         }
         for row in db.scalars(select(CashBalance)).all()
     ]
