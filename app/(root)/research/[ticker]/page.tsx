@@ -1784,9 +1784,41 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
     const t = await getT();
     const locale = await getLocale();
     const peers = await viewData('peers');
+    const peerComparison = peers.comparison;
     return (
       <div className="space-y-6">
         <Panel title={t('research.fichaPeerSet')}><p className="text-sm text-gray-300">{peers.comparison?.basis ? (PEERS_BASIS_KEYS[peers.comparison.basis] ? t(PEERS_BASIS_KEYS[peers.comparison.basis]) : peers.comparison.basis) : t('research.fichaNoPeerSet')} · {t('research.fichaPeersWithData', { count: peers.comparison?.peer_count ?? 0 })}{(peers.comparison?.peers_without_data ?? []).length > 0 ? t('research.fichaPeersWithoutDataSuffix', { list: (peers.comparison?.peers_without_data ?? []).join(', ') }) : ''}</p><div className="mt-4 flex flex-wrap gap-2">{peers.comparison?.companies.map((peer) => <Badge variant={peer.is_target ? 'default' : 'outline'} key={peer.ticker}>{peer.ticker}</Badge>)}</div></Panel>
+        {peerComparison && peerComparison.metrics.length > 0 && peerComparison.companies.length > 1 ? (
+          <Panel title={t('research.fichaPeerTableTitle')} description={t('research.fichaPeerTableDescription')}>
+            <div className="overflow-x-auto" role="region" aria-label={t('research.fichaPeerTableTitle')} tabIndex={0}>
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
+                    <th className="sticky left-0 z-10 bg-surface-1 py-2 pr-4" scope="col">{t('research.fichaPeerCompany')}</th>
+                    {peerComparison.metrics.map((metric) => (
+                      <th className="whitespace-nowrap px-3 py-2 text-right" key={metric} scope="col">{metricLabel(metric, locale)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {peerComparison.companies.map((peer) => (
+                    <tr className={`border-b border-gray-900 ${peer.is_target ? 'bg-teal-400/5' : ''}`} key={peer.ticker}>
+                      <th className="sticky left-0 z-10 bg-surface-1 py-2 pr-4 text-left font-normal" scope="row">
+                        <Link className="font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(peer.ticker)}`}>{peer.ticker}</Link>
+                        <span className="block max-w-40 truncate text-xs text-gray-500" title={peer.name}>{peer.name}</span>
+                      </th>
+                      {peerComparison.metrics.map((metric) => (
+                        <td className="whitespace-nowrap px-3 py-2 text-right text-gray-300" key={metric}>
+                          {formatPeerValue(peer.metrics[metric]?.value, metric, locale, t)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        ) : null}
         <Panel title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 p-3" key={metric}><div className="text-sm text-gray-200">{metric}</div><div className="mt-2 text-xs text-gray-500">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-xs text-amber-300/80">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
         <Panel title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? (PEERS_METHODOLOGY_KEYS[peers.analysis.methodology] ? t(PEERS_METHODOLOGY_KEYS[peers.analysis.methodology]) : peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p><p className="mt-3 text-xs text-amber-300">{peers.analysis?.insufficient_data.join(', ')}</p></Panel>
       </div>

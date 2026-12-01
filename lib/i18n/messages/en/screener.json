@@ -28,6 +28,8 @@
   "excludedIlliquid": "{count} left out by minimum liquidity (close < 5 or turnover < 1 M).",
   "noMovers": "No movements yet.",
   "largeCaps": "{count} large companies",
+  "fullMarketCta": "This quick view covers 35 US large caps. The full screener evaluates all 2,138 companies with quality, valuation and momentum metrics, saved filters and alerts.",
+  "fullMarketButton": "Open full screener",
   "filtersAria": "Market filters",
   "opportunitiesTitle": "Opportunities — {sector}",
   "marketDataUnavailable": "Market data unavailable",
