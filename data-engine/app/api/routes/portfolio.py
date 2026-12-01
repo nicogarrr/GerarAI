@@ -1837,17 +1837,29 @@ def upsert_cash(payload: CashBalanceInput, db: Session = Depends(get_db)) -> dic
 
 @router.get("/cash", response_model=list[CashBalanceOut])
 def cash(db: Session = Depends(get_db)) -> list[dict]:
-    return [
-        {
-            "currency": row.currency,
-            "balance": float(row.balance),
-            "settled_cash": float(row.settled_cash),
-            "interest_rate": float(row.interest_rate),
-            "source": row.source,
-            "as_of": row.as_of.isoformat() if row.as_of else None,
-        }
-        for row in db.scalars(select(CashBalance)).all()
-    ]
+    """Una fila por divisa con el efectivo SUMADO.
+
+    El resumen y el riesgo suman todas las filas de ``cash_balances``; con
+    duplicados antiguos (importaciones repetidas) el listado devolvia una fila
+    por registro y el dialogo, que usa la primera, perdia el saldo de las demas.
+    """
+    by_currency: dict[str, list[CashBalance]] = {}
+    for row in db.scalars(select(CashBalance).order_by(CashBalance.id.asc())).all():
+        by_currency.setdefault(row.currency, []).append(row)
+    out: list[dict] = []
+    for currency, rows in by_currency.items():
+        first = rows[0]
+        out.append(
+            {
+                "currency": currency,
+                "balance": float(sum((row.balance for row in rows), Decimal("0"))),
+                "settled_cash": float(sum((row.settled_cash for row in rows), Decimal("0"))),
+                "interest_rate": float(first.interest_rate),
+                "source": first.source,
+                "as_of": max(row.as_of for row in rows).isoformat(),
+            }
+        )
+    return out
 
 
 def _require_ibkr_owner(db: Session):
