@@ -207,9 +207,19 @@ describe('alerts manager load and mutation contracts', () => {
             lastResultStatus: 'skipped_stale_observation', channels: [], triggerCount: 2,
         }] });
         await load();
-        expect(screen.getByText(/dato desactualizado/)).toBeVisible();
+        expect(screen.getByText(/el último cierre guardado es antiguo; se evaluará con el cierre de hoy/)).toBeVisible();
         expect(screen.getByText(/Disparada por última vez/)).toBeVisible();
         expect(screen.getByRole('link', { name: 'Ver research →' })).toHaveAttribute('href', '/research/AAPL');
+    });
+
+    it('names the last close in the stale note when the rule has one', async () => {
+        api.getUserAlertsResult.mockResolvedValueOnce({ ok: true, alerts: [{ ...alert,
+            lastEvaluatedAt: '2026-10-03T12:00:00Z', lastCloseDate: '2026-10-02',
+            lastResultStatus: 'skipped_stale_observation', channels: [],
+        }] });
+        await load();
+        expect(screen.getByText(/último cierre .*2026.*; se evaluará con el cierre de hoy/)).toBeVisible();
+        expect(screen.queryByText(/guardado es antiguo/)).not.toBeInTheDocument();
     });
 
     it('preserves source links and distinguishes delivery evidence from absent records', async () => {
