@@ -60,6 +60,38 @@ select count(*) from alert_deliveries where created_at > now() - interval '30 da
 
 Los de experiencia salen de una pasada de QA con Playwright (latencia, errores,
 móvil). Se guardan en `docs/value/metrics-<fecha>.json` para que el scorecard
+
+### 3.1 Valor fiscal [estimado]
+
+El bloque opcional `taxes` del JSON mide el valor del motor fiscal (DeclaRenta)
+en €/año. **[estimado]: no entra en la nota 0-100 ni en los totales €/mes
+hasta que Nico apruebe su inclusión.** Solo van en firme las partes con datos
+reales; el resto lleva supuestos visibles en `taxes.assumptions` (gestoría
+evítada 60 €/año, 15 min por flag a 25 €/h, multa esperada 720 de 1.500 € con
+5 % de probabilidad de omisión; valores por defecto conservadores que el JSON
+puede sobrescribir).
+
+| Entrada | Origen | Firme o estimada |
+|---|---|---|
+| `double_tax_deduction_eur_year` | Σ `total_deduction_base` de los informes con `status=calculada_con_tme_manual` | Firme |
+| `excess_reclaimable_eur_year` | Σ `excess_reclaimable_base` > 0 por país | Firme |
+| `manual_review_flags` | nº de flags (país desconocido, FX ausente, pago especial, coste cero, lote anulado) | Firme (conteo), su coste en € es estimado |
+| `reports_complete` | informes persistidos sin revisión pendiente | Firme (conteo), el € de gestoría es estimado |
+| `modelo720_drafts_above_threshold` | borradores 720 generados con umbral superado | Firme (conteo), la sanción evitada es estimada |
+
+La deducción y el exceso reclamable no se guardan en tabla: se recomputan de
+forma determinista desde el informe persistido (`tax_reports`) con la misma
+capa de filing que sirve la API, sin escribir nada. Los conteos sí salen de
+Postgres (solo lectura):
+
+```sql
+select fiscal_year, count(*) from tax_reports group by fiscal_year;
+select fiscal_year, jsonb_array_length(realized::jsonb) as ventas
+  from tax_reports;
+```
+
+Los flags se cuentan sobre el informe servido por `GET /api/taxes/report/{year}`
+(sección de doble imposición y avisos), que es lo que ve el usuario.
 sea comparable en el tiempo.
 
 ### 3.1 Cobertura propia (por usuario, al entrar)

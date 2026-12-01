@@ -166,7 +166,9 @@
       "tmeMissing": "falta el TME",
       "appliedGross": " (manda bruto × TME)",
       "appliedTreaty": " (manda el tope del convenio)",
-      "row": "{country}: bruto {gross} · retenido {withheld} · tope convenio ({rate}) {cap} · bruto × TME {tme} · deducción {deduction}{applied}"
+      "excessReclaimable": " · a reclamar en origen {excess}",
+      "excessNote": "«A reclamar en origen» es la retención que supera el tope del convenio: no cabe en la casilla 0588 y no la devuelve Hacienda; se recupera reclamándola a la Hacienda del país de origen por su propio procedimiento.",
+      "row": "{country}: bruto {gross} · retenido {withheld} · tope convenio ({rate}) {cap} · bruto × TME {tme} · deducción {deduction}{applied}{excess}"
     }
   },
   "modelo720": {

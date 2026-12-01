@@ -166,7 +166,9 @@
       "tmeMissing": "TME missing",
       "appliedGross": " (gross × TME applies)",
       "appliedTreaty": " (treaty cap applies)",
-      "row": "{country}: gross {gross} · withheld {withheld} · treaty cap ({rate}) {cap} · gross × TME {tme} · deduction {deduction}{applied}"
+      "excessReclaimable": " · to reclaim at source {excess}",
+      "excessNote": "\"To reclaim at source\" is the withholding above the treaty cap: it does not fit in box 0588 and the Spanish Tax Agency will not refund it; you recover it by claiming it from the source country's tax authority through its own procedure.",
+      "row": "{country}: gross {gross} · withheld {withheld} · treaty cap ({rate}) {cap} · gross × TME {tme} · deduction {deduction}{applied}{excess}"
     }
   },
   "modelo720": {

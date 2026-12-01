@@ -125,6 +125,14 @@ function DoubleTaxationByCountry({ countries }: { countries: DataRecord[] }) {
                     const applied = c.limit_applied === 'bruto_x_tme'
                         ? t('taxes.filing.doubleTaxation.appliedGross')
                         : c.limit_applied === 'tope_convenio' ? t('taxes.filing.doubleTaxation.appliedTreaty') : '';
+                    // Lo retenido por encima del tope del convenio NO cabe en
+                    // la 0588: se recupera en la Hacienda del país de origen.
+                    // Se muestra como «a reclamar en origen», nunca sumado a
+                    // la deducción.
+                    const excessAmount = Number(c.excess_reclaimable_base ?? 0);
+                    const excess = excessAmount > 0
+                        ? t('taxes.filing.doubleTaxation.excessReclaimable', { excess: money(excessAmount, f, t) })
+                        : '';
                     return (
                         <li key={String(c.country)}>
                             {t('taxes.filing.doubleTaxation.row', {
@@ -136,11 +144,15 @@ function DoubleTaxationByCountry({ countries }: { countries: DataRecord[] }) {
                                 tme: tmeLimit,
                                 deduction: c.deduction_base == null ? t('common.na') : money(c.deduction_base, f, t),
                                 applied,
+                                excess,
                             })}
                         </li>
                     );
                 })}
             </ul>
+            {countries.some((c) => Number(c.excess_reclaimable_base ?? 0) > 0) && (
+                <p>{t('taxes.filing.doubleTaxation.excessNote')}</p>
+            )}
         </div>
     );
 }
