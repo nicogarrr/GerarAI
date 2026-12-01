@@ -30,7 +30,7 @@
     "titleHighlight": "Traceable",
     "titlePost": " theses that get checked against reality",
     "subtitle": "Every claim keeps its document and its date, and every thesis has a version. If a data point is missing, GerarAI says so instead of inventing it.",
-    "ctaStart": "Start my first thesis",
+    "ctaStart": "Create my account",
     "ctaAccess": "Request access",
     "ctaMethodology": "See the methodology",
     "shotDesktopAlt": "GerarAI company page: price with its source, change and evolution chart",
@@ -86,7 +86,7 @@
       "title": "If you invest for the long term, this is for you",
       "body": "GerarAI is built for investors who want to understand what they own, not for intraday trading.",
       "methodology": "See what is inside",
-      "note": "The access page shows whether you can create an account or request access."
+      "note": "The access page shows whether sign-up is open or requires a request."
     }
   },
   "help": {

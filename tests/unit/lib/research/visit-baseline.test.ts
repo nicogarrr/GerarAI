@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveVisitBaseline, type StorageLike } from '@/lib/research/visit-baseline';
+import { resolveVisitBaseline, visitedTickers, type StorageLike } from '@/lib/research/visit-baseline';
 
 const store = (init: Record<string, string> = {}): StorageLike & { data: Record<string, string> } => {
     const data = { ...init };
@@ -39,5 +39,13 @@ describe('resolveVisitBaseline', () => {
         const local = store({ 'cavaai:last-visit:AAPL': t1.toISOString() });
         expect(resolveVisitBaseline(local, store(), 'msft', t2)).toBeNull();
         expect(resolveVisitBaseline(local, store(), 'aapl', t2)).toBe(t1.toISOString());
+    });
+});
+
+describe('visitedTickers', () => {
+    it('solo devuelve tickers con ficha abierta y descarta claves ajenas o vacías', () => {
+        const names = ['cavaai:last-visit:AAPL', 'otra:clave', 'cavaai:last-visit:MSFT', 'cavaai:last-visit:'];
+        const storage = { length: names.length, key: (index: number) => names[index] ?? null };
+        expect(visitedTickers(storage)).toEqual(['AAPL', 'MSFT']);
     });
 });

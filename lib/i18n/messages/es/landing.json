@@ -30,7 +30,7 @@
     "titleHighlight": "trazables",
     "titlePost": " que se revisan contra la realidad",
     "subtitle": "Cada afirmación conserva su documento y su fecha, y cada tesis tiene versión. Si un dato no está, GerarAI lo dice en lugar de inventarlo.",
-    "ctaStart": "Empezar mi primera tesis",
+    "ctaStart": "Crear mi cuenta",
     "ctaAccess": "Pedir acceso",
     "ctaMethodology": "Ver la metodología",
     "shotDesktopAlt": "Ficha de empresa de GerarAI: precio con su fuente, variación y gráfico de evolución",
@@ -86,7 +86,7 @@
       "title": "Si inviertes a medio plazo, esto es para ti",
       "body": "GerarAI está pensado para inversores que quieren entender qué poseen, no para trading intradía.",
       "methodology": "Ver qué hay dentro",
-      "note": "La pantalla de acceso indica si puedes crear una cuenta o solicitar acceso."
+      "note": "La pantalla de acceso indica si el alta está abierta o requiere solicitud."
     }
   },
   "help": {

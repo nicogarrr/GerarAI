@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// El inicio pide sus TRES secciones rápidas en PARALELO a route handlers
-// propios (app/api/home/*): las server actions de un cliente se ejecutan en
-// serie y el POST agrupado anterior devolvía las tres secciones a la vez, así
-// la más rápida esperaba a la más lenta (cartera 64 ms, respuesta 344 ms por
-// la watchlist; medido en prod, 11-nov-2026). Oportunidades va en su propia
-// llamada: su sondeo DCF cotiza con proveedores externos en síncrono (~7 s
-// medidos en prod, 31-oct).
+// El inicio pide sus secciones rápidas en PARALELO a route handlers propios
+// (app/api/home/*): las server actions de un cliente se ejecutan en serie y el
+// POST agrupado anterior devolvía las secciones a la vez, así la más rápida
+// esperaba a la más lenta (cartera 64 ms, respuesta 344 ms por la watchlist;
+// medido en prod, 11-nov-2026). Tesis es una query DISTINCT pequeña; las
+// oportunidades van en su propia llamada porque su sondeo DCF cotiza con
+// proveedores externos en síncrono (~7 s medidos en prod, 31-oct).
 
 vi.mock('@/components/HomeAttention', () => ({ default: () => <div>Atención aislada</div> }));
 
@@ -79,13 +79,14 @@ describe('PersonalizedOverview primera carga', () => {
         vi.unstubAllGlobals();
     });
 
-    it('tres fetch en paralelo (uno por sección), ninguna server action suelta', async () => {
+    it('una petición por sección en paralelo, ninguna server action suelta', async () => {
         render(<PersonalizedOverview userId="u1" />);
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         const urls = fetchMock.mock.calls.map((call) => String(call[0]));
         expect(urls).toContain('/api/home/portfolio');
         expect(urls).toContain('/api/home/alerts');
         expect(urls).toContain('/api/home/watchlist?limit=3');
+        expect(urls).toContain('/api/home/thesis');
         for (const read of [getPortfolioSummary, getUserAlerts, getRecentTriggeredAlerts, getHomeWatchlistPreview]) {
             expect(read).not.toHaveBeenCalled();
         }
@@ -93,10 +94,11 @@ describe('PersonalizedOverview primera carga', () => {
 
     it('cada sección pinta en cuanto llega: cartera no espera a la watchlist', async () => {
         render(<PersonalizedOverview userId="u1" />);
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         // La watchlist sigue colgada: cartera y alertas responden ya.
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
         expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
         // La sección de watchlist sigue cargando (skeleton presente): no
         // hubo que esperarla para pintar cartera.
@@ -108,10 +110,11 @@ describe('PersonalizedOverview primera carga', () => {
 
     it('el error de una sección se queda en su sección', async () => {
         render(<PersonalizedOverview userId="u1" />);
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: 'ui.sectionError.generic' });
         respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
         expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
         // Oportunidades (rechazada) + alertas: dos secciones con aviso, la
         // cartera intacta.
@@ -120,7 +123,7 @@ describe('PersonalizedOverview primera carga', () => {
 
     it('oportunidades se piden APARTE tras el primer pintado, nunca en las secciones rápidas', async () => {
         render(<PersonalizedOverview userId="u1" />);
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         // Regression: en su día las oportunidades viajaban DENTRO del primer
         // POST (sondeo DCF ~7 s medidos en prod) y retenían el pintado de
         // cartera, alertas y watchlist.
@@ -133,22 +136,24 @@ describe('PersonalizedOverview primera carga', () => {
         }
     });
 
-    it('cambio de cuenta relanza las tres secciones y descarta la respuesta tardía de la anterior', async () => {
+    it('cambio de cuenta relanza todas las secciones y descarta la respuesta tardía de la anterior', async () => {
         const { rerender } = render(<PersonalizedOverview userId="u1" />);
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
         expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
 
-        // Mismo componente, otra cuenta: las TRES secciones se relanzan.
-        // Regresión medida por el auditor: solo cartera recargaba (4 fetch).
+        // Mismo componente, otra cuenta: todas las secciones se relanzan.
+        // Regresión medida por el auditor: solo cartera recargaba.
         rerender(<PersonalizedOverview userId="u2" />);
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
 
         // La respuesta TARDÍA de la cuenta anterior no puede pisar la sección.
         respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 1, items: [{ symbol: 'VIE1', name: 'Cuenta Vieja SA', price: 1, currency: 'EUR', changePercent: 0, priceKind: 'live', priceAsOf: null }] }, error: null });
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
         respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 1, items: [{ symbol: 'NUE1', name: 'Cuenta Nueva SA', price: 2, currency: 'EUR', changePercent: 0, priceKind: 'live', priceAsOf: null }] }, error: null });
         expect(await screen.findByText('Cuenta Nueva SA')).toBeInTheDocument();
         expect(screen.queryByText('Cuenta Vieja SA')).not.toBeInTheDocument();
