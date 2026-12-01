@@ -119,7 +119,7 @@ beforeEach(() => {
 });
 
 describe('/watchlist: próximos resultados sin fecha', () => {
-  it('calendario leído y sin fecha para la empresa → «sin fecha anunciada» en la fila; con fecha, nada', async () => {
+  it('calendario leído y sin fecha para la empresa → «Sin fecha» corto en la fila; con fecha, la fecha', async () => {
     m.state.mockResolvedValue({ items: [item('CONF'), item('NODATE')], unavailable: false });
     m.monitor.mockResolvedValue({ items: { CONF: { next_earnings_date: '2026-12-01', next_earnings_source: 'nasdaq' } }, earningsStatus: 'stored' });
     const tree = await render();
@@ -127,19 +127,27 @@ describe('/watchlist: próximos resultados sin fecha', () => {
     const rows = find(tree, 'DatedRow');
     expect(rows).toHaveLength(2);
     const painted = await Promise.all(rows.map((r) => (r.type as (p: unknown) => Promise<unknown>)(r.props).then(resolveMonitor)));
-    const withNote = painted.filter((r) => rawText(r).includes('watchlist.page.earningsNone'));
-    // Antes: «N/D» pelado (la nota solo existía con el calendario caído o parcial).
-    expect(withNote).toHaveLength(1);
-    expect(withNote.every((r) => rawText(r).includes('NODATE'))).toBe(true);
+    const emptyRows = painted.filter((r) => rawText(r).includes('watchlist.page.earningsNoDate'));
+    expect(emptyRows).toHaveLength(1);
+    expect(emptyRows.every((r) => rawText(r).includes('NODATE'))).toBe(true);
+    // P2-12: la frase larga ya no ocupa la celda; el detalle va en el title.
+    const visible = painted.map(rawText).join('');
+    expect(visible).not.toContain('watchlist.page.earningsNoDateTitle');
+    const titles = painted.flatMap((r) => attrValues(r, 'title')).map(String).join(' ');
+    expect(titles).toContain('watchlist.page.earningsNoDateTitle');
   });
 
-  it('calendario caído o parcial: se sigue diciendo la causa, no «sin fecha anunciada»', async () => {
+  it('calendario caído o parcial: la celda es N/D y la causa vive en el title', async () => {
     m.state.mockResolvedValue({ items: [item('NODATE')], unavailable: false });
     m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'unavailable' });
     const tree = await render();
     const painted = await Promise.all(find(tree, 'DatedRow').map((r) => (r.type as (p: unknown) => Promise<unknown>)(r.props).then(resolveMonitor)));
     const visible = painted.map(rawText).join('');
-    expect(visible).toContain('watchlist.page.earningsUnavailable');
-    expect(visible).not.toContain('watchlist.page.earningsNone');
+    // P2-12: nada de «Calendario de resultados no disponible…» dentro de la celda.
+    expect(visible).not.toContain('watchlist.page.earningsUnavailable');
+    expect(visible).not.toContain('watchlist.page.earningsNoDate');
+    expect(visible).toContain('N/D');
+    const titles = painted.flatMap((r) => attrValues(r, 'title')).map(String).join(' ');
+    expect(titles).toContain('watchlist.page.earningsUnavailable');
   });
 });

@@ -217,7 +217,8 @@ def watchlist_monitor(
     """Datos densos por ticker para el monitor de watchlist.
 
     Solo datos propios o de fuentes publicas con trazabilidad: minimo de 52
-    semanas desde ``market_prices`` (ingesta propia), proximo resultado desde
+    semanas y la rentabilidad 1M/1A desde ``market_prices`` (ingesta propia),
+    proximo resultado desde
     la tabla ``earnings_dates`` que el job ``earnings_dates_refresh`` renueva
     dos veces al dia (Yahoo Finance + calendario publico de NASDAQ + filas
     manuales con su enlace) y comparacion con el valor justo UNICO
@@ -283,12 +284,14 @@ def watchlist_monitor(
     # Split efectivo dentro de las 52 semanas: los cierres anteriores estan en
     # la base vieja (un contrasplit 1:10 dejaba el minimo diez veces abajo).
     # Solo cuentan los cierres desde el ultimo split; consulta extra solo para
-    # las pocas companias con split en la ventana.
+    # las pocas companias con split en la ventana. Los mismos eventos sirven
+    # para no publicar una rentabilidad con bases de acciones distintas.
     from app.services.split_adjustment import split_events_by_company
 
+    split_events = split_events_by_company(db, company_ids)
     split_cutoffs = {
         company_id: max(recent)
-        for company_id, events in split_events_by_company(db, company_ids).items()
+        for company_id, events in split_events.items()
         if (recent := [day for day, _ratio in events if cutoff < day <= today])
     }
     if split_cutoffs:
@@ -323,6 +326,97 @@ def watchlist_monitor(
                 lows.pop(company_id, None)
     if db.get_bind().dialect.name != "postgresql" or not company_ids:
         closes = ranked_prices(MarketPrice.date.desc())
+    # Máximo de 52 semanas y cierres base de 1M/1A en UNA sola consulta: la
+    # página pide el monitor en lote y no puede permitirse una lectura por
+    # símbolo. Cada rama es un row_number por empresa contra el índice único
+    # (company_id, date). Los cierres base deben caer cerca del corte (10/14
+    # días): una serie con un hueco de meses no publica como «1M» un tramo de
+    # otro periodo.
+    cutoff_1m = today - timedelta(days=30)
+    base_slack = {"1m": 10, "1y": 14}
+    history_branches = []
+    if company_ids:
+        for horizon, anchor in (("1m", cutoff_1m), ("1y", cutoff)):
+            ranked_history = select(
+                MarketPrice.company_id.label("company_id"),
+                sa.literal(horizon).label("horizon"),
+                MarketPrice.close.label("close"),
+                MarketPrice.date.label("day"),
+                MarketPrice.quote_currency.label("quote_currency"),
+                func.row_number().over(
+                    partition_by=MarketPrice.company_id,
+                    order_by=MarketPrice.date.desc(),
+                ).label("rank"),
+            ).where(
+                MarketPrice.company_id.in_(company_ids),
+                MarketPrice.close.isnot(None), MarketPrice.close > 0,
+                MarketPrice.date <= anchor,
+                MarketPrice.date >= anchor - timedelta(days=base_slack[horizon]),
+            ).subquery()
+            history_branches.append(
+                select(
+                    ranked_history.c.company_id, ranked_history.c.horizon,
+                    ranked_history.c.close, ranked_history.c.day,
+                    ranked_history.c.quote_currency,
+                ).where(ranked_history.c.rank == 1)
+            )
+        # Mismo corte por split que el mínimo: un contrasplit deja los cierres
+        # anteriores en otra base de acciones y el máximo saldría inflado.
+        high_start = (
+            sa.case(split_cutoffs, value=MarketPrice.company_id, else_=cutoff)
+            if split_cutoffs else cutoff
+        )
+        ranked_high = select(
+            MarketPrice.company_id.label("company_id"),
+            sa.literal("high").label("horizon"),
+            MarketPrice.close.label("close"),
+            MarketPrice.date.label("day"),
+            MarketPrice.quote_currency.label("quote_currency"),
+            func.row_number().over(
+                partition_by=MarketPrice.company_id,
+                order_by=(MarketPrice.close.desc(), MarketPrice.date.asc()),
+            ).label("rank"),
+        ).where(
+            MarketPrice.company_id.in_(company_ids),
+            MarketPrice.close.isnot(None), MarketPrice.close > 0,
+            MarketPrice.date >= high_start, MarketPrice.date <= today,
+        ).subquery()
+        history_branches.append(
+            select(
+                ranked_high.c.company_id, ranked_high.c.horizon,
+                ranked_high.c.close, ranked_high.c.day,
+                ranked_high.c.quote_currency,
+            ).where(ranked_high.c.rank == 1)
+        )
+    highs: dict[int, tuple[float, date]] = {}
+    base_closes: dict[tuple[int, str], tuple[float, date, str | None]] = {}
+    for company_id, horizon, close, day, quote_currency in (
+        db.execute(sa.union_all(*history_branches)).all() if history_branches else []
+    ):
+        if horizon == "high":
+            highs[company_id] = (float(close), day)
+        else:
+            base_closes[(company_id, horizon)] = (float(close), day, quote_currency)
+
+    def period_return(company_id: int, last, horizon: str) -> float | None:
+        """Rentabilidad por cierres propios, o None si las bases no son comparables."""
+        base = base_closes.get((company_id, horizon))
+        if last is None or base is None:
+            return None
+        base_close, base_day, base_unit = base
+        # Misma unidad de cotización en los dos extremos (GBp ≠ GBP); con una
+        # divisa sin declarar en alguno, el cociente no es verificable.
+        if last.quote_currency != base_unit:
+            return None
+        # Split entre el cierre base y hoy: la base está en otra escala de
+        # acciones. Se publica N/D, no un porcentaje fabricado.
+        if any(base_day < effective <= today for effective, _ratio in split_events.get(company_id, ())):
+            return None
+        current = float(last.close)
+        if current <= 0 or base_close <= 0:
+            return None
+        return round((current / base_close - 1) * 100, 2)
+
     # Valor justo ÚNICO (tesis o motor, misma precedencia que inicio y screener).
     fair_values = resolve_fair_values(db, companies)
     from decimal import Decimal
@@ -356,12 +450,17 @@ def watchlist_monitor(
                 comparable = comparable / Decimal(normalize_currency(company.currency)[1])
                 side = "infravalorada" if float(comparable) < fair_value else "sobrevalorada"
                 target_ratios[ticker] = value_ratio(fair_value, float(comparable))
+        high_row = highs.get(company.id)
         items[ticker] = {
             "low_52w": float(low_row.close) if low_row is not None else None,
             "low_52w_date": low_row.date.isoformat() if low_row is not None else None,
             "low_52w_sessions": counts.get(company.id, 0),
+            "high_52w": high_row[0] if high_row is not None else None,
+            "high_52w_date": high_row[1].isoformat() if high_row is not None else None,
             "last_close": price,
             "last_close_date": last_close.date.isoformat() if last_close is not None else None,
+            "change_1m_pct": period_return(company.id, last_close, "1m"),
+            "change_1y_pct": period_return(company.id, last_close, "1y"),
             "fair_value": fair_value,
             "fair_value_thesis_version": reading["thesis_version"],
             "fair_value_source": reading["source"],

@@ -37,7 +37,10 @@ def test_split_monitor_reads_have_constant_query_and_load_budgets(monkeypatch,co
         for row in result['items'].values():
             assert row['low_52w']==100 and row['low_52w_sessions']==6
         print(f'COUNTERS split{count} history{history} statements={len(statements)} MarketPrice_loads={len(loaded)}')
-        assert len(statements)<=8
+        # +1 constante (no por empresa): máximo 52s y bases 1M/1A en una
+        # sola consulta UNION ALL. Los cierres base se leen por columnas, así
+        # que no añaden objetos MarketPrice al presupuesto de loads.
+        assert len(statements)<=9
         assert len(loaded)<=3*count
 
 

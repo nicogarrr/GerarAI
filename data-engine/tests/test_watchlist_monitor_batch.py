@@ -39,7 +39,8 @@ def test_monitor_twenty_companies_has_constant_query_count():
     # news_events, documents y market_prices (cierre oficial). Las cuatro
     # son batch, sin N+1. Se conserva igualdad con 1 y 20 empresas.
     # +1: comparables del puesto relativo (una consulta para todo el universo).
-    assert len(statements) == 14
+    # +1: máximo 52s y cierres base 1M/1A (una sola consulta con UNION ALL).
+    assert len(statements) == 15
     assert len(result["items"]) == 20
     for row in result["items"].values():
         assert row["low_52w"] == 80
@@ -52,7 +53,7 @@ def test_monitor_twenty_companies_has_constant_query_count():
         assert row["valuation_side"] == "infravalorada"
     statements.clear()
     watchlist.watchlist_monitor(tickers="BATCH0", db=db)
-    assert len(statements) == 14
+    assert len(statements) == 15
     db.close()
 
 

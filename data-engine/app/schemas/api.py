@@ -2215,8 +2215,15 @@ class WatchlistMonitorItemOut(BaseModel):
     low_52w: float | None
     low_52w_date: str | None
     low_52w_sessions: int
+    high_52w: float | None
+    high_52w_date: str | None
     last_close: float | None
     last_close_date: str | None
+    # Rentabilidad por cierres propios (misma serie que low/high_52w), en
+    # puntos porcentuales. None si falta el cierre base, la divisa de
+    # cotizacion cambio o hubo un split dentro del periodo.
+    change_1m_pct: float | None
+    change_1y_pct: float | None
     fair_value: float | None
     fair_value_thesis_version: int | None
     fair_value_source: Literal["tesis", "motor", "motor_orientativo"] | None

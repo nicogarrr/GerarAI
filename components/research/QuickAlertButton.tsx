@@ -27,7 +27,7 @@ const QuickAlertPopoverBody = dynamic(loadQuickAlertPopoverBody, { loading: Quic
  * Alerta rápida desde la ficha de research: botón campana que abre un
  * popover con la creación simple y deep-link a /alerts para tipos complejos.
  */
-export default function QuickAlertButton({ ticker, currency = 'USD', compact = false }: { ticker: string; currency?: string; compact?: boolean }) {
+export default function QuickAlertButton({ ticker, currency = 'USD', compact = false, iconOnly = false }: { ticker: string; currency?: string; compact?: boolean; iconOnly?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   // Una vez abierto por primera vez, el cuerpo se queda montado (oculto por
@@ -62,14 +62,15 @@ export default function QuickAlertButton({ ticker, currency = 'USD', compact = f
           data-early-open="alert"
           data-early-open-detail={JSON.stringify({ ticker })}
           size="sm"
-          variant={compact ? 'ghost' : 'outline'}
+          variant={compact || iconOnly ? 'ghost' : 'outline'}
           aria-label={t('alerts.quick.button')}
+          title={t('alerts.quick.button')}
           onPointerDown={() => void loadQuickAlertPopoverBody()}
           onFocus={() => void loadQuickAlertPopoverBody()}
-          className={compact ? 'h-11 gap-1.5 px-3 text-gray-300 hover:text-teal-300 sm:h-8 sm:w-auto sm:px-3 sm:text-xs' : 'min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-0 sm:h-8 sm:text-xs'}
+          className={iconOnly ? 'h-11 w-11 px-0 text-gray-300 hover:text-teal-300 sm:h-8 sm:w-8' : compact ? 'h-11 gap-1.5 px-3 text-gray-300 hover:text-teal-300 sm:h-8 sm:w-auto sm:px-3 sm:text-xs' : 'min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-0 sm:h-8 sm:text-xs'}
         >
           <BellPlus aria-hidden="true" className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-          {compact ? <><span className="sm:hidden">{t('alerts.quick.buttonShort')}</span><span className="hidden sm:inline">{t('alerts.quick.button')}</span></> : t('alerts.quick.button')}
+          {iconOnly ? null : compact ? <><span className="sm:hidden">{t('alerts.quick.buttonShort')}</span><span className="hidden sm:inline">{t('alerts.quick.button')}</span></> : t('alerts.quick.button')}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 border-gray-700 bg-gray-900">

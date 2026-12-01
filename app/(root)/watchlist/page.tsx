@@ -34,6 +34,8 @@ import { getPortfolioFxContext } from '@/lib/actions/portfolio.actions';
 import type { DcaSignalItem } from '@/lib/dca/types';
 import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
+import QuickAlertButton from '@/components/research/QuickAlertButton';
+import { periodReturnPct, rangeDistances } from '@/lib/watchlist/performance';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -169,12 +171,13 @@ export default async function WatchlistPage({
     // compartible sin JS, cabeceras con aria-sort. Los N/D van SIEMPRE al
     // final, en cualquier dirección: un dato ausente nunca «gana» la
     // ordenación (QA 2026-10-19: no había forma de ordenar la watchlist).
-    const SORT_KEYS = ['added', 'symbol', 'price', 'change', 'marketCap', 'pe', 'earnings'] as const;
+    const SORT_KEYS = ['added', 'symbol', 'price', 'change', 'ret1m', 'ret1y', 'range52w', 'marketCap', 'pe', 'earnings'] as const;
     type SortKey = (typeof SORT_KEYS)[number];
     const sort: SortKey = (SORT_KEYS as readonly string[]).includes(query.sort ?? '') ? (query.sort as SortKey) : 'added';
     const dir: 'asc' | 'desc' = query.dir === 'asc' ? 'asc' : 'desc';
     const SORT_LABELS: Record<SortKey, string> = {
         added: t('watchlist.page.sort.added'), symbol: t('watchlist.page.sort.symbol'), price: t('watchlist.page.sort.price'), change: t('watchlist.page.sort.change'),
+        ret1m: t('watchlist.page.sort.ret1m'), ret1y: t('watchlist.page.sort.ret1y'), range52w: t('watchlist.page.sort.range52w'),
         marketCap: t('watchlist.page.sort.marketCap'), pe: t('watchlist.page.sort.pe'), earnings: t('watchlist.page.sort.earnings'),
     };
     // Ordenar por métrica exige cotizar TODA la lista, no solo la página
@@ -323,6 +326,11 @@ export default async function WatchlistPage({
         switch (sort) {
             case 'price': return stock.price;
             case 'change': return stock.changePercent;
+            case 'ret1m': return stock.monitor?.change_1m_pct ?? null;
+            case 'ret1y': return stock.monitor?.change_1y_pct ?? null;
+            // Ordena por posición en el rango: 0 = mínimo, 100 = máximo. Los
+            // N/D quedan al final en ambas direcciones (sortWatchlistRows).
+            case 'range52w': return rangeDistances(stock.price, stock.monitor?.low_52w, stock.monitor?.high_52w).positionPct;
             case 'marketCap': return stock.marketCap;
             case 'pe': return stock.peRatio;
             case 'earnings': return stock.monitor?.next_earnings_date ?? null;
@@ -427,18 +435,19 @@ export default async function WatchlistPage({
 
     // La divisa la fija el listado real; sin divisa verificada se muestra el
     // número pelado, nunca un «US$» asumido (F253).
-    // Cuando el calendario de resultados (NASDAQ) cae, el backend devuelve
-    // earningsStatus != 'ok' y todas las fechas llegan null: un N/D pelado
-    // parecería «sin fecha anunciada». Se explica la causa como en el cap.
-    const earningsNoteFor = (data: MonitorData) => data.earningsStatus === 'unavailable'
+    // Detalle de «Próx. resultados» para el title: la celda solo pinta la
+    // fecha o «Sin fecha»/N/D. Cuando el calendario (NASDAQ) cae o llega
+    // incompleto, el motivo se explica en el title, no como frase en la fila.
+    const earningsDetailFor = (data: MonitorData) => data.earningsStatus === 'unavailable'
         ? t('watchlist.page.earningsUnavailable')
         : data.earningsStatus === 'partial'
           ? t('watchlist.page.earningsPartial')
-          // Calendario guardado leído bien y sin fecha para esta empresa: es
-          // «sin fecha anunciada», dicho, no un «N/D» pelado (r5-front).
           : data.earningsStatus === 'stored' || data.earningsStatus === 'ok'
-            ? t('watchlist.page.earningsNone')
+            ? t('watchlist.page.earningsNoDateTitle')
             : null;
+    // Calendario leído bien y sin fecha para esta empresa: «Sin fecha». Si la
+    // lectura falló, N/D: un «sin fecha» afirmaría que se consultó el calendario.
+    const earningsReadOk = (data: MonitorData) => data.earningsStatus === 'stored' || data.earningsStatus === 'ok';
     const formatPriceCell = (price: number | null, currency: string | null) =>
         price === null ? NA : currency ? formatPrice(price, currency) : formatNumber(price);
 
@@ -466,10 +475,11 @@ export default async function WatchlistPage({
 
     // Motivo del PER «N/D» (lib/watchlist/pe-nd-reason): lectura cortada,
     // motivo del backend («en pérdidas», divisas mezcladas…) o mercado sin
-    // cobertura. Visible bajo el N/D: en el iPhone un title no se ve.
-    const peNdNoteEl = (stock: WatchlistStock) => {
+    // cobertura. La celda queda en N/D limpio; el motivo va en title y
+    // aria-label, que sí llegan al lector de pantalla sin llenar la fila.
+    const peNdDetail = (stock: WatchlistStock): string | null => {
         const note = peNdNote(stock);
-        return note ? <span className="mt-1 block font-sans text-xs text-gray-500" data-testid="pe-nd-reason">{t(note.key, note.params)}</span> : null;
+        return note ? t(note.key, note.params) : null;
     };
 
     // Sin orden por métrica el cierre llega después: cada fila va en su propio
@@ -507,8 +517,13 @@ export default async function WatchlistPage({
                     {t('watchlist.page.notFound.label')}
                 </Badge>
             ) : stock.price === null ? (
-                <Badge variant="outline" className={grayClass}>
-                    {stock.timedOut ? t('watchlist.page.noDataTimedOut') : stock.quoteTimedOut ? t('watchlist.page.noDataQuoteTimedOut') : t('watchlist.page.noData')}
+                // P2-12: badge corto (N/D) y la espera/causa en el title.
+                <Badge
+                    variant="outline"
+                    className={grayClass}
+                    title={stock.timedOut ? t('watchlist.page.noDataTimedOut') : stock.quoteTimedOut ? t('watchlist.page.noDataQuoteTimedOut') : t('watchlist.page.noData')}
+                >
+                    {NA}
                 </Badge>
             ) : null;
         return (
@@ -638,6 +653,15 @@ export default async function WatchlistPage({
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('change')}>
                                         <Link href={sortHref('change')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.change')}{sortIndicator('change')}</Link>
                                     </TableHead>
+                                    <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('ret1m')} title={t('watchlist.page.ret1mTitle')}>
+                                        <Link href={sortHref('ret1m')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1m')}{sortIndicator('ret1m')}</Link>
+                                    </TableHead>
+                                    <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('ret1y')} title={t('watchlist.page.ret1yTitle')}>
+                                        <Link href={sortHref('ret1y')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1y')}{sortIndicator('ret1y')}</Link>
+                                    </TableHead>
+                                    <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('range52w')} title={t('watchlist.page.range52wTitle')}>
+                                        <Link href={sortHref('range52w')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.range52w')}{sortIndicator('range52w')}</Link>
+                                    </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('marketCap')}>
                                         <Link href={sortHref('marketCap')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.marketCap')}{sortIndicator('marketCap')}</Link>
                                     </TableHead>
@@ -660,12 +684,16 @@ export default async function WatchlistPage({
                                             <div className="flex min-w-0 items-center gap-3">
                                                 <CompanyLogo ticker={stock.quoteSymbol ?? stock.symbol} loading="lazy" name={stock.name} className="size-11 shrink-0 rounded-lg xl:size-10" />
                                                 <div className="min-w-0 flex-1">
-                                                    <Link
-                                                        href={`/research/${stock.symbol}`}
-                                                        className="flex min-h-11 items-center truncate text-base font-bold text-gray-200 transition-colors hover:text-blue-400 xl:min-h-0"
-                                                    >
-                                                        {stock.symbol}
-                                                    </Link>
+                                                    <div className="flex min-w-0 items-center gap-1">
+                                                        <Link
+                                                            href={`/research/${stock.symbol}`}
+                                                            className="flex min-h-11 min-w-0 items-center truncate text-base font-bold text-gray-200 transition-colors hover:text-blue-400 xl:min-h-0"
+                                                        >
+                                                            {stock.symbol}
+                                                        </Link>
+                                                        {/* Misma alerta rápida de la ficha, sin duplicar el flujo ni el popover por vista. */}
+                                                        <QuickAlertButton ticker={stock.symbol} currency={stock.currency ?? undefined} iconOnly />
+                                                    </div>
                                                     {stock.name.trim().toUpperCase() !== stock.symbol.toUpperCase() ? <p className="max-w-[220px] truncate text-xs text-gray-500 xl:max-w-[150px]" title={stock.name}>{stock.name}</p> : null}<TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense>{notFoundBadge(stock, 'mt-1 border-amber-800/60 text-amber-300/90', 'mt-1 border-gray-700 text-gray-400')}
                                                     {monitorEl(data => {
                                                         const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
@@ -726,6 +754,59 @@ export default async function WatchlistPage({
                                                 </div>
                                             )}
                                         </TableCell>
+                                        {/* 1M, 1A y distancia 52s: una sola promesa de
+                                            monitor por fila; el fallback deja las tres
+                                            celdas vacías mientras llega (aria-busy). */}
+                                        {monitorEl(data => {
+                                            const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
+                                            const ret1m = periodReturnPct(monitored.monitor?.change_1m_pct);
+                                            const ret1y = periodReturnPct(monitored.monitor?.change_1y_pct);
+                                            const distance = rangeDistances(
+                                                monitored.price,
+                                                monitored.monitor?.low_52w,
+                                                monitored.monitor?.high_52w,
+                                            );
+                                            const monitorCurrency = monitored.monitor?.currency ?? monitored.currency;
+                                            const rangePrice = (value: number) => monitorCurrency ? formatPrice(value, monitorCurrency) : formatNumber(value);
+                                            const rangePart = (label: string, value: number | null, date: string | null) =>
+                                                value === null ? null : `${label} ${rangePrice(value)}${date ? ` (${formatMarketDate(date)})` : ''}`;
+                                            const rangeTitle = [
+                                                rangePart(t('watchlist.page.range52wMax'), monitored.monitor?.high_52w ?? null, monitored.monitor?.high_52w_date ?? null),
+                                                rangePart(t('watchlist.page.range52wMin'), monitored.monitor?.low_52w ?? null, monitored.monitor?.low_52w_date ?? null),
+                                                distance.positionPct === null ? null : t('watchlist.page.range52wPosition', { pct: formatNumber(distance.positionPct, { maximumFractionDigits: 0 }) }),
+                                            ].filter(Boolean).join(' · ') || t('watchlist.page.range52wNoData');
+                                            const periodCell = (which: '1m' | '1y', label: string, metricTitle: string, value: number | null) => (
+                                                <TableCell
+                                                    data-testid={`watchlist-ret-${which}`}
+                                                    className="block font-mono text-gray-300 xl:table-cell xl:text-right"
+                                                    title={value === null ? t('watchlist.page.retNoData') : metricTitle}
+                                                >
+                                                    <span className="block font-sans text-xs text-gray-500 xl:hidden">{label}</span>
+                                                    {value === null ? <span className="text-gray-500">{NA}</span> : (
+                                                        <span className={value >= 0 ? 'text-good' : 'text-bad'}>
+                                                            {formatPercent(value, { fromRatio: false, digits: 1, signDisplay: 'always' })}
+                                                        </span>
+                                                    )}
+                                                </TableCell>
+                                            );
+                                            return <>
+                                                {periodCell('1m', t('watchlist.page.ret1mLabel'), t('watchlist.page.ret1mTitle'), ret1m)}
+                                                {periodCell('1y', t('watchlist.page.ret1yLabel'), t('watchlist.page.ret1yTitle'), ret1y)}
+                                                <TableCell data-testid="watchlist-range-52w" className="block font-mono text-gray-400 xl:table-cell xl:text-right" title={rangeTitle}>
+                                                    <span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.range52wLabel')}</span>
+                                                    {distance.fromHighPct === null && distance.fromLowPct === null ? <span className="text-gray-500">{NA}</span> : (
+                                                        <span className="block space-y-0.5">
+                                                            {distance.fromHighPct !== null ? <span className="block"><span className="font-sans text-xs text-gray-500">{t('watchlist.page.range52wMaxShort')} </span>{formatPercent(distance.fromHighPct, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}
+                                                            {distance.fromLowPct !== null ? <span className="block"><span className="font-sans text-xs text-gray-500">{t('watchlist.page.range52wMinShort')} </span>{formatPercent(distance.fromLowPct, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}
+                                                        </span>
+                                                    )}
+                                                </TableCell>
+                                            </>;
+                                        }, <>
+                                            <TableCell className="block font-mono text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.ret1mLabel')}</span>{NA}</TableCell>
+                                            <TableCell className="block font-mono text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.ret1yLabel')}</span>{NA}</TableCell>
+                                            <TableCell className="block font-mono text-gray-400 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.range52wLabel')}</span>{NA}</TableCell>
+                                        </>)}
                                         <TableCell className="block font-mono text-gray-400 xl:table-cell xl:text-right" title={stock.marketCap === null && stock.metricsNotApplicable && !stock.metricsReadFailed ? t('watchlist.page.noMetricsTitle') : undefined}>
                                             <span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.sort.marketCap')}</span>
                                             {stock.marketCap !== null ? formatMarketCap(stock.marketCap, stock.currency) : NA}{stock.marketCap !== null && stock.marketCapDerived ? <span className="ml-1 font-sans text-xs text-gray-500">· {t('watchlist.page.derived')}</span> : null}{stock.marketCap === null ? <sup aria-hidden="true" className="ml-0.5 font-sans text-[10px] text-gray-500">*</sup> : null}
@@ -742,9 +823,16 @@ export default async function WatchlistPage({
                                                     {formatPeRatio(stock.peRatio)}{stock.peKind === 'fy' ? <span className="ml-1 font-sans text-xs text-gray-500">· FY</span> : null}
                                                 </Badge>
                                             ) : (
-                                                // N/D con su motivo también en la tabla (antes «N/D» pelado:
-                                                // el motivo del backend solo vivía en la tarjeta móvil… y ni allí).
-                                                <span className="text-gray-500" title={stock.peSource ?? undefined}>{NA}{peNdNoteEl(stock)}</span>
+                                                // Celda limpia (P2-12): N/D y el motivo en title/aria-label,
+                                                // con la cadena del backend para trazabilidad.
+                                                <span
+                                                    className="text-gray-500"
+                                                    data-testid="pe-nd-reason"
+                                                    title={[peNdDetail(stock), stock.peSource].filter(Boolean).join(' · ') || undefined}
+                                                    aria-label={peNdDetail(stock) ?? undefined}
+                                                >
+                                                    {NA}
+                                                </span>
                                             )}
                                         </TableCell>
                                         <TableCell className="block text-sm xl:table-cell xl:text-right">
@@ -753,11 +841,13 @@ export default async function WatchlistPage({
                                         </TableCell>
                                         {monitorEl(data => {
                                             const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
-                                            const earningsNote = earningsNoteFor(data);
-                                            return (                                        <TableCell className="block font-mono text-sm text-gray-300 xl:table-cell xl:text-right" title={monitored.monitor?.next_earnings_source ?? (!monitored.monitor?.next_earnings_date ? earningsNote ?? undefined : undefined)}>
-                                            <span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.sort.earnings')}</span>
-                                            {monitored.monitor?.next_earnings_date ? formatMarketDate(monitored.monitor.next_earnings_date) : NA}{!monitored.monitor?.next_earnings_date && earningsNote ? <span className="block font-sans text-xs text-gray-500">{earningsNote}</span> : null}
-                                        </TableCell>);
+                                            // P2-12: la celda dice la fecha o «Sin fecha»/N/D; la
+                                            // explicación larga vive en el title.
+                                            const earningsDetail = monitored.monitor?.next_earnings_source ?? earningsDetailFor(data) ?? undefined;
+                                            return <TableCell className="block font-mono text-sm text-gray-300 xl:table-cell xl:text-right" title={earningsDetail}>
+                                                <span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.sort.earnings')}</span>
+                                                {monitored.monitor?.next_earnings_date ? formatMarketDate(monitored.monitor.next_earnings_date) : earningsReadOk(data) ? t('watchlist.page.earningsNoDate') : NA}
+                                            </TableCell>;
                                         }, <TableCell className="block font-mono text-sm text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.sort.earnings')}</span>{NA}</TableCell>)}
 
                                     </WatchlistEntry>

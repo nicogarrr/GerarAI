@@ -7018,7 +7018,8 @@ export interface paths {
          * @description Datos densos por ticker para el monitor de watchlist.
          *
          *     Solo datos propios o de fuentes publicas con trazabilidad: minimo de 52
-         *     semanas desde ``market_prices`` (ingesta propia), proximo resultado desde
+         *     semanas y la rentabilidad 1M/1A desde ``market_prices`` (ingesta propia),
+         *     proximo resultado desde
          *     la tabla ``earnings_dates`` que el job ``earnings_dates_refresh`` renueva
          *     dos veces al dia (Yahoo Finance + calendario publico de NASDAQ + filas
          *     manuales con su enlace) y comparacion con el valor justo UNICO
@@ -15597,6 +15598,10 @@ export interface components {
         };
         /** WatchlistMonitorItemOut */
         WatchlistMonitorItemOut: {
+            /** Change 1M Pct */
+            change_1m_pct: number | null;
+            /** Change 1Y Pct */
+            change_1y_pct: number | null;
             /** Currency */
             currency: string | null;
             /** Fair Value */
@@ -15613,6 +15618,10 @@ export interface components {
             fair_value_source: ("tesis" | "motor" | "motor_orientativo") | null;
             /** Fair Value Thesis Version */
             fair_value_thesis_version: number | null;
+            /** High 52W */
+            high_52w: number | null;
+            /** High 52W Date */
+            high_52w_date: string | null;
             /** Last Close */
             last_close: number | null;
             /** Last Close Date */
