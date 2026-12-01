@@ -451,6 +451,7 @@ def test_product_feed_omits_ops_before_limit_preserving_daily_digest(db, status,
     for kind, title, metadata, stamp in [
         ("daily_digest", "Resumen de cartera", {}, now - timedelta(hours=1)),
         ("typesafe_credit_exhausted", "Legacy ops", {}, now),
+        ("queue_stuck", "Legacy queue", {}, now),
         ("provider_incident", "Marked ops", {"audience":"internal_ops"}, now),
     ]:
         db.add(ResearchAlert(company_id=None, alert_type=kind, title=title,
@@ -462,7 +463,7 @@ def test_product_feed_omits_ops_before_limit_preserving_daily_digest(db, status,
     assert [item.title for item in result] == ["Resumen de cartera"]
     assert result[0].ticker is None
     # Read-only projection: operations history remains for internal diagnosis.
-    assert db.scalar(select(func.count()).select_from(ResearchAlert)) == before == 3
+    assert db.scalar(select(func.count()).select_from(ResearchAlert)) == before == 4
     assert not db.dirty
 
 
