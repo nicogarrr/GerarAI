@@ -1,6 +1,9 @@
 {
   "page": {
     "metaDescription": "Seguimiento detallado de los símbolos que sigues: precio, cambio de sesión, market cap y PER de cada uno.",
+    "refresh": "Actualizar",
+    "refreshing": "Actualizando…",
+    "refreshHint": "Vuelve a pedir precios y métricas. También se actualiza cada minuto con la pestaña visible.",
     "sort": {
       "added": "Recientes",
       "symbol": "Símbolo",
