@@ -71,4 +71,46 @@ describe('HomeMarketStrip', () => {
         expect(screen.getByText('Session Nov 30')).toBeTruthy();
         expect(screen.getByText('Open screener')).toBeTruthy();
     });
+
+    it('un índice con unit usd se pinta como precio en dólares, no en puntos', async () => {
+        mocks.result = { data: [{ ...index, symbol: 'BTC', name: 'Bitcoin', unit: 'usd', price: 97000.5 }], error: null };
+        render(await HomeMarketStrip());
+
+        const value = screen.getByText(/97\.000,50/);
+        expect(value.textContent).toContain('$');
+        expect(screen.queryByText(/ptos\./)).toBeNull();
+    });
+
+    it('declara la variación ausente (NaN o undefined), nunca la inventa', async () => {
+        mocks.result = {
+            data: [
+                { ...index, changePercent: NaN },
+                { ...index, symbol: '^IXIC', name: 'Nasdaq', changePercent: undefined },
+            ],
+            error: null,
+        };
+        render(await HomeMarketStrip());
+
+        const missing = screen.getAllByText('Variación N/D');
+        expect(missing).toHaveLength(2);
+        for (const el of missing) expect(el.className).toContain('text-gray-400');
+    });
+
+    it('variación negativa en rojo con signo, y el cero no se cae a N/D', async () => {
+        mocks.result = {
+            data: [
+                { ...index, changePercent: -0.86 },
+                { ...index, symbol: '^IXIC', name: 'Nasdaq', changePercent: 0 },
+            ],
+            error: null,
+        };
+        render(await HomeMarketStrip());
+
+        const negative = screen.getByText('-0,86 %');
+        expect(negative.className).toContain('text-red-400');
+        // El cero redondeado es neutro (sin signo) pero sigue siendo un dato, no N/D.
+        const zero = screen.getByText('0,00 %');
+        expect(zero.className).toContain('text-green-400');
+        expect(screen.queryByText('Variación N/D')).toBeNull();
+    });
 });
