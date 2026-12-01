@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import desc, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -72,32 +73,69 @@ class ManualAlertCreate(BaseModel):
 
     @model_validator(mode="after")
     def _numeric_threshold(self) -> "ManualAlertCreate":
-        # Las alertas de precio y de cambio comparan números: un umbral de texto
-        # («abc», «1,234») se guardaba igual y la regla no podía dispararse nunca,
-        # sin ningún aviso (``_matches`` solo admite == / != sobre texto).
-        from app.services.alert_rule_service import _numeric_threshold
-
-        if self.alert_type in {"price_above", "price_below", "price_change"}:
-            threshold = _numeric_threshold(self.value)
-            if threshold is None:
-                raise ValueError("El umbral de una alerta de precio o de cambio debe ser un número")
-            # La web deriva el operador del tipo («por encima» = «>», «por debajo» = «<»)
-            # y exige un precio > 0; la API aceptaba price_above con «<» (avisaba al BAJAR
-            # de un precio llamado «por encima») y umbrales 0 o negativos, que se cumplen
-            # siempre o nunca. Se rechaza igual que en la web.
-            if self.alert_type in _PRICE_DIRECTION:
-                if self.operator not in _PRICE_DIRECTION[self.alert_type]:
-                    raise ValueError(
-                        "El operador no coincide con la dirección de la alerta: "
-                        "«por encima» usa > o >=, «por debajo» usa < o <="
-                    )
-                if threshold <= 0:
-                    raise ValueError("El precio de la alerta debe ser mayor que 0")
-                # 1e308 pasaba: «por encima de 1e308» no avisa nunca y «por debajo»
-                # avisa siempre. Mismo techo que el precio de una operación (Numeric(20, 6)).
-                if Decimal(str(self.value).strip()) > _MAX_ALERT_PRICE:
-                    raise ValueError("El precio de la alerta es demasiado alto")
+        _validate_alert_threshold(self.alert_type, self.operator, self.value)
         return self
+
+
+def _validate_alert_threshold(alert_type: str, operator: str, value: float | str) -> None:
+    """Reglas de negocio del umbral, compartidas por el alta y la edicion.
+
+    Las alertas de precio y de cambio comparan numeros: un umbral de texto
+    («abc», «1,234») se guardaba igual y la regla no podia dispararse nunca,
+    sin ningun aviso (``_matches`` solo admite == / != sobre texto).
+    """
+    from app.services.alert_rule_service import _numeric_threshold
+
+    if alert_type not in {"price_above", "price_below", "price_change"}:
+        return
+    threshold = _numeric_threshold(value)
+    if threshold is None:
+        raise ValueError("El umbral de una alerta de precio o de cambio debe ser un número")
+    if alert_type not in _PRICE_DIRECTION:
+        return
+    # La web deriva el operador del tipo («por encima» = «>», «por debajo» = «<»)
+    # y exige un precio > 0; la API aceptaba price_above con «<» (avisaba al BAJAR
+    # de un precio llamado «por encima») y umbrales 0 o negativos, que se cumplen
+    # siempre o nunca. Se rechaza igual que en la web.
+    if operator not in _PRICE_DIRECTION[alert_type]:
+        raise ValueError(
+            "El operador no coincide con la dirección de la alerta: "
+            "«por encima» usa > o >=, «por debajo» usa < o <="
+        )
+    if threshold <= 0:
+        raise ValueError("El precio de la alerta debe ser mayor que 0")
+    # 1e308 pasaba: «por encima de 1e308» no avisa nunca y «por debajo»
+    # avisa siempre. Mismo techo que el precio de una operacion (Numeric(20, 6)).
+    if Decimal(str(value).strip()) > _MAX_ALERT_PRICE:
+        raise ValueError("El precio de la alerta es demasiado alto")
+
+
+class AlertRuleUpdate(BaseModel):
+    """Edicion parcial de una regla existente.
+
+    Solo campos de la regla: ni ``tenant_id`` ni ``company_id`` se aceptan. La
+    compania se cambia con ``ticker``, resuelto por la propia ruta; la regla se
+    carga con el filtro de tenant de la sesion, asi que un id de otra cuenta
+    responde 404 y nunca se puede mover una regla ajena.
+    """
+
+    alert_type: Literal["price_above", "price_below", "price_change", "news", "earnings"] | None = None
+    operator: Literal[">", "<", ">=", "<=", "=="] | None = None
+    value: float | str | None = None
+    ticker: str | None = Field(default=None, min_length=1, max_length=20)
+    channels: list[Literal["in_app", "telegram"]] | None = None
+    active: bool | None = None
+    #: Fin del silencio. ``null`` explicito lo quita; ausente no lo toca.
+    snoozed_until: datetime | None = None
+
+    @field_validator("value")
+    @classmethod
+    def _finite_value(cls, value: float | str | None) -> float | str | None:
+        from app.services.alert_rule_service import _is_non_finite
+
+        if value is not None and _is_non_finite(value):
+            raise ValueError("value must be a finite number")
+        return value
 
 
 def _is_unverified_stub(company: Company) -> bool:
@@ -191,6 +229,80 @@ def deactivate_alert_rule(
     db.commit()
     db.refresh(rule)
     return rule
+
+
+@router.patch("/rules/{rule_id}", response_model=AlertRuleOut)
+def update_alert_rule(
+    rule_id: int, payload: AlertRuleUpdate, db: Session = Depends(get_db)
+) -> AlertRule:
+    """Edita una regla del propio usuario (y solo esa).
+
+    ``db.get`` aplica el filtro de tenant de la sesion: una regla de otra
+    cuenta es 404 en la carga, antes de tocar nada. El cuerpo no admite
+    ``tenant_id`` ni ``company_id``; la compania solo cambia por ``ticker``
+    resuelto con ``resolve_company``. La validacion de tipo/operador/umbral es
+    la misma del alta (``_validate_alert_threshold``) y el guardado reutiliza
+    ``AlertRuleService.update``.
+    """
+    rule = db.get(AlertRule, rule_id)
+    if not rule:
+        raise HTTPException(status_code=404, detail="Alert rule not found")
+    company = db.get(Company, rule.company_id)
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+    if payload.ticker is not None:
+        company = resolve_company(db, payload.ticker)
+        if not company:
+            raise HTTPException(status_code=404, detail="Company not found")
+        if _is_unverified_stub(company):
+            raise ui_error(422, "symbol_not_recognized", ticker=company.ticker)
+
+    provided = payload.model_fields_set
+    condition = rule.condition if isinstance(rule.condition, dict) else {}
+    rule_type = payload.alert_type or rule.rule_type
+    operator = payload.operator if payload.operator is not None else str(condition.get("operator") or "==")
+    value = payload.value if "value" in provided and payload.value is not None else condition.get("value")
+    if value is None:
+        raise HTTPException(status_code=422, detail="El umbral de la alerta es obligatorio")
+
+    try:
+        _validate_alert_threshold(rule_type, operator, value)
+        if "snoozed_until" in provided:
+            # El silencio vive en metadata (la columna no existe y el JSON ya
+            # sale en AlertRuleOut): sin migracion y sin otro estado paralelo.
+            metadata = dict(rule.metadata_ or {})
+            if payload.snoozed_until is None:
+                metadata.pop("snoozed_until", None)
+            else:
+                until = (
+                    payload.snoozed_until
+                    if payload.snoozed_until.tzinfo is not None
+                    else payload.snoozed_until.replace(tzinfo=UTC)
+                )
+                if until <= datetime.now(UTC):
+                    raise ValueError("La fecha de silencio debe estar en el futuro")
+                metadata["snoozed_until"] = until.isoformat()
+            rule.metadata_ = metadata
+        return AlertRuleService().update(
+            db,
+            rule,
+            company=company,
+            rule_type=rule_type,
+            operator=operator,
+            value=value,
+            channels=list(
+                payload.channels if payload.channels is not None else (rule.channels or ["in_app"])
+            ),
+            active=payload.active if payload.active is not None else rule.active,
+        )
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        # UNIQUE (tenant, compania, nombre): editar el umbral hasta igualar
+        # otra regla del mismo valor no puede acabar en un 500.
+        db.rollback()
+        raise ui_error(409, "alert_rule_duplicate") from exc
 
 
 def _snooze_expired(snoozed_until: datetime | None, now: datetime) -> bool:

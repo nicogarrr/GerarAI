@@ -6,11 +6,11 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Bell, History, Plus, RefreshCcw, Send, Trash2 } from 'lucide-react';
+import { Bell, BellOff, BellRing, History, Pencil, Plus, RefreshCcw, Send, Trash2 } from 'lucide-react';
 // Espejo de la validación de createAlert (lib/actions/alerts.actions.ts).
 const ALERT_SYMBOL_PATTERN = /^[A-Z0-9.\-]{1,20}$/;
 
-import { createAlertResult, getRecentTriggeredAlerts, getUserAlertsResult, deleteAlert, type Alert, type AlertsLoadCause, type CreateAlertInput, type AlertType, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import { createAlertResult, deleteAlert, getRecentTriggeredAlerts, getUserAlertsResult, setAlertSnooze, updateAlert, type Alert, type AlertsLoadCause, type CreateAlertInput, type AlertType, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { getTelegramStatus, type TelegramStatus } from '@/lib/actions/telegram.actions';
 import { parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -45,6 +45,186 @@ import { alertSkipNote } from '@/lib/alerts/skip-note';
 
 const isAlertType = (value: string | null | undefined): value is AlertType =>
     value === 'price_above' || value === 'price_below' || value === 'price_change' || value === 'news' || value === 'earnings';
+
+/** Fecha local YYYY-MM-DD `days` días después de hoy (valor de `<input type="date">`). */
+function localDateAfter(days: number): string {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Fin del día LOCAL de una fecha YYYY-MM-DD, en ISO.
+ *
+ * El silencio dura hasta el último minuto del día elegido por el usuario: usar
+ * medianoche UTC adelantaría o retrasaría el corte varias horas.
+ */
+function endOfLocalDay(value: string): string | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return null;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Instante (ms) del silencio si sigue vigente; null si no hay o ya caducó. */
+function activeSnooze(iso: string | null | undefined): number | null {
+    if (!iso) return null;
+    const until = Date.parse(iso);
+    return Number.isFinite(until) && until > Date.now() ? until : null;
+}
+
+/**
+ * Último cierre y distancia al umbral, solo si ambos son números.
+ *
+ * ``last_value`` guarda lo que el motor comparó en su última pasada (el cierre
+ * de la regla, en la divisa de la cotización). Sin valor no se pinta un precio
+ * inventado: la vista escribe N/D.
+ */
+function alertPriceView(alert: Alert): { price: number; distance: number } | null {
+    if (alert.type !== 'price_above' && alert.type !== 'price_below' && alert.type !== 'price_change') {
+        return null;
+    }
+    const raw = alert.lastValue;
+    if (raw === null || raw === undefined || raw === '') return null;
+    const price = Number(raw);
+    const threshold = Number(alert.condition.value);
+    if (!Number.isFinite(price) || !Number.isFinite(threshold)) return null;
+    if (alert.type === 'price_change') {
+        // En una regla de cambio el umbral son puntos porcentuales: la
+        // distancia es la resta, no un cociente.
+        return { price, distance: Math.abs(price - threshold) };
+    }
+    if (threshold === 0) return null;
+    return { price, distance: Math.abs((price - threshold) / threshold) * 100 };
+}
+
+/**
+ * Campos del formulario que comparten el alta y la edición (símbolo, tipo,
+ * operador y umbral). Los ids se pasan para que cada diálogo conserve sus
+ * etiquetas accesibles (`htmlFor`) sin colisiones cuando los dos existen.
+ */
+function AlertFormFields({
+    ids,
+    value,
+    onChange,
+}: {
+    ids: { symbol: string; type: string; operator: string; value: string };
+    value: CreateAlertInput;
+    onChange: (next: CreateAlertInput) => void;
+}) {
+    const ti = useT();
+    const alertTypeLabels: Record<AlertType, string> = {
+        price_above: ti('alerts.types.priceAbove'),
+        price_below: ti('alerts.types.priceBelow'),
+        price_change: ti('alerts.types.priceChange'),
+        news: ti('alerts.types.news'),
+        earnings: ti('alerts.types.earnings'),
+    };
+    return (
+        <>
+            <div>
+                <Label htmlFor={ids.symbol} className="text-gray-300">{ti('alerts.form.symbol')}</Label>
+                <TickerSearchInput
+                    id={ids.symbol}
+                    value={value.symbol}
+                    onValueChange={(symbol) => onChange({ ...value, symbol: symbol.toUpperCase() })}
+                    onSelect={(stock) => onChange({ ...value, symbol: stock.symbol.toUpperCase() })}
+                    placeholder="AAPL"
+                    ariaLabel={ti('alerts.form.symbol')}
+                    className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm w-full"
+                />
+            </div>
+            <div>
+                <Label htmlFor={ids.type} className="text-gray-300">{ti('alerts.form.type')}</Label>
+                <Select
+                    value={value.type}
+                    onValueChange={(type: AlertType) =>
+                        onChange({
+                            ...value,
+                            type,
+                            // La dirección de price_above/price_below ya la anuncia el
+                            // tipo y el motor evalúa el OPERADOR: sin sincronizarlos se
+                            // guardaba price_below con '>' y la alerta saltaba al revés
+                            // de lo que prometía su etiqueta. En price_change la
+                            // dirección sí la elige el usuario, así que se conserva.
+                            condition: {
+                                ...value.condition,
+                                operator:
+                                    type === 'price_above'
+                                        ? '>'
+                                        : type === 'price_below'
+                                          ? '<'
+                                          : value.condition.operator,
+                            },
+                        })
+                    }
+                >
+                    <SelectTrigger id={ids.type} className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-gray-900 border-gray-600">
+                        {Object.entries(alertTypeLabels).map(([option, label]) => (
+                            <SelectItem key={option} value={option}>{label}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+            {(value.type === 'price_above' || value.type === 'price_below' || value.type === 'price_change') && (
+                <>
+                    {value.type === 'price_change' && (
+                        <div>
+                            <Label htmlFor={ids.operator} className="text-gray-300">{ti('alerts.form.operator')}</Label>
+                            <Select
+                                value={value.condition.operator === '<' ? '<' : '>'}
+                                onValueChange={(operator: CreateAlertInput['condition']['operator']) =>
+                                    onChange({ ...value, condition: { ...value.condition, operator } })
+                                }
+                            >
+                                <SelectTrigger id={ids.operator} className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent className="bg-gray-900 border-gray-600">
+                                    {/* Solo las dos direcciones que la etiqueta sabe pintar
+                                        («mayor/menor a X%»): '>=', '<=' y '==' se disparaban
+                                        bien pero se anunciaban como «menor». */}
+                                    <SelectItem value=">">{ti('alerts.form.operatorGt')}</SelectItem>
+                                    <SelectItem value="<">{ti('alerts.form.operatorLt')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    )}
+                    <div>
+                        <Label htmlFor={ids.value} className="text-gray-300">
+                            {value.type === 'price_change' ? ti('alerts.form.valuePercent') : ti('alerts.form.valuePrice')}
+                        </Label>
+                        <Input
+                            id={ids.value}
+                            // type="text" (no "number"): el input numérico rechaza la
+                            // coma decimal, así que un umbral es-ES ("1522,60")
+                            // llegaba vacío a parseLocalizedNumber. inputMode="decimal"
+                            // conserva el teclado numérico en móvil.
+                            type="text"
+                            inputMode="decimal"
+                            value={String(value.condition.value)}
+                            onChange={(event) =>
+                                onChange({ ...value, condition: { ...value.condition, value: event.target.value } })
+                            }
+                            placeholder={value.type === 'price_change' ? ti('alerts.form.percentPlaceholder') : ti('alerts.form.pricePlaceholder')}
+                            className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm"
+                        />
+                        {value.type !== 'price_change' ? (
+                            <p className="mt-1 text-xs text-gray-500">
+                                {ti('alerts.form.thresholdNote')}
+                            </p>
+                        ) : null}
+                    </div>
+                </>
+            )}
+        </>
+    );
+}
 
 function AlertsManager() {
     const cardT = useT();
@@ -97,6 +277,17 @@ function AlertsManager() {
             },
         };
     });
+    /** Regla que se esta editando y sus valores en el formulario. */
+    const [editing, setEditing] = useState<Alert | null>(null);
+    const [editData, setEditData] = useState<CreateAlertInput | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [editError, setEditError] = useState<string | null>(null);
+    const editErrorRef = useRef<HTMLDivElement | null>(null);
+    /** Regla cuyo silencio se esta configurando (dialogo de fecha). */
+    const [snoozeTarget, setSnoozeTarget] = useState<Alert | null>(null);
+    const [snoozeDate, setSnoozeDate] = useState(() => localDateAfter(7));
+    /** Regla con un PATCH de silencio/reactivacion en curso. */
+    const [snoozing, setSnoozing] = useState<string | null>(null);
 
     const loadAlerts = async () => {
         setLoading(true);
@@ -152,55 +343,69 @@ function AlertsManager() {
         if (createError) createErrorRef.current?.focus();
     }, [createError]);
 
+    useEffect(() => {
+        if (editError) editErrorRef.current?.focus();
+    }, [editError]);
+
+    /**
+     * Valida y normaliza el formulario, con las mismas reglas que la server
+     * action. Devuelve null cuando ya se avisó al usuario.
+     *
+     * Sin este filtro, un símbolo largo o con caracteres raros llegaba a la
+     * server action, que lanza ValidationError: POST /alerts 500 y, en
+     * producción, un error genérico en inglés en vez de este aviso
+     * (agent-qa 28/10).
+     */
+    const buildAlertInput = (data: CreateAlertInput): CreateAlertInput | null => {
+        if (!ALERT_SYMBOL_PATTERN.test(data.symbol.trim().toUpperCase())) {
+            toast.error(ti('alerts.errors.invalidSymbol'));
+            return null;
+        }
+        const isValueless = data.type === 'news' || data.type === 'earnings';
+        const parsed = parseLocalizedNumberDetailed(String(data.condition.value), locale);
+        if (!isValueless && !parsed.ok) {
+            // El umbral ambiguo («1,234») se rechaza enseñando el formato,
+            // como en transacciones/tesis/screener: el mensaje genérico no
+            // le dice al usuario qué corregir.
+            toast.error(parsed.error === 'ambiguous'
+                ? ti('alerts.errors.ambiguousNumber')
+                : ti('alerts.errors.invalidNumber'));
+            return null;
+        }
+        const parsedValue = parsed.ok ? parsed.value : null;
+        if ((data.type === 'price_above' || data.type === 'price_below') && (parsedValue === null || parsedValue <= 0)) {
+            toast.error(ti('alerts.errors.pricePositive'));
+            return null;
+        }
+        return {
+            ...data,
+            symbol: data.symbol.trim().toUpperCase(),
+            condition: {
+                ...data.condition,
+                // Cinturón y tirantes: aunque el select de tipo ya sincroniza
+                // la dirección, el alta y la edición derivan el operador del
+                // tipo para que un estado viejo (deep-link, HMR) nunca guarde
+                // la alerta al revés de lo que anuncia su etiqueta.
+                operator:
+                    data.type === 'price_above'
+                        ? '>'
+                        : data.type === 'price_below'
+                          ? '<'
+                          : data.condition.operator,
+                value: isValueless ? data.condition.value : (parsedValue as number),
+            },
+        };
+    };
+
     const handleCreateAlert = async () => {
         if (creating) return;
         setCreateError(null);
         try {
-            // Mismo patrón que valida createAlert en servidor. Sin este filtro,
-            // un símbolo largo o con caracteres raros llegaba a la server action,
-            // que lanza ValidationError: POST /alerts 500 y, en producción, un
-            // error genérico en inglés en vez de este aviso (agent-qa 28/10).
-            if (!ALERT_SYMBOL_PATTERN.test(formData.symbol.trim().toUpperCase())) {
-                toast.error(ti('alerts.errors.invalidSymbol'));
-                return;
-            }
-            const isValueless = formData.type === 'news' || formData.type === 'earnings';
-            const parsed = parseLocalizedNumberDetailed(String(formData.condition.value), locale);
-            if (!isValueless && !parsed.ok) {
-                // El umbral ambiguo («1,234») se rechaza enseñando el formato,
-                // como en transacciones/tesis/screener: el mensaje genérico no
-                // le dice al usuario qué corregir.
-                toast.error(parsed.error === 'ambiguous'
-                    ? ti('alerts.errors.ambiguousNumber')
-                    : ti('alerts.errors.invalidNumber'));
-                return;
-            }
-            const parsedValue = parsed.ok ? parsed.value : null;
-            if ((formData.type === 'price_above' || formData.type === 'price_below') && (parsedValue === null || parsedValue <= 0)) {
-                toast.error(ti('alerts.errors.pricePositive'));
-                return;
-            }
-            const numericValue: string | number = isValueless
-                ? formData.condition.value
-                : (parsedValue as number);
-
+            const input = buildAlertInput(formData);
+            if (!input) return;
             setCreating(true);
             const result = await createAlertResult({
-                ...formData,
-                condition: {
-                    ...formData.condition,
-                    // Cinturón y tirantes: aunque el select de tipo ya sincroniza
-                    // la dirección, el alta deriva el operador del tipo para que
-                    // un estado viejo (deep-link, HMR) nunca guarde la alerta al
-                    // revés de lo que anuncia su etiqueta.
-                    operator:
-                        formData.type === 'price_above'
-                            ? '>'
-                            : formData.type === 'price_below'
-                              ? '<'
-                              : formData.condition.operator,
-                    value: numericValue,
-                },
+                ...input,
             });
             if (!result.ok) {
                 // Rechazo de negocio (símbolo inexistente, duplicada): su
@@ -234,6 +439,72 @@ function AlertsManager() {
             }
         } finally {
             setCreating(false);
+        }
+    };
+
+    /** Abre el diálogo de edición con los valores actuales de la regla. */
+    const openEdit = (alert: Alert) => {
+        setEditError(null);
+        setEditData({ symbol: alert.symbol, type: alert.type, condition: { ...alert.condition } });
+        setEditing(alert);
+    };
+
+    const handleUpdateAlert = async () => {
+        if (saving || !editing || !editData) return;
+        setEditError(null);
+        const input = buildAlertInput(editData);
+        if (!input) return;
+        setSaving(true);
+        try {
+            await updateAlert(editing._id, input);
+            setEditing(null);
+            setEditData(null);
+            await loadAlerts();
+            toast.success(ti('alerts.toast.updated'));
+        } catch (error) {
+            if (isNextRedirectError(error)) throw error;
+            // Inline: el toast cae bajo el modal y el mensaje del motor
+            // («El operador no coincide…») es lo que hay que corregir.
+            setEditError(getFriendlyErrorMessage(error, { locale }));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    /** Silencia la regla hasta el final del día elegido (o la reactiva). */
+    const handleSnooze = async () => {
+        if (!snoozeTarget || snoozing) return;
+        const until = endOfLocalDay(snoozeDate);
+        if (!until || Date.parse(until) <= Date.now()) {
+            toast.error(ti('alerts.snooze.invalid'));
+            return;
+        }
+        setSnoozing(snoozeTarget._id);
+        try {
+            await setAlertSnooze(snoozeTarget._id, until);
+            await loadAlerts();
+            setSnoozeTarget(null);
+            toast.success(ti('alerts.toast.snoozed', { date: f.formatUserDate(snoozeDate) }));
+        } catch (error) {
+            if (isNextRedirectError(error)) throw error;
+            showErrorToast(error);
+        } finally {
+            setSnoozing(null);
+        }
+    };
+
+    const handleReactivate = async (alert: Alert) => {
+        if (snoozing) return;
+        setSnoozing(alert._id);
+        try {
+            await setAlertSnooze(alert._id, null);
+            await loadAlerts();
+            toast.success(ti('alerts.toast.reactivated'));
+        } catch (error) {
+            if (isNextRedirectError(error)) throw error;
+            showErrorToast(error);
+        } finally {
+            setSnoozing(null);
         }
     };
 
@@ -325,111 +596,11 @@ function AlertsManager() {
                             </DialogDescription>
                         </DialogHeader>
                         <div className="space-y-4 mt-4">
-                            <div>
-                                <Label htmlFor="symbol" className="text-gray-300">{ti('alerts.form.symbol')}</Label>
-                                <TickerSearchInput
-                                    id="symbol"
-                                    value={formData.symbol}
-                                    onValueChange={(value) => setFormData({ ...formData, symbol: value.toUpperCase() })}
-                                    onSelect={(stock) => setFormData({ ...formData, symbol: stock.symbol.toUpperCase() })}
-                                    placeholder="AAPL"
-                                    ariaLabel={ti('alerts.form.symbol')}
-                                    className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm w-full"
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="type" className="text-gray-300">{ti('alerts.form.type')}</Label>
-                                <Select
-                                    value={formData.type}
-                                    onValueChange={(value: AlertType) =>
-                                        setFormData({
-                                            ...formData,
-                                            type: value,
-                                            // La dirección de price_above/price_below ya la anuncia el
-                                            // tipo y el motor evalúa el OPERADOR: sin sincronizarlos se
-                                            // guardaba price_below con '>' y la alerta saltaba al revés
-                                            // de lo que prometía su etiqueta. En price_change la
-                                            // dirección sí la elige el usuario, así que se conserva.
-                                            condition: {
-                                                ...formData.condition,
-                                                operator:
-                                                    value === 'price_above'
-                                                        ? '>'
-                                                        : value === 'price_below'
-                                                          ? '<'
-                                                          : formData.condition.operator,
-                                            },
-                                        })
-                                    }
-                                >
-                                    <SelectTrigger id="type" className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent className="bg-gray-900 border-gray-600">
-                                        {Object.entries(alertTypeLabels).map(([value, label]) => (
-                                            <SelectItem key={value} value={value}>{label}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            {(formData.type === 'price_above' || formData.type === 'price_below' || formData.type === 'price_change') && (
-                                <>
-                                    {formData.type === 'price_change' && (
-                                    <div>
-                                        <Label htmlFor="operator" className="text-gray-300">{ti('alerts.form.operator')}</Label>
-                                        <Select
-                                            value={formData.condition.operator === '<' ? '<' : '>'}
-                                            onValueChange={(value: CreateAlertInput['condition']['operator']) =>
-                                                setFormData({
-                                                    ...formData,
-                                                    condition: { ...formData.condition, operator: value }
-                                                })
-                                            }
-                                        >
-                                            <SelectTrigger id="operator" className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent className="bg-gray-900 border-gray-600">
-                                                {/* Solo las dos direcciones que la etiqueta sabe pintar
-                                                    («mayor/menor a X%»): '>=', '<=' y '==' se disparaban
-                                                    bien pero se anunciaban como «menor». */}
-                                                <SelectItem value=">">{ti('alerts.form.operatorGt')}</SelectItem>
-                                                <SelectItem value="<">{ti('alerts.form.operatorLt')}</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                    )}
-                                    <div>
-                                        <Label htmlFor="value" className="text-gray-300">
-                                            {formData.type === 'price_change' ? ti('alerts.form.valuePercent') : ti('alerts.form.valuePrice')}
-                                        </Label>
-                                        <Input
-                                            id="value"
-                                            // type="text" (no "number"): el input numérico
-                                            // rechaza la coma decimal, así que un umbral
-                                            // es-ES ("1522,60") llegaba vacío a
-                                            // parseLocalizedNumber. inputMode="decimal"
-                                            // conserva el teclado numérico en móvil.
-                                            type="text"
-                                            inputMode="decimal"
-                                            value={formData.condition.value}
-                                            onChange={(e) =>
-                                                setFormData({
-                                                    ...formData,
-                                                    condition: { ...formData.condition, value: e.target.value }
-                                                })
-                                            }
-                                            placeholder={formData.type === 'price_change' ? ti('alerts.form.percentPlaceholder') : ti('alerts.form.pricePlaceholder')}
-                                            className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm"
-                                        />
-                                        {formData.type !== 'price_change' ? (
-                                            <p className="mt-1 text-xs text-gray-500">
-                                                {ti('alerts.form.thresholdNote')}
-                                            </p>
-                                        ) : null}
-                                    </div>
-                                </>
-                            )}
+                            <AlertFormFields
+                                ids={{ symbol: 'symbol', type: 'type', operator: 'operator', value: 'value' }}
+                                value={formData}
+                                onChange={setFormData}
+                            />
                             {createError ? (
                                 <div
                                     ref={createErrorRef}
@@ -454,6 +625,107 @@ function AlertsManager() {
                             <Button onClick={handleCreateAlert} disabled={creating} aria-busy={creating} className="w-full min-h-[44px] text-sm sm:text-xs">
                                 {ti('alerts.create')}
                             </Button>
+                        </div>
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog open={editing !== null} onOpenChange={(next) => {
+                        if (!next) {
+                            setEditing(null);
+                            setEditData(null);
+                            setEditError(null);
+                        }
+                    }}>
+                    <DialogContent className="bg-gray-800 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle className="text-gray-100">{ti('alerts.edit.title')}</DialogTitle>
+                            <DialogDescription className="text-gray-400">
+                                {editing ? getAlertLabel(editing) : ''}
+                            </DialogDescription>
+                        </DialogHeader>
+                        {editData ? (
+                            <div className="space-y-4 mt-4">
+                                <AlertFormFields
+                                    ids={{ symbol: 'edit-symbol', type: 'edit-type', operator: 'edit-operator', value: 'edit-value' }}
+                                    value={editData}
+                                    onChange={setEditData}
+                                />
+                                {editError ? (
+                                    <div
+                                        ref={editErrorRef}
+                                        role="alert"
+                                        tabIndex={-1}
+                                        className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200 outline-none"
+                                    >
+                                        {editError}
+                                    </div>
+                                ) : null}
+                                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => { setEditing(null); setEditData(null); setEditError(null); }}
+                                        className="min-h-[44px] sm:min-h-0"
+                                    >
+                                        {cardT('common.actions.cancel')}
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        onClick={handleUpdateAlert}
+                                        disabled={saving}
+                                        aria-busy={saving}
+                                        className="min-h-[44px] sm:min-h-0"
+                                    >
+                                        {cardT('common.actions.save')}
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : null}
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog open={snoozeTarget !== null} onOpenChange={(next) => {
+                        if (!next) setSnoozeTarget(null);
+                    }}>
+                    <DialogContent className="bg-gray-800 border-gray-700 w-[calc(100vw-2rem)] sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle className="text-gray-100">{ti('alerts.snooze.title')}</DialogTitle>
+                            <DialogDescription className="text-gray-400">
+                                {snoozeTarget ? getAlertLabel(snoozeTarget) : ''}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4 mt-4">
+                            <div>
+                                <Label htmlFor="snooze-until" className="text-gray-300">{ti('alerts.snooze.until')}</Label>
+                                <Input
+                                    id="snooze-until"
+                                    type="date"
+                                    min={localDateAfter(0)}
+                                    value={snoozeDate}
+                                    onChange={(event) => setSnoozeDate(event.target.value)}
+                                    className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm"
+                                />
+                                <p className="mt-1 text-xs text-gray-500">{ti('alerts.snooze.note')}</p>
+                            </div>
+                            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setSnoozeTarget(null)}
+                                    className="min-h-[44px] sm:min-h-0"
+                                >
+                                    {cardT('common.actions.cancel')}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    onClick={handleSnooze}
+                                    disabled={snoozing !== null}
+                                    aria-busy={snoozing !== null}
+                                    className="min-h-[44px] sm:min-h-0"
+                                >
+                                    {ti('alerts.snooze.confirm')}
+                                </Button>
+                            </div>
                         </div>
                     </DialogContent>
                 </Dialog>
@@ -502,14 +774,40 @@ function AlertsManager() {
                 </div>
             ) : (
                 <div className="space-y-3">
-                    {alerts.map((alert) => (
+                    {alerts.map((alert) => {
+                        const priceView = alertPriceView(alert);
+                        const snoozeUntil = activeSnooze(alert.snoozedUntil);
+                        const skipNote = alertSkipNote(alert.lastResultStatus, ti, {
+                            date: alert.lastCloseDate ? f.formatUserDate(alert.lastCloseDate) : null,
+                        });
+                        return (
                         <div
                             key={alert._id}
                             className="flex flex-col gap-3 p-4 bg-gray-900/50 rounded-lg border border-gray-700/50 sm:flex-row sm:items-center sm:justify-between"
                         >
                             <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-gray-200 break-words">
-                                    {getAlertLabel(alert)}
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <p className="text-sm font-medium text-gray-200 break-words">
+                                        {getAlertLabel(alert)}
+                                    </p>
+                                    {snoozeUntil !== null ? (
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-800 px-2 py-0.5 text-xs text-amber-300">
+                                            <BellOff aria-hidden="true" className="h-3.5 w-3.5" />
+                                            {ti('alerts.list.snoozedUntil', { date: f.formatUserDate(alert.snoozedUntil) })}
+                                        </span>
+                                    ) : null}
+                                </div>
+                                <p className="mt-1 text-xs text-gray-400">
+                                    {ti('alerts.list.priceCurrent')}:{' '}
+                                    {priceView ? f.formatNumber(priceView.price, { maximumFractionDigits: 4 }) : cardT('common.na')}
+                                    {alert.lastCloseDate
+                                        ? ` · ${ti('alerts.list.closeOf', { date: f.formatUserDate(alert.lastCloseDate) })}`
+                                        : null}
+                                    {' · '}
+                                    {ti('alerts.list.distance')}:{' '}
+                                    {priceView
+                                        ? f.formatPercent(priceView.distance, { fromRatio: false, digits: 1 })
+                                        : cardT('common.na')}
                                 </p>
                                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                                     <p className="text-xs text-gray-500">
@@ -526,7 +824,7 @@ function AlertsManager() {
                                         {alert.lastEvaluatedAt
                                             ? ti('alerts.list.motorEvaluated', { date: f.formatUserDateTime(alert.lastEvaluatedAt), count: String(alert.triggerCount), channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)) })
                                             : ti('alerts.list.motorPending')}
-                                        {alertSkipNote(alert.lastResultStatus, ti) ? ` · ${alertSkipNote(alert.lastResultStatus, ti)}` : null}
+                                        {skipNote ? ` · ${skipNote}` : null}
                                     </p>
                                     {alert.symbol ? (
                                         <Link
@@ -537,8 +835,60 @@ function AlertsManager() {
                                         </Link>
                                     ) : null}
                                 </div>
+                                {/* Estado real de los canales: la regla entrega en la app; correo y
+                                    push se activan por tipo de aviso arriba y Telegram en Ajustes.
+                                    Nada de prometer un canal que no esta configurado. */}
+                                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+                                    <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
+                                    <Link href="#alertas-email" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                        {ti('alerts.channels.emailPush')}
+                                    </Link>
+                                    <Link href="/settings#telegram" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                        {telegram?.configured
+                                            ? ti('alerts.channels.telegramConfigured')
+                                            : ti('alerts.channels.telegramMissing')}
+                                    </Link>
+                                </p>
                             </div>
-                            <div className="flex items-center justify-end gap-1">
+                            <div className="flex flex-wrap items-center justify-end gap-1">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openEdit(alert)}
+                                    aria-label={ti('alerts.list.editAria', { label: getAlertLabel(alert) })}
+                                    className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                >
+                                    <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                                    {ti('alerts.list.edit')}
+                                </Button>
+                                {snoozeUntil !== null ? (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => handleReactivate(alert)}
+                                        disabled={snoozing === alert._id}
+                                        aria-busy={snoozing === alert._id}
+                                        className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                    >
+                                        <BellRing aria-hidden="true" className="h-3.5 w-3.5" />
+                                        {ti('alerts.list.reactivate')}
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                            setSnoozeDate(localDateAfter(7));
+                                            setSnoozeTarget(alert);
+                                        }}
+                                        disabled={snoozing === alert._id}
+                                        aria-busy={snoozing === alert._id}
+                                        className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                    >
+                                        <BellOff aria-hidden="true" className="h-3.5 w-3.5" />
+                                        {ti('alerts.list.snooze')}
+                                    </Button>
+                                )}
                                 {alert.symbol ? (
                                     <Button
                                         variant="outline"
@@ -566,7 +916,8 @@ function AlertsManager() {
                                 </Button>
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                     <p className="text-xs text-gray-500">
                         {ti('alerts.list.thresholdNote')}
                     </p>

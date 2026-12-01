@@ -168,7 +168,7 @@ export default function PushNotifications() {
     const serverReady = status?.enabled === true && Boolean(status.public_key);
 
     return (
-        <section data-testid="push-notifications" className="rounded-lg border border-gray-700/60 bg-surface-1 p-4 space-y-3">
+        <section data-testid="push-notifications" id="alertas-push" className="rounded-lg border border-gray-700/60 bg-surface-1 p-4 space-y-3">
             <h2 className="text-lg font-semibold text-white">{ti('alerts.push.title')}</h2>
             {support === 'checking' || (support === 'ready' && statusLoading) ? (
                 <p aria-hidden="true" className="h-5" data-testid="push-loading-space" />

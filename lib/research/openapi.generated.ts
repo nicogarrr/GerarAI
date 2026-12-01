@@ -238,7 +238,18 @@ export interface paths {
         delete: operations["deactivate_alert_rule_api_alerts_rules__rule_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Alert Rule
+         * @description Edita una regla del propio usuario (y solo esa).
+         *
+         *     ``db.get`` aplica el filtro de tenant de la sesion: una regla de otra
+         *     cuenta es 404 en la carga, antes de tocar nada. El cuerpo no admite
+         *     ``tenant_id`` ni ``company_id``; la compania solo cambia por ``ticker``
+         *     resuelto con ``resolve_company``. La validacion de tipo/operador/umbral es
+         *     la misma del alta (``_validate_alert_threshold``) y el guardado reutiliza
+         *     ``AlertRuleService.update``.
+         */
+        patch: operations["update_alert_rule_api_alerts_rules__rule_id__patch"];
         trace?: never;
     };
     "/api/alerts/telegram-link": {
@@ -7400,6 +7411,31 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * AlertRuleUpdate
+         * @description Edicion parcial de una regla existente.
+         *
+         *     Solo campos de la regla: ni ``tenant_id`` ni ``company_id`` se aceptan. La
+         *     compania se cambia con ``ticker``, resuelto por la propia ruta; la regla se
+         *     carga con el filtro de tenant de la sesion, asi que un id de otra cuenta
+         *     responde 404 y nunca se puede mover una regla ajena.
+         */
+        AlertRuleUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /** Alert Type */
+            alert_type?: ("price_above" | "price_below" | "price_change" | "news" | "earnings") | null;
+            /** Channels */
+            channels?: ("in_app" | "telegram")[] | null;
+            /** Operator */
+            operator?: (">" | "<" | ">=" | "<=" | "==") | null;
+            /** Snoozed Until */
+            snoozed_until?: string | null;
+            /** Ticker */
+            ticker?: string | null;
+            /** Value */
+            value?: number | string | null;
         };
         /** AlertsTelegramStatusOut */
         AlertsTelegramStatusOut: {
@@ -16380,6 +16416,52 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_alert_rule_api_alerts_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+            };
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRuleUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
