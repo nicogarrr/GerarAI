@@ -175,6 +175,8 @@
     "deactivateConfirmTitle": "Deactivate the subscription?",
     "deactivateConfirmDescription": "The current link will stop working in the calendars that use it. You can create a new one, but those calendars will need to subscribe again.",
     "regenerateNote": "For security the link cannot be shown again: regenerating creates a new one and the previous one stops working. To change the filter, deactivate and create a new subscription.",
+    "regenerateConfirmTitle": "Regenerate the calendar link?",
+    "regenerateConfirmDescription": "The current link will stop working immediately. You will need to subscribe again with the new link.",
     "create": "Create subscription",
     "providerAria": "Calendar provider",
     "stepApple1": "Tap \"Subscribe with Apple Calendar\".",

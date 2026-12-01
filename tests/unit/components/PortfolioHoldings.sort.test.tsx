@@ -19,7 +19,7 @@ vi.mock('@/components/portfolio/HoldingSignals', () => ({
 vi.mock('@/components/portfolio/ImportIBKRButton', () => ({ default: () => <span>import-ibkr</span> }));
 vi.mock('@/components/portfolio/ImportImageButton', () => ({ default: () => <span>import-image</span> }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => <span>add-tx</span> }));
-import PortfolioHoldings, { sortHoldings } from '@/components/portfolio/PortfolioHoldings';
+import PortfolioHoldings, { holdingGainKnown, sortHoldings } from '@/components/portfolio/PortfolioHoldings';
 
 function holding(over: Record<string, unknown> = {}) {
     return {
@@ -63,6 +63,19 @@ describe('Posiciones: ordenar', () => {
     it('con una sola posición no hay selector', () => {
         render(<PortfolioHoldings holdings={[holding()]} userId="u" />);
         expect(screen.queryByLabelText('Ordenar por')).not.toBeInTheDocument();
+    });
+});
+
+describe('G/P con el precio de una venta ejecutada', () => {
+    it('una venta es una marca observable; una compra sola no', () => {
+        expect(holdingGainKnown(holding({ quoteMissing: true, pnlBasis: 'last_sell' }))).toBe(true);
+        expect(holdingGainKnown(holding({ quoteMissing: true, pnlBasis: null }))).toBe(false);
+    });
+
+    it('la fila explica que la G/P es estimada y con qué fecha', () => {
+        render(<PortfolioHoldings holdings={[holding({ quoteMissing: true, pnlBasis: 'last_sell', markDate: '2024-06-03' })]} userId="u" />);
+        expect(screen.getAllByText(/G\/P estimada al último precio de venta/).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/3 jun 2024/).length).toBeGreaterThan(0);
     });
 });
 

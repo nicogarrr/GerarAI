@@ -442,6 +442,9 @@ describe('SubscriptionManager', () => {
         expect(screen.getByText('Cartera y watchlist')).toBeInTheDocument();
         expect(screen.getByText(/creada el/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Regenerar enlace' }));
+        // Regenerar pide confirmación: sin confirmar no se crea nada.
+        expect(createCalendarFeed).not.toHaveBeenCalled();
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Regenerar enlace' }));
         await screen.findByLabelText('Enlace de suscripción');
         expect(createCalendarFeed).toHaveBeenCalledWith('followed');
         // El enlace aparece antes de que termine useTransition; espera el

@@ -12612,6 +12612,8 @@ export interface components {
             fx_rate: number | null;
             /** Holding Days */
             holding_days: number | null;
+            /** Mark Date */
+            mark_date: string | null;
             /** Market Price */
             market_price: number | null;
             /** Market Value */
@@ -12624,6 +12626,8 @@ export interface components {
             name: string;
             /** Native Currency */
             native_currency: string;
+            /** Pnl Basis */
+            pnl_basis: "last_sell" | null;
             /** Pnl Fx Effect Base */
             pnl_fx_effect_base: number | null;
             /** Pnl Price Effect Base */

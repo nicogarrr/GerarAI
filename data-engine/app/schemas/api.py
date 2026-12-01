@@ -1763,6 +1763,10 @@ class PortfolioPositionItemOut(BaseModel):
     holding_days: int | None
     fiscal_bucket: Literal["corto_plazo", "largo_plazo"] | None
     quote_missing: bool
+    # "last_sell": el precio es el de una venta ejecutada y la G/P es una
+    # estimación observable; None: sin cotización y sin marca publicable.
+    pnl_basis: Literal["last_sell"] | None
+    mark_date: str | None
     cost_reconciliation: PortfolioCostReconciliationOut | None
 
 

@@ -199,7 +199,15 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
             </table>
           </div>
           {result.stated_value_per_share !== null && result.stated_gap !== null && Math.abs(result.stated_gap) >= 0.005 ? <p className="text-xs text-amber-200/90">{t('research.sotp.statedGap', { stated: perShare(result.stated_value_per_share), computed: perShare(result.value_per_share) })}</p> : null}
-          {result.price_covered_by.length && result.price !== null ? <p className="text-xs text-gray-400">{t('research.sotp.priceCovered', { price: perShare(result.price), parts: result.price_covered_by.map((p) => `${p.name} (${perShare(p.value_per_share)})`).join(' + ') })}</p> : null}
+          {(() => {
+            // `price_covered_by` incluye acumulados que aún NO cubren el
+            // precio (covers_price=false). Pintarlos todos afirmaba «ya lo
+            // cubre» con una suma de 35 US$ frente a una acción de 354 US$.
+            const covered = result.price_covered_by.filter((part) => part.covers_price);
+            return covered.length > 0 && result.price !== null
+              ? <p className="text-xs text-gray-400">{t('research.sotp.priceCovered', { price: perShare(result.price), parts: covered.map((p) => `${p.name} (${perShare(p.value_per_share)})`).join(' + ') })}</p>
+              : null;
+          })()}
           {result.scenarios.length ? (
             <div className="space-y-1">
               <h4 className="text-sm font-semibold text-gray-200">{t('research.sotp.scenarios')}</h4>

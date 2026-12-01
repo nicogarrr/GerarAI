@@ -175,6 +175,8 @@
     "deactivateConfirmTitle": "¿Desactivar la suscripción?",
     "deactivateConfirmDescription": "El enlace actual dejará de funcionar en los calendarios que lo están usando. Podrás crear uno nuevo, pero habrá que volver a suscribirlos.",
     "regenerateNote": "Por seguridad el enlace no se puede volver a mostrar: regenerarlo crea uno nuevo y el anterior deja de funcionar. Para cambiar el filtro, desactiva y crea una suscripción nueva.",
+    "regenerateConfirmTitle": "¿Regenerar el enlace del calendario?",
+    "regenerateConfirmDescription": "El enlace actual dejará de funcionar inmediatamente. Tendrás que volver a suscribirte con el nuevo enlace.",
     "create": "Crear suscripción",
     "providerAria": "Proveedor de calendario",
     "stepApple1": "Pulsa «Suscribirse con Apple Calendar».",

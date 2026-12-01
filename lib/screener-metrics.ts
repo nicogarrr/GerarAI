@@ -49,6 +49,11 @@ for (const g of GROUPS) for (const k of g.keys) BY_KEY.set(k, { group: g.title, 
 
 export type MetricOption = { key: string; label: string; group: string; unit: UnitKind; hasData: boolean };
 
+/** Unidad de una métrica canónica; una clave desconocida se trata como número. */
+export function metricUnit(key: string): UnitKind {
+  return BY_KEY.get(key)?.unit ?? 'number';
+}
+
 
 /**
  * Métricas elegibles. Las personalizadas usan el valor tal cual lo devuelve su

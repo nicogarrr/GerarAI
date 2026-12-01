@@ -83,6 +83,22 @@ def test_capture_values_at_par_and_writes_child_rows(db):
     assert db.scalars(select(CashDailySnapshot)).all()[0].balance_base == Decimal("500")
 
 
+def test_manual_cash_change_without_flow_blocks_twr(db):
+    cash = CashBalance(currency="EUR", balance=Decimal("1000"), as_of=YESTERDAY)
+    db.add(cash)
+    db.commit()
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+
+    cash.balance = Decimal("2000")
+    cash.as_of = TODAY
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.metadata_["manual_cash_change"] is True
+    assert snapshot.daily_return is None
+    assert snapshot.cumulative_twr is None
+
+
 def test_capture_consolidates_duplicate_cash_rows(db):
     db.add(CashBalance(currency="EUR", balance=Decimal("100"), as_of=TODAY))
     db.add(CashBalance(currency="EUR", balance=Decimal("50"), as_of=TODAY))

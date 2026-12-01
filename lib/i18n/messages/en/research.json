@@ -1587,6 +1587,7 @@
     "firstBuy": "First purchase",
     "valuationHold": "Valuation on hold: {reason}",
     "noQuote": "No live quote: the value uses the price of your last trade. The gain can’t be calculated until there is a quote.",
+    "estimatedGain": "P/L estimated at the last sale price ({date}); it is an observable reference, not a current quote.",
     "noValue": "No value in {currency}: the price or the exchange rate is missing.",
     "costUnknown": "Purchase cost unknown. The gain can’t be calculated.",
     "noBaseCost": "No cost in {currency}: a purchase is missing its exchange rate. The gain in {currency} can’t be calculated.",

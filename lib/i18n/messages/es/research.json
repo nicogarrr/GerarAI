@@ -1587,6 +1587,7 @@
     "firstBuy": "Primera compra",
     "valuationHold": "Valoración en suspensión: {reason}",
     "noQuote": "Sin cotización real: el valor usa el precio de tu última operación. La plusvalía no se puede calcular hasta tener una cotización.",
+    "estimatedGain": "G/P estimada al último precio de venta ({date}); es una referencia observable, no una cotización actual.",
     "noValue": "Sin valor en {currency}: falta el precio o el tipo de cambio.",
     "costUnknown": "Coste de adquisición desconocido. No se puede calcular la plusvalía.",
     "noBaseCost": "Sin coste en {currency}: falta el tipo de cambio de alguna compra. No se puede calcular la plusvalía en {currency}.",

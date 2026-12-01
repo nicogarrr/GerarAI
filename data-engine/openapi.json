@@ -16479,6 +16479,17 @@
             ],
             "title": "Holding Days"
           },
+          "mark_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark Date"
+          },
           "market_price": {
             "anyOf": [
               {
@@ -16530,6 +16541,18 @@
           "native_currency": {
             "title": "Native Currency",
             "type": "string"
+          },
+          "pnl_basis": {
+            "anyOf": [
+              {
+                "const": "last_sell",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl Basis"
           },
           "pnl_fx_effect_base": {
             "anyOf": [
@@ -16664,6 +16687,8 @@
           "holding_days",
           "fiscal_bucket",
           "quote_missing",
+          "pnl_basis",
+          "mark_date",
           "cost_reconciliation"
         ],
         "title": "PortfolioPositionItemOut",
