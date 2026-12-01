@@ -2,7 +2,7 @@
 // NOTA: las funciones de nivel DCA (mapDcaSignals, dcaLevelText) pertenecen a la
 // zona congelada DCA y no se ejercitan aquí a propósito.
 import { describe, expect, it } from 'vitest';
-import { fairValueGapPercent, mapFairValues, type HoldingFairValue } from '@/lib/portfolio/holding-signals';
+import { fairValueGapPercent, fairValueLabelText, mapFairValues, type HoldingFairValue } from '@/lib/portfolio/holding-signals';
 
 describe('mapFairValues', () => {
     it('mapea lecturas válidas a mayúsculas con su procedencia', () => {
@@ -37,6 +37,37 @@ describe('mapFairValues', () => {
     it('una respuesta sin items devuelve mapa vacío', () => {
         expect(mapFairValues(null)).toEqual({});
         expect(mapFairValues({ items: 'no' })).toEqual({});
+    });
+});
+
+describe('fairValueLabelText', () => {
+    it('traduce la tesis publicada con y sin «(antigua)»', () => {
+        expect(fairValueLabelText('Tesis publicada v3 (antigua)', 'en')).toBe('Published thesis v3 (old)');
+        expect(fairValueLabelText('Tesis publicada v12', 'en')).toBe('Published thesis v12');
+    });
+
+    it('traduce las etiquetas reales del motor tras #6194: base + « · valor esperado»', () => {
+        expect(fairValueLabelText('Motor de valoración · valor esperado', 'en')).toBe('Valuation engine · expected value');
+        expect(fairValueLabelText('Motor de valoración (orientativo) · valor esperado', 'en')).toBe('Valuation engine (indicative) · expected value');
+    });
+
+    it('sufijos fijos se traducen y el método (texto libre) pasa tal cual', () => {
+        expect(fairValueLabelText('Motor de valoración · valor esperado · con inputs estimados', 'en')).toBe('Valuation engine · expected value · with estimated inputs');
+        expect(fairValueLabelText('Motor de valoración (orientativo) · valor esperado · con avisos del modelo', 'en')).toBe('Valuation engine (indicative) · expected value · with model warnings');
+        expect(fairValueLabelText('Motor de valoración · valor esperado · DCF', 'en')).toBe('Valuation engine · expected value · DCF');
+    });
+
+    it('etiquetas viejas del motor y textos fijos siguen traduciéndose; lo desconocido pasa tal cual', () => {
+        expect(fairValueLabelText('Motor de valoración', 'en')).toBe('Valuation engine');
+        expect(fairValueLabelText('Motor de valoración (orientativo)', 'en')).toBe('Valuation engine (indicative)');
+        expect(fairValueLabelText('Valor justo', 'en')).toBe('Fair value');
+        expect(fairValueLabelText('Sin valor justo', 'en')).toBe('No fair value');
+        expect(fairValueLabelText('Otra cosa', 'en')).toBe('Otra cosa');
+    });
+
+    it('en español la etiqueta pasa tal cual', () => {
+        expect(fairValueLabelText('Motor de valoración · valor esperado', 'es')).toBe('Motor de valoración · valor esperado');
+        expect(fairValueLabelText('Tesis publicada v3', 'es')).toBe('Tesis publicada v3');
     });
 });
 

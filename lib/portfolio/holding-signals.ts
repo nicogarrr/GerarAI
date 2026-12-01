@@ -107,9 +107,18 @@ export function fairValueLabelText(label: string, locale: string = 'es'): string
     if (locale !== 'en') return label;
     const thesis = /^Tesis publicada v(\d+)( \(antigua\))?$/.exec(label);
     if (thesis) return `Published thesis v${thesis[1]}${thesis[2] ? ' (old)' : ''}`;
+    // El motor rotula «Motor de valoración[( (orientativo))][ · valor esperado]» y puede
+    // encadenar sufijos fijos (« · con inputs estimados», « · con avisos del modelo») o el
+    // método (texto libre). Se traducen la base y los sufijos fijos; el método pasa tal cual.
+    const engine = /^Motor de valoración( \(orientativo\))?( · valor esperado)?/.exec(label);
+    if (engine) {
+        const tail = label
+            .slice(engine[0].length)
+            .replaceAll(' · con inputs estimados', ' · with estimated inputs')
+            .replaceAll(' · con avisos del modelo', ' · with model warnings');
+        return `Valuation engine${engine[1] ? ' (indicative)' : ''}${engine[2] ? ' · expected value' : ''}${tail}`;
+    }
     const known: Record<string, string> = {
-        'Motor de valoración': 'Valuation engine',
-        'Motor de valoración (orientativo)': 'Valuation engine (indicative)',
         'Valor justo': 'Fair value',
         'Sin valor justo': 'No fair value',
     };
