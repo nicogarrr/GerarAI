@@ -20,4 +20,11 @@ describe('Qué ha cambiado', () => {
         markVisitRead(local, session, 'chg', new Date('2026-10-31T11:00:00Z'));
         expect(resolveVisitBaseline(local, session, 'CHG', new Date('2026-10-31T12:00:00Z'))).toBe('2026-10-31T11:00:00.000Z');
     });
+
+    it('«Marcar como leído» escribe la ISO en sesión y en local con la clave en mayúsculas', () => {
+        const local = store(); const session = store();
+        markVisitRead(local, session, 'aapl', new Date('2026-12-01T16:00:00Z'));
+        expect(local.getItem('cavaai:last-visit:AAPL')).toBe('2026-12-01T16:00:00.000Z');
+        expect(session.getItem('cavaai:visit-baseline:AAPL')).toBe('2026-12-01T16:00:00.000Z');
+    });
 });
