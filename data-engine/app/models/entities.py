@@ -3504,3 +3504,18 @@ class ManagementAlignmentSnapshot(TenantOwnedMixin, Base, TimestampMixin):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     version: Mapped[int] = mapped_column(Integer)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class ThesisVote(TenantOwnedMixin, Base, TimestampMixin):
+    """«Me sirve» sobre una version PUBLICADA de tesis. Solo lectura de la tesis:
+    nunca entra en valoracion, puerta de publicacion ni texto. ``holds_position``
+    se calcula en servidor al votar; el cliente no lo envia."""
+    __tablename__ = "thesis_votes"
+    __table_args__ = (
+        UniqueConstraint("thesis_version_id", "tenant_id", "user_id", name="uq_thesis_vote_voter"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    thesis_version_id: Mapped[int] = mapped_column(ForeignKey("thesis_versions.id", ondelete="CASCADE"), index=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    holds_position: Mapped[bool] = mapped_column(Boolean, default=False)
