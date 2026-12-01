@@ -129,6 +129,11 @@
     "netIncomeMinority": "Beneficio neto atribuible a minoritarios",
     "netIncomeTotal": "Beneficio neto total",
     "sharesRepurchased": "Acciones recompradas",
-    "shortTermInvestments": "Inversiones a corto plazo"
+    "shortTermInvestments": "Inversiones a corto plazo",
+    "backlogConversion": "Conversión de cartera de pedidos",
+    "revenueTiming": "Momento de reconocimiento de ingresos",
+    "operatingLeverage": "Apalancamiento operativo",
+    "churn": "Tasa de cancelación",
+    "capex": "Inversión de capital"
   }
 }
