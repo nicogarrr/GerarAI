@@ -235,6 +235,31 @@ describe('DiscoverIdeasBlock', () => {
         expect(tickers).toEqual(['CONMARGEN', 'NOMARGEN']);
     });
 
+    it('un margen ausente a la izquierda tambien ordena como el peor', async () => {
+        const noMargin = pick('NOMARGEN', 0.5, 99) as Record<string, any>;
+        noMargin.valuation.marginOfSafety = datum(null);
+        mocks.unified = unified([pick('CONMARGEN', 0.0, 10), noMargin]);
+        render(await DiscoverIdeasBlock());
+
+        const tickers = screen.getAllByText(/^(NOMARGEN|CONMARGEN)$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['CONMARGEN', 'NOMARGEN']);
+    });
+
+    it.each([
+        ['sin calidad primero', 0],
+        ['sin calidad despues', 1],
+    ] as const)('a igual margen, la calidad ausente ordena como la peor (%s)', async (_label, nullFirst) => {
+        const noQuality = pick('SINCALIDAD', 0.2, 50) as Record<string, any>;
+        noQuality.quality.score = datum(null);
+        const withQuality = pick('CONCALIDAD', 0.2, 50);
+        const items = nullFirst === 0 ? [noQuality, withQuality] : [withQuality, noQuality];
+        mocks.unified = unified(items);
+        render(await DiscoverIdeasBlock());
+
+        const tickers = screen.getAllByText(/^(SINCALIDAD|CONCALIDAD)$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['CONCALIDAD', 'SINCALIDAD']);
+    });
+
     it('una cifra no declarada se pinta ausente y el nombre igual al ticker no se repite', async () => {
         const row = pick('AAA', 0.2, 70) as Record<string, any>;
         row.valuation.marginOfSafety = datum(null);
