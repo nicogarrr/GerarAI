@@ -1373,12 +1373,13 @@ def test_cash_lista_saldos():
     db.scalars.return_value.all.return_value = [
         SimpleNamespace(currency="EUR", balance=Decimal("10"),
                         settled_cash=Decimal("8"),
-                        interest_rate=Decimal("0.01"), source="manual"),
+                        interest_rate=Decimal("0.01"), source="manual",
+                        as_of=date(2026, 11, 30)),
     ]
     salida = p.cash(db=db)
     assert salida == [{"currency": "EUR", "balance": 10.0,
                        "settled_cash": 8.0, "interest_rate": 0.01,
-                       "source": "manual"}]
+                       "source": "manual", "as_of": "2026-11-30"}]
 
 
 # --- IBKR: guardia de tenant e importaciones ------------------------------------

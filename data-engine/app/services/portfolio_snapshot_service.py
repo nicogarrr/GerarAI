@@ -585,5 +585,8 @@ class PortfolioSnapshotService:
                 ambiguous.append(transaction.id)
                 continue
             amount = transaction.quantity * transaction.price * rate
-            total += amount if transaction.action == "deposit" else -amount
+            # El import IBKR guarda la retirada con importe NEGATIVO y la manual
+            # con importe positivo: una retirada resta siempre, sea cual sea el
+            # signo guardado (antes la importada sumaba y falseaba el TWR).
+            total += amount if transaction.action == "deposit" else -abs(amount)
         return total, ambiguous
