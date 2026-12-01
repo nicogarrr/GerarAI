@@ -162,6 +162,44 @@ describe('DiscoverMarketBlock', () => {
         expect(screen.getByText('S&P 500')).toBeTruthy();
         expect(screen.getAllByText(esDiscover.market.moversUnavailable).length).toBeGreaterThan(0);
     });
+
+    it('sin movimientos comparables lo declara en ambas listas', async () => {
+        mocks.movers = movers([], []);
+        render(await DiscoverMarketBlock());
+
+        expect(screen.getAllByText(esDiscover.market.moversEmpty)).toHaveLength(2);
+    });
+
+    it('datos de movers sin las listas se tratan como vacíos, nunca como fallo', async () => {
+        mocks.movers = { data: { as_of: '2026-11-28', universe: 100, most_active: [] }, error: null };
+        render(await DiscoverMarketBlock());
+
+        expect(screen.getAllByText(esDiscover.market.moversEmpty)).toHaveLength(2);
+        expect(screen.queryByText(esDiscover.market.moversUnavailable)).toBeNull();
+    });
+
+    it('variación ausente se pinta N/D apagada y un nombre igual al ticker no se repite', async () => {
+        mocks.movers = movers([
+            { ...mover, ticker: 'SINVAR', name: 'Sinvar Holdings', change_pct: null },
+            { ...mover, ticker: 'MISMO', name: ' mismo ', change_pct: 1.2 },
+            { ...mover, ticker: 'NONAME', name: null, change_pct: -0.5 },
+            { ...mover, ticker: 'PLANO', name: null, change_pct: 0 },
+        ], []);
+        render(await DiscoverMarketBlock());
+
+        const na = screen.getByText('N/D');
+        expect(na.className.split(/\s+/)).toContain('text-gray-500');
+        expect(screen.getByText('Sinvar Holdings')).toBeTruthy();
+        expect(document.querySelector('p[title=" mismo "]')).toBeNull();
+        expect(document.querySelector('p[title]')).toBeTruthy();
+        const gain = screen.getByText('+1,20 %');
+        expect(gain.className.split(/\s+/)).toContain('text-good');
+        const loss = screen.getByText('-0,50 %');
+        expect(loss.className.split(/\s+/)).toContain('text-bad');
+        // 0 % no es una bajada: se pinta en verde (el formateador omite el signo en cero a propósito).
+        const flat = screen.getByText('0,00 %');
+        expect(flat.className.split(/\s+/)).toContain('text-good');
+    });
 });
 
 describe('DiscoverIdeasBlock', () => {
@@ -325,6 +363,86 @@ describe('DiscoverWeekBlock', () => {
         render(await DiscoverWeekBlock());
 
         expect(screen.getByText(esDiscover.week.emptyNoFollow)).toBeTruthy();
+    });
+
+    it('conteos no declarados cuentan como 0: se declara que no sigues nada', async () => {
+        const cal = calendar([], {}) as Record<string, unknown>;
+        delete cal.held_count;
+        delete cal.watchlist_count;
+        mocks.calendar = cal;
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText(esDiscover.week.emptyNoFollow)).toBeTruthy();
+    });
+
+    it('etiqueta el origen watchlist y no inventa origen cuando falta', async () => {
+        const sinOrigen = event('SOR', 'dividend_ex', 'Ex de SOR', '2026-12-02') as Record<string, unknown>;
+        delete sinOrigen.origin;
+        mocks.calendar = calendar([
+            { ...event('WL', 'earnings', 'Resultados de WL', '2026-12-01'), origin: 'watchlist' },
+            sinOrigen,
+        ]);
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText('1 dic 2026 · Resultados · watchlist')).toBeTruthy();
+        expect(screen.getByText('2 dic 2026 · Ex-dividendo')).toBeTruthy();
+    });
+
+    it('a misma fecha ordena por tipo y luego por ticker', async () => {
+        mocks.calendar = calendar([
+            event('DIVP', 'dividend_payment', 'Pago de DIVP', '2026-12-02'),
+            event('ZZZ', 'earnings', 'Resultados de ZZZ', '2026-12-02'),
+            event('DIVX', 'dividend_ex', 'Ex de DIVX', '2026-12-02'),
+            event('AAA', 'earnings', 'Resultados de AAA', '2026-12-02'),
+        ]);
+        render(await DiscoverWeekBlock());
+
+        const tickers = screen.getAllByText(/^(DIVP|ZZZ|DIVX|AAA)$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['AAA', 'ZZZ', 'DIVX', 'DIVP']);
+        expect(screen.getByText(/Pago de dividendo/)).toBeTruthy();
+    });
+
+    it('más de 6 eventos se recortan con enlace al calendario', async () => {
+        const events = Array.from({ length: 8 }, (_, i) => event(`EV${i}`, 'earnings', `Resultados ${i}`, `2026-12-0${i + 1}`));
+        mocks.calendar = calendar(events);
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getAllByText(/^EV\d$/)).toHaveLength(6);
+        expect(screen.queryByText('EV6')).toBeNull();
+        expect(screen.queryByText('EV7')).toBeNull();
+        expect(screen.getByText('2 más en el calendario')).toBeTruthy();
+    });
+
+    it('justo 6 eventos no muestran enlace de más', async () => {
+        mocks.calendar = calendar(Array.from({ length: 6 }, (_, i) => event(`SEIS${i}`, 'earnings', `R ${i}`, `2026-12-0${i + 1}`)));
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getAllByText(/^SEIS\d$/)).toHaveLength(6);
+        expect(screen.queryByText(/más en el calendario/)).toBeNull();
+    });
+
+    it('calendario no disponible sin eventos se declara caído, no vacío', async () => {
+        mocks.calendar = calendar([], { status: 'unavailable' });
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText(esDiscover.week.unavailable)).toBeTruthy();
+        expect(screen.queryByText(esDiscover.week.empty)).toBeNull();
+    });
+
+    it('datos desde copia guardada (stale) se avisan como parciales aunque el status sea ok', async () => {
+        mocks.calendar = calendar([event('ACME', 'earnings', 'Resultados de ACME')], { stale_days: ['2026-12-01'] });
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText(esDiscover.week.partial)).toBeTruthy();
+        expect(screen.getByText('ACME')).toBeTruthy();
+    });
+
+    it('parcial sin eventos visibles no muestra el aviso de parcialidad', async () => {
+        mocks.calendar = calendar([], { status: 'partial' });
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText(esDiscover.week.empty)).toBeTruthy();
+        expect(screen.queryByText(esDiscover.week.partial)).toBeNull();
     });
 });
 
