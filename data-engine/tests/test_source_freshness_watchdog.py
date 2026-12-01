@@ -207,6 +207,8 @@ def test_recuperacion_cierra_episodio_y_un_nuevo_stale_alerta(db):
         select(ResearchAlert).order_by(ResearchAlert.id.desc())
     ).first()
     assert alerta_rec.severity == "info" and "recuperada" in alerta_rec.title
+    assert alerta_rec.metadata_["audience"] == "internal_ops"
+    assert alerta_rec.metadata_["transition"] == "recovered"
 
     again = wd.emit_source_freshness_alerts(db, now=latest, inventory_provider=stale,
                                             last_states={})
