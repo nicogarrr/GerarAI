@@ -91,7 +91,9 @@ def test_commit_wire_and_reimport_dedup(monkeypatch) -> None:
     assert payload["duplicates_skipped"] == 0
     assert payload["import_batch"].startswith("csv-")
 
-    # Reimportar el mismo lote: mismo batch, pata omitida como duplicada.
+    # Reimportar con la fila desplazada (2 -> 3): mismo batch e identidad, pata
+    # omitida como duplicada.
+    body["transactions"][0]["row_number"] = 3
     res2 = signed_request(
         client, SECRET, tenant, user, "POST", "/api/portfolio/import/commit",
         json_body=body,

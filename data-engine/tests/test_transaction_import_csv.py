@@ -322,6 +322,77 @@ def test_commit_skips_exact_duplicates_and_records_provenance(env):
         assert count == 1
 
 
+def test_reimport_with_shifted_row_number_skips_duplicate(env):
+    """El row_number no forma parte de la identidad: fila 2 y luego fila 3 = duplicado."""
+    _, factory, _, _ = env
+    service = TransactionImportService()
+    with factory() as s:
+        s.info["tenant_id"] = "tenant-csv-test"
+        first = service.commit_import(s, [ParsedTransaction(
+            row_number=2, ticker="SAN.MC", date="2024-01-15", action="buy",
+            quantity=100, price=3.5, fees=1.0, currency="EUR",
+        )], source_filename="broker.csv")
+        second = service.commit_import(s, [ParsedTransaction(
+            row_number=3, ticker="SAN.MC", date="2024-01-15", action="buy",
+            quantity=100, price=3.5, fees=1.0, currency="EUR",
+        )], source_filename="broker.csv")
+
+        assert first["imported_count"] == 1
+        assert second["imported_count"] == 0
+        assert second["duplicates_skipped"] == 1
+        assert s.query(Transaction).filter(Transaction.action == "buy").count() == 1
+
+
+def test_reimport_recognises_legacy_batch_external_id(env):
+    """Un id antiguo csv-{lote}-{huella}-{k} también cuenta como la misma pata."""
+    _, factory, _, _ = env
+    service = TransactionImportService()
+    tx = ParsedTransaction(
+        row_number=2, ticker="SAN.MC", date="2024-01-15", action="buy",
+        quantity=100, price=3.5, fees=1.0, currency="EUR",
+    )
+    with factory() as s:
+        s.info["tenant_id"] = "tenant-csv-test"
+        service.commit_import(s, [tx], source_filename="broker.csv")
+        row = s.query(Transaction).filter(Transaction.action == "buy").one()
+        digest, occurrence = row.external_id.removeprefix("csv-").rsplit("-", 1)
+        row.external_id = f"csv-0123456789ab-{digest}-{occurrence}"
+        s.commit()
+
+        second = service.commit_import(s, [tx], source_filename="broker.csv")
+        assert second["imported_count"] == 0
+        assert second["duplicates_skipped"] == 1
+        assert s.query(Transaction).filter(Transaction.action == "buy").count() == 1
+
+
+def test_reimport_with_an_added_row_does_not_duplicate_existing_operations(env):
+    """Añadir una fila al CSV cambia el lote, pero no duplica las patas ya importadas."""
+    _, factory, _, _ = env
+    service = TransactionImportService()
+    original = [
+        ParsedTransaction(row_number=2, ticker="SAN.MC", date="2024-01-15", action="buy",
+                          quantity=10, price=3.5, fees=0.0, currency="EUR"),
+        ParsedTransaction(row_number=3, ticker="IBE.MC", date="2024-01-16", action="buy",
+                          quantity=5, price=11.0, fees=0.0, currency="EUR"),
+    ]
+    with factory() as s:
+        s.info["tenant_id"] = "tenant-csv-test"
+        first = service.commit_import(s, original, source_filename="broker.csv")
+        second = service.commit_import(
+            s,
+            original + [
+                ParsedTransaction(row_number=4, ticker="SAN.MC", date="2024-01-17",
+                                  action="buy", quantity=2, price=4.0, fees=0.0, currency="EUR"),
+            ],
+            source_filename="broker.csv",
+        )
+
+        assert first["imported_count"] == 2
+        assert second["imported_count"] == 1
+        assert second["duplicates_skipped"] == 2
+        assert s.query(Transaction).filter(Transaction.action == "buy").count() == 3
+
+
 def test_preview_isin_column_warns_and_validates():
     """Una columna ISIN se valida como ISIN y se avisa de la resolución; no pasa como ticker."""
     service = TransactionImportService()
@@ -346,6 +417,34 @@ def test_preview_ambiguous_date_warns():
     assert result.success is True
     assert any("ambigua" in w.message for w in result.warnings)
     assert result.preview_items[0].date == "2024-02-01"
+
+
+def test_preview_dividend_rejects_share_quantity():
+    """Un dividendo no lleva 100 acciones: el importe va en price y cantidad 0/1."""
+    service = TransactionImportService()
+    content = (
+        "ticker;date;action;quantity;price;currency\n"
+        "SAN.MC;2024-01-15;dividendo;100;0,25;EUR\n"
+    )
+    result = service.preview_import(content.encode(), "dividendos.csv")
+    assert result.success is False
+    assert result.valid_rows_count == 0
+    assert result.invalid_rows_count == 1
+    error = next(e for e in result.errors if e.field == "quantity")
+    assert "0 o 1" in error.message
+    assert "100" in error.message
+
+
+def test_preview_dividend_accepts_amount_in_price_with_unit_quantity():
+    service = TransactionImportService()
+    content = (
+        "ticker;date;action;quantity;price;currency\n"
+        "SAN.MC;2024-01-15;dividendo;1;25,00;EUR\n"
+    )
+    result = service.preview_import(content.encode(), "dividendos.csv")
+    assert result.success is True
+    assert result.preview_items[0].quantity == 1.0
+    assert result.preview_items[0].price == 25.0
 
 
 def test_commit_resolves_isin_to_registered_ticker(env):
@@ -457,12 +556,15 @@ def test_identical_legitimate_operations_all_import_and_reimport_skips(env):
         assert second["imported_count"] == 0
         assert second["duplicates_skipped"] == 2
 
-        # Importar solo UNA de las patas otra vez: no es duplicado (solo hay 2, se pide la 3a)
+        # Sin id del bróker, una fila suelta idéntica a una ya importada no se
+        # distingue de un reintento: se omite. Para dar de alta otra compra
+        # idéntica real hay que incluir las dos ocurrencias en el mismo fichero.
         third = service.commit_import(s, rows[:1], source_filename="b.csv")
-        assert third["imported_count"] == 1
+        assert third["imported_count"] == 0
+        assert third["duplicates_skipped"] == 1
 
         count = s.query(Transaction).filter(Transaction.action == "buy").count()
-        assert count == 3
+        assert count == 2
 
 
 def test_reimport_with_new_company_does_not_duplicate(env):
