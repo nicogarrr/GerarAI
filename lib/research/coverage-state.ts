@@ -66,6 +66,18 @@ export function visibleThesisRating(
   if (!rating) return null;
   const status = snapshot.latest_thesis?.status;
   if (!thesisIsPublic(status)) return null;
+  return visiblePublishedThesisRating(rating, snapshot);
+}
+
+/** Igual que `visibleThesisRating`, para una versión que YA está publicada.
+ *  La página del documento no depende del estado de `latest_thesis` (puede
+ *  haber un borrador más nuevo), pero un veredicto de valoración sigue
+ *  prohibido si la valoración no es publicable. */
+export function visiblePublishedThesisRating(
+  rating: string | null | undefined,
+  snapshot: Parameters<typeof researchValuability>[0],
+): string | null {
+  if (!rating) return null;
   if (VALUATION_VERDICTS.has(rating) && researchValuability(snapshot) === NOT_VALUABLE) return null;
   return rating;
 }

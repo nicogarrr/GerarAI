@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOT_VALUABLE, modelConditionState, researchValuability, visibleThesisRating } from '@/lib/research/coverage-state';
+import { NOT_VALUABLE, modelConditionState, researchValuability, visiblePublishedThesisRating, visibleThesisRating } from '@/lib/research/coverage-state';
 
 const good = { latest_thesis: { status: 'published' }, model_summary: { status: 'ok', publishable: true }, valuation_summary: { status: 'ok' } };
 
@@ -59,5 +59,15 @@ describe('visibleThesisRating', () => {
             expect(visibleThesisRating('attractive', { ...good, latest_thesis: { status } })).toBeNull();
         }
         expect(visibleThesisRating('hold', { ...good, latest_thesis: null })).toBeNull();
+    });
+});
+
+describe('visiblePublishedThesisRating', () => {
+    it('oculta el veredicto de valoración aunque el documento esté publicado', () => {
+        const blocked = { ...good, model_summary: { status: 'ok', publishable: false } };
+        expect(visiblePublishedThesisRating('expensive', blocked)).toBeNull();
+        expect(visiblePublishedThesisRating('cheap', blocked)).toBeNull();
+        expect(visiblePublishedThesisRating('hold', blocked)).toBe('hold');
+        expect(visiblePublishedThesisRating('expensive', good)).toBe('expensive');
     });
 });
