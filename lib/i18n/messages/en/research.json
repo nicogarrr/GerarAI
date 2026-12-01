@@ -329,6 +329,7 @@
     "frequencyHint": "INFERRED from the stored history",
     "frequencyNoRecords": "N/A: no payments recorded.",
     "frequencyInsufficient": "N/A: the stored history does not cover 12 months.",
+    "frequencyNotInferred": "N/A: frequency not inferred from the history.",
     "frequencyLoadError": "N/A: the history could not be loaded.",
     "historyTitle": "Dividend history",
     "historyRange": "From {desde} to {hasta} (last 5 years)",

@@ -147,14 +147,15 @@ describe('DividendSnapshotPanel', () => {
     expect(screen.getByText('otra_fuente')).toBeVisible();
   });
 
-  it('frecuencia no inferida con historial presente cae a cero pagos (?? 0), nunca a una frecuencia inventada', async () => {
+  it('frecuencia no inferida se declara N/D, nunca cero pagos ni frecuencia inventada', async () => {
     await show({
       dividends: { ...dividends, frequency_basis: 'trailing_12m', frequency_per_year: null },
     });
 
-    // Comportamiento fijado: count = null ?? 0 = 0 y se pinta 'Sin pagos en 12 meses'
-    // aunque la tabla tenga pagos. Un ?? 4 pintaria 'Trimestral' y mentiria doblemente.
-    expect(screen.getByText('Sin pagos en 12 meses')).toBeVisible();
+    // Veracidad: ausente = N/D. Un ?? 0 pintaria 'Sin pagos en 12 meses' con la tabla
+    // llena debajo; un ?? 4 pintaria 'Trimestral'. Ambos mienten.
+    expect(screen.getByText('N/D: frecuencia no inferida del historial.')).toBeVisible();
+    expect(screen.queryByText('Sin pagos en 12 meses')).toBeNull();
     expect(screen.queryByText(/Trimestral/)).toBeNull();
     expect(screen.getByRole('table')).toBeVisible();
   });

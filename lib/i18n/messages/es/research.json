@@ -329,6 +329,7 @@
     "frequencyHint": "INFERIDO del historial guardado",
     "frequencyNoRecords": "N/D: sin pagos registrados.",
     "frequencyInsufficient": "N/D: el historial guardado no cubre 12 meses.",
+    "frequencyNotInferred": "N/D: frecuencia no inferida del historial.",
     "frequencyLoadError": "N/D: no se pudo cargar el historial.",
     "historyTitle": "Historial de dividendos",
     "historyRange": "Del {desde} al {hasta} (últimos 5 años)",
