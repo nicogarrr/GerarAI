@@ -25,4 +25,18 @@ describe('metricLabel', () => {
         expect(metricLabel('shares repurchased')).toBe('Acciones recompradas');
         expect(metricLabel('short term investments')).toBe('Inversiones a corto plazo');
     });
+
+    it('acepta la variante snake_case de cada métrica nueva, en ambos idiomas', () => {
+        expect(metricLabel('finance_income_cost')).toBe('Ingresos y gastos financieros');
+        expect(metricLabel('finance_lease_additions')).toBe('Nuevas deudas por arrendamiento financiero');
+        expect(metricLabel('lease_liabilities_current')).toBe('Pasivos por arrendamiento corriente');
+        expect(metricLabel('lease_liabilities_noncurrent')).toBe('Pasivos por arrendamiento no corriente');
+        expect(metricLabel('net_income_minority')).toBe('Beneficio neto atribuible a minoritarios');
+        expect(metricLabel('net_income_total')).toBe('Beneficio neto total');
+        expect(metricLabel('shares_repurchased')).toBe('Acciones recompradas');
+        expect(metricLabel('short_term_investments')).toBe('Inversiones a corto plazo');
+        expect(metricLabel('finance_income_cost', 'en')).toBe('Finance income and costs');
+        expect(metricLabel('net_income_minority', 'en')).toBe('Net income attributable to minority interests');
+        expect(metricLabel('short_term_investments', 'en')).toBe('Short-term investments');
+    });
 });

@@ -141,7 +141,6 @@
   "tabs": {
     "loadingChart": "Cargando gráfico",
     "loadingSection": "Cargando la sección",
-    "headerTitle": "Resumen",
     "partialNotice": "Cartera parcialmente disponible: {message}. Reintenta en unos segundos.",
     "region": "Secciones de la cartera",
     "tabSummary": "Resumen",

@@ -141,7 +141,6 @@
   "tabs": {
     "loadingChart": "Loading chart",
     "loadingSection": "Loading the section",
-    "headerTitle": "Summary",
     "partialNotice": "Portfolio partially available: {message}. Try again in a few seconds.",
     "region": "Portfolio sections",
     "tabSummary": "Summary",
