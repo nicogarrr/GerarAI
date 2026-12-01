@@ -32,3 +32,9 @@ def test_ticker_none_is_compared_as_empty_name():
     assert _is_unverified_stub(_co(name=None, ticker=None)) is True
     assert _is_unverified_stub(_co(name="", ticker=None)) is True
     assert _is_unverified_stub(_co(name="X", ticker=None)) is False
+
+
+def test_ticker_is_compared_case_insensitively():
+    assert _is_unverified_stub(_co(name="ZZZZ", ticker="zzzz")) is True
+    assert _is_unverified_stub(_co(name="zzzz", ticker="ZZZZ")) is True
+    assert _is_unverified_stub(_co(name="ZZZZ", ticker=" zzzz ")) is True
