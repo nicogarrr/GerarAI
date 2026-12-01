@@ -19,6 +19,7 @@ import { WatchlistMembership, WatchlistEntry, WatchlistCount } from '@/component
 import WatchlistRemoveButton from '@/components/watchlist/WatchlistRemoveButton';
 import WatchlistBuyAction from '@/components/watchlist/WatchlistBuyAction';
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
+import WatchlistRefreshButton from '@/components/watchlist/WatchlistRefreshButton';
 import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
 import { sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
@@ -548,7 +549,10 @@ export default async function WatchlistPage({
                 </div>
                 {/* Alta directa desde la página (QA 2026-10-19: antes solo se
                     podía añadir desde la ficha research o el screener). */}
-                <WatchlistAddButton followedSymbols={watchlistItems.map((item) => item.symbol)} />
+                <div className="flex flex-wrap items-center gap-2">
+                    <WatchlistRefreshButton />
+                    <WatchlistAddButton followedSymbols={watchlistItems.map((item) => item.symbol)} />
+                </div>
             </div>
 
             {unavailable ? (
