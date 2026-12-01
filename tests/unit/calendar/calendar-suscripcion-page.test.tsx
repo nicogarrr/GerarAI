@@ -19,6 +19,9 @@ const getCalendarFeed = vi.fn();
 vi.mock('@/lib/actions/calendar-feed.actions', () => ({ getCalendarFeed: () => getCalendarFeed() }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => false }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
+vi.mock('@/components/research/ResearchRateLimited', () => ({
+    default: ({ waitSeconds }: { waitSeconds: number }) => <p>reintento en {waitSeconds} s</p>,
+}));
 
 let managerProps: Record<string, unknown> = {};
 vi.mock('@/components/calendar/SubscriptionManager', () => ({
@@ -95,6 +98,14 @@ describe('página de suscripción al calendario', () => {
     it('otro error del backend se propaga, no se disfraza', async () => {
         getCalendarFeed.mockRejectedValue(new AppError('boom', 'RESEARCH_API_ERROR', 500));
         await expect(CalendarSubscriptionPage()).rejects.toThrow('boom');
+    });
+
+    it('429: pantalla de reintento con espera, no la de backend caído', async () => {
+        getCalendarFeed.mockRejectedValue(new AppError('rate limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 2 }));
+        render(await CalendarSubscriptionPage());
+        // Retry-After de 2 s se eleva al mínimo de 60 s (la ventana del gate).
+        expect(screen.getByText('reintento en 60 s')).toBeInTheDocument();
+        expect(screen.queryByText('backend caído')).not.toBeInTheDocument();
     });
 
     it('estado de la suscripción llega al gestor', async () => {

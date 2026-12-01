@@ -14,6 +14,9 @@ vi.mock('@/components/calendar/DividendCalendarEvents', () => ({
 vi.mock('@/components/system/BackendOffline', () => ({
   default: ({ retryHref }: { retryHref: string }) => <a href={retryHref}>Backend offline</a>,
 }));
+vi.mock('@/components/research/ResearchRateLimited', () => ({
+  default: ({ waitSeconds }: { waitSeconds: number }) => <p>reintento en {waitSeconds} s</p>,
+}));
 
 import DividendCalendarPage, { generateMetadata } from '@/app/(root)/calendar/dividendos/page';
 import type { DividendCalendar } from '@/lib/actions/catalysts.actions';
@@ -87,6 +90,23 @@ describe('Dividend calendar page', () => {
     render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole('link', { name: 'Backend offline' })).toHaveAttribute('href', '/calendar/dividendos');
+  });
+
+  it('un 429 muestra la pantalla de reintento con espera, no la de backend caído', async () => {
+    getDividendCalendar.mockRejectedValueOnce(new AppError('rate limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 120 }));
+
+    render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByText('reintento en 120 s')).toBeVisible();
+    expect(screen.queryByText('Backend offline')).not.toBeInTheDocument();
+  });
+
+  it('un 429 sin Retry-After espera el mínimo de 60 s (la ventana del gate)', async () => {
+    getDividendCalendar.mockRejectedValueOnce(new AppError('rate limited', 'RESEARCH_API_ERROR', 429, {}));
+
+    render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByText('reintento en 60 s')).toBeVisible();
   });
 
   it('un 4xx del backend no se disfraza de caída: se propaga', async () => {
