@@ -11,15 +11,22 @@
  *   node scripts/value-scorecard.mjs --metrics docs/value/metrics-2026-12-01.json
  *   node scripts/value-scorecard.mjs --json
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+
+/** El JSON más reciente de docs/value (el nombre lleva la fecha ISO). */
+function latestMetricsPath(dir = path.resolve('docs/value')) {
+  const files = readdirSync(dir).filter((f) => /^metrics-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  if (!files.length) throw new Error(`Sin metrics-AAAA-MM-DD.json en ${dir}`);
+  return path.join(dir, files[files.length - 1]);
+}
 
 const args = process.argv.slice(2);
 const json = args.includes('--json');
 const metricsIndex = args.indexOf('--metrics');
 const metricsPath = metricsIndex >= 0 && args[metricsIndex + 1]
   ? args[metricsIndex + 1]
-  : path.resolve('docs/value/metrics-2026-12-01.json');
+  : latestMetricsPath();
 
 const m = JSON.parse(readFileSync(metricsPath, 'utf8'));
 

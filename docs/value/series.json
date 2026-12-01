@@ -1,0 +1,20 @@
+{
+  "series": [
+    {
+      "as_of": "2026-12-01",
+      "score": 45.1,
+      "dimensions": {
+        "cobertura": 0,
+        "decisión": 0,
+        "confianza": 100,
+        "acción": 80,
+        "aprendizaje": 50,
+        "experiencia": 81.3
+      },
+      "cents_session": 2.5,
+      "gross_eur_month": 0.2,
+      "first_thesis_generation_seconds": 161,
+      "delta": null
+    }
+  ]
+}
