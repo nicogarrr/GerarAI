@@ -1858,7 +1858,12 @@ def _apply_cash_delta(
         db.flush()
         return row
     current = sum((row.balance for row in rows), Decimal("0"))
-    return _consolidate_cash_rows(db, rows, balance=current + delta, as_of=as_of, source=source)
+    # Una venta retroactiva no puede hacer retroceder la fecha de la foto de
+    # caja: el saldo es actual y se valora con el FX de hoy, no con el de 2024.
+    snapshot_as_of = max((row.as_of for row in rows), default=as_of)
+    return _consolidate_cash_rows(
+        db, rows, balance=current + delta, as_of=max(snapshot_as_of, as_of), source=source
+    )
 
 
 @router.put("/cash", response_model=CashBalanceOut)
