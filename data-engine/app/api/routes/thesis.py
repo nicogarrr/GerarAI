@@ -258,7 +258,12 @@ def latest_thesis(ticker: str, db: Session = Depends(get_db)) -> dict:
     if thesis is None or thesis.status != "published":
         # Sin tesis publicada propia, se sirve la publicada por otro tenant en
         # solo lectura. La cartera, watchlist, notas y alertas no se comparten.
-        shared_thesis = service.latest_shared_published(db, ticker)
+        # La publicada propia del tenant (aunque sea anterior) tiene prioridad:
+        # la compartida solo entra si no tiene ninguna publicada propia.
+        shared_thesis = (
+            None if service.latest_published(db, ticker) is not None
+            else service.latest_shared_published(db, ticker)
+        )
         if shared_thesis is not None:
             thesis = shared_thesis
             shared = True

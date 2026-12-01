@@ -217,3 +217,46 @@ def test_snapshot_shared_layer_picks_the_highest_published_version(world):
     service = CompanySnapshotService()
     assert service._shared_published_theses(db, [company.id])[company.id].executive_summary == "v4"
     assert service.build(db, company).latest_thesis.executive_summary == "v4"
+
+
+# --- la publicada propia (aunque sea anterior) gana a la compartida ---------------------
+
+def test_own_older_published_beats_the_shared_one_in_latest(world):
+    session_for, (a, b) = world
+    _add(session_for, b, 1, "published", "propia antigua de B")
+    _add(session_for, b, 2, "draft", "borrador reciente de B")
+    _add(session_for, a, 4, "published", "publicada mas alta de A")
+    out = _latest(session_for(b))
+    assert out["shared"] is False
+    assert out["executive_summary"] != "publicada mas alta de A"
+    assert out["version"] in (1, 2)  # nunca la v4 de A
+
+
+def test_own_older_published_beats_the_shared_one_in_the_snapshot(world):
+    session_for, (a, b) = world
+    _add(session_for, b, 1, "published", "propia antigua de B")
+    _add(session_for, b, 2, "final", "final reciente de B")
+    _add(session_for, a, 4, "published", "publicada mas alta de A")
+    db = session_for(b)
+    company = db.query(Company).filter(Company.ticker == TICKER).one()
+    service = CompanySnapshotService()
+    for snap in (
+        service.build(db, company).model_dump(mode="json"),
+        service.build_many(db, [company])[company.id].model_dump(mode="json"),
+    ):
+        assert snap["latest_thesis"]["shared"] is False
+        assert snap["latest_thesis"]["version"] == 2
+
+
+def test_shared_only_when_the_tenant_has_no_published_of_its_own(world):
+    session_for, (a, b) = world
+    _add(session_for, b, 1, "draft", "solo borrador de B")
+    _add(session_for, a, 4, "published", "de A")
+    out = _latest(session_for(b))
+    assert out["shared"] is True and out["version"] == 4
+    db = session_for(b)
+    company = db.query(Company).filter(Company.ticker == TICKER).one()
+    service = CompanySnapshotService()
+    assert service._published_theses_by_scope(db, [company.id])[1] == set()
+    assert service._published_theses_by_scope(db, []) == ({}, set())
+    assert service.build(db, company).latest_thesis.shared is True
