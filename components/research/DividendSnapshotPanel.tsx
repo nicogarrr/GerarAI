@@ -25,7 +25,10 @@ function frequencyText(dividends: CompanyDividends | null, ti: TranslateFn, na: 
   if (dividends.frequency_basis === 'insufficient_coverage') {
     return { value: na, hint: ti('research.dividends.frequencyInsufficient') };
   }
-  const count = dividends.frequency_per_year ?? 0;
+  if (dividends.frequency_per_year == null) {
+    return { value: na, hint: ti('research.dividends.frequencyNotInferred') };
+  }
+  const count = dividends.frequency_per_year;
   if (count === 0) {
     return { value: ti('research.dividends.frequencyNoPayments'), hint: ti('research.dividends.frequencyHint') };
   }
