@@ -29,6 +29,7 @@ import type { Formatters } from '@/lib/format';
 import { getFormat, getT } from '@/lib/i18n/server';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { formatScreenCriterionRight, formatScreenCriterionValue, formatScreenRank, screenCriterionMetricLabel, screenMissingFieldsLabel, screenRankingFormulaLabel } from '@/lib/screener-results';
+import { SCREENER_PRESETS, screenerPresetHref } from '@/lib/screener-presets';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -248,6 +249,23 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 pb-28">
       <header className="border-b border-gray-800 pb-5"><p className="text-sm font-semibold uppercase text-teal-300">{t('screener.screens.eyebrow')}</p><h1 className="mt-1 text-3xl font-bold text-gray-100">{t('nav.screeners')}</h1></header>
+
+      <section aria-labelledby="screener-presets-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+        <h2 id="screener-presets-title" className="text-lg font-semibold text-gray-100">{t('screener.screens.presets.title')}</h2>
+        <p className="mt-1 text-sm text-gray-400">{t('screener.screens.presets.subtitle')}</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {SCREENER_PRESETS.map((preset) => (
+            <li key={preset.key}>
+              <Link
+                className="inline-flex min-h-11 items-center rounded-full border border-teal-400/25 bg-teal-400/5 px-4 text-sm text-teal-200 hover:border-teal-300/50 hover:text-teal-100"
+                href={screenerPresetHref(preset)}
+              >
+                {t(preset.labelKey)}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {/*
         Orden por lo que el usuario viene a ver: primero los resultados, luego

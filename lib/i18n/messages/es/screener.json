@@ -202,6 +202,16 @@
   "screens": {
     "metaDescription": "Fórmulas seguras contra el motor de análisis, con cobertura, confianza y ranking; filtros guardados y métricas personalizadas.",
     "eyebrow": "Descubrimiento de empresas",
+    "presets": {
+      "title": "Filtros de un clic",
+      "subtitle": "Ejecuta un criterio habitual sobre las 2.138 empresas del motor y ajusta después el ranking o el valor.",
+      "roic": "Calidad · ROIC ≥ 15 %",
+      "netMargin": "Márgenes · margen neto ≥ 15 %",
+      "growth": "Crecimiento · ingresos ≥ 10 %",
+      "lowDebt": "Deuda · deuda neta/EBITDA ≤ 2×",
+      "dividend": "Dividendos · rentabilidad ≥ 3 %",
+      "marginOfSafety": "Valoración · margen de seguridad ≥ 20 %"
+    },
     "resultsTitle": "Resultados del filtro",
     "matchesOne": "{count} coincidencia",
     "matchesMany": "{count} coincidencias",

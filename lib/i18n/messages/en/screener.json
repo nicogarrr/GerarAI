@@ -202,6 +202,16 @@
   "screens": {
     "metaDescription": "Safe formulas run against the analysis engine, with coverage, confidence and ranking; saved filters and custom metrics.",
     "eyebrow": "Company discovery",
+    "presets": {
+      "title": "One-click filters",
+      "subtitle": "Run a common criterion across the engine's 2,138 companies, then adjust the ranking or the value.",
+      "roic": "Quality · ROIC ≥ 15%",
+      "netMargin": "Margins · net margin ≥ 15%",
+      "growth": "Growth · revenue ≥ 10%",
+      "lowDebt": "Debt · net debt/EBITDA ≤ 2×",
+      "dividend": "Dividends · yield ≥ 3%",
+      "marginOfSafety": "Valuation · margin of safety ≥ 20%"
+    },
     "resultsTitle": "Filter results",
     "matchesOne": "{count} match",
     "matchesMany": "{count} matches",
