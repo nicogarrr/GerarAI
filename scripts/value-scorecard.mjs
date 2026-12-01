@@ -95,6 +95,47 @@ const sensitivity = [214, 519, 1000, 1500].map((companies) => {
   };
 });
 
+/*
+ * Valor fiscal [estimado]: NO entra en la nota 0-100 ni en los totales
+ * €/mes hasta que Nico apruebe su inclusión. Solo se miden en firme las
+ * partes con datos reales (deducción 0588 calculada y exceso reclamable en
+ * origen, ambos del motor fiscal); el resto son supuestos explícitos y
+ * conservadores, sobrescribibles desde `taxes.assumptions` del JSON.
+ * Sin bloque `taxes` en el JSON no se emite sección: no se inventan datos.
+ */
+const TAX_ASSUMPTION_DEFAULTS = {
+  gestor_fee_eur_year: 60, // gestoría con cartera extranjera: 60-250 €/año; mínimo
+  hourly_value_eur: 25,
+  minutes_per_flag: 15,
+  sanction_omission_probability_pct: 5, // P(no presentar el 720 sin el aviso)
+  sanction_expected_eur: 1500, // multa esperada post-TJUE (proporcional), conservadora
+};
+const tx = m.taxes ?? null;
+let taxesValue = null;
+if (tx) {
+  const a = { ...TAX_ASSUMPTION_DEFAULTS, ...(tx.assumptions ?? {}) };
+  const gestorAvoided = (tx.reports_complete ?? 0) > 0 ? a.gestor_fee_eur_year : 0;
+  const sanctionAvoided = (tx.modelo720_drafts_above_threshold ?? 0) > 0
+    ? (a.sanction_omission_probability_pct / 100) * a.sanction_expected_eur
+    : 0;
+  const friction = (tx.manual_review_flags ?? 0) * (a.minutes_per_flag / 60) * a.hourly_value_eur;
+  taxesValue = {
+    label: '[estimado]',
+    firm_eur_year: {
+      double_tax_deduction: tx.double_tax_deduction_eur_year ?? 0,
+      excess_reclaimable_at_source: tx.excess_reclaimable_eur_year ?? 0,
+    },
+    estimated_eur_year: {
+      gestor_avoided: gestorAvoided,
+      sanction_720_avoided: Number(sanctionAvoided.toFixed(2)),
+      review_friction: -Number(friction.toFixed(2)),
+    },
+    errors_detected_flags: tx.manual_review_flags ?? 0,
+    assumptions: a,
+    note: 'Fuera de la nota 0-100 y de los totales €/mes hasta aprobación de Nico. En firme solo lo medido con datos reales; el resto son supuestos conservadores.',
+  };
+}
+
 if (json) {
   console.log(JSON.stringify({
     as_of: m.as_of,
@@ -114,6 +155,7 @@ if (json) {
       value_eur_month: Number(s.value_eur_month.toFixed(2)),
       cents_session: Number(s.cents_session.toFixed(1)),
     })),
+    taxes: taxesValue,
   }, null, 2));
   process.exit(0);
 }
@@ -149,6 +191,16 @@ if (m.commercial) {
   console.log(line('  email', m.commercial.email_default_on ? 'activo' : 'opt-in apagado'));
   console.log(line('  push', m.commercial.push_enabled ? 'activo' : 'no activado'));
   console.log(line('  telegram', m.commercial.telegram_enabled ? 'activo' : 'sin configurar'));
+}
+if (taxesValue) {
+  console.log('');
+  console.log('Valor fiscal [estimado] · fuera de la nota y de los totales hasta aprobación');
+  console.log(line('  0588 (firme)', `€${taxesValue.firm_eur_year.double_tax_deduction.toFixed(2)}`, ' /año'));
+  console.log(line('  reclamar origen (firme)', `€${taxesValue.firm_eur_year.excess_reclaimable_at_source.toFixed(2)}`, ' /año'));
+  console.log(line('  gestor evitado', `€${taxesValue.estimated_eur_year.gestor_avoided.toFixed(2)}`, ' /año [estimado]'));
+  console.log(line('  sanción 720', `€${taxesValue.estimated_eur_year.sanction_720_avoided.toFixed(2)}`, ' /año [estimado]'));
+  console.log(line('  fricción revisión', `€${taxesValue.estimated_eur_year.review_friction.toFixed(2)}`, ' /año [estimado]'));
+  console.log(line('  errores detectados', taxesValue.errors_detected_flags, ' flags'));
 }
 console.log('');
 console.log('Sensibilidad: si el análisis visible cubriera N empresas');

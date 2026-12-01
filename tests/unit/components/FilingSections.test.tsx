@@ -112,6 +112,30 @@ describe('FilingSection con datos', () => {
         expect(item.textContent).toMatch(/deducción N\/D/);
     });
 
+    it('exceso sobre el tope del convenio se muestra como a reclamar en origen, nunca sumado a la deducción', () => {
+        // 350 retenidos con tope de convenio 200: 150 se reclaman en origen.
+        renderFiling(filing({ double_taxation: {
+            status: 'calculada_con_tme_manual', total_deduction_base: 200, spanish_withholding_base: { amount: 0 },
+            countries: [{ country: 'CH', gross_base: 1000, withheld_base: 350, treaty_rate: 0.15, treaty_cap_base: 200,
+                tme_limit_base: 250, limit_applied: 'tope_convenio', deduction_base: 200, excess_reclaimable_base: 150 }],
+        } }));
+        const item = screen.getByRole('list', { name: 'Deducción 0588 por país' });
+        expect(item.textContent).toMatch(/a reclamar en origen 150,00\s€/);
+        expect(item.textContent).toMatch(/deducción 200,00\s€/);
+        expect(item.textContent).not.toMatch(/deducción 350,00\s€/);
+        expect(screen.getByText(/no cabe en la casilla 0588/)).toBeInTheDocument();
+    });
+
+    it('sin exceso reclamable no se muestra la etiqueta ni la nota', () => {
+        renderFiling(filing({ double_taxation: {
+            status: 'calculada_con_tme_manual', total_deduction_base: 15, spanish_withholding_base: { amount: 0 },
+            countries: [{ country: 'US', gross_base: 100, withheld_base: 15, treaty_rate: 0.15, treaty_cap_base: 15,
+                tme_limit_base: 20, limit_applied: 'tope_convenio', deduction_base: 15, excess_reclaimable_base: 0 }],
+        } }));
+        expect(screen.queryByText(/a reclamar en origen/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/no cabe en la casilla 0588/)).not.toBeInTheDocument();
+    });
+
     it('interes de margen solo aparece si es positivo y avisa de que no se resta', () => {
         const { unmount } = renderFiling(filing({ intereses: { received: { amount_base: 1 }, margin_interest_paid: { amount_base: 0 } } }));
         expect(screen.queryByText(/Intereses de margen pagados/)).not.toBeInTheDocument();
