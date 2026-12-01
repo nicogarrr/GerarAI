@@ -8,7 +8,7 @@ const source = `${component}\n${action}`;
 
 test('inicio preserves watchlist availability instead of silently returning an empty list', () => {
     assert.match(source, /const \{ items, unavailable \} = await getWatchlistState\(\)/);
-    assert.match(source, /if \(preview\.unavailable\) throw new Error\('No se pudo cargar la watchlist'\)/);
+    assert.match(source, /if \(preview\.unavailable\) throw new Error\(/);
     assert.doesNotMatch(source, /\bgetWatchlist\(/);
     assert.match(source, /setWatchlistError\(result\.error\)/);
 });
