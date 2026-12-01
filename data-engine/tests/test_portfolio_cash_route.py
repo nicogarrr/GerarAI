@@ -162,3 +162,77 @@ def test_sell_with_credit_cash_adds_net_proceeds(monkeypatch) -> None:
     assert len(usd) == 1
     assert usd[0]["balance"] == 299.0
     assert usd[0]["source"] == "sale"
+
+
+def _buy_sell_credited(client, tenant: str, user: str) -> tuple[int, int]:
+    buy = signed_request(
+        client, SECRET, tenant, user, "POST", "/api/portfolio/transactions",
+        json_body={
+            "ticker": "AAPL", "action": "buy", "quantity": 5, "price": 100,
+            "trade_date": "2026-11-30", "currency": "USD",
+        },
+    )
+    assert buy.status_code == 201, buy.text
+    sell = signed_request(
+        client, SECRET, tenant, user, "POST", "/api/portfolio/transactions",
+        json_body={
+            "ticker": "AAPL", "action": "sell", "quantity": 2, "price": 150,
+            "fees": 1, "trade_date": "2026-11-30", "currency": "USD",
+            "credit_cash": True,
+        },
+    )
+    assert sell.status_code == 201, sell.text
+    return buy.json()["id"], sell.json()["id"]
+
+
+def _usd_cash(client, tenant: str, user: str) -> float:
+    cash = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/cash")
+    assert cash.status_code == 200, cash.text
+    usd = [entry for entry in cash.json() if entry["currency"] == "USD"]
+    return usd[0]["balance"] if usd else 0.0
+
+
+def test_delete_sale_reverses_cash_credit(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+    _, sell_id = _buy_sell_credited(client, tenant, user)
+    assert _usd_cash(client, tenant, user) == 299.0
+
+    deleted = signed_request(
+        client, SECRET, tenant, user, "DELETE", f"/api/portfolio/transactions/{sell_id}"
+    )
+    assert deleted.status_code == 204, deleted.text
+    assert _usd_cash(client, tenant, user) == 0.0
+    positions = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/positions")
+    aapl = [p for p in positions.json()["items"] if p["ticker"] == "AAPL"]
+    assert aapl[0]["quantity"] == 5.0
+
+
+def test_edit_sale_replaces_cash_credit(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+    _, sell_id = _buy_sell_credited(client, tenant, user)
+    assert _usd_cash(client, tenant, user) == 299.0
+
+    edited = signed_request(
+        client, SECRET, tenant, user, "PUT", f"/api/portfolio/transactions/{sell_id}",
+        json_body={
+            "ticker": "AAPL", "action": "sell", "quantity": 2, "price": 200,
+            "fees": 1, "trade_date": "2026-11-30", "currency": "USD",
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    assert _usd_cash(client, tenant, user) == 399.0
+    positions = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/positions")
+    aapl = [p for p in positions.json()["items"] if p["ticker"] == "AAPL"]
+    assert aapl[0]["quantity"] == 3.0
+
+
+def test_delete_holding_reverses_all_credited_sales(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+    _buy_sell_credited(client, tenant, user)
+    assert _usd_cash(client, tenant, user) == 299.0
+
+    deleted = signed_request(
+        client, SECRET, tenant, user, "DELETE", "/api/portfolio/holdings/AAPL"
+    )
+    assert deleted.status_code == 204, deleted.text
+    assert _usd_cash(client, tenant, user) == 0.0

@@ -468,6 +468,9 @@ class Transaction(TenantOwnedMixin, Base, TimestampMixin):
     # 4 decimales: IBKR cobra fracciones de céntimo (0,355 USD); con 2 se redondeaban.
     fees: Mapped[Decimal] = mapped_column(Numeric(20, 4), default=0)
     currency: Mapped[str] = mapped_column(String(10), default="USD")
+    # Una venta manual suma su neto a la caja en la misma transacción. Se
+    # persiste para poder revertir el crédito al editar o borrar la venta.
+    credit_cash: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     external_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     raw_payload: Mapped[dict] = mapped_column(JSON, default=dict)
 
