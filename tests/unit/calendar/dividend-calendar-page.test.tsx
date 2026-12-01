@@ -11,9 +11,13 @@ vi.mock('@/lib/actions/catalysts.actions', () => ({
 vi.mock('@/components/calendar/DividendCalendarEvents', () => ({
   DividendCalendarEvents: () => <p>lista de dividendos</p>,
 }));
+vi.mock('@/components/system/BackendOffline', () => ({
+  default: ({ retryHref }: { retryHref: string }) => <a href={retryHref}>Backend offline</a>,
+}));
 
-import DividendCalendarPage from '@/app/(root)/calendar/dividendos/page';
+import DividendCalendarPage, { generateMetadata } from '@/app/(root)/calendar/dividendos/page';
 import type { DividendCalendar } from '@/lib/actions/catalysts.actions';
+import { AppError } from '@/lib/types/errors';
 
 const calendar: DividendCalendar = {
   status: 'ok',
@@ -43,6 +47,19 @@ describe('Dividend calendar page', () => {
     expect(screen.getByRole('link', { name: 'Ver catalizadores de tu cartera' })).toHaveAttribute('href', '/calendar');
   });
 
+  it('los campos de fecha miden 44px y 16px en móvil (sin zoom de iOS, tokens exactos)', async () => {
+    getDividendCalendar.mockResolvedValueOnce(calendar);
+
+    render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
+
+    for (const id of ['dividends-desde', 'dividends-hasta']) {
+      const tokens = (document.getElementById(id)?.getAttribute('class') ?? '').split(/\s+/);
+      expect(tokens).toContain('min-h-11');
+      expect(tokens).toContain('text-base');
+      expect(tokens).toContain('sm:text-sm');
+    }
+  });
+
   it('un rango valido se envia tal cual al backend', async () => {
     getDividendCalendar.mockResolvedValueOnce(calendar);
 
@@ -62,5 +79,25 @@ describe('Dividend calendar page', () => {
 
     expect(getDividendCalendar).toHaveBeenCalledWith({ desde: undefined, hasta: undefined });
     expect(screen.getByRole('status')).toHaveTextContent('entre 1 y 31 días');
+  });
+
+  it('si el backend no responde declara la caída con enlace de reintento', async () => {
+    getDividendCalendar.mockRejectedValueOnce(new AppError('backend apagado', 'EXTERNAL_API_ERROR', 502));
+
+    render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByRole('link', { name: 'Backend offline' })).toHaveAttribute('href', '/calendar/dividendos');
+  });
+
+  it('un 4xx del backend no se disfraza de caída: se propaga', async () => {
+    getDividendCalendar.mockRejectedValueOnce(new AppError('petición mala', 'RESEARCH_API_ERROR', 400));
+
+    await expect(DividendCalendarPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('petición mala');
+  });
+
+  it('la metadata sale del diccionario', async () => {
+    const meta = await generateMetadata();
+    expect(meta.title).toBe('Dividendos | Calendarios');
+    expect(meta.description).toContain('NASDAQ');
   });
 });

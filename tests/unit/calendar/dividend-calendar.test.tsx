@@ -71,6 +71,13 @@ describe('DividendCalendarEvents', () => {
     expect(screen.getByText('Importe no publicado por la fuente')).toBeVisible();
   });
 
+  it('el enlace a la ficha mide 44px en 375px y se relaja en escritorio (tokens exactos)', async () => {
+    render(await DividendCalendarEvents({ calendar }));
+    const tokens = (screen.getByRole('link', { name: 'AAPL' }).getAttribute('class') ?? '').split(/\s+/);
+    expect(tokens).toContain('min-h-11');
+    expect(tokens).toContain('sm:min-h-0');
+  });
+
   it('un calendario degradado lo declara y no lo confunde con un rango vacio', async () => {
     render(await DividendCalendarEvents({
       calendar: { ...calendar, status: 'partial', count: 0, events: [] },
