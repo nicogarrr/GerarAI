@@ -209,4 +209,22 @@ describe('TelegramLinkPanel', () => {
         expect(screen.getByRole('button', { name: 'Copiar comando' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Abrir Telegram' })).toBeInTheDocument();
     });
+
+    it('el botón de reintento tras fallo de estado mantiene 44px', async () => {
+        api.getTelegramStatus.mockRejectedValue(new Error('offline'));
+        render(<TelegramLinkPanel />);
+
+        const retry = await screen.findByRole('button', { name: 'Reintentar' });
+        expect(retry.className.split(/\s+/)).toContain('min-h-11');
+    });
+
+    it('el botón Confirmar enlace (fase found) mantiene 44px', async () => {
+        api.getTelegramLinkStatus.mockResolvedValue({ chat_id: '123456', confirmed: false });
+        render(<TelegramLinkPanel />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
+
+        const confirm = await screen.findByRole('button', { name: 'Confirmar enlace' });
+        expect(confirm.className.split(/\s+/)).toContain('min-h-11');
+    });
 });
