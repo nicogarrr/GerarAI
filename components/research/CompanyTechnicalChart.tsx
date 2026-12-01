@@ -79,7 +79,14 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     const remotePrices = useMemo(() => normalizeChartPriceUnits(remote?.range === range ? remote.data.bars : [], { ticker: snapshot.ticker, currency: snapshot.currency, candleCurrency: remote?.range === range ? remote.data.currency : null }), [remote, range, snapshot.ticker, snapshot.currency]);
     const [sinceBuy, setSinceBuy] = useState(false);
     const [chartEvents, setChartEvents] = useState<{ key: string; data: ChartEvents } | null>(null);
-    const rangeVisible = useMemo(() => needsRemote ? remotePrices.bars : localRangeBars, [localRangeBars, needsRemote, remotePrices]);
+    // El remoto de 1M/6M/YTD/1A llega con la ventana completa (366 días); se
+    // recorta al rango pedido para no rotular 252 sesiones como «1M».
+    const remoteRangeBars = useMemo(() => {
+        if (!needsRemote) return [];
+        if (range === '1D' || range === '5D' || range === '5A' || range === 'Máx') return remotePrices.bars;
+        return rangeBars(remotePrices.bars, range as '1M' | '6M' | 'YTD' | '1A');
+    }, [needsRemote, range, remotePrices]);
+    const rangeVisible = useMemo(() => needsRemote ? remoteRangeBars : localRangeBars, [localRangeBars, needsRemote, remoteRangeBars]);
     const visible = useMemo(() => sinceBuy ? barsSince(rangeVisible, chartEvents?.data.firstBuyDate) : rangeVisible, [rangeVisible, sinceBuy, chartEvents]);
     const visibleCurrency = needsRemote ? remotePrices.currency : daily.currency;
     const hourly = range === '1D' || range === '5D';
