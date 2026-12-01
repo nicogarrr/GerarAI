@@ -40,6 +40,18 @@
     "error_rate_pct": 1.0,
     "mobile_ok_pct": 95
   },
+  "commercial": {
+    "pricing_page": false,
+    "paywall": false,
+    "price_eur_month": 0,
+    "perceived_value_eur_month": 8.0,
+    "willingness_to_pay_eur_month": 5.0,
+    "willingness_to_pay_score": 4,
+    "email_default_on": false,
+    "push_enabled": false,
+    "telegram_enabled": false,
+    "empty_modules": ["propicks", "cuellos", "biblioteca"]
+  },
   "economics": {
     "capital_eur": 10000,
     "excess_return_pp": 1.0,

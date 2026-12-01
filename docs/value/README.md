@@ -99,6 +99,47 @@ las alertas seguirían siendo privadas. Es la palanca de valor más grande que
 existe hoy, y no requiere generar ni un dato nuevo: requiere dejar de aislar
 lo que ya está aprobado.
 
+Los hechos financieros tienen el mismo problema: la cuenta nueva tiene 1.413
+hechos, el tenant principal 1,75 millones y el sistema 23 millones, porque los
+mismos datos públicos se duplican por tenant. AAPL no está bloqueada porque
+falte el dato: está bloqueada porque el tenant nuevo no lo tiene.
+
+### 4.3 Dos lentes de valor (no confundirlas)
+
+Hay dos formas legítimas de medir y conviene no mezclarlas:
+
+| Lente | Qué mide | Baseline | Uso |
+|---|---|---|---|
+| **Marginal de decisión** (este scorecard) | Lo que la app añade *por encima* de Yahoo/Investing/bróker, para un usuario nuevo de 10.000 € y 8 sesiones/mes | **0,20 €/mes · 2,5 céntimos/sesión** | Priorizar producto: si no mueve esto, es escaparate |
+| **Total percibido** (auditoría de monetización) | Lo que un inversor de 30.000 € y 12 sesiones/mes valora del paquete completo, incluida la información | **~8 €/mes · 67 céntimos/sesión** | Calibrar precio y propuesta comercial |
+
+La diferencia entre ambas lentes es el **valor de escaparate**: precios,
+noticias, calendarios, consenso, 13F e insiders. Es real, pero se sustituye
+gratis en 3–5 webs; no sostiene una suscripción de 15 €/mes. El núcleo
+defendible es la decisión, la memoria de research y la fiscalidad española.
+
+La auditoría de monetización fija la disposición a pagar en **4/10** y un techo
+de **5 €/mes hoy** (7 € con tesis publicable y digest; 9–12 € con track record,
+fiscalidad filing-ready y alertas multicanal). No hay página de precio, ni
+paywall, ni límites comerciales: todo es gratis.
+
+### 4.4 Lo que hoy es escaparate vacío
+
+La auditoría de producto encontró módulos que se venden como operativos y no
+lo están:
+
+- **ProPicks:** «sin selección publicada», 0 propuestas, sin backtest.
+- **Cuellos de botella:** 0 de 6 temas con datos.
+- **Biblioteca:** 0 documentos y 0 colecciones para un usuario nuevo.
+- **Alertas:** email opt-in apagado por defecto; push «no activado»; Telegram
+  «sin configurar»; DCA «desactivado en el servidor».
+- **TWR:** un 119,4 % «indicativo» con pesos actuales y sin flujos reales; el
+  número grande invita a malinterpretarlo.
+- **Compartir:** solo PDF/Markdown; no hay enlace revocable.
+
+Quitar estos módulos del escaparate o etiquetarlos «en construcción» sube la
+confianza más que añadir otro panel.
+
 El cálculo con supuestos conservadores (10.000 € de cartera, 1 pp de exceso
 anual, 20 % de atribución, 2 h/mes ahorradas a 25 €/h, 8 sesiones/mes) da un
 valor marginal de **céntimos por sesión**, no euros. El scorecard lo desglosa y

@@ -133,6 +133,16 @@ console.log(line('  pérdidas', `€${lossValue.toFixed(2)}`));
 console.log(line('  bruto', `€${gross.toFixed(2)}`));
 console.log(line('  neto', `€${net.toFixed(2)}`, ` (precio €${e.subscription_eur_month}/mes)`));
 console.log(line('  por sesión', `${perSessionCents.toFixed(1)}`, ' céntimos'));
+if (m.commercial) {
+  console.log('');
+  console.log('Contexto comercial:');
+  console.log(line('  precio', m.commercial.price_eur_month ? `€${m.commercial.price_eur_month}/mes` : 'gratis'));
+  console.log(line('  percibido', `€${m.commercial.perceived_value_eur_month}/mes`));
+  console.log(line('  pagaría', `€${m.commercial.willingness_to_pay_eur_month}/mes`));
+  console.log(line('  email', m.commercial.email_default_on ? 'activo' : 'opt-in apagado'));
+  console.log(line('  push', m.commercial.push_enabled ? 'activo' : 'no activado'));
+  console.log(line('  telegram', m.commercial.telegram_enabled ? 'activo' : 'sin configurar'));
+}
 console.log('');
 console.log('Sensibilidad: si el análisis visible cubriera N empresas');
 for (const s of sensitivity) {
