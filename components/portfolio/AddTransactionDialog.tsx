@@ -78,14 +78,16 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
   const manualSymbol = searchQuery.trim().toUpperCase();
   const canUseManualSymbol = !formData.symbol && validSymbol(manualSymbol) !== null;
 
-  const selectSymbol = (symbol: string, companyName: string) => {
+  const selectSymbol = (symbol: string, companyName: string, verifiedCurrency?: string | null) => {
     setFormData((prev) => ({
       ...prev,
       symbol,
       companyName,
-      // La divisa sigue al ticker (SAN.MC -> EUR, luego AAPL -> USD) salvo
-      // que el usuario la haya elegido a mano: esa eleccion se respeta.
-      currency: currencyChosen ? prev.currency : currencyForTicker(symbol),
+      // La divisa sigue al ticker: primero la verificada del listado (BME ->
+      // EUR), luego el sufijo del símbolo y, si no hay dato, USD. Antes ITX
+      // (sin sufijo en el maestro) se guardaba en USD y la posición salía
+      // infravalorada por el FX.
+      currency: currencyChosen ? prev.currency : presetTransactionCurrency(symbol, verifiedCurrency),
     }));
     setSearchQuery(symbol);
   };
@@ -164,7 +166,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
                 }
               }}
               initialSelectedValue={presetSymbol ?? undefined}
-              onSelect={(stock) => selectSymbol(stock.symbol, stock.name)}
+              onSelect={(stock) => selectSymbol(stock.symbol, stock.name, stock.currency)}
               className="bg-gray-800 border-gray-700 text-gray-100 w-full"
             />
             {canUseManualSymbol && (
