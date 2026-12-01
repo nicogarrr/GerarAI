@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -102,4 +102,45 @@ it('guarda la divisa y la fecha elegidas, no las iniciales', async () => {
     fireEvent.change(document.getElementById('cash-date')!, { target: { value: '2026-10-15' } });
     fireEvent.click(screen.getByRole('button', { name: /guardar saldo/i }));
     await waitFor(() => expect(savePortfolioCash).toHaveBeenCalledWith({ currency: 'CHF', balance: 125.5, asOf: '2026-10-15' }));
+});
+
+describe('CashBalanceDialog: fijar, cargar y sumar desde cero', () => {
+    it('fijar sobre una fila agregada con saldo 1000 guarda lo tecleado, no la suma', async () => {
+        getPortfolioCashBalances.mockResolvedValue([{ currency: 'EUR', balance: 1000, as_of: '2026-11-30' }]);
+        savePortfolioCash.mockResolvedValue({ ok: true, currency: 'EUR', balance: 250 });
+        render(<CashBalanceDialog baseCurrency="EUR" />);
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        await waitFor(() => expect(screen.getByLabelText(/saldo total/i)).toHaveValue('1000'));
+        expect(screen.getByLabelText(/operación/i)).toHaveValue('set');
+        fireEvent.change(screen.getByLabelText(/saldo total/i), { target: { value: '250' } });
+        fireEvent.click(screen.getByRole('button', { name: /guardar saldo/i }));
+        await waitFor(() => expect(savePortfolioCash).toHaveBeenCalledWith({ currency: 'EUR', balance: 250, asOf: '2026-11-30' }));
+    });
+
+    it('guardar está deshabilitado mientras se carga el saldo previo', async () => {
+        let resolve!: (rows: Array<{ currency: string; balance: number }>) => void;
+        getPortfolioCashBalances.mockImplementation(() => new Promise((r) => { resolve = r; }));
+        render(<CashBalanceDialog baseCurrency="EUR" />);
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        const save = await screen.findByRole('button', { name: /guardar saldo/i });
+        expect(save).toBeDisabled();
+        fireEvent.change(screen.getByLabelText(/saldo total/i), { target: { value: '20' } });
+        fireEvent.click(save);
+        expect(savePortfolioCash).not.toHaveBeenCalled();
+        await act(async () => { resolve([{ currency: 'EUR', balance: 1000 }]); });
+        await waitFor(() => expect(save).toBeEnabled());
+        expect(screen.getByLabelText(/saldo total/i)).toHaveValue('1000');
+    });
+
+    it('sumar en una divisa sin fila parte de cero, no de uno', async () => {
+        getPortfolioCashBalances.mockResolvedValue([]);
+        savePortfolioCash.mockResolvedValue({ ok: true, currency: 'EUR', balance: 25 });
+        render(<CashBalanceDialog baseCurrency="EUR" />);
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        await waitFor(() => expect(screen.getByRole('button', { name: /guardar saldo/i })).toBeEnabled());
+        fireEvent.change(screen.getByLabelText(/operación/i), { target: { value: 'add' } });
+        fireEvent.change(screen.getByLabelText(/importe a sumar/i), { target: { value: '25' } });
+        fireEvent.click(screen.getByRole('button', { name: /guardar saldo/i }));
+        await waitFor(() => expect(savePortfolioCash).toHaveBeenCalledWith(expect.objectContaining({ currency: 'EUR', balance: 25 })));
+    });
 });
