@@ -10957,6 +10957,17 @@
       },
       "KeyStats": {
         "properties": {
+          "avg_volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Volume"
+          },
           "beta": {
             "anyOf": [
               {
@@ -10978,6 +10989,39 @@
             ],
             "title": "Currency"
           },
+          "dividend_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Rate"
+          },
+          "dividend_yield": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Yield"
+          },
+          "eps_ttm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps Ttm"
+          },
           "ex_dividend": {
             "anyOf": [
               {
@@ -10991,6 +11035,17 @@
           "fetched_at": {
             "title": "Fetched At",
             "type": "integer"
+          },
+          "market_cap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Cap"
           },
           "next_earnings": {
             "anyOf": [
@@ -11013,6 +11068,28 @@
             ],
             "title": "Note"
           },
+          "payout_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Ratio"
+          },
+          "pe_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pe Ratio"
+          },
           "range_52w": {
             "anyOf": [
               {
@@ -11023,9 +11100,31 @@
               }
             ]
           },
+          "shares_outstanding": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares Outstanding"
+          },
           "symbol": {
             "title": "Symbol",
             "type": "string"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
           }
         },
         "required": [

@@ -262,6 +262,15 @@
     "range52wLabel": "Rango 52 semanas",
     "betaLabel": "Beta",
     "betaNote": "Volatilidad frente al mercado, 5 años (no oficial)",
+    "marketCapLabel": "Capitalización",
+    "peLabel": "PER (TTM)",
+    "epsLabel": "BPA (TTM)",
+    "dividendYieldLabel": "Rentabilidad por dividendo",
+    "payoutNote": "Payout {pct}",
+    "dividendRateNote": "Dividendo anual {amount}",
+    "volumeLabel": "Volumen (sesión)",
+    "volumeAvgNote": "Media {amount} · no oficial",
+    "sharesLabel": "Acciones en circulación",
     "sourceOwnCloses": "Con los cierres diarios guardados"
   },
   "credibility": {
