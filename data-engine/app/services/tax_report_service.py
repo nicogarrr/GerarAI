@@ -72,8 +72,13 @@ from app.services.currency_ledger import (
     compute_currency_ledger,
     lots_from_sales,
 )
-from app.services.portfolio_fx_service import TAX_CURRENCY, PortfolioFXService
-from app.services.portfolio_ledger_service import trade_price_fallbacks
+from app.services.portfolio_fx_service import (
+    MAX_FX_AGE_DAYS,
+    TAX_CURRENCY,
+    PortfolioFXService,
+    rate_not_older_than,
+)
+from app.services.portfolio_ledger_service import PortfolioLedgerService, trade_price_fallbacks
 from app.services.tax_irpf_filing import (
     CARRYFORWARD_WINDOW_YEARS,
     SPECIAL_PAYMENT_TOKENS,
@@ -83,6 +88,7 @@ from app.services.tax_irpf_filing import (
     build_loss_compensation,
     integrate_savings_base,
 )
+from app.services.tax_report_fingerprint import data_fingerprint
 from app.services.tax_report_versioning import SECURITIES_FX_CRITERION, report_versioning
 from app.valuation.currency import normalize_currency
 
@@ -141,53 +147,10 @@ def _fifo_sort_key(transaction) -> tuple:
     )
 
 
-#: Antigüedad máxima del tipo de cambio aceptado para una operación. El BCE
-#: no publica en fines de semana ni festivos TARGET (Navidad, Año Nuevo,
-#: Viernes Santo, Lunes de Pascua, 1 de mayo): el hueco más largo entre dos
-#: publicaciones es de 4 días (Viernes Santo → martes de Pascua). 7 días da
-#: margen sin aceptar un tipo de otra semana.
-MAX_FX_AGE_DAYS = 7
-
-
-def _rate_not_older_than(
-    table: dict[tuple[str, str], list[tuple[date, Decimal]]],
-    *,
-    quote_currency: str,
-    base_currency: str,
-    as_of: date,
-    max_age_days: int,
-) -> Decimal | None:
-    """Como ``PortfolioFXService.rate_from_table`` pero sin tipos caducados.
-
-    Devuelve el último tipo publicado en o antes de ``as_of`` solo si tiene
-    como mucho ``max_age_days`` días; si no, ``None`` (importe desconocido).
-    Entre directo e inverso válidos gana el de fecha más reciente (en empate,
-    el directo), igual que ``rate_from_table``.
-    """
-    from bisect import bisect_right
-
-    quote, quote_divisor = normalize_currency(quote_currency)
-    base, base_divisor = normalize_currency(base_currency)
-    factor = Decimal(base_divisor) / Decimal(quote_divisor)
-    if quote == base:
-        return factor
-    best: tuple[date, Decimal, bool] | None = None
-    for key, invert in (((base, quote), False), ((quote, base), True)):
-        series = table.get(key)
-        if not series:
-            continue
-        idx = bisect_right(series, (as_of, Decimal("Infinity"))) - 1
-        if idx < 0:
-            continue
-        rate_date, rate = series[idx]
-        if (as_of - rate_date).days > max_age_days or not rate:
-            continue
-        if best is None or rate_date > best[0]:
-            best = (rate_date, rate, invert)
-    if best is None:
-        return None
-    _rate_date, rate, invert = best
-    return factor / rate if invert else rate * factor
+#: ``MAX_FX_AGE_DAYS`` y la resolución con ventana viven en
+#: ``portfolio_fx_service`` (fuente única). Se re-exportan aquí porque chat y
+#: tests históricos los importan desde este módulo.
+_rate_not_older_than = rate_not_older_than
 
 
 def _defer_base(lot: dict, take: Decimal, sale: dict) -> None:
@@ -716,9 +679,12 @@ def sanitize_summary_over_sells(summary: dict | None, realized: list[dict]) -> d
 class TaxReportService:
     """Compute and persist per-fiscal-year tax snapshots."""
 
-    def __init__(self) -> None:
+    def __init__(self, fx_backfill=None) -> None:
         self.fx = PortfolioFXService()
         self.settings = get_settings()
+        # Seam de tests para el backfill BCE del informe. None = mecanismo
+        # existente de PortfolioLedgerService (solo red fuera de APP_ENV=test).
+        self._fx_backfill = fx_backfill
 
     def compute_report(self, db: Session, fiscal_year: int, include_filing: bool = True, tme: Decimal | None = None, fx_conversions=None, fx_opening_complete: bool = False,
         fx_income_by_analogy: bool = False) -> dict:
@@ -741,6 +707,23 @@ class TaxReportService:
             .where(Transaction.trade_date >= start, Transaction.trade_date <= end)
             .order_by(Transaction.trade_date, Transaction.id)
         ).all()
+
+        # Antes de leer la tabla FX: si el último tipo guardado para alguna
+        # fecha del ejercicio es más viejo que la ventana, se intenta la
+        # descarga oficial del BCE (mecanismo existente del ledger). Si el BCE
+        # no responde, resolve_rate devuelve None y el bloque se marca
+        # missing_fx: nunca se usa un tipo de 2024 para una operación de 2026.
+        if rows:
+            PortfolioLedgerService(fx_backfill=self._fx_backfill).ensure_historical_fx(
+                db,
+                currencies={
+                    transaction.currency for transaction, _ in rows if transaction.currency
+                },
+                base_currency=base_currency,
+                since=min(transaction.trade_date for transaction, _ in rows),
+                through=max(transaction.trade_date for transaction, _ in rows),
+                dates={transaction.trade_date for transaction, _ in rows},
+            )
 
         # Lote FX: UNA tabla por informe (anti N+1). Antes `self.fx.rate(...)`
         # se llamaba una vez por cada fila de dividendo/retencion/otros y otra
@@ -1666,7 +1649,16 @@ class TaxReportService:
             # presentacion derivada de los mismos agregados, siempre al dia
             # con el mapeo normativo vigente en el codigo.
             data["filing"] = self._build_filing(db, fiscal_year, data, tme=tme)
-            data["versioning"] = report_versioning(data["summary"], persisted=True)
+            # Huella guardada vs datos actuales: si el usuario añadió, editó o
+            # borró una operación/caja/dividendo, el informe sigue guardado
+            # (no se borra ni se reescribe en un GET) pero deja de presentarse
+            # como actual.
+            data["versioning"] = report_versioning(
+                data["summary"],
+                persisted=True,
+                stored_fingerprint=report.data_fingerprint,
+                current_fingerprint=data_fingerprint(db, fiscal_year),
+            )
             return data
         data = self.compute_report(db, fiscal_year, tme=tme)
         data["generated_at"] = None
@@ -1683,6 +1675,10 @@ class TaxReportService:
             db, fiscal_year, fx_opening_complete=fx_opening_complete,
             fx_income_by_analogy=fx_income_by_analogy,
         )
+        # Se calcula tras el informe para que cubra exactamente los datos con
+        # los que se han producido las cifras. Si algo cambia después, el GET
+        # comparará esta huella con la actual y marcará stale.
+        fingerprint = data_fingerprint(db, fiscal_year)
         portfolio = self.fx.ensure_portfolio(db)
         report = db.scalar(
             select(TaxReport).where(TaxReport.fiscal_year == fiscal_year)
@@ -1699,12 +1695,18 @@ class TaxReportService:
         report.dividends = data["dividends"]
         report.realized = data["realized"]
         report.misc = data["misc"]
+        report.data_fingerprint = fingerprint
         report.generated_at = datetime.now(UTC)
         db.commit()
         db.refresh(report)
         data["generated_at"] = report.generated_at.isoformat()
         data["persisted"] = True
-        data["versioning"] = report_versioning(data["summary"], persisted=True)
+        data["versioning"] = report_versioning(
+            data["summary"],
+            persisted=True,
+            stored_fingerprint=report.data_fingerprint,
+            current_fingerprint=fingerprint,
+        )
         return data
 
 

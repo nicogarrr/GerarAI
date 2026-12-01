@@ -76,8 +76,10 @@
   },
   "stale": {
     "notice": "This report {why}: the saved figures may not reflect the current rules. Regenerate it to recalculate; until then, do not treat it as up to date.",
+    "noticeDataChanged": "This report was saved before your latest changes to transactions, cash or dividends: the saved figures are not the current ones. Regenerate it to recalculate; until then, do not treat it as up to date.",
     "reasonUnregistered": "was saved before the calculation criterion was recorded",
     "reasonOutdated": "was saved with a calculation criterion older than the current one",
+    "reasonDataChanged": "the portfolio data changed after it was saved",
     "regenerateNow": "Regenerate now"
   },
   "toastRegenerated": "Tax report {year} regenerated",

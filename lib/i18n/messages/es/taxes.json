@@ -76,8 +76,10 @@
   },
   "stale": {
     "notice": "Este informe {why}: las cifras guardadas pueden no reflejar las reglas actuales. Regenéralo para recalcularlo; hasta entonces no lo tomes como actualizado.",
+    "noticeDataChanged": "Este informe se guardó antes de tus últimos cambios en operaciones, caja o dividendos: las cifras guardadas no son las actuales. Regenéralo para recalcularlo; hasta entonces no lo tomes como actualizado.",
     "reasonUnregistered": "se guardó antes de registrar el criterio de cálculo",
     "reasonOutdated": "se guardó con un criterio de cálculo anterior al vigente",
+    "reasonDataChanged": "los datos de la cartera cambiaron después de guardarlo",
     "regenerateNow": "Regenerar ahora"
   },
   "toastRegenerated": "Informe fiscal {year} regenerado",

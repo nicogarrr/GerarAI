@@ -2492,7 +2492,7 @@ class IBKRImportService:
         #    companias, que ``rebuild_position`` reproduce al asentar la fila
         #    nueva (sin esto, una pata vieja sin tipo provocaba una descarga
         #    dentro del savepoint).
-        warm: dict[str, date] = {}
+        warm: dict[str, set[date]] = {}
 
         def _warm_add(currency: str | None, day: date | None) -> None:
             if not currency or day is None:
@@ -2500,9 +2500,7 @@ class IBKRImportService:
             code = currency.strip().upper()
             if not code or code == "EUR":
                 return
-            previous = warm.get(code)
-            if previous is None or day < previous:
-                warm[code] = day
+            warm.setdefault(code, set()).add(day)
 
         warm_tickers: set[str] = set()
         for raw in data_rows[1:]:
@@ -2525,7 +2523,11 @@ class IBKRImportService:
             )
         if warm_tickers:
             prior_legs = db.execute(
-                select(Transaction.currency, func.min(Transaction.trade_date))
+                select(
+                    Transaction.currency,
+                    func.min(Transaction.trade_date),
+                    func.max(Transaction.trade_date),
+                )
                 .join(Company, Transaction.company_id == Company.id)
                 .where(
                     Company.ticker.in_(warm_tickers),
@@ -2534,16 +2536,19 @@ class IBKRImportService:
                 )
                 .group_by(Transaction.currency)
             ).all()
-            for prior_currency, prior_day in prior_legs:
-                _warm_add(prior_currency, prior_day)
+            for prior_currency, first_day, last_day in prior_legs:
+                _warm_add(prior_currency, first_day)
+                _warm_add(prior_currency, last_day)
         if warm:
             warm_base = ledger.fx.ensure_portfolio(db).base_currency
-            for warm_code, warm_since in warm.items():
+            for warm_code, warm_days in warm.items():
                 ledger.ensure_historical_fx(
                     db,
                     currencies={warm_code},
                     base_currency=warm_base,
-                    since=warm_since,
+                    since=min(warm_days),
+                    through=max(warm_days),
+                    dates=warm_days,
                 )
         trades_imported = 0
         duplicate_trades = 0

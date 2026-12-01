@@ -118,7 +118,7 @@ def _rates(service, monkeypatch, table):
     """EUR por USD por fecha; una fecha ausente = sin tipo de cambio ese dia."""
     monkeypatch.setattr(
         service.fx, "rate",
-        lambda db, *, quote_currency, base_currency, as_of: (
+        lambda db, *, quote_currency, base_currency, as_of, max_age_days=None: (
             Decimal("1") if quote_currency == base_currency else table.get(as_of)
         ),
     )

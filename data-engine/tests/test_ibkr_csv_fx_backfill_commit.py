@@ -21,7 +21,7 @@ La solucion tiene dos capas:
    fechas de las patas buy/sell ya guardadas que ``rebuild_position``
    reproduce. En condiciones normales el bucle no descarga nada.
 """
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -74,7 +74,13 @@ def _inject_backfill(monkeypatch, backfill):
 
 
 def _recording_backfill(calls):
-    """Backfill falso: anota como se le llamo y escribe el tipo desde ``start``."""
+    """Backfill falso: anota como se le llamo y escribe tipos frescos.
+
+    El BCE publica un tipo por dia laborable; el stub escribe en el inicio de
+    la operacion (``start`` es la fecha de la operacion menos 10 dias) y en el
+    cierre del rango. Un unico tipo en ``start`` quedaria a 10 dias de la
+    operacion y la ventana de frescura (7 dias) lo rechazaria.
+    """
 
     def _fake(db, currencies, start, end):
         calls.append(
@@ -85,17 +91,18 @@ def _recording_backfill(calls):
             }
         )
         for code in currencies:
-            db.add(
-                FXRate(
-                    base_currency="EUR",
-                    quote_currency=code.upper(),
-                    rate=Decimal("0.92"),
-                    rate_date=start,
-                    source="ecb",
+            for rate_date in sorted({start + timedelta(days=10), end}):
+                db.add(
+                    FXRate(
+                        base_currency="EUR",
+                        quote_currency=code.upper(),
+                        rate=Decimal("0.92"),
+                        rate_date=rate_date,
+                        source="ecb",
+                    )
                 )
-            )
         db.flush()
-        return {"source": "ecb", "written": dict.fromkeys(currencies, 1), "not_published": []}
+        return {"source": "ecb", "written": dict.fromkeys(currencies, 2), "not_published": []}
 
     return _fake
 
@@ -178,15 +185,16 @@ def test_failed_warmup_degrades_and_later_retry_is_safe(db, monkeypatch):
         if len(calls) == 1:
             raise ConnectionError("BCE inalcanzable")
         for code in currencies:
-            db.add(
-                FXRate(
-                    base_currency="EUR",
-                    quote_currency=code.upper(),
-                    rate=Decimal("0.92"),
-                    rate_date=start,
-                    source="ecb",
+            for rate_date in sorted({start + timedelta(days=10), end}):
+                db.add(
+                    FXRate(
+                        base_currency="EUR",
+                        quote_currency=code.upper(),
+                        rate=Decimal("0.92"),
+                        rate_date=rate_date,
+                        source="ecb",
+                    )
                 )
-            )
         db.flush()
         return {"source": "ecb", "written": dict.fromkeys(currencies, 1)}
 

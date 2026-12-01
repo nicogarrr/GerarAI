@@ -2971,6 +2971,9 @@ class TaxReport(TenantOwnedMixin, Base, TimestampMixin):
     dividends: Mapped[list[dict]] = mapped_column(JSON, default=list)
     realized: Mapped[list[dict]] = mapped_column(JSON, default=list)
     misc: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    # Huella de las operaciones/caja/dividendos con los que se calculó. Al
+    # leerla se compara con la actual; NULL/{ } (informe anterior) = stale.
+    data_fingerprint: Mapped[dict] = mapped_column(JSON, default=dict)
     generated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow
     )
