@@ -177,15 +177,23 @@
   "cashBalance": {
     "trigger": "Caja",
     "title": "Saldo de caja",
-    "description": "Registra el efectivo disponible de una divisa. Esta foto no crea una operación: sustituye el saldo anterior de esa divisa.",
+    "description": "Registra el efectivo disponible de una divisa. No crea una operación: fija el saldo que verán el resumen y el riesgo.",
     "currencyLabel": "Divisa",
-    "amountLabel": "Saldo disponible ({currency})",
+    "modeLabel": "Operación",
+    "modeSet": "Fijar saldo total",
+    "modeAdd": "Sumar importe",
+    "amountLabel": "Saldo total ({currency})",
+    "addAmountLabel": "Importe a sumar ({currency})",
+    "currentBalance": "Saldo actual: {amount} · {date}",
+    "newBalance": "Nuevo saldo: {amount}",
     "dateLabel": "Fecha del saldo",
     "save": "Guardar saldo",
     "saving": "Guardando...",
     "saved": "Saldo de caja guardado: {amount}",
     "errorAmount": "Escribe un saldo válido con coma o punto decimal.",
-    "hint": "Úsalo después de una venta, una aportación o una retirada. El resumen, el riesgo y la previsión leerán este efectivo."
+    "loadError": "No se pudo leer el saldo actual; puedes fijar el total manualmente.",
+    "saveError": "No se pudo guardar el saldo. Revisa la sesión e inténtalo de nuevo.",
+    "hint": "Las ventas manuales ya suman su neto automáticamente. Usa «Sumar» para un dividendo, una aportación o una corrección."
   },
   "addTransaction": {
     "title": "Nueva inversión",
@@ -209,7 +217,8 @@
     "saving": "Guardando...",
     "save": "Guardar inversión",
     "toastError": "No se pudo registrar la transacción.",
-    "toastSuccess": "Transacción registrada"
+    "toastSuccess": "Transacción registrada",
+    "toastSellCash": "Venta registrada y efectivo sumado a la caja"
   },
   "editTransaction": {
     "title": "Editar transacción",
@@ -364,6 +373,7 @@
     "costReviewNotice": "Coste y rentabilidad pendientes de revisión por diferencias entre el extracto y las compras de IBKR.",
     "totalValue": "Valor total (neto)",
     "netWorth": "Patrimonio neto: RV {equity} + caja {cash}",
+    "netWorthWithDebt": "Patrimonio neto: RV {equity} + caja {cash} − deuda de margen {debt}",
     "costTitle": "Coste de las posiciones",
     "costNote": "Se compara con el valor bruto de las posiciones ({value}), no con el neto.",
     "costExcluded": " No incluye {count} sin precio, tipo de cambio o en revisión.",

@@ -177,15 +177,23 @@
   "cashBalance": {
     "trigger": "Cash",
     "title": "Cash balance",
-    "description": "Record the available cash for one currency. This snapshot does not create a transaction: it replaces the previous balance for that currency.",
+    "description": "Record the available cash for one currency. It does not create a transaction: it sets the balance used by the summary and risk.",
     "currencyLabel": "Currency",
-    "amountLabel": "Available balance ({currency})",
+    "modeLabel": "Operation",
+    "modeSet": "Set total balance",
+    "modeAdd": "Add amount",
+    "amountLabel": "Total balance ({currency})",
+    "addAmountLabel": "Amount to add ({currency})",
+    "currentBalance": "Current balance: {amount} · {date}",
+    "newBalance": "New balance: {amount}",
     "dateLabel": "Balance date",
     "save": "Save balance",
     "saving": "Saving...",
     "saved": "Cash balance saved: {amount}",
     "errorAmount": "Enter a valid balance with a decimal comma or point.",
-    "hint": "Use it after a sale, a contribution or a withdrawal. The summary, risk and projection will read this cash."
+    "loadError": "Could not read the current balance; you can still set the total manually.",
+    "saveError": "Could not save the balance. Check your session and try again.",
+    "hint": "Manual sales already add their net proceeds automatically. Use “Add” for a dividend, a contribution or a correction."
   },
   "addTransaction": {
     "title": "New investment",
@@ -209,7 +217,8 @@
     "saving": "Saving...",
     "save": "Save investment",
     "toastError": "The transaction could not be recorded.",
-    "toastSuccess": "Transaction recorded"
+    "toastSuccess": "Transaction recorded",
+    "toastSellCash": "Sale recorded and cash added to your balance"
   },
   "editTransaction": {
     "title": "Edit transaction",
@@ -364,6 +373,7 @@
     "costReviewNotice": "Cost and performance pending review due to differences between the statement and the IBKR purchases.",
     "totalValue": "Total value (net)",
     "netWorth": "Net worth: EQ {equity} + cash {cash}",
+    "netWorthWithDebt": "Net worth: EQ {equity} + cash {cash} − margin debt {debt}",
     "costTitle": "Cost of positions",
     "costNote": "Compared with the gross value of the positions ({value}), not the net value.",
     "costExcluded": " Does not include {count} without price, exchange rate, or under review.",

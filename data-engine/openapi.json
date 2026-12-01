@@ -2036,6 +2036,17 @@
       },
       "CashBalanceOut": {
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
           "balance": {
             "title": "Balance",
             "type": "number"
@@ -17609,6 +17620,11 @@
             ],
             "title": "Action",
             "type": "string"
+          },
+          "credit_cash": {
+            "default": false,
+            "title": "Credit Cash",
+            "type": "boolean"
           },
           "currency": {
             "default": "USD",
@@ -76299,7 +76315,7 @@
         ]
       },
       "put": {
-        "description": "Fija el saldo de caja de una divisa (foto manual, no una operaci\u00f3n).\n\nEl resumen y el riesgo leen ``balance``; el listado de caja muestra\n``settled_cash``. Se escriben los dos con la misma cifra para que ambos\nconsumidores vean el mismo efectivo. La fila existente se actualiza en\nlugar de duplicarse por divisa.",
+        "description": "Fija el saldo de caja de una divisa (foto manual, no una operaci\u00f3n).\n\nEl resumen y el riesgo leen ``balance``; el listado de caja muestra\n``settled_cash``. Se escriben los dos con la misma cifra para que ambos\nconsumidores vean el mismo efectivo. Si hab\u00eda filas duplicadas por una\nimportaci\u00f3n antigua, se consolidan en una sola.",
         "operationId": "upsert_cash_api_portfolio_cash_put",
         "parameters": [
           {
