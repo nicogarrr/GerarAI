@@ -102,12 +102,20 @@ describe('addTransaction / updateTransaction', () => {
         const result = await addTransaction('tenant-one', 'aapl', 'buy', 2, 150.5, new Date('2026-10-27T15:00:00Z'), undefined, 'eur', 1.5);
         expect(result).toEqual({ success: true });
         expect(JSON.parse(researchRequest.mock.calls[0][1].body)).toEqual({
-            ticker: 'AAPL', action: 'buy', quantity: 2, price: 150.5,
+            ticker: 'AAPL', action: 'buy', credit_cash: false, quantity: 2, price: 150.5,
             trade_date: '2026-10-27', notes: null, currency: 'EUR', fees: 1.5,
         });
         for (const suffix of ['positions', 'summary', 'transactions', 'scores', 'tearsheet', 'dividends']) {
             expect(invalidate).toHaveBeenCalledWith(`portfolio:tenant-one:${suffix}`);
         }
+    });
+
+    it('una venta manual acredita la caja, una compra no', async () => {
+        researchRequest.mockResolvedValue({});
+        await addTransaction('tenant-one', 'aapl', 'sell', 2, 150, new Date('2026-10-27T12:00:00Z'), undefined, 'eur', 1);
+        const body = JSON.parse(researchRequest.mock.calls[0][1].body);
+        expect(body).toMatchObject({ ticker: 'AAPL', action: 'sell', credit_cash: true, quantity: 2, price: 150, currency: 'EUR', fees: 1 });
+        expect(researchRequest.mock.calls[0][1].method).toBe('POST');
     });
 
     it.each([['GBp', 'GBp'], [' GBp ', 'GBp'], ['GBP', 'GBP'], ['gbp', 'GBP'], ['GBX', 'GBX'], ['ZAc', 'ZAC'], ['ILa', 'ILA']])('preserva la unidad %s en alta y edición como %s', async (currency, expected) => {
