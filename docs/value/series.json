@@ -14,6 +14,10 @@
       "cents_session": 2.5,
       "gross_eur_month": 0.2,
       "first_thesis_generation_seconds": 161,
+      "user_coverage_pct": {
+        "new_user": null,
+        "owner": null
+      },
       "delta": null
     }
   ]

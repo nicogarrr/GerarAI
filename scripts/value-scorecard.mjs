@@ -64,6 +64,21 @@ const dimensions = [
 ];
 const score = dimensions.reduce((sum, d) => sum + (d.weight * d.value) / 100, 0);
 
+/**
+ * Cobertura propia (docs/value/README.md §3.1): % de los valores que el usuario
+ * ya tiene en cartera o watchlist que muestran una tesis publicada en SU tenant
+ * al entrar. Es null si no se midió o no hay valores: nunca 0 inventado.
+ */
+function userCoverage(t) {
+  const total = t?.holdings_total;
+  const covered = t?.holdings_with_published_thesis;
+  if (!Number.isFinite(total) || !Number.isFinite(covered) || total <= 0) return null;
+  if (covered < 0 || covered > total) throw new Error('cobertura propia inválida: con tesis > total o negativa');
+  return Number(((100 * covered) / total).toFixed(1));
+}
+const userCoverageNew = userCoverage(m.tenant?.new_user);
+const userCoverageOwner = userCoverage(m.tenant?.owner);
+
 const e = m.economics;
 const readiness = decision / 100;
 const decisionValue = (e.capital_eur * (e.excess_return_pp / 100) * (e.attribution_pct / 100)) / 12 * readiness;
@@ -99,6 +114,7 @@ if (json) {
   console.log(JSON.stringify({
     as_of: m.as_of,
     score: Number(score.toFixed(1)),
+    user_coverage_pct: { new_user: userCoverageNew, owner: userCoverageOwner },
     dimensions: Object.fromEntries(dimensions.map((d) => [d.key, Number(d.value.toFixed(1))])),
     value: {
       gross_eur_month: Number(gross.toFixed(2)),
@@ -131,6 +147,9 @@ if (m.tenant) {
   console.log(line('  finales', m.tenant.new_user_final_theses));
   console.log(line('  1ª tesis', `>${m.tenant.first_thesis_generation_seconds}`, ' s'));
   console.log(line('  potencial', m.tenant.owner_final_theses, ' finales en el tenant principal'));
+  const fmt = (v) => (v === null ? 'sin medir' : `${v} %`);
+  console.log(line('  cobertura propia', fmt(userCoverageNew), ' (cartera+watchlist con tesis publicada, usuario nuevo)'));
+  console.log(line('  cobertura propia', fmt(userCoverageOwner), ' (tenant principal)'));
 }
 console.log('');
 console.log('Valor mensual (supuestos del JSON):');

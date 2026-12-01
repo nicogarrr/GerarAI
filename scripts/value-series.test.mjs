@@ -65,4 +65,30 @@ describe('serie del scorecard de valor', () => {
     assert.equal(r.status, 1, 'desactualizado');
     assert.match(r.stderr, /desactualizado/);
   });
+
+  it('cobertura propia: null sin medir, porcentaje con datos, error si es incoherente', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'valuecov-'));
+    const scorecard = new URL('./value-scorecard.mjs', import.meta.url).pathname;
+    const run = (name, mutate) => {
+      const m = structuredClone(base);
+      mutate(m);
+      const f = path.join(dir, name);
+      writeFileSync(f, JSON.stringify(m));
+      return spawnSync(process.execPath, [scorecard, '--metrics', f, '--json'], { encoding: 'utf8' });
+    };
+    let r = run('a.json', () => {});
+    assert.deepEqual(JSON.parse(r.stdout).user_coverage_pct, { new_user: null, owner: null });
+    r = run('b.json', (m) => {
+      m.tenant.new_user = { holdings_total: 8, holdings_with_published_thesis: 2 };
+      m.tenant.owner = { holdings_total: 0, holdings_with_published_thesis: 0 };
+    });
+    assert.deepEqual(JSON.parse(r.stdout).user_coverage_pct, { new_user: 25, owner: null });
+    r = run('c.json', (m) => { m.tenant.new_user = { holdings_total: 3, holdings_with_published_thesis: 4 }; });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /cobertura propia inválida/);
+    // no altera el score
+    const base0 = JSON.parse(run('d.json', () => {}).stdout).score;
+    const withCov = JSON.parse(run('e.json', (m) => { m.tenant.new_user = { holdings_total: 8, holdings_with_published_thesis: 8 }; }).stdout).score;
+    assert.equal(withCov, base0);
+  });
 });
