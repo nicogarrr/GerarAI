@@ -190,4 +190,23 @@ describe('TelegramLinkPanel', () => {
         expect(screen.queryByText(/Telegram vinculado/)).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Conectar Telegram' })).toBeInTheDocument();
     });
+
+    it('mantiene 44px mínimos en todos los controles del flujo (móvil 375px)', async () => {
+        render(<TelegramLinkPanel />);
+
+        const connect = await screen.findByRole('button', { name: 'Conectar Telegram' });
+        expect(connect.className.split(/\s+/)).toContain('min-h-11');
+
+        fireEvent.click(connect);
+        await screen.findByText('/link token-de-prueba');
+
+        for (const el of [...screen.getAllByRole('button'), ...screen.getAllByRole('link')]) {
+            expect(
+                el.className.split(/\s+/),
+                `control sin 44px: ${el.textContent}`,
+            ).toContain('min-h-11');
+        }
+        expect(screen.getByRole('button', { name: 'Copiar comando' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Abrir Telegram' })).toBeInTheDocument();
+    });
 });
