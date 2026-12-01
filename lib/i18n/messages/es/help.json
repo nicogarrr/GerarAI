@@ -70,8 +70,8 @@
   },
   "faqs": {
     "item0": {
-      "question": "¿Cuánto cuesta usar GerarAI?",
-      "answer": "El acceso es por invitación y aprobación manual. Solicita una cuenta y te contamos las condiciones. La app funciona con proveedores de datos de capa gratuita (Finnhub, Yahoo Finance, SEC EDGAR), lo que limita la cobertura y la frescura de algunos datos."
+      "question": "¿Cómo accedo a GerarAI?",
+      "answer": "La pantalla de acceso indica si puedes crear una cuenta o solicitar acceso. La cobertura y la frescura de los datos dependen de las fuentes disponibles; consulta la metodología para conocer sus límites."
     },
     "item1": {
       "question": "¿Esto es asesoramiento financiero?",

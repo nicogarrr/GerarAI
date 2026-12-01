@@ -84,9 +84,9 @@
     "access": {
       "kicker": "Access",
       "title": "If you invest for the long term, this is for you",
-      "body": "GerarAI is built for investors who want to understand what they own, not for intraday trading. Access is invite-only and manually approved.",
+      "body": "GerarAI is built for investors who want to understand what they own, not for intraday trading.",
       "methodology": "See what is inside",
-      "note": "Request access and we will share the terms. There is no automatic charge inside the app."
+      "note": "The access page shows whether you can create an account or request access."
     }
   },
   "help": {

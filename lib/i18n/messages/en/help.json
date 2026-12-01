@@ -70,8 +70,8 @@
   },
   "faqs": {
     "item0": {
-      "question": "How much does GerarAI cost?",
-      "answer": "Access is invite-only and manually approved. Request an account and we will share the terms. The app runs on free-tier data providers (Finnhub, Yahoo Finance, SEC EDGAR), which limits the coverage and freshness of some data."
+      "question": "How do I access GerarAI?",
+      "answer": "The access page shows whether you can create an account or request access. Data coverage and freshness depend on the available sources; see the methodology for their limits."
     },
     "item1": {
       "question": "Is this financial advice?",

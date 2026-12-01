@@ -84,9 +84,9 @@
     "access": {
       "kicker": "Acceso",
       "title": "Si inviertes a medio plazo, esto es para ti",
-      "body": "GerarAI está pensado para inversores que quieren entender qué poseen, no para trading intradía. El acceso es por invitación y aprobación manual.",
+      "body": "GerarAI está pensado para inversores que quieren entender qué poseen, no para trading intradía.",
       "methodology": "Ver qué hay dentro",
-      "note": "Solicita acceso y te contamos las condiciones. No hay cobro automático dentro de la app."
+      "note": "La pantalla de acceso indica si puedes crear una cuenta o solicitar acceso."
     }
   },
   "help": {
