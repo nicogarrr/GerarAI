@@ -48,14 +48,21 @@ describe('WatchlistRefreshButton', () => {
         let settle!: () => void;
         refresh.mockReturnValue(new Promise<void>((done) => { settle = done; }));
         render(<WatchlistRefreshButton />);
-        fireEvent.click(screen.getByRole('button', { name: /actualizar/i }));
-        const button = screen.getByRole('button', { name: /actualizando/i });
-        expect(button).toBeDisabled();
-        expect(button.getAttribute('aria-busy')).toBe('true');
-        expect(button.className).toContain('min-h-11');
-        // La lectura se resuelve antes de salir: una transición colgada
-        // contamina el estado de React de los tests siguientes.
-        await act(async () => { settle(); });
+        try {
+            fireEvent.click(screen.getByRole('button', { name: /actualizar/i }));
+            const button = screen.getByRole('button', { name: /actualizando/i });
+            expect(button).toBeDisabled();
+            expect(button.getAttribute('aria-busy')).toBe('true');
+            // Token exacto: Button ya trae «max-sm:min-h-11» de base, y un
+            // toContain('min-h-11') casaría con ella (falso positivo probado:
+            // quitar la clase del componente no tumbaba este test).
+            expect(button.className.split(/\s+/)).toContain('min-h-11');
+        } finally {
+            // La lectura se resuelve incluso si una aserción falla: una
+            // transición colgada contamina el estado de React de los tests
+            // siguientes (fallos en cascada ajenos al mutante).
+            await act(async () => { settle(); });
+        }
     });
 
     it('no apila lecturas: con una actualización en vuelo el intervalo espera a que termine', async () => {
@@ -72,8 +79,8 @@ describe('WatchlistRefreshButton', () => {
         expect(refresh).toHaveBeenCalledTimes(2);
     });
 
-    it('muestra la hora solo de una actualización completada', async () => {
-        vi.setSystemTime(new Date('2026-12-01T09:53:00'));
+    it('muestra la hora solo de una actualización completada (24 h, sin AM/PM)', async () => {
+        vi.setSystemTime(new Date('2026-12-01T21:53:00'));
         let settle!: () => void;
         refresh.mockReturnValue(new Promise<void>((done) => { settle = done; }));
         render(<WatchlistRefreshButton />);
@@ -83,16 +90,19 @@ describe('WatchlistRefreshButton', () => {
         // En vuelo todavía no hay hora nueva.
         expect(screen.queryByRole('status')).toBeNull();
         await act(async () => { settle(); });
-        expect(screen.getByRole('status').textContent).toContain('Última actualización: 09:53');
+        const status = screen.getByRole('status');
+        expect(status.textContent).toContain('Última actualización: 21:53');
+        expect(status.textContent).not.toMatch(/AM|PM/i);
     });
 
-    it('en inglés la hora y el texto salen traducidos', async () => {
-        vi.setSystemTime(new Date('2026-12-01T09:53:00'));
+    it('en inglés la hora y el texto salen traducidos (12 h con AM/PM)', async () => {
+        vi.setSystemTime(new Date('2026-12-01T21:53:00'));
         let settle!: () => void;
         refresh.mockReturnValue(new Promise<void>((done) => { settle = done; }));
         render(<LocaleProvider locale="en"><WatchlistRefreshButton /></LocaleProvider>);
         fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
         await act(async () => { settle(); });
-        expect(screen.getByRole('status').textContent).toContain('Last updated: 09:53');
+        // en-US pinta 12 h: sin el marcador el test no distingue en-US de es-ES.
+        expect(screen.getByRole('status').textContent).toContain('Last updated: 09:53 PM');
     });
 });

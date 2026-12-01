@@ -32,6 +32,10 @@ export default function WatchlistRefreshButton() {
     const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
     useEffect(() => {
+        // Límite conocido: la hora se fija al TERMINAR la transición aunque el
+        // backend haya fallado — router.refresh() no informa del resultado de
+        // las lecturas que relanza. La hora dice «cuándo se revalidó», no
+        // «cuándo hubo dato nuevo»; la fila sin dato ya declara su propio N/D.
         if (pendingRef.current && !pending) setLastUpdatedAt(new Date());
         pendingRef.current = pending;
     }, [pending]);
