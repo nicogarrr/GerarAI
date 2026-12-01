@@ -240,7 +240,6 @@ const KNOWN_ORPHANS = {
   // definido en el diccionario comun para que los componentes no reescriban
   // el copy uno a uno. Sin consumidor todavia: si acaba sin adoptarse, la
   // accion correcta es borrar la clave de lib/i18n/es.json.
-  'common.actions.save': 'verbo canonico de accion del diseno, sin boton que lo consuma hoy',
   'common.actions.regenerate': 'verbo canonico de accion del diseno, sin boton que lo consuma hoy',
   'common.actions.export': 'verbo canonico de accion del diseno, sin boton que lo consuma hoy',
   'common.states.empty': 'estado canonico de lista vacia, sin componente que lo consuma hoy',
