@@ -1,4 +1,3 @@
-import { CalendarDays } from 'lucide-react';
 import Link from 'next/link';
 
 import { Panel } from '@/components/ui/panel';
@@ -79,7 +78,6 @@ export async function DividendSnapshotPanel({
         </Link>
       }
       description={ti('research.dividends.description')}
-      icon={CalendarDays}
       id="dividendos"
       title={ti('research.dividends.title')}
     >
