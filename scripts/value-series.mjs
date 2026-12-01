@@ -40,6 +40,7 @@ export function buildSeries(directory) {
       cents_session: r.value.cents_session,
       gross_eur_month: r.value.gross_eur_month,
       first_thesis_generation_seconds: raw.tenant?.first_thesis_generation_seconds ?? null,
+      user_coverage_pct: r.user_coverage_pct ?? { new_user: null, owner: null },
     };
   });
   return rows.map((row, i) => {

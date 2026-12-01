@@ -62,6 +62,48 @@ Los de experiencia salen de una pasada de QA con Playwright (latencia, errores,
 móvil). Se guardan en `docs/value/metrics-<fecha>.json` para que el scorecard
 sea comparable en el tiempo.
 
+### 3.1 Cobertura propia (por usuario, al entrar)
+
+La cobertura del universo (arriba) responde «¿cuántas empresas tienen análisis?».
+La cobertura propia responde la pregunta del usuario: **¿qué parte de lo que ya
+tengo (cartera + watchlist) muestra una tesis publicada en mi cuenta al entrar?**
+
+```
+cobertura_propia = valores_con_tesis_publicada_en_mi_tenant / valores_en_cartera_o_watchlist
+```
+
+- Valores = empresas distintas con posición abierta (`quantity <> 0`) o en
+  `watch_items` (por ticker). Una empresa en ambas cuenta una vez.
+- «Con tesis publicada» = existe `thesis_versions.status = 'published'` con el
+  mismo `tenant_id` del usuario (las tesis están aisladas por tenant). Las
+  `final` pendientes de aprobación NO cuentan.
+- Se mide **al entrar**: tras la importación inicial, antes de generar nada. No
+  se generan ni se cambian tesis para mejorar la cifra.
+- Sin valores (`holdings_total = 0`) no hay cobertura: se informa «sin medir»,
+  nunca 0 %. No entra en el score 0–100 (no cambia el baseline); se publica
+  aparte en el JSON y en `docs/value/series.json`.
+
+Campos en `metrics-AAAA-MM-DD.json`: `tenant.new_user` y `tenant.owner`, cada uno
+con `holdings_total` y `holdings_with_published_thesis`.
+
+```sql
+with held as (
+  select company_id from positions where tenant_id = :t and quantity <> 0
+  union
+  select c.id from watch_items w join companies c on upper(c.ticker) = upper(w.symbol) where w.tenant_id = :t
+)
+select count(*) as holdings_total,
+       count(*) filter (where exists (
+         select 1 from thesis_versions v
+         where v.tenant_id = :t and v.company_id = held.company_id and v.status = 'published'
+       )) as holdings_with_published_thesis
+from held;
+```
+
+La consulta no se ha ejecutado contra Postgres de producción: valida los
+nombres de tabla/columna con el esquema (`data-engine/app/models/entities.py`)
+antes de automatizarla.
+
 ## 4. Baseline 2026-12-01
 
 Los datos reales de producción ese día:
