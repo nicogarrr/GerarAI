@@ -185,12 +185,26 @@ it('handles empty chart and missing distance without fabricating a title',async(
  expect(await screen.findByTestId('technical-price-canvas')).toBeInTheDocument();
 });
 
+it('el remoto de Máx NO se recorta: una serie larga llega entera',async()=>{
+ const longBars=Array.from({length:600},(_,i)=>({date:new Date(Date.UTC(2024,3,1+i)).toISOString().slice(0,10),open:100+i,high:103+i,low:99+i,close:102+i,volume:1000+i}));
+ remoteHistory.mockResolvedValue({bars:longBars,currency:'USD',source:'fixture',status:'available'});
+ const view=render(<CompanyTechnicalChart snapshot={{...snapshot,history:[],currency:null}}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Máx'}));
+ await waitFor(()=>expect(remoteHistory).toHaveBeenCalledWith('AAPL','Máx'));
+ await waitFor(()=>expect(captured.data.Area?.length).toBe(600));
+ view.unmount();
+ await act(async()=>{await Promise.resolve()});
+});
+
 it('recorta el remoto de 1M a su ventana: 252 sesiones no se rotulan como «1M» (#6190)',async()=>{
  const yearBars=Array.from({length:252},(_,i)=>({date:new Date(Date.UTC(2025,11,1+i)).toISOString().slice(0,10),open:100+i,high:103+i,low:99+i,close:102+i,volume:1000+i}));
  remoteHistory.mockResolvedValue({bars:yearBars,currency:'USD',source:'fixture',status:'available'});
  render(<CompanyTechnicalChart snapshot={{...snapshot,history:[],currency:null}}/>);
  expect(await screen.findByTestId('technical-price-canvas')).toBeInTheDocument();
- await waitFor(()=>expect(captured.data.Area?.length).toBeGreaterThan(0));
+ await waitFor(()=>expect(remoteHistory).toHaveBeenCalledWith('AAPL','1M'));
+ // La última sesión pintada es la del remoto: la espera no se satisface con
+ // pinturas tardías de otros tests.
+ await waitFor(()=>expect((captured.data.Area as Array<{time:string}>|undefined)?.at(-1)?.time).toBe(yearBars.at(-1)!.date));
  const rows=captured.data.Area as Array<{time:string}>;
  expect(rows.length).toBeLessThan(40);
  const spanMs=Date.parse(`${rows.at(-1)!.time}T00:00:00Z`)-Date.parse(`${rows[0].time}T00:00:00Z`);
