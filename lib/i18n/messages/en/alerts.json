@@ -43,7 +43,10 @@
   },
   "toast": {
     "created": "Alert created",
+    "updated": "Alert updated",
     "deleted": "Alert deleted",
+    "snoozed": "Alert muted until {date}",
+    "reactivated": "Alert reactivated",
     "reviewLaunched": "Expectations review launched for {symbol}"
   },
   "telegram": {
@@ -66,7 +69,31 @@
     "review": "Run review",
     "reviewAria": "Run expectations review for {symbol}",
     "deleteAria": "Delete alert: {label}",
+    "edit": "Edit",
+    "editAria": "Edit alert: {label}",
+    "snooze": "Mute",
+    "reactivate": "Reactivate",
+    "snoozedUntil": "Muted until {date}",
+    "priceCurrent": "Current price",
+    "closeOf": "close of {date}",
+    "distance": "distance to threshold",
     "thresholdNote": "Each price threshold is compared with the last saved close of the security, without currency conversion; the rule does not store the currency, which is why it is shown without a symbol."
+  },
+  "channels": {
+    "label": "Channels",
+    "emailPush": "email and push: according to the enabled types",
+    "telegramConfigured": "Telegram configured on the server",
+    "telegramMissing": "Telegram not configured"
+  },
+  "edit": {
+    "title": "Edit alert"
+  },
+  "snooze": {
+    "title": "Mute alert",
+    "until": "Mute until",
+    "note": "The engine stops evaluating this rule until the end of that day. You can reactivate it earlier whenever you want.",
+    "confirm": "Mute",
+    "invalid": "Choose a future date"
   },
   "labels": {
     "fallback": "Alert",
@@ -178,7 +205,8 @@
     "errorLoad": "The email alerts status could not be loaded. Try again in a few seconds."
   },
   "skipNote": {
-    "stale": "data is out of date",
+    "stale": "last close {date}; it will be evaluated with today's close",
+    "staleNoDate": "the stored last close is old; it will be evaluated with today's close",
     "sessionGap": "a trading session is missing: it is not compared until two consecutive closes are available"
   }
 }

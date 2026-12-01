@@ -26,6 +26,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "es": "Símbolo no reconocido: {ticker}. Comprueba que exista en bolsa.",
         "en": "Symbol not recognized: {ticker}. Check that it is listed on an exchange.",
     },
+    "alert_rule_duplicate": {
+        "es": "Ya tienes una alerta con ese mismo umbral para este valor",
+        "en": "You already have an alert with that same threshold for this symbol",
+    },
     "email_binding_required": {
         "es": "Tu sesión todavía no ha registrado su correo; recarga la página e inténtalo de nuevo",
         "en": "Your session has not registered its email yet; reload the page and try again",

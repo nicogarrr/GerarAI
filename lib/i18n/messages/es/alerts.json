@@ -43,7 +43,10 @@
   },
   "toast": {
     "created": "Alerta creada",
+    "updated": "Alerta actualizada",
     "deleted": "Alerta eliminada",
+    "snoozed": "Alerta silenciada hasta {date}",
+    "reactivated": "Alerta reactivada",
     "reviewLaunched": "Revisión de expectativas lanzada para {symbol}"
   },
   "telegram": {
@@ -66,7 +69,31 @@
     "review": "Ejecutar revisión",
     "reviewAria": "Ejecutar revisión de expectativas de {symbol}",
     "deleteAria": "Eliminar alerta: {label}",
+    "edit": "Editar",
+    "editAria": "Editar alerta: {label}",
+    "snooze": "Silenciar",
+    "reactivate": "Reactivar",
+    "snoozedUntil": "Silenciada hasta {date}",
+    "priceCurrent": "Precio actual",
+    "closeOf": "cierre de {date}",
+    "distance": "distancia al umbral",
     "thresholdNote": "Cada umbral de precio se compara con el último cierre guardado del valor, sin convertir divisas; la regla no guarda la divisa, por eso se muestra sin símbolo."
+  },
+  "channels": {
+    "label": "Canales",
+    "emailPush": "correo y push: según los tipos activos",
+    "telegramConfigured": "Telegram configurado en el servidor",
+    "telegramMissing": "Telegram sin configurar"
+  },
+  "edit": {
+    "title": "Editar alerta"
+  },
+  "snooze": {
+    "title": "Silenciar alerta",
+    "until": "Silenciar hasta",
+    "note": "El motor deja de evaluar esta regla hasta el final de ese día. Puedes reactivarla antes cuando quieras.",
+    "confirm": "Silenciar",
+    "invalid": "Elige una fecha futura"
   },
   "labels": {
     "fallback": "Alerta",
@@ -178,7 +205,8 @@
     "errorLoad": "No se pudo cargar el estado de los avisos por correo. Reintenta en unos segundos."
   },
   "skipNote": {
-    "stale": "dato desactualizado",
+    "stale": "último cierre {date}; se evaluará con el cierre de hoy",
+    "staleNoDate": "el último cierre guardado es antiguo; se evaluará con el cierre de hoy",
     "sessionGap": "falta una sesión de cotización: no se compara hasta tener dos cierres seguidos"
   }
 }

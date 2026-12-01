@@ -28,6 +28,10 @@ export interface Alert {
     lastEvaluatedAt?: string;
     lastValue?: string | null;
     lastResultStatus?: string;
+    /** Fecha del cierre comparado en la ultima evaluacion (YYYY-MM-DD); null si no consta. */
+    lastCloseDate?: string | null;
+    /** Fin del silencio en ISO; null o ausente = la regla no esta silenciada. */
+    snoozedUntil?: string | null;
 }
 
 export interface CreateAlertInput {
@@ -45,12 +49,16 @@ type ResearchAlertRule = {
     trigger_count: number;
     last_evaluated_at?: string | null;
     last_value?: string | null;
-    last_result?: { status?: string } | null;
+    last_result?: {
+        status?: string;
+        observation?: { date?: string | null; latest_date?: string | null } | null;
+    } | null;
     last_triggered_at?: string | null;
     created_at: string;
     updated_at: string;
     metadata: {
         ticker?: string;
+        snoozed_until?: string | null;
     };
 };
 
@@ -69,10 +77,22 @@ function toAlert(alert: ResearchAlertRule): Alert {
         lastEvaluatedAt: alert.last_evaluated_at ?? undefined,
         lastValue: alert.last_value ?? null,
         lastResultStatus: alert.last_result?.status,
+        // Fecha del cierre que se comparo en la ultima pasada; sin ella la
+        // vista no puede fechar el precio ni decir con que se evaluara.
+        lastCloseDate:
+            alert.last_result?.observation?.date ??
+            alert.last_result?.observation?.latest_date ??
+            null,
+        snoozedUntil: alert.metadata.snoozed_until ?? null,
     };
 }
 
-export async function createAlert(input: CreateAlertInput): Promise<Alert> {
+/**
+ * Valida lo que el alta y la edicion comparten, en el servidor: una regla
+ * editada no puede quedar con un simbolo o un umbral que el motor no sepa
+ * comparar, igual que no puede nacer asi.
+ */
+function validateAlertInput(input: CreateAlertInput): void {
     const symbol = input.symbol.trim().toUpperCase();
     if (!/^[A-Z0-9.\-]{1,20}$/.test(symbol)) {
         throw new ValidationError('Introduce un ticker válido', 'symbol');
@@ -84,6 +104,11 @@ export async function createAlert(input: CreateAlertInput): Promise<Alert> {
             throw new ValidationError('El precio debe ser mayor que 0', 'value');
         }
     }
+}
+
+export async function createAlert(input: CreateAlertInput): Promise<Alert> {
+    const symbol = input.symbol.trim().toUpperCase();
+    validateAlertInput(input);
     await researchRequest('/api/companies/ensure', {
         method: 'POST',
         body: jsonBody({ ticker: symbol }),
@@ -97,11 +122,40 @@ export async function createAlert(input: CreateAlertInput): Promise<Alert> {
             value: input.condition.value,
         }),
     });
-    const keys = await alertCacheKeys();
-    requestCache.invalidate(keys.active);
-    requestCache.invalidate(keys.recent(10));
-    requestCache.invalidate(keys.recent(20));
+    await invalidateAlertCaches();
     return toAlert(alert);
+}
+
+/** PATCH de la regla con los campos dados. Comparte cache e invalidacion. */
+async function patchAlert(alertId: string, body: Record<string, unknown>): Promise<Alert> {
+    if (!/^\d+$/.test(alertId)) throw new ValidationError('Alerta no válida', 'alertId');
+    const alert = await researchRequest<ResearchAlertRule>(`/api/alerts/rules/${alertId}`, {
+        method: 'PATCH',
+        body: jsonBody(body),
+    });
+    await invalidateAlertCaches();
+    return toAlert(alert);
+}
+
+/** Edita los campos del formulario de alta (tipo, umbral y, opcional, ticker). */
+export async function updateAlert(alertId: string, input: CreateAlertInput): Promise<Alert> {
+    validateAlertInput(input);
+    return patchAlert(alertId, {
+        ticker: input.symbol.trim().toUpperCase(),
+        alert_type: input.type,
+        operator: input.condition.operator,
+        value: input.condition.value,
+    });
+}
+
+/**
+ * Silencia la regla hasta ``until`` (ISO) o la reactiva con ``null``.
+ *
+ * El modelo no tiene columna de silencio: el backend guarda la fecha en
+ * metadata y el motor deja de evaluar hasta que caduca.
+ */
+export async function setAlertSnooze(alertId: string, until: string | null): Promise<Alert> {
+    return patchAlert(alertId, { snoozed_until: until });
 }
 
 export type CreateAlertResult =
@@ -156,6 +210,14 @@ async function alertCacheKeys(): Promise<{ user: string; active: string; recent:
         active: `alerts:user:${id}:active`,
         recent: (limit: number) => `alerts:user:${id}:recent:${limit}`,
     };
+}
+
+/** Toda mutacion de reglas invalida el listado y el historial reciente. */
+async function invalidateAlertCaches(): Promise<void> {
+    const keys = await alertCacheKeys();
+    requestCache.invalidate(keys.active);
+    requestCache.invalidate(keys.recent(10));
+    requestCache.invalidate(keys.recent(20));
 }
 
 // User alerts are a short-lived read: mutations explicitly invalidate the keys.
@@ -223,10 +285,7 @@ export async function deleteAlert(alertId: string): Promise<void> {
     await researchRequest(`/api/alerts/rules/${alertId}`, {
         method: 'DELETE',
     });
-    const keys = await alertCacheKeys();
-    requestCache.invalidate(keys.active);
-    requestCache.invalidate(keys.recent(10));
-    requestCache.invalidate(keys.recent(20));
+    await invalidateAlertCaches();
 }
 
 export interface TriggeredAlertDelivery {

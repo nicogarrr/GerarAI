@@ -11,13 +11,23 @@ describe('alertSkipNote', () => {
         expect(alertSkipNote('skipped_session_gap')).toMatch(/falta una sesión/);
     });
 
-    it('keeps the stale-observation note', () => {
-        expect(alertSkipNote('skipped_stale_observation')).toBe('dato desactualizado');
+    it('names the stored close and says when the rule will be evaluated again', () => {
+        // Antes decía solo «dato desactualizado»: ni qué cierre había ni con
+        // cuál se compararía.
+        expect(alertSkipNote('skipped_stale_observation', undefined, { date: '28 nov 2026' })).toBe(
+            'último cierre 28 nov 2026; se evaluará con el cierre de hoy',
+        );
+        expect(alertSkipNote('skipped_stale_observation')).toBe(
+            'el último cierre guardado es antiguo; se evaluará con el cierre de hoy',
+        );
     });
 
     it('translates the notes to English instead of hardcoding Spanish', () => {
-        const enT = (key: Parameters<typeof translateMessage>[1]) => translateMessage('en', key);
-        expect(alertSkipNote('skipped_stale_observation', enT)).toBe('data is out of date');
+        const enT = (key: Parameters<typeof translateMessage>[1], vars?: Parameters<typeof translateMessage>[2]) =>
+            translateMessage('en', key, vars);
+        expect(alertSkipNote('skipped_stale_observation', enT, { date: '28 Nov 2026' })).toBe(
+            "last close 28 Nov 2026; it will be evaluated with today's close",
+        );
         expect(alertSkipNote('skipped_session_gap', enT)).toMatch(/trading session is missing/);
     });
 
@@ -26,11 +36,13 @@ describe('alertSkipNote', () => {
         expect(alertSkipNote(undefined)).toBeNull();
     });
 
-    it('is what the alerts card renders for every skip status', () => {
+    it('is what the alerts card renders for every skip status, with the close date', () => {
         const src = readFileSync(join(process.cwd(), 'components/alerts/AlertsManager.tsx'), 'utf8');
         // Con el traductor del locale elegido: sin `ti` la nota saldría
-        // siempre en español, también en la UI en inglés.
-        expect(src).toContain('alertSkipNote(alert.lastResultStatus, ti)');
+        // siempre en español, también en la UI en inglés. La fecha es la del
+        // cierre que el motor guardó en last_result.observation.
+        expect(src).toContain('alertSkipNote(alert.lastResultStatus, ti, {');
+        expect(src).toContain('date: alert.lastCloseDate ? f.formatUserDate(alert.lastCloseDate) : null');
         expect(src).not.toContain("=== 'skipped_stale_observation'");
     });
 });

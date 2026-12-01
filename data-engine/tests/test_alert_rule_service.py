@@ -76,6 +76,41 @@ def test_fresh_price_match_triggers_and_records(db):
     assert db.query(ResearchAlert).count() == 1
 
 
+def test_snoozed_rule_is_not_evaluated_until_it_expires(db):
+    company = _company(db)
+    _price(db, company, day=date.today(), close="210")
+    service = AlertRuleService()
+    rule = service.create(db, company, rule_type="price_above", operator=">", value=200)
+    rule.metadata_ = {**(rule.metadata_ or {}),
+                      "snoozed_until": (datetime.now(UTC) + timedelta(days=1)).isoformat()}
+    db.commit()
+
+    result = service.evaluate(db, rule)
+    assert result["status"] == "snoozed"
+    # Ni se compara ni se escribe: no hay disparo ni alerta emitida.
+    assert rule.trigger_count == 0
+    assert rule.last_evaluated_at is None
+    assert db.query(ResearchAlert).count() == 0
+
+    # Caducado: la siguiente pasada vuelve a comparar con el ultimo cierre.
+    rule.metadata_ = {**(rule.metadata_ or {}),
+                      "snoozed_until": (datetime.now(UTC) - timedelta(minutes=1)).isoformat()}
+    db.commit()
+    assert service.evaluate(db, rule)["status"] == "triggered"
+
+
+def test_snoozed_until_corrupto_no_rompe_la_evaluacion(db):
+    company = _company(db)
+    _price(db, company, day=date.today(), close="210")
+    service = AlertRuleService()
+    rule = service.create(db, company, rule_type="price_above", operator=">", value=200)
+    rule.metadata_ = {**(rule.metadata_ or {}), "snoozed_until": "no-es-una-fecha"}
+    db.commit()
+
+    assert AlertRuleService.snoozed_until(rule) is None
+    assert service.evaluate(db, rule)["status"] == "triggered"
+
+
 def test_stale_observation_never_triggers(db):
     company = _company(db)
     _price(db, company, day=date.today() - timedelta(days=365), close="210")

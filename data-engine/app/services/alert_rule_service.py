@@ -71,6 +71,44 @@ def _is_non_finite(value: Any) -> bool:
 
 _EVENT_KINDS = frozenset({"news_event", "earnings_run"})
 
+# Canales que una regla puede pedir. Correo y push no son del regla sino de la
+# preferencia por tipo de aviso del usuario (Ajustes): aqui no se aceptan.
+_RULE_CHANNELS = frozenset({"in_app", "telegram"})
+
+
+def _validate_condition(rule_type: str, operator: str, value: Any) -> tuple[str, Any]:
+    """Operador y umbral que se guardan para ``rule_type`` (o ``ValueError``).
+
+    La usan el alta y la edicion: una regla editada no puede quedar con un
+    umbral que el evaluador nunca cumpliria, igual que una recien creada.
+    """
+    if rule_type in {"news", "earnings"}:
+        return ">", 0
+    if operator not in _OPERATORS:
+        # A rule created with an unknown operator can never fire and always
+        # reports `matched: false`, which reads as "the threshold was not
+        # reached" rather than "this rule is broken".
+        raise ValueError(
+            f"Unsupported alert operator: {operator!r}. "
+            f"Expected one of {sorted(_OPERATORS)}."
+        )
+    if _is_non_finite(value):
+        # NaN/Infinity parse as Decimal but ordering comparisons with NaN raise
+        # InvalidOperation inside evaluate_all and one such rule would abort the
+        # whole evaluation pass; a threshold that is not a finite number is
+        # meaningless for every operator.
+        raise ValueError(f"Alert threshold must be a finite number: {value!r}")
+    if rule_type in _NUMERIC_RULE_TYPES and _numeric_threshold(value) is None:
+        # Un umbral de texto en una regla de precio/cambio nunca puede
+        # cumplirse (``_matches`` no ordena texto): se rechaza al crearla.
+        raise ValueError(f"Alert threshold must be a number: {value!r}")
+    return operator, value
+
+
+def _rule_name(ticker: str, rule_type: str, operator: str, value: Any) -> str:
+    """Nombre visible de la regla (y clave del UNIQUE tenant+compania+nombre)."""
+    return f"{ticker}: {rule_type} {operator} {value}"[:300]
+
 
 class AlertRuleService:
     def create(
@@ -83,27 +121,8 @@ class AlertRuleService:
         value: float | str,
         cooldown_seconds: int = 3600,
     ) -> AlertRule:
-        if rule_type in {"news", "earnings"}:
-            operator, value = ">", 0
-        elif operator not in _OPERATORS:
-            # A rule created with an unknown operator can never fire and always
-            # reports `matched: false`, which reads as "the threshold was not
-            # reached" rather than "this rule is broken".
-            raise ValueError(
-                f"Unsupported alert operator: {operator!r}. "
-                f"Expected one of {sorted(_OPERATORS)}."
-            )
-        elif _is_non_finite(value):
-            # NaN/Infinity parse as Decimal but ordering comparisons with NaN raise
-            # InvalidOperation inside evaluate_all and one such rule would abort the
-            # whole evaluation pass; a threshold that is not a finite number is
-            # meaningless for every operator.
-            raise ValueError(f"Alert threshold must be a finite number: {value!r}")
-        if rule_type in _NUMERIC_RULE_TYPES and _numeric_threshold(value) is None:
-            # Un umbral de texto en una regla de precio/cambio nunca puede
-            # cumplirse (``_matches`` no ordena texto): se rechaza al crearla.
-            raise ValueError(f"Alert threshold must be a number: {value!r}")
-        name = f"{company.ticker}: {rule_type} {operator} {value}"[:300]
+        operator, value = _validate_condition(rule_type, operator, value)
+        name = _rule_name(company.ticker, rule_type, operator, value)
         target = self._target(rule_type)
         rule = db.scalar(
             select(AlertRule).where(
@@ -125,6 +144,44 @@ class AlertRuleService:
         rule.active = True
         rule.cooldown_seconds = max(0, cooldown_seconds)
         rule.metadata_ = {"ticker": company.ticker, "source": "user"}
+        db.commit()
+        db.refresh(rule)
+        return rule
+
+    def update(
+        self,
+        db: Session,
+        rule: AlertRule,
+        *,
+        company: Company,
+        rule_type: str,
+        operator: str,
+        value: float | str,
+        channels: list[str],
+        active: bool,
+    ) -> AlertRule:
+        """Edita una regla existente sin pasar por el alta.
+
+        La fusion de campos la hace la ruta (PATCH parcial); aqui llegan los
+        valores finales y se validan con las MISMAS reglas que ``create``.
+        ``company`` sale siempre de ``resolve_company`` en la ruta: la regla no
+        cambia de tenant (se cargo con el filtro de la sesion) ni acepta un
+        ``company_id`` del cliente.
+        """
+        operator, value = _validate_condition(rule_type, operator, value)
+        unknown = sorted(set(channels) - _RULE_CHANNELS)
+        if unknown:
+            raise ValueError(f"Unsupported alert channel: {unknown[0]!r}")
+        rule.company_id = company.id
+        rule.name = _rule_name(company.ticker, rule_type, operator, value)
+        rule.rule_type = rule_type
+        rule.condition = {"operator": operator, "value": value}
+        rule.target = self._target(rule_type)
+        # La app siempre es un canal de la regla: sin el, la regla no tendria
+        # donde verse aunque el motor la evaluase.
+        rule.channels = ["in_app", *[c for c in dict.fromkeys(channels) if c != "in_app"]]
+        rule.active = active
+        rule.metadata_ = {**(rule.metadata_ or {}), "ticker": company.ticker}
         db.commit()
         db.refresh(rule)
         return rule
@@ -239,6 +296,16 @@ class AlertRuleService:
         _prices: dict[int, list[MarketPrice]] | None = None,
     ) -> dict[str, Any]:
         now = datetime.now(UTC)
+        snoozed_until = self.snoozed_until(rule)
+        if snoozed_until is not None and snoozed_until > now:
+            # Silenciada por el usuario: no se compara ni se escribe estado. El
+            # silencio vive en metadata.snoozed_until (sin migracion); al
+            # caducar, la siguiente pasada evalua con normalidad.
+            return {
+                "rule_id": rule.id,
+                "status": "snoozed",
+                "snoozed_until": snoozed_until.isoformat(),
+            }
         company = db.get(Company, rule.company_id)
         if company is None:
             rule.active = False
@@ -724,6 +791,24 @@ class AlertRuleService:
             return None
         try:
             parsed = datetime.fromisoformat(str(raw))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+    @staticmethod
+    def snoozed_until(rule: AlertRule) -> datetime | None:
+        """Fin del silencio guardado en ``metadata.snoozed_until`` (o None).
+
+        La columna no existe y anadirla seria una migracion solo para una
+        fecha opcional: el metadata JSON ya viaja en ``AlertRuleOut`` y el
+        backfill no hace falta. Un valor corrupto se ignora (la regla se
+        evalua) en vez de tumbar la pasada entera.
+        """
+        raw = (rule.metadata_ or {}).get("snoozed_until")
+        if not isinstance(raw, str) or not raw:
+            return None
+        try:
+            parsed = datetime.fromisoformat(raw)
         except ValueError:
             return None
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)

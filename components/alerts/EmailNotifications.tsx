@@ -52,7 +52,7 @@ export default function EmailNotifications() {
     }
 
     return (
-        <section data-testid="email-notifications" className="rounded-lg border border-gray-700/60 bg-surface-1 p-4 space-y-3">
+        <section data-testid="email-notifications" id="alertas-email" className="rounded-lg border border-gray-700/60 bg-surface-1 p-4 space-y-3">
             <h2 className="text-lg font-semibold text-white">{ti('alerts.email.title')}</h2>
             {!status && error ? (
                 <p role="alert" className="text-sm text-red-300" data-testid="email-load-error">
