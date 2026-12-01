@@ -25,7 +25,7 @@ const GROUPS: { title: string; en: string; unit: UnitKind; keys: string[] }[] = 
   { title: 'Calidad', en: 'Quality', unit: 'number', keys: ['quality_moat_score', 'quality_moat_score_v2'] },
   // Conexiones con el resto de la app (data-engine/app/services/screener_context_metrics.py):
   // margen del motor de valoración, si hay tesis y el nivel del motor DCA.
-  { title: 'Valoración', en: 'Valuation', unit: 'ratio', keys: ['margen_seguridad'] },
+  { title: 'Valoración', en: 'Valuation', unit: 'ratio', keys: ['margen_seguridad', 'dividend_yield_ttm'] },
   { title: 'Tesis y nivel DCA', en: 'Thesis and DCA level', unit: 'number', keys: ['tiene_tesis', 'tesis_publicada', 'nivel_dca'] },
 ];
 
