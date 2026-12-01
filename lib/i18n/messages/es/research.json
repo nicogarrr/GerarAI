@@ -140,6 +140,7 @@
   "fichaPerUnavailable": "No se pudo consultar el PER",
   "fichaHoldingLoadError": "No se pudo cargar tu posición en esta empresa.",
   "fichaLatestThesis": "Última tesis",
+  "fichaSharedThesis": "Compartida",
   "fichaReadFullThesis": "Leer tesis completa",
   "fichaRegenerateThesis": "Regenerar tesis",
   "fichaGenerateFirstThesis": "Genera la primera tesis",

@@ -22303,6 +22303,11 @@
             ],
             "title": "Scenario Probabilities"
           },
+          "shared": {
+            "default": false,
+            "title": "Shared",
+            "type": "boolean"
+          },
           "source_coverage_score": {
             "title": "Source Coverage Score",
             "type": "integer"
@@ -24422,6 +24427,11 @@
               }
             ],
             "title": "Scenario Probabilities"
+          },
+          "shared": {
+            "default": false,
+            "title": "Shared",
+            "type": "boolean"
           },
           "source_coverage_score": {
             "title": "Source Coverage Score",

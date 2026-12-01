@@ -167,6 +167,8 @@ class SnapshotThesisSummaryOut(BaseModel):
     id: int
     version: int
     status: str
+    # Tesis publicada por otro tenant, servida en solo lectura.
+    shared: bool = False
     executive_summary: str
     rating: str
     current_price: Decimal | None
@@ -364,6 +366,8 @@ class ThesisOut(BaseModel):
     company_id: int
     version: int
     status: str
+    # Investigación publicada por otro tenant, visible en solo lectura.
+    shared: bool = False
     thesis_markdown: str
     executive_summary: str
     rating: str

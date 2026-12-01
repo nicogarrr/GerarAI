@@ -40,4 +40,9 @@ describe('ThesisMemo badges de cabecera', () => {
         render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'draft' })} />);
         expect(screen.getByText('Borrador en revisión: texto sin auditar')).toBeInTheDocument();
     });
+    it('una tesis publicada compartida se lee aunque el tenant no tenga modelo', () => {
+        expect(canShowThesisText(thesis({ status: 'published' }), null)).toBe(true);
+        expect(canShowThesisText(thesis({ status: 'published' }), { publishable: false })).toBe(false);
+        expect(canShowThesisText(thesis({ status: 'draft' }), null)).toBe(false);
+    });
 });

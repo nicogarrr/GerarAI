@@ -254,22 +254,35 @@ def thesis_pdf(ticker: str, db: Session = Depends(get_db)) -> Response:
 def latest_thesis(ticker: str, db: Session = Depends(get_db)) -> dict:
     service = ThesisService()
     thesis = service.latest(db, ticker)
+    shared = False
+    if thesis is None or thesis.status != "published":
+        # Sin tesis publicada propia, se sirve la publicada por otro tenant en
+        # solo lectura. La cartera, watchlist, notas y alertas no se comparten.
+        shared_thesis = service.latest_shared_published(db, ticker)
+        if shared_thesis is not None:
+            thesis = shared_thesis
+            shared = True
     if not thesis:
         raise HTTPException(status_code=404, detail="No thesis for ticker")
     # Senal de frescura: hay datos mas nuevos que esta version (hechos,
     # precios, noticias o documentos) -> conviene regenerar la tesis.
     latest_data_at = service.data_freshness(db, thesis.company_id, as_of=thesis.updated_at)
     stale = latest_data_at is not None and latest_data_at > thesis.updated_at
-    payload = withhold_thesis_payload(ThesisOut.model_validate(thesis).model_dump(), thesis, thesis_withheld_reason(db, thesis))
+    payload = withhold_thesis_payload(
+        ThesisOut.model_validate(thesis).model_dump(),
+        thesis,
+        None if shared else thesis_withheld_reason(db, thesis),
+    )
+    payload["shared"] = shared
     payload["stale"] = stale
     payload["latest_data_at"] = latest_data_at
     # Motor de valoracion: avisa si el codigo del motor cambio desde que se
     # genero esta version (None = tesis anterior a esta señal, sin afirmar).
     payload["engine_stale"] = engine_stale(thesis.valuation_basis)
     payload["engine_version"] = (thesis.valuation_basis or {}).get("engine_version")
-    payload["missing_inputs"] = latest_missing_inputs(db, thesis.company_id)
-    payload["inputs_provenance"] = latest_inputs_provenance(
-        db, thesis.company_id, thesis.valuation_basis
+    payload["missing_inputs"] = [] if shared else latest_missing_inputs(db, thesis.company_id)
+    payload["inputs_provenance"] = (
+        [] if shared else latest_inputs_provenance(db, thesis.company_id, thesis.valuation_basis)
     )
     return payload
 
