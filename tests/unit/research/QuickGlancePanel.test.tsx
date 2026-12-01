@@ -52,7 +52,10 @@ const credibility = (over: Record<string, unknown> = {}) =>
     }) as unknown as ManagementCredibility;
 
 const moat = (score: number | null) =>
-    ({ calculation_trace: score === null ? {} : { score } }) as unknown as MoatScoreMetric;
+    ({
+        calculation_trace:
+            score === null ? {} : { score, checks_evaluable: 8, checks_total: 8 },
+    }) as unknown as MoatScoreMetric;
 
 const base = {
     ticker: 'TEST',
@@ -62,7 +65,7 @@ const base = {
     livePrice: 100,
     shareCapital: shareCapital(),
     credibility: credibility(),
-    moatScore: moat(72),
+    moatScore: moat(7),
 };
 
 type Props = Parameters<typeof QuickGlancePanel>[0];
@@ -83,7 +86,7 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByText(/2 abiertas por comprobar/)).toBeVisible();
         expect(screen.getByRole('link', { name: /Calidad financiera \(marco de foso\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#foso');
-        expect(screen.getByText('72/100')).toBeVisible();
+        expect(screen.getByText('7/8')).toBeVisible();
     });
 
     it('etiqueta el consenso como agregado no oficial (sin proveedor en el titulo) con su recorrido', async () => {
