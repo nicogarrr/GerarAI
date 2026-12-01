@@ -166,3 +166,95 @@ def test_votes_are_part_of_the_privacy_export():
     from app.services import privacy_service
 
     assert ("thesis_votes", ThesisVote) in privacy_service.EXPORT_TABLES
+
+
+def _second_company(engine):
+    with engine.connect() as conn:
+        conn.execute(text(
+            "INSERT INTO companies (ticker, name, exchange, currency, sector, industry, company_type,"
+            " valuation_model, special_sources, special_risks, factor_tags, created_at, updated_at)"
+            " VALUES ('MSFT','Microsoft','NASDAQ','USD','Tech','Software','operating','standard_dcf',"
+            "'[]','[]','[]','2026-11-09 00:00:00','2026-11-09 00:00:00')"))
+        conn.commit()
+
+
+def test_position_in_another_company_does_not_make_a_holder(engine):
+    _publish(engine)
+    _second_company(engine)
+    db = _session(engine, 1, "u")
+    pf = Portfolio(name="Main")
+    db.add(pf)
+    db.flush()
+    db.add(Position(portfolio_id=pf.id, company_id=2, quantity=10))
+    db.commit()
+    db.close()
+    assert tv.cast_vote(_session(engine, 1, "a"), "PLTR")["holder_vote_count"] == 0
+
+
+def test_same_user_id_in_two_tenants_votes_and_removes_independently(engine):
+    _publish(engine)
+    a, b = _session(engine, 1, "same"), _session(engine, 2, "same")
+    tv.cast_vote(b, "PLTR")  # el tenant 2 vota primero: su fila es la primera con ese user_id
+    assert tv.read_votes(a, "PLTR")["my_vote"] is False
+    tv.cast_vote(a, "PLTR")
+    assert tv.read_votes(a, "PLTR")["vote_count"] == 2
+    tv.remove_vote(a, "PLTR")
+    assert tv.read_votes(a, "PLTR")["my_vote"] is False
+    assert tv.read_votes(b, "PLTR")["my_vote"] is True
+    with Session(engine) as raw:
+        rows = raw.execute(text("select tenant_id, user_id from thesis_votes")).all()
+    assert rows == [(2, "same")]
+
+
+@pytest.mark.parametrize("user", ["", None])
+def test_empty_user_id_is_unauthorized(engine, user):
+    _publish(engine)
+    db = _session(engine, 1, user)
+    for call in (tv.cast_vote, tv.remove_vote):
+        with pytest.raises(tv.VoteError) as exc:
+            call(db, "PLTR")
+        assert exc.value.status_code == 401
+    assert tv.read_votes(db, "PLTR")["my_vote"] is None
+
+
+def test_own_published_thesis_wins_over_shared_one(engine):
+    shared = _publish(engine, tenant=1, version=3)
+    own = _publish(engine, tenant=2, version=1)
+    out = tv.cast_vote(_session(engine, 2, "b"), "PLTR")
+    assert out["thesis_version_id"] == own != shared
+    other = tv.read_votes(_session(engine, 1, "a"), "PLTR")
+    assert other["thesis_version_id"] == shared and other["vote_count"] == 0
+
+
+def test_concurrent_put_is_idempotent_not_a_500(engine, monkeypatch):
+    _publish(engine)
+    real = tv._holds_position
+
+    def racing(db, company_id):
+        # Otro PUT del mismo usuario se confirma entre el chequeo y el INSERT.
+        rival = _session(engine, 1, "a")
+        rival.add(ThesisVote(thesis_version_id=1, company_id=1, user_id="a", holds_position=False))
+        rival.commit()
+        rival.close()
+        return real(db, company_id)
+
+    monkeypatch.setattr(tv, "_holds_position", racing)
+    out = tv.cast_vote(_session(engine, 1, "a"), "PLTR")
+    assert out["vote_count"] == 1 and out["my_vote"] is True
+
+
+def test_account_deletion_purges_votes_of_that_tenant_only(engine):
+    from app.services import privacy_service as ps
+
+    _publish(engine)
+    tv.cast_vote(_session(engine, 1, "a"), "PLTR")
+    tv.cast_vote(_session(engine, 2, "b"), "PLTR")
+    with engine.begin() as conn:
+        tables = ps._tenant_scoped_tables(conn)
+        names = [t.name for t in tables]
+        assert "thesis_votes" in names
+        assert names.index("thesis_votes") < names.index("thesis_versions")
+        votes = next(t for t in tables if t.name == "thesis_votes")
+        conn.execute(votes.delete().where(votes.c.tenant_id == 1))
+    with Session(engine) as raw:
+        assert raw.execute(text("select tenant_id from thesis_votes")).all() == [(2,)]

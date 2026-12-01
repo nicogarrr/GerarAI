@@ -9,6 +9,7 @@ tocan valoracion, puerta de publicacion ni texto de tesis.
 from __future__ import annotations
 
 from sqlalchemy import case, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Position, Tenant, ThesisVersion, ThesisVote
@@ -41,6 +42,10 @@ def _identity(db: Session) -> tuple[int, str]:
 
 #: Tenants de demo o de auditoria no cuentan como «con posicion» (se mira el
 #: tenant del VOTANTE por external_id/nombre, nunca por ticker).
+#: LIMITE CONOCIDO: es una coincidencia por subcadena en minusculas. Un tenant
+#: real cuyo nombre contenga «demo» o «audit» (p. ej. «Audit Capital») queda
+#: fuera del recuento de holders, y un tenant demo con otro nombre entraria.
+#: El voto en si cuenta igual; solo cambia holder_vote_count.
 _NON_HOLDER_MARKERS = ("demo", "audit")
 
 
@@ -63,6 +68,9 @@ def _holds_position(db: Session, company_id: int) -> bool:
     ) is not None
 
 
+# Las consultas por votante pasan include_all_tenants a proposito y filtran por
+# tenant_id y user_id de la sesion de forma explicita: el filtro es de esta
+# funcion y los tests lo ejercen sin depender del filtro global.
 def summary(db: Session, thesis: ThesisVersion) -> dict:
     total, holders = db.execute(
         select(
@@ -80,7 +88,7 @@ def summary(db: Session, thesis: ThesisVersion) -> dict:
                 ThesisVote.thesis_version_id == thesis.id,
                 ThesisVote.tenant_id == tenant_id,
                 ThesisVote.user_id == str(user_id),
-            )
+            ).execution_options(include_all_tenants=True)
         ) is not None
     total, holders = int(total or 0), int(holders or 0)
     return {
@@ -97,21 +105,25 @@ def summary(db: Session, thesis: ThesisVersion) -> dict:
 def cast_vote(db: Session, ticker: str) -> dict:
     tenant_id, user_id = _identity(db)
     thesis = votable_thesis(db, ticker)
-    if thesis is None or thesis.status != "published":
+    if thesis is None:
         raise VoteError(404, "No hay tesis publicada para votar.")
     exists = db.scalar(
         select(ThesisVote.id).where(
             ThesisVote.thesis_version_id == thesis.id,
             ThesisVote.tenant_id == tenant_id,
             ThesisVote.user_id == user_id,
-        )
+        ).execution_options(include_all_tenants=True)
     )
     if exists is None:
         db.add(ThesisVote(
             thesis_version_id=thesis.id, company_id=thesis.company_id, user_id=user_id,
             holds_position=_holds_position(db, thesis.company_id),
         ))
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            # Dos PUT simultaneos: gana el primero; el segundo es idempotente.
+            db.rollback()
     return summary(db, thesis)
 
 
@@ -125,7 +137,7 @@ def remove_vote(db: Session, ticker: str) -> dict:
             ThesisVote.thesis_version_id == thesis.id,
             ThesisVote.tenant_id == tenant_id,
             ThesisVote.user_id == user_id,
-        )
+        ).execution_options(include_all_tenants=True)
     )
     if row is not None:
         db.delete(row)
