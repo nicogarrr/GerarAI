@@ -1342,6 +1342,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{ticker}/dividends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company Dividends
+         * @description Historial de dividendos declarados de la empresa para el tenant activo.
+         *
+         *     Solo lee ``dividend_records`` ya ingeridas (Yahoo/FMP) y acota por tenant.
+         *     Una empresa del maestro sin filas devuelve 200 con ``count=0``; un ticker
+         *     fuera del maestro, 404. Los grupos Yahoo con varios importes para la misma
+         *     fecha se excluyen y se declaran en ``uncertain``, sin consolidarlos.
+         */
+        get: operations["company_dividends_api_companies__ticker__dividends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{ticker}/driver-assumptions": {
         parameters: {
             query?: never;
@@ -4319,7 +4344,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cash */
+        /**
+         * Cash
+         * @description Una fila por divisa con el efectivo SUMADO.
+         *
+         *     El resumen y el riesgo suman todas las filas de ``cash_balances``; con
+         *     duplicados antiguos (importaciones repetidas) el listado devolvia una fila
+         *     por registro y el dialogo, que usa la primera, perdia el saldo de las demas.
+         */
         get: operations["cash_api_portfolio_cash_get"];
         /**
          * Upsert Cash
@@ -8180,6 +8212,71 @@ export interface components {
             };
             /** Missing */
             missing?: string[];
+        };
+        /** CompanyDividendRecordOut */
+        CompanyDividendRecordOut: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+            /** Pay Date */
+            pay_date: string | null;
+            /** Source */
+            source: string;
+        };
+        /** CompanyDividendUncertainOut */
+        CompanyDividendUncertainOut: {
+            /** Amounts */
+            amounts: number[];
+            /** Currency */
+            currency: string;
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+        };
+        /** CompanyDividendsOut */
+        CompanyDividendsOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Company Name */
+            company_name: string;
+            /** Count */
+            count: number;
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /**
+             * Frequency Basis
+             * @enum {string}
+             */
+            frequency_basis: "trailing_12m" | "insufficient_coverage" | "no_records";
+            /** Frequency Per Year */
+            frequency_per_year: number | null;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /** Last Fetched At */
+            last_fetched_at: string | null;
+            /** Records */
+            records: components["schemas"]["CompanyDividendRecordOut"][];
+            /** Ticker */
+            ticker: string;
+            /** Uncertain */
+            uncertain: components["schemas"]["CompanyDividendUncertainOut"][];
         };
         /** CompanyEnsureRequest */
         CompanyEnsureRequest: {
@@ -18662,6 +18759,48 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    company_dividends_api_companies__ticker__dividends_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDividendsOut"];
                 };
             };
             /** @description Validation Error */
