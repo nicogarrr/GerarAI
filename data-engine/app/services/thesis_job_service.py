@@ -1018,7 +1018,24 @@ def run_thesis_job(run_id: int) -> None:
             if claimed != 1:
                 db.rollback()
                 raise
-            if open_step_name is not None:
+            # refresh_sec se confirma (db.commit) ANTES de generar, fuera del
+            # SAVEPOINT: el rollback de arriba no lo toca y su fila quedaba en
+            # "running" sin finished_at aunque el run acabara. Se cierra aqui.
+            closed_names: set[str] = set()
+            stale = db.scalars(
+                select(WorkflowStepRun).where(
+                    WorkflowStepRun.run_id == run_id,
+                    WorkflowStepRun.status == "running",
+                )
+            ).all()
+            for stale_step in stale:
+                stale_step.status = "failed" if terminal else "retrying"
+                # Misma convencion que el paso recreado abajo: finished_at solo
+                # en estado terminal; en "retrying" el intento sigue abierto.
+                stale_step.finished_at = datetime.now(UTC) if terminal else None
+                stale_step.error_class = type(exc).__name__
+                closed_names.add(stale_step.step_name)
+            if open_step_name is not None and open_step_name not in closed_names:
                 step = WorkflowStepRun(
                     run_id=run_id,
                     step_name=open_step_name,

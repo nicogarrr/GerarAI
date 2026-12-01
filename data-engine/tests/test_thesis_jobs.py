@@ -906,3 +906,115 @@ def test_tracked_worker_refreshes_sec_before_stored_only_generation(monkeypatch)
         assert calls == ["sec", "thesis"]
         assert stored.status == "succeeded"
         assert stored.result_payload["financial_refresh"]["facts_imported"] == 5
+
+
+def _run_tracked_failing(monkeypatch, *, fail_in_refresh):
+    import sys
+    from types import SimpleNamespace
+
+    async def refresh(db, company):
+        if fail_in_refresh:
+            raise RuntimeError("SEC caido")
+        return {"status": "ok", "provider": "SEC", "facts_imported": 1}
+
+    monkeypatch.setitem(sys.modules, "app.services.tracked_financial_refresh", SimpleNamespace(refresh_free_financials=refresh))
+
+    def generate(self, db, ticker, force_new_version=False, phase_callback=None, **kwargs):
+        phase_callback("collect_evidence")
+        raise RuntimeError("LLM caido")
+
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        stored.input_payload = {**stored.input_payload, "tracked": True}
+        db.commit()
+    with pytest.raises(RuntimeError):
+        jobs.run_thesis_job(run.id)
+    with SessionLocal() as db:
+        return db.scalars(
+            select(WorkflowStepRun).where(WorkflowStepRun.run_id == run.id).order_by(WorkflowStepRun.position)
+        ).all()
+
+
+def test_tracked_fallo_tras_refresh_sec_no_deja_pasos_running(monkeypatch):
+    steps = _run_tracked_failing(monkeypatch, fail_in_refresh=False)
+    assert steps, "debe haber pasos"
+    assert not [s for s in steps if s.status == "running"]
+    refresh_rows = [s for s in steps if s.step_name == "refresh_sec"]
+    assert len(refresh_rows) == 1 and refresh_rows[0].status == "failed"
+    assert refresh_rows[0].finished_at is not None
+    assert refresh_rows[0].error_class == "RuntimeError"
+
+
+def test_tracked_fallo_dentro_de_refresh_sec_no_duplica_el_paso(monkeypatch):
+    steps = _run_tracked_failing(monkeypatch, fail_in_refresh=True)
+    refresh_rows = [s for s in steps if s.step_name == "refresh_sec"]
+    assert len(refresh_rows) == 1
+    assert refresh_rows[0].status == "failed" and refresh_rows[0].finished_at is not None
+    assert not [s for s in steps if s.status == "running"]
+
+
+def test_cierre_de_pasos_no_toca_los_running_de_otros_runs(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    async def refresh(db, company):
+        return {"status": "ok", "provider": "SEC", "facts_imported": 1}
+
+    monkeypatch.setitem(sys.modules, "app.services.tracked_financial_refresh", SimpleNamespace(refresh_free_financials=refresh))
+
+    def generate(self, db, ticker, force_new_version=False, phase_callback=None, **kwargs):
+        raise RuntimeError("LLM caido")
+
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    other, _ = _enqueue_without_dispatch(monkeypatch, ticker="MSFT")
+    with SessionLocal() as db:
+        db.add(WorkflowStepRun(run_id=other.id, step_name="refresh_sec", position=1, attempt=1, status="running"))
+        db.commit()
+    run, _ = _enqueue_without_dispatch(monkeypatch, ticker="AAPL")
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        stored.input_payload = {**stored.input_payload, "tracked": True}
+        db.commit()
+    with pytest.raises(RuntimeError):
+        jobs.run_thesis_job(run.id)
+    with SessionLocal() as db:
+        other_steps = db.scalars(select(WorkflowStepRun).where(WorkflowStepRun.run_id == other.id)).all()
+        assert [(s.status, s.finished_at) for s in other_steps] == [("running", None)]
+        mine = db.scalars(select(WorkflowStepRun).where(WorkflowStepRun.run_id == run.id)).all()
+        assert mine and all(s.status == "failed" and s.error_class == "RuntimeError" for s in mine)
+
+
+def test_fallo_reintentable_deja_refresh_sec_en_retrying_con_error_class(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    import httpx
+
+    async def refresh(db, company):
+        return {"status": "ok", "provider": "SEC", "facts_imported": 1}
+
+    monkeypatch.setitem(sys.modules, "app.services.tracked_financial_refresh", SimpleNamespace(refresh_free_financials=refresh))
+
+    def generate(self, db, ticker, force_new_version=False, phase_callback=None, **kwargs):
+        raise httpx.ConnectError("sin red")
+
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        stored.input_payload = {**stored.input_payload, "tracked": True}
+        db.commit()
+    with pytest.raises(httpx.ConnectError):
+        jobs.run_thesis_job(run.id)
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "retrying"
+        steps = db.scalars(select(WorkflowStepRun).where(WorkflowStepRun.run_id == run.id)).all()
+        refresh_rows = [s for s in steps if s.step_name == "refresh_sec"]
+        assert len(refresh_rows) == 1
+        assert refresh_rows[0].status == "retrying"
+        assert refresh_rows[0].error_class == "ConnectError"
+        assert refresh_rows[0].finished_at is None
+        assert not [s for s in steps if s.status == "running"]
