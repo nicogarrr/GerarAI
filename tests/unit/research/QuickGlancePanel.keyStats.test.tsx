@@ -64,6 +64,31 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.queryByText('Beta')).toBeNull();
     });
 
+    it('añade tamaño, múltiplo, dividendo, volumen y acciones', async () => {
+        render(await QuickGlancePanel({
+            ...base,
+            keyStats: stats({
+                market_cap: 5_200_000_000_000,
+                pe_ratio: 39.4,
+                eps_ttm: 8.98,
+                dividend_yield: 0.0044,
+                payout_ratio: 0.156,
+                volume: 52_000_000,
+                avg_volume: 48_000_000,
+                shares_outstanding: 14_720_000_000,
+            }),
+        }));
+        expect(screen.getByText('Capitalización')).toBeVisible();
+        expect(screen.getByText('PER (TTM)')).toBeVisible();
+        expect(screen.getByText('39,4x')).toBeVisible();
+        expect(screen.getByText('BPA (TTM)')).toBeVisible();
+        expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
+        expect(screen.getByText(/0,44\s*%/)).toBeVisible();
+        expect(screen.getByText(/Payout 15,6\s*%/)).toBeVisible();
+        expect(screen.getByText('Volumen (sesión)')).toBeVisible();
+        expect(screen.getByText('Acciones en circulación')).toBeVisible();
+    });
+
     it('sin datos clave no pinta filas de relleno', async () => {
         const out = await QuickGlancePanel({ ...base, keyStats: stats({ range_52w: null, next_earnings: null, ex_dividend: null, beta: null }) });
         expect(out).toBeNull();

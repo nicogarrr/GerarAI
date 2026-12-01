@@ -65,7 +65,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
 }) {
   // Cifras y fechas con el idioma activo: con los formateadores sueltos de
   // lib/format la ficha en inglés salía «+87,2 %», «630,00 US$», «19 nov 2026».
-  const [t, { formatMarketDate, formatNumber, formatPrice, formatPercent }] = await Promise.all([getT(), getFormat()]);
+  const [t, { formatCompact, formatMarketCap, formatMarketDate, formatNumber, formatPrice, formatPercent }] = await Promise.all([getT(), getFormat()]);
   const tk = encodeURIComponent(ticker);
   const rows: React.ReactNode[] = [];
 
@@ -146,6 +146,73 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         label={t('research.glance.betaLabel')}
         note={t('research.glance.betaNote')}
         value={formatNumber(beta.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+      />,
+    );
+  }
+
+  // Bloque de tamaño, valoración e ingresos: el inversor debe poder responder
+  // «qué tamaño tiene, a qué múltiplo cotiza y cuánto reparte» sin salir.
+  const statCurrency = rangeCurrency ?? keyStats?.currency ?? currency ?? null;
+  if (keyStats?.market_cap != null) {
+    rows.push(
+      <Row
+        key="marketcap"
+        label={t('research.glance.marketCapLabel')}
+        value={formatMarketCap(keyStats.market_cap, statCurrency)}
+      />,
+    );
+  }
+  if (keyStats?.pe_ratio != null) {
+    rows.push(
+      <Row
+        key="per"
+        label={t('research.glance.peLabel')}
+        value={`${formatNumber(keyStats.pe_ratio, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x`}
+      />,
+    );
+  }
+  if (keyStats?.eps_ttm != null) {
+    rows.push(
+      <Row
+        key="bpa"
+        label={t('research.glance.epsLabel')}
+        value={statCurrency ? formatPrice(keyStats.eps_ttm, statCurrency) : formatNumber(keyStats.eps_ttm)}
+      />,
+    );
+  }
+  if (keyStats?.dividend_yield != null && keyStats.dividend_yield > 0) {
+    const dividendNote = keyStats.payout_ratio != null
+      ? t('research.glance.payoutNote', { pct: formatPercent(keyStats.payout_ratio, { digits: 1 }) })
+      : keyStats.dividend_rate != null && statCurrency
+        ? t('research.glance.dividendRateNote', { amount: formatPrice(keyStats.dividend_rate, statCurrency) })
+        : undefined;
+    rows.push(
+      <Row
+        key="dividendyield"
+        label={t('research.glance.dividendYieldLabel')}
+        note={dividendNote}
+        value={formatPercent(keyStats.dividend_yield, { digits: 2 })}
+      />,
+    );
+  }
+  if (keyStats?.volume != null) {
+    rows.push(
+      <Row
+        key="volume"
+        label={t('research.glance.volumeLabel')}
+        note={keyStats.avg_volume != null
+          ? t('research.glance.volumeAvgNote', { amount: formatCompact(keyStats.avg_volume, { maximumFractionDigits: 1 }) })
+          : undefined}
+        value={formatCompact(keyStats.volume, { maximumFractionDigits: 1 })}
+      />,
+    );
+  }
+  if (keyStats?.shares_outstanding != null) {
+    rows.push(
+      <Row
+        key="shares"
+        label={t('research.glance.sharesLabel')}
+        value={formatCompact(keyStats.shares_outstanding, { maximumFractionDigits: 1 })}
       />,
     );
   }

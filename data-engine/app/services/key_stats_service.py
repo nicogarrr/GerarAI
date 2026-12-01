@@ -71,6 +71,15 @@ class KeyStats(BaseModel):
     next_earnings: KeyDate | None = None
     ex_dividend: KeyDate | None = None
     beta: Beta | None = None
+    market_cap: float | None = None
+    pe_ratio: float | None = None
+    eps_ttm: float | None = None
+    dividend_yield: float | None = None
+    dividend_rate: float | None = None
+    payout_ratio: float | None = None
+    volume: float | None = None
+    avg_volume: float | None = None
+    shares_outstanding: float | None = None
     note: str | None = None
 
 
@@ -141,6 +150,19 @@ def normalize_yahoo_info(info: dict[str, Any], today: date) -> dict[str, Any]:
         low = low / divisor if low is not None else None
         high = high / divisor if high is not None else None
     ex_dividend = _epoch_date(info.get("exDividendDate"))
+    # ``trailingAnnualDividendYield`` es un ratio (0,0044 = 0,44 %); la clave
+    # antigua ``dividendYield`` puede venir en porcentaje según la versión de
+    # Yahoo. Se normaliza a ratio para que la UI use siempre formatPercent.
+    raw_yield = _finite(info.get("trailingAnnualDividendYield"))
+    if raw_yield is None:
+        # ``dividendYield`` de Yahoo viene en porcentaje (0,44 = 0,44 %),
+        # no como ratio; ``trailingAnnualDividendYield`` sí es ratio.
+        percent_yield = _finite(info.get("dividendYield"))
+        if percent_yield is not None:
+            raw_yield = percent_yield / 100
+    pe_ratio = _finite(info.get("trailingPE"))
+    if pe_ratio is None:
+        pe_ratio = _finite(info.get("forwardPE"))
     return {
         "beta": round(beta, 2) if beta is not None else None,
         "ex_dividend": ex_dividend.isoformat() if ex_dividend else None,
@@ -149,6 +171,15 @@ def normalize_yahoo_info(info: dict[str, Any], today: date) -> dict[str, Any]:
         "low_52w": low if low is not None and high is not None and low <= high else None,
         "high_52w": high if low is not None and high is not None and low <= high else None,
         "currency": currency,
+        "market_cap": _positive(info.get("marketCap")),
+        "pe_ratio": pe_ratio if pe_ratio is not None and pe_ratio > 0 else None,
+        "eps_ttm": _finite(info.get("trailingEps")),
+        "dividend_yield": raw_yield if raw_yield is not None and raw_yield >= 0 else None,
+        "dividend_rate": _positive(info.get("dividendRate")),
+        "payout_ratio": _finite(info.get("payoutRatio")),
+        "volume": _positive(info.get("volume")),
+        "avg_volume": _positive(info.get("averageVolume")),
+        "shares_outstanding": _positive(info.get("sharesOutstanding")),
     }
 
 
@@ -268,6 +299,16 @@ class KeyStatsService:
             )
         if yahoo and yahoo["beta"] is not None:
             stats.beta = Beta(value=yahoo["beta"], source=YAHOO_BETA_SOURCE)
+        if yahoo:
+            stats.market_cap = yahoo.get("market_cap")
+            stats.pe_ratio = yahoo.get("pe_ratio")
+            stats.eps_ttm = yahoo.get("eps_ttm")
+            stats.dividend_yield = yahoo.get("dividend_yield")
+            stats.dividend_rate = yahoo.get("dividend_rate")
+            stats.payout_ratio = yahoo.get("payout_ratio")
+            stats.volume = yahoo.get("volume")
+            stats.avg_volume = yahoo.get("avg_volume")
+            stats.shares_outstanding = yahoo.get("shares_outstanding")
         if stats.currency is None and yahoo:
             stats.currency = yahoo.get("currency")
         if yahoo is None:

@@ -4321,7 +4321,16 @@ export interface paths {
         };
         /** Cash */
         get: operations["cash_api_portfolio_cash_get"];
-        put?: never;
+        /**
+         * Upsert Cash
+         * @description Fija el saldo de caja de una divisa (foto manual, no una operación).
+         *
+         *     El resumen y el riesgo leen ``balance``; el listado de caja muestra
+         *     ``settled_cash``. Se escriben los dos con la misma cifra para que ambos
+         *     consumidores vean el mismo efectivo. La fila existente se actualiza en
+         *     lugar de duplicarse por divisa.
+         */
+        put: operations["upsert_cash_api_portfolio_cash_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4761,6 +4770,31 @@ export interface paths {
         put?: never;
         /** Refresh Portfolio Market Data */
         post: operations["refresh_portfolio_market_data_api_portfolio_refresh_market_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/refresh-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Portfolio Quotes
+         * @description Refresca solo las empresas con posiciones abiertas.
+         *
+         *     El botón de la cartera necesita cotizaciones nuevas sin pagar el barrido
+         *     del universo completo de `/refresh-market` (minutos). Si no hay posiciones
+         *     responde un skip explícito; si el proveedor falla, el servicio ya devuelve
+         *     el error por etapa en vez de inventar precios.
+         */
+        post: operations["refresh_portfolio_quotes_api_portfolio_refresh_quotes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7868,6 +7902,22 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /**
+         * CashBalanceInput
+         * @description Foto manual del efectivo disponible de una divisa.
+         *
+         *     No crea una operación ni toca posiciones: sustituye el saldo de esa
+         *     divisa (el mismo que usa el importador IBKR). Sirve para reflejar una
+         *     venta, una aportación o una retirada cuando no hay extracto del bróker.
+         */
+        CashBalanceInput: {
+            /** As Of */
+            as_of?: string | null;
+            /** Balance */
+            balance: number | string;
+            /** Currency */
+            currency: string;
+        };
         /** CashBalanceOut */
         CashBalanceOut: {
             /** Balance */
@@ -10843,18 +10893,36 @@ export interface components {
         };
         /** KeyStats */
         KeyStats: {
+            /** Avg Volume */
+            avg_volume?: number | null;
             beta?: components["schemas"]["Beta"] | null;
             /** Currency */
             currency?: string | null;
+            /** Dividend Rate */
+            dividend_rate?: number | null;
+            /** Dividend Yield */
+            dividend_yield?: number | null;
+            /** Eps Ttm */
+            eps_ttm?: number | null;
             ex_dividend?: components["schemas"]["KeyDate"] | null;
             /** Fetched At */
             fetched_at: number;
+            /** Market Cap */
+            market_cap?: number | null;
             next_earnings?: components["schemas"]["KeyDate"] | null;
             /** Note */
             note?: string | null;
+            /** Payout Ratio */
+            payout_ratio?: number | null;
+            /** Pe Ratio */
+            pe_ratio?: number | null;
             range_52w?: components["schemas"]["Range52w"] | null;
+            /** Shares Outstanding */
+            shares_outstanding?: number | null;
             /** Symbol */
             symbol: string;
+            /** Volume */
+            volume?: number | null;
         };
         /** LLMProposalRequest */
         LLMProposalRequest: {
@@ -26182,6 +26250,50 @@ export interface operations {
             };
         };
     };
+    upsert_cash_api_portfolio_cash_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashBalanceInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashBalanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     portfolio_configuration_api_portfolio_configuration_get: {
         parameters: {
             query?: never;
@@ -27241,6 +27353,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioRefreshMarketOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_portfolio_quotes_api_portfolio_refresh_quotes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
