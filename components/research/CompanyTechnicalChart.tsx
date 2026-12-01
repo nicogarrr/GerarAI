@@ -53,10 +53,23 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     const bars = daily.bars;
     const [remote, setRemote] = useState<{ range: CompanyChartRange; data: CompanyChartHistory } | null>(null);
     const [requestState, setRequestState] = useState<'loading' | 'ready' | 'error'>('ready');
-    const needsRemote = range === '1D' || range === '5D' || range === '5A' || range === 'Máx';
+    const localRange = range === '1M' || range === '6M' || range === 'YTD' || range === '1A';
+    const localRangeBars = useMemo(
+        () => localRange ? rangeBars(bars, range as '1M' | '6M' | 'YTD' | '1A') : [],
+        [bars, localRange, range],
+    );
+    // Si la serie local no alcanza ni dos velas, el lienzo salía vacío aunque
+    // el proveedor remoto sí tuviera el rango. Se pide remoto también para
+    // 1M/6M/YTD/1A cuando la serie guardada es insuficiente.
+    const rangeNeedsRemote = (value: CompanyChartRange) => {
+        const local = value === '1M' || value === '6M' || value === 'YTD' || value === '1A';
+        return !local || rangeBars(bars, value as '1M' | '6M' | 'YTD' | '1A').length < 2;
+    };
+    const needsRemote = rangeNeedsRemote(range);
     useEffect(() => {
         if (!needsRemote) return;
         let cancelled = false;
+        setRequestState('loading');
         getCompanyChartHistory(snapshot.ticker, range).then((data) => {
             if (cancelled) return;
             setRemote({ range, data }); setRequestState('ready');
@@ -66,7 +79,7 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     const remotePrices = useMemo(() => normalizeChartPriceUnits(remote?.range === range ? remote.data.bars : [], { ticker: snapshot.ticker, currency: snapshot.currency, candleCurrency: remote?.range === range ? remote.data.currency : null }), [remote, range, snapshot.ticker, snapshot.currency]);
     const [sinceBuy, setSinceBuy] = useState(false);
     const [chartEvents, setChartEvents] = useState<{ key: string; data: ChartEvents } | null>(null);
-    const rangeVisible = useMemo(() => needsRemote ? remotePrices.bars : rangeBars(bars, range as '1M' | '6M' | 'YTD' | '1A'), [bars, range, needsRemote, remotePrices]);
+    const rangeVisible = useMemo(() => needsRemote ? remotePrices.bars : localRangeBars, [localRangeBars, needsRemote, remotePrices]);
     const visible = useMemo(() => sinceBuy ? barsSince(rangeVisible, chartEvents?.data.firstBuyDate) : rangeVisible, [rangeVisible, sinceBuy, chartEvents]);
     const visibleCurrency = needsRemote ? remotePrices.currency : daily.currency;
     const hourly = range === '1D' || range === '5D';
@@ -140,7 +153,7 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
                             {/* basis-[21%] + flex-1 en móvil: 8 rangos x min-w-11 no caben a 390 px
                                 (380 > 358) y «Máx» quedaba huérfano en su línea; con base ~21% salen
                                 4 por fila en dos filas parejas. Desde sm vuelven a su tamaño natural. */}
-                            {CHART_RANGES.map((value) => <button type="button" key={value} disabled={range === value && requestState !== 'error'} aria-pressed={range === value} className={`min-h-11 min-w-11 flex-1 basis-[21%] rounded-md px-1 text-xs transition sm:basis-auto sm:flex-initial sm:px-3 ${range === value ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { if (range === value) setRetry((count) => count + 1); setRequestState(value === '1D' || value === '5D' || value === '5A' || value === 'Máx' ? 'loading' : 'ready'); setSinceBuy(false); setRange(value); }}>{t(RANGE_KEYS[value])}</button>)}
+                            {CHART_RANGES.map((value) => <button type="button" key={value} disabled={range === value && requestState !== 'error'} aria-pressed={range === value} className={`min-h-11 min-w-11 flex-1 basis-[21%] rounded-md px-1 text-xs transition sm:basis-auto sm:flex-initial sm:px-3 ${range === value ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { if (range === value) setRetry((count) => count + 1); setRequestState(rangeNeedsRemote(value) ? 'loading' : 'ready'); setSinceBuy(false); setRange(value); }}>{t(RANGE_KEYS[value])}</button>)}
                             {eventData?.firstBuyDate ? <button type="button" aria-pressed={sinceBuy} className={`min-h-11 rounded-md px-2 text-xs transition sm:px-3 ${sinceBuy ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setSinceBuy(true); if (range !== 'Máx') { setRequestState('loading'); setRange('Máx'); } }}>{t('research.chart.sinceBuy')}</button> : null}
                         </div>
                         <a href={TRADINGVIEW_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 underline">TradingView</a>
