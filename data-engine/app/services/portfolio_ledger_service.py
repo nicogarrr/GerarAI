@@ -14,7 +14,11 @@ from sqlalchemy.orm import Session
 from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import Company, MarketPrice, Position, Transaction
-from app.services.portfolio_fx_service import PortfolioFXService, currency_key
+from app.services.portfolio_fx_service import (
+    MAX_FX_AGE_DAYS,
+    PortfolioFXService,
+    currency_key,
+)
 from app.valuation.currency import canonical_currency_code
 
 _UNSET = object()
@@ -173,33 +177,62 @@ class PortfolioLedgerService:
         currencies: set[str],
         base_currency: str,
         since: date,
+        through: date | None = None,
+        dates: set[date] | None = None,
     ) -> dict | None:
-        """Descarga del BCE los tipos que faltan para valorar operaciones desde ``since``.
+        """Descarga del BCE los tipos que faltan o están caducados desde ``since``.
 
-        Solo actua si NO hay ningun tipo (directo o inverso) en o antes de
-        ``since`` para alguna divisa: la busqueda de :class:`PortfolioFXService`
-        ya usa el ultimo tipo publicado en o antes de cada fecha. Base EUR
-        unicamente (el BCE publica contra el euro). Nunca lanza: si el BCE no
-        responde, la posicion sigue marcando el coste como no disponible.
+        Una operación concreta solo se puede valorar con un tipo publicado en
+        o antes de su fecha y como mucho ``MAX_FX_AGE_DAYS`` días anterior. Si
+        el último tipo guardado es de 2024 para una operación de 2026, no vale
+        aunque exista: cuenta como faltante y se intenta la descarga oficial.
+
+        ``dates`` acota las fechas reales que se van a valorar (operaciones de
+        la cartera o del informe); sin ellas se comprueba ``through`` o
+        ``since``. Base EUR únicamente (el BCE publica contra el euro). Nunca
+        lanza: si el BCE no responde, el coste base queda no disponible y no se
+        inventa un tipo.
         """
         if self._fx_backfill is None or base_currency.upper() != "EUR":
             return None
+        check_dates = {day for day in (dates or set()) if day is not None}
+        if not check_dates:
+            check_dates = {through or since}
+        table = self.fx.fx_table(
+            db,
+            currencies=currencies,
+            base_currency="EUR",
+            as_of_max=max(check_dates),
+        )
         missing = {
             code
             for code in currencies
             if code.upper() != "EUR"
             and (code.upper(), since) not in _ECB_BACKFILL_TRIED
-            and self.fx.rate(db, quote_currency=code, base_currency="EUR", as_of=since) is None
+            and any(
+                self.fx.rate_from_table(
+                    table,
+                    quote_currency=code,
+                    base_currency="EUR",
+                    as_of=day,
+                    max_age_days=MAX_FX_AGE_DAYS,
+                )
+                is None
+                for day in check_dates
+            )
         }
         if not missing:
             return None
         for code in missing:
             _ECB_BACKFILL_TRIED.add((code.upper(), since))
         # Unos dias antes: si la operacion cae en fin de semana o festivo
-        # TARGET, el tipo valido es el del ultimo dia publicado.
+        # TARGET, el tipo valido es el del ultimo dia publicado. El rango se
+        # cierra en la ultima fecha relevante (no en hoy): el hueco puede estar
+        # al final del libro (un tipo de 2024 no cubre una operacion de 2026).
         start = since - timedelta(days=10)
+        end = through or max(check_dates)
         try:
-            summary = self._fx_backfill(db, missing, start, date.today())
+            summary = self._fx_backfill(db, missing, start, end)
         except Exception as exc:  # red, BCE caido, CSV raro: se degrada, no se rompe
             logger.warning(
                 "fx.ecb_backfill failed currencies=%s since=%s error=%s",
@@ -408,6 +441,8 @@ class PortfolioLedgerService:
                 currencies=currencies,
                 base_currency=base_currency,
                 since=min(transaction.trade_date for transaction in transactions),
+                through=max(transaction.trade_date for transaction in transactions),
+                dates={transaction.trade_date for transaction in transactions},
             )
         quantity = Decimal("0")
         cost = Decimal("0")
@@ -444,6 +479,7 @@ class PortfolioLedgerService:
                     quote_currency=transaction.currency,
                     base_currency=base_currency,
                     as_of=transaction.trade_date,
+                    max_age_days=MAX_FX_AGE_DAYS,
                 )
                 if historical_rate is None:
                     base_cost_complete = False
@@ -461,6 +497,7 @@ class PortfolioLedgerService:
                 quote_currency=transaction.currency,
                 base_currency=base_currency,
                 as_of=transaction.trade_date,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             sold = True
             if not base_cost_complete:
@@ -523,6 +560,7 @@ class PortfolioLedgerService:
             quote_currency=currency,
             base_currency=base_currency,
             as_of=valuation_date,
+            max_age_days=MAX_FX_AGE_DAYS,
         )
         position.portfolio_id = portfolio.id
         position.base_currency = base_currency
@@ -670,6 +708,7 @@ class PortfolioLedgerService:
                 quote_currency=position.currency,
                 base_currency=base_currency,
                 as_of=position.as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
         else:
             current_rate = fx_rate

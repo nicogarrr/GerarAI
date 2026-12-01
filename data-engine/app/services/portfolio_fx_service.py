@@ -14,6 +14,46 @@ from app.valuation.currency import normalize_currency
 # sea cual sea la divisa base de la cartera.
 TAX_CURRENCY = "EUR"
 
+#: Antigüedad máxima del tipo de cambio aceptado para una operación. El BCE
+#: no publica en fines de semana ni festivos TARGET (Navidad, Año Nuevo,
+#: Viernes Santo, Lunes de Pascua, 1 de mayo): el hueco más largo entre dos
+#: publicaciones es de 4 días (Viernes Santo → martes de Pascua). 7 días da
+#: margen sin aceptar un tipo de otra semana.
+MAX_FX_AGE_DAYS = 7
+
+
+def is_rate_fresh(rate_date: date | None, *, as_of: date, max_age_days: int) -> bool:
+    """True si ``rate_date`` cae dentro de la ventana aceptada para ``as_of``.
+
+    La ventana se mide contra la fecha de la operación (no contra hoy): un
+    tipo de 2024 no vale para una compra de 2026 aunque sea el último guardado.
+    """
+    return rate_date is not None and (as_of - rate_date).days <= max_age_days
+
+
+def rate_not_older_than(
+    table: dict[tuple[str, str], list[tuple[date, Decimal]]],
+    *,
+    quote_currency: str,
+    base_currency: str,
+    as_of: date,
+    max_age_days: int = MAX_FX_AGE_DAYS,
+) -> Decimal | None:
+    """Último tipo de ``table`` en o antes de ``as_of``, sin tipos caducados.
+
+    Es la resolución point-in-time de :meth:`PortfolioFXService.rate_from_table`
+    con una ventana máxima. Si el tipo más reciente es más antiguo que
+    ``max_age_days`` no se usa: el importe en base queda desconocido (None)
+    en vez de convertirse con un tipo de otra semana o de otro año.
+    """
+    return PortfolioFXService.rate_from_table(
+        table,
+        quote_currency=quote_currency,
+        base_currency=base_currency,
+        as_of=as_of,
+        max_age_days=max_age_days,
+    )
+
 
 def currency_key(raw: str) -> str:
     """Injective monetary-unit key: GBP and GBp must never collide."""
@@ -78,12 +118,14 @@ class PortfolioFXService:
         quote_currency: str,
         base_currency: str,
         as_of: date,
+        max_age_days: int | None = None,
     ) -> Decimal | None:
         found = self.rate_with_provenance(
             db,
             quote_currency=quote_currency,
             base_currency=base_currency,
             as_of=as_of,
+            max_age_days=max_age_days,
         )
         return found["rate"] if found else None
 
@@ -94,6 +136,7 @@ class PortfolioFXService:
         quote_currency: str,
         base_currency: str,
         as_of: date,
+        max_age_days: int | None = None,
     ) -> dict | None:
         """Misma seleccion que ``rate`` (unica implementacion): ultima tasa
         con rate_date <= as_of. Entre la ultima fila directa y la ultima
@@ -101,13 +144,21 @@ class PortfolioFXService:
         directa vieja no tapa una inversa de ayer. Dentro de cada sentido,
         rate_date desc y created_at desc. Devuelve la tasa efectiva y su
         procedencia: rate_date y source de la fila usada y direction
-        ("same", "direct" o "inverse"; en inversa rate = 1 / fila.rate)."""
+        ("same", "direct" o "inverse"; en inversa rate = 1 / fila.rate).
+
+        ``max_age_days`` es opcional para no romper lecturas de series
+        historicas (p. ej. backfill); cuando se pasa, un tipo mas antiguo que
+        la ventana se descarta y la operacion queda sin tipo (None)."""
         quote, quote_divisor = normalize_currency(quote_currency)
         base, base_divisor = normalize_currency(base_currency)
         factor = Decimal(base_divisor) / Decimal(quote_divisor)
         if quote_divisor != 1 or base_divisor != 1:
             found = self.rate_with_provenance(
-                db, quote_currency=quote or "", base_currency=base or "", as_of=as_of
+                db,
+                quote_currency=quote or "",
+                base_currency=base or "",
+                as_of=as_of,
+                max_age_days=max_age_days,
             )
             return {**found, "rate": found["rate"] * factor} if found else None
         if quote == base:
@@ -139,6 +190,20 @@ class PortfolioFXService:
         )
         if not (inverse and inverse.rate):
             inverse = None
+        if direct and not direct.rate:
+            direct = None
+        if (
+            direct
+            and max_age_days is not None
+            and not is_rate_fresh(direct.rate_date, as_of=as_of, max_age_days=max_age_days)
+        ):
+            direct = None
+        if (
+            inverse
+            and max_age_days is not None
+            and not is_rate_fresh(inverse.rate_date, as_of=as_of, max_age_days=max_age_days)
+        ):
+            inverse = None
         if direct and not (inverse and inverse.rate_date > direct.rate_date):
             return {
                 "rate": direct.rate,
@@ -162,6 +227,7 @@ class PortfolioFXService:
         base: str,
         quote: str,
         as_of: date,
+        max_age_days: int | None = None,
     ) -> tuple[date, Decimal, bool] | None:
         """Ultimo punto <= as_of del par (base, quote) en ``fx_table``.
 
@@ -169,6 +235,7 @@ class PortfolioFXService:
         :meth:`rate_with_provenance`: entre la ultima fila directa y la
         ultima inversa (con tipo no nulo) gana la de fecha mas reciente, y en
         empate la directa. ``base``/``quote`` ya normalizados (mayusculas).
+        Con ``max_age_days`` los puntos fuera de la ventana se ignoran.
         """
         from bisect import bisect_right
 
@@ -181,7 +248,12 @@ class PortfolioFXService:
             if idx < 0:
                 continue
             rate_date, rate = series[idx]
-            if inverted and not rate:
+            if not rate:
+                continue
+            if (
+                max_age_days is not None
+                and not is_rate_fresh(rate_date, as_of=as_of, max_age_days=max_age_days)
+            ):
                 continue
             if best is None or rate_date > best[0]:
                 best = (rate_date, rate, inverted)
@@ -241,6 +313,7 @@ class PortfolioFXService:
         quote_currency: str,
         base_currency: str,
         as_of: date,
+        max_age_days: int | None = None,
     ) -> Decimal | None:
         """Equivalente puro en memoria de :meth:`rate` sobre ``fx_table``."""
         quote, quote_divisor = normalize_currency(quote_currency)
@@ -249,7 +322,11 @@ class PortfolioFXService:
         if quote == base:
             return factor
         point = PortfolioFXService.latest_point_from_table(
-            table, base=base or "", quote=quote or "", as_of=as_of
+            table,
+            base=base or "",
+            quote=quote or "",
+            as_of=as_of,
+            max_age_days=max_age_days,
         )
         if point is None:
             return None

@@ -46,6 +46,19 @@ describe('TaxesView aviso de informe desactualizado', () => {
         expect(screen.getByRole('status')).toHaveTextContent(/criterio de cálculo anterior al vigente/);
     });
 
+    it('datos de cartera cambiados desde que se guardó: aviso de cifras no actuales', () => {
+        view({
+            ...staleReport('datos_cambiados', 'abc'),
+            versioning: {
+                persisted: true, stale: true, regenerate_recommended: true, data_changed: true,
+                outdated: [{ marker: 'data_fingerprint', stored: 'abc', current: 'def', reason: 'datos_cambiados' }],
+            },
+        });
+        const notice = screen.getByRole('status');
+        expect(notice).toHaveTextContent(/antes de tus últimos cambios en operaciones, caja o dividendos/);
+        expect(notice).toHaveTextContent(/no son las actuales/);
+    });
+
     it('informe al día, sin versioning o con versioning inválido: sin aviso', () => {
         const { unmount } = view(freshReport);
         expect(screen.queryByRole('status')).not.toBeInTheDocument();

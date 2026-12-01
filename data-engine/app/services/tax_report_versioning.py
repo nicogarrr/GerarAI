@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from app.services.tax_report_fingerprint import fingerprint_digest
+
 #: Criterio de divisa en ventas de valores: ganancia en la moneda del valor y
 #: conversión de la diferencia al cambio BCE de la fecha de venta (DGT V1740-17,
 #: V2422-20, V0282-22, V0152-26). Fuente única: ``compute_report`` lo escribe en
@@ -31,18 +33,33 @@ REQUIRED_SUMMARY_MARKERS: dict[str, str] = {
 
 REASON_MISSING_MARKER = "criterio_no_registrado"
 REASON_OUTDATED_MARKER = "criterio_anterior"
+REASON_DATA_CHANGED = "datos_cambiados"
+MARKER_DATA_FINGERPRINT = "data_fingerprint"
 
 
-def report_versioning(summary: Mapping[str, object] | None, *, persisted: bool) -> dict:
+def report_versioning(
+    summary: Mapping[str, object] | None,
+    *,
+    persisted: bool,
+    stored_fingerprint: Mapping[str, object] | None = None,
+    current_fingerprint: Mapping[str, object] | None = None,
+) -> dict:
     """Estado de versión de un informe.
 
     ``persisted=False`` (informe calculado al vuelo, no guardado): nunca está
     desactualizado, porque se acaba de calcular con el código actual.
 
+    ``stored_fingerprint``/``current_fingerprint`` son la huella de datos
+    guardada con el informe y la de los datos actuales
+    (``tax_report_fingerprint``). Si se pasan y no coinciden, el informe
+    también queda ``stale``: las cifras guardadas ya no describen la cartera,
+    aunque el criterio de cálculo siga vigente. El informe NO se borra: solo
+    se marca para que el usuario decida regenerarlo.
+
     Devuelve ``stale`` (bool), ``regenerate_recommended`` (igual que ``stale``,
     para la UI) y ``outdated`` con un item por marcador que no coincide:
     ``{marker, stored, current, reason}``. ``stored`` es ``None`` si el informe
-    no lo registró.
+    no lo registró. Con huellas se añade ``data_changed`` (bool, campo aditivo).
     """
     if not persisted:
         return {"persisted": False, "stale": False, "regenerate_recommended": False, "outdated": []}
@@ -60,10 +77,26 @@ def report_versioning(summary: Mapping[str, object] | None, *, persisted: bool) 
                 "reason": REASON_MISSING_MARKER if stored in (None, "") else REASON_OUTDATED_MARKER,
             }
         )
-    stale = bool(outdated)
-    return {
+    result: dict = {
         "persisted": True,
-        "stale": stale,
-        "regenerate_recommended": stale,
+        "stale": bool(outdated),
+        "regenerate_recommended": bool(outdated),
         "outdated": outdated,
     }
+    if current_fingerprint is not None:
+        stored_digest = fingerprint_digest(stored_fingerprint)
+        current_digest = fingerprint_digest(current_fingerprint)
+        data_changed = stored_digest is None or stored_digest != current_digest
+        result["data_changed"] = data_changed
+        if data_changed:
+            outdated.append(
+                {
+                    "marker": MARKER_DATA_FINGERPRINT,
+                    "stored": stored_digest,
+                    "current": current_digest,
+                    "reason": REASON_DATA_CHANGED,
+                }
+            )
+            result["stale"] = True
+            result["regenerate_recommended"] = True
+    return result

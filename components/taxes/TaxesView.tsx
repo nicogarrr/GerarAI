@@ -67,6 +67,8 @@ function staleReportNotice(raw: DataRecord | null, tFn: TFunction): string | nul
     if ((versioning as DataRecord).stale !== true) return null;
     const outdated = (versioning as DataRecord).outdated;
     const markers = Array.isArray(outdated) ? outdated : [];
+    const dataChanged = markers.some((item) => (item as DataRecord | null)?.reason === 'datos_cambiados');
+    if (dataChanged) return tFn('taxes.stale.noticeDataChanged');
     const missing = markers.some((item) => (item as DataRecord | null)?.reason === 'criterio_no_registrado');
     const why = missing
         ? tFn('taxes.stale.reasonUnregistered')
