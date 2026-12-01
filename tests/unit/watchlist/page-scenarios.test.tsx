@@ -131,6 +131,22 @@ describe('/watchlist escenarios', () => {
     expect(order(await render())).toEqual([]);
   });
 
+  it('fallo de backend: la fila caída declara «sin datos» (nunca 0 ni precio viejo como fresco) y la lista no disponible avisa', async () => {
+    m.state.mockResolvedValue({ items: ['BOOM', 'AAPL'].map(item), unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => {
+      if (symbol === 'BOOM') throw new Error('backend caído');
+      return full(symbol, 100);
+    });
+    // Con orden por métrica las entradas se esperan (no hay fallback de
+    // streaming): la fila sana pinta su precio y la caída declara su ausencia.
+    const page = await render({ sort: 'price' });
+    expect(text(page)).toContain('watchlist.page.noData');
+    expect(text(page)).toContain('$100');
+    // Y cuando toda la lista no está disponible, el aviso ámbar se muestra.
+    m.state.mockResolvedValue({ items: [], unavailable: true });
+    expect(text(await render())).toContain('watchlist.page.unavailable');
+  });
+
   it('filas mixtas: fuera del master, fallo, rangos, notas de resultados y DCA', async () => {
     m.state.mockResolvedValue({ items: ['AAPL', 'ZZZZ', 'BOOM', 'EMPT'].map(item), unavailable: false });
     m.basics.mockResolvedValue({ AAPL: basic('AAPL'), BOOM: basic('BOOM'), EMPT: basic('EMPT') });
