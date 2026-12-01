@@ -83,6 +83,20 @@ def test_capture_values_at_par_and_writes_child_rows(db):
     assert db.scalars(select(CashDailySnapshot)).all()[0].balance_base == Decimal("500")
 
 
+def test_capture_consolidates_duplicate_cash_rows(db):
+    db.add(CashBalance(currency="EUR", balance=Decimal("100"), as_of=TODAY))
+    db.add(CashBalance(currency="EUR", balance=Decimal("50"), as_of=TODAY))
+    db.commit()
+
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.cash_value_base == Decimal("150")
+    rows = db.scalars(select(CashDailySnapshot)).all()
+    assert len(rows) == 1
+    assert rows[0].currency == "EUR"
+    assert rows[0].balance_native == Decimal("150")
+
+
 def test_stale_or_unpriced_rows_excluded_and_reported(db):
     company = _company(db)
     # Position priced yesterday, not today: stale for today's snapshot.

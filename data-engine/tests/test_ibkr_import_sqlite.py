@@ -218,6 +218,21 @@ def test_deposito_se_omite_en_trades_only(db):
     assert _transacciones(db) == []
 
 
+def test_deposito_completo_se_importa_como_flujo_externo(db):
+    xml = _flex(
+        '<CashTransactions><CashTransaction type="Deposits &amp; Withdrawals" '
+        'amount="1000" dateTime="2026-03-20" currency="EUR" '
+        'transactionID="C3"/></CashTransactions>'
+    )
+    resultado = _servicio().import_flex_xml(
+        db, xml, trades_only=False, include_cash_income=True
+    )
+    assert resultado["status"] in {"imported", "dry_run"}
+    (tx,) = _transacciones(db)
+    assert tx.action == "deposit"
+    assert tx.price == Decimal("1000")
+
+
 def test_fila_sin_fecha_se_omite_y_la_valida_entra(db):
     xml = _flex(
         '<Trades>'

@@ -1986,6 +1986,7 @@ class IBKRImportService:
                         )
                     continue
                 type_attr = (_attr(element, "type", "transactionType", "activityType") or "").lower()
+                amount = _decimal(_attr(element, "amount", "netCash", "proceeds"))
                 if "withholding" in type_attr or "tax" in type_attr:
                     # Withheld tax arrives as its own CashTransaction with the
                     # gross dividend. Mapping it to cash_misc erased the
@@ -2011,9 +2012,15 @@ class IBKRImportService:
                     action = "interest"
                 elif "fee" in type_attr or "commission" in type_attr:
                     action = "fee"
+                elif any(token in type_attr for token in ("deposit", "withdrawal", "transfer")):
+                    # Un depósito/retirada es un flujo externo, no un ajuste
+                    # ambiguo: antes caía en cash_misc y bloqueaba la TWR.
+                    action = "deposit" if amount >= 0 else "withdrawal"
                 else:
                     action = "cash_misc"
-                if trades_only and action == "cash_misc":
+                if trades_only and action in {"cash_misc", "deposit", "withdrawal"}:
+                    # Un import de solo operaciones no debe mover caja: el
+                    # extracto completo es quien concilia depósitos/retiradas.
                     cash_misc_skipped += 1
                     continue
                 external_id = _attr(element, "trxID", "transactionID", "id")
@@ -2029,7 +2036,6 @@ class IBKRImportService:
                         existing_ids.add(external_id)
                 if external_id and external_id in existing_ids:
                     continue
-                amount = _decimal(_attr(element, "amount", "netCash", "proceeds"))
                 # CashTransaction carries the symbol in most Flex exports. The
                 # row used to be written with company_id=None, and the tax
                 # report INNER JOINs Company, so every imported dividend and
