@@ -160,6 +160,16 @@ describe('DividendSnapshotPanel', () => {
     expect(screen.getByRole('table')).toBeVisible();
   });
 
+  it('en inglés la frecuencia no inferida también se declara N/D', async () => {
+    cookie.locale = 'en';
+    await show({
+      dividends: { ...dividends, frequency_basis: 'trailing_12m', frequency_per_year: null },
+    });
+
+    expect(screen.getByText('N/A: frequency not inferred from the history.')).toBeVisible();
+    expect(screen.queryByText('No payments in 12 months')).toBeNull();
+  });
+
   it('la fuente yahoo_finance se etiqueta en la fila de la tabla, no en crudo', async () => {
     await show({
       keyStats: { ...keyStats, ex_dividend: null },
