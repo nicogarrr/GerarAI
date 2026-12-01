@@ -178,6 +178,7 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
         fx_missing: 'portfolio.dividends.covNoFx',
         unknown_source_withholding: 'portfolio.dividends.covWithholding',
     };
+    const grossTotalBase = projection.gross_summary?.gross_total_base;
     const activeMonths = projection.months.filter(
         (month) => month.covered_tickers.length > 0 || month.excluded_tickers.length > 0,
     );
@@ -193,7 +194,9 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
         <div className="space-y-6">
             {userId ? (
                 <div className="flex flex-wrap items-center justify-end gap-3">
-                    {(projection.gross_summary?.gross_total_base ?? 0) <= 0
+                    {/* Ausente no es cero: sin resumen bruto se ofrece la ingesta
+                        igual que con bruto 0, sin coalescer el dato que falta. */}
+                    {(grossTotalBase == null || grossTotalBase <= 0)
                         && (projection.positions.length > 0 || projection.coverage.sin_datos.length > 0) ? (
                         <AutoSyncDividends userId={userId} />
                     ) : null}
