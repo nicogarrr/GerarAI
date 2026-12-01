@@ -8,7 +8,7 @@ primera versión con valor razonable. Acotado al tenant de la petición.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -39,6 +39,8 @@ class TrackRecordBase(BaseModel):
     min_samples_best_horizon: int
     versions_tracked: int
     last_computed_at: datetime | None = None
+    # Retorno real por cubo de potencial declarado, por horizonte (n visible).
+    calibration: dict[str, list[dict[str, Any]]] = {}
 
 
 class CompanyTrackRecordOut(TrackRecordBase):

@@ -53,7 +53,7 @@ def _rising() -> list[PriceRow]:
 def test_score_con_consenso_anade_metricas_en_horizontes_vencidos():
     out = score_version(issue=ISSUE, fair_value=120.0, stored_price=100.0, prices=_rising(),
                         today=TODAY_6M, consensus_at_issue={"mean": 110.0})
-    h6, h12 = out["horizons"]
+    h6, h12, _h3 = out["horizons"]
     assert h6["status"] == "matured" and h12["status"] == "pending"
     fv, p1, consensus = h6["fair_value"], h6["price"], 110.0
     signed = (fv - consensus) / consensus

@@ -46,7 +46,15 @@ from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import Company, MarketPrice, ThesisVersion
 from app.models.thesis_realized_return import ThesisRealizedReturn
 
-HORIZONS: tuple[tuple[str, int], ...] = (("6M", 6), ("12M", 12))
+# El 3M va el ultimo a proposito: las filas ya guardadas tienen 6M y 12M en los
+# indices 0 y 1 y el codigo que las lee no cambia. El orden de lectura (por
+# meses) lo da ``HORIZON_LABELS``; el veredicto usa el horizonte VENCIDO mas
+# largo, no el ultimo de la lista; el 3M nunca se mezcla con los demas.
+HORIZONS: tuple[tuple[str, int], ...] = (("6M", 6), ("12M", 12), ("3M", 3))
+HORIZON_LABELS: tuple[str, ...] = tuple(label for label, _ in sorted(HORIZONS, key=lambda h: h[1]))
+JUDGEMENT_DEFAULT_HORIZON = "6M"
+MAX_HORIZON_MONTHS = max(months for _, months in HORIZONS)
+MIN_HORIZON_MONTHS = min(months for _, months in HORIZONS)
 ENTRY_WINDOW_DAYS = 5
 HORIZON_WINDOW_DAYS = 7
 # Si el precio guardado en la versión y el cierre del mismo día difieren más
@@ -126,7 +134,7 @@ def issue_day(version: Any) -> date:
 
 
 def first_maturity(issue: date) -> date:
-    return add_months(issue, HORIZONS[0][1])
+    return add_months(issue, MIN_HORIZON_MONTHS)
 
 
 def _first_on_or_after(prices: list[PriceRow], day: date, window_days: int) -> PriceRow | None:
@@ -272,10 +280,10 @@ def _judgement(horizons: list[dict[str, Any]]) -> tuple[str, str, str, bool, str
     pending = any(h.get("status") == "pending" for h in horizons)
     if not matured:
         if pending:
-            return "pending", HORIZONS[0][0], "too_early", False, "horizonte sin vencer"
+            return "pending", JUDGEMENT_DEFAULT_HORIZON, "too_early", False, "horizonte sin vencer"
         blocked = sorted({str(h.get("status")) for h in horizons})
-        return "excluded", HORIZONS[0][0], "inconclusive", False, ",".join(blocked)
-    last = matured[-1]
+        return "excluded", JUDGEMENT_DEFAULT_HORIZON, "inconclusive", False, ",".join(blocked)
+    last = max(matured, key=lambda h: h.get("months") or 0)
     status = "partial" if pending else "complete"
     hit = last.get("direction_hit")
     if hit is None:
@@ -341,7 +349,7 @@ def refresh_track_record(db: Session, *, today: date | None = None) -> dict[str,
     tenant_id = session_tenant_id(db)
     for company_id, items in by_company.items():
         start = min(issue_day(v) for v in items)
-        end = max(add_months(issue_day(v), HORIZONS[-1][1]) for v in items) + timedelta(days=HORIZON_WINDOW_DAYS)
+        end = max(add_months(issue_day(v), MAX_HORIZON_MONTHS) for v in items) + timedelta(days=HORIZON_WINDOW_DAYS)
         prices = _load_prices(db, company_id, start, min(end, today))
         for v in items:
             fv, fv_source = fair_value_of(v)
@@ -375,7 +383,7 @@ def refresh_track_record(db: Session, *, today: date | None = None) -> dict[str,
                 fair_value_source=fv_source,
                 upside_at_entry=(Decimal(str(round(fv / entry_price - 1, 6)))
                                  if fv is not None and entry_price else None),
-                holding_horizon_days=(add_months(issue, HORIZONS[-1][1]) - issue).days,
+                holding_horizon_days=(add_months(issue, MAX_HORIZON_MONTHS) - issue).days,
                 holding_horizon_source="fv_6m_12m",
                 judgement_horizon=j_horizon,
                 judgement_status=judgement,
@@ -438,6 +446,44 @@ def _summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
         "median_signed_error_vs_consensus": (round(statistics.median(consensus_signed), 4)
                                              if consensus_signed else None),
     }
+
+
+#: Cubos por potencial declarado al emitir (valor razonable / precio - 1).
+CALIBRATION_BUCKETS: tuple[tuple[str, float | None, float | None], ...] = (
+    ("bajista", None, 0.0),
+    ("0-10%", 0.0, 0.10),
+    ("10-30%", 0.10, 0.30),
+    (">30%", 0.30, None),
+)
+
+
+def calibration_buckets(samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Retorno REAL por cubo de potencial declarado, de un mismo horizonte.
+
+    Solo lee muestras vencidas ya puntuadas (nada se extrapola). Un cubo vacio
+    se devuelve con ``samples`` 0 y sin cifras; con menos de
+    ``MIN_SAMPLES_BEST_HORIZON`` se marca ``few_samples`` para que la UI avise
+    en vez de presentar un ranking. Las muestras sin potencial o retorno se
+    cuentan en ``unscored`` fuera de los cubos, no se descartan en silencio.
+    """
+    out: list[dict[str, Any]] = []
+    scored = [s for s in samples if s.get("expected_return") is not None and s.get("realized_return") is not None]
+    for label, low, high in CALIBRATION_BUCKETS:
+        rows = [s for s in scored
+                if (low is None or s["expected_return"] >= low) and (high is None or s["expected_return"] < high)]
+        hits = [s for s in rows if s.get("direction_hit") is not None]
+        out.append({
+            "bucket": label,
+            "samples": len(rows),
+            "few_samples": len(rows) < MIN_SAMPLES_BEST_HORIZON,
+            "median_expected_return": (round(statistics.median(s["expected_return"] for s in rows), 4)
+                                       if rows else None),
+            "median_realized_return": (round(statistics.median(s["realized_return"] for s in rows), 4)
+                                       if rows else None),
+            "hit_rate": (round(sum(1 for s in hits if s["direction_hit"]) / len(hits), 4) if hits else None),
+        })
+    out.append({"bucket": "unscored", "samples": len(samples) - len(scored)})
+    return out
 
 
 def best_horizon(summaries: dict[str, dict[str, Any]]) -> tuple[str | None, str]:
@@ -514,9 +560,10 @@ def company_track_record(db: Session, company: Company) -> dict[str, Any]:
         )
     ).all())
     samples = _daily_samples(rows)
-    summaries = {label: _summary(samples[label]) for label, _ in HORIZONS}
+    summaries = {label: _summary(samples[label]) for label in HORIZON_LABELS}
     first = _first_maturity_date(db, company.id)
     payload = _payload(summaries, first, has_versions=first is not None)
+    payload["calibration"] = {label: calibration_buckets(samples[label]) for label in HORIZON_LABELS}
     payload["ticker"] = company.ticker
     payload["versions_tracked"] = len(rows)
     payload["last_computed_at"] = max((r.computed_at for r in rows), default=None)
@@ -526,16 +573,17 @@ def company_track_record(db: Session, company: Company) -> dict[str, Any]:
 def tenant_track_record(db: Session) -> dict[str, Any]:
     rows = list(db.scalars(select(ThesisRealizedReturn).where(*tenant_filters(db, ThesisRealizedReturn))).all())
     samples = _daily_samples(rows)
-    summaries = {label: _summary(samples[label]) for label, _ in HORIZONS}
+    summaries = {label: _summary(samples[label]) for label in HORIZON_LABELS}
     first = _first_maturity_date(db)
     payload = _payload(summaries, first, has_versions=first is not None)
+    payload["calibration"] = {label: calibration_buckets(samples[label]) for label in HORIZON_LABELS}
     per_company: dict[int, list[ThesisRealizedReturn]] = defaultdict(list)
     for row in rows:
         per_company[row.company_id].append(row)
     tickers = []
     for company_rows in per_company.values():
         s = _daily_samples(company_rows)
-        sums = {label: _summary(s[label]) for label, _ in HORIZONS}
+        sums = {label: _summary(s[label]) for label in HORIZON_LABELS}
         if not any(v["samples"] for v in sums.values()):
             continue
         best, reason = best_horizon(sums)
