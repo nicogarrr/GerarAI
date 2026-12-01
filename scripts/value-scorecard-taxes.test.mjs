@@ -45,6 +45,15 @@ describe('valor fiscal [estimado] del scorecard', () => {
     assert.equal(out.taxes.assumptions.sanction_expected_eur, 1500);
   });
 
+  it('campo firme ausente se reporta como sin medir (null), nunca como €0.00 firme', () => {
+    const m = structuredClone(base);
+    m.taxes = { reports_complete: 1 };
+    const out = scorecard(m);
+    assert.equal(out.taxes.firm_eur_year.double_tax_deduction, null);
+    assert.equal(out.taxes.firm_eur_year.excess_reclaimable_at_source, null);
+    assert.equal(out.taxes.errors_detected_flags, null);
+  });
+
   it('sin informe completo ni 720 no hay gestor ni sanción estimados', () => {
     const m = structuredClone(base);
     m.taxes = { reports_complete: 0, modelo720_drafts_above_threshold: 0, manual_review_flags: 0 };

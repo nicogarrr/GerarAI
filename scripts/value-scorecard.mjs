@@ -121,16 +121,17 @@ if (tx) {
   const friction = (tx.manual_review_flags ?? 0) * (a.minutes_per_flag / 60) * a.hourly_value_eur;
   taxesValue = {
     label: '[estimado]',
+    // Ausente = "sin medir" (null), nunca €0.00 presentado como firme.
     firm_eur_year: {
-      double_tax_deduction: tx.double_tax_deduction_eur_year ?? 0,
-      excess_reclaimable_at_source: tx.excess_reclaimable_eur_year ?? 0,
+      double_tax_deduction: tx.double_tax_deduction_eur_year ?? null,
+      excess_reclaimable_at_source: tx.excess_reclaimable_eur_year ?? null,
     },
     estimated_eur_year: {
       gestor_avoided: gestorAvoided,
       sanction_720_avoided: Number(sanctionAvoided.toFixed(2)),
       review_friction: -Number(friction.toFixed(2)),
     },
-    errors_detected_flags: tx.manual_review_flags ?? 0,
+    errors_detected_flags: tx.manual_review_flags ?? null,
     assumptions: a,
     note: 'Fuera de la nota 0-100 y de los totales €/mes hasta aprobación de Nico. En firme solo lo medido con datos reales; el resto son supuestos conservadores.',
   };
@@ -193,14 +194,15 @@ if (m.commercial) {
   console.log(line('  telegram', m.commercial.telegram_enabled ? 'activo' : 'sin configurar'));
 }
 if (taxesValue) {
+  const firmMoney = (v) => (v == null ? 'sin medir' : `€${v.toFixed(2)} /año`);
   console.log('');
   console.log('Valor fiscal [estimado] · fuera de la nota y de los totales hasta aprobación');
-  console.log(line('  0588 (firme)', `€${taxesValue.firm_eur_year.double_tax_deduction.toFixed(2)}`, ' /año'));
-  console.log(line('  reclamar origen (firme)', `€${taxesValue.firm_eur_year.excess_reclaimable_at_source.toFixed(2)}`, ' /año'));
+  console.log(line('  0588 (firme)', firmMoney(taxesValue.firm_eur_year.double_tax_deduction)));
+  console.log(line('  reclamar origen (firme)', firmMoney(taxesValue.firm_eur_year.excess_reclaimable_at_source)));
   console.log(line('  gestor evitado', `€${taxesValue.estimated_eur_year.gestor_avoided.toFixed(2)}`, ' /año [estimado]'));
   console.log(line('  sanción 720', `€${taxesValue.estimated_eur_year.sanction_720_avoided.toFixed(2)}`, ' /año [estimado]'));
   console.log(line('  fricción revisión', `€${taxesValue.estimated_eur_year.review_friction.toFixed(2)}`, ' /año [estimado]'));
-  console.log(line('  errores detectados', taxesValue.errors_detected_flags, ' flags'));
+  console.log(line('  errores detectados', taxesValue.errors_detected_flags ?? 'sin medir', taxesValue.errors_detected_flags == null ? '' : ' flags'));
 }
 console.log('');
 console.log('Sensibilidad: si el análisis visible cubriera N empresas');
