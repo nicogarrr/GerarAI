@@ -417,7 +417,7 @@ def emit_queue_stuck_alerts(
                 severity=severity,
                 title=title,
                 message=message,
-                metadata={"rule_version": VERSION, **item},
+                metadata={"rule_version": VERSION, "audience": "internal_ops", **item},
             )
         )
     created, existing = persist_in_app_alerts(db, tenant_id=tenant_id, now=now, alerts=prepared)

@@ -304,6 +304,7 @@ def emit_source_freshness_alerts(
                 message=message,
                 metadata={
                     "rule_version": VERSION,
+                    "audience": "internal_ops",
                     "transition": "stale",
                     "layer": row["layer"],
                     "source": row["source"],
@@ -327,6 +328,7 @@ def emit_source_freshness_alerts(
                 message=message,
                 metadata={
                     "rule_version": VERSION,
+                    "audience": "internal_ops",
                     "transition": "recovered",
                     "layer": row["layer"],
                     "source": row["source"],

@@ -127,6 +127,7 @@ def test_emit_crea_alerta_con_lo_medido(db):
     assert out["status"] == "ok" and out["created"] == 1 and out["stale"] == 1
     alert = db.scalar(select(ResearchAlert))
     assert alert.alert_type == "source_freshness"
+    assert alert.metadata_["audience"] == "internal_ops"
     assert alert.severity == "high"  # Precios diarios es la capa que mas duele
     assert "fmp" in alert.message
     assert "2026-10-02" in alert.message

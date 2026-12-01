@@ -284,6 +284,7 @@ def emit_db_connection_alerts(
                 message=message,
                 metadata={
                     "rule_version": VERSION,
+                    "audience": "internal_ops",
                     "kind": issue["kind"],
                     "sample": sample,
                     "measured_at": now.isoformat(),

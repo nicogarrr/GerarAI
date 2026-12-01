@@ -314,6 +314,7 @@ def test_emit_crea_alerta_idempotente_con_lo_medido(db, redis_client, monkeypatc
     assert len(stats["created"]) == 1
     alert = db.scalars(select(ResearchAlert)).one()
     assert alert.alert_type == "queue_stuck"
+    assert alert.metadata_["audience"] == "internal_ops"
     assert alert.channels == ["in_app"]
     assert "999" in alert.message or "1000" in alert.message  # edad de cabeza
     assert "variacion neta" in alert.message
