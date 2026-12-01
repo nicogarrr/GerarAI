@@ -205,4 +205,26 @@ describe('/screener: prerender y cobertura de ramas', () => {
     const html = await renderHtml({ vista: 'regimen' });
     expect(html).toContain('market-regime-stub');
   });
+
+  it('CTA al screener completo (es): copy neutral, sin cifras fijas ni promesas no verificadas', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
+    const html = await renderHtml();
+    expect(html).toContain('Esta vista rápida muestra solo una selección de grandes valores');
+    expect(html).toContain('/screeners');
+    // Sin cifras sin fuente ni «filtros guardados y avisos» (no verificados).
+    expect(html).not.toContain('35 grandes valores');
+    expect(html).not.toContain('2.138');
+    expect(html).not.toContain('filtros guardados y avisos');
+  });
+
+  it('CTA al screener completo (en): neutral copy, no fixed figures or unverified claims', async () => {
+    mocks.locale = 'en';
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
+    const html = await renderHtml();
+    expect(html).toContain('This quick view shows only a selection of large caps');
+    expect(html).toContain('/screeners');
+    expect(html).not.toContain('35 US large caps');
+    expect(html).not.toContain('2,138');
+    expect(html).not.toContain('saved filters and alerts');
+  });
 });
