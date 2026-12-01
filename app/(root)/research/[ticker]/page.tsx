@@ -1804,7 +1804,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                   {peerComparison.companies.map((peer) => (
                     <tr className={`border-b border-gray-900 ${peer.is_target ? 'bg-teal-400/5' : ''}`} key={peer.ticker}>
                       <th className="sticky left-0 z-10 bg-surface-1 py-2 pr-4 text-left font-normal" scope="row">
-                        <Link className="font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(peer.ticker)}`}>{peer.ticker}</Link>
+                        <Link className="inline-flex min-h-11 items-center font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(peer.ticker)}`}>{peer.ticker}</Link>
                         <span className="block max-w-40 truncate text-xs text-gray-500" title={peer.name}>{peer.name}</span>
                       </th>
                       {peerComparison.metrics.map((metric) => (
