@@ -3,7 +3,8 @@
     "metaDescription": "Detailed tracking of the symbols you follow: price, session change, market cap and P/E for each one.",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
-    "refreshHint": "Requests prices and metrics again. It also refreshes every minute while the tab is visible.",
+    "refreshHint": "Requests the data again from the server; it repeats every minute while the tab is visible. Prices dated with the daily close only change once per session.",
+    "lastUpdated": "Last updated: {time}",
     "sort": {
       "added": "Recent",
       "symbol": "Symbol",
