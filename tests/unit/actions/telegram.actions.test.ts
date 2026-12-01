@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { researchRequest, requireAuthenticatedUser } = vi.hoisted(() => ({
+const { researchRequest, requireAuthenticatedUser, cachedFetch } = vi.hoisted(() => ({
     researchRequest: vi.fn(),
     requireAuthenticatedUser: vi.fn(),
+    cachedFetch: vi.fn((_key: string, fetcher: () => Promise<unknown>) => fetcher()),
 }));
 vi.mock('@/lib/research/client', () => ({ researchRequest, jsonBody: JSON.stringify }));
-vi.mock('@/lib/cache/memoryTTL', () => ({
-    cachedFetch: (_key: string, fetcher: () => Promise<unknown>) => fetcher(),
-}));
+vi.mock('@/lib/cache/memoryTTL', () => ({ cachedFetch }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
 
 import { AppError } from '@/lib/types/errors';
@@ -36,6 +35,22 @@ describe('getTelegramStatus', () => {
 
         expect(await getTelegramStatus()).toEqual(status);
         expect(researchRequest).toHaveBeenCalledWith('/api/alerts/telegram-status');
+    });
+});
+
+describe('getTelegramStatus caché', () => {
+    it('la clave lleva el usuario: dos tenants no comparten el estado cacheado', async () => {
+        researchRequest.mockResolvedValue({ enabled: false });
+
+        await getTelegramStatus();
+        const keyOne = cachedFetch.mock.calls.at(-1)?.[0];
+        requireAuthenticatedUser.mockResolvedValue({ id: 'tenant-two' });
+        await getTelegramStatus();
+        const keyTwo = cachedFetch.mock.calls.at(-1)?.[0];
+
+        expect(keyOne).toBe('alerts:user:tenant-one:telegram-status');
+        expect(keyTwo).toBe('alerts:user:tenant-two:telegram-status');
+        expect(keyOne).not.toBe(keyTwo);
     });
 });
 
@@ -99,6 +114,26 @@ describe('confirmTelegramLink', () => {
 
     it('no llama al backend con un chat_id que no cumple el contrato', async () => {
         expect(await confirmTelegramLink(7, '-100123')).toEqual({ ok: false, reason: 'mismatch' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('acepta 20 dígitos pero rechaza 21 (máximo del contrato)', async () => {
+        const twenty = `1${'2'.repeat(19)}`;
+        const twentyOne = `1${'2'.repeat(20)}`;
+        researchRequest.mockResolvedValue({ chat_id: twenty, verified: true });
+
+        expect(await confirmTelegramLink(7, twenty)).toEqual({
+            ok: true,
+            link: { chat_id: twenty, verified: true },
+        });
+        researchRequest.mockClear();
+
+        expect(await confirmTelegramLink(7, twentyOne)).toEqual({ ok: false, reason: 'mismatch' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('rechaza un chat_id con cero inicial aunque sea numérico', async () => {
+        expect(await confirmTelegramLink(7, '0123456')).toEqual({ ok: false, reason: 'mismatch' });
         expect(researchRequest).not.toHaveBeenCalled();
     });
 });
