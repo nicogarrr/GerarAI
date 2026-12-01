@@ -204,6 +204,48 @@ describe('DiscoverIdeasBlock', () => {
         expect(screen.getByText(esDiscover.ideas.empty)).toBeTruthy();
         expect(screen.queryByText('OUT')).toBeNull();
     });
+
+    it('un resultado con estado error se declara no disponible, sin inventar ideas', async () => {
+        mocks.unified = unified([pick('IDEA1', 0.3, 80)], 'error');
+        render(await DiscoverIdeasBlock());
+
+        expect(screen.getByText(esDiscover.ideas.unavailable)).toBeTruthy();
+        expect(screen.queryByText('IDEA1')).toBeNull();
+    });
+
+    it('desempata por calidad y luego por ticker cuando el margen coincide', async () => {
+        mocks.unified = unified([
+            pick('ZZZ', 0.2, 70),
+            pick('AAA', 0.2, 70),
+            pick('MID', 0.2, 80),
+        ]);
+        render(await DiscoverIdeasBlock());
+
+        const tickers = screen.getAllByText(/^(ZZZ|AAA|MID)$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['MID', 'AAA', 'ZZZ']);
+    });
+
+    it('un margen no declarado ordena como el peor, nunca como 0', async () => {
+        const noMargin = pick('NOMARGEN', 0.5, 99) as Record<string, any>;
+        noMargin.valuation.marginOfSafety = datum(null);
+        mocks.unified = unified([noMargin, pick('CONMARGEN', 0.0, 10)]);
+        render(await DiscoverIdeasBlock());
+
+        const tickers = screen.getAllByText(/^(NOMARGEN|CONMARGEN)$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['CONMARGEN', 'NOMARGEN']);
+    });
+
+    it('una cifra no declarada se pinta ausente y el nombre igual al ticker no se repite', async () => {
+        const row = pick('AAA', 0.2, 70) as Record<string, any>;
+        row.valuation.marginOfSafety = datum(null);
+        row.quality.score = datum(null);
+        row.listing.name = 'AAA';
+        mocks.unified = unified([row]);
+        render(await DiscoverIdeasBlock());
+
+        expect(screen.getAllByText(esDiscover.ideas.missing)).toHaveLength(2);
+        expect(screen.queryByText('AAA Corp')).toBeNull();
+    });
 });
 
 describe('DiscoverWeekBlock', () => {
