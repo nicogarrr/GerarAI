@@ -23,6 +23,8 @@ describe('ficha: borrador sin veredicto ni cifras en «Última tesis»', () => {
         assert.match(page, /<ThesisSummary thesis=\{snapshot\.latest_thesis\} model=\{snapshot\.model_summary\} locale=\{locale\} \/>/);
         const summary = readFileSync('components/research/ThesisSummary.tsx', 'utf8');
         assert.match(summary, /thesisIsPublic\(thesis\.status\)/);
-        assert.match(summary, /model\?\.publishable === true/);
+        // #6208: la condición vive en canShowThesisText; el resumen solo sale con ella.
+        assert.match(summary, /canShowThesisText\(thesis, model\)/);
+        assert.match(summary, /model == null \|\| model\.publishable === true/);
     });
 });

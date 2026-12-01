@@ -9,6 +9,7 @@ const empty = { samples: 0, hits: 0, hit_rate: null, median_abs_error: null, med
 const pending: ThesisTrackRecord = {
   ticker: 'TEST', status: 'pending', first_maturity_date: '2027-03-24', horizons: { '6M': empty, '12M': empty },
   best_horizon: null, best_horizon_reason: 'insufficient_samples', min_samples_best_horizon: 3, versions_tracked: 4, last_computed_at: null,
+  calibration: {},
 };
 
 const ready: ThesisTrackRecord = {

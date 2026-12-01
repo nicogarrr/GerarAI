@@ -8,8 +8,8 @@ import es from '@/lib/i18n/messages/es/research.json';
 // existe en los dos idiomas: sin la clave, el usuario veria la clave cruda.
 describe('insignia de tesis compartida', () => {
     it('tiene texto propio en español e inglés', () => {
-        expect((es as Record<string, string>).fichaSharedThesis).toBe('Compartida');
-        expect((en as Record<string, string>).fichaSharedThesis).toBe('Shared');
+        expect((es as unknown as Record<string, string>).fichaSharedThesis).toBe('Compartida');
+        expect((en as unknown as Record<string, string>).fichaSharedThesis).toBe('Shared');
     });
 
     it('el inglés compacto la incluye', () => {
