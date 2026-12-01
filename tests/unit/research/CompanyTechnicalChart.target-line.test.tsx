@@ -176,8 +176,26 @@ it('handles empty chart and missing distance without fabricating a title',async(
  const {targetPriceLine}=await import('@/components/research/CompanyTechnicalChart');
  expect(targetPriceLine(100,null,((key:string)=>key) as never,{formatNumber:String})).toMatchObject({price:100,narrowLabel:''});
  expect(targetPriceLine(100,0,((key:string)=>key) as never,{formatNumber:String}).axisLabelColor).toBeUndefined();
+ // Con la serie local vacía se pide el rango remoto (#6187): primero se
+ // anuncia la carga, no un lienzo vacío; el lienzo llega con el remoto.
+ remoteHistory.mockResolvedValue({bars:history,currency:'USD',source:'fixture',status:'available'});
  render(<CompanyTechnicalChart snapshot={{...snapshot,history:[],currency:null}}/>);
- expect(screen.getByTestId('technical-price-canvas')).toBeInTheDocument();
+ expect(screen.getByRole('status')).toHaveTextContent('Cargando rango');
+ await waitFor(()=>expect(remoteHistory).toHaveBeenCalledWith('AAPL','1M'));
+ expect(await screen.findByTestId('technical-price-canvas')).toBeInTheDocument();
+});
+
+it('recorta el remoto de 1M a su ventana: 252 sesiones no se rotulan como «1M» (#6190)',async()=>{
+ const yearBars=Array.from({length:252},(_,i)=>({date:new Date(Date.UTC(2025,11,1+i)).toISOString().slice(0,10),open:100+i,high:103+i,low:99+i,close:102+i,volume:1000+i}));
+ remoteHistory.mockResolvedValue({bars:yearBars,currency:'USD',source:'fixture',status:'available'});
+ render(<CompanyTechnicalChart snapshot={{...snapshot,history:[],currency:null}}/>);
+ expect(await screen.findByTestId('technical-price-canvas')).toBeInTheDocument();
+ await waitFor(()=>expect(captured.data.Area?.length).toBeGreaterThan(0));
+ const rows=captured.data.Area as Array<{time:string}>;
+ expect(rows.length).toBeLessThan(40);
+ const spanMs=Date.parse(`${rows.at(-1)!.time}T00:00:00Z`)-Date.parse(`${rows[0].time}T00:00:00Z`);
+ expect(spanMs).toBeLessThanOrEqual(31*24*3600*1000);
+ expect(rows.at(-1)!.time).toBe(yearBars.at(-1)!.date);
 });
 
 it('keeps target inside autoscale range and handles absent original bounds',async()=>{
