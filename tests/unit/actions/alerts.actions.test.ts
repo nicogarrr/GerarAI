@@ -17,6 +17,8 @@ import {
     getUserAlerts,
     getUserAlertsResult,
     getRecentTriggeredAlerts,
+    setAlertSnooze,
+    updateAlert,
 } from '@/lib/actions/alerts.actions';
 
 const rule = {
@@ -39,6 +41,57 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     requireAuthenticatedUser.mockResolvedValue({ id: 'tenant-one' });
+});
+
+describe('updateAlert / setAlertSnooze (PATCH compartido)', () => {
+    it('rechaza un alertId no numérico antes de llamar al backend', async () => {
+        const input = { symbol: 'AAPL', type: 'price_above' as const, condition: { operator: '>' as const, value: 150 } };
+        await expect(updateAlert('abc', input)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'alertId' });
+        await expect(setAlertSnooze('7x', null)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'alertId' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('updateAlert valida la entrada antes del PATCH', async () => {
+        await expect(updateAlert('7', { symbol: '', type: 'news' as const, condition: { operator: '==' as const, value: 'x' } }))
+            .rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'symbol' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('updateAlert normaliza el ticker y envía el PATCH con el contrato, invalidando la caché del usuario', async () => {
+        researchRequest.mockResolvedValueOnce(rule);
+        const alert = await updateAlert('7', { symbol: ' aapl ', type: 'price_below' as const, condition: { operator: '<' as const, value: 120 } });
+        expect(researchRequest).toHaveBeenCalledWith('/api/alerts/rules/7', {
+            method: 'PATCH',
+            body: JSON.stringify({ ticker: 'AAPL', alert_type: 'price_below', operator: '<', value: 120 }),
+        });
+        expect(alert).toMatchObject({ _id: '7', symbol: 'AAPL' });
+        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:active');
+    });
+
+    it('una regla sin campos opcionales mapea los valores por defecto (canal in_app, 0 disparos, sin fecha)', async () => {
+        researchRequest.mockResolvedValueOnce({
+            ...rule, channels: null, trigger_count: null, last_triggered_at: null,
+            last_evaluated_at: null, last_value: null, last_result: null,
+        });
+        const alert = await updateAlert('7', { symbol: 'AAPL', type: 'news' as const, condition: { operator: '==' as const, value: 'x' } });
+        expect(alert).toMatchObject({ channels: ['in_app'], triggerCount: 0, lastValue: null });
+        expect(alert.lastTriggered).toBeUndefined();
+        expect(alert.lastResultStatus).toBeUndefined();
+    });
+
+    it('setAlertSnooze envía la fecha ISO o null (reactivar) tal cual', async () => {
+        researchRequest.mockResolvedValue(rule);
+        await setAlertSnooze('7', '2026-12-10T00:00:00.000Z');
+        expect(researchRequest).toHaveBeenLastCalledWith('/api/alerts/rules/7', {
+            method: 'PATCH',
+            body: JSON.stringify({ snoozed_until: '2026-12-10T00:00:00.000Z' }),
+        });
+        await setAlertSnooze('7', null);
+        expect(researchRequest).toHaveBeenLastCalledWith('/api/alerts/rules/7', {
+            method: 'PATCH',
+            body: JSON.stringify({ snoozed_until: null }),
+        });
+    });
 });
 
 describe('createAlert', () => {
@@ -206,5 +259,18 @@ describe('getRecentTriggeredAlerts', () => {
     it('respuesta null -> lista vacía', async () => {
         researchRequest.mockResolvedValue(null);
         expect(await getRecentTriggeredAlerts()).toEqual([]);
+    });
+
+    it('una fila con campos opcionales a null mapea los valores por defecto sin inventar datos', async () => {
+        researchRequest.mockResolvedValue([{
+            ...row, channels: null, ticker: null, source_url: null,
+            company_name: null, event_date: null, event_date_source: null,
+            event_form: null, event_headline: null,
+        }]);
+        const [alert] = await getRecentTriggeredAlerts();
+        expect(alert).toMatchObject({
+            channels: [], ticker: null, sourceUrl: null, companyName: null,
+            eventDate: null, eventDateSource: null, eventForm: null, eventHeadline: null,
+        });
     });
 });

@@ -46,6 +46,43 @@ describe('createAlertResult', () => {
         await expect(actions.createAlertResult({ ...input, symbol: 'AAPL' })).resolves.toMatchObject({ ok: false, cause: 'duplicate' });
     });
 
+    it('un 404 se traduce a «Símbolo no reconocido» con el ticker en mayúsculas, no al mensaje crudo', async () => {
+        researchRequest
+            .mockResolvedValueOnce({ id: 1, ticker: 'ZZZQX' })
+            .mockRejectedValueOnce(new AppError('Not Found', 'RESEARCH_API_ERROR', 404));
+        await expect(actions.createAlertResult(input)).resolves.toEqual({
+            ok: false,
+            cause: 'validation',
+            message: 'Símbolo no reconocido: ZZZQX. Comprueba que exista en bolsa.',
+        });
+    });
+
+    it('un 400 vuelve como validación con el mensaje del backend (en español pasa intacto)', async () => {
+        researchRequest
+            .mockResolvedValueOnce({ id: 1, ticker: 'AAPL' })
+            .mockRejectedValueOnce(new AppError('El valor debe ser mayor que 0', 'RESEARCH_API_ERROR', 400));
+        await expect(actions.createAlertResult({ ...input, symbol: 'AAPL' })).resolves.toEqual({
+            ok: false,
+            cause: 'validation',
+            message: 'El valor debe ser mayor que 0',
+        });
+    });
+
+    it('una entrada inválida vuelve como validación SIN llamar al backend (no lanza)', async () => {
+        await expect(actions.createAlertResult({ ...input, symbol: '' })).resolves.toMatchObject({
+            ok: false,
+            cause: 'validation',
+        });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('un error que no es del contrato (Error plano) sigue lanzando', async () => {
+        researchRequest
+            .mockResolvedValueOnce({ id: 1, ticker: 'AAPL' })
+            .mockRejectedValueOnce(new Error('TypeError raro'));
+        await expect(actions.createAlertResult({ ...input, symbol: 'AAPL' })).rejects.toThrow('TypeError raro');
+    });
+
     it('el motor caído (5xx) sigue lanzando para que el cliente ofrezca reintentar', async () => {
         researchRequest
             .mockResolvedValueOnce({ id: 1, ticker: 'AAPL' })
