@@ -64,6 +64,24 @@ def test_commit_request_comision_fuera_de_rango() -> None:
     assert "Fila 7: comisión fuera de rango" in str(excinfo.value)
 
 
+def test_commit_request_dividendo_con_cantidad_de_acciones() -> None:
+    """Misma regla que POST /transactions: la caja no lleva 100 acciones."""
+    with pytest.raises(ValidationError) as excinfo:
+        TransactionImportCommitRequest(
+            transactions=[ParsedTransaction(**_tx(action="dividend", quantity=100, price=0.25))]
+        )
+    message = str(excinfo.value)
+    assert "Fila 7: Movimiento de efectivo (dividendo)" in message
+    assert "0 o 1" in message
+
+
+def test_commit_request_dividendo_con_cantidad_unitaria() -> None:
+    request = TransactionImportCommitRequest(
+        transactions=[ParsedTransaction(**_tx(action="dividend", quantity=1, price=25))]
+    )
+    assert request.transactions[0].price == 25
+
+
 def test_commit_request_fecha_invalida() -> None:
     with pytest.raises(ValidationError) as excinfo:
         TransactionImportCommitRequest(transactions=[ParsedTransaction(**_tx(date="2024-13-40"))])

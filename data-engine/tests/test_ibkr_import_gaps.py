@@ -45,14 +45,14 @@ def test_fechas_barra_solo_dia_primero_validan():
     # 15/03/2026 solo puede ser 15 de marzo: el fichero fija dd/MM y la fila
     # no acusa error de fecha.
     xml = _flex(
-        '<Trade symbol="AAPL" quantity="1" tradePrice="10" tradeDate="15/03/2026"/>',
+        '<Trade symbol="AAPL" quantity="1" tradePrice="10" tradeDate="15/03/2026" currency="USD"/>',
     )
     assert _errores(xml) == []
 
 
 def test_fechas_barra_solo_mes_primero_validan():
     xml = _flex(
-        '<Trade symbol="AAPL" quantity="1" tradePrice="10" tradeDate="03/15/2026"/>',
+        '<Trade symbol="AAPL" quantity="1" tradePrice="10" tradeDate="03/15/2026" currency="USD"/>',
     )
     assert _errores(xml) == []
 
@@ -74,8 +74,8 @@ def test_trade_sin_simbolo():
 
 def test_trade_precio_no_numerico_y_negativo():
     xml = _flex(
-        '<Trade symbol="AAPL" quantity="1" tradePrice="abc" tradeDate="20260315"/>',
-        '<Trade symbol="MSFT" quantity="1" tradePrice="-3" tradeDate="20260315"/>',
+        '<Trade symbol="AAPL" quantity="1" tradePrice="abc" tradeDate="20260315" currency="USD"/>',
+        '<Trade symbol="MSFT" quantity="1" tradePrice="-3" tradeDate="20260315" currency="USD"/>',
     )
     errores = _errores(xml)
     assert any("AAPL" in e and "el precio 'abc'" in e for e in errores)
@@ -84,7 +84,7 @@ def test_trade_precio_no_numerico_y_negativo():
 
 def test_trade_fecha_irreconocible():
     xml = _flex(
-        '<Trade symbol="AAPL" quantity="1" tradePrice="10" tradeDate="32/13/2026"/>',
+        '<Trade symbol="AAPL" quantity="1" tradePrice="10" tradeDate="32/13/2026" currency="USD"/>',
     )
     errores = _errores(xml)
     assert any("32/13/2026" in e and "formato" in e for e in errores)
@@ -92,7 +92,7 @@ def test_trade_fecha_irreconocible():
 
 def test_cash_transaction_importe_y_fecha_malos():
     xml = _flex(
-        '<CashTransaction symbol="AAPL" amount="abc" dateTime="32/13/2026"/>',
+        '<CashTransaction symbol="AAPL" amount="abc" dateTime="32/13/2026" currency="USD"/>',
     )
     errores = _errores(xml)
     assert any("(CashTransaction)" in e and "el importe 'abc'" in e for e in errores)

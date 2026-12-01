@@ -34,6 +34,7 @@ from app.services.audit_service import record_audit_event
 from app.services.document_ingestion_service import guard_ooxml_zip
 from app.services.number_parsing import parse_localized_number
 from app.services.portfolio_ledger_service import PortfolioLedgerService, PortfolioOversellError
+from app.services.tax_report_service import CASH_UNIT_QUANTITIES
 from app.valuation.currency import is_currency_code
 
 
@@ -75,6 +76,28 @@ _MAX_NUMERIC_20_2 = Decimal("999999999999999999.99")
 # Numeric(20, 6): por debajo de medio millonésimo se guarda como 0.
 _MIN_STORED_QUANTITY = Decimal("0.0000005")
 
+_CASH_ACTION_LABELS = {
+    "dividend": "dividendo",
+    "interest": "interés",
+    "fee": "comisión",
+    "withholding": "retención",
+    "cash_misc": "movimiento de caja",
+}
+
+
+def _cash_quantity_error(action: str, quantity: object) -> str:
+    """Mismo criterio que POST /transactions: una fila de caja no lleva acciones.
+
+    El importe va en ``price`` y la cantidad es 0 o 1. ``quantity=100,
+    price=0.25`` es ambiguo (100 × 0,25 = 25 o un dividendo de 25 mal escrito):
+    el informe fiscal y la atribución lo leerían distinto, así que se rechaza.
+    """
+    label = _CASH_ACTION_LABELS.get(action.lower(), action)
+    return (
+        f"Movimiento de efectivo ({label}): el importe va en 'price' y la cantidad "
+        f"debe ser 0 o 1; {quantity} es ambigua. Corrige la fila."
+    )
+
 
 _ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 # Letras/cifras separadas por un solo «.», «_» o «-» (BRK.B, BF-B): «.», «-»,
@@ -106,7 +129,12 @@ class TransactionImportCommitRequest(BaseModel):
                         f"Fila {tx.row_number}: {field} fuera de rango ({value}); "
                         "revisa el archivo y vuelve a generar la vista previa"
                     )
-            if tx.action in ("buy", "sell") and 0 < tx.quantity < float(_MIN_STORED_QUANTITY):
+            action = tx.action.lower()
+            if action not in ("buy", "sell") and Decimal(str(tx.quantity)) not in CASH_UNIT_QUANTITIES:
+                raise ValueError(
+                    f"Fila {tx.row_number}: {_cash_quantity_error(tx.action, tx.quantity)}"
+                )
+            if action in ("buy", "sell") and 0 < tx.quantity < float(_MIN_STORED_QUANTITY):
                 raise ValueError(
                     f"Fila {tx.row_number}: cantidad demasiado pequeña ({tx.quantity}); "
                     "revisa el archivo y vuelve a generar la vista previa"
@@ -645,6 +673,16 @@ class TransactionImportService:
             if parsed_qty is None:
                 errors.append(RowValidationError(row_number=row_idx, field="quantity", message="Cantidad no numérica o ausente", raw_value=qty_raw))
                 row_has_error = True
+            elif parsed_action not in ("buy", "sell") and parsed_qty not in CASH_UNIT_QUANTITIES:
+                errors.append(
+                    RowValidationError(
+                        row_number=row_idx,
+                        field="quantity",
+                        message=_cash_quantity_error(parsed_action, parsed_qty),
+                        raw_value=qty_raw,
+                    )
+                )
+                row_has_error = True
             elif parsed_qty <= 0 and parsed_action in ("buy", "sell"):
                 errors.append(RowValidationError(row_number=row_idx, field="quantity", message="La cantidad debe ser mayor que cero", raw_value=qty_raw))
                 row_has_error = True
@@ -754,10 +792,14 @@ class TransactionImportService:
     ) -> dict[str, Any]:
         """Inserta atómicamente las transacciones validadas, omitiendo duplicados exactos.
 
-        Duplicados: una pata idéntica ya registrada (misma empresa, fecha, acción,
-        cantidad, precio, comisión y divisa) se omite y se cuenta en
-        ``duplicates_skipped``: reimportar el mismo fichero nunca duplica la cartera.
-        Procedencia: cada pata lleva lote de importación, nombre de fichero y fila.
+        Duplicados: una pata con la misma identidad económica ya registrada (misma
+        empresa, fecha, acción, cantidad, precio, comisión y divisa) se omite y se
+        cuenta en ``duplicates_skipped``. La identidad NO depende del número de
+        fila, del orden del fichero ni del lote: reimportar el mismo CSV con una
+        fila añadida delante no duplica las operaciones ya importadas. Dos patas
+        idénticas de un mismo fichero siguen siendo dos (ocurrencia 1 y 2).
+        Procedencia: ``row_number`` solo se usa en el mensaje; cada pata lleva lote
+        de importación y nombre de fichero.
         """
         if not transactions:
             raise ValueError("No hay transacciones para importar")
@@ -765,13 +807,14 @@ class TransactionImportService:
         service = PortfolioLedgerService()
         inserted_count = 0
         duplicates_skipped = 0
-        # Lote estable: huella del CONTENIDO del fichero (no aleatoria). Reimportar
-        # el mismo CSV produce el mismo lote, lo que permite distinguir "mismo
-        # fichero otra vez" (omite) de "otro fichero con patas idénticas" (importa).
-        canonical = "\n".join(
-            f"{t.ticker.upper()}|{t.date}|{t.action.lower()}|{t.quantity}|{t.price}|{t.fees}|{t.currency.upper()}|{t.notes or ''}|{t.row_number}"
+        # Lote estable: huella del CONTENIDO del fichero (no aleatoria), sin el
+        # número de fila y sin depender del orden. Solo identifica la procedencia:
+        # la deduplicación de abajo NO usa el lote, así que una fila añadida que
+        # cambia el lote no duplica las operaciones que ya estaban.
+        canonical = "\n".join(sorted(
+            f"{t.ticker.upper()}|{t.date}|{t.action.lower()}|{t.quantity}|{t.price}|{t.fees}|{t.currency.upper()}|{t.notes or ''}"
             for t in transactions
-        )
+        ))
         import_batch = f"csv-{hashlib.sha256(canonical.encode()).hexdigest()[:12]}"
 
         def _core_fingerprint(company_id: int, tx: ParsedTransaction) -> tuple:
@@ -779,7 +822,7 @@ class TransactionImportService:
 
             La huella sola NO prueba identidad: dos compras reales idénticas el
             mismo día comparten huella. La identidad importada es
-            (lote, huella, nº de ocurrencia) — ver _leg_prefix / el bucle.
+            (huella, nº de ocurrencia), independiente del lote y de la fila.
             """
             return (
                 company_id,
@@ -791,23 +834,28 @@ class TransactionImportService:
                 tx.currency.upper(),
             )
 
-        def _leg_prefix(fp: tuple) -> str:
-            digest = hashlib.sha256(repr(fp).encode()).hexdigest()[:16]
-            return f"{import_batch}-{digest}-"
+        def _economic_digest(fp: tuple) -> str:
+            return hashlib.sha256(repr(fp).encode()).hexdigest()[:16]
 
-        def _legs_in_portfolio(prefix: str, portfolio_id: int | None) -> int:
+        # Los ids antiguos eran csv-{lote}-{huella}-{k}; los nuevos son
+        # csv-{huella}-{k}. El LIKE «csv-%{huella}-%» reconoce ambos para que
+        # reimportar un fichero ya importado antes de este cambio no lo duplique.
+        def _identity_pattern(digest: str) -> str:
+            return f"csv-%{digest}-%"
+
+        def _legs_in_portfolio(digest: str, portfolio_id: int | None) -> int:
             return db.scalar(
                 select(func.count(Transaction.id)).where(
                     Transaction.portfolio_id == portfolio_id,
-                    Transaction.external_id.like(f"{prefix}%"),
+                    Transaction.external_id.like(_identity_pattern(digest)),
                     *tenant_filters(db, Transaction),
                 )
             ) or 0
 
-        def _legs_in_tenant(prefix: str) -> int:
+        def _legs_in_tenant(digest: str) -> int:
             return db.scalar(
                 select(func.count(Transaction.id)).where(
-                    Transaction.external_id.like(f"{prefix}%"),
+                    Transaction.external_id.like(_identity_pattern(digest)),
                     *tenant_filters(db, Transaction),
                 )
             ) or 0
@@ -839,17 +887,18 @@ class TransactionImportService:
                     company = service.ensure_company(db, tx.ticker)
                 fp = _core_fingerprint(company.id, tx)
                 seen_in_file[fp] = seen_in_file.get(fp, 0) + 1
-                prefix = _leg_prefix(fp)
-                # Omite la ocurrencia k solo si ESTA cartera ya tiene k patas del
-                # mismo lote y huella: dos compras idénticas legítimas importan las
-                # dos, reimportar el mismo fichero no duplica, y la misma pata en
-                # otra cartera del tenant no bloquea la importación en esta.
-                if _legs_in_portfolio(prefix, target_portfolio.id) >= seen_in_file[fp]:
+                digest = _economic_digest(fp)
+                # Omite la ocurrencia k solo si ESTA cartera ya tiene k patas con
+                # la misma identidad económica: dos compras idénticas legítimas
+                # importan las dos, reimportar el mismo fichero no duplica (aunque
+                # cambien los números de fila o se añada una fila), y la misma pata
+                # en otra cartera del tenant no bloquea la importación en esta.
+                if _legs_in_portfolio(digest, target_portfolio.id) >= seen_in_file[fp]:
                     duplicates_skipped += 1
                     continue
                 # external_id UNIQUE por tenant: la ocurrencia se numera en el
                 # tenant para no chocar con patas movidas a otra cartera.
-                leg_id = f"{prefix}{_legs_in_tenant(prefix) + 1}"
+                leg_id = f"csv-{digest}-{_legs_in_tenant(digest) + 1}"
                 origin = f"Importación masiva ({source_filename}, fila {tx.row_number})" if source_filename else f"Importación masiva (fila {tx.row_number})"
                 service.create_transaction(
                     db,

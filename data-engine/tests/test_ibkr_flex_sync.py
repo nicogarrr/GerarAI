@@ -326,7 +326,7 @@ def test_identity_failures_reject_before_any_write(xml):
 @pytest.mark.parametrize(
     "row",
     [
-        '<Trades><Trade accountId="U2" tradeID="FOREIGN1" symbol="ZETA" quantity="1" tradePrice="1" tradeDate="20261008" buySell="BUY"/></Trades>',
+        '<Trades><Trade accountId="U2" tradeID="FOREIGN1" symbol="ZETA" quantity="1" tradePrice="1" tradeDate="20261008" buySell="BUY" currency="USD"/></Trades>',
         '<CashTransactions><CashTransaction accountId="U2" transactionID="FOREIGN2" type="Dividends" amount="5" currency="USD" symbol="ASTS" dateTime="20261008"/></CashTransactions>',
         '<CashReport><CashReportCurrency accountId="U2" currency="EUR" endingCash="1"/></CashReport>',
         '<CashReport accountId="U2" currency="EUR" endingCash="1"/>',
