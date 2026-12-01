@@ -184,6 +184,8 @@ describe('DiscoverMarketBlock', () => {
             { ...mover, ticker: 'MISMO', name: ' mismo ', change_pct: 1.2 },
             { ...mover, ticker: 'NONAME', name: null, change_pct: -0.5 },
             { ...mover, ticker: 'PLANO', name: null, change_pct: 0 },
+            { ...mover, ticker: 'CASI0', name: null, change_pct: 0.004 },
+            { ...mover, ticker: 'CASI1', name: null, change_pct: 0.006 },
         ], []);
         render(await DiscoverMarketBlock());
 
@@ -196,10 +198,14 @@ describe('DiscoverMarketBlock', () => {
         expect(gain.className.split(/\s+/)).toContain('text-good');
         const loss = screen.getByText('-0,50 %');
         expect(loss.className.split(/\s+/)).toContain('text-bad');
-        // 0 % exacto no es ni subida ni bajada: se pinta neutro, nunca verde.
-        const flat = screen.getByText('0,00 %');
-        expect(flat.className.split(/\s+/)).toContain('text-gray-500');
-        expect(flat.className.split(/\s+/)).not.toContain('text-good');
+        // 0 % exacto y lo que redondea a «0,00 %»: neutro, nunca verde ni rojo.
+        for (const flat of screen.getAllByText('0,00 %')) {
+            expect(flat.className.split(/\s+/)).toContain('text-gray-500');
+            expect(flat.className.split(/\s+/)).not.toContain('text-good');
+        }
+        // Desde 0,005 ya se ve «+0,01 %» y lleva tono.
+        const almost = screen.getByText('+0,01 %');
+        expect(almost.className.split(/\s+/)).toContain('text-good');
     });
 });
 

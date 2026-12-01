@@ -392,6 +392,17 @@ export function formatPercent(
 }
 
 /**
+ * Tono para una variación en % pintada con 2 decimales: «text-good»/«text-bad»
+ * solo si lo que se verá no es cero. |x| < 0,005 se pinta «0,00 %» y se trata
+ * neutro («text-gray-500», como el N/D): nunca un 0,00 % en verde o en rojo.
+ * Misma frontera que el «displayed zero is neutral» de formatPercent.
+ */
+export function changeToneClass(changePct: number | null): string {
+  if (changePct === null || !Number.isFinite(changePct) || Math.abs(changePct) < 0.005) return 'text-gray-500';
+  return changePct > 0 ? 'text-good' : 'text-bad';
+}
+
+/**
  * Conteo con concordancia es-ES: formatCountEs(1, 'posición', 'posiciones')
  * -> «1 posición»; formatCountEs(5, 'posición', 'posiciones') ->
  * «5 posiciones». El número lleva separador de miles es-ES.
