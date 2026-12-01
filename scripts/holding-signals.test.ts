@@ -21,10 +21,10 @@ describe('valor justo único por posición', () => {
             precedence: '…',
             items: {
                 pool: { value: 400, source: 'tesis', label: 'Tesis publicada v3', as_of: '2026-10-01', currency: 'USD', publishable: true },
-                UBER: { value: 90, source: 'motor_orientativo', label: 'Motor de valoración (orientativo)', as_of: null, currency: 'USD', publishable: false },
+                UBER: { value: 90, source: 'motor_orientativo', label: 'Motor de valoración (orientativo) · valor esperado', as_of: null, currency: 'USD', publishable: false },
                 NADA: { value: null, source: null, label: 'Sin valor justo' },
                 RARO: { value: 10, source: 'inventado', label: 'x' },
-                NEG: { value: -5, source: 'motor', label: 'Motor de valoración' },
+                NEG: { value: -5, source: 'motor', label: 'Motor de valoración · valor esperado' },
             },
         });
         assert.deepEqual(Object.keys(out).sort(), ['POOL', 'UBER']);
@@ -38,7 +38,7 @@ describe('valor justo único por posición', () => {
     });
 
     it('margen frente al precio solo con la MISMA divisa', () => {
-        const fair = { value: 120, source: 'motor', label: 'Motor de valoración', asOf: null, currency: 'USD', publishable: true } as const;
+        const fair = { value: 120, source: 'motor', label: 'Motor de valoración · valor esperado', asOf: null, currency: 'USD', publishable: true } as const;
         assert.equal(fairValueGapPercent(100, 'USD', fair), 20);
         assert.equal(fairValueGapPercent(100, 'usd', fair), 20);
         assert.equal(fairValueGapPercent(100, 'GBX', fair), null, 'peniques frente a dólares: no se mezcla');
@@ -108,6 +108,15 @@ describe('señales de la posición en inglés', () => {
     it('fuente del valor justo en inglés; el español no cambia', () => {
         assert.equal(fairValueLabelText('Tesis publicada v3 (antigua)', 'en'), 'Published thesis v3 (old)');
         assert.equal(fairValueLabelText('Tesis publicada v12', 'en'), 'Published thesis v12');
+        // Etiquetas reales del backend tras #6194: base + « · valor esperado» + sufijos.
+        assert.equal(fairValueLabelText('Motor de valoración · valor esperado', 'en'), 'Valuation engine · expected value');
+        assert.equal(fairValueLabelText('Motor de valoración (orientativo) · valor esperado', 'en'), 'Valuation engine (indicative) · expected value');
+        assert.equal(fairValueLabelText('Motor de valoración · valor esperado · con inputs estimados', 'en'), 'Valuation engine · expected value · with estimated inputs');
+        assert.equal(fairValueLabelText('Motor de valoración (orientativo) · valor esperado · con avisos del modelo', 'en'), 'Valuation engine (indicative) · expected value · with model warnings');
+        assert.equal(fairValueLabelText('Motor de valoración · valor esperado · DCF', 'en'), 'Valuation engine · expected value · DCF');
+        // En español la etiqueta pasa tal cual.
+        assert.equal(fairValueLabelText('Motor de valoración · valor esperado', 'es'), 'Motor de valoración · valor esperado');
+        // Etiquetas viejas del motor (anteriores a #6194) siguen traduciéndose.
         assert.equal(fairValueLabelText('Motor de valoración (orientativo)', 'en'), 'Valuation engine (indicative)');
         assert.equal(fairValueLabelText('Motor de valoración', 'en'), 'Valuation engine');
         assert.equal(fairValueLabelText('Valor justo', 'en'), 'Fair value');
