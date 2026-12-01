@@ -58,8 +58,8 @@ const show = async (over: Partial<{ keyStats: KeyStats | null; dividends: Compan
   render(
     await DividendSnapshotPanel({
       currency: 'USD',
-      keyStats: 'keyStats' in over ? over.keyStats : keyStats,
-      dividends: 'dividends' in over ? over.dividends : dividends,
+      keyStats: over.keyStats === undefined ? keyStats : over.keyStats,
+      dividends: over.dividends === undefined ? dividends : over.dividends,
     }),
   );
 
