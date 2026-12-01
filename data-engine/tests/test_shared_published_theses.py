@@ -260,3 +260,38 @@ def test_shared_only_when_the_tenant_has_no_published_of_its_own(world):
     assert service._published_theses_by_scope(db, [company.id])[1] == set()
     assert service._published_theses_by_scope(db, []) == ({}, set())
     assert service.build(db, company).latest_thesis.shared is True
+
+
+def test_session_without_tenant_never_owns_a_published_thesis(world):
+    session_for, (a, _b) = world
+    _add(session_for, a, 4, "published", "de A")
+    db = session_for(a)
+    company = db.query(Company).filter(Company.ticker == TICKER).one()
+    db.info.pop("tenant_id")
+    service = CompanySnapshotService()
+    shared, own = service._published_theses_by_scope(db, [company.id])
+    assert own == set()
+    assert shared[company.id].version == 4
+
+
+def test_null_tenant_rows_are_not_own_for_a_session_without_tenant(world):
+    session_for, (a, _b) = world
+    db = session_for(a)
+    company = db.query(Company).filter(Company.ticker == TICKER).one()
+    row = ThesisVersion(
+        company_id=company.id, version=7, status="published",
+        thesis_markdown="# legado", executive_summary="legado sin tenant",
+    )
+    db.add(row)
+    db.commit()
+    with db.get_bind().begin() as conn:
+        conn.exec_driver_sql("UPDATE thesis_versions SET tenant_id = NULL")
+    db.expire_all()
+    db.info.pop("tenant_id")
+    service = CompanySnapshotService()
+    shared, own = service._published_theses_by_scope(db, [company.id])
+    assert own == set()
+    assert shared[company.id].version == 7
+    # con tenant activo, la fila NULL tampoco es propia
+    db.info["tenant_id"] = a
+    assert service._published_theses_by_scope(db, [company.id])[1] == set()
