@@ -56,6 +56,7 @@
     "colValue": "Value",
     "colWeight": "Weight",
     "colGain": "P/L",
+    "estimatedGainNote": "P/L estimated at the last sale price ({date}); it is not a current quote.",
     "colSymbol": "Symbol",
     "colFiscal": "Tax",
     "colSince": "Held since",

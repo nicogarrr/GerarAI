@@ -56,10 +56,31 @@ def test_sin_cotizacion_la_plusvalia_es_null_no_cero(monkeypatch):
     _buy(client, tenant, user, "NOQUOTE")
     position = _position(client, tenant, user, "NOQUOTE")
     assert position["quote_missing"] is True
+    assert position["pnl_basis"] is None
     assert position["market_value"] == 20.0  # el valor se conserva: mejor estimación
     for key in ("unrealized_pnl", "unrealized_pnl_native", "unrealized_pnl_base",
                 "pnl_price_effect_base", "pnl_fx_effect_base"):
         assert position[key] is None, key
+
+
+def test_una_venta_ejecutada_publica_plusvalia_estimada(monkeypatch):
+    client, tenant, user = _client(monkeypatch)
+    _buy(client, tenant, user, "SOLDQUOTE")
+    sell = signed_request(
+        client, SECRET, tenant, user, "POST", "/api/portfolio/transactions",
+        json_body={
+            "ticker": "SOLDQUOTE", "action": "sell", "quantity": "1",
+            "price": "12", "currency": "EUR", "trade_date": "2024-01-03",
+        },
+    )
+    assert sell.status_code == 201, sell.text
+    position = _position(client, tenant, user, "SOLDQUOTE")
+    assert position["quote_missing"] is True
+    assert position["pnl_basis"] == "last_sell"
+    assert position["mark_date"] == "2024-01-03"
+    assert position["unrealized_pnl"] == 2.0
+    assert position["unrealized_pnl_native"] == 2.0
+    assert position["unrealized_pnl_base"] == 2.0
 
 
 def test_con_precio_guardado_la_plusvalia_vuelve(monkeypatch):

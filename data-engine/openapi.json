@@ -16318,6 +16318,17 @@
             ],
             "title": "Holding Days"
           },
+          "mark_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark Date"
+          },
           "market_price": {
             "anyOf": [
               {
@@ -16369,6 +16380,18 @@
           "native_currency": {
             "title": "Native Currency",
             "type": "string"
+          },
+          "pnl_basis": {
+            "anyOf": [
+              {
+                "const": "last_sell",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl Basis"
           },
           "pnl_fx_effect_base": {
             "anyOf": [
@@ -16503,6 +16526,8 @@
           "holding_days",
           "fiscal_bucket",
           "quote_missing",
+          "pnl_basis",
+          "mark_date",
           "cost_reconciliation"
         ],
         "title": "PortfolioPositionItemOut",
@@ -76120,6 +76145,7 @@
     },
     "/api/portfolio/cash": {
       "get": {
+        "description": "Una fila por divisa con el efectivo SUMADO.\n\nEl resumen y el riesgo suman todas las filas de ``cash_balances``; con\nduplicados antiguos (importaciones repetidas) el listado devolvia una fila\npor registro y el dialogo, que usa la primera, perdia el saldo de las demas.",
         "operationId": "cash_api_portfolio_cash_get",
         "parameters": [
           {
