@@ -513,7 +513,7 @@ def build_catalysts(
         # detalle aunque caiga fuera del rango visible (nunca se estima).
         pay = _parse_us_date(row.get("payment_date"))
         if pay is not None:
-            pay_txt = f"pago el {pay.day}/{pay.month}/{pay.year}"
+            pay_txt = f"pago el {format_date_es(pay)}"
             amount_txt = f"{amount_txt} · {pay_txt}" if amount_txt else pay_txt
         events.append(
             {

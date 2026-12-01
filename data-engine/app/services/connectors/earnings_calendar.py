@@ -125,6 +125,25 @@ def normalize_earnings_row(row: dict[str, Any], day: date) -> dict[str, Any]:
     }
 
 
+def _iso_day(value: Any) -> str | None:
+    """NASDAQ entrega fechas como ``YYYY-MM-DD`` o ``MM/DD/YYYY``.
+
+    El contrato del evento es un día de calendario ISO: la UI lo pinta con
+    ``formatMarketDate`` y una cadena ``MM/DD/YYYY`` se interpretaba como
+    instante, restando un día en la zona de Nueva York.
+    """
+    if not value or not isinstance(value, str):
+        return None
+    text = value.strip()
+    try:
+        if "/" in text:
+            month, day, year = text.split("/")
+            return date(int(year), int(month), int(day)).isoformat()
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        return None
+
+
 def normalize_dividend_row(row: dict[str, Any], day: date) -> dict[str, Any]:
     """Normaliza una fila del calendario de dividendos a un evento propio."""
     amount = row.get("dividend_Rate")
@@ -134,9 +153,9 @@ def normalize_dividend_row(row: dict[str, Any], day: date) -> dict[str, Any]:
         "symbol": str(row.get("symbol", "")).upper(),
         "company": row.get("companyName") or row.get("name"),
         "date": day.isoformat(),
-        "ex_date": row.get("dividend_Ex_Date"),
-        "payment_date": row.get("payment_Date"),
-        "record_date": row.get("record_Date"),
+        "ex_date": _iso_day(row.get("dividend_Ex_Date")),
+        "payment_date": _iso_day(row.get("payment_Date")),
+        "record_date": _iso_day(row.get("record_Date")),
         "amount": _parse_float(amount),
     }
 

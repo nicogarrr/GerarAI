@@ -49,8 +49,11 @@ function partEn(part: string): string | null {
   if (match) return `estimated EPS ${num(match[1])}`;
   match = /^(-?\d+,\d+)((?: [A-Za-z]{3})?) por acción$/.exec(part);
   if (match) return `${num(match[1])}${match[2]} per share`;
-  match = /^pago el (\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(part);
-  if (match) return `paid on ${MONTHS_EN[Number(match[2]) - 1] ?? match[2]} ${match[1]}, ${match[3]}`;
+  match = /^pago el (.+)$/.exec(part);
+  if (match) {
+    const paidOn = dateEn(match[1]);
+    return paidOn ? `paid on ${paidOn}` : null;
+  }
   match = /^ratio (\d+(?:,\d+)?)$/.exec(part);
   if (match) return `ratio ${num(match[1])}`;
   match = /^categoría EDGAR: (.+)$/.exec(part);
