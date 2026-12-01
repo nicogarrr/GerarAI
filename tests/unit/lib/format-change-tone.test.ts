@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { changeToneClass } from '@/lib/format';
+import { changeDirection, changeToneClass } from '@/lib/format';
 
 describe('changeToneClass', () => {
     it('lo que se verá como «0,00 %» es neutro, nunca verde ni rojo', () => {
@@ -23,5 +23,22 @@ describe('changeToneClass', () => {
         expect(changeToneClass(NaN)).toBe('text-gray-500');
         expect(changeToneClass(Infinity)).toBe('text-gray-500');
         expect(changeToneClass(-Infinity)).toBe('text-gray-500');
+    });
+});
+
+describe('changeDirection', () => {
+    it('misma frontera redondeada: neutro bajo 0,005; arriba/abajo desde 0,005', () => {
+        expect(changeDirection(0)).toBe('neutral');
+        expect(changeDirection(0.0049)).toBe('neutral');
+        expect(changeDirection(-0.0049)).toBe('neutral');
+        expect(changeDirection(0.005)).toBe('up');
+        expect(changeDirection(-0.005)).toBe('down');
+    });
+
+    it('sin dato o cifra rota: neutro', () => {
+        expect(changeDirection(null)).toBe('neutral');
+        expect(changeDirection(NaN)).toBe('neutral');
+        expect(changeDirection(Infinity)).toBe('neutral');
+        expect(changeDirection(-Infinity)).toBe('neutral');
     });
 });

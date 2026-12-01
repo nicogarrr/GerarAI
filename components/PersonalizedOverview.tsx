@@ -1,5 +1,5 @@
 'use client';
-import { formatNumber as formatNumberFor, isValidCurrencyCode, naFor } from '@/lib/format';
+import { changeToneClass, formatNumber as formatNumberFor, isValidCurrencyCode, naFor } from '@/lib/format';
 import {
     DCF_CANDIDATE_LIMIT,
     dcfScopeNote,
@@ -761,7 +761,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                             <PortfolioValueBreakdown summary={portfolioSummary} />
                             <div className="flex items-center justify-between gap-3 text-sm">
                                 <span className="text-gray-400">{t('home.portfolio.gainLoss')}</span>
-                                <span className={`font-semibold ${insight.kind !== 'movement' ? 'text-gray-500' : portfolioSummary.totalGainPercent >= 0 ? 'text-good' : 'text-bad'}`}>
+                                <span className={`font-semibold ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
                                     {insight.kind !== 'movement' ? naFor(locale) : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                 </span>
                             </div>
@@ -798,7 +798,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                 <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                                                     <span className="text-white font-semibold">{h.symbol}</span>
                                                     {holdingDisplayMode(h) === 'gain' ? (
-                                                        <span className={`font-mono ${h.gainPercent >= 0 ? 'text-good' : 'text-bad'}`}>
+                                                        <span className={`font-mono ${changeToneClass(h.gainPercent)}`}>
                                                             {formatPercent(h.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                                         </span>
                                                     ) : holdingDisplayMode(h) === 'value' && isValidCurrencyCode(h.baseCurrency) ? (
@@ -998,7 +998,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                         <div className="text-xs text-gray-500">{stock.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(stock.priceAsOf) }) : t('home.watchlist.closeNoDate')}</div>
                                                     )}
                                                     {stock.changePercent != null && (
-                                                        <div className={`text-xs ${stock.changePercent >= 0 ? 'text-good' : 'text-bad'}`}>
+                                                        <div className={`text-xs ${changeToneClass(stock.changePercent)}`}>
                                                             {formatPercent(stock.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                                         </div>
                                                     )}

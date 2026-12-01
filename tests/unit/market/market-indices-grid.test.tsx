@@ -1,0 +1,77 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+// getT/getFormat leen la cookie de locale via next/headers; sin cookie, «es».
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+
+import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
+import { getFormat, getT } from '@/lib/i18n/server';
+import type { MarketIndex } from '@/lib/actions/market.actions';
+
+const index = (symbol: string, over: Partial<MarketIndex> = {}): MarketIndex => ({
+    symbol,
+    name: symbol,
+    price: 100,
+    change: 1,
+    changePercent: 1,
+    unit: 'index',
+    priceAsOf: 1_764_000_000,
+    ...over,
+});
+
+async function grid(over: Partial<Parameters<typeof MarketIndicesGrid>[0]> = {}) {
+    const t = await getT();
+    const fmt = await getFormat();
+    return render(<MarketIndicesGrid indices={[index('SPX')]} error={null} t={t} fmt={fmt} locale="es" {...over} />);
+}
+
+describe('MarketIndicesGrid', () => {
+    it('error: aviso con la etiqueta de la pantalla que la usa', async () => {
+        await grid({ error: new Error('boom'), unavailableLabel: 'Índices no disponibles ahora' });
+        expect(screen.getByText('Índices no disponibles ahora')).toBeInTheDocument();
+        expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    });
+
+    it('sin filas válidas (precio ausente o no positivo): aviso de vacío', async () => {
+        await grid({ indices: [index('ROTO', { price: NaN }), index('CERO', { price: 0 })], emptyLabel: 'Sin índices que pintar' });
+        expect(screen.getByText('Sin índices que pintar')).toBeInTheDocument();
+        expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    });
+
+    it('tono por regla redondeada: lo que se ve «0,00 %» va neutro', async () => {
+        const { container } = await grid({
+            indices: [
+                index('PLANO', { changePercent: 0.004 }),
+                index('SUBE', { changePercent: 0.005 }),
+                index('BAJA', { changePercent: -0.005 }),
+            ],
+        });
+        // La celda de variación es la única p.font-mono con tono (la sesión no es font-mono).
+        expect(container.querySelectorAll('p.font-mono.text-gray-500')).toHaveLength(1);
+        expect(container.querySelectorAll('p.font-mono.text-good')).toHaveLength(1);
+        expect(container.querySelectorAll('p.font-mono.text-bad')).toHaveLength(1);
+        expect(screen.getByText('0,00 %')).toBeInTheDocument();
+        expect(screen.getByText('+0,01 %')).toBeInTheDocument();
+        expect(screen.getByText('-0,01 %')).toBeInTheDocument();
+    });
+
+    it('variación rota (NaN): se declara N/D, nunca en verde', async () => {
+        const { container } = await grid({ indices: [index('NAN', { changePercent: NaN })] });
+        expect(screen.getByText('Variación N/D')).toBeInTheDocument();
+        expect(container.querySelectorAll('p.font-mono.text-gray-500')).toHaveLength(1);
+    });
+
+    it('unidad: índice en puntos, cotización en su divisa; sin fecha, se declara', async () => {
+        await grid({
+            indices: [
+                index('SPX', { unit: 'index' }),
+                index('ORO', { unit: 'usd', price: 2500 }),
+                index('SINFECHA', { priceAsOf: null }),
+            ],
+        });
+        expect(screen.getAllByText(/ptos\./)).toHaveLength(2);
+        expect(screen.getByText(/2\.500,00/)).toBeInTheDocument();
+        expect(screen.getByText('Fecha N/D')).toBeInTheDocument();
+        expect(screen.getAllByText(/Sesión del /)).toHaveLength(2);
+    });
+});

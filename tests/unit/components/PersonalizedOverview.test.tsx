@@ -505,6 +505,57 @@ describe('PersonalizedOverview', () => {
         expect(getHomeWatchlistPreview).toHaveBeenCalledWith(3);
     });
 
+    it('watchlist y posiciones: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono', async () => {
+        setup({
+            portfolio: summary([
+                holding('PLANO', { gainPercent: 0.004 }),
+                holding('SUBE', { gainPercent: 0.005 }),
+                holding('BAJA', { gainPercent: -0.005 }),
+            ]),
+            watch: {
+                unavailable: false, total: 3,
+                items: [
+                    watch('WPLANO', { changePercent: 0.004 }),
+                    watch('WSUBE', { changePercent: 0.005 }),
+                    watch('WBAJA', { changePercent: -0.005 }),
+                ],
+            },
+        });
+        await renderHome();
+        // Uno en posiciones y otro en watchlist por cada caso.
+        for (const el of screen.getAllByText('0,00 %')) expect(el).toHaveClass('text-gray-500');
+        for (const el of screen.getAllByText('+0,01 %')) expect(el).toHaveClass('text-good');
+        for (const el of screen.getAllByText('-0,01 %')) expect(el).toHaveClass('text-bad');
+        expect(screen.getAllByText('0,00 %')).toHaveLength(2);
+    });
+
+    it('G/P total: sin insight de movimiento va N/D neutro aunque el resumen traiga cifra', async () => {
+        // kind 'no-cost-basis' (coste 0): la fila G/P no puede teñirse con el
+        // totalGainPercent del resumen: es N/D y gris, nunca verde.
+        setup({
+            portfolio: {
+                ...summary([holding('ASTS', { cost: 0, gain: 0, gainPercent: 0, value: null, currentPrice: null })]),
+                totalGainPercent: 25,
+            },
+        });
+        await renderHome();
+        const fila = screen.getByText('Ganancia/Pérdida desde la compra').parentElement as HTMLElement;
+        const valor = within(fila).getByText('N/D');
+        expect(valor).toHaveClass('text-gray-500');
+        expect(valor).not.toHaveClass('text-good');
+    });
+
+    it('G/P total con movimiento: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono', async () => {
+        const filaDe = () => screen.getByText('Ganancia/Pérdida desde la compra').parentElement as HTMLElement;
+        setup({ portfolio: { ...summary([holding('ASTS')]), totalGainPercent: 0.004 } });
+        const { unmount } = await renderHome();
+        expect(within(filaDe()).getByText('0,00 %')).toHaveClass('text-gray-500');
+        unmount();
+        setup({ portfolio: { ...summary([holding('ASTS')]), totalGainPercent: 0.005 } });
+        await renderHome();
+        expect(within(filaDe()).getByText('+0,01 %')).toHaveClass('text-good');
+    });
+
     it('watchlist completa muestra "N en total"', async () => {
         setup({ watch: { unavailable: false, total: 1, items: [watch('AAA')] } });
         await renderHome();

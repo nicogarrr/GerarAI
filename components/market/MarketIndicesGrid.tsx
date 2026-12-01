@@ -1,3 +1,4 @@
+import { changeToneClass } from '@/lib/format';
 import type { Formatters } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -63,7 +64,7 @@ export function MarketIndicesGrid({
                             {marketIndexName(index, locale)}
                         </p>
                         <p className="mt-1 truncate font-mono text-base font-semibold text-gray-100">{value}</p>
-                        <p className={`mt-0.5 font-mono text-xs ${change === null ? 'text-gray-400' : change >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        <p className={`mt-0.5 font-mono text-xs ${changeToneClass(change)}`}>
                             {change === null
                                 ? t('home.market.changeMissing')
                                 : fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}

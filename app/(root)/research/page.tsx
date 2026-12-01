@@ -16,7 +16,7 @@ import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import BackendOffline from '@/components/system/BackendOffline';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import WorkProductButton from '@/components/work-products/WorkProductButton';
-import { formatDate, formatNumber, isValidCurrencyCode } from '@/lib/format';
+import { changeToneClass, formatDate, formatNumber, isValidCurrencyCode } from '@/lib/format';
 import type { Formatters } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
@@ -341,7 +341,7 @@ function CompanyCard({
                                 fmt.formatNumber(price)
                             )}
                         </p>
-                        <p className={`font-mono text-xs ${change === null ? 'text-gray-500' : change >= 0 ? 'text-good' : 'text-bad'}`}>
+                        <p className={`font-mono text-xs ${changeToneClass(change)}`}>
                             {pricePending ? (
                                 <Skeleton className="ml-auto mt-1 h-3 w-12" />
                             ) : change === null ? (

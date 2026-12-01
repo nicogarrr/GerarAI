@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 import type { MarketMover } from '@/lib/actions/market.actions';
-import { isValidCurrencyCode } from '@/lib/format';
+import { changeToneClass, isValidCurrencyCode } from '@/lib/format';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { TickerContextBadges } from '@/components/common/TickerContextBadges';
 
@@ -59,7 +59,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                   </div>
                 ) : null}
               </td>
-              <td className={`py-3 px-2 text-right whitespace-nowrap font-medium ${row.change_pct === null ? 'text-gray-500' : row.change_pct >= 0 ? 'text-good' : 'text-bad'}`}>
+              <td className={`py-3 px-2 text-right whitespace-nowrap font-medium ${changeToneClass(row.change_pct)}`}>
                 {formatPct(row.change_pct)}
               </td>
               {showVolume ? <td className="hidden py-3 pl-2 text-right whitespace-nowrap text-gray-400 sm:table-cell">{row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</td> : null}
