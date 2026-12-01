@@ -64,6 +64,19 @@ describe('QuickGlancePanel · marco de foso', () => {
         expect(screen.queryByText('0/100')).toBeNull();
     });
 
+    it('un perfil no comparable con criterios evaluables tampoco se pinta', async () => {
+        // Mata el mutante que quita la guarda `score_comparable !== false`:
+        // con checks evaluables, sin la guarda saldría «5/8».
+        render(await QuickGlancePanel({
+            ...base,
+            keyStats: stats(),
+            moatScore: moat({ score: 5, checks_evaluable: 8, checks_total: 8, score_comparable: false }),
+        }));
+
+        expect(screen.queryByText('Calidad financiera (marco de foso)')).toBeNull();
+        expect(screen.queryByText('5/8')).toBeNull();
+    });
+
     it('sin campos nuevos, cuenta los checks persistidos y excluye los no evaluables', async () => {
         render(await QuickGlancePanel({
             ...base,
