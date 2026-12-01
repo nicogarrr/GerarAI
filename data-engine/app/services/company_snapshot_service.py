@@ -4,7 +4,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session, aliased, defer
 
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import (
     CalculatedMetric,
     Claim,
@@ -85,7 +85,9 @@ class CompanySnapshotService:
         )
         shared_thesis = False
         if thesis is None or thesis.status != "published":
-            shared = self._shared_published_theses(db, [int(company.id)]).get(int(company.id))
+            shared_map, own_ids = self._published_theses_by_scope(db, [int(company.id)])
+            # La publicada propia (aunque sea anterior) gana a la compartida.
+            shared = None if int(company.id) in own_ids else shared_map.get(int(company.id))
             if shared is not None:
                 thesis = shared
                 shared_thesis = True
@@ -162,11 +164,15 @@ class CompanySnapshotService:
         theses = self._latest_by_company(
             db, ThesisVersion, company_ids, desc(ThesisVersion.version)
         )
-        shared_theses = self._shared_published_theses(db, company_ids)
+        shared_theses, own_published = self._published_theses_by_scope(db, company_ids)
         shared_ids: set[int] = set()
         for company_id in company_ids:
             current = theses.get(company_id)
-            if (current is None or current.status != "published") and company_id in shared_theses:
+            if (
+                (current is None or current.status != "published")
+                and company_id in shared_theses
+                and company_id not in own_published
+            ):
                 theses[company_id] = shared_theses[company_id]
                 shared_ids.add(company_id)
         models = self._latest_by_company(
@@ -226,7 +232,18 @@ class CompanySnapshotService:
     def _shared_published_theses(
         db: Session, company_ids: list[int]
     ) -> dict[int, ThesisVersion]:
-        """Última tesis publicada por empresa, de cualquier tenant (solo lectura).
+        """Última tesis publicada por empresa, de cualquier tenant (solo lectura)."""
+        return CompanySnapshotService._published_theses_by_scope(db, company_ids)[0]
+
+    @staticmethod
+    def _published_theses_by_scope(
+        db: Session, company_ids: list[int]
+    ) -> tuple[dict[int, ThesisVersion], set[int]]:
+        """(última publicada por empresa de cualquier tenant, empresas con publicada PROPIA).
+
+        Una sola query: el segundo valor sale de las mismas filas (las del
+        tenant activo), sin leer nada más. La publicada propia, aunque sea
+        anterior, gana a la compartida.
 
         La investigación sobre empresas públicas se comparte; la cartera,
         watchlist, notas y alertas no. Se pide el escape explícito del filtro
@@ -234,7 +251,8 @@ class CompanySnapshotService:
         de otro workspace.
         """
         if not company_ids:
-            return {}
+            return {}, set()
+        own_tenant = session_tenant_id(db)
         rows = db.scalars(
             select(ThesisVersion)
             .where(
@@ -249,9 +267,12 @@ class CompanySnapshotService:
             .execution_options(include_all_tenants=True)
         ).all()
         out: dict[int, ThesisVersion] = {}
+        own: set[int] = set()
         for row in rows:
             out.setdefault(int(row.company_id), row)
-        return out
+            if own_tenant is not None and row.tenant_id == own_tenant:
+                own.add(int(row.company_id))
+        return out, own
 
     @staticmethod
     def _recent_changes_many(
