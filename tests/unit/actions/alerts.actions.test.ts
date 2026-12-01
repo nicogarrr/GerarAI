@@ -47,7 +47,9 @@ describe('updateAlert / setAlertSnooze (PATCH compartido)', () => {
     it('rechaza un alertId no numérico antes de llamar al backend', async () => {
         const input = { symbol: 'AAPL', type: 'price_above' as const, condition: { operator: '>' as const, value: 150 } };
         await expect(updateAlert('abc', input)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'alertId' });
+        await expect(updateAlert('', input)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'alertId' });
         await expect(setAlertSnooze('7x', null)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'alertId' });
+        await expect(setAlertSnooze('', null)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'alertId' });
         expect(researchRequest).not.toHaveBeenCalled();
     });
 
