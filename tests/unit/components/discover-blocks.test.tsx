@@ -260,6 +260,23 @@ describe('DiscoverIdeasBlock', () => {
         expect(tickers).toEqual(['CONCALIDAD', 'SINCALIDAD']);
     });
 
+    it.each([
+        ['null a la izquierda', 0],
+        ['null a la derecha', 1],
+    ] as const)('a igual margen, calidad ausente ordena peor que calidad 0 declarada (%s)', async (_label, nullFirst) => {
+        // La null lleva el ticker alfabeticamente primero: si el comparador la
+        // tratara como 0, el desempate alfabetico la pondria delante.
+        const noQuality = pick('AAA', 0.2, 90) as Record<string, any>;
+        noQuality.quality.score = datum(null);
+        const zeroQuality = pick('BBB', 0.2, 0);
+        const items = nullFirst === 0 ? [noQuality, zeroQuality] : [zeroQuality, noQuality];
+        mocks.unified = unified(items);
+        render(await DiscoverIdeasBlock());
+
+        const tickers = screen.getAllByText(/^(AAA|BBB)$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['BBB', 'AAA']);
+    });
+
     it('una cifra no declarada se pinta ausente y el nombre igual al ticker no se repite', async () => {
         const row = pick('AAA', 0.2, 70) as Record<string, any>;
         row.valuation.marginOfSafety = datum(null);
