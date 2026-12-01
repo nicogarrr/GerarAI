@@ -60,7 +60,16 @@ function fakeFetch(routes: Record<string, Route>, calls: string[] = []) {
 
 describe('cadena de fuentes', () => {
   it('FMP primero, nuestra ruta después; el ticker va codificado', () => {
-    assert.deepEqual(logoSources('UBER'), ['https://financialmodelingprep.com/image-stock/UBER.png', '/api/logo/UBER']);
+    assert.deepEqual(logoSources('UBER'), [
+      'https://financialmodelingprep.com/image-stock/UBER.png',
+      'https://financialmodelingprep.com/image-stock/UBER.MC.png',
+      '/api/logo/UBER',
+    ]);
+    assert.deepEqual(logoSources('AENA'), [
+      'https://financialmodelingprep.com/image-stock/AENA.png',
+      'https://financialmodelingprep.com/image-stock/AENA.MC.png',
+      '/api/logo/AENA',
+    ]);
     assert.deepEqual(logoSources('CGEO.L')[1], '/api/logo/CGEO.L');
     assert.equal(logoSources('A/B')[1], '/api/logo/A%2FB');
     assert.deepEqual(logoSources('EUR.USD'), []);
