@@ -434,3 +434,15 @@ def test_tope_de_registros_y_no_op_sin_contexto():
             call_context.record_call(task=None, model="m", status="ok", duration_ms=2, output_tokens=0)
         assert len(ctx.calls) == call_context.MAX_CALLS
         assert call_context.log_fields().endswith("ticker=-")
+
+
+def test_safe_ticker_sanea_y_trunca_a_20():
+    from app.llm import call_context
+
+    assert call_context.safe_ticker("BRK.B") == "BRK.B"
+    assert call_context.safe_ticker("A B\nC") == "A_B_C"
+    assert call_context.safe_ticker(None) == "-"
+    assert call_context.safe_ticker("X" * 50) == "X" * 20
+    with call_context.activate(1, 2, "Y" * 40):
+        assert call_context.log_fields().endswith("ticker=" + "Y" * 20)
+

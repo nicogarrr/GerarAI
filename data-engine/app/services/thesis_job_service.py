@@ -1060,7 +1060,7 @@ def run_thesis_job(run_id: int) -> None:
         if call_ctx is not None and call_ctx.calls:
             logger.info(
                 "thesis.llm_summary run=%s tenant=%s ticker=%s %s",
-                call_ctx.run_id, call_ctx.tenant_id, call_ctx.ticker, call_ctx.summary(),
+                call_ctx.run_id, call_ctx.tenant_id, call_context.safe_ticker(call_ctx.ticker), call_ctx.summary(),
             )
         guard_stack.close()
         db.close()

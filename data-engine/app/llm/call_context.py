@@ -84,10 +84,14 @@ def record_call(*, task: str | None, model: str, status: str, duration_ms: int, 
     )
 
 
+def safe_ticker(ticker: object) -> str:
+    """Ticker apto para una linea de log: sin espacios ni saltos de linea, max 20."""
+    return re.sub(r"[^A-Za-z0-9.\-^=]", "_", str(ticker or "-"))[:20]
+
+
 def log_fields() -> str:
     """Sufijo para la linea llm.call: run, tenant y ticker de la corrida activa."""
     ctx = _current.get()
     if ctx is None:
         return ""
-    ticker = re.sub(r"[^A-Za-z0-9.\-^=]", "_", str(ctx.ticker or "-"))[:20]
-    return f" run={ctx.run_id} tenant={ctx.tenant_id} ticker={ticker}"
+    return f" run={ctx.run_id} tenant={ctx.tenant_id} ticker={safe_ticker(ctx.ticker)}"

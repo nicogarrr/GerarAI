@@ -1022,8 +1022,10 @@ def test_fallo_reintentable_deja_refresh_sec_en_retrying_con_error_class(monkeyp
 
 def test_run_job_registra_resumen_de_llamadas_llm_por_run(monkeypatch, caplog):
     import logging
+    from uuid import uuid4
 
     from app.llm import call_context
+    from app.models import Tenant
 
     def generate(self, db, ticker, force_new_version=False, phase_callback=None):
         call_context.record_call(task="thesis_deep_narrative", model="m1", status="ok", duration_ms=1500, output_tokens=10)
@@ -1031,14 +1033,30 @@ def test_run_job_registra_resumen_de_llamadas_llm_por_run(monkeypatch, caplog):
         return _fake_generate()(self, db, ticker, force_new_version, phase_callback)
 
     monkeypatch.setattr(ThesisService, "generate", generate)
-    run, _ = _enqueue_without_dispatch(monkeypatch)
-    with caplog.at_level(logging.INFO, logger=jobs.logger.name):
-        jobs.run_thesis_job(run.id)
-    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("thesis.llm_summary")]
-    assert len(lines) == 1
-    assert f"run={run.id}" in lines[0]
-    assert "'duration_ms': 2000" in lines[0] and "'calls': 2" in lines[0]
-    assert call_context.current() is None
+    with SessionLocal() as db:
+        tenant = Tenant(external_id=f"llm-summary-{uuid4().hex[:8]}", name="LLM summary tenant", metadata_={"created_by": "u-llm"})
+        db.add(tenant)
+        db.commit()
+        tenant_id = tenant.id
+    try:
+        run, _ = _enqueue_without_dispatch(monkeypatch, tenant_id=tenant_id, user_id="u-llm")
+        with caplog.at_level(logging.INFO, logger=jobs.logger.name):
+            jobs.run_thesis_job(run.id)
+        lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("thesis.llm_summary")]
+        assert len(lines) == 1
+        assert f"run={run.id}" in lines[0]
+        assert f"tenant={tenant_id}" in lines[0]
+        assert "ticker=AAPL" in lines[0]
+        assert "'duration_ms': 2000" in lines[0] and "'calls': 2" in lines[0]
+        assert call_context.current() is None
+    finally:
+        with SessionLocal() as db:
+            for model in (WorkflowStepRun, WorkflowRun):
+                db.query(model).delete()
+            gone = db.get(Tenant, tenant_id)
+            if gone is not None:
+                db.delete(gone)
+            db.commit()
 
 
 def test_run_job_sin_llm_no_emite_resumen(monkeypatch, caplog):
