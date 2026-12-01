@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Server component asincrono: getT/getFormat leen la cookie de locale.
@@ -145,6 +145,34 @@ describe('DividendSnapshotPanel', () => {
 
     expect(screen.getByText('Sin pagos en 12 meses')).toBeVisible();
     expect(screen.getByText('otra_fuente')).toBeVisible();
+  });
+
+  it('frecuencia no inferida con historial presente cae a cero pagos (?? 0), nunca a una frecuencia inventada', async () => {
+    await show({
+      dividends: { ...dividends, frequency_basis: 'trailing_12m', frequency_per_year: null },
+    });
+
+    // Comportamiento fijado: count = null ?? 0 = 0 y se pinta 'Sin pagos en 12 meses'
+    // aunque la tabla tenga pagos. Un ?? 4 pintaria 'Trimestral' y mentiria doblemente.
+    expect(screen.getByText('Sin pagos en 12 meses')).toBeVisible();
+    expect(screen.queryByText(/Trimestral/)).toBeNull();
+    expect(screen.getByRole('table')).toBeVisible();
+  });
+
+  it('la fuente yahoo_finance se etiqueta en la fila de la tabla, no en crudo', async () => {
+    await show({
+      keyStats: { ...keyStats, ex_dividend: null },
+      dividends: {
+        ...dividends,
+        records: [{ ex_date: '2026-11-20', pay_date: null, amount: 0.25, currency: 'USD', source: 'yahoo_finance' }],
+      },
+    });
+
+    // ex_dividend null: el hint del Stat ya no pinta el mismo string, asi que la
+    // unica fuente posible de 'Yahoo Finance (no oficial)' es la celda de la tabla.
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Yahoo Finance (no oficial)')).toBeVisible();
+    expect(screen.getAllByText('Yahoo Finance (no oficial)')).toHaveLength(1);
   });
 
   it('sin datos de mercado pinta N/D con motivo, sin ceros fabricados', async () => {
