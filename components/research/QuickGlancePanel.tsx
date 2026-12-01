@@ -244,14 +244,29 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       />,
     );
   }
-  const moatTrace = moatScore?.calculation_trace as { score?: number } | undefined;
-  if (typeof moatTrace?.score === 'number') {
+  // `quality_moat_score_v2` es un recuento de 0 a 8 criterios, no una nota
+  // sobre 100. Un perfil no comparable (banco, cíclica, etapa temprana) se
+  // omite aquí: el panel de detalle explica por qué. Antes AAPL salía «0/100»
+  // mientras su foso decía «no evaluable».
+  const moatTrace = moatScore?.calculation_trace as {
+    checks?: Array<{ passed?: boolean | null }>;
+    checks_evaluable?: number;
+    checks_total?: number;
+    score?: number;
+    score_comparable?: boolean;
+  } | undefined;
+  const moatChecks = moatTrace?.checks ?? [];
+  const moatEvaluable = moatTrace?.checks_evaluable ?? moatChecks.filter((check) => check.passed !== null && check.passed !== undefined).length;
+  const moatPassed = moatTrace?.score ?? moatChecks.filter((check) => check.passed === true).length;
+  const moatTotal = moatTrace?.checks_total ?? moatChecks.length;
+  if (moatTrace?.score_comparable !== false && moatEvaluable > 0 && typeof moatPassed === 'number') {
     rows.push(
       <Row
         href={`/research/${tk}?view=valoracion#foso`}
         key="foso"
         label={t('research.glance.moatLabel')}
-        value={`${formatNumber(moatTrace.score, { maximumFractionDigits: 0 })}/100`}
+        note={t('research.glance.moatChecksNote', { total: moatTotal || moatEvaluable })}
+        value={`${formatNumber(moatPassed, { maximumFractionDigits: 0 })}/${moatEvaluable}`}
       />,
     );
   }

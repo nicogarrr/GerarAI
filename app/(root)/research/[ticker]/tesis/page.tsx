@@ -37,6 +37,7 @@ import { metricLabel } from '@/lib/research/metric-labels';
 import { publicEditorial } from '@/lib/public-fonts-editorial';
 import { cn } from '@/lib/utils';
 import { thesisCatalystLabel } from '@/lib/research/catalyst-label';
+import { visiblePublishedThesisRating } from '@/lib/research/coverage-state';
 import { ThesisTrackRecordCard } from '@/components/research/ThesisTrackRecordCard';
 import { getThesisTrackRecord } from '@/lib/actions/thesis-track-record.actions';
 
@@ -259,6 +260,11 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   const encoded = encodeURIComponent(ticker);
   const name = company?.name ?? ticker;
   const generated = published ? formatGeneratedDate(published.created_at) : null;
+  // Un veredicto de valoración («cara») no puede convivir con una valoración
+  // no publicable: el cuerpo del documento dice que no es un veredicto.
+  const publishedRating = published && snapshot
+    ? visiblePublishedThesisRating(published.rating, snapshot)
+    : null;
   // El precio persistido con la versión es el que usó el MODELO al generarla
   // (snapshot de posición o último cierre), no la cotización de hoy: nunca
   // se rotula "Precio actual". La fecha de la cotización solo se muestra si
@@ -417,7 +423,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                 {ticker} · {name}
               </h1>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="thesis-meta-badge" variant="outline">{t('research.thesisDoc.ratingBadge', { rating: ratingLabel(published.rating, t, locale) })}</Badge>
+                {publishedRating ? <Badge className="thesis-meta-badge" variant="outline">{t('research.thesisDoc.ratingBadge', { rating: ratingLabel(publishedRating, t, locale) })}</Badge> : null}
                 <Badge className="thesis-meta-badge" variant="outline">v{published.version}</Badge>
                 {generated ? <span className="text-xs text-gray-500">{t('research.thesisDoc.generatedOn', { date: generated })}</span> : null}
               </div>
