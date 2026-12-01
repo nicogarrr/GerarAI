@@ -118,6 +118,21 @@ describe('/screener: prerender y cobertura de ramas', () => {
     expect(html).toContain('1200');
   });
 
+  it('variación: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono estándar', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
+      rowOf('PLANO', { changePercent: 0.004 }),
+      rowOf('SUBE', { changePercent: 0.005 }),
+      rowOf('BAJA', { changePercent: -0.005 }),
+      rowOf('NADA', { changePercent: null }),
+    ]));
+    const html = await renderHtml();
+    // El espacio antes de % es NBSP en es-ES: \s* lo cubre.
+    expect(html).toMatch(/font-mono text-gray-500">0,00\s*%/);
+    expect(html).toMatch(/font-mono text-good">\+0,01\s*%/);
+    expect(html).toMatch(/font-mono text-bad">-0,01\s*%/);
+    expect(html).toMatch(/font-mono text-gray-500">N\/D/);
+  });
+
   it('backend caído (error propio): aviso ámbar en línea, índices unavailable y motor caído', async () => {
     mocks.getScreenerStocksRealWithStatus.mockRejectedValueOnce(new AppError('sin red', 'EXTERNAL_API_ERROR', 503));
     mocks.getMarketIndicesResult.mockResolvedValueOnce({ data: [], error: new AppError('sin red', 'EXTERNAL_API_ERROR', 503) });

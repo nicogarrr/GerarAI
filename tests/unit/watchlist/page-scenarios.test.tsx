@@ -247,6 +247,43 @@ describe('/watchlist escenarios', () => {
     expect(titles).toContain('watchlist.page.noMetricsTitle');
   });
 
+  it('variación: tono por regla redondeada y flecha solo si hay dirección real', async () => {
+    // Un 0,004 se pinta «0,00 %»: gris y SIN flecha de dirección. Desde
+    // 0,005 (ya se ve «0,01 %») el tono y la flecha vuelven.
+    m.state.mockResolvedValue({ items: ['PLANO', 'SUBE', 'BAJA'].map(item), unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) =>
+      full(symbol, 100, { changePercent: symbol === 'PLANO' ? 0.004 : symbol === 'SUBE' ? 0.005 : -0.005 }));
+    const page = await render();
+    const streams = await Promise.all(find(page, 'EntryRowStream').map((s) => (s.type as (p: unknown) => Promise<unknown>)(s.props)));
+    const dated = find(streams, 'DatedRow');
+    const rows: Record<string, unknown> = {};
+    for (const r of dated) rows[(r.props as { stock: { symbol: string } }).stock.symbol] = await (r.type as (p: unknown) => Promise<unknown>)(r.props);
+
+    const toneAndIcons = (symbol: string) => {
+      let tone = '';
+      const icons: string[] = [];
+      const walk = (node: unknown): void => {
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (!node || typeof node !== 'object') return;
+        const el = node as { type?: unknown; props?: Record<string, unknown> };
+        const cls = typeof el.props?.className === 'string' ? el.props.className : '';
+        if (cls.includes('xl:justify-end')) tone = cls;
+        const display = (el.type as { displayName?: string } | null)?.displayName;
+        if (display === 'TrendingUp' || display === 'TrendingDown') icons.push(display);
+        if (el.props) Object.values(el.props).forEach(walk);
+      };
+      walk(rows[symbol]);
+      return { tone, icons };
+    };
+
+    expect(toneAndIcons('PLANO').tone).toContain('text-gray-500');
+    expect(toneAndIcons('PLANO').icons).toEqual([]);
+    expect(toneAndIcons('SUBE').tone).toContain('text-good');
+    expect(toneAndIcons('SUBE').icons).toEqual(['TrendingUp']);
+    expect(toneAndIcons('BAJA').tone).toContain('text-bad');
+    expect(toneAndIcons('BAJA').icons).toEqual(['TrendingDown']);
+  });
+
   it('DatedRow tolera que la promesa de cierres falle y un precio en vivo manda', async () => {
     m.state.mockResolvedValue({ items: [item('AAPL')], unavailable: false });
     m.dated.mockReturnValue(Promise.reject(new Error('caído')));

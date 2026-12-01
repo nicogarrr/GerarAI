@@ -26,6 +26,8 @@ describe('watchlist PER neutral guard (F144)', () => {
   });
 
   it('el cambio de sesión sí conserva su color (signo real, no juicio)', () => {
-    assert.match(page, /changePercent >= 0 \? 'text-good' : 'text-bad'/, 'el color por signo usa el par semantico good/bad');
+    // El par semántico good/bad vive en changeToneClass (lib/format.ts), con la
+    // banda neutra compartida: |x|<0,005 redondea a «0,00 %» y va en gray-500.
+    assert.match(page, /changeToneClass\(stock\.changePercent\)/, 'el color por signo usa changeToneClass (par semántico good/bad centralizado)');
   });
 });

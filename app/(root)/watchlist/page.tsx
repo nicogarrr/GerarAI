@@ -2,6 +2,7 @@ import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
 import type { TrackedAnalysisStatus as AnalysisStatus } from '@/lib/tracked-analysis-status';
+import { changeDirection, changeToneClass } from '@/lib/format';
 import type { Metadata } from 'next';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -746,8 +747,8 @@ export default async function WatchlistPage({
                                             {stock.changePercent === null ? (
                                                 <span className="font-mono text-gray-500">{NA}</span>
                                             ) : (
-                                                <div className={`flex items-center gap-1 xl:justify-end ${stock.changePercent >= 0 ? 'text-good' : 'text-bad'}`}>
-                                                    {stock.changePercent >= 0 ? <TrendingUp aria-hidden="true" className="h-3 w-3" /> : <TrendingDown aria-hidden="true" className="h-3 w-3" />}
+                                                <div className={`flex items-center gap-1 xl:justify-end ${changeToneClass(stock.changePercent)}`}>
+                                                    {changeDirection(stock.changePercent) === 'neutral' ? null : stock.changePercent >= 0 ? <TrendingUp aria-hidden="true" className="h-3 w-3" /> : <TrendingDown aria-hidden="true" className="h-3 w-3" />}
                                                     <span className="font-mono">
                                                         {formatChangePercent(stock.changePercent)}
                                                     </span>

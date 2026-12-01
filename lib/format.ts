@@ -391,6 +391,14 @@ export function formatPercent(
   }).format(ratio);
 }
 
+export type ChangeDirection = 'up' | 'down' | 'neutral';
+
+/** Dirección de un % de cambio con la misma frontera redondeada que changeToneClass. */
+export function changeDirection(changePct: number | null): ChangeDirection {
+  if (changePct === null || !Number.isFinite(changePct) || Math.abs(changePct) < 0.005) return 'neutral';
+  return changePct > 0 ? 'up' : 'down';
+}
+
 /**
  * Tono para una variación en % pintada con 2 decimales: «text-good»/«text-bad»
  * solo si lo que se verá no es cero. |x| < 0,005 se pinta «0,00 %» y se trata
@@ -398,8 +406,8 @@ export function formatPercent(
  * Misma frontera que el «displayed zero is neutral» de formatPercent.
  */
 export function changeToneClass(changePct: number | null): string {
-  if (changePct === null || !Number.isFinite(changePct) || Math.abs(changePct) < 0.005) return 'text-gray-500';
-  return changePct > 0 ? 'text-good' : 'text-bad';
+  const direction = changeDirection(changePct);
+  return direction === 'neutral' ? 'text-gray-500' : direction === 'up' ? 'text-good' : 'text-bad';
 }
 
 /**
