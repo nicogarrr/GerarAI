@@ -1,0 +1,243 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Columnas nuevas de /watchlist: 1M, 1A, distancia 52s y alerta por fila.
+// Los porcentajes los calcula el backend (monitor); aquí se comprueba que la
+// tabla/tarjeta los pinta, que los N/D van al final al ordenar y que la acción
+// «Crear alerta» reutiliza QuickAlertButton sin duplicar el flujo.
+const m = vi.hoisted(() => ({
+  dated: vi.fn(),
+  state: vi.fn(),
+  entry: vi.fn(),
+  monitor: vi.fn(),
+  basics: vi.fn(),
+  profile: vi.fn(),
+  dca: vi.fn(),
+}));
+vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges: m.dated }));
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
+vi.mock('@/lib/i18n/server', () => ({
+  getT: async () => (key: string, p?: Record<string, unknown>) => (p?.date ? `${key}:${p.date}` : key),
+  getLocale: async () => 'es',
+  getFormat: async () => ({
+    formatMarketCap: String,
+    formatMarketDate: (d: string) => `fecha(${d})`,
+    formatNumber: String,
+    formatPercent: (n: number) => `pct(${n})`,
+    formatPrice: (n: number) => `$${n}`,
+    na: 'N/D',
+  }),
+}));
+vi.mock('@/lib/actions/watchlist.actions', () => ({
+  getWatchlistState: m.state,
+  getWatchlistEntryData: m.entry,
+  getWatchlistMonitor: m.monitor,
+}));
+vi.mock('@/lib/actions/market-workspace.actions', () => ({
+  getResearchCompaniesBasics: m.basics,
+  getResearchCompanyBasics: async () => null,
+}));
+vi.mock('@/lib/actions/finnhub.actions', () => ({ getProfile: m.profile }));
+vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioFxContext: async () => ({ fxRates: {}, baseCurrency: 'EUR' }) }));
+vi.mock('@/lib/actions/dca-signals.actions', () => ({ getDcaSignals: m.dca }));
+
+type El = { type?: unknown; props?: Record<string, unknown> };
+
+function find(node: unknown, name: string, out: El[] = []): El[] {
+  if (Array.isArray(node)) node.forEach((n) => find(n, name, out));
+  else if (node && typeof node === 'object') {
+    const el = node as El;
+    if (typeof el.type === 'function' && (el.type as { name?: string }).name === name) out.push(el);
+    if (el.props) Object.values(el.props).forEach((v) => find(v, name, out));
+  }
+  return out;
+}
+
+function order(node: unknown, out: string[] = []): string[] {
+  if (Array.isArray(node)) node.forEach((n) => order(n, out));
+  else if (node && typeof node === 'object') {
+    const el = node as El;
+    if (el.props?.as === 'tr' && typeof el.props.symbol === 'string') out.push(el.props.symbol);
+    if (el.props) Object.values(el.props).forEach((v) => order(v, out));
+  }
+  return out;
+}
+
+function rawText(node: unknown): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(rawText).join('');
+  if (node && typeof node === 'object') {
+    const el = node as El;
+    return el.props ? rawText(el.props.children) : '';
+  }
+  return '';
+}
+
+function byTestId(node: unknown, id: string, out: El[] = []): El[] {
+  if (Array.isArray(node)) node.forEach((n) => byTestId(n, id, out));
+  else if (node && typeof node === 'object') {
+    const el = node as El;
+    if (el.props?.['data-testid'] === id) out.push(el);
+    if (el.props) Object.values(el.props).forEach((v) => byTestId(v, id, out));
+  }
+  return out;
+}
+
+async function resolveMonitor(node: unknown): Promise<unknown> {
+  if (Array.isArray(node)) return Promise.all(node.map(resolveMonitor));
+  if (!node || typeof node !== 'object') return node;
+  const el = node as El;
+  if (typeof el.type === 'function' && el.type.name === 'MonitorStockStream') {
+    return resolveMonitor(await (el.type as (p: unknown) => Promise<unknown>)(el.props));
+  }
+  if (!el.props) return node;
+  return {
+    ...el,
+    props: Object.fromEntries(await Promise.all(Object.entries(el.props).map(async ([key, value]) => [
+      key,
+      key === 'children' || key === 'fallback' ? await resolveMonitor(value) : value,
+    ]))),
+  };
+}
+
+async function paintDefault(tree: unknown): Promise<unknown> {
+  const streams = find(tree, 'EntryRowStream');
+  const streamed = await Promise.all(streams.map((s) => (s.type as (p: unknown) => Promise<unknown>)(s.props)));
+  const rows = find(streamed, 'DatedRow');
+  const painted = await Promise.all(rows.map((r) => (r.type as (p: unknown) => Promise<unknown>)(r.props)));
+  return resolveMonitor(painted);
+}
+
+const full = (symbol: string, price: number, extra: Record<string, unknown> = {}) => ({
+  symbol, name: symbol, exchange: 'NASDAQ', currency: 'USD', price, change: 1, changePercent: price / 10,
+  marketCap: price * 1000, marketCapDerived: false, peRatio: price / 5, peKind: 'fy', peSource: 'x',
+  priceKind: 'live', priceAsOf: null, quoteSymbol: symbol, metricsNotApplicable: false, ...extra,
+});
+const item = (symbol: string) => ({ symbol, addedAt: new Date(0), analysis: null });
+const basic = (s: string) => ({ name: s, exchange: 'NASDAQ', currency: 'USD' });
+
+// El import en frío de la página (RSC + Next) tarda más que el timeout de un
+// test en máquinas lentas; se calienta fuera del reloj de cada caso.
+beforeAll(async () => {
+  await import('@/app/(root)/watchlist/page');
+}, 120_000);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  m.dated.mockResolvedValue({});
+  m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'stored' });
+  m.basics.mockImplementation(async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, basic(s)])));
+  m.profile.mockResolvedValue(null);
+  m.dca.mockResolvedValue({ data: null, unavailable: true });
+  m.entry.mockImplementation(async (symbol: string) => full(symbol, 100));
+});
+
+const PERF_ITEM = {
+  low_52w: 50,
+  low_52w_date: '2026-06-01',
+  low_52w_sessions: 240,
+  high_52w: 100,
+  high_52w_date: '2026-11-01',
+  last_close: 75,
+  last_close_date: '2026-11-28',
+  change_1m_pct: 10,
+  change_1y_pct: -5,
+  currency: 'USD',
+  next_earnings_date: null,
+  next_earnings_source: null,
+  valuation_rank: null,
+  fair_value_source: null,
+};
+
+describe('/watchlist columnas de seguimiento', () => {
+  it('la cabecera de escritorio y las etiquetas de tarjeta incluyen 1M, 1A y 52 semanas', async () => {
+    m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, 75));
+    m.monitor.mockResolvedValue({ items: { AAA: PERF_ITEM }, earningsStatus: 'stored' });
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const tree = await Page({ searchParams: Promise.resolve({}) });
+    // Cabecera de escritorio: enlaces ordenables de las tres columnas.
+    const header = rawText(tree);
+    for (const key of [
+      'watchlist.page.sort.ret1m',
+      'watchlist.page.sort.ret1y',
+      'watchlist.page.sort.range52w',
+    ]) {
+      expect(header).toContain(key);
+    }
+    // Tarjeta (mismo árbol, etiquetas xl:hidden): cada métrica se nombra.
+    const card = rawText(await paintDefault(tree));
+    for (const key of [
+      'watchlist.page.ret1mLabel',
+      'watchlist.page.ret1yLabel',
+      'watchlist.page.range52wLabel',
+    ]) {
+      expect(card).toContain(key);
+    }
+  });
+
+  it('pinta rentabilidad 1M/1A y distancia al máximo/mínimo de 52 semanas', async () => {
+    m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, 75));
+    m.monitor.mockResolvedValue({ items: { AAA: PERF_ITEM }, earningsStatus: 'stored' });
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const tree = await Page({ searchParams: Promise.resolve({}) });
+    const painted = await paintDefault(tree);
+
+    const ret1m = byTestId(painted, 'watchlist-ret-1m');
+    const ret1y = byTestId(painted, 'watchlist-ret-1y');
+    const range = byTestId(painted, 'watchlist-range-52w');
+    expect(ret1m).toHaveLength(1);
+    expect(ret1y).toHaveLength(1);
+    expect(range).toHaveLength(1);
+    expect(rawText(ret1m[0])).toContain('pct(10)');
+    expect(rawText(ret1y[0])).toContain('pct(-5)');
+    // 75 frente a máximo 100 = -25 %; frente a mínimo 50 = +50 %.
+    expect(rawText(range[0])).toContain('pct(-25)');
+    expect(rawText(range[0])).toContain('pct(50)');
+    expect(range[0].props?.title).toContain('$100');
+    expect(range[0].props?.title).toContain('$50');
+    expect(range[0].props?.title).toContain('fecha(2026-11-01)');
+  });
+
+  it('sin serie de 1M/1A/52s deja N/D en la celda y el motivo en el title', async () => {
+    m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, 75));
+    m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'stored' });
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const tree = await Page({ searchParams: Promise.resolve({}) });
+    const painted = await paintDefault(tree);
+    const ret1m = byTestId(painted, 'watchlist-ret-1m');
+    expect(rawText(ret1m[0])).toContain('N/D');
+    expect(rawText(ret1m[0])).not.toContain('watchlist.page.ret1mTitle');
+    expect(ret1m[0].props?.title).toBe('watchlist.page.retNoData');
+  });
+
+  it('ordena por 1M y deja los N/D al final en ambas direcciones', async () => {
+    m.state.mockResolvedValue({ items: ['A', 'B', 'ND'].map(item), unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, 10));
+    m.monitor.mockResolvedValue({
+      items: {
+        A: { ...PERF_ITEM, change_1m_pct: 10 },
+        B: { ...PERF_ITEM, change_1m_pct: 20 },
+        ND: { ...PERF_ITEM, change_1m_pct: null },
+      },
+      earningsStatus: 'stored',
+    });
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const desc = await Page({ searchParams: Promise.resolve({ sort: 'ret1m', dir: 'desc' }) });
+    expect(order(desc)).toEqual(['B', 'A', 'ND']);
+    const asc = await Page({ searchParams: Promise.resolve({ sort: 'ret1m', dir: 'asc' }) });
+    expect(order(asc)).toEqual(['A', 'B', 'ND']);
+  });
+
+  it('cada fila ofrece «Crear alerta» con el flujo existente', async () => {
+    m.state.mockResolvedValue({ items: [item('AAA'), item('BBB')], unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, 75));
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const tree = await Page({ searchParams: Promise.resolve({}) });
+    const alerts = find(tree, 'QuickAlertButton');
+    // Una instancia por empresa (no una por vista): el popover se monta una vez.
+    expect(alerts.map((a) => a.props?.ticker).sort()).toEqual(['AAA', 'BBB']);
+    expect(alerts.every((a) => a.props?.iconOnly === true)).toBe(true);
+  });
+});

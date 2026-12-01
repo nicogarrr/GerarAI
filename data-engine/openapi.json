@@ -25660,6 +25660,28 @@
       },
       "WatchlistMonitorItemOut": {
         "properties": {
+          "change_1m_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change 1M Pct"
+          },
+          "change_1y_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change 1Y Pct"
+          },
           "currency": {
             "anyOf": [
               {
@@ -25738,6 +25760,28 @@
               }
             ],
             "title": "Fair Value Thesis Version"
+          },
+          "high_52w": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High 52W"
+          },
+          "high_52w_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High 52W Date"
           },
           "last_close": {
             "anyOf": [
@@ -25850,8 +25894,12 @@
           "low_52w",
           "low_52w_date",
           "low_52w_sessions",
+          "high_52w",
+          "high_52w_date",
           "last_close",
           "last_close_date",
+          "change_1m_pct",
+          "change_1y_pct",
           "fair_value",
           "fair_value_thesis_version",
           "fair_value_source",
@@ -107961,7 +108009,7 @@
     },
     "/api/watchlist/monitor": {
       "get": {
-        "description": "Datos densos por ticker para el monitor de watchlist.\n\nSolo datos propios o de fuentes publicas con trazabilidad: minimo de 52\nsemanas desde ``market_prices`` (ingesta propia), proximo resultado desde\nla tabla ``earnings_dates`` que el job ``earnings_dates_refresh`` renueva\ndos veces al dia (Yahoo Finance + calendario publico de NASDAQ + filas\nmanuales con su enlace) y comparacion con el valor justo UNICO\n(``fair_value_service``: tesis publicada o motor, con su procedencia en\n``fair_value_source``/``_label``). Cualquier pieza sin dato va a ``None``;\nnunca se inventa.\n\nEl monitor NO consulta NASDAQ en vivo: hacerlo ponia una espera de red de\nhasta 8 s (deadline del conector) en el TTFB de cada vista de watchlist\ncuando faltaba alguna fecha guardada. Una fecha aun sin refrescar aparece\ncomo \"sin fecha\" hasta el siguiente pase del job; cada fecha mostrada\nlleva su ``source_label`` y las automaticas sin renovar en 3 dias se\nocultan (``is_fresh``), nunca se exhiben como vigentes.",
+        "description": "Datos densos por ticker para el monitor de watchlist.\n\nSolo datos propios o de fuentes publicas con trazabilidad: minimo de 52\nsemanas y la rentabilidad 1M/1A desde ``market_prices`` (ingesta propia),\nproximo resultado desde\nla tabla ``earnings_dates`` que el job ``earnings_dates_refresh`` renueva\ndos veces al dia (Yahoo Finance + calendario publico de NASDAQ + filas\nmanuales con su enlace) y comparacion con el valor justo UNICO\n(``fair_value_service``: tesis publicada o motor, con su procedencia en\n``fair_value_source``/``_label``). Cualquier pieza sin dato va a ``None``;\nnunca se inventa.\n\nEl monitor NO consulta NASDAQ en vivo: hacerlo ponia una espera de red de\nhasta 8 s (deadline del conector) en el TTFB de cada vista de watchlist\ncuando faltaba alguna fecha guardada. Una fecha aun sin refrescar aparece\ncomo \"sin fecha\" hasta el siguiente pase del job; cada fecha mostrada\nlleva su ``source_label`` y las automaticas sin renovar en 3 dias se\nocultan (``is_fresh``), nunca se exhiben como vigentes.",
         "operationId": "watchlist_monitor_api_watchlist_monitor_get",
         "parameters": [
           {

@@ -75,5 +75,5 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/taxes": ["auth","brain","data","labels","researchShared","signals","taxes"],
   "/temas": ["auth","bottlenecks","brain","labels","researchShared","signals","themes"],
   "/terminos": ["auth","brain","labels","researchShared","signals"],
-  "/watchlist": ["auth","brain","labels","portfolio","research","researchShared","signals","watchlist"],
+  "/watchlist": ["alerts","auth","brain","labels","portfolio","research","researchShared","signals","watchlist"],
 };

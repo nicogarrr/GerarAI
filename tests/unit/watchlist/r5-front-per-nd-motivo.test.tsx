@@ -137,7 +137,7 @@ describe('motivo del PER N/D (helper)', () => {
 });
 
 describe('/watchlist: PER N/D con motivo', () => {
-  it('la fila (tarjeta en móvil, tabla en escritorio: mismo árbol) enseña el motivo del backend bajo el N/D', async () => {
+  it('la celda queda en N/D limpio y el motivo va en aria-label/title', async () => {
     m.state.mockResolvedValue({ items: [item('LOSS1'), item('MIX1'), item('OK1')], unavailable: false });
     m.entry.mockImplementation(async (symbol: string) => {
       if (symbol === 'LOSS1') return full(symbol, 3, { peRatio: null, peKind: null, peSource: LOSS });
@@ -155,16 +155,17 @@ describe('/watchlist: PER N/D con motivo', () => {
     expect(rows).toHaveLength(3);
     const painted = await Promise.all(rows.map((r) => (r.type as (p: unknown) => Promise<unknown>)(r.props)));
     const visible = painted.map(rawText);
-    const count = (key: string) => visible.filter((v) => v.includes(key)).length;
-    // Antes: «N/D» pelado (el motivo solo en un title, que en el iPhone no se
-    // ve). Una fila por empresa (tabla responsiva única, 2026-11-14): un motivo
-    // visible por empresa.
-    expect(count('watchlist.page.peNd.loss')).toBe(1);
-    expect(count('watchlist.page.peNd.currency')).toBe(1);
-    // Con PER no aparece ninguna nota.
-    expect(visible.filter((v) => v.includes('watchlist.page.peNd.')).length).toBe(2);
-    // La cadena completa del backend sigue en el title (trazabilidad).
-    const titles = painted.flatMap((r) => attrValues(r, 'title'));
-    expect(titles.filter((x) => x === LOSS).length).toBe(1);
+    // P2-12: ninguna frase del motivo dentro de la celda; solo N/D.
+    expect(visible.filter((v) => v.includes('watchlist.page.peNd.')).length).toBe(0);
+    expect(visible.filter((v) => v.includes('N/D')).length).toBe(2);
+    // Accesible: el motivo traducido va en aria-label y la cadena completa del
+    // backend sigue en title (trazabilidad).
+    const labels = painted.flatMap((r) => attrValues(r, 'aria-label')).map(String);
+    expect(labels.some((label) => label.includes('watchlist.page.peNd.loss'))).toBe(true);
+    expect(labels.some((label) => label.includes('watchlist.page.peNd.currency'))).toBe(true);
+    // Con PER no aparece ninguna nota: solo las dos filas sin PER.
+    expect(labels.filter((label) => label.includes('watchlist.page.peNd.'))).toHaveLength(2);
+    const titles = painted.flatMap((r) => attrValues(r, 'title')).map(String);
+    expect(titles.some((title) => title.includes(LOSS))).toBe(true);
   });
 });

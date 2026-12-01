@@ -8,6 +8,7 @@ import { requestCache } from '@/lib/cache/requestCache';
 import { convertWithPortfolioFx, sameTargetUnit, unconvertedTargetLabel, type TargetFxRate } from '@/lib/analyst-target-currency';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { analystTargetsNote } from '@/lib/research/analyst-targets-copy';
+import { analystUpsidePct } from '@/lib/watchlist/performance';
 
 /**
  * Consenso de precios objetivo de analistas para las listas (watchlist y
@@ -110,10 +111,7 @@ export default function AnalystTargetLine({
             ? convertWithPortfolioFx(data.mean, data.currency, rowCurrency, fxRates, baseCurrency)
             : null;
     const shownMean = sameCurrency ? data.mean : converted;
-    const upside =
-        shownMean !== null && referencePrice !== null && referencePrice > 0
-            ? (shownMean / referencePrice - 1) * 100
-            : null;
+    const upside = analystUpsidePct(shownMean, referencePrice);
     const fetchedNote = data.fetchedAt
         ? t('ui.analystTargets.fetched', {
               date: new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(data.fetchedAt * 1000)),

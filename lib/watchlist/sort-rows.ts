@@ -18,7 +18,7 @@
  * Array.prototype.sort es estable, así que los empates conservan el orden
  * de entrada.
  */
-export type WatchlistRowSort = 'added' | 'symbol' | 'price' | 'change' | 'marketCap' | 'pe' | 'earnings';
+export type WatchlistRowSort = 'added' | 'symbol' | 'price' | 'change' | 'ret1m' | 'ret1y' | 'range52w' | 'marketCap' | 'pe' | 'earnings';
 
 export function sortWatchlistRows<T extends { price: number | null }>(
     rows: readonly T[],
