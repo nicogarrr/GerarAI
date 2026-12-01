@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 
 import BackendOffline from '@/components/system/BackendOffline';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import SubscriptionManager from '@/components/calendar/SubscriptionManager';
 import { getCalendarFeed, type CalendarFeedState } from '@/lib/actions/calendar-feed.actions';
 import { AppError } from '@/lib/types/errors';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
@@ -30,6 +32,8 @@ export default async function CalendarSubscriptionPage() {
     try {
         state = await getCalendarFeed();
     } catch (error) {
+        const waitSeconds = researchRateLimitWaitSeconds(error);
+        if (waitSeconds !== null) return <ResearchRateLimited waitSeconds={waitSeconds} />;
         // 404 = backend aún sin el endpoint de feed: mismo trato que caído.
         const unavailable =
             isBackendUnavailableError(error) ||

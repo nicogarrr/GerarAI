@@ -18,6 +18,7 @@ const isBackendUnavailableError = vi.fn();
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: (e: unknown) => isBackendUnavailableError(e) }));
 
 import { CalendarEvents } from '@/components/calendar/CalendarEvents';
+import { AppError } from '@/lib/types/errors';
 import type { CatalystCalendar, CatalystEvent } from '@/lib/actions/catalysts.actions';
 
 const event = (over: Partial<CatalystEvent>): CatalystEvent => ({
@@ -90,6 +91,14 @@ describe('CalendarEvents', () => {
         isBackendUnavailableError.mockReturnValueOnce(true);
         render(await CalendarEvents({ calendarPromise: Promise.reject(new Error('connection refused')) }));
         expect(await screen.findByText(/caído: /)).toBeInTheDocument();
+    });
+
+    it('429: aviso de reintento en la lista, no pantalla de error', async () => {
+        isBackendUnavailableError.mockReturnValueOnce(false);
+        const throttled = new AppError('rate limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 2 });
+        render(await CalendarEvents({ calendarPromise: Promise.reject(throttled) }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Demasiadas peticiones');
+        expect(screen.queryByText(/caído: /)).not.toBeInTheDocument();
     });
 
     it('otro error del backend se propaga, no se disfraza', async () => {
