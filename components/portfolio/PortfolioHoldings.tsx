@@ -258,7 +258,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
           <CompanyLogo ticker={holding.symbol} name={holding.symbol} className="size-8 shrink-0 rounded-lg" />
           <Link href={`/research/${holding.symbol}`} className="font-mono font-bold text-teal-400 hover:text-teal-300 transition-colors">{holding.symbol}</Link><TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
           <details className="relative">
-            <summary className="min-h-9 cursor-pointer rounded px-2 py-2 text-xs text-gray-400 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
+            <summary className="min-h-11 cursor-pointer rounded px-2 py-2 text-xs text-gray-400 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
             <div className="mt-1 min-w-36 rounded-md border border-gray-700 bg-gray-900 p-1 shadow-xl">
               {/* Dato decisional fiscal reubicado (SERIE 1, auditoría): sin columna propia, accesible aquí. */}
               <div className="border-b border-gray-800 px-2 py-1.5 text-xs">
@@ -272,7 +272,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
                 )}
                 <span className="block text-gray-500">{ti('portfolio.holdings.sincePrefix', { date: f.formatDate(holding.firstBuyDate) })}</span>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setConfirmSymbol(holding.symbol)} disabled={deleting} aria-busy={deleting} className="min-h-10 w-full justify-start gap-2 text-red-300" aria-label={ti('portfolio.holdings.deleteAriaTable', { symbol: holding.symbol })}><Trash2 aria-hidden="true" className="h-4 w-4" />{ti('portfolio.holdings.deleteCta')}</Button>
+              <Button variant="ghost" size="sm" onClick={() => setConfirmSymbol(holding.symbol)} disabled={deleting} aria-busy={deleting} className="min-h-11 w-full justify-start gap-2 text-red-300" aria-label={ti('portfolio.holdings.deleteAriaTable', { symbol: holding.symbol })}><Trash2 aria-hidden="true" className="h-4 w-4" />{ti('portfolio.holdings.deleteCta')}</Button>
             </div>
           </details>
         </div>
@@ -460,7 +460,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
           onClick={handleRefresh}
           disabled={refreshing || currentHoldings.length === 0}
           aria-busy={refreshing}
-          className="h-11 border-gray-600 text-gray-300 hover:bg-gray-700 hover:text-white sm:h-8"
+          className="h-11 border-gray-600 text-gray-300 hover:bg-gray-700 hover:text-white"
         >
           <RefreshCw aria-hidden="true" className={cn("h-4 w-4 mr-2", refreshing && "animate-spin")} />
           {ti('portfolio.holdings.refresh')}
@@ -485,7 +485,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                 <select
                   value={sort}
                   onChange={(event) => setSort(event.target.value as HoldingSort)}
-                  className="min-h-11 rounded-md border border-gray-700 bg-gray-800 px-2 text-gray-100 md:min-h-9"
+                  className="min-h-11 rounded-md border border-gray-700 bg-gray-800 px-2 text-gray-100"
                 >
                   {(Object.keys(sortLabels) as HoldingSort[]).map((key) => (
                     <option key={key} value={key}>{sortLabels[key]}</option>
@@ -494,7 +494,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
               </label>
             ) : null}
             {/* Móvil: cards sin scroll horizontal */}
-            <div className="space-y-3 md:hidden">
+            <div className="space-y-3 xl:hidden">
               {sortedHoldings.map((holding) => (
                   <HoldingCard
                     key={holding.symbol}
@@ -520,7 +520,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
               )}
             </div>
             {/* Escritorio: la acción se despliega junto al símbolo, sin columna propia. */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto xl:block">
             <Table regionLabel={ti('portfolio.holdings.tableRegion')}>
               <TableCaption className="sr-only">{ti('portfolio.holdings.tableCaption')}</TableCaption>
               <TableHeader>
