@@ -258,3 +258,14 @@ def test_account_deletion_purges_votes_of_that_tenant_only(engine):
         conn.execute(votes.delete().where(votes.c.tenant_id == 1))
     with Session(engine) as raw:
         assert raw.execute(text("select tenant_id from thesis_votes")).all() == [(2,)]
+
+
+def test_my_vote_ignores_other_users_of_the_same_tenant(engine):
+    _publish(engine)
+    tv.cast_vote(_session(engine, 1, "alice"), "PLTR")
+    bob = _session(engine, 1, "bob")
+    assert tv.read_votes(bob, "PLTR")["my_vote"] is False
+    assert tv.read_votes(bob, "PLTR")["vote_count"] == 1
+    # bob quitando su (inexistente) voto no borra el de alice
+    assert tv.remove_vote(bob, "PLTR")["vote_count"] == 1
+    assert tv.read_votes(_session(engine, 1, "alice"), "PLTR")["my_vote"] is True
