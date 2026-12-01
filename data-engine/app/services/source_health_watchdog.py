@@ -152,6 +152,7 @@ def emit_source_health_alerts(
                 message=message,
                 metadata={
                     "rule_version": VERSION,
+                    "audience": "internal_ops",
                     "source_key": source["key"],
                     "source_status": source["status"],
                     "circuit_state": source["circuit_state"],

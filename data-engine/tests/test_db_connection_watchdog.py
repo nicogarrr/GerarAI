@@ -334,6 +334,7 @@ def test_emit_crea_alerta_con_lo_medido(db):
     assert out["created"] == 1 and out["issues"] == 1
     alert = db.scalar(select(ResearchAlert))
     assert alert.alert_type == "db_connection"
+    assert alert.metadata_["audience"] == "internal_ops"
     assert alert.severity == "medium"
     assert alert.channels == ["in_app"]
     assert "2 sesiones" in alert.message

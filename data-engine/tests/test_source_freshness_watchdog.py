@@ -127,6 +127,7 @@ def test_emit_crea_alerta_con_lo_medido(db):
     assert out["status"] == "ok" and out["created"] == 1 and out["stale"] == 1
     alert = db.scalar(select(ResearchAlert))
     assert alert.alert_type == "source_freshness"
+    assert alert.metadata_["audience"] == "internal_ops"
     assert alert.severity == "high"  # Precios diarios es la capa que mas duele
     assert "fmp" in alert.message
     assert "2026-10-02" in alert.message
@@ -206,6 +207,8 @@ def test_recuperacion_cierra_episodio_y_un_nuevo_stale_alerta(db):
         select(ResearchAlert).order_by(ResearchAlert.id.desc())
     ).first()
     assert alerta_rec.severity == "info" and "recuperada" in alerta_rec.title
+    assert alerta_rec.metadata_["audience"] == "internal_ops"
+    assert alerta_rec.metadata_["transition"] == "recovered"
 
     again = wd.emit_source_freshness_alerts(db, now=latest, inventory_provider=stale,
                                             last_states={})

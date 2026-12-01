@@ -76,6 +76,7 @@ def test_transicion_a_failing_emite_alerta_in_app(db):
     assert out["created"] == 1
     alert = db.scalar(select(ResearchAlert))
     assert alert.alert_type == "source_health"
+    assert alert.metadata_["audience"] == "internal_ops"
     assert alert.severity == "high"
     assert alert.channels == ["in_app"]
     assert "Yahoo Finance" in alert.title
