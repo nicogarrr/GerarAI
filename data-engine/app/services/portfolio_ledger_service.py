@@ -253,6 +253,7 @@ class PortfolioLedgerService:
         currency: str = "USD",
         notes: str | None = None,
         external_id: str | None = None,
+        credit_cash: bool = False,
     ) -> Transaction:
         normalized_action = (action or "").lower()
         if normalized_action not in LEDGER_ACTIONS:
@@ -309,6 +310,9 @@ class PortfolioLedgerService:
             price=price,
             fees=fees,
             currency=canonical_currency_code(currency),
+            # Solo una venta puede acreditar caja; una compra o un dividendo
+            # nunca llevan esta marca aunque el llamador la envíe.
+            credit_cash=bool(credit_cash) if normalized_action == "sell" else False,
             external_id=external_id or f"manual-{uuid4().hex}",
             raw_payload={"notes": notes, "notes_author": "user"} if notes else {},
         )

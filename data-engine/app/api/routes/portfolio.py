@@ -1163,6 +1163,7 @@ def create_transaction(
             fees=payload.fees,
             currency=payload.currency,
             notes=payload.notes,
+            credit_cash=payload.credit_cash,
         )
         if payload.action == "sell" and payload.credit_cash:
             # Venta manual desde la ficha/cartera: el efectivo entra en la
@@ -1551,6 +1552,10 @@ def update_transaction(
     service = PortfolioLedgerService()
     original_company_id = transaction.company_id
     original_price, original_trade_date = transaction.price, transaction.trade_date
+    original_credit_cash = bool(transaction.credit_cash)
+    # La caja se revierte antes de tocar la fila: el neto antiguo se calcula
+    # con la cantidad/precio/comisión que acreditaron el saldo.
+    _reverse_sale_cash_credit(db, transaction, source="sale_edit_reversal")
     company = service.ensure_company(db, payload.ticker)
     transaction.company_id = company.id
     transaction.action = payload.action
@@ -1561,6 +1566,15 @@ def update_transaction(
     if "fees" in payload.model_fields_set:
         transaction.fees = payload.fees
     transaction.currency = canonical_currency_code(payload.currency)
+    # El formulario de edición no envía `credit_cash`: se conserva la marca
+    # original para que una venta que acreditó caja siga acreditándola con el
+    # nuevo neto. Una compra nunca acredita.
+    requested_credit = (
+        payload.credit_cash
+        if "credit_cash" in payload.model_fields_set
+        else original_credit_cash
+    )
+    transaction.credit_cash = bool(requested_credit) if payload.action == "sell" else False
     # Solo «notes» es del usuario: el resto del rastro (tradeID, accountId,
     # identidad del CSV...) se conserva; sin el, la conciliacion de costes de
     # IBKR tomaba la compra por no nativa y ocultaba coste y plusvalia.
@@ -1581,6 +1595,16 @@ def update_transaction(
         # (posicion fantasma del ticker viejo, venta anterior a su compra
         # aceptada) mientras las cantidades salen del objeto ya editado.
         db.flush()
+        if transaction.credit_cash:
+            new_net = _sale_cash_net(transaction)
+            if new_net != 0:
+                _apply_cash_delta(
+                    db,
+                    currency=transaction.currency,
+                    delta=new_net,
+                    as_of=transaction.trade_date,
+                    source="sale_edit",
+                )
         _forget_removed_trade_price(db, original_company_id, original_price, original_trade_date)
         if original_company_id is not None:
             service.rebuild_position(
@@ -1616,6 +1640,7 @@ def delete_transaction(transaction_id: int, db: Session = Depends(get_db)) -> No
     company_id = transaction.company_id
     removed_price, removed_trade_date = transaction.price, transaction.trade_date
     try:
+        _reverse_sale_cash_credit(db, transaction, source="sale_delete_reversal")
         db.delete(transaction)
         db.flush()
         _forget_removed_trade_price(db, company_id, removed_price, removed_trade_date)
@@ -1639,6 +1664,18 @@ def delete_holding(ticker: str, db: Session = Depends(get_db)) -> None:
     company = resolve_company(db, ticker)
     if not company:
         raise HTTPException(status_code=404, detail="Holding not found")
+    # Borrar la posición no puede dejar en caja el dinero de ventas que se
+    # están eliminando con ella.
+    credited_sales = db.scalars(
+        select(Transaction).where(
+            Transaction.company_id == company.id,
+            Transaction.action == "sell",
+            Transaction.credit_cash.is_(True),
+            *tenant_filters(db, Transaction),
+        )
+    ).all()
+    for sale in credited_sales:
+        _reverse_sale_cash_credit(db, sale, source="sale_reversal_holding")
     deleted = PortfolioLedgerService().delete_holding(db, company.id)
     if not deleted:
         db.rollback()
@@ -1749,6 +1786,35 @@ def _consolidate_cash_rows(db: Session, rows: list[CashBalance], *, balance: Dec
     row.source = source
     row.as_of = as_of
     return row
+
+
+def _sale_cash_net(transaction: Transaction) -> Decimal:
+    """Neto que una venta manual acreditó (o acreditaría) a la caja."""
+    return (transaction.quantity * transaction.price - transaction.fees).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
+def _reverse_sale_cash_credit(
+    db: Session, transaction: Transaction, *, source: str = "sale_reversal"
+) -> CashBalance | None:
+    """Revierte el neto de una venta que había acreditado caja.
+
+    Sin esto, borrar o editar la venta dejaba el efectivo en la cartera y el
+    patrimonio subía sin ninguna operación que lo respaldara.
+    """
+    if transaction.action != "sell" or not transaction.credit_cash:
+        return None
+    net = _sale_cash_net(transaction)
+    if net == 0:
+        return None
+    return _apply_cash_delta(
+        db,
+        currency=transaction.currency,
+        delta=-net,
+        as_of=transaction.trade_date,
+        source=source,
+    )
 
 
 def _apply_cash_delta(

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import delete, desc, func, select
 from sqlalchemy.orm import Session
@@ -19,6 +19,19 @@ from app.models import (
     Transaction,
 )
 from app.services.portfolio_fx_service import PortfolioFXService, currency_key
+
+
+class _CashAggregate(NamedTuple):
+    """Una divisa, sumando duplicados antiguos antes de escribir la foto.
+
+    ``CashDailySnapshot`` es único por (foto, divisa); dos filas de caja de la
+    misma divisa rompían la captura con IntegrityError.
+    """
+
+    currency: str
+    balance: Decimal
+    as_of: date
+    source: str
 
 
 class PortfolioSnapshotService:
@@ -48,7 +61,21 @@ class PortfolioSnapshotService:
                 .order_by(Position.company_id)
             ).all()
         )
-        cash_rows = list(db.scalars(select(CashBalance).order_by(CashBalance.currency)).all())
+        raw_cash_rows = list(
+            db.scalars(select(CashBalance).order_by(CashBalance.currency, CashBalance.id)).all()
+        )
+        grouped_cash: dict[str, list[CashBalance]] = {}
+        for row in raw_cash_rows:
+            grouped_cash.setdefault(currency_key(row.currency), []).append(row)
+        cash_rows = [
+            _CashAggregate(
+                currency=rows[0].currency,
+                balance=sum((row.balance for row in rows), Decimal("0")),
+                as_of=max(row.as_of for row in rows),
+                source=rows[0].source,
+            )
+            for rows in grouped_cash.values()
+        ]
         existing = db.scalar(
             select(PortfolioDailySnapshot).where(
                 PortfolioDailySnapshot.portfolio_id == portfolio.id,
@@ -106,7 +133,7 @@ class PortfolioSnapshotService:
                 positions_value += base
             position_values.append((position, rate, base))
 
-        cash_values: list[tuple[CashBalance, Decimal | None, Decimal | None]] = []
+        cash_values: list[tuple[_CashAggregate, Decimal | None, Decimal | None]] = []
         cash_value = Decimal("0")
         # Lote FX: 1 query para todas las cajas (anti N+1).
         cash_rates = self.fx.rates_for(
