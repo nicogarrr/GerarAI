@@ -101,3 +101,11 @@ def test_service_without_yahoo_leaves_those_fields_empty(service, monkeypatch):
     stats = asyncio.run(service.get(None, "example"))
     assert stats.market_cap is None and stats.volume is None and stats.pe_ratio is None
     assert stats.note
+
+
+def test_service_propagates_a_positive_trailing_pe(service, monkeypatch):
+    monkeypatch.setattr(
+        svc, "_fetch_yahoo_info", lambda symbol: {"currency": "USD", "trailingPE": 24.5, "forwardPE": 18.0}
+    )
+    stats = asyncio.run(service.get(None, "example"))
+    assert stats.pe_ratio == 24.5
