@@ -19,6 +19,7 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
 }));
 
 import AlertsManager from '@/components/alerts/AlertsManager';
+import { showErrorToast } from '@/lib/toast';
 import { toast } from 'sonner';
 import type { Alert, TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 
@@ -87,6 +88,35 @@ describe('editar una regla', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         expect(api.updateAlert).not.toHaveBeenCalled();
     });
+
+    it('error del motor: aviso inline dentro del diálogo, que no se cierra', async () => {
+        api.updateAlert.mockRejectedValue(new Error('El operador no coincide con el tipo'));
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: /^Editar alerta:/ }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+
+        // Inline y no toast: el toast caería bajo el modal.
+        await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('El operador no coincide con el tipo'));
+        expect(screen.getByRole('dialog')).toBeVisible();
+        expect(toast.success).not.toHaveBeenCalledWith('Alerta actualizada');
+    });
+
+    it('Escape cierra la edición y una reapertura no arrastra el error', async () => {
+        api.updateAlert.mockRejectedValue(new Error('fallo del motor'));
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: /^Editar alerta:/ }));
+        let dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        await waitFor(() => expect(within(dialog).getByRole('alert')).toBeInTheDocument());
+
+        fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: /^Editar alerta:/ }));
+        dialog = await screen.findByRole('dialog');
+        expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    });
 });
 
 describe('silenciar y reactivar', () => {
@@ -110,6 +140,61 @@ describe('silenciar y reactivar', () => {
         expect(parsed.getHours()).toBe(23);
         await waitFor(() => expect(toast.success).toHaveBeenCalled());
         expect(api.getUserAlertsResult.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('una fecha pasada avisa y no llama al motor', async () => {
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText('Silenciar hasta'), {
+            target: { value: '2020-01-01' },
+        });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Silenciar' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Elige una fecha futura'));
+        expect(api.setAlertSnooze).not.toHaveBeenCalled();
+        expect(screen.getByRole('dialog')).toBeVisible();
+    });
+
+    it('fallo al silenciar: toast de error y el diálogo sigue abierto', async () => {
+        api.setAlertSnooze.mockRejectedValue(new Error('fallo de red'));
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText('Silenciar hasta'), {
+            target: { value: '2099-01-31' },
+        });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Silenciar' }));
+
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalled());
+        expect(screen.getByRole('dialog')).toBeVisible();
+    });
+
+    it('cancelar cierra el silencio sin llamar al motor, y Escape también', async () => {
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }));
+        let dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }));
+        dialog = await screen.findByRole('dialog');
+        fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(api.setAlertSnooze).not.toHaveBeenCalled();
+    });
+
+    it('fallo al reactivar: toast de error y la regla sigue silenciada', async () => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [baseAlert({ snoozedUntil: '2099-01-31T22:59:59.000Z' })],
+        });
+        api.setAlertSnooze.mockRejectedValue(new Error('fallo de red'));
+        render(<AlertsManager />);
+        expect(await screen.findByText(/^Silenciada hasta/)).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Reactivar' }));
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalled());
+        expect(toast.success).not.toHaveBeenCalledWith('Alerta reactivada');
     });
 
     it('una regla silenciada se anuncia y ofrece reactivar sin PATCH de fecha', async () => {
@@ -139,6 +224,31 @@ describe('precio actual y distancia al umbral', () => {
         expect(line).toHaveTextContent('Precio actual: 160');
         expect(line).toHaveTextContent('cierre de 28 nov 2026');
         expect(line).toHaveTextContent('distancia al umbral: 6,7');
+    });
+
+    it('regla de cambio porcentual: la distancia son puntos, no un cociente', async () => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [baseAlert({ type: 'price_change', condition: { operator: '>', value: 5 }, lastValue: '7' })],
+        });
+        render(<AlertsManager />);
+        const line = await screen.findByText(/^Precio actual:/);
+        expect(line).toHaveTextContent('Precio actual: 7');
+        expect(line).toHaveTextContent('distancia al umbral: 2');
+    });
+
+    it('umbral 0 en precio: distancia N/D, nunca un infinito por dividir entre cero', async () => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [baseAlert({ condition: { operator: '>', value: 0 }, lastValue: '160' })],
+        });
+        render(<AlertsManager />);
+        const line = await screen.findByText(/^Precio actual:/);
+        // La guarda devuelve null para la vista entera: sin ella el precio se
+        // pintaría (160) con una distancia infinita.
+        expect(line).toHaveTextContent('Precio actual: N/D');
+        expect(line).toHaveTextContent('distancia al umbral: N/D');
+        expect(line.textContent).not.toMatch(/Infinity|NaN|∞/);
     });
 
     it('sin cierre evaluado escribe N/D, nunca un precio inventado', async () => {
