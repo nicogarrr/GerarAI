@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import BackendOffline from '@/components/system/BackendOffline';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { EventMaterialsLine, FollowedEarningsRow, MaterialsLineSkeleton, dayHeading } from '@/components/calendar/FollowedEarningsList';
 import { getFollowedEarnings, type FollowedEarningsCalendar } from '@/lib/actions/catalysts.actions';
 import { getEarningsMaterials } from '@/lib/actions/earnings-materials.actions';
 import { HISTORY_DAYS, type EventMaterials } from '@/lib/earnings-materials';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
@@ -38,6 +40,8 @@ export default async function FollowedEarningsPage() {
     try {
         calendar = await getFollowedEarnings({ desde: addDays(today, -HISTORY_DAYS), hasta: addDays(today, 60) });
     } catch (error) {
+        const waitSeconds = researchRateLimitWaitSeconds(error);
+        if (waitSeconds !== null) return <ResearchRateLimited waitSeconds={waitSeconds} />;
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature={ti('calendar.earnings.offlineFeature')} retryHref="/calendar/resultados" />;
         }

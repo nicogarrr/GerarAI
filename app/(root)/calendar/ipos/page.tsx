@@ -3,8 +3,10 @@ import { CalendarDays } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
 import BackendOffline from '@/components/system/BackendOffline';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { getIpoCalendar, type IpoCalendar, type IpoEvent } from '@/lib/actions/catalysts.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { ipoMonthsLabel } from '@/lib/calendar/ipo-months';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -59,6 +61,8 @@ export default async function IposPage() {
     try {
         calendar = await getIpoCalendar();
     } catch (error) {
+        const waitSeconds = researchRateLimitWaitSeconds(error);
+        if (waitSeconds !== null) return <ResearchRateLimited waitSeconds={waitSeconds} />;
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature={ti('calendar.ipos.offlineFeature')} retryHref="/calendar/ipos" />;
         }

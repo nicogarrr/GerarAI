@@ -3,11 +3,13 @@ import Link from 'next/link';
 import { CalendarDays } from 'lucide-react';
 
 import BackendOffline from '@/components/system/BackendOffline';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { DividendCalendarEvents } from '@/components/calendar/DividendCalendarEvents';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { getDividendCalendar, type DividendCalendar } from '@/lib/actions/catalysts.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
@@ -56,6 +58,8 @@ export default async function DividendCalendarPage({
   try {
     calendar = await getDividendCalendar({ desde: range.desde, hasta: range.hasta });
   } catch (error) {
+    const waitSeconds = researchRateLimitWaitSeconds(error);
+    if (waitSeconds !== null) return <ResearchRateLimited waitSeconds={waitSeconds} />;
     if (isBackendUnavailableError(error)) {
       return <BackendOffline feature={ti('calendar.dividends.offlineFeature')} retryHref="/calendar/dividendos" />;
     }

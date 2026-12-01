@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import BackendOffline from '@/components/system/BackendOffline';
 import type { CatalystCalendar, CatalystEvent } from '@/lib/actions/catalysts.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { catalystActionTitle, catalystDetailText } from '@/lib/calendar/catalyst-text';
 import { getT, getFormat } from '@/lib/i18n/server';
 
@@ -35,6 +36,20 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
     try {
         calendar = await calendarPromise;
     } catch (error) {
+        // Un 429 del gate de admisión es transitorio: la pantalla completa de
+        // error hacía parecer roto el calendario. Se ofrece reintento sin
+        // disfrazarlo de backend caído ni de calendario vacío.
+        if (researchRateLimitWaitSeconds(error) !== null) {
+            return (
+                <div role="alert" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-4 text-sm">
+                    <p className="font-medium text-amber-100">{ti('ui.rateLimit.title')}</p>
+                    <p className="mt-1 text-amber-200">{ti('ui.rateLimit.message')}</p>
+                    <Link href="/calendar" className="mt-3 inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-amber-100 underline-offset-4 hover:underline">
+                        {ti('ui.rootError.retry')}
+                    </Link>
+                </div>
+            );
+        }
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature={ti('calendar.catalysts.offlineFeature')} retryHref="/calendar" />;
         }
