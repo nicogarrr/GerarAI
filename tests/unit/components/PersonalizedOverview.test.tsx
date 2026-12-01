@@ -1,7 +1,5 @@
-import { GlobalBrain } from '@/components/brain/GlobalBrain';
-import { markBrainReady, OPEN_BRAIN_PENDING_KEY } from '@/lib/brain/open-brain';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Exponemos la política de Next Link sin precargas reales en jsdom.
 vi.mock('next/link', () => ({
@@ -15,11 +13,6 @@ vi.mock('@/components/brain/GlobalBrainPanel', () => ({
         <div role="dialog" aria-label="Cerebro de prueba" data-open-seq={openDetail?.seq} />,
 }));
 
-afterEach(() => {
-    markBrainReady(false);
-    window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
-});
-
 vi.mock('@/components/HomeAttention', () => ({ default: () => <div>Atención aislada</div> }));
 
 const getPortfolioSummary = vi.fn();
@@ -28,6 +21,7 @@ const getRecentTriggeredAlerts = vi.fn();
 const getHomeWatchlistPreview = vi.fn();
 const getHomeOpportunities = vi.fn();
 const getHoldingSignals = vi.fn();
+const getResearchThesisTickers = vi.fn();
 
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: (...a: unknown[]) => getPortfolioSummary(...a) }));
 vi.mock('@/lib/actions/alerts.actions', () => ({
@@ -37,6 +31,9 @@ vi.mock('@/lib/actions/alerts.actions', () => ({
 vi.mock('@/lib/actions/home-overview.actions', () => ({
     getHomeWatchlistPreview: (...a: unknown[]) => getHomeWatchlistPreview(...a),
     getHomeOpportunities: (...a: unknown[]) => getHomeOpportunities(...a),
+}));
+vi.mock('@/lib/actions/research.actions', () => ({
+    getResearchThesisTickers: () => getResearchThesisTickers(),
 }));
 vi.mock('@/lib/actions/holding-signals.actions', () => ({ getHoldingSignals: (...a: unknown[]) => getHoldingSignals(...a) }));
 // Bloques con sus propios tests: aquí solo se comprueba que el inicio los recibe.
@@ -71,6 +68,9 @@ vi.stubGlobal('fetch', (url: RequestInfo | URL): Promise<Response> => {
             return preview;
         }),
         { unavailable: false, total: 0, items: [] });
+    if (u.startsWith('/api/home/thesis')) return homeSectionJson(
+        () => getResearchThesisTickers().then((tickers: string[]) => ({ tickers })),
+        { tickers: null });
     return Promise.resolve(Response.json({ error: 'no encontrada' }, { status: 404 }));
 });
 
@@ -107,7 +107,7 @@ const opp = (symbol: string, upside: number, over: Record<string, unknown> = {})
 });
 
 function setup(o: {
-    portfolio?: unknown; alerts?: unknown; trig?: unknown; watch?: unknown; opps?: unknown; signals?: unknown;
+    portfolio?: unknown; alerts?: unknown; trig?: unknown; watch?: unknown; opps?: unknown; signals?: unknown; thesis?: unknown;
 } = {}) {
     getPortfolioSummary.mockImplementation(() => (o.portfolio instanceof Error ? Promise.reject(o.portfolio) : Promise.resolve(o.portfolio ?? summary([]))));
     getUserAlerts.mockImplementation(() => (o.alerts instanceof Error ? Promise.reject(o.alerts) : Promise.resolve(o.alerts ?? [])));
@@ -115,6 +115,7 @@ function setup(o: {
     getHomeWatchlistPreview.mockImplementation(() =>
         o.watch instanceof Error ? Promise.reject(o.watch) : Promise.resolve(o.watch ?? { unavailable: false, total: 0, items: [] }));
     getHomeOpportunities.mockImplementation(() => (o.opps instanceof Error ? Promise.reject(o.opps) : Promise.resolve(o.opps ?? [])));
+    getResearchThesisTickers.mockImplementation(() => (o.thesis instanceof Error ? Promise.reject(o.thesis) : Promise.resolve(o.thesis ?? [])));
     getHoldingSignals.mockResolvedValue(o.signals ?? { fairValues: {}, dca: null });
 }
 
@@ -124,11 +125,17 @@ async function renderHome(props: Partial<React.ComponentProps<typeof Personalize
     return view;
 }
 
+/** La lista de pasos; el título elegido también aparece en «siguiente acción». */
+function onboardingList(): HTMLElement {
+    const root = screen.getByText('Primeros pasos').parentElement?.parentElement;
+    const list = root?.querySelector('ol');
+    if (!list) throw new Error('No se encontró la lista de pasos');
+    return list as HTMLElement;
+}
+
 beforeEach(() => {
     window.localStorage.clear();
-    markBrainReady(false);
-    window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
-    [getPortfolioSummary, getUserAlerts, getRecentTriggeredAlerts, getHomeWatchlistPreview, getHomeOpportunities, getHoldingSignals].forEach((m) => m.mockReset());
+    [getPortfolioSummary, getUserAlerts, getRecentTriggeredAlerts, getHomeWatchlistPreview, getHomeOpportunities, getHoldingSignals, getResearchThesisTickers].forEach((m) => m.mockReset());
 });
 
 describe('PersonalizedOverview', () => {
@@ -173,15 +180,73 @@ describe('PersonalizedOverview', () => {
         expect(within(skeleton).getByText(/Cargando(?:…|\.\.\.)/u)).toHaveAttribute('role', 'status');
     });
 
-    it('cartera vacía: primeros pasos, con y sin watchlist', async () => {
+    it('escalera de 4 pasos: siguiendo 2 empresas marca el paso 1 y propone el brief', async () => {
         setup({ watch: { unavailable: false, total: 2, items: [watch('AAPL')] } });
         await renderHome();
         expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
-        expect(screen.getByText('Hecho: sigues 2 empresas.')).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Ver\s*empresas a la watchlist/ })).toHaveAttribute('href', '/watchlist');
+        const list = onboardingList();
+        expect(within(list).getByText('Sigue 2 empresas')).toBeInTheDocument();
+        expect(within(list).getByText('Mira el brief con fuentes de una empresa')).toBeInTheDocument();
+        expect(within(list).getByText('Lee una tesis o genera la tuya con evidencia')).toBeInTheDocument();
+        expect(within(list).getByText('Registra una posición o crea una alerta')).toBeInTheDocument();
+        expect(within(list).getByText('Hecho: sigues 2 empresas.')).toBeInTheDocument();
+        expect(within(list).getByText('Sigue 2 empresas').closest('li')).toHaveAttribute('data-status', 'done');
+        expect(screen.getByText('1 de 4 pasos completados.')).toBeInTheDocument();
+
+        const next = screen.getByText('Siguiente mejor acción').closest('div')!;
+        expect(within(next).getByText('Mira el brief con fuentes de una empresa')).toBeInTheDocument();
+        expect(within(next).getByRole('link', { name: 'Abrir AAPL' })).toHaveAttribute('href', '/research/AAPL');
     });
 
-    it('cartera vacía: sin «Ver detalles» hacia una cartera vacía; con posiciones sí', async () => {
+    it('brief: abrir una ficha en este navegador marca el paso 2 y propone la tesis', async () => {
+        window.localStorage.setItem('cavaai:last-visit:MSFT', '2026-11-01T10:00:00.000Z');
+        setup({ watch: { unavailable: false, total: 2, items: [watch('AAPL')] } });
+        await renderHome();
+        expect(await screen.findByText('Hecho: abriste la ficha de MSFT en este navegador.')).toBeInTheDocument();
+        expect(within(onboardingList()).getByText('Mira el brief con fuentes de una empresa').closest('li')).toHaveAttribute('data-status', 'done');
+
+        const next = screen.getByText('Siguiente mejor acción').closest('div')!;
+        expect(within(next).getByText('Lee una tesis o genera la tuya con evidencia')).toBeInTheDocument();
+        expect(within(next).getByRole('link', { name: 'Generar tesis de MSFT' })).toHaveAttribute('href', '/research/MSFT?view=tesis');
+        expect(within(next).getByRole('link', { name: 'Ver evidencia' })).toHaveAttribute('href', '/knowledge');
+    });
+
+    it('tesis: una tesis guardada marca el paso 3 y propone posición o alerta', async () => {
+        window.localStorage.setItem('cavaai:last-visit:AAPL', '2026-11-01T10:00:00.000Z');
+        setup({ watch: { unavailable: false, total: 2, items: [watch('AAPL')] }, thesis: ['AAPL'] });
+        await renderHome();
+        expect(await screen.findByText('Hecho: hay una tesis guardada para AAPL.')).toBeInTheDocument();
+        const thesisStep = within(onboardingList()).getByText('Lee una tesis o genera la tuya con evidencia').closest('li')!;
+        expect(thesisStep).toHaveAttribute('data-status', 'done');
+        expect(within(thesisStep).getByRole('link', { name: 'Abrir tesis de AAPL' })).toHaveAttribute('href', '/research/AAPL?view=tesis');
+        expect(within(thesisStep).getByRole('link', { name: 'Ver evidencia' })).toHaveAttribute('href', '/knowledge');
+        expect(screen.getByText('3 de 4 pasos completados.')).toBeInTheDocument();
+
+        const next = screen.getByText('Siguiente mejor acción').closest('div')!;
+        expect(within(next).getByText('Registra una posición o crea una alerta')).toBeInTheDocument();
+        expect(within(next).getByRole('link', { name: 'Añadir posición' })).toHaveAttribute('href', '/portfolio?anadir=1');
+        expect(within(next).getByRole('link', { name: 'Crear alerta' })).toHaveAttribute('href', '/alerts');
+    });
+
+    it('tesis ilegible: el paso 3 queda sin marcar y dice N/D', async () => {
+        window.localStorage.setItem('cavaai:last-visit:AAPL', '2026-11-01T10:00:00.000Z');
+        setup({ watch: { unavailable: false, total: 2, items: [watch('AAPL')] }, thesis: new Error('tesis caída') });
+        await renderHome();
+        expect((await screen.findAllByText('No pudimos leer tus tesis ahora mismo (N/D).')).length).toBeGreaterThan(0);
+        expect(within(onboardingList()).getByText('Lee una tesis o genera la tuya con evidencia').closest('li')).toHaveAttribute('data-status', 'unknown');
+        const next = screen.getByText('Siguiente mejor acción').closest('div')!;
+        expect(within(next).getByText('Lee una tesis o genera la tuya con evidencia')).toBeInTheDocument();
+        expect(within(next).getByText('No pudimos leer tus tesis ahora mismo (N/D).')).toBeInTheDocument();
+    });
+
+    it('watchlist ilegible: el paso 1 queda sin marcar y dice N/D', async () => {
+        setup({ watch: new Error('caída') });
+        await renderHome();
+        expect(within(onboardingList()).getByText('No pudimos leer tu watchlist ahora mismo (N/D).')).toBeInTheDocument();
+        expect(within(onboardingList()).getByText('Sigue 2 empresas').closest('li')).toHaveAttribute('data-status', 'unknown');
+    });
+
+    it('cartera vacía: sin «Ver detalles»; con posiciones la escalera sigue visible', async () => {
         setup();
         const { unmount } = await renderHome();
         expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
@@ -190,46 +255,36 @@ describe('PersonalizedOverview', () => {
         setup({ portfolio: summary([holding('AAA')]) });
         await renderHome();
         expect(screen.getByRole('link', { name: /Ver detalles/ })).toHaveAttribute('href', '/portfolio');
+        expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
     });
 
-    it.each([true, false])('primeros pasos: singular, sin watchlist y apertura del Cerebro (ready=%s)', async (ready) => {
-        markBrainReady(ready);
-        setup({ watch: { unavailable: false, total: 1, items: [watch('AAPL')] } });
-        const { unmount } = await renderHome();
-        expect(screen.getByText('Hecho: sigues 1 empresa.')).toBeInTheDocument();
-        unmount();
-        setup();
-        const entry = await renderHome();
-        expect(screen.getByText(/Añádelas a la watchlist/)).toBeInTheDocument();
-        // «Añadir» abre directamente el alta en destino, sin un segundo clic.
-        expect(screen.getByRole('link', { name: /Añadir\s*empresas a la watchlist/ })).toHaveAttribute('href', '/watchlist?anadir=1');
-        expect(screen.getByRole('link', { name: /Añadir\s*inversión/ })).toHaveAttribute('href', '/portfolio?anadir=1');
-        const listener = vi.fn();
-        window.addEventListener('gerarai:open-brain', listener);
-        fireEvent.click(screen.getByRole('button', { name: /Abrir\s*el Cerebro/ }));
-        expect(listener).toHaveBeenCalledTimes(ready ? 1 : 0);
-        expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(ready ? null : 'null');
-        if (!ready) {
-            entry.unmount();
-            const brain = render(<GlobalBrain userId="u1" />);
-            expect(await screen.findByRole('dialog', { name: 'Cerebro de prueba' })).toHaveAttribute('data-open-seq', '1');
-            expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
-            expect(listener).not.toHaveBeenCalled();
-            brain.unmount();
-            render(<GlobalBrain userId="u1" />);
-            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        }
-        window.removeEventListener('gerarai:open-brain', listener);
-    });
-
-    it('primeros pasos: el botón del Cerebro queda cubierto por la captura pre-hidratación', async () => {
-        setup();
+    it('con cartera: el paso 4 se marca con posición y alerta, y la siguiente acción es la watchlist', async () => {
+        setup({
+            portfolio: summary([holding('AAA')]),
+            watch: { unavailable: false, total: 1, items: [watch('AAPL')] },
+            alerts: [rule('1')],
+            thesis: ['AAA'],
+        });
         await renderHome();
-        const button = screen.getByRole('button', { name: /Abrir\s*el Cerebro/ });
-        // El HTML inicial retiene el clic aunque React aún no haya hidratado,
-        // y al montar queda marcado para que la captura no lo intercepte.
-        expect(button).toHaveAttribute('data-early-open', 'brain');
-        expect(button).toHaveAttribute('data-hydrated', '1');
+        expect(await screen.findByText('Hecho: tienes 1 posición y 1 alerta.')).toBeInTheDocument();
+        expect(within(onboardingList()).getByText('Registra una posición o crea una alerta').closest('li')).toHaveAttribute('data-status', 'done');
+        const next = screen.getByText('Siguiente mejor acción').closest('div')!;
+        expect(within(next).getByText('Sigue 2 empresas')).toBeInTheDocument();
+        expect(within(next).getByText('Añade 1 empresa más a la watchlist (mínimo 2).')).toBeInTheDocument();
+    });
+
+    it('los cuatro pasos completados muestran el cierre, no una siguiente acción', async () => {
+        window.localStorage.setItem('cavaai:last-visit:AAPL', '2026-11-01T10:00:00.000Z');
+        setup({
+            portfolio: summary([holding('AAA')]),
+            watch: { unavailable: false, total: 2, items: [watch('AAPL'), watch('MSFT')] },
+            alerts: [rule('1')],
+            thesis: ['AAA'],
+        });
+        await renderHome();
+        expect(await screen.findByText('Has completado los cuatro pasos.')).toBeInTheDocument();
+        expect(screen.getByText('4 de 4 pasos completados.')).toBeInTheDocument();
+        expect(screen.queryByText('Siguiente mejor acción')).not.toBeInTheDocument();
     });
 
     it('cartera con coste: G/P, desglose, posiciones y enlace a lo que más se mueve', async () => {

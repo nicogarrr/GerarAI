@@ -10,14 +10,17 @@ const h = vi.hoisted(() => ({
     getUserAlerts: vi.fn(),
     getRecentTriggeredAlerts: vi.fn(),
     getHomeWatchlistPreview: vi.fn(),
+    getResearchThesisTickers: vi.fn(),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireAuthenticatedUser }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: h.getPortfolioSummary }));
 vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts }));
 vi.mock('@/lib/actions/home-overview.actions', () => ({ getHomeWatchlistPreview: h.getHomeWatchlistPreview }));
+vi.mock('@/lib/actions/research.actions', () => ({ getResearchThesisTickers: h.getResearchThesisTickers }));
 
 import { GET as portfolioGET } from '@/app/api/home/portfolio/route';
 import { GET as alertsGET } from '@/app/api/home/alerts/route';
+import { GET as thesisGET } from '@/app/api/home/thesis/route';
 import { GET as watchlistGET } from '@/app/api/home/watchlist/route';
 import { NextRequest } from 'next/server';
 import { AuthenticationError } from '@/lib/types/errors';
@@ -92,10 +95,42 @@ describe('GET /api/home/watchlist', () => {
     });
 });
 
+describe('GET /api/home/thesis', () => {
+    it('devuelve los tickers con tesis en una sola lectura', async () => {
+        h.getResearchThesisTickers.mockResolvedValue(['AAPL', 'MSFT']);
+        const res = await thesisGET();
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Cache-Control')).toBe('no-store');
+        expect(await res.json()).toEqual({ data: { tickers: ['AAPL', 'MSFT'] }, error: null });
+        expect(h.getResearchThesisTickers).toHaveBeenCalledTimes(1);
+    });
+
+    it('lectura caída: tickers null y clave genérica, nunca el error crudo', async () => {
+        h.getResearchThesisTickers.mockRejectedValue(new Error('postgres://interno'));
+        const body = await (await thesisGET()).json();
+        expect(body.data).toEqual({ tickers: null });
+        expect(body.error).toBe('ui.sectionError.server');
+        expect(JSON.stringify(body)).not.toContain('postgres');
+    });
+
+    it('lectura colgada: se corta a los 1,5 s y responde N/D', async () => {
+        vi.useFakeTimers();
+        try {
+            h.getResearchThesisTickers.mockReturnValue(new Promise(() => {}));
+            const pending = thesisGET();
+            await Promise.resolve();
+            await vi.advanceTimersByTimeAsync(1500);
+            expect(await (await pending).json()).toEqual({ data: { tickers: null }, error: null });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe('autenticación', () => {
-    it('sin sesión: 401 JSON vía withAuthErrors en las tres secciones', async () => {
+    it('sin sesión: 401 JSON vía withAuthErrors en las cuatro secciones', async () => {
         h.requireAuthenticatedUser.mockRejectedValue(new AuthenticationError('sin sesión'));
-        for (const call of [() => portfolioGET(), () => alertsGET(), () => watchlistGET(req('/api/home/watchlist'))]) {
+        for (const call of [() => portfolioGET(), () => alertsGET(), () => thesisGET(), () => watchlistGET(req('/api/home/watchlist'))]) {
             const res = await call();
             expect(res.status).toBe(401);
             expect(await res.json()).toEqual({ error: 'No autenticado' });

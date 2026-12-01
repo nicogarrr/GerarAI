@@ -11,7 +11,26 @@ export interface StorageLike {
     setItem(key: string, value: string): void;
 }
 
-const keyFor = (ticker: string) => ticker.toUpperCase();
+export const LAST_VISIT_KEY_PREFIX = 'cavaai:last-visit:';
+
+const tickerKey = (ticker: string) => ticker.toUpperCase();
+
+/** Tickers con una ficha abierta en este navegador (solo lectura local). */
+export interface VisitKeyStorage {
+    readonly length: number;
+    key(index: number): string | null;
+}
+
+export function visitedTickers(storage: VisitKeyStorage): string[] {
+    const tickers: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index);
+        if (!key?.startsWith(LAST_VISIT_KEY_PREFIX)) continue;
+        const ticker = key.slice(LAST_VISIT_KEY_PREFIX.length);
+        if (ticker) tickers.push(ticker);
+    }
+    return tickers;
+}
 
 /** Devuelve la fecha ISO desde la que comparar, o null si es la primera visita. */
 export function resolveVisitBaseline(
@@ -20,24 +39,23 @@ export function resolveVisitBaseline(
     ticker: string,
     now: Date,
 ): string | null {
-    const key = keyFor(ticker);
-    const frozen = session.getItem(`cavaai:visit-baseline:${key}`);
+    const sessionKey = `cavaai:visit-baseline:${tickerKey(ticker)}`;
+    const frozen = session.getItem(sessionKey);
     let baseline: string | null;
     if (frozen !== null) {
         baseline = frozen === '' ? null : frozen;
     } else {
-        const previous = local.getItem(`cavaai:last-visit:${key}`);
+        const previous = local.getItem(`${LAST_VISIT_KEY_PREFIX}${tickerKey(ticker)}`);
         baseline = previous && !Number.isNaN(Date.parse(previous)) ? previous : null;
-        session.setItem(`cavaai:visit-baseline:${key}`, baseline ?? '');
+        session.setItem(sessionKey, baseline ?? '');
     }
-    local.setItem(`cavaai:last-visit:${key}`, now.toISOString());
+    local.setItem(`${LAST_VISIT_KEY_PREFIX}${tickerKey(ticker)}`, now.toISOString());
     return baseline;
 }
 
 /** «Marcar como leído»: la referencia pasa a ahora en este navegador (sin tocar el servidor). */
 export function markVisitRead(local: StorageLike, session: StorageLike, ticker: string, now: Date): void {
-    const key = keyFor(ticker);
     const iso = now.toISOString();
-    session.setItem(`cavaai:visit-baseline:${key}`, iso);
-    local.setItem(`cavaai:last-visit:${key}`, iso);
+    session.setItem(`cavaai:visit-baseline:${tickerKey(ticker)}`, iso);
+    local.setItem(`${LAST_VISIT_KEY_PREFIX}${tickerKey(ticker)}`, iso);
 }

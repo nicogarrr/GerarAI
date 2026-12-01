@@ -1,7 +1,4 @@
 'use client';
-import { openBrain } from '@/lib/brain/open-brain';
-import { markEarlyOpenHydrated } from '@/lib/early-open';
-
 import { formatNumber as formatNumberFor, isValidCurrencyCode, naFor } from '@/lib/format';
 import {
     DCF_CANDIDATE_LIMIT,
@@ -14,7 +11,7 @@ import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowRight, BellRing, CheckCircle2, Circle, Eye, Gem, Wallet } from 'lucide-react';
+import { ArrowRight, BellRing, CheckCircle2, Circle, CircleDashed, Eye, Gem, Wallet } from 'lucide-react';
 import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBreakdown';
 import { DcaLevelChip, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
@@ -42,6 +39,7 @@ import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
+import { visitedTickers } from '@/lib/research/visit-baseline';
 import HomeAttention from '@/components/HomeAttention';
 
 interface PersonalizedOverviewProps {
@@ -109,65 +107,219 @@ const EMPTY_RETRY_TOKENS: Record<SectionKey, number> = {
  * sección escribía su propio `role="status"` con `aria-label` (que no se
  * anuncia) y cuatro variantes distintas de `animate-pulse`.
  */
+type StepStatus = 'done' | 'pending' | 'unknown';
+
+type VisitState = { status: 'pending' | 'ok' | 'unavailable'; tickers: string[] };
+
+interface OnboardingStep {
+    key: 'watchlist' | 'brief' | 'thesis' | 'position';
+    title: string;
+    body: string;
+    status: StepStatus;
+    href: string;
+    cta: string;
+    sr?: string;
+    secondary?: { href: string; label: string };
+}
+
+interface OnboardingStepsProps {
+    watchlistCount: number | null;
+    watchlistSymbol: string | null;
+    holdingCount: number | null;
+    holdingSymbols: string[];
+    alertCount: number | null;
+    /** undefined = cargando; null = lectura fallida/N/D; array = tesis guardadas. */
+    thesisTickers: string[] | null | undefined;
+    visited: VisitState;
+}
+
 /**
- * Primeros pasos (auditoría UX 2026-10-27): con la cartera vacía, la tarjeta
- * «Tu cartera hoy» era un «Comienza tu viaje» genérico y el usuario nuevo no
- * sabía por dónde empezar. Ocupa el mismo hueco que ya reservaba el esqueleto
- * de la tarjeta (no inserta nada encima del resto, así que no añade saltos de
- * maquetación) y marca como hecho lo que ya ha hecho.
+ * Escalera de puesta en marcha del inicio. Antes solo se pintaba con la
+ * cartera vacía y solo marcaba la watchlist; ahora marca los cuatro pasos con
+ * datos que el inicio ya lee (watchlist, posiciones y reglas de alerta) o con
+ * una lectura batch pequeña (tesis). El brief se verifica con las fichas
+ * abiertas en ESTE navegador: no hay lectura de «visto» en el servidor y no se
+ * inventa progreso (si no se puede comprobar, el paso queda sin marcar y lo
+ * dice). La «siguiente mejor acción» es el primer paso no completado.
  */
-function FirstSteps({ watchlistCount }: { watchlistCount: number | null }) {
+function OnboardingSteps({
+    watchlistCount,
+    watchlistSymbol,
+    holdingCount,
+    holdingSymbols,
+    alertCount,
+    thesisTickers,
+    visited,
+}: OnboardingStepsProps) {
     const t = useT();
-    const watchlistDone = (watchlistCount ?? 0) > 0;
     const stepClass = 'flex min-h-[44px] items-start gap-3 rounded-lg border border-gray-700/40 bg-gray-900/30 p-3';
+    const linkClass = 'inline-flex min-h-[44px] shrink-0 items-center text-sm text-teal-300 hover:text-teal-200';
+    const secondaryLinkClass = 'inline-flex min-h-[44px] shrink-0 items-center text-xs text-gray-400 underline underline-offset-2 hover:text-teal-200';
+
+    const personalSymbols = new Set<string>();
+    const normalizedWatchlistSymbol = watchlistSymbol?.trim().toUpperCase() || null;
+    if (normalizedWatchlistSymbol) personalSymbols.add(normalizedWatchlistSymbol);
+    for (const symbol of holdingSymbols) {
+        const normalized = symbol.trim().toUpperCase();
+        if (normalized) personalSymbols.add(normalized);
+    }
+
+    const thesisList = thesisTickers ?? [];
+    const thesisTicker = thesisList.find((ticker) => personalSymbols.has(ticker.toUpperCase()))
+        ?? thesisList[0]
+        ?? null;
+    const visitedPersonal = visited.tickers.find((ticker) => personalSymbols.has(ticker.toUpperCase()));
+    const briefTicker = visitedPersonal
+        ?? visited.tickers[0]
+        ?? normalizedWatchlistSymbol
+        ?? holdingSymbols[0]
+        ?? thesisTicker;
+    // Sin tesis guardada, el enlace de generación usa la empresa del brief.
+    const thesisTarget = thesisTicker ?? briefTicker;
+
+    // 1 · Sigue 2 empresas (watchlist).
+    const watchlistMissing = watchlistCount === null ? null : Math.max(0, 2 - watchlistCount);
+    const watchlistDone = watchlistCount !== null && watchlistCount >= 2;
+    const watchlistUnit = watchlistMissing === 1 ? t('home.steps.company') : t('home.steps.companies');
+    const watchlistBody = watchlistCount === null
+        ? t('home.steps.followUnknown')
+        : watchlistDone
+            ? t('home.steps.followDone', {
+                count: watchlistCount,
+                unit: watchlistCount === 1 ? t('home.steps.company') : t('home.steps.companies'),
+            })
+            : t('home.steps.followTodo', { missing: watchlistMissing ?? 0, unit: watchlistUnit });
+
+    // 2 · Brief con fuentes (ficha abierta en este navegador).
+    const briefDone = visited.status === 'ok' && visited.tickers.length > 0;
+    const briefBody = visited.status === 'pending'
+        ? t('home.steps.briefChecking')
+        : visited.status === 'unavailable'
+            ? t('home.steps.briefUnknown')
+            : briefDone
+                ? t('home.steps.briefDone', { symbol: briefTicker ?? '' })
+                : t('home.steps.briefTodo');
+
+    // 3 · Tesis guardada (lectura batch con presupuesto; null = N/D).
+    const thesisState = thesisTickers === undefined ? 'loading' : thesisTickers === null ? 'unavailable' : thesisList.length > 0 ? 'done' : 'pending';
+    const thesisBody = thesisState === 'loading'
+        ? t('home.steps.thesisChecking')
+        : thesisState === 'unavailable'
+            ? t('home.steps.thesisUnknown')
+            : thesisState === 'done'
+                ? thesisList.length === 1
+                    ? t('home.steps.thesisDoneOne', { symbol: thesisTarget ?? '' })
+                    : t('home.steps.thesisDoneOther', { count: thesisList.length, symbol: thesisTarget ?? '' })
+                : t('home.steps.thesisTodo');
+
+    // 4 · Posición o alerta (posiciones + reglas de alerta).
+    const positionKnown = holdingCount !== null && alertCount !== null;
+    const holdingsDone = (holdingCount ?? 0) > 0;
+    const alertsDone = (alertCount ?? 0) > 0;
+    const holdingUnit = (holdingCount ?? 0) === 1 ? t('home.steps.holding') : t('home.steps.holdings');
+    const alertUnit = (alertCount ?? 0) === 1 ? t('home.steps.alert') : t('home.steps.alerts');
+    const positionBody = !positionKnown
+        ? t('home.steps.positionUnknown')
+        : holdingsDone && alertsDone
+            ? t('home.steps.positionDoneBoth', {
+                holdings: holdingCount ?? 0,
+                holdingUnit,
+                alerts: alertCount ?? 0,
+                alertUnit,
+            })
+            : holdingsDone
+                ? t('home.steps.positionDoneHoldings', { count: holdingCount ?? 0, unit: holdingUnit })
+                : alertsDone
+                    ? t('home.steps.positionDoneAlerts', { count: alertCount ?? 0, unit: alertUnit })
+                    : t('home.steps.positionTodo');
+
+    const steps: OnboardingStep[] = [
+        {
+            key: 'watchlist',
+            title: t('home.steps.followTitle'),
+            body: watchlistBody,
+            status: watchlistCount === null ? 'unknown' : watchlistDone ? 'done' : 'pending',
+            href: watchlistDone ? '/watchlist' : '/watchlist?anadir=1',
+            cta: watchlistDone ? t('home.steps.view') : t('home.steps.add'),
+            sr: t('home.steps.watchlistSr'),
+        },
+        {
+            key: 'brief',
+            title: t('home.steps.briefTitle'),
+            body: briefBody,
+            status: visited.status === 'pending' || visited.status === 'unavailable' ? 'unknown' : briefDone ? 'done' : 'pending',
+            href: briefTicker ? `/research/${encodeURIComponent(briefTicker)}` : '/research',
+            cta: briefTicker ? t('home.steps.briefCtaSymbol', { symbol: briefTicker }) : t('home.steps.searchCompany'),
+        },
+        {
+            key: 'thesis',
+            title: t('home.steps.thesisTitle'),
+            body: thesisBody,
+            status: thesisState === 'loading' || thesisState === 'unavailable' ? 'unknown' : thesisState === 'done' ? 'done' : 'pending',
+            href: thesisTarget ? `/research/${encodeURIComponent(thesisTarget)}?view=tesis` : '/research',
+            cta: thesisState === 'done' ? t('home.steps.thesisOpen') : thesisTarget ? t('home.steps.thesisGenerate') : t('home.steps.searchCompany'),
+            sr: thesisTarget ? t('home.steps.thesisSr', { symbol: thesisTarget }) : undefined,
+            secondary: { href: '/knowledge', label: t('home.steps.evidence') },
+        },
+        {
+            key: 'position',
+            title: t('home.steps.positionTitle'),
+            body: positionBody,
+            status: !positionKnown ? 'unknown' : holdingsDone || alertsDone ? 'done' : 'pending',
+            href: holdingsDone ? '/portfolio' : '/portfolio?anadir=1',
+            cta: holdingsDone ? t('home.steps.viewPortfolio') : t('home.steps.positionCta'),
+            secondary: { href: '/alerts', label: alertsDone ? t('home.steps.viewAlerts') : t('home.steps.createAlert') },
+        },
+    ];
+
+    const completed = steps.filter((step) => step.status === 'done').length;
+    const next = steps.find((step) => step.status !== 'done') ?? null;
+
     return (
         <div>
-            <h3 className="text-base font-semibold text-white">{t('home.steps.title')}</h3>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 className="text-base font-semibold text-white">{t('home.steps.title')}</h3>
+                <p className="text-xs text-gray-500" aria-live="polite">{t('home.steps.progress', { done: completed })}</p>
+            </div>
             <p className="mt-1 text-sm text-gray-400">{t('home.steps.subtitle')}</p>
+            {next ? (
+                <div className="mt-4 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">{t('home.steps.next')}</p>
+                    <p className="mt-1 text-sm font-medium text-gray-100">{next.title}</p>
+                    <p className="mt-1 text-xs text-gray-400">{next.body}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4">
+                        <IntentLink href={next.href} className={linkClass} aria-label={next.sr ? `${next.cta}${next.sr}` : undefined}>
+                            {next.cta}
+                        </IntentLink>
+                        {next.secondary ? <IntentLink href={next.secondary.href} className={secondaryLinkClass}>{next.secondary.label}</IntentLink> : null}
+                    </div>
+                </div>
+            ) : (
+                <div className="mt-4 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
+                    <p className="text-sm font-medium text-teal-200">{t('home.steps.allDone')}</p>
+                    <p className="mt-1 text-xs text-gray-400">{t('home.steps.allDoneBody')}</p>
+                </div>
+            )}
             <ol className="mt-4 space-y-2">
-                <li className={stepClass}>
-                    {watchlistDone
-                        ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-teal-400" />
-                        : <Circle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-gray-500" />}
-                    <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-gray-100">{t('home.steps.followTitle')}</p>
-                        <p className="text-xs text-gray-400">
-                            {watchlistDone
-                                ? t('home.steps.followDone', { count: watchlistCount ?? 0, unit: watchlistCount === 1 ? t('home.steps.company') : t('home.steps.companies') })
-                                : t('home.steps.followTodo')}
-                        </p>
-                    </div>
-                    <IntentLink href={watchlistDone ? '/watchlist' : '/watchlist?anadir=1'} className="inline-flex min-h-[44px] shrink-0 items-center text-sm text-teal-300 hover:text-teal-200">
-                        {watchlistDone ? t('home.steps.view') : t('home.steps.add')}
-                        <span className="sr-only">{t('home.steps.watchlistSr')}</span>
-                    </IntentLink>
-                </li>
-                <li className={stepClass}>
-                    <Circle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-gray-500" />
-                    <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-gray-100">{t('home.steps.buyTitle')}</p>
-                        <p className="text-xs text-gray-400">{t('home.steps.buyBody')}</p>
-                    </div>
-                    <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] shrink-0 items-center text-sm text-teal-300 hover:text-teal-200">
-                        {t('home.steps.add')}<span className="sr-only">{t('home.steps.investmentSr')}</span>
-                    </IntentLink>
-                </li>
-                <li className={stepClass}>
-                    <Circle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-gray-500" />
-                    <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-gray-100">{t('home.steps.brainTitle')}</p>
-                        <p className="text-xs text-gray-400">{t('home.steps.brainBody')}</p>
-                    </div>
-                    <button
-                        type="button"
-                        ref={markEarlyOpenHydrated}
-                        data-early-open="brain"
-                        onClick={() => openBrain()}
-                        className="inline-flex min-h-[44px] shrink-0 items-center text-sm text-teal-300 hover:text-teal-200"
-                    >
-                        {t('home.steps.open')}<span className="sr-only">{t('home.steps.brainSr')}</span>
-                    </button>
-                </li>
+                {steps.map((step) => (
+                    <li className={stepClass} data-status={step.status} key={step.key}>
+                        {step.status === 'done'
+                            ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-teal-400" />
+                            : step.status === 'unknown'
+                                ? <CircleDashed aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                                : <Circle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-gray-500" />}
+                        <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-gray-100">{step.title}</p>
+                            <p className="text-xs text-gray-400">{step.body}</p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                            <IntentLink href={step.href} className={linkClass} aria-label={step.sr ? `${step.cta}${step.sr}` : undefined}>
+                                {step.cta}
+                            </IntentLink>
+                            {step.secondary ? <IntentLink href={step.secondary.href} className={secondaryLinkClass}>{step.secondary.label}</IntentLink> : null}
+                        </div>
+                    </li>
+                ))}
             </ol>
         </div>
     );
@@ -331,6 +483,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     const [watchlistError, setWatchlistError] = useState<string | null>(null);
     const [opportunitiesError, setOpportunitiesError] = useState<string | null>(null);
     const [alertsError, setAlertsError] = useState<string | null>(null);
+    /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
+    const [thesisTickers, setThesisTickers] = useState<string[] | null | undefined>(undefined);
+    const [visited, setVisited] = useState<VisitState>({ status: 'pending', tickers: [] });
 
     const retrySection = (section: SectionKey) =>
         setRetryTokens((tokens) => ({ ...tokens, [section]: tokens[section] + 1 }));
@@ -417,6 +572,37 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
         };
     }, [userId, retryTokens.alerts]);
 
+    // Tesis guardadas para marcar el paso 3: una sola query DISTINCT del
+    // backend, con presupuesto en el route handler. Si falla o no llega a
+    // tiempo, el estado queda en null (N/D) y el paso NO se marca.
+    useEffect(() => {
+        let active = true;
+        const load = async () => {
+            const result = await fetchHomeSection<{ tickers: string[] | null }>('/api/home/thesis', { tickers: null });
+            if (!active) return;
+            const tickers = !result.error && result.data ? result.data.tickers : null;
+            setThesisTickers(Array.isArray(tickers) ? tickers : null);
+        };
+
+        void load();
+        return () => {
+            active = false;
+        };
+    }, [userId]);
+
+    // El brief se verifica con las fichas abiertas en ESTE navegador
+    // (visit-baseline guarda `cavaai:last-visit:<ticker>`). No hay lectura de
+    // «visto» en el servidor: sin marcador local el paso queda sin marcar.
+    /* eslint-disable react-hooks/set-state-in-effect -- lectura única de localStorage al montar; no hay fuente externa suscribible sin duplicar el estado. */
+    useEffect(() => {
+        try {
+            setVisited({ status: 'ok', tickers: visitedTickers(window.localStorage) });
+        } catch {
+            setVisited({ status: 'unavailable', tickers: [] });
+        }
+    }, [userId]);
+    /* eslint-enable react-hooks/set-state-in-effect */
+
     // Solo se cotizan las primeras WATCHLIST_PREVIEW_LIMIT entradas: el resto
     // son un contador y un enlace a /watchlist, no filas anónimas.
     useEffect(() => {
@@ -429,7 +615,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 ? await fetchHomeSection(`/api/home/watchlist?limit=${WATCHLIST_PREVIEW_LIMIT}`, { unavailable: false, total: 0, items: [] as WatchlistItem[] } as HomeWatchlistPreview)
                 : await settle(
                     getHomeWatchlistPreview(WATCHLIST_PREVIEW_LIMIT).then((preview) => {
-                        if (preview.unavailable) throw new Error('No se pudo cargar la watchlist');
+                        if (preview.unavailable) throw new Error('watchlist unavailable');
                         return preview;
                     }),
                     { unavailable: false, total: 0, items: [] as WatchlistItem[] },
@@ -647,8 +833,24 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                             </IntentLink>
                         </div>
                     ) : (
-                        <FirstSteps watchlistCount={watchlistLoading || watchlistError ? null : watchlistTotal} />
+                        <p className="text-sm text-gray-400">{t('home.portfolio.empty')}</p>
                     )}
+                </CardContent>
+            </Card>
+
+            {/* Puesta en marcha: visible también con cartera, no solo en el
+                estado vacío. Marca solo lo verificable y declara el N/D. */}
+            <Card>
+                <CardContent className="pt-4">
+                    <OnboardingSteps
+                        watchlistCount={watchlistLoading || watchlistError ? null : watchlistTotal}
+                        watchlistSymbol={watchlist[0]?.symbol ?? null}
+                        holdingCount={portfolioLoading ? null : portfolioError && !portfolioSummary ? null : (portfolioSummary?.holdings.length ?? 0)}
+                        holdingSymbols={portfolioSummary?.holdings.map((holding) => holding.symbol) ?? []}
+                        alertCount={alertsLoading || alertsError ? null : alerts.length}
+                        thesisTickers={thesisTickers}
+                        visited={visited}
+                    />
                 </CardContent>
             </Card>
 
