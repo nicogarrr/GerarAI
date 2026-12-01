@@ -56,6 +56,7 @@
     "colValue": "Valor",
     "colWeight": "Peso",
     "colGain": "G/P",
+    "estimatedGainNote": "G/P estimada al último precio de venta ({date}); no es una cotización actual.",
     "colSymbol": "Símbolo",
     "colFiscal": "Fiscal",
     "colSince": "En cartera desde",

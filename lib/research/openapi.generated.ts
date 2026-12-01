@@ -4319,7 +4319,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cash */
+        /**
+         * Cash
+         * @description Una fila por divisa con el efectivo SUMADO.
+         *
+         *     El resumen y el riesgo suman todas las filas de ``cash_balances``; con
+         *     duplicados antiguos (importaciones repetidas) el listado devolvia una fila
+         *     por registro y el dialogo, que usa la primera, perdia el saldo de las demas.
+         */
         get: operations["cash_api_portfolio_cash_get"];
         /**
          * Upsert Cash
@@ -12515,6 +12522,8 @@ export interface components {
             fx_rate: number | null;
             /** Holding Days */
             holding_days: number | null;
+            /** Mark Date */
+            mark_date: string | null;
             /** Market Price */
             market_price: number | null;
             /** Market Value */
@@ -12527,6 +12536,8 @@ export interface components {
             name: string;
             /** Native Currency */
             native_currency: string;
+            /** Pnl Basis */
+            pnl_basis: "last_sell" | null;
             /** Pnl Fx Effect Base */
             pnl_fx_effect_base: number | null;
             /** Pnl Price Effect Base */
