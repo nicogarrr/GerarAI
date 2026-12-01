@@ -75,9 +75,15 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/portfolio/AutoSyncDividends.tsx':
+    'useEffect lanza la ingesta automática una vez por sesión (sessionStorage), useState mantiene working/failed/done y useRouter refresca la pestaña al terminar.',
+  'components/portfolio/CashBalanceDialog.tsx':
+    'Diálogo controlado: useState para las filas y el estado de envío, useEffect carga los saldos al abrir, handlers de submit/cierre guardan y useRouter refresca la cartera.',
+  'components/research/DcaPreparingRefresh.tsx': 'useEffect and useRouter subscribe to bounded card status polling and refresh once after completion.',
+  'components/research/WaccRefreshButton.tsx':
+    'onClick con useTransition lanza el recálculo del WACC, useState muestra el motivo de bloqueo y useRouter refresca la tesis al terminar.',
   'components/settings/BrainChatModelForm.tsx':
     'useState y onChange mantienen el selector del modelo del chat general; localStorage conserva la preferencia en este navegador.',
-  'components/research/DcaPreparingRefresh.tsx': 'useEffect and useRouter subscribe to bounded card status polling and refresh once after completion.',
   'components/research/CompanyNavigationScroll.tsx':
     'Client boundary uses refs, useEffect and MutationObserver to keep the active tab visible after client navigation.',
   'components/ai/AiAvailabilityNotice.tsx': 'Hooks de estado/efecto y actualización explícita antes de iniciar IA.',
