@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
+import HomeMarketStrip from '@/components/market/HomeMarketStrip';
 import EarningsDayStrip from '@/components/calendar/EarningsDayStrip';
 import { NewsLoadingSkeleton } from '@/components/LoadingState';
 import { PortfolioNews } from './PortfolioNews';
@@ -48,6 +49,12 @@ export default async function Home() {
             */}
             {/* El calendario (logos grandes, lectura rápida) va entre Alertas y
                 Watchlist: PersonalizedOverview lo pinta en su sitio. */}
+            {/* El contexto de mercado no bloquea el resto del inicio: los
+                índices llegan por streaming y el dashboard personal ya pinta
+                sus propios esqueletos. */}
+            <Suspense fallback={<div aria-hidden="true" className="h-28 animate-pulse rounded-lg bg-gray-900/40" />}>
+                <HomeMarketStrip />
+            </Suspense>
             <PersonalizedOverview
                 userId={userId}
                 afterAlerts={(
