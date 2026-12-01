@@ -1,3 +1,5 @@
+import { Children, Suspense, isValidElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 // /inicio no debe esperar a los tickers de la cartera (todas las páginas de
@@ -9,6 +11,7 @@ vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () =
 vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: () => { throw new Error('redirect'); } }));
 vi.mock('@/lib/i18n/server', () => ({ getT: async () => (key: string) => key }));
 vi.mock('@/components/PersonalizedOverview', () => ({ default: () => null }));
+vi.mock('@/components/market/HomeMarketStrip', () => ({ default: () => null }));
 vi.mock('@/components/calendar/EarningsDayStrip', () => ({ default: () => null }));
 vi.mock('@/components/NewsSection', () => ({ default: (props: { symbols?: string[] }) => props }));
 vi.mock('@/components/LoadingState', () => ({ NewsLoadingSkeleton: () => null }));
@@ -22,6 +25,19 @@ describe('/inicio sin esperar a los tickers de la cartera', () => {
       new Promise((resolve) => setTimeout(() => resolve('bloqueada'), 300)),
     ]);
     expect(page).not.toBe('bloqueada');
+  });
+
+  it('monta el contexto de mercado (HomeMarketStrip) en su propio Suspense', async () => {
+    tickerContext.mockResolvedValue({ portfolioTickers: [], watchlistTickers: [], availability: { portfolio: true, watchlist: true } });
+    const { default: Home } = await import('@/app/(root)/inicio/page');
+    const { default: Strip } = await import('@/components/market/HomeMarketStrip');
+    const page = (await Home()) as ReactElement<{ children?: ReactNode }>;
+    const mounted = Children.toArray(page.props.children).some((child) => {
+      if (!isValidElement(child) || child.type !== Suspense) return false;
+      const inner = (child.props as { children?: ReactNode }).children;
+      return isValidElement(inner) && inner.type === Strip;
+    });
+    expect(mounted).toBe(true);
   });
 
   it('las noticias siguen pidiéndose con los tickers de la cartera (o generales sin cartera)', async () => {

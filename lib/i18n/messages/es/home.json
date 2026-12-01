@@ -3,6 +3,16 @@
     "title": "GerarAI · Research OS de inversión",
     "description": "Qué ha cambiado en tus posiciones, valor de cartera, alertas disparadas, watchlist y oportunidades por valor intrínseco."
   },
+  "market": {
+    "title": "Mercado",
+    "subtitle": "Niveles de referencia de la última vela diaria; no es cotización en vivo.",
+    "openScreener": "Ver screener",
+    "unavailable": "No se pudieron cargar los índices ahora mismo. El resto del inicio sigue disponible.",
+    "empty": "Sin datos de índices en este momento.",
+    "changeMissing": "Variación N/D",
+    "session": "Sesión del {date}",
+    "dateMissing": "Fecha N/D"
+  },
   "news": {
     "title": "Noticias destacadas",
     "error": "No se pudieron cargar las noticias. El resto de la página sigue funcionando.",

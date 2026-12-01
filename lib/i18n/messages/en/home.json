@@ -3,6 +3,16 @@
     "title": "GerarAI · Investment research OS",
     "description": "What changed in your positions, portfolio value, triggered alerts, watchlist and intrinsic-value opportunities."
   },
+  "market": {
+    "title": "Market",
+    "subtitle": "Reference levels from the last daily candle; not a live quote.",
+    "openScreener": "Open screener",
+    "unavailable": "Indices could not be loaded right now. The rest of the home page is still available.",
+    "empty": "No index data at the moment.",
+    "changeMissing": "Change N/A",
+    "session": "Session {date}",
+    "dateMissing": "Date N/A"
+  },
   "news": {
     "title": "Top news",
     "error": "News could not be loaded. The rest of the page keeps working.",
