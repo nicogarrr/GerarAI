@@ -906,3 +906,49 @@ def test_tracked_worker_refreshes_sec_before_stored_only_generation(monkeypatch)
         assert calls == ["sec", "thesis"]
         assert stored.status == "succeeded"
         assert stored.result_payload["financial_refresh"]["facts_imported"] == 5
+
+
+def _run_tracked_failing(monkeypatch, *, fail_in_refresh):
+    import sys
+    from types import SimpleNamespace
+
+    async def refresh(db, company):
+        if fail_in_refresh:
+            raise RuntimeError("SEC caido")
+        return {"status": "ok", "provider": "SEC", "facts_imported": 1}
+
+    monkeypatch.setitem(sys.modules, "app.services.tracked_financial_refresh", SimpleNamespace(refresh_free_financials=refresh))
+
+    def generate(self, db, ticker, force_new_version=False, phase_callback=None, **kwargs):
+        phase_callback("collect_evidence")
+        raise RuntimeError("LLM caido")
+
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        stored.input_payload = {**stored.input_payload, "tracked": True}
+        db.commit()
+    with pytest.raises(RuntimeError):
+        jobs.run_thesis_job(run.id)
+    with SessionLocal() as db:
+        return db.scalars(
+            select(WorkflowStepRun).where(WorkflowStepRun.run_id == run.id).order_by(WorkflowStepRun.position)
+        ).all()
+
+
+def test_tracked_fallo_tras_refresh_sec_no_deja_pasos_running(monkeypatch):
+    steps = _run_tracked_failing(monkeypatch, fail_in_refresh=False)
+    assert steps, "debe haber pasos"
+    assert not [s for s in steps if s.status == "running"]
+    refresh_rows = [s for s in steps if s.step_name == "refresh_sec"]
+    assert len(refresh_rows) == 1 and refresh_rows[0].status == "failed"
+    assert refresh_rows[0].finished_at is not None
+
+
+def test_tracked_fallo_dentro_de_refresh_sec_no_duplica_el_paso(monkeypatch):
+    steps = _run_tracked_failing(monkeypatch, fail_in_refresh=True)
+    refresh_rows = [s for s in steps if s.step_name == "refresh_sec"]
+    assert len(refresh_rows) == 1
+    assert refresh_rows[0].status == "failed" and refresh_rows[0].finished_at is not None
+    assert not [s for s in steps if s.status == "running"]
