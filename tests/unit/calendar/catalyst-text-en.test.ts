@@ -36,12 +36,12 @@ const EVENTS: { type: CatalystType; title: string; detail: string | null }[] = [
   {
     "type": "dividend_ex",
     "title": "Fecha ex-dividendo",
-    "detail": "0,2600 por acción · pago el 13/11/2026"
+    "detail": "0,2600 por acción · pago el 13 nov 2026"
   },
   {
     "type": "dividend_ex",
     "title": "Fecha ex-dividendo",
-    "detail": "pago el 13/11/2026"
+    "detail": "pago el 13 nov 2026"
   },
   {
     "type": "corporate_action",
@@ -103,7 +103,7 @@ describe('calendario de catalizadores en inglés', () => {
   it('frases concretas', () => {
     const detail = (type: string, text: string) => catalystDetailText({ type: type as CatalystType, detail: text }, 'en');
     expect(detail('earnings', 'tras el cierre, BPA estimado 1,23')).toBe('after the close, estimated EPS 1.23');
-    expect(detail('dividend_ex', '0,2600 por acción · pago el 13/11/2026')).toBe('0.2600 per share · paid on Nov 13, 2026');
+    expect(detail('dividend_ex', '0,2600 por acción · pago el 13 nov 2026')).toBe('0.2600 per share · paid on Nov 13, 2026');
     expect(detail('dividend_payment', '0,1000 EUR por acción')).toBe('0.1000 EUR per share');
     expect(detail('corporate_action', 'ratio 0,1')).toBe('ratio 0.1');
     expect(detail('filing_deadline', EVENTS.find((e) => e.type === 'filing_deadline')!.detail!)).toBe(
@@ -120,7 +120,7 @@ describe('calendario de catalizadores en inglés', () => {
 
   it('el backend sigue escribiendo estas frases y la pantalla las pasa por el idioma', () => {
     const py = readFileSync('data-engine/app/services/catalyst_calendar_service.py', 'utf8');
-    for (const text of ['"hora por confirmar"', 'f"BPA estimado {', ' por acción"', 'f"pago el {pay.day}/{pay.month}/{pay.year}"', '"reverse_split": "Contrasplit"', 'f"ratio {', 'categoría de filer no disponible: se usa el plazo máximo de la regla', 'f"; categoría EDGAR: {']) {
+    for (const text of ['"hora por confirmar"', 'f"BPA estimado {', ' por acción"', 'f"pago el {format_date_es(pay)}"', '"reverse_split": "Contrasplit"', 'f"ratio {', 'categoría de filer no disponible: se usa el plazo máximo de la regla', 'f"; categoría EDGAR: {']) {
       expect(py).toContain(text);
     }
     const view = readFileSync('components/calendar/CalendarEvents.tsx', 'utf8');

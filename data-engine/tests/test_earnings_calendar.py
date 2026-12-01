@@ -156,6 +156,26 @@ def test_fetch_dividends_day_normalizes_rows():
     assert events[0]["ex_date"] == "2026-09-18"
 
 
+def test_normalize_dividend_row_converts_nasdaq_us_dates_to_iso():
+    """NASDAQ manda MM/DD/YYYY en el calendario real: el contrato es día ISO."""
+    event = connector.normalize_dividend_row(
+        {
+            "symbol": "ko",
+            "companyName": "Coca-Cola",
+            "dividend_Ex_Date": "9/18/2026",
+            "payment_Date": "10/1/2026",
+            "record_Date": "9/19/2026",
+            "dividend_Rate": "0.51",
+        },
+        date(2026, 9, 17),
+    )
+    assert event["date"] == "2026-09-17"
+    assert event["ex_date"] == "2026-09-18"
+    assert event["payment_date"] == "2026-10-01"
+    assert event["record_date"] == "2026-09-19"
+    assert connector.normalize_dividend_row({"payment_Date": "no-date"}, date(2026, 9, 17))["payment_date"] is None
+
+
 def test_calendar_earnings_route_serves_connector(monkeypatch):
     import main
 

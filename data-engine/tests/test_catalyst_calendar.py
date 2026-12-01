@@ -125,7 +125,7 @@ def test_build_real_nasdaq_formats_and_us_only():
     )
     got = [(e["date"], e["ticker"], e["type"], e["detail"]) for e in events]
     assert got == [
-        ("2026-10-16", "KO", "dividend_ex", "0,5100 por acción · pago el 30/10/2026"),
+        ("2026-10-16", "KO", "dividend_ex", "0,5100 por acción · pago el 30 oct 2026"),
         ("2026-10-22", "LOOP", "earnings", "antes de la apertura, BPA estimado -0,05"),
         ("2026-10-22", "ALM", "corporate_action", "ratio 2"),
         ("2026-10-23", "KO", "earnings", "hora por confirmar"),
@@ -420,7 +420,7 @@ def test_nasdaq_dividends_extend_to_watchlist_with_origin():
     event = events[0]
     assert event["ticker"] == "WUS" and event["type"] == "dividend_ex"
     assert event["origin"] == "watchlist"
-    assert event["detail"] == "0,2500 por acción · pago el 5/11/2026"
+    assert event["detail"] == "0,2500 por acción · pago el 5 nov 2026"
 
 
 def test_dividend_records_add_payments_any_market_and_non_us_ex(db):
