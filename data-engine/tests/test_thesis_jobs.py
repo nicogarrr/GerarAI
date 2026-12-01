@@ -1018,3 +1018,34 @@ def test_fallo_reintentable_deja_refresh_sec_en_retrying_con_error_class(monkeyp
         assert refresh_rows[0].error_class == "ConnectError"
         assert refresh_rows[0].finished_at is None
         assert not [s for s in steps if s.status == "running"]
+
+
+def test_run_job_registra_resumen_de_llamadas_llm_por_run(monkeypatch, caplog):
+    import logging
+
+    from app.llm import call_context
+
+    def generate(self, db, ticker, force_new_version=False, phase_callback=None):
+        call_context.record_call(task="thesis_deep_narrative", model="m1", status="ok", duration_ms=1500, output_tokens=10)
+        call_context.record_call(task="thesis_deep_narrative", model="m1", status="ok", duration_ms=500, output_tokens=10)
+        return _fake_generate()(self, db, ticker, force_new_version, phase_callback)
+
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    with caplog.at_level(logging.INFO, logger=jobs.logger.name):
+        jobs.run_thesis_job(run.id)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("thesis.llm_summary")]
+    assert len(lines) == 1
+    assert f"run={run.id}" in lines[0]
+    assert "'duration_ms': 2000" in lines[0] and "'calls': 2" in lines[0]
+    assert call_context.current() is None
+
+
+def test_run_job_sin_llm_no_emite_resumen(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setattr(ThesisService, "generate", _fake_generate())
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    with caplog.at_level(logging.INFO, logger=jobs.logger.name):
+        jobs.run_thesis_job(run.id)
+    assert not [r for r in caplog.records if r.getMessage().startswith("thesis.llm_summary")]

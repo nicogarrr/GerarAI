@@ -387,15 +387,24 @@ class OpenAICompatibleProvider(LLMProvider):
         registran prompts, respuestas ni la clave; solo su ambito
         (plataforma o tenant).
         """
+        from app.llm import call_context
+
         host = urlsplit(self._base_url).hostname or "?"
         fallback_from = (extra_metadata or {}).get("fallback_from")
+        call_context.record_call(
+            task=request.task,
+            model=response.model if response is not None else model,
+            status=status,
+            duration_ms=duration_ms,
+            output_tokens=response.usage.output_tokens if response is not None else None,
+        )
         level = logging.WARNING if status == "failed" else logging.INFO
         safe = self._redact_for_log
         logger.log(
             level,
             "llm.call provider=%s model=%s requested_model=%s reasoning_effort=%s "
             "task=%s status=%s duration_ms=%d host=%s key_scope=%s fallback_from=%s "
-            "output_tokens=%s reasoning_tokens=%s error=%s",
+            "output_tokens=%s reasoning_tokens=%s error=%s%s",
             safe(self.name),
             safe(response.model if response is not None else model),
             safe(model),
@@ -409,6 +418,7 @@ class OpenAICompatibleProvider(LLMProvider):
             response.usage.output_tokens if response is not None else "-",
             response.usage.reasoning_tokens if response is not None else "-",
             safe(error or "-"),
+            call_context.log_fields(),
         )
 
     def _recorded_model(self, body_model: Any, requested_model: str) -> str:
