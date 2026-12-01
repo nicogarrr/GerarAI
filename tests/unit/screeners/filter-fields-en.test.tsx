@@ -66,7 +66,7 @@ describe('Valores y etiquetas del screener según idioma', () => {
     });
 
     it('resultados: número y aviso de dato ausente', () => {
-        expect(formatScreenCriterionRight('1234.5', 'en')).toBe('1,234.5');
+        expect(formatScreenCriterionRight('1234.5', undefined, 'en')).toBe('1,234.5');
         expect(formatScreenCriterionRight('1234.5')).toBe('1.234,5');
         expect(screenMissingDataEntry('wacc', 3, 1200, 'en')).toMatch(/\(no data in 3 of 1,200 companies\)$/);
         expect(screenMissingDataEntry('wacc', 3, 1200)).toMatch(/\(sin dato en 3 de 1\.200 empresas\)$/);

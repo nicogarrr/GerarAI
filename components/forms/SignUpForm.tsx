@@ -197,7 +197,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         <span>
                             {t('auth.signUp.acceptTermsPrefix')}{' '}
                             <a
-                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center"
                                 href="/terminos"
                                 target="_blank"
                                 rel="noreferrer"
@@ -206,7 +206,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                             </a>{' '}
                             {t('auth.signUp.acceptTermsMiddle')}{' '}
                             <a
-                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center"
                                 href="/privacidad"
                                 target="_blank"
                                 rel="noreferrer"

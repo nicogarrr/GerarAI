@@ -119,6 +119,16 @@
     "momentum12m": "Impulso 12 meses",
     "momentum6m": "Impulso 6 meses",
     "momentum121": "Impulso 12-1 meses",
-    "standardDcf": "DCF estándar"
+    "standardDcf": "DCF estándar",
+    "acquisitions": "Adquisiciones",
+    "backlog": "Cartera de pedidos",
+    "financeIncomeCost": "Ingresos y gastos financieros",
+    "financeLeaseAdditions": "Nuevas deudas por arrendamiento financiero",
+    "leaseLiabilitiesCurrent": "Pasivos por arrendamiento corriente",
+    "leaseLiabilitiesNoncurrent": "Pasivos por arrendamiento no corriente",
+    "netIncomeMinority": "Beneficio neto atribuible a minoritarios",
+    "netIncomeTotal": "Beneficio neto total",
+    "sharesRepurchased": "Acciones recompradas",
+    "shortTermInvestments": "Inversiones a corto plazo"
   }
 }

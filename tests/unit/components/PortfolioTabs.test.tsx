@@ -116,6 +116,18 @@ describe('PortfolioTabs pestana desde la URL', () => {
     });
 });
 
+describe('PortfolioTabs titulo de cabecera', () => {
+    it.each([
+        ['', 'Resumen'], ['posiciones', 'Posiciones'], ['movimientos', 'Movimientos'],
+        ['dividendos', 'Dividendos'], ['prevision', 'Previsión'], ['estrategia', 'Factores'],
+    ])('?tab=%s titula la cabecera «%s»', async (tab, title) => {
+        if (tab) nav.params = new URLSearchParams({ tab });
+        await renderTabs();
+        await flushDynamic();
+        expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    });
+});
+
 describe('PortfolioTabs contenido', () => {
     it('no repite el aviso genérico de proveedor y retardo en la cabecera', async () => {
         await renderTabs();
