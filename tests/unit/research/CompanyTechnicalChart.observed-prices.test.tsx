@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CompanyTechnicalChart from '@/components/research/CompanyTechnicalChart';
+import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: vi.fn() }));
@@ -19,6 +20,11 @@ const snapshot: CompanyMarketSnapshot = {
 };
 
 describe('daily price finality is not provided by the candle contract', () => {
+    beforeEach(() => {
+        vi.mocked(getCompanyChartHistory).mockResolvedValue({
+            bars: [], source: null, resolution: 'D', currency: null,
+        });
+    });
     it.each(['2026-10-27T17:45:00Z', '2026-10-28T08:00:00Z'])(
         'does not invent a confirmed close based on the clock (%s)', (now) => {
             vi.spyOn(Date, 'now').mockReturnValue(Date.parse(now));
@@ -38,5 +44,13 @@ describe('daily price finality is not provided by the candle contract', () => {
         render(<CompanyTechnicalChart snapshot={{ ...snapshot, history: [] }} />);
         expect(screen.getByTestId('technical-reading')).not.toHaveTextContent('Precios diarios observados hasta');
         expect(screen.getByTestId('technical-reading')).not.toHaveTextContent('Último precio diario');
+    });
+
+    it('pide el rango remoto cuando la serie local no alcanza para 1M', async () => {
+        vi.mocked(getCompanyChartHistory).mockResolvedValue({
+            bars: history, source: 'Yahoo Finance', resolution: 'D', currency: 'USD',
+        });
+        render(<CompanyTechnicalChart snapshot={{ ...snapshot, history: [history[0]] }} />);
+        await waitFor(() => expect(getCompanyChartHistory).toHaveBeenCalledWith('AAPL', '1M'));
     });
 });
