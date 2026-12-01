@@ -42,8 +42,8 @@ export default function ThesisMarkdownPager({ pages }: { pages: MemoPage[] }) {
   }
 
   return (
-    <div ref={top} className="scroll-mt-16">
-      <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 border-b border-gray-800 bg-gray-950/95 px-1 py-2 backdrop-blur">
+    <div ref={top} className="scroll-mt-[calc(var(--header-h)+1rem)]">
+      <div className="sticky top-[var(--header-h)] z-10 -mx-1 flex items-center gap-2 border-b border-gray-800 bg-gray-950/95 px-1 py-2 backdrop-blur">
         <Button aria-label={t('research.memoPager.previous')} disabled={safeIndex === 0} onClick={() => go(safeIndex - 1)} size="icon" type="button" variant="outline">
           <ChevronLeft className="h-4 w-4" />
         </Button>

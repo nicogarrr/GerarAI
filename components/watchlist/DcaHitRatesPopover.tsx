@@ -39,7 +39,7 @@ export default function DcaHitRatesPopover({ symbol }: { symbol: string }) {
                     {t('watchlist.hitRates.trigger')}
                 </button>
             </PopoverTrigger>
-            <PopoverContent className="w-[min(92vw,560px)] border-gray-700 bg-gray-900">
+            <PopoverContent className="max-h-[min(75dvh,34rem)] w-[min(92vw,560px)] overflow-y-auto overscroll-contain border-gray-700 bg-gray-900">
                 {pending || data === undefined ? <p className="text-xs text-gray-400">{t('watchlist.hitRates.loading')}</p> : <DcaHitRatesCard data={data} compact ti={t} locale={locale} />}
             </PopoverContent>
         </Popover>
