@@ -23,7 +23,7 @@ def state():
     with Session(engine) as db:
         db.info["tenant_id"] = "synthetic-backfill"
         portfolio = PortfolioFXService().ensure_portfolio(db)
-        cash = CashBalance(currency="EUR", balance=Decimal("1000"), as_of=D0)
+        cash = CashBalance(currency="EUR", balance=Decimal("1000"), as_of=D0, source="ibkr")
         db.add(cash)
         db.flush()
         yield db, portfolio, cash
