@@ -1,5 +1,4 @@
 {
-  "app/(root)/error.tsx": 1,
   "app/(root)/insider/page.tsx": 1,
   "app/(root)/inversores/_components/investor-views.ts": 3,
   "app/(root)/inversores/_components/Portfolio.tsx": 5,
@@ -36,7 +35,7 @@
   "components/paper-trading/submit.ts": 1,
   "components/plan/PlanView.tsx": 1,
   "components/portfolio/transactionValidation.ts": 7,
-  "components/proPicks/category-display.ts": 12,
+  "components/proPicks/category-display.ts": 11,
   "components/proPicks/DcaBacktestPanel.tsx": 2,
   "components/proPicks/gemsFormat.ts": 3,
   "components/proPicks/monthlyRebalance.ts": 10,
@@ -144,7 +143,7 @@
   "lib/utils.ts": 2,
   "lib/utils/advancedStockScoring.ts": 11,
   "lib/utils/propicksSignals.ts": 8,
-  "lib/utils/proPicksStrategies.ts": 6,
+  "lib/utils/proPicksStrategies.ts": 5,
   "lib/utils/propicksValidation.ts": 15,
   "lib/validation/email.ts": 2,
   "lib/validation/pathParams.ts": 1

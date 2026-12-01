@@ -32,9 +32,14 @@ export type CatalystCalendar = {
 };
 
 /** GET /api/calendar/catalysts — catalizadores de posiciones y watchlist (14 días por defecto). */
-export async function getCatalystCalendar(): Promise<CatalystCalendar> {
+export async function getCatalystCalendar(options?: { desde?: string; hasta?: string }): Promise<CatalystCalendar> {
     await requireAuthenticatedUser();
-    return researchRequest<CatalystCalendar>('/api/calendar/catalysts');
+    const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+    const params = new URLSearchParams();
+    if (options?.desde && isoDay.test(options.desde)) params.set('desde', options.desde);
+    if (options?.hasta && isoDay.test(options.hasta)) params.set('hasta', options.hasta);
+    const query = params.size > 0 ? `?${params.toString()}` : '';
+    return researchRequest<CatalystCalendar>(`/api/calendar/catalysts${query}`);
 }
 
 export type FollowedEarningsEvent = {

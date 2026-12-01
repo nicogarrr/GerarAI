@@ -1,5 +1,46 @@
 {
   "title": "Descubrir",
   "kicker": "Empresas y señales",
-  "metaTitle": "Descubrir"
+  "metaTitle": "Descubrir",
+  "market": {
+    "title": "Hoy en el mercado",
+    "subtitle": "Índices y valores con más movimiento de la última sesión.",
+    "open": "Abrir mercado",
+    "indicesUnavailable": "No se pudieron cargar los índices. El resto de Descubrir sigue disponible.",
+    "indicesEmpty": "Sin datos de índices en este momento.",
+    "gainers": "Mayores subidas",
+    "losers": "Mayores bajadas",
+    "moversUnavailable": "No se pudieron cargar los movimientos.",
+    "moversEmpty": "Sin movimientos comparables en la última sesión."
+  },
+  "ideas": {
+    "title": "Ideas",
+    "subtitle": "Las 5 oportunidades con mayor margen de seguridad de ProPicks.",
+    "open": "Ver las 20",
+    "empty": "ProPicks no tiene ideas elegibles ahora mismo.",
+    "unavailable": "No se pudieron cargar las ideas de ProPicks.",
+    "partial": "ProPicks devolvió datos parciales; se muestran las ideas disponibles.",
+    "margin": "Margen {pct}",
+    "quality": "Calidad {score}/100",
+    "missing": "No disponible",
+    "asOf": "Corte de datos: {date}"
+  },
+  "week": {
+    "title": "Esta semana",
+    "subtitle": "Resultados y dividendos de tu cartera y watchlist.",
+    "open": "Ver calendario",
+    "empty": "Sin resultados ni dividendos en los próximos 7 días.",
+    "emptyNoFollow": "No tienes empresas en cartera ni en la watchlist.",
+    "unavailable": "No se pudo cargar el calendario.",
+    "partial": "Calendario parcial: faltan fuentes o días.",
+    "more": "{count} más en el calendario",
+    "earnings": "Resultados",
+    "dividendEx": "Ex-dividendo",
+    "dividendPayment": "Pago de dividendo",
+    "originPortfolio": "cartera",
+    "originWatchlist": "watchlist"
+  },
+  "tools": {
+    "title": "Herramientas"
+  }
 }

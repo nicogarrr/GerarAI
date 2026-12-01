@@ -100,6 +100,13 @@ describe('catalysts', () => {
         await getCatalystCalendar();
         expect(String(researchRequest.mock.calls[3][0])).toBe('/api/calendar/catalysts');
     });
+
+    it('catalysts: solo fechas ISO válidas entran en la query', async () => {
+        await getCatalystCalendar({ desde: '2026-12-01', hasta: '2026-12-07' });
+        expect(String(researchRequest.mock.calls[0][0])).toBe('/api/calendar/catalysts?desde=2026-12-01&hasta=2026-12-07');
+        await getCatalystCalendar({ desde: '2026-12-01', hasta: 'no-fecha' });
+        expect(String(researchRequest.mock.calls[1][0])).toBe('/api/calendar/catalysts?desde=2026-12-01');
+    });
 });
 
 describe('risk y share-capital', () => {

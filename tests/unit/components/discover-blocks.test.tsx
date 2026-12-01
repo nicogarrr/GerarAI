@@ -1,0 +1,276 @@
+import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+    locale: 'es',
+    indices: null as unknown,
+    movers: null as unknown,
+    unified: null as unknown,
+    calendar: null as unknown,
+    weekThrows: false,
+}));
+
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
+vi.mock('@/lib/actions/market.actions', () => ({
+    getMarketIndicesResult: async () => mocks.indices,
+    getMarketMoversResult: async () => mocks.movers,
+}));
+vi.mock('@/lib/actions/propicks-unified.actions', () => ({ getUnifiedProPicks: async () => mocks.unified }));
+vi.mock('@/lib/actions/catalysts.actions', () => ({
+    getCatalystCalendar: async () => {
+        if (mocks.weekThrows) throw new Error('calendario caído');
+        return mocks.calendar;
+    },
+}));
+
+import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
+import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
+import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
+import esDiscover from '@/lib/i18n/messages/es/discover.json';
+import enDiscover from '@/lib/i18n/messages/en/discover.json';
+
+const index = {
+    symbol: '^GSPC',
+    name: 'S&P 500',
+    price: 5500.12,
+    change: 67.8,
+    changePercent: 1.25,
+    unit: 'index' as const,
+    priceAsOf: 1733000000,
+};
+
+const mover = {
+    ticker: 'ACME',
+    name: 'Acme Corp',
+    sector: 'Technology',
+    currency: 'USD',
+    price: 100,
+    change_pct: 5.5,
+    volume: 1_000_000,
+    date: '2026-11-28',
+};
+
+const indicators = (data: unknown[] = [index], error: unknown = null) => ({ data, error });
+const movers = (gainers: unknown[] = [mover], losers: unknown[] = [{ ...mover, ticker: 'LOSS', change_pct: -4.2 }], error: unknown = null) => ({
+    data: { as_of: '2026-11-28', universe: 100, gainers, losers, most_active: [] },
+    error,
+});
+
+const datum = (value: number | null, status = 'ok') => ({ status, value, reasonCodes: [] });
+
+const pick = (ticker: string, margin: number, quality: number) => ({
+    instrumentId: ticker,
+    asOf: '2026-11-15',
+    listing: {
+        ticker,
+        name: `${ticker} Corp`,
+        status: 'listed',
+        instrumentStatus: 'active',
+        tradingStatus: 'trading',
+        identityStatus: 'unverified',
+        identityEvidence: [],
+        identityReasonCodes: [],
+        issuerLegalStatus: 'active',
+    },
+    quality: { passed: true, score: datum(quality), reasonCodes: [] },
+    valuation: {
+        status: 'ok',
+        price: datum(100),
+        fcfYield: datum(0.05),
+        priceToBook: datum(2),
+        marginOfSafety: datum(margin),
+    },
+    dca: { status: 'ok', level: datum(2), confirmedLevel: datum(2), periodState: 'confirmed' },
+    tracking: { held: false, watched: false },
+    eligibility: { state: 'investigate', reasonCodes: [] },
+    reviewReasons: [],
+    evidenceFlags: [],
+});
+
+const unified = (items: unknown[], status = 'ok') => ({
+    ok: true,
+    result: {
+        schemaVersion: 'propicks-unified-v1',
+        status,
+        asOf: '2026-11-15',
+        coverage: {},
+        blocks: {
+            quality: { status: 'ok' },
+            valuation: { status: 'ok' },
+            dca: { status: 'ok' },
+            tracking: { status: 'ok' },
+        },
+        items,
+    },
+});
+
+const calendar = (events: unknown[], over: Record<string, unknown> = {}) => ({
+    status: 'ok',
+    desde: '2026-12-01',
+    hasta: '2026-12-07',
+    held_count: 2,
+    watchlist_count: 1,
+    count: events.length,
+    events,
+    errors: [],
+    stale_days: [],
+    ...over,
+});
+
+const event = (ticker: string, type: string, title: string, date = '2026-12-01') => ({
+    date,
+    ticker,
+    type,
+    title,
+    detail: null,
+    source: 'NASDAQ',
+    origin: 'cartera',
+});
+
+beforeEach(() => {
+    mocks.locale = 'es';
+    mocks.indices = indicators();
+    mocks.movers = movers();
+    mocks.unified = unified([pick('IDEA1', 0.3, 80), pick('IDEA2', 0.2, 70)]);
+    mocks.calendar = calendar([event('ACME', 'earnings', 'Resultados de ACME')]);
+    mocks.weekThrows = false;
+});
+
+describe('DiscoverMarketBlock', () => {
+    it('pinta índices y movers de la última sesión', async () => {
+        render(await DiscoverMarketBlock());
+
+        expect(screen.getByText(esDiscover.market.title)).toBeTruthy();
+        expect(screen.getByText('S&P 500')).toBeTruthy();
+        expect(screen.getByText('ACME')).toBeTruthy();
+        expect(screen.getByText('LOSS')).toBeTruthy();
+        expect(screen.getByText('+5,50 %')).toBeTruthy();
+    });
+
+    it('un fallo de índices no oculta los movers', async () => {
+        mocks.indices = indicators([], new Error('sin índices'));
+        render(await DiscoverMarketBlock());
+
+        expect(screen.getByText(esDiscover.market.indicesUnavailable)).toBeTruthy();
+        expect(screen.getByText('ACME')).toBeTruthy();
+    });
+
+    it('un fallo de movers no oculta los índices', async () => {
+        mocks.movers = { data: null, error: new Error('sin movers') };
+        render(await DiscoverMarketBlock());
+
+        expect(screen.getByText('S&P 500')).toBeTruthy();
+        expect(screen.getAllByText(esDiscover.market.moversUnavailable).length).toBeGreaterThan(0);
+    });
+});
+
+describe('DiscoverIdeasBlock', () => {
+    it('ordena por margen y limita a las 5 mejores oportunidades', async () => {
+        mocks.unified = unified([
+            pick('IDEA1', 0.1, 90),
+            pick('IDEA2', 0.3, 60),
+            pick('IDEA3', 0.2, 80),
+            pick('IDEA4', 0.05, 95),
+            pick('IDEA5', 0.01, 70),
+            pick('IDEA6', -0.1, 99),
+        ]);
+        render(await DiscoverIdeasBlock());
+
+        const tickers = screen.getAllByText(/^IDEA\d$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['IDEA2', 'IDEA3', 'IDEA1', 'IDEA4', 'IDEA5']);
+        expect(screen.queryByText('IDEA6')).toBeNull();
+        expect(screen.getByText(esDiscover.ideas.open)).toBeTruthy();
+    });
+
+    it('declara el fallo del contrato sin inventar ideas', async () => {
+        mocks.unified = { ok: false, errorKind: 'unavailable', retryAfterSeconds: null };
+        render(await DiscoverIdeasBlock());
+
+        expect(screen.getByText(esDiscover.ideas.unavailable)).toBeTruthy();
+    });
+
+    it('con datos parciales avisa y muestra solo lo declarado', async () => {
+        mocks.unified = unified([pick('IDEA1', 0.2, 70)], 'partial');
+        render(await DiscoverIdeasBlock());
+
+        expect(screen.getByText(esDiscover.ideas.partial)).toBeTruthy();
+        expect(screen.getByText('IDEA1')).toBeTruthy();
+    });
+
+    it('sin oportunidades elegibles lo dice, no rellena con descartadas', async () => {
+        mocks.unified = unified([{ ...pick('OUT', 0.4, 90), eligibility: { state: 'excluded' } }]);
+        render(await DiscoverIdeasBlock());
+
+        expect(screen.getByText(esDiscover.ideas.empty)).toBeTruthy();
+        expect(screen.queryByText('OUT')).toBeNull();
+    });
+});
+
+describe('DiscoverWeekBlock', () => {
+    it('muestra resultados y dividendos y excluye plazos de presentación', async () => {
+        mocks.calendar = calendar([
+            event('ACME', 'earnings', 'Resultados de ACME', '2026-12-01'),
+            event('DIV', 'dividend_ex', 'Ex-dividendo de DIV', '2026-12-02'),
+            event('FILING', 'filing_deadline', 'Plazo 10-Q de FILING', '2026-12-03'),
+        ]);
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText('ACME')).toBeTruthy();
+        expect(screen.getByText('DIV')).toBeTruthy();
+        expect(screen.queryByText('FILING')).toBeNull();
+        expect(screen.getByText(esDiscover.week.open)).toBeTruthy();
+    });
+
+    it('un fallo del calendario degrada solo este bloque', async () => {
+        mocks.weekThrows = true;
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText(esDiscover.week.unavailable)).toBeTruthy();
+    });
+
+    it('un calendario parcial avisa y conserva los eventos', async () => {
+        mocks.calendar = calendar([event('ACME', 'earnings', 'Resultados de ACME')], { status: 'partial' });
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText(esDiscover.week.partial)).toBeTruthy();
+        expect(screen.getByText('ACME')).toBeTruthy();
+    });
+
+    it('sin cartera ni watchlist lo declara en vez de fingir una semana vacía', async () => {
+        mocks.calendar = calendar([], { held_count: 0, watchlist_count: 0 });
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText(esDiscover.week.emptyNoFollow)).toBeTruthy();
+    });
+});
+
+describe('paridad es/en de los bloques de Discover', () => {
+    it('los tres bloques se traducen al inglés', async () => {
+        mocks.locale = 'en';
+        mocks.calendar = calendar([event('ACME', 'earnings', 'ACME results')]);
+        render(await DiscoverMarketBlock());
+        expect(screen.getByText(enDiscover.market.title)).toBeTruthy();
+
+        render(await DiscoverIdeasBlock());
+        expect(screen.getByText(enDiscover.ideas.open)).toBeTruthy();
+
+        render(await DiscoverWeekBlock());
+        expect(screen.getByText(enDiscover.week.title)).toBeTruthy();
+    });
+
+    it('las claves nuevas existen en ambos idiomas con los mismos placeholders', () => {
+        const leaves = (node: unknown, prefix = ''): Array<[string, string]> => {
+            if (typeof node === 'string') return [[prefix, node]];
+            return Object.entries(node as Record<string, unknown>).flatMap(([key, value]) =>
+                leaves(value, prefix ? `${prefix}.${key}` : key),
+            );
+        };
+        const es = new Map(leaves(esDiscover));
+        const en = new Map(leaves(enDiscover));
+        expect([...en.keys()].sort()).toEqual([...es.keys()].sort());
+        for (const [key, value] of es) {
+            const vars = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+            expect(vars(en.get(key) ?? '')).toEqual(vars(value));
+        }
+    });
+});

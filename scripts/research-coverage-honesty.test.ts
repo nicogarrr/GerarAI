@@ -23,8 +23,12 @@ test('index and overview use coverage and a separate evidence state', () => {
     if (file === 'app/(root)/research/page.tsx') {
       assert.match(source, /t\('research\.layersAvailable'/);
       assert.match(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).layersAvailable, /^Capas disponibles \{score\}\/100$/);
+      // El índice usa el motivo exacto (no la etiqueta genérica) sin tocar la
+      // semántica de valorabilidad que sigue usando la ficha.
+      assert.match(source, /researchValuabilityReason\(/);
+    } else {
+      assert.match(source, /researchValuability\(snapshot\)/);
     }
-    assert.match(source, /researchValuability\(snapshot\)/);
     assert.doesNotMatch(source, /Salud del research|Salud \{/);
   }
   const panel = readFileSync('components/research/FundamentalModelPanels.tsx', 'utf8');

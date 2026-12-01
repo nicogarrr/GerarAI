@@ -1,15 +1,12 @@
 import Link from 'next/link';
 
 import { getMarketIndicesResult } from '@/lib/actions/market.actions';
-import { marketIndexName } from '@/lib/market/index-name';
-import { marketIndexCurrency } from '@/lib/marketIndexUnit';
+import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 
 /**
- * Contexto de mercado del inicio. Solo pinta lo que devuelve el backend:
- * un índice sin precio o sin fecha se declara, nunca se rellena a cero.
- * El nivel y la variación vienen de la última vela diaria, no de una
- * cotización en vivo; la fecha de cada tarjeta lo deja explícito.
+ * Contexto de mercado del inicio. La rejilla reutilizable pinta solo lo que
+ * devuelve el backend; aquí se añade la cabecera y el enlace al screener.
  */
 export default async function HomeMarketStrip() {
     const [t, fmt, locale, result] = await Promise.all([
@@ -18,7 +15,6 @@ export default async function HomeMarketStrip() {
         getLocale(),
         getMarketIndicesResult(),
     ]);
-    const indices = result.data.filter((item) => Number.isFinite(item.price) && item.price > 0);
 
     return (
         <section aria-labelledby="home-market-title" className="min-w-0">
@@ -37,48 +33,7 @@ export default async function HomeMarketStrip() {
                 </Link>
             </div>
 
-            {result.error ? (
-                <p className="rounded-lg border border-gray-800 bg-gray-900/40 px-3 py-4 text-sm text-gray-400">
-                    {t('home.market.unavailable')}
-                </p>
-            ) : indices.length === 0 ? (
-                <p className="rounded-lg border border-gray-800 bg-gray-900/40 px-3 py-4 text-sm text-gray-400">
-                    {t('home.market.empty')}
-                </p>
-            ) : (
-                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-                    {indices.map((index) => {
-                        const change = Number.isFinite(index.changePercent) ? index.changePercent : null;
-                        // F152: la divisa se deriva de la unidad declarada por el
-                        // backend (marketIndexCurrency); un índice va como número plano.
-                        const currency = marketIndexCurrency(index.unit);
-                        const value = currency
-                            ? fmt.formatPrice(index.price, currency)
-                            : `${fmt.formatNumber(index.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('screener.indexPoints')}`;
-                        const session = typeof index.priceAsOf === 'number' && index.priceAsOf > 0
-                            ? fmt.formatMarketDate(index.priceAsOf * 1000, { day: 'numeric', month: 'short' })
-                            : null;
-                        return (
-                            <li key={index.symbol} className="min-w-0 rounded-lg border border-gray-800 bg-gray-900/40 p-3">
-                                <p className="truncate text-xs text-gray-400" title={marketIndexName(index, locale)}>
-                                    {marketIndexName(index, locale)}
-                                </p>
-                                <p className="mt-1 truncate font-mono text-base font-semibold text-gray-100">{value}</p>
-                                <p className={`mt-0.5 font-mono text-xs ${change === null ? 'text-gray-400' : change >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                                    {change === null
-                                        ? t('home.market.changeMissing')
-                                        : fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                </p>
-                                <p className="mt-1 truncate text-[11px] text-gray-500">
-                                    {session
-                                        ? t('home.market.session', { date: session })
-                                        : t('home.market.dateMissing')}
-                                </p>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
+            <MarketIndicesGrid error={result.error} fmt={fmt} indices={result.data} locale={locale} t={t} />
         </section>
     );
 }

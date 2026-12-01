@@ -34,10 +34,17 @@ test('la tarjeta del índice no usa contadores de pendientes', () => {
     assert.doesNotMatch(page, /openReviewsLabel\(snapshot\.counts\)/);
 });
 
-test('la tarjeta conserva el motivo no valorable en gris neutro', () => {
+test('la tarjeta declara el motivo exacto en gris neutro', () => {
     const page = readFileSync('app/(root)/research/page.tsx', 'utf8');
-    assert.match(page, /<span[^>]*text-gray-500[^>]*>\s*\{t\('research\.notValuable'\)\}\s*<\/span>/);
-    assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).notValuable, 'No valorable: falta evidencia');
-    assert.doesNotMatch(page, /notValuable'\)\}<\/span>.{0,120}amber/);
+    // El motivo ya no es la etiqueta genérica: cada causa tiene su texto y la
+    // tarjeta lo pinta en gris neutro (sin ámbar) para no suavizar la causa.
+    assert.match(page, /researchValuabilityReasonLabel\(reason, t\)/);
+    assert.match(page, /className="text-xs text-gray-500"[\s\S]{0,120}reasonTitle/);
+    const research = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
+    assert.equal(research.valuability.noThesis, 'Sin tesis publicada');
+    assert.equal(research.valuability.modelNotPublishable, 'Modelo no publicable');
+    assert.equal(research.valuability.noValuation, 'Sin valoración');
+    assert.ok(!('notValuable' in research), 'la etiqueta genérica no vuelve al índice');
+    assert.doesNotMatch(page, /research\.notValuable/);
     assert.doesNotMatch(page, /\{pending \? <span[^>]*>\{pending\}<\/span> : null\}/);
 });

@@ -8,22 +8,71 @@ type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 
 export const NOT_VALUABLE = 'No valorable / falta evidencia';
 
-/** Coverage counts stored layers. It never establishes valuation quality. */
-export function researchValuability(snapshot: {
-  latest_thesis?: { status: string } | null;
+export type ResearchValuabilitySnapshot = {
+  latest_thesis?: { status: string; rating?: string | null } | null;
   model_summary?: { status: string; publishable: boolean } | null;
   valuation_summary: { status: string };
-}): string {
+};
+
+const BLOCKED_LAYER_STATUSES = new Set(['insufficient_data', 'blocked', 'preview_only']);
+const NO_VALUATION_STATUSES = new Set(['', 'missing', 'empty', 'not_generated']);
+const PUBLISHED_VALUATION_STATUSES = new Set(['ok', 'partial']);
+
+/** Coverage counts stored layers. It never establishes valuation quality. */
+export function researchValuability(snapshot: ResearchValuabilitySnapshot): string {
   const thesis = snapshot.latest_thesis;
   const model = snapshot.model_summary;
   // 'missing_mandatory_drivers' ya no bloquea (27/10/2026): un KPI operativo sin
   // dato se declara «sin dato (motivo)» y no impide valorar con los inputs centrales.
-  const blocked = new Set(['insufficient_data', 'blocked', 'preview_only']);
-  if (!thesis || !model || blocked.has(thesis.status) || blocked.has(model.status) ||
-      blocked.has(snapshot.valuation_summary.status) || !model.publishable) {
+  if (!thesis || !model || BLOCKED_LAYER_STATUSES.has(thesis.status) || BLOCKED_LAYER_STATUSES.has(model.status) ||
+      BLOCKED_LAYER_STATUSES.has(snapshot.valuation_summary.status) || !model.publishable) {
     return NOT_VALUABLE;
   }
   return 'Revisar tesis y supuestos';
+}
+
+/**
+ * Motivo exacto por el que una empresa no tiene una valoración publicable.
+ *
+ * No sustituye a `researchValuability` (la ficha conserva su semántica): el
+ * índice necesita distinguir «no hay tesis» de «la tesis no está publicada».
+ * `valuable` exige tesis publicada (`thesisIsPublic`), modelo publicable y una
+ * valoración `ok`/`partial`; cualquier otro estado se declara con su motivo.
+ */
+export type ResearchValuabilityReason =
+  | 'valuable'
+  | 'no_thesis'
+  | 'thesis_not_published'
+  | 'no_model'
+  | 'model_not_publishable'
+  | 'no_valuation'
+  | 'valuation_not_publishable';
+
+export type ResearchNotValuableReason = Exclude<ResearchValuabilityReason, 'valuable'>;
+
+export function researchValuabilityReason(snapshot: ResearchValuabilitySnapshot): ResearchValuabilityReason {
+  const thesis = snapshot.latest_thesis;
+  if (!thesis) return 'no_thesis';
+  if (!thesisIsPublic(thesis.status)) return 'thesis_not_published';
+  const model = snapshot.model_summary;
+  if (!model) return 'no_model';
+  if (!model.publishable || BLOCKED_LAYER_STATUSES.has(model.status)) return 'model_not_publishable';
+  const valuationStatus = (snapshot.valuation_summary?.status ?? '').trim().toLowerCase();
+  if (NO_VALUATION_STATUSES.has(valuationStatus)) return 'no_valuation';
+  if (!PUBLISHED_VALUATION_STATUSES.has(valuationStatus)) return 'valuation_not_publishable';
+  return 'valuable';
+}
+
+/** Texto visible del motivo exacto en el idioma elegido. */
+export function researchValuabilityReasonLabel(reason: ResearchNotValuableReason, ti: TiFn = esT): string {
+  switch (reason) {
+    case 'no_thesis': return ti('research.valuability.noThesis');
+    case 'thesis_not_published': return ti('research.valuability.thesisNotPublished');
+    case 'no_model': return ti('research.valuability.noModel');
+    case 'model_not_publishable': return ti('research.valuability.modelNotPublishable');
+    case 'no_valuation': return ti('research.valuability.noValuation');
+    case 'valuation_not_publishable': return ti('research.valuability.valuationNotPublishable');
+  }
 }
 
 /** Texto visible del aviso de valorabilidad en el idioma elegido. */
