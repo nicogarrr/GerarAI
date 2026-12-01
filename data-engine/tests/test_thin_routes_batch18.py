@@ -1230,8 +1230,15 @@ def _dobles_positions(monkeypatch, fallbacks=None):
         "app.services.ibkr_cost_reconciliation.mask_cost_under_review",
         lambda payload, check: payload,
     )
-    monkeypatch.setattr(p, "_trade_price_fallbacks",
-                        lambda db, posiciones: fallbacks or set())
+    # #6152: la ruta usa las marcas (company_id -> operacion que fija el precio).
+    # ``fallbacks`` admite ids (compra) o {id: accion} para simular una venta.
+    marcas = {
+        cid: SimpleNamespace(action=(fallbacks[cid] if isinstance(fallbacks, dict) else "buy"),
+                             trade_date=date(2026, 11, 7))
+        for cid in (fallbacks or ())
+    }
+    monkeypatch.setattr(p, "_trade_price_fallback_marks",
+                        lambda db, posiciones: marcas)
     monkeypatch.setattr(p, "split_unrealized_pnl", lambda **kw: (1.0, 2.0))
 
 
@@ -1279,6 +1286,31 @@ def test_positions_sin_cotizacion_anula_plusvalias(monkeypatch):
     item = salida["items"][0]
     assert item["quote_missing"] is True
     assert item["unrealized_pnl"] is None
+    # Precio de una COMPRA: la G/P sigue desconocida y no hay base de estimacion.
+    assert item["pnl_basis"] is None
+    assert item["mark_date"] == "2026-11-07"
+    assert item["unrealized_pnl_base"] is None
+
+
+def test_positions_con_marca_de_venta_publica_la_estimacion(monkeypatch):
+    # #6152: si el precio usado es el de una VENTA, la G/P es una estimacion
+    # observable (pnl_basis=last_sell), no se oculta, y mark_date dice de cuando.
+    _dobles_positions(monkeypatch, fallbacks={1: "sell"})
+    comp = SimpleNamespace(id=1, ticker="ASTS", name="AST", sector="Space")
+    item = p.positions(db=_db_positions([(_posicion(), comp)]))["items"][0]
+    assert item["quote_missing"] is True
+    assert item["pnl_basis"] == "last_sell"
+    assert item["mark_date"] == "2026-11-07"
+    assert item["unrealized_pnl"] == 20.0
+    assert item["unrealized_pnl_base"] == 18.0
+
+
+def test_positions_con_cotizacion_no_marca_nada(monkeypatch):
+    _dobles_positions(monkeypatch)
+    comp = SimpleNamespace(id=1, ticker="ASTS", name="AST", sector="Space")
+    item = p.positions(db=_db_positions([(_posicion(), comp)]))["items"][0]
+    assert item["quote_missing"] is False
+    assert item["pnl_basis"] is None and item["mark_date"] is None
 
 
 def test_update_price_404_y_feliz(monkeypatch):
