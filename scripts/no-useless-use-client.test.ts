@@ -84,6 +84,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
     'onClick con useTransition lanza el recálculo del WACC, useState muestra el motivo de bloqueo y useRouter refresca la tesis al terminar.',
   'components/settings/BrainChatModelForm.tsx':
     'useState y onChange mantienen el selector del modelo del chat general; localStorage conserva la preferencia en este navegador.',
+  'components/watchlist/WatchlistRefreshButton.tsx':
+    'useEffect mantiene el intervalo de 60 s (window.setInterval + document.visibilityState), onClick y useTransition relanzan la página con useRouter.refresh sin recargar el documento.',
   'components/research/CompanyNavigationScroll.tsx':
     'Client boundary uses refs, useEffect and MutationObserver to keep the active tab visible after client navigation.',
   'components/ai/AiAvailabilityNotice.tsx': 'Hooks de estado/efecto y actualización explícita antes de iniciar IA.',
