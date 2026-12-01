@@ -91,4 +91,61 @@ describe('serie del scorecard de valor', () => {
     const withCov = JSON.parse(run('e.json', (m) => { m.tenant.new_user = { holdings_total: 8, holdings_with_published_thesis: 8 }; }).stdout).score;
     assert.equal(withCov, base0);
   });
+
+  it('cobertura propia en modo texto: "sin medir" sin datos o con total 0, nunca "0 %" ni "NaN %"', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'valuetxt-'));
+    const scorecard = new URL('./value-scorecard.mjs', import.meta.url).pathname;
+    const text = (name, mutate) => {
+      const m = structuredClone(base);
+      mutate(m);
+      const f = path.join(dir, name);
+      writeFileSync(f, JSON.stringify(m));
+      const r = spawnSync(process.execPath, [scorecard, '--metrics', f], { encoding: 'utf8' });
+      return { status: r.status, out: r.stdout, err: r.stderr };
+    };
+    const coverageLines = (out) => out.split('\n').filter((l) => l.includes('cobertura propia'));
+    for (const [name, mutate] of [
+      ['sin.json', () => {}],
+      ['cero.json', (m) => { m.tenant.new_user = { holdings_total: 0, holdings_with_published_thesis: 0 }; m.tenant.owner = { holdings_total: 0, holdings_with_published_thesis: 0 }; }],
+      ['strings.json', (m) => { m.tenant.new_user = { holdings_total: '8', holdings_with_published_thesis: '2' }; }],
+      ['nan.json', (m) => { m.tenant.new_user = { holdings_total: null, holdings_with_published_thesis: 2 }; }],
+    ]) {
+      const r = text(name, mutate);
+      assert.equal(r.status, 0, name);
+      const lines = coverageLines(r.out);
+      assert.equal(lines.length, 2, name);
+      for (const l of lines) {
+        assert.match(l, /sin medir/, name);
+        assert.doesNotMatch(l, /\b0 %|NaN|Infinity|undefined/, name);
+      }
+    }
+    const ok = text('ok.json', (m) => { m.tenant.new_user = { holdings_total: 8, holdings_with_published_thesis: 2 }; });
+    assert.match(coverageLines(ok.out)[0], /25 %/);
+    assert.match(coverageLines(ok.out)[1], /sin medir/);
+    const total = text('todo.json', (m) => { m.tenant.new_user = { holdings_total: 4, holdings_with_published_thesis: 4 }; });
+    assert.match(coverageLines(total.out)[0], /100 %/);
+    const zero = text('cero-real.json', (m) => { m.tenant.new_user = { holdings_total: 4, holdings_with_published_thesis: 0 }; });
+    assert.match(coverageLines(zero.out)[0], /\b0 %/); // 0 % real (hay valores y ninguno con tesis) si se muestra
+  });
+
+  it('cobertura propia: con tesis negativo o mayor que el total falla; Infinity/NaN cuentan como sin medir', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'valueguard-'));
+    const scorecard = new URL('./value-scorecard.mjs', import.meta.url).pathname;
+    const json = (name, nu) => {
+      const m = structuredClone(base);
+      m.tenant.new_user = nu;
+      const f = path.join(dir, name);
+      writeFileSync(f, JSON.stringify(m));
+      return spawnSync(process.execPath, [scorecard, '--metrics', f, '--json'], { encoding: 'utf8' });
+    };
+    let r = json('neg.json', { holdings_total: 5, holdings_with_published_thesis: -1 });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /cobertura propia inválida/);
+    r = json('over.json', { holdings_total: 5, holdings_with_published_thesis: 6 });
+    assert.notEqual(r.status, 0);
+    r = json('str.json', { holdings_total: 'x', holdings_with_published_thesis: 1 });
+    assert.equal(JSON.parse(r.stdout).user_coverage_pct.new_user, null);
+    r = json('missing.json', { holdings_total: 5 });
+    assert.equal(JSON.parse(r.stdout).user_coverage_pct.new_user, null);
+  });
 });
