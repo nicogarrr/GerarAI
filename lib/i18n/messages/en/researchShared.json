@@ -129,6 +129,11 @@
     "netIncomeMinority": "Net income attributable to minority interests",
     "netIncomeTotal": "Total net income",
     "sharesRepurchased": "Shares repurchased",
-    "shortTermInvestments": "Short-term investments"
+    "shortTermInvestments": "Short-term investments",
+    "backlogConversion": "Backlog conversion",
+    "revenueTiming": "Revenue timing",
+    "operatingLeverage": "Operating leverage",
+    "churn": "Churn",
+    "capex": "Capital expenditure"
   }
 }

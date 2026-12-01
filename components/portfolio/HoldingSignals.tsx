@@ -95,7 +95,8 @@ export function FairValueLine({
             {amount}
             {gap !== null ? (
                 <span className={cn('ml-1', gap >= 0 ? 'text-good' : 'text-bad')}>
-                    ({f.formatPercent(gap, { fromRatio: false, digits: 1, signDisplay: 'always' })})
+                    ({f.formatPercent(gap, { fromRatio: false, digits: 1, signDisplay: 'always' })}{' '}
+                    <span className="text-gray-500">{ti('portfolio.holdingSignals.vsPrice')}</span>)
                 </span>
             ) : null}
             <span className="block text-xs text-gray-500">{fairValueLabelText(fair.label, locale)}</span>

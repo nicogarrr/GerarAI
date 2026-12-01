@@ -497,7 +497,8 @@
     "dcaNotEvaluated": "This ticker has no DCA level evaluated yet.",
     "noFairValueTitle": "No published thesis or engine valuation",
     "noFairValue": "No fair value",
-    "fairSource": "Source: {label}"
+    "fairSource": "Source: {label}",
+    "vsPrice": "vs price"
   },
   "scoresExtra": {
     "cumulativeReturn": "Cumulative return",

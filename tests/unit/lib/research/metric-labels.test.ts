@@ -24,6 +24,9 @@ describe('metricLabel', () => {
         expect(metricLabel('net income total')).toBe('Beneficio neto total');
         expect(metricLabel('shares repurchased')).toBe('Acciones recompradas');
         expect(metricLabel('short term investments')).toBe('Inversiones a corto plazo');
+        expect(metricLabel('backlog conversion')).toBe('Conversión de cartera de pedidos');
+        expect(metricLabel('revenue timing')).toBe('Momento de reconocimiento de ingresos');
+        expect(metricLabel('operating leverage')).toBe('Apalancamiento operativo');
     });
 
     it('acepta la variante snake_case de cada métrica nueva, en ambos idiomas', () => {

@@ -225,6 +225,19 @@ export function metricLabel(metric: string, locale: 'es' | 'en' = 'es'): string 
         case 'short_term_investments':
         case 'short term investments':
             return t('researchShared.missingMetricLabels.shortTermInvestments');
+        case 'backlog conversion':
+        case 'backlog_conversion':
+            return t('researchShared.missingMetricLabels.backlogConversion');
+        case 'revenue timing':
+        case 'revenue_timing':
+            return t('researchShared.missingMetricLabels.revenueTiming');
+        case 'operating leverage':
+        case 'operating_leverage':
+            return t('researchShared.missingMetricLabels.operatingLeverage');
+        case 'churn':
+            return t('researchShared.missingMetricLabels.churn');
+        case 'capex':
+            return t('researchShared.missingMetricLabels.capex');
     }
     const table = locale === 'en' ? METRIC_LABELS_EN : METRIC_LABELS;
     const known = (Object.hasOwn(table, metric) ? table[metric] : null) ?? (Object.hasOwn(table, metric.toLowerCase()) ? table[metric.toLowerCase()] : null);
