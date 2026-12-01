@@ -97,8 +97,15 @@ describe('CalendarEvents', () => {
         isBackendUnavailableError.mockReturnValueOnce(false);
         const throttled = new AppError('rate limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 2 });
         render(await CalendarEvents({ calendarPromise: Promise.reject(throttled) }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('Demasiadas peticiones');
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Demasiadas peticiones');
         expect(screen.queryByText(/caído: /)).not.toBeInTheDocument();
+
+        // El reintento es un enlace al calendario con diana táctil de 44px
+        // (min-h-11): token exacto, un substring daría falsos positivos.
+        const retry = await screen.findByRole('link', { name: 'Reintentar' });
+        expect(retry).toHaveAttribute('href', '/calendar');
+        expect((retry.getAttribute('class') ?? '').split(/\s+/)).toContain('min-h-11');
     });
 
     it('otro error del backend se propaga, no se disfraza', async () => {

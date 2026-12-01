@@ -48,22 +48,30 @@ describe('CompanyLogo', () => {
         expect(getImg(container).className).toContain('opacity-0');
         expect(container.textContent).not.toBe('');
     });
-    it('error de carga: pasa a /api/logo y, si también falla, a las iniciales', () => {
+    it('error de carga: variante BME, luego /api/logo y, si también falla, iniciales', () => {
+        // Cadena para ticker BME pelado (#6202): FMP tal cual -> FMP con .MC
+        // -> /api/logo -> iniciales. AENA sin sufijo da 404 en FMP.
         const { container } = render(<CompanyLogo ticker="AENA" name="Aena" />);
+        fireEvent.error(getImg(container));
+        expect(getImg(container).getAttribute('src')).toBe('https://financialmodelingprep.com/image-stock/AENA.MC.png');
         fireEvent.error(getImg(container));
         expect(getImg(container).getAttribute('src')).toBe('/api/logo/AENA');
         fireEvent.error(getImg(container));
         expect(container.querySelector('img')).toBeNull();
         expect(container.textContent).toMatch(/A/);
     });
-    it('imagen de 0 px de ancho se considera rota y salta a la siguiente fuente', () => {
+    it('imagen de 0 px de ancho se considera rota y recorre la cadena de fuentes', () => {
         const { container } = render(<CompanyLogo ticker="X" name="X Corp" />);
+        loaded(getImg(container), 0, 0);
+        expect(getImg(container).getAttribute('src')).toBe('https://financialmodelingprep.com/image-stock/X.MC.png');
         loaded(getImg(container), 0, 0);
         expect(getImg(container).getAttribute('src')).toBe('/api/logo/X');
     });
     it('placeholder en blanco: siguiente fuente (nunca un hueco vacío)', () => {
         pixels = solid(8, 8, [255, 255, 255, 255]);
         const { container } = render(<CompanyLogo ticker="BLNK" name="Blank" />);
+        loaded(getImg(container), 8, 8);
+        expect(getImg(container).getAttribute('src')).toBe('https://financialmodelingprep.com/image-stock/BLNK.MC.png');
         loaded(getImg(container), 8, 8);
         expect(getImg(container).getAttribute('src')).toBe('/api/logo/BLNK');
     });
@@ -147,7 +155,7 @@ describe('CompanyLogo', () => {
     it('al cambiar de ticker reinicia la cadena de fuentes', () => {
         const { container, rerender } = render(<CompanyLogo ticker="AAA" name="A" />);
         fireEvent.error(getImg(container));
-        expect(getImg(container).getAttribute('src')).toBe('/api/logo/AAA');
+        expect(getImg(container).getAttribute('src')).toBe('https://financialmodelingprep.com/image-stock/AAA.MC.png');
         rerender(<CompanyLogo ticker="BBB" name="B" />);
         expect(getImg(container).src).toBe('https://financialmodelingprep.com/image-stock/BBB.png');
     });

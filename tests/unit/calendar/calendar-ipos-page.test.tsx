@@ -21,8 +21,12 @@ vi.mock('@/lib/actions/catalysts.actions', () => ({
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
+vi.mock('@/components/research/ResearchRateLimited', () => ({
+    default: ({ waitSeconds }: { waitSeconds: number }) => <p>reintento en {waitSeconds} s</p>,
+}));
 
 import IposPage from '@/app/(root)/calendar/ipos/page';
+import { AppError } from '@/lib/types/errors';
 
 const calendarOk = {
     status: 'ok',
@@ -104,5 +108,13 @@ describe('página de IPOs', () => {
         getIpoCalendar.mockRejectedValue(new Error('ECONNREFUSED'));
         render(await IposPage());
         expect(screen.getByText('backend caído')).toBeInTheDocument();
+    });
+
+    it('429: pantalla de reintento con espera, no la de backend caído', async () => {
+        getIpoCalendar.mockRejectedValue(new AppError('rate limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 2 }));
+        render(await IposPage());
+        // Retry-After de 2 s se eleva al mínimo de 60 s (la ventana del gate).
+        expect(screen.getByText('reintento en 60 s')).toBeInTheDocument();
+        expect(screen.queryByText('backend caído')).not.toBeInTheDocument();
     });
 });

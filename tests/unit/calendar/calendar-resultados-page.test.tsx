@@ -19,9 +19,13 @@ vi.mock('@/lib/actions/earnings-materials.actions', () => ({
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
+vi.mock('@/components/research/ResearchRateLimited', () => ({
+    default: ({ waitSeconds }: { waitSeconds: number }) => <p>reintento en {waitSeconds} s</p>,
+}));
 
 import FollowedEarningsPage from '@/app/(root)/calendar/resultados/page';
 import type { FollowedEarningsEvent } from '@/lib/actions/catalysts.actions';
+import { AppError } from '@/lib/types/errors';
 
 // 2026-11-08 12:00 UTC = 2026-11-08 en Madrid (CET, UTC+1).
 const NOW = new Date('2026-11-08T12:00:00Z');
@@ -91,5 +95,13 @@ describe('página de resultados seguidos', () => {
         getFollowedEarnings.mockRejectedValue(new Error('ECONNREFUSED'));
         render(await FollowedEarningsPage());
         expect(screen.getByText('backend caído')).toBeInTheDocument();
+    });
+
+    it('429: pantalla de reintento con espera, no la de backend caído', async () => {
+        getFollowedEarnings.mockRejectedValue(new AppError('rate limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 2 }));
+        render(await FollowedEarningsPage());
+        // Retry-After de 2 s se eleva al mínimo de 60 s (la ventana del gate).
+        expect(screen.getByText('reintento en 60 s')).toBeInTheDocument();
+        expect(screen.queryByText('backend caído')).not.toBeInTheDocument();
     });
 });
