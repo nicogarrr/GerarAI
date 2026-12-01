@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshCcw } from 'lucide-react';
 
 import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
+import { changeToneClass } from '@/lib/format';
 import {
     formatQuoteAge,
     hasLiveQuotes,
@@ -84,7 +85,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
             </tr>
         );
     }
-    const changeClass = quote.changePercent === null ? 'text-gray-500' : quote.changePercent >= 0 ? 'text-good' : 'text-bad';
+    const changeClass = changeToneClass(quote.changePercent);
     // Edad contra el reloj actual (no contra el momento de la descarga): si
     // los refrescos fallan y se conserva el último dato bueno, el rótulo sigue
     // creciendo en vez de quedar congelado. nowMs es null hasta montar para no

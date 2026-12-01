@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
 import { getMarketIndicesResult, getMarketMoversResult, type MarketMover } from '@/lib/actions/market.actions';
+import { changeToneClass } from '@/lib/format';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 
 function MoverList({
@@ -28,7 +29,7 @@ function MoverList({
                             <p className="truncate text-xs text-gray-500" title={row.name}>{row.name}</p>
                         ) : null}
                     </div>
-                    <span className={`shrink-0 font-mono text-sm ${row.change_pct === null || row.change_pct === 0 ? 'text-gray-500' : row.change_pct > 0 ? 'text-good' : 'text-bad'}`}>
+                    <span className={`shrink-0 font-mono text-sm ${changeToneClass(row.change_pct)}`}>
                         {row.change_pct === null
                             ? fmt.na
                             : fmt.formatPercent(row.change_pct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
