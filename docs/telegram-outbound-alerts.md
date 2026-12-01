@@ -8,6 +8,8 @@ Asistenta sigue siendo el único consumidor de actualizaciones/webhook.
 
 1. Configurar `TELEGRAM_BOT_TOKEN` en el entorno privado del backend y worker
    con el token del bot de Asistenta. Nunca guardarlo en Git, frontend o logs.
+   `TELEGRAM_BOT_USERNAME` (nombre público, sin `@`) solo alimenta el botón
+   «Abrir Telegram» de Ajustes; no es un secreto.
 2. `TELEGRAM_ENABLED=true` habilita el adaptador, pero **no** crea suscripciones.
 3. Asistenta debe obtener `message.chat.id` de una conversación privada iniciada
    por el usuario y verificar su asociación con la identidad autenticada de
@@ -26,8 +28,9 @@ Asistenta sigue siendo el único consumidor de actualizaciones/webhook.
    si no lo está) y solo el dueño de la suscripción puede modificarla
    (`403 subscription_owner_only`). Desactivar usa el mismo PUT con
    `enabled:false`.
-   Este PR ofrece las APIs de prueba del bot y confirmación del propietario,
-   no una pantalla nueva. Hasta verificar el chat y activar cada tipo no se envía nada.
+   Ajustes ofrece el flujo completo de vinculación (comando copiable, espera de
+   la prueba del bot y confirmación del propietario). Hasta verificar el chat y
+   activar cada tipo no se envía nada.
 
 Una suscripción requiere tenant y usuario verificados por el puente de auth
 existente, nunca IDs suministrados en el cuerpo. El modelo actual de GerarAI es
@@ -71,7 +74,8 @@ Los errores persistidos omiten token, URL del bot, contenido y respuesta cruda.
 
 Aplicar Alembic hasta `0055_telegram_chat_binding`, reconstruir backend/worker/
 scheduler con `docker-compose.prod.yml`. Las variables de entorno de Telegram
-ya existen. No se activa nada con la migración y no se toca `wake.ts`.
+ya existen; `TELEGRAM_BOT_USERNAME` es opcional y solo afecta al enlace del bot
+en Ajustes. No se activa nada con la migración y no se toca `wake.ts`.
 Comprobar primero con un chat privado de prueba y consentimiento explícito;
 este PR usa HTTP simulado y no envía mensajes reales ni guarda credenciales.
 

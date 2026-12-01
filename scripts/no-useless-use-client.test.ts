@@ -324,6 +324,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/auth/ResetPasswordForm.tsx': 'useState, useRouter, jsx-onSubmit, jsx-onClick, libreria cliente: sonner',
   'components/settings/TaxDeclarantForm.tsx': 'useState, jsx-onSubmit, jsx-onChange, libreria cliente: sonner',
   'components/settings/LlmSettingsForm.tsx': 'useMemo, useState, jsx-onSubmit, jsx-onChange, formulario controlado del proveedor LLM del tenant',
+  'components/settings/TelegramLinkPanel.tsx': 'useState/useEffect mantienen el enlace y el sondeo cada 3 s; onClick copia el comando y confirma el chat; useT/useFormat localizan copy, hora de caducidad y errores',
   'components/system/BackendOfflineAutoRetry.tsx': 'useRouter, useState, useEffect',
   // Estado de error en línea compartido: botón Reintentar con onClick.
   'components/system/SectionLoadError.tsx': 'jsx-onClick',

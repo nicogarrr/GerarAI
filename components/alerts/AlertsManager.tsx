@@ -10,7 +10,8 @@ import { Bell, History, Plus, RefreshCcw, Send, Trash2 } from 'lucide-react';
 // Espejo de la validación de createAlert (lib/actions/alerts.actions.ts).
 const ALERT_SYMBOL_PATTERN = /^[A-Z0-9.\-]{1,20}$/;
 
-import { createAlertResult, getRecentTriggeredAlerts, getTelegramStatus, getUserAlertsResult, deleteAlert, type Alert, type AlertsLoadCause, type CreateAlertInput, type AlertType, type TelegramStatus, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import { createAlertResult, getRecentTriggeredAlerts, getUserAlertsResult, deleteAlert, type Alert, type AlertsLoadCause, type CreateAlertInput, type AlertType, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import { getTelegramStatus, type TelegramStatus } from '@/lib/actions/telegram.actions';
 import { parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {

@@ -46,6 +46,8 @@ services:
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
       # /health/ready con DATABASE_URL no-sqlite exige TODOS los checks ok

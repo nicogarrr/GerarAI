@@ -11,8 +11,9 @@ vi.mock('@/lib/actions/alerts.actions', () => ({
     createAlertResult: (...args: unknown[]) => createAlertResult(...(args as [])),
     deleteAlert: vi.fn(),
     getUserAlertsResult: vi.fn(async () => ({ ok: true, alerts: [] })),
-    getTelegramStatus: vi.fn(async () => null), getRecentTriggeredAlerts: vi.fn(async () => []),
+    getRecentTriggeredAlerts: vi.fn(async () => []),
 }));
+vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: vi.fn(async () => null) }));
 vi.mock('@/lib/actions/research.actions', () => ({ reviewResearchExpectations: vi.fn() }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Símbolo" /> }));
 const toastError = vi.fn();

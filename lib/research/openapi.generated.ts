@@ -303,7 +303,8 @@ export interface paths {
          * Telegram Status
          * @description Presencia de la configuracion Telegram para la guia de /alerts.
          *
-         *     Solo booleanos: ningun secreto (token, chat_id, URL) sale por la API.
+         *     Solo presencia de config y el nombre publico del bot: ningun secreto
+         *     (token, chat_id, URL) sale por la API.
          */
         get: operations["telegram_status_api_alerts_telegram_status_get"];
         put?: never;
@@ -7401,6 +7402,8 @@ export interface components {
         };
         /** AlertsTelegramStatusOut */
         AlertsTelegramStatusOut: {
+            /** Bot Username */
+            bot_username?: string | null;
             /** Configured */
             configured: boolean;
             /** Enabled */

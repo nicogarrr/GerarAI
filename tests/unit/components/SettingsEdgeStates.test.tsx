@@ -6,6 +6,13 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: h.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => '/settings' }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: vi.fn(), jsonBody: JSON.stringify }));
+// El panel de Telegram sondea su estado al montar; aquí no se prueba.
+vi.mock('@/lib/actions/telegram.actions', () => ({
+    getTelegramStatus: vi.fn(async () => null),
+    startTelegramLink: vi.fn(),
+    getTelegramLinkStatus: vi.fn(),
+    confirmTelegramLink: vi.fn(),
+}));
 
 import SettingsContent from '@/components/settings/SettingsContent';
 import { providerLabel, statusMessage } from '@/components/settings/LlmSettingsForm';

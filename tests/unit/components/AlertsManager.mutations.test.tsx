@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({ query: '' }));
 const { review, showErrorToast } = vi.hoisted(() => ({ review: vi.fn(), showErrorToast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
+vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
 vi.mock('@/lib/actions/research.actions', () => ({ reviewResearchExpectations: review }));
 vi.mock('@/lib/toast', () => ({ showErrorToast }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));

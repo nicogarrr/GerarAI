@@ -2059,8 +2059,9 @@ class WatchlistAttentionThesisOut(BaseModel):
 
 
 # --- GET /api/alerts/telegram-status -----------------------------------------
-# Forma medida contra la ruta: cuatro booleanos siempre (solo presencia de
-# config; ningun secreto sale por la API, ver docstring de la ruta).
+# Forma medida contra la ruta: cuatro booleanos y el nombre publico del bot
+# (solo presencia de config; ningun secreto sale por la API, ver docstring de
+# la ruta).
 
 
 class AlertsTelegramStatusOut(BaseModel):
@@ -2068,6 +2069,8 @@ class AlertsTelegramStatusOut(BaseModel):
     has_bot_token: bool
     has_chat_id: bool
     configured: bool
+    # Nombre publico (sin @) para abrir el bot desde Ajustes; null si no consta.
+    bot_username: str | None = None
 
 
 # --- GET /api/alerts/{alert_id}/analysis --------------------------------------

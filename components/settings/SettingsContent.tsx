@@ -2,7 +2,6 @@ import { getT } from '@/lib/i18n/server';
 import DcaAlertsForm from '@/components/settings/DcaAlertsForm';
 import LanguageForm from '@/components/settings/LanguageForm';
 import type { DcaAlertSettings } from '@/lib/actions/dca-settings.actions';
-import Link from 'next/link';
 import IBKRConnectionForm from '@/components/settings/IBKRConnectionForm';
 import type { IBKRConnection } from '@/lib/actions/ibkr-settings.actions';
 import SettingsSection from '@/components/settings/SettingsSection';
@@ -11,6 +10,7 @@ import LlmSettingsForm from '@/components/settings/LlmSettingsForm';
 import BrainChatModelForm from '@/components/settings/BrainChatModelForm';
 import LlmUsagePanel from '@/components/settings/LlmUsagePanel';
 import TaxDeclarantForm from '@/components/settings/TaxDeclarantForm';
+import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
 import { Panel } from '@/components/ui/panel';
 import type { LlmSettings, LlmUsage } from '@/lib/actions/llm-settings.actions';
 import type { PortfolioCurrencySettings } from '@/lib/actions/portfolio-settings.actions';
@@ -55,10 +55,7 @@ export default async function SettingsContent({ declarant, llm, llmUsage, curren
         {currency ? <BaseCurrencyForm initial={currency} /> : unavailable}
       </Panel>
       <Panel className="scroll-mt-24" id="telegram" title={t('settings.telegram.title')}>
-        <p className="text-sm text-gray-400">{t('settings.telegram.body')}</p>
-        <Link className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300 hover:underline" href="/alerts">
-          {t('settings.telegram.link')} <span aria-hidden="true">→</span>
-        </Link>
+        <TelegramLinkPanel />
       </Panel>
       <Panel className="scroll-mt-24" id="dca" title={t('settings.dca.title')}>
         {dca ? <DcaAlertsForm initial={dca} /> : unavailable}
