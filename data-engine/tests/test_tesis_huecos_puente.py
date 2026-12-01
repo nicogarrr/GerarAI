@@ -211,4 +211,4 @@ def test_la_etiqueta_llega_a_la_tesis_y_al_valor_justo():
     assert reading["label"].endswith("con inputs estimados")
     assert reading["estimated_inputs"] == ["net_debt"]
     plain = _reading("motor", Candidate(value=30.0, as_of=None), stale=False, rule="motor_publicable")
-    assert "estimated_inputs" not in plain and plain["label"] == "Motor de valoración"
+    assert "estimated_inputs" not in plain and plain["label"] == "Motor de valoración · valor esperado"

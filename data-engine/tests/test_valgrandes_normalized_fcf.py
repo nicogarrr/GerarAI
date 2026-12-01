@@ -314,7 +314,7 @@ def test_fair_value_reading_carries_method_label():
     candidate = Candidate(value=108.4, as_of=_date(2026, 11, 3), publishable=True,
                           method_label=_method_label(payload))
     reading = _reading("motor", candidate, stale=False, rule="motor")
-    assert reading["label"] == f"Motor de valoración · {CAPEX_LABEL}"
+    assert reading["label"] == f"Motor de valoración · valor esperado · {CAPEX_LABEL}"
     assert reading["method_label"] == CAPEX_LABEL
     assert _method_label({"expected_value": 1.0}) is None
 

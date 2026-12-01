@@ -310,9 +310,9 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         if stale:
             label += " (antigua)"
     elif source == "motor":
-        label = "Motor de valoración"
+        label = "Motor de valoración · valor esperado"
     else:
-        label = "Motor de valoración (orientativo)"
+        label = "Motor de valoración (orientativo) · valor esperado"
     if candidate.estimated_inputs:
         label += " · con inputs estimados"
     if candidate.method_label and source != "tesis":
