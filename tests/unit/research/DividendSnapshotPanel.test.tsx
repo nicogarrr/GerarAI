@@ -125,6 +125,28 @@ describe('DividendSnapshotPanel', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
+  it('frecuencia con cobertura insuficiente se declara N/D, no se inventa', async () => {
+    await show({
+      dividends: { ...dividends, frequency_basis: 'insufficient_coverage', frequency_per_year: null },
+    });
+
+    expect(screen.getByText('N/D: el historial guardado no cubre 12 meses.')).toBeVisible();
+  });
+
+  it('cero pagos en 12 meses se dice con palabras; una fuente desconocida se pinta cruda', async () => {
+    await show({
+      dividends: {
+        ...dividends,
+        frequency_basis: 'trailing_12m',
+        frequency_per_year: 0,
+        records: [{ ex_date: '2026-11-20', pay_date: null, amount: 0.25, currency: 'USD', source: 'otra_fuente' }],
+      },
+    });
+
+    expect(screen.getByText('Sin pagos en 12 meses')).toBeVisible();
+    expect(screen.getByText('otra_fuente')).toBeVisible();
+  });
+
   it('sin datos de mercado pinta N/D con motivo, sin ceros fabricados', async () => {
     await show({ keyStats: null });
 
