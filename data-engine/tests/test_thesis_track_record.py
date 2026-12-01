@@ -48,7 +48,7 @@ def test_horizonte_vencido_error_direccion_y_toque():
     out = score_version(issue=ISSUE, fair_value=120.0, stored_price=100.0, prices=prices,
                         today=date(2026, 7, 10))
     assert out["entry_status"] == "ok" and out["entry_price"] == 100.0
-    h6, h12 = out["horizons"]
+    h6, h12, _h3 = out["horizons"]
     assert h6["status"] == "matured" and h6["target_date"] == "2026-07-05"
     assert h6["price_date"] == "2026-07-06"  # domingo -> primer cierre del lunes
     assert h6["direction_hit"] is True
@@ -76,7 +76,7 @@ def test_horizonte_no_vencido_queda_pendiente_aunque_haya_precios_futuros():
     prices = _series(ISSUE, 400, lambda i: 100 + i)
     out = score_version(issue=ISSUE, fair_value=120.0, stored_price=None, prices=prices,
                         today=date(2026, 7, 4))
-    assert [h["status"] for h in out["horizons"]] == ["pending", "pending"]
+    assert [h["status"] for h in out["horizons"]] == ["pending", "pending", "matured"]  # el 3M ya vencio
     assert "price" not in out["horizons"][0]
 
 
@@ -198,7 +198,7 @@ def test_job_rellena_es_idempotente_y_un_precio_posterior_no_reescribe():
     assert payload["status"] == "ready"
     assert payload["horizons"]["6M"]["samples"] == 1  # dos versiones el mismo día = una muestra
     assert payload["horizons"]["6M"]["hit_rate"] == 1.0
-    assert payload["first_maturity_date"] == "2026-07-05"
+    assert payload["first_maturity_date"] == "2026-04-05"  # primer vencimiento: el 3M
 
 
 # ------------------------------------------------------------------ API
@@ -251,9 +251,9 @@ def test_api_aislada_por_tenant_y_estado_pendiente(env):
     assert ra.status_code == 200 and rb.status_code == 200
     ja, jb = ra.json(), rb.json()
     assert ja["status"] == "ready" and ja["horizons"]["6M"]["samples"] == 1
-    assert ja["first_maturity_date"] == "2026-07-05"
+    assert ja["first_maturity_date"] == "2026-04-05"
     assert jb["status"] == "pending" and jb["horizons"]["6M"]["samples"] == 0
-    assert jb["first_maturity_date"] == "2026-12-01"
+    assert jb["first_maturity_date"] == "2026-09-01"
     assert jb["versions_tracked"] == 1
 
     agg_a = call("a", "/api/thesis-track-record").json()
@@ -271,3 +271,122 @@ def test_api_sin_tesis_no_data(env):
         db.commit()
     body = call("c", f"/api/companies/{ticker}/track-record").json()
     assert body["status"] == "no_data" and body["first_maturity_date"] is None
+
+
+# ------------------------------------------------------------------ 3M y calibracion
+
+
+def test_3m_vence_antes_y_no_se_mezcla_con_6m_ni_12m():
+    prices = _series(ISSUE, 400, lambda i: 100 + i * 30 / 181)
+    out = score_version(issue=ISSUE, fair_value=120.0, stored_price=100.0, prices=prices,
+                        today=date(2026, 4, 10))
+    by = {h["horizon"]: h for h in out["horizons"]}
+    assert by["3M"]["status"] == "matured" and by["3M"]["target_date"] == "2026-04-05"
+    assert by["6M"]["status"] == "pending" and by["12M"]["status"] == "pending"
+    # Sin lookahead: el 3M no ve cierres posteriores a su vencimiento.
+    assert by["3M"]["price_date"] <= "2026-04-13"
+    assert svc.HORIZON_LABELS == ("3M", "6M", "12M")
+
+
+def test_veredicto_usa_el_horizonte_vencido_mas_largo_no_el_ultimo_de_la_lista():
+    horizons = [
+        {"horizon": "6M", "months": 6, "status": "matured", "direction_hit": False},
+        {"horizon": "12M", "months": 12, "status": "pending"},
+        {"horizon": "3M", "months": 3, "status": "matured", "direction_hit": True},
+    ]
+    status, horizon, outcome, counts, _ = svc._judgement(horizons)
+    assert (status, horizon, outcome, counts) == ("partial", "6M", "miss", True)
+
+
+def test_resumen_trae_los_tres_horizontes_en_orden_de_meses():
+    assert list(svc._payload({l: svc._summary([]) for l in svc.HORIZON_LABELS}, None, False)["horizons"]) == [
+        "3M", "6M", "12M"]
+
+
+def _sample(expected, realized, hit=True):
+    return {"expected_return": expected, "realized_return": realized, "direction_hit": hit}
+
+
+def test_calibracion_por_cubos_de_potencial_declarado():
+    samples = [_sample(-0.2, -0.1), _sample(0.05, 0.02), _sample(0.15, 0.30), _sample(0.20, -0.05, False),
+               _sample(0.25, 0.10), _sample(0.40, 0.50), {"expected_return": None, "realized_return": 0.1}]
+    cubos = {c["bucket"]: c for c in svc.calibration_buckets(samples)}
+    assert cubos["bajista"]["samples"] == 1 and cubos["bajista"]["few_samples"] is True
+    assert cubos["0-10%"]["samples"] == 1
+    mid = cubos["10-30%"]
+    assert mid["samples"] == 3 and mid["few_samples"] is False
+    assert mid["median_realized_return"] == 0.10 and mid["median_expected_return"] == 0.20
+    assert mid["hit_rate"] == pytest.approx(0.6667, abs=1e-4)
+    assert cubos[">30%"]["samples"] == 1
+    assert cubos["unscored"]["samples"] == 1  # contada, no descartada en silencio
+
+
+def test_calibracion_sin_muestras_no_inventa_cifras():
+    cubos = svc.calibration_buckets([])
+    assert all(c["samples"] == 0 for c in cubos)
+    assert all(c.get("median_realized_return") is None for c in cubos if c["bucket"] != "unscored")
+
+
+def test_limites_de_cubo_van_al_cubo_superior():
+    cubos = {c["bucket"]: c["samples"] for c in svc.calibration_buckets(
+        [_sample(0.0, 0.0), _sample(0.10, 0.1), _sample(0.30, 0.3)])}
+    assert cubos["0-10%"] == 1 and cubos["10-30%"] == 1 and cubos[">30%"] == 1 and cubos["bajista"] == 0
+
+
+# ------------------------------------------------------------------ ramas de funciones puras
+
+
+def test_valor_razonable_prefiere_base_luego_esperado_y_si_no_ausente():
+    from types import SimpleNamespace as NS
+
+    assert svc.fair_value_of(NS(base_value=10, expected_value=20)) == (10.0, "base_value")
+    assert svc.fair_value_of(NS(base_value=None, expected_value=20)) == (20.0, "expected_value")
+    assert svc.fair_value_of(NS(base_value=None, expected_value=None)) == (None, "absent")
+
+
+def test_dia_de_emision_con_y_sin_zona_horaria():
+    from types import SimpleNamespace as NS
+
+    naive = datetime(2026, 1, 5, 23, 30)
+    aware = datetime(2026, 1, 5, 23, 30, tzinfo=UTC)
+    assert svc.issue_day(NS(created_at=naive)) == date(2026, 1, 5)
+    assert svc.issue_day(NS(created_at=aware)) == date(2026, 1, 5)
+    assert svc.issue_day(NS(created_at=date(2026, 1, 6))) == date(2026, 1, 6)
+
+
+def test_sin_valor_razonable_o_sin_precio_de_entrada_no_se_puntua():
+    prices = _series(ISSUE, 400, lambda i: 100.0)
+    nofv = score_version(issue=ISSUE, fair_value=None, stored_price=None, prices=prices, today=date(2026, 7, 10))
+    assert nofv["entry_status"] == "no_fair_value"
+    assert {h["status"] for h in nofv["horizons"]} == {"no_fair_value"}
+    late = score_version(issue=ISSUE, fair_value=120.0, stored_price=None, prices=[], today=date(2026, 7, 10))
+    assert late["entry_status"] == "no_entry_price"
+    early = score_version(issue=ISSUE, fair_value=120.0, stored_price=None, prices=[], today=ISSUE)
+    assert early["entry_status"] == "pending"
+
+
+def test_horizonte_vencido_sin_cierre_es_pendiente_en_la_ventana_y_no_price_despues():
+    only_entry = [PriceRow(day=ISSUE, close=100.0)]
+    inside = score_version(issue=ISSUE, fair_value=120.0, stored_price=None, prices=only_entry,
+                           today=date(2026, 4, 7))
+    assert {h["horizon"]: h["status"] for h in inside["horizons"]}["3M"] == "pending"
+    after = score_version(issue=ISSUE, fair_value=120.0, stored_price=None, prices=only_entry,
+                          today=date(2026, 4, 30))
+    assert {h["horizon"]: h["status"] for h in after["horizons"]}["3M"] == "no_price"
+
+
+def test_valor_razonable_igual_al_precio_no_cuenta_direccion():
+    prices = _series(ISSUE, 400, lambda i: 100.0)
+    out = score_version(issue=ISSUE, fair_value=100.0, stored_price=None, prices=prices, today=date(2026, 4, 10))
+    h3 = next(h for h in out["horizons"] if h["horizon"] == "3M")
+    assert h3["status"] == "matured" and h3["direction_hit"] is None
+
+
+def test_veredicto_sin_vencidos_y_con_direccion_nula():
+    assert svc._judgement([{"status": "pending"}])[:3] == ("pending", "6M", "too_early")
+    assert svc._judgement([{"status": "no_price"}, {"status": "unit_mismatch"}]) == (
+        "excluded", "6M", "inconclusive", False, "no_price,unit_mismatch")
+    done = svc._judgement([{"horizon": "3M", "months": 3, "status": "matured", "direction_hit": None}])
+    assert done[:4] == ("complete", "3M", "inconclusive", False)
+    hit = svc._judgement([{"horizon": "3M", "months": 3, "status": "matured", "direction_hit": True}])
+    assert hit[2] == "hit"
