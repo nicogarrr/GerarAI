@@ -1,0 +1,56 @@
+{
+  "as_of": "2026-12-01",
+  "notes": "Baseline de producción. Universo y confianza desde Postgres; experiencia estimada con la pasada de QA de la misma fecha.",
+  "universe": {
+    "companies": 2138,
+    "companies_with_visible_thesis": 0,
+    "companies_with_decision_fields": 0,
+    "companies_with_visible_thesis_global": 2,
+    "companies_with_final_thesis_pending": 214,
+    "companies_with_final_valuation": 220,
+    "published_theses": 4,
+    "final_theses_pending": 803
+  },
+  "tenant": {
+    "new_user_published_theses": 0,
+    "new_user_final_theses": 0,
+    "owner_final_theses": 519,
+    "owner_published_theses": 1,
+    "first_thesis_generation_seconds": 161
+  },
+  "trust": {
+    "claims": 72813,
+    "claims_with_source": 72813,
+    "stale_layers_declared": true,
+    "contradictions_open": 0
+  },
+  "action": {
+    "alerts_delivered_30d": 24237,
+    "open_positions": 27,
+    "watch_items": 118,
+    "export_available": true,
+    "share_available": false
+  },
+  "learning": {
+    "published_theses": 4,
+    "published_theses_with_track_record": 2
+  },
+  "experience": {
+    "p95_load_ms": 2500,
+    "error_rate_pct": 1.0,
+    "mobile_ok_pct": 95
+  },
+  "economics": {
+    "capital_eur": 10000,
+    "excess_return_pp": 1.0,
+    "attribution_pct": 20,
+    "hours_saved_month": 2,
+    "hourly_value_eur": 25,
+    "sessions_month": 8,
+    "subscription_eur_month": 15,
+    "capital_at_risk_pct": 10,
+    "annual_loss_probability_pct": 5,
+    "loss_size_pct": 20,
+    "alert_lift_pct": 30
+  }
+}
