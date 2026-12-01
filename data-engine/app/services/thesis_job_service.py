@@ -680,6 +680,7 @@ def run_thesis_job(run_id: int) -> None:
     from app.llm.run_guard import activate
 
     guard_stack = contextlib.ExitStack()
+    call_ctx = None
     db = SessionLocal()
     try:
         # Bootstrap cross-tenant: el worker recibe solo run_id y el tenant
@@ -862,6 +863,11 @@ def run_thesis_job(run_id: int) -> None:
         try:
             # Guard por job (inactivo con max_posts=0). Dentro del try: un
             # fallo cerrado se registra como fallo del run, antes de la red.
+            from app.llm import call_context
+
+            call_ctx = guard_stack.enter_context(
+                call_context.activate(run_id, tenant.id if tenant is not None else None, payload.get("ticker"))
+            )
             _guard = build_run_guard(run, settings, db=db)
             if _guard is not None:
                 guard_stack.enter_context(activate(_guard))
@@ -1051,5 +1057,10 @@ def run_thesis_job(run_id: int) -> None:
             db.commit()
             raise
     finally:
+        if call_ctx is not None and call_ctx.calls:
+            logger.info(
+                "thesis.llm_summary run=%s tenant=%s ticker=%s %s",
+                call_ctx.run_id, call_ctx.tenant_id, call_context.safe_ticker(call_ctx.ticker), call_ctx.summary(),
+            )
         guard_stack.close()
         db.close()

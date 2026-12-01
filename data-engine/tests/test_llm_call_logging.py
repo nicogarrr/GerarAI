@@ -374,3 +374,75 @@ def test_modelo_persistido_vacio_conserva_el_pedido():
 
     response = _run(_provider(handler), _request())
     assert response.model == "deepseek-v4.1-flash"
+
+
+# --- Atribucion por corrida (call_context) ------------------------------------
+
+
+def _ok_handler(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json=_completion("deepseek-v4.1-flash"))
+
+
+def test_sin_contexto_de_corrida_la_linea_no_lleva_run(caplog):
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        _run(_provider(_ok_handler), _request())
+    (record,) = _call_lines(caplog)
+    assert "run=" not in record.getMessage()
+
+
+def test_con_contexto_la_linea_lleva_run_tenant_ticker_y_se_acumula(caplog):
+    from app.llm import call_context
+
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        with call_context.activate(330, 41, "AENA\nX y") as ctx:
+            _run(_provider(_ok_handler), _request(task="thesis_deep_narrative"))
+            _run(_provider(_ok_handler), _request(task="thesis_deep_narrative"))
+            _run(_provider(_ok_handler), _request(task="tesis_v2_a"))
+    assert call_context.current() is None
+    lines = _call_lines(caplog)
+    assert len(lines) == 3
+    fields = _fields(lines[0])
+    assert fields["run"] == "330" and fields["tenant"] == "41"
+    assert fields["ticker"] == "AENA_X_y"  # saneado: sin saltos de linea ni espacios
+    summary = ctx.summary()
+    assert summary["calls"] == 3
+    assert summary["by_task"]["thesis_deep_narrative"]["calls"] == 2
+    assert summary["by_task"]["tesis_v2_a"]["models"] == ["deepseek-v4.1-flash"]
+    assert summary["duration_ms"] == sum(c["duration_ms"] for c in ctx.calls)
+    assert FAKE_KEY not in json.dumps(ctx.calls)
+
+
+def test_llamada_fallida_tambien_se_registra_con_estado(caplog):
+    from app.llm import call_context
+
+    def boom(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"error": "x"})
+
+    with call_context.activate(1, 2, "AAPL") as ctx:
+        with pytest.raises(Exception):
+            _run(_provider(boom), _request())
+    assert [c["status"] for c in ctx.calls] == ["failed"]
+    assert ctx.calls[0]["output_tokens"] is None
+
+
+def test_tope_de_registros_y_no_op_sin_contexto():
+    from app.llm import call_context
+
+    call_context.record_call(task="t", model="m", status="ok", duration_ms=1, output_tokens=1)  # no-op
+    with call_context.activate(1, 1, None) as ctx:
+        for _ in range(call_context.MAX_CALLS + 25):
+            call_context.record_call(task=None, model="m", status="ok", duration_ms=2, output_tokens=0)
+        assert len(ctx.calls) == call_context.MAX_CALLS
+        assert call_context.log_fields().endswith("ticker=-")
+
+
+def test_safe_ticker_sanea_y_trunca_a_20():
+    from app.llm import call_context
+
+    assert call_context.safe_ticker("BRK.B") == "BRK.B"
+    assert call_context.safe_ticker("A B\nC") == "A_B_C"
+    assert call_context.safe_ticker(None) == "-"
+    assert call_context.safe_ticker("X" * 50) == "X" * 20
+    with call_context.activate(1, 2, "Y" * 40):
+        assert call_context.log_fields().endswith("ticker=" + "Y" * 20)
+
