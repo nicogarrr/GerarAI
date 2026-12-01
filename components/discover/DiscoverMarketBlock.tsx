@@ -28,7 +28,7 @@ function MoverList({
                             <p className="truncate text-xs text-gray-500" title={row.name}>{row.name}</p>
                         ) : null}
                     </div>
-                    <span className={`shrink-0 font-mono text-sm ${row.change_pct === null ? 'text-gray-500' : row.change_pct >= 0 ? 'text-good' : 'text-bad'}`}>
+                    <span className={`shrink-0 font-mono text-sm ${row.change_pct === null || row.change_pct === 0 ? 'text-gray-500' : row.change_pct > 0 ? 'text-good' : 'text-bad'}`}>
                         {row.change_pct === null
                             ? fmt.na
                             : fmt.formatPercent(row.change_pct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
