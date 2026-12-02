@@ -12,6 +12,7 @@ import { ParticipationFilingsPanel } from '@/components/research/ParticipationFi
 import { FactTable } from '@/components/research/FactsPanels';
 import BlockedValuation from '@/components/research/BlockedValuation';
 import { ThesisSummary } from '@/components/research/ThesisSummary';
+import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
 import { CompanyNavigation } from '@/components/research/CompanyNavigation';
 import BrainAskForm from '@/components/research/BrainAskForm';
 import LegacyChatRedirect from '@/components/research/LegacyChatRedirect';
@@ -1198,6 +1199,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                   </p>
                 ) : null}
                 <ThesisSummary thesis={snapshot.latest_thesis} model={snapshot.model_summary} locale={locale} />
+                <ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {/*
                       Leer la tesis es la acción principal de una ficha (por eso
@@ -1460,6 +1462,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
             latestDraftVersion={data.historyDetail.history.filter((entry) => entry.status !== 'published').map((entry) => entry.version).reduce((a, b) => Math.max(a, b), 0) || null}
             ticker={ticker}
           />
+          {/* El informe tipo analista tenía contenido real (escenarios, TIR,
+              SOTP y conclusión) escondido en el menú «…». Se ofrece en la
+              pestaña Tesis, junto a las demás salidas del documento. */}
+          <Button asChild variant="outline">
+            <Link href={`/research/${encodeURIComponent(ticker)}/informe`}>
+              <FileText className="mr-2 h-4 w-4" />{t('research.informe.link')}
+            </Link>
+          </Button>
           <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.history.length })}</Badge>
           <Badge variant="outline">{t('research.fichaClaimsCount', { count: data.claims.length })}</Badge>
         </div>

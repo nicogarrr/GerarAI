@@ -140,6 +140,15 @@
   "fichaLatestThesis": "Latest thesis",
   "fichaSharedThesis": "Shared",
   "fichaAuditedDraftNotice": "Audited thesis, pending publication. The text is not approved and is not a published recommendation.",
+  "thesisDecision": {
+    "title": "Decision summary",
+    "expected": "Expected value",
+    "price": "Current price",
+    "margin": "Margin of safety",
+    "catalysts": "Catalysts",
+    "invalidation": "Thesis breaks if",
+    "reviewed": "Last review: {date}"
+  },
   "fichaReadFullThesis": "Read full thesis",
   "fichaRegenerateThesis": "Regenerate thesis",
   "fichaGenerateFirstThesis": "Generate the first thesis",
