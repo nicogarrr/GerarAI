@@ -41,6 +41,7 @@ import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
 import { visitedTickers } from '@/lib/research/visit-baseline';
+import { isOnboardingComplete, markOnboardingComplete } from '@/lib/home/onboarding-completion';
 import HomeAttention from '@/components/HomeAttention';
 
 interface PersonalizedOverviewProps {
@@ -275,6 +276,34 @@ function OnboardingSteps({
 
     const completed = steps.filter((step) => step.status === 'done').length;
     const next = steps.find((step) => step.status !== 'done') ?? null;
+
+    // Al completar los cuatro pasos la tarjeta se retira sola y no vuelve:
+    // el alta ya está hecha. Persistido en ESTE navegador
+    // (onboarding-completion); sin storage solo se oculta en la sesión en
+    // que se completa.
+    const [dismissed, setDismissed] = useState(false);
+    /* eslint-disable react-hooks/set-state-in-effect -- lectura única de localStorage al montar y marca única al completar; no hay fuente externa suscribible sin duplicar el estado. */
+    useEffect(() => {
+        try {
+            if (isOnboardingComplete(window.localStorage)) {
+                setDismissed(true);
+                return;
+            }
+        } catch {
+            // Sin acceso a storage: se decide con el estado de la sesión.
+        }
+        if (completed === 4) {
+            try {
+                markOnboardingComplete(window.localStorage);
+            } catch {
+                // Sin acceso a storage: se oculta igualmente en esta sesión.
+            }
+            setDismissed(true);
+        }
+    }, [completed]);
+    /* eslint-enable react-hooks/set-state-in-effect */
+
+    if (dismissed) return null;
 
     return (
         <div>
