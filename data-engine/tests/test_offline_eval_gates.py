@@ -85,3 +85,13 @@ def test_evidence_gate_rejects_impossible_dates():
         assert gate(_case([{**base, "as_of": bad}]))["passed"] is False, bad
     for good in ("2026-09-01", "2026-09-01T10:00:00Z"):
         assert gate(_case([{**base, "as_of": good}]))["passed"] is True, good
+
+
+def test_evidence_gate_rejects_malformed_time_and_alternate_forms():
+    from evals.gates import gate_evidence_sourced_and_dated as gate
+
+    base = {"id": "ev-1", "source": "s", "provenance": "OFICIAL"}
+    for bad in ("2026-09-01T25:99", "2026-09-01Tgarbage", "2026-09-01T", "20260901", "2026-W36-1"):
+        assert gate(_case([{**base, "as_of": bad}]))["passed"] is False, bad
+    for good in ("2026-09-01T10:30", "2026-09-01T10:30:00+02:00"):
+        assert gate(_case([{**base, "as_of": good}]))["passed"] is True, good
