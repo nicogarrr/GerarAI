@@ -188,3 +188,95 @@ def test_ensure_traceable_wacc_refreshes_when_there_is_no_metric_at_all(refresh_
         db.commit()
         assert wacc_input_service.ensure_traceable_wacc(db, company) == {"missing": []}
         assert refresh_log == ["AAPL"]
+
+
+# --- commit previo y rollback del except -------------------------------------------------
+@pytest.fixture
+def tx_log(monkeypatch):
+    """Marca commit/rollback de Session en el mismo log que las llamadas espiadas."""
+    from sqlalchemy.orm import Session
+
+    log: list[str] = []
+    real_commit, real_rollback = Session.commit, Session.rollback
+
+    def commit(self):
+        log.append("commit")
+        return real_commit(self)
+
+    def rollback(self):
+        log.append("rollback")
+        return real_rollback(self)
+
+    monkeypatch.setattr(Session, "commit", commit)
+    monkeypatch.setattr(Session, "rollback", rollback)
+    return log
+
+
+def test_job_commits_before_the_wacc_network_call(monkeypatch, tx_log):
+    open_tx: list[bool] = []
+
+    def wacc(db, company):
+        tx_log.append("wacc")
+        open_tx.append(db.in_transaction())
+
+    def calculate_all(self, db, company, persist=True):
+        tx_log.append("metrics")
+        return []
+
+    def generate(self, db, ticker, force_new_version=False, phase_callback=None, **kwargs):
+        tx_log.append("generate")
+        for phase in jobs.THESIS_PHASES:
+            if phase_callback:
+                phase_callback(phase)
+
+        class _T:
+            id = 7
+            version = 1
+            status = "final"
+
+        return _T()
+
+    monkeypatch.setattr(wacc_input_service, "ensure_traceable_wacc", wacc)
+    monkeypatch.setattr(MetricCalculationService, "calculate_all", calculate_all)
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    jobs.run_thesis_job(run.id)
+    assert tx_log.index("wacc") > 0 and tx_log[tx_log.index("wacc") - 1] == "commit"
+    # la lectura de resolve_company no queda abierta durante la llamada de red
+    assert open_tx == [False]
+    assert tx_log.index("wacc") < tx_log.index("metrics") < tx_log.index("generate")
+
+
+@pytest.mark.parametrize("failing", ["wacc", "metrics"])
+def test_failure_in_wacc_or_metrics_rolls_back_before_generating(monkeypatch, tx_log, failing):
+    def wacc(db, company):
+        tx_log.append("wacc")
+        if failing == "wacc":
+            raise RuntimeError("boom")
+
+    def calculate_all(self, db, company, persist=True):
+        tx_log.append("metrics")
+        raise RuntimeError("boom")
+
+    def generate(self, db, ticker, force_new_version=False, phase_callback=None, **kwargs):
+        tx_log.append("generate")
+        for phase in jobs.THESIS_PHASES:
+            if phase_callback:
+                phase_callback(phase)
+
+        class _T:
+            id = 7
+            version = 1
+            status = "final"
+
+        return _T()
+
+    monkeypatch.setattr(wacc_input_service, "ensure_traceable_wacc", wacc)
+    monkeypatch.setattr(MetricCalculationService, "calculate_all", calculate_all)
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    jobs.run_thesis_job(run.id)
+    failed_at = tx_log.index(failing)
+    between = tx_log[failed_at + 1 : tx_log.index("generate")]
+    assert between == ["rollback"]
+    assert _status(run.id) == "succeeded"
