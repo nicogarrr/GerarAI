@@ -144,3 +144,42 @@ def test_deep_narrative_and_expert_inputs_are_persisted_in_basis(db, monkeypatch
     narrative = version.valuation_basis["narrative_model"]
     assert narrative["model"] == "go-x"
     assert narrative["workflow"] == "thesis_deep_narrative"
+
+
+def test_same_fingerprint_with_savepoint_rolls_back_explicitly(db, monkeypatch):
+    """El atajo por fingerprint debe liberar el savepoint recibido."""
+    from unittest.mock import MagicMock
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    first = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    savepoint = MagicMock()
+    again = service._generate_atomic(db, "POOL", savepoint=savepoint, stored_evidence_only=True)
+    assert again.id == first.id
+    assert _version_count(db) == 1
+    savepoint.rollback.assert_called_once_with()
+
+
+def test_same_insufficient_signature_with_savepoint_rolls_back_explicitly(db, monkeypatch):
+    """El atajo por firma insufficient tambien debe liberar el savepoint."""
+    from unittest.mock import MagicMock
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_INSUFFICIENT)
+    first = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert first.status == "insufficient_data"
+    savepoint = MagicMock()
+    again = service._generate_atomic(db, "POOL", savepoint=savepoint, stored_evidence_only=True)
+    assert again.id == first.id
+    assert _version_count(db) == 1
+    savepoint.rollback.assert_called_once_with()
+
+
+def test_force_new_version_creates_new_version_even_with_same_fingerprint(db, monkeypatch):
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    first = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    second = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert second.id != first.id
+    assert second.version == first.version + 1
+    assert _version_count(db) == 2
