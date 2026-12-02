@@ -19,6 +19,11 @@ Por defecto solo re-encola fuentes `indexed` (las `queued`/`processing` son
 trabajo en vuelo del pipeline); `--include-failed` suma las `failed` y
 `--source-id` relanza ids concretos sin filtro de estado.
 
+El payload nuevo incluye ``public_shared`` (derechos ``public_domain`` u
+``open_license``). Un reindex completo lo regenera; para puntos viejos sin
+re-embeder esta ``scripts/backfill_qdrant_public_shared.py`` (tambien rellena la
+coleccion del chat de biblioteca).
+
 Uso (dentro del contenedor backend, con Postgres y Redis alcanzables):
     python scripts/reindex_knowledge_library.py                    # dry-run
     python scripts/reindex_knowledge_library.py --user-id nico@gerar.ai --apply

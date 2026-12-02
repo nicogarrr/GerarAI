@@ -152,7 +152,7 @@ def test_ensure_collection_crea_coleccion_e_indices_si_falta(monkeypatch):
     client = _FakeQdrantClient(collections=[])
     idx._ensure_collection(client)
     assert client.created_collections[0][0] == "portfolio_research_documents"
-    assert client.created_indexes == ["tenant_id", "ticker", "entity_type"]
+    assert client.created_indexes == ["tenant_id", "ticker", "entity_type", "public_shared"]
 
 
 def test_ensure_payload_indexes_solo_crea_los_que_faltan(monkeypatch):
@@ -162,7 +162,7 @@ def test_ensure_payload_indexes_solo_crea_los_que_faltan(monkeypatch):
         payload_schema={"tenant_id": object()},
     )
     idx._ensure_payload_indexes(client, "portfolio_research_documents")
-    assert client.created_indexes == ["ticker", "entity_type"]
+    assert client.created_indexes == ["ticker", "entity_type", "public_shared"]
 
 
 def test_query_filter_siempre_incluye_tenant(monkeypatch):
@@ -171,8 +171,25 @@ def test_query_filter_siempre_incluye_tenant(monkeypatch):
     assert f is not None
     conds = {c.key: c.match.value for c in f.must}
     assert conds == {"ticker": "AAPL", "tenant_id": 7, "entity_type": "document_chunk"}
+    assert f.should is None
     f2 = idx._query_filter(None, 7)
     assert [c.key for c in f2.must] == ["tenant_id"]
+
+
+def test_query_filter_include_public_es_tenant_or_publico(monkeypatch):
+    idx = _index(monkeypatch)
+    flt = idx._query_filter(
+        "AAPL", 7, entity_type="knowledge_chunk", include_public=True
+    )
+    assert {c.key for c in flt.must} == {"ticker", "entity_type"}
+    assert {c.key: c.match.value for c in flt.should} == {
+        "tenant_id": 7,
+        "public_shared": True,
+    }
+    # Sin tenant solo queda la rama publica: no hay privado que preservar.
+    public = idx._query_filter(None, None, include_public=True)
+    assert [c.key for c in public.must] == ["public_shared"]
+    assert public.should is None
 
 
 @pytest.fixture
@@ -320,6 +337,27 @@ def test_search_denso_mapea_contrato_estable(monkeypatch):
     # la busqueda filtra siempre por tenant y por el ticker pedido
     conds = {c.key: c.match.value for c in captured["query_filter"].must}
     assert conds == {"ticker": "RAG", "tenant_id": 1}
+
+
+def test_search_include_public_permite_corpus_sin_tenant(monkeypatch):
+    idx = _index(monkeypatch)
+    client = _FakeQdrantClient(collections=["portfolio_research_documents"])
+    captured = {}
+
+    def _query(**kwargs):
+        captured.update(kwargs)
+        return type("QR", (), {"points": []})()
+
+    client.query_points = _query
+    monkeypatch.setattr(rag.RAGIndex, "client", lambda self: client)
+    monkeypatch.setattr(rag.RAGIndex, "_dense_vectors", lambda self, texts: [[0.1] * 384])
+    assert idx.search("margen", tenant_id=None, include_public=True) == []
+    conds = {c.key: c.match.value for c in captured["query_filter"].must}
+    assert conds == {"public_shared": True}
+    # Sin include_public el tenant sigue siendo obligatorio y no se consulta.
+    client.queries.clear()
+    assert idx.search("margen", tenant_id=None) == []
+    assert client.queries == []
 
 
 def test_search_error_devuelve_vacio_sin_leak(monkeypatch):

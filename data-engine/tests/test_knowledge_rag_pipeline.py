@@ -19,6 +19,7 @@ from app.services.knowledge_rag.domain import (
     Section,
     SourceMetadata,
     SourceMetadataError,
+    is_public_rights,
     sha256_hex,
 )
 from app.services.knowledge_rag.ingest import (
@@ -32,7 +33,7 @@ from app.services.knowledge_rag.ingest import (
 )
 from app.services.knowledge_rag.rerank import RerankPostprocessor
 from app.services.knowledge_rag.retrieval import search_knowledge
-from app.services.knowledge_rag.store import KnowledgeStore, SearchFilters
+from app.services.knowledge_rag.store import KnowledgeStore, SearchFilters, build_filter
 from tests.knowledge_rag_helpers import FakeEmbedder, fake_count
 
 CFG = ChunkConfig(child_max_tokens=50, child_overlap_tokens=8, parent_max_tokens=160)
@@ -168,6 +169,94 @@ def test_tenant_isolation(db, store, tmp_path) -> None:
         resolve_parents=parent_resolver(db),
     )
     assert mine.citations and other.citations == []
+
+
+@pytest.mark.parametrize(
+    ("rights", "expected"),
+    [
+        ("public_domain", True),
+        ("open_license", True),
+        ("owner_licensed", False),
+        ("private_use", False),
+        ("unknown", False),
+    ],
+)
+def test_public_shared_only_for_redistributable_rights(rights, expected) -> None:
+    assert is_public_rights(rights) is expected
+
+
+def test_build_filter_private_search_keeps_tenant_in_must() -> None:
+    flt = build_filter(7, SearchFilters())
+    conditions = {c.key: c.match.value for c in flt.must}
+    assert conditions == {"tenant_id": 7, "corpus": "evergreen"}
+    assert flt.should is None
+
+
+def test_build_filter_include_public_is_tenant_or_public() -> None:
+    flt = build_filter(7, SearchFilters(include_public=True, languages=("es",)))
+    must_keys = {c.key for c in flt.must}
+    assert "tenant_id" not in must_keys and "language" in must_keys
+    assert {c.key: c.match.value for c in flt.should} == {
+        "tenant_id": 7,
+        "public_shared": True,
+    }
+
+
+def test_build_filter_public_only_ignores_tenant_and_defaults_to_public() -> None:
+    for tenant_id in (7, None):
+        flt = build_filter(tenant_id, SearchFilters(public_only=True))
+        assert {c.key: c.match.value for c in flt.must} == {
+            "public_shared": True,
+            "corpus": "evergreen",
+        }
+        assert flt.should is None
+    no_tenant = build_filter(None, SearchFilters(include_public=True))
+    assert [c.key for c in no_tenant.must] == ["public_shared", "corpus"]
+    assert no_tenant.should is None
+
+
+def test_build_filter_rejects_ambiguous_public_scope() -> None:
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        build_filter(7, SearchFilters(include_public=True, public_only=True))
+
+
+def test_public_corpus_crosses_tenant_but_private_stays_home(db, store, tmp_path) -> None:
+    public = _ingest(
+        db, store, tmp_path, "pub.txt", "margen de seguridad publico compartido",
+        _meta(title="Publica", source_uri="https://example.org/publica.pdf"),
+    )
+    own_private = _ingest(
+        db, store, tmp_path, "own.txt", "margen de seguridad privado tenant uno",
+        _meta(title="Privada uno", source_uri="https://example.org/privada-1.pdf",
+              rights="private_use"),
+    )
+    db.info["tenant_id"] = 2
+    other_private = _ingest(
+        db, store, tmp_path, "other.txt", "margen de seguridad privado tenant dos",
+        _meta(title="Privada dos", source_uri="https://example.org/privada-2.pdf",
+              rights="owner_licensed"),
+        tenant=2,
+    )
+    db.info["tenant_id"] = 1
+
+    points, _ = store.client.scroll("knowledge_test", limit=100, with_payload=True)
+    public_by_source = {p.payload["source_id"]: p.payload["public_shared"] for p in points}
+    assert public_by_source[public.source.id] is True
+    assert public_by_source[own_private.source.id] is False
+    assert public_by_source[other_private.source.id] is False
+
+    def run(tenant_id, filters):
+        return search_knowledge(
+            "margen de seguridad", tenant_id=tenant_id, store=store, embedder=FakeEmbedder(),
+            resolve_parents=parent_resolver(db), filters=filters, top_k=10,
+        )
+
+    assert {c.title for c in run(2, SearchFilters()).citations} == set()
+    assert {c.title for c in run(2, SearchFilters(include_public=True)).citations} == {"Publica"}
+    assert {c.title for c in run(1, SearchFilters(include_public=True)).citations} == {
+        "Publica", "Privada uno",
+    }
+    assert {c.title for c in run(None, SearchFilters(public_only=True)).citations} == {"Publica"}
 
 
 def test_tampered_parent_text_drops_the_citation(db, store, tmp_path) -> None:

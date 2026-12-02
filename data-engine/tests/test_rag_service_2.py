@@ -77,8 +77,17 @@ def db():
         yield session
 
 
-def _knowledge_doc(db: Session, with_chunks: bool = True) -> KnowledgeDocument:
-    doc = KnowledgeDocument(tenant_id=1, title="Carta 2024", document_type="fund_letter")
+def _knowledge_doc(
+    db: Session,
+    with_chunks: bool = True,
+    *,
+    document_type: str = "fund_letter",
+    metadata: dict | None = None,
+) -> KnowledgeDocument:
+    doc = KnowledgeDocument(
+        tenant_id=1, title="Carta 2024", document_type=document_type,
+        metadata_=metadata or {},
+    )
     db.add(doc)
     db.flush()
     if with_chunks:
@@ -121,9 +130,30 @@ def test_ingest_knowledge_happy_path_payload(db, monkeypatch):
     assert all(p.payload["tenant_id"] == 1 for p in points)
     assert all(p.payload["entity_type"] == "knowledge_chunk" for p in points)
     assert all(p.payload["knowledge_document_id"] == doc.id for p in points)
+    assert all(p.payload["public_shared"] is False for p in points)
     assert points[0].payload["page_number"] == 1
     chunks = db.query(KnowledgeChunk).order_by(KnowledgeChunk.chunk_index).all()
     assert all(c.qdrant_point_id for c in chunks)
+
+
+def test_ingest_knowledge_public_shared_solo_para_documentos_del_gate(db, monkeypatch):
+    _index(monkeypatch)
+    public = _knowledge_doc(
+        db, metadata={"public": True, "public_license": "cc-by"},
+    )
+    private = _knowledge_doc(
+        db, document_type="own_thesis",
+        metadata={"public": True, "public_license": "cc-by"},
+    )
+    client = _FakeQdrantClient()
+    monkeypatch.setattr(rag.RAGIndex, "client", lambda self: client)
+    monkeypatch.setattr(rag.RAGIndex, "_dense_vectors", lambda self, texts: [[0.1] * 384 for _ in texts])
+    rag.RAGIndex().ingest_knowledge_document(db, public)
+    rag.RAGIndex().ingest_knowledge_document(db, private)
+    public_points = client.upserts[0][1]
+    private_points = client.upserts[1][1]
+    assert all(p.payload["public_shared"] is True for p in public_points)
+    assert all(p.payload["public_shared"] is False for p in private_points)
 
 
 def test_ingest_knowledge_dims_mismatch(db, monkeypatch):

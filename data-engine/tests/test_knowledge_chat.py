@@ -114,6 +114,64 @@ def test_semantic_payload_rehydrated_and_foreign_chunk_refused(monkeypatch):
     assert rows[0][0].content.startswith("We buy wonderful")
 
 
+def _cross_tenant_library():
+    db = Session(create_engine("sqlite://"))
+    Base.metadata.create_all(db.get_bind())
+    specs = [
+        (1, "fund_letter", {}, "Tenant one buys wonderful businesses and repurchases shares."),
+        (2, "fund_letter", {"public": True, "public_license": "cc-by"},
+         "Public letter explains when repurchases create value."),
+        (2, "fund_letter", {}, "Private tenant two repurchases secret memo."),
+        (2, "own_thesis", {"public": True, "public_license": "cc-by"},
+         "Public-looking own thesis with private repurchases notes."),
+    ]
+    for tenant, kind, meta, text in specs:
+        doc = KnowledgeDocument(
+            tenant_id=tenant, title=f"{kind}-{len(text)}", author="Buffett",
+            document_type=kind, status="ready", metadata_=meta,
+        )
+        db.add(doc)
+        db.flush()
+        db.add(KnowledgeChunk(
+            tenant_id=tenant, knowledge_document_id=doc.id, chunk_index=0, content=text,
+        ))
+    db.commit()
+    db.info["tenant_id"] = 1
+    return db
+
+
+def test_semantic_retrieval_includes_public_tenant_but_never_foreign_private(monkeypatch):
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "1")
+    db = _cross_tenant_library()
+    calls = {}
+    from app.services.rag import RAGIndex
+
+    def search(*args, **kwargs):
+        calls.update(kwargs)
+        return [{"entity_id": 2}, {"entity_id": 3}, {"entity_id": 4}, {"entity_id": 1}]
+
+    monkeypatch.setattr(RAGIndex, "search", search)
+    rows, _ = retrieve(db, "repurchases", scope="library")
+    assert calls["include_public"] is True
+    assert {doc.id for _, doc in rows} == {1, 2}
+
+
+def test_semantic_collection_scope_never_opens_public_corpus(monkeypatch):
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "1")
+    db = _cross_tenant_library()
+    calls = {}
+    from app.services.rag import RAGIndex
+
+    def search(*args, **kwargs):
+        calls.update(kwargs)
+        return [{"entity_id": 2}]
+
+    monkeypatch.setattr(RAGIndex, "search", search)
+    rows, _ = retrieve(db, "repurchases", scope="library", collection_id=99)
+    assert calls["include_public"] is False
+    assert rows == []
+
+
 def test_paid_configuration_never_calls_provider(monkeypatch):
     monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "0")
     import app.services.knowledge_chat as chat
