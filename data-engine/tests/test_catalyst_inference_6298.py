@@ -320,3 +320,62 @@ def test_a_real_future_date_suppresses_every_inference(env):
     cats = env.catalysts()
     assert [c["source"] for c in cats] == ["earnings_calendar"]
     assert not any(c.get("estimated") for c in cats)
+
+
+# --- veracidad: nunca una fecha pasada como estimada ----------------------------------------------
+
+
+@pytest.mark.parametrize("days", [810, 811, 900, 1000, 3000])
+def test_filing_cadence_next_never_returns_a_date_in_the_past(days):
+    result = ThesisService._filing_cadence_next([d(-days)], TODAY)
+    assert result is None or result > TODAY
+
+
+def test_filing_cadence_next_with_a_very_old_report_is_none():
+    assert ThesisService._filing_cadence_next([d(-1000)], TODAY) is None
+
+
+def test_filing_cadence_next_last_reachable_quarter_is_still_returned():
+    # 1 + 8 saltos de 90 d desde el ultimo informe: 810 d.
+    assert ThesisService._filing_cadence_next([d(-719)], TODAY) == d(1)
+    assert ThesisService._filing_cadence_next([d(-720)], TODAY) == d(90)
+    assert ThesisService._filing_cadence_next([d(-810)], TODAY) is None  # caeria hoy: no es futuro
+
+
+def test_catalysts_do_not_publish_a_past_estimated_filing_date(env):
+    env.sec_quarters(1000, 1090, 1180)
+    assert env.catalysts() == []
+
+
+def test_sec_fallback_states_its_basis(env):
+    env.sec_quarters(270, 180, 90)
+    [item] = env.catalysts()
+    assert item["basis"] == "intervalo entre los últimos 10-Q/10-K"
+
+
+def test_earnings_cadence_states_its_basis(env):
+    env.past_earnings(270, 180, 90)
+    [item] = env.catalysts()
+    assert item["basis"] == "intervalo entre resultados anteriores"
+
+
+def test_dividend_cadence_states_its_basis(env):
+    env.past_dividends(270, 180, 90)
+    [item] = env.catalysts()
+    assert item["basis"] == "intervalo entre dividendos anteriores"
+
+
+def test_earnings_today_is_a_real_upcoming_date_not_a_cadence_input(env):
+    env.past_earnings(180, 90)
+    env.db.add(EarningsDate(ticker="INFR", event_date=TODAY, source="hoy", source_label="Y"))
+    env.db.commit()
+    cats = env.catalysts()
+    assert [c["source"] for c in cats] == ["earnings_calendar"]
+    assert cats[0]["date"] == TODAY.isoformat()
+
+
+def test_earnings_cadence_rolls_forward_to_the_first_future_date(env):
+    env.past_earnings(90, 60)  # huecos de 30: -30 y 0 ya no son futuro
+    [item] = env.catalysts()
+    assert item["source"] == "earnings_cadence"
+    assert item["date"] == d(30).isoformat()
