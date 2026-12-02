@@ -1,9 +1,11 @@
 """Seguir inversores (fase 3): follow anclado al comentario, identidad del
 autor resuelta en backend, idempotente, topes 50 activos / 20 altas al dia,
 marcado y orden seguidos-primero en el listado, sin contadores."""
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session
 
 from app.api.routes import thesis as routes
@@ -243,3 +245,123 @@ def test_routes_map_follow_and_unfollow_errors(engine):
         routes.thesis_comment_follow(9999, db)
     assert exc.value.status_code == 404
     db.close()
+
+
+def test_list_issues_one_follow_query_and_none_when_anonymous(engine):
+    ids = _setup3(engine)
+    db = _s(engine, 4, "f")
+    tc.follow_comment_author(db, ids[0])
+    db.close()
+    counts = {"n": 0}
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _count(conn, cursor, statement, parameters, context, executemany):
+        if "thesis_investor_follow" in statement:
+            counts["n"] += 1
+
+    try:
+        tc.list_comments(_s(engine, 4, "f"), "PLTR")
+        assert counts["n"] == 1  # una sola consulta de follows con N comentarios
+        counts["n"] = 0
+        tc.list_comments(Session(engine), "PLTR")  # anonimo: ni la consulta
+        assert counts["n"] == 0
+    finally:
+        event.remove(engine, "before_cursor_execute", _count)
+
+
+def test_follow_hidden_comment_is_404_and_leaks_nothing(engine):
+    ids = _setup3(engine)
+    with Session(engine) as w:
+        w.execute(text("UPDATE thesis_comments SET status='hidden' WHERE id=:i"), {"i": ids[0]})
+        w.commit()
+    db = _s(engine, 4, "f")
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(db, ids[0])
+    assert exc.value.status_code == 404
+    assert "autor_1" not in str(exc.value.detail)
+    db.close()
+    # El propio autor, que si ve su oculto en el listado, no puede seguirse: 422.
+    mine = _s(engine, 1, "u")
+    with pytest.raises(tc.CommentError) as exc2:
+        tc.follow_comment_author(mine, ids[0])
+    assert exc2.value.status_code == 422
+    mine.close()
+
+
+def test_unfollow_allowed_on_removed_comment_and_frees_slot(engine, monkeypatch):
+    ids = _setup3(engine)
+    monkeypatch.setattr(tc, "MAX_ACTIVE_FOLLOWS", 1)
+    db = _s(engine, 4, "f")
+    tc.follow_comment_author(db, ids[0])
+    with Session(engine) as w:
+        w.execute(text("UPDATE thesis_comments SET status='removed' WHERE id=:i"), {"i": ids[0]})
+        w.commit()
+    assert tc.unfollow_comment_author(db, ids[0]) == {"followed": False}
+    assert db.execute(text("SELECT COUNT(*) FROM thesis_investor_follows")).scalar() == 0
+    assert tc.follow_comment_author(db, ids[1])["followed"] is True  # hueco liberado
+    db.close()
+
+
+def test_daily_cap_counts_altas_even_after_unfollow_cycles(engine, monkeypatch):
+    ids = _setup3(engine)
+    monkeypatch.setattr(tc, "MAX_ACTIVE_FOLLOWS", 99)
+    monkeypatch.setattr(tc, "MAX_NEW_FOLLOWS_PER_DAY", 2)
+    db = _s(engine, 4, "f")
+    tc.follow_comment_author(db, ids[0])
+    tc.unfollow_comment_author(db, ids[0])
+    tc.follow_comment_author(db, ids[0])  # segunda alta del mismo par: cuenta
+    tc.unfollow_comment_author(db, ids[0])
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(db, ids[0])
+    assert exc.value.status_code == 429
+    db.close()
+
+
+def test_daily_window_ignores_altas_older_than_a_day(engine, monkeypatch):
+    ids = _setup3(engine)
+    monkeypatch.setattr(tc, "MAX_NEW_FOLLOWS_PER_DAY", 1)
+    db = _s(engine, 4, "f")
+    tc.follow_comment_author(db, ids[0])
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(db, ids[1])
+    assert exc.value.status_code == 429
+    old = datetime.now(UTC) - timedelta(hours=25)
+    db.execute(text("UPDATE thesis_investor_follow_events SET created_at=:old"), {"old": old})
+    db.commit()
+    assert tc.follow_comment_author(db, ids[1])["followed"] is True
+    db.close()
+
+
+def test_two_authors_of_same_tenant_are_both_followable(engine):
+    _publish(engine)
+    _hold(engine, 1)
+    c1 = _comment(engine, 1, "a", "autor_a")
+    c2 = _comment(engine, 1, "b", "autor_b", body="Otro comentario razonable sobre la tesis.")
+    db = _s(engine, 4, "f")
+    assert tc.follow_comment_author(db, c1)["followed"] is True
+    assert tc.follow_comment_author(db, c2)["followed"] is True
+    assert db.execute(text("SELECT COUNT(*) FROM thesis_investor_follows")).scalar() == 2
+    db.close()
+
+
+def test_same_user_id_in_two_tenants_stays_isolated(engine, monkeypatch):
+    # Mismo user_id "u" en dos tenants siguiendo AL MISMO autor: cada filtro por
+    # tenant (pares del listado, follow existente, cupo de activos, borrado)
+    # es lo unico que los separa.
+    ids = _setup3(engine)
+    monkeypatch.setattr(tc, "MAX_ACTIVE_FOLLOWS", 1)
+    a = _s(engine, 4, "u")
+    tc.follow_comment_author(a, ids[0])
+    b = _s(engine, 5, "u")
+    out = tc.list_comments(b, "PLTR")
+    assert [c["followed"] for c in out["comments"]] == [False, False, False]
+    # Su cupo de activos es el suyo: con 1 follow ajeno, b aun no toca el tope.
+    assert tc.follow_comment_author(b, ids[0])["followed"] is True
+    assert b.execute(text("SELECT COUNT(*) FROM thesis_investor_follows")).scalar() == 2
+    # El unfollow de b no borra la fila de a.
+    assert tc.unfollow_comment_author(b, ids[0]) == {"followed": False}
+    assert b.execute(text("SELECT COUNT(*) FROM thesis_investor_follows")).scalar() == 1
+    out_a = tc.list_comments(a, "PLTR")
+    assert [c["followed"] for c in out_a["comments"]] == [True, False, False]
+    a.close()
+    b.close()
