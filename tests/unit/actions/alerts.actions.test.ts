@@ -12,8 +12,11 @@ vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
 
 import { AppError } from '@/lib/types/errors';
 import {
+    actOnTriggeredAlert,
     createAlert,
     deleteAlert,
+    getAlertAnalysis,
+    getAlertTickerQuote,
     getUserAlerts,
     getUserAlertsResult,
     getRecentTriggeredAlerts,
@@ -274,5 +277,66 @@ describe('getRecentTriggeredAlerts', () => {
             channels: [], ticker: null, sourceUrl: null, companyName: null,
             eventDate: null, eventDateSource: null, eventForm: null, eventHeadline: null,
         });
+    });
+});
+
+describe('actOnTriggeredAlert y getAlertAnalysis', () => {
+    const row = {
+        id: 12, title: 'AAPL > 150', message: 'Se disparó', severity: 'high', status: 'acknowledged',
+        alert_type: 'price_above', channels: ['in_app'], metadata: { deliveries: {} },
+        ticker: 'AAPL', last_triggered_at: '2026-10-27T10:00:01Z', source_url: null,
+        created_at: '2026-10-01T00:00:00Z',
+    };
+
+    it('envía la acción de triaje al backend e invalida las cachés', async () => {
+        researchRequest.mockResolvedValue(row);
+        const result = await actOnTriggeredAlert(12, 'acknowledge');
+        expect(researchRequest).toHaveBeenCalledWith('/api/alerts/12/action', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'acknowledge', actor: 'user' }),
+        });
+        expect(result.status).toBe('acknowledged');
+        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:active');
+    });
+
+    it('rechaza ids o acciones inválidas antes de llamar al backend', async () => {
+        await expect(actOnTriggeredAlert(0, 'acknowledge')).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'alertId' });
+        await expect(actOnTriggeredAlert(5, 'bad' as never)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'action' });
+        await expect(getAlertAnalysis(-1)).rejects.toMatchObject({ code: 'VALIDATION_ERROR', field: 'alertId' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('consulta el análisis de la alerta', async () => {
+        const analysis = { alert_id: 12, versions: [] };
+        researchRequest.mockResolvedValue(analysis);
+        expect(await getAlertAnalysis(12)).toEqual(analysis);
+        expect(researchRequest).toHaveBeenCalledWith('/api/alerts/12/analysis');
+    });
+});
+
+describe('getAlertTickerQuote', () => {
+    it('normaliza peniques GBX a GBP y conserva divisa sin inventar USD', async () => {
+        researchRequest.mockResolvedValueOnce({ price: 1500, currency: 'GBX', trading_date: '2026-12-01' });
+        expect(await getAlertTickerQuote('cgeo.l')).toEqual({
+            symbol: 'CGEO.L',
+            price: 15,
+            currency: 'GBP',
+            tradingDate: '2026-12-01',
+        });
+
+        researchRequest.mockResolvedValueOnce({ price: 42.5, currency: null, regular_close_date: '2026-12-01' });
+        expect(await getAlertTickerQuote('ACME')).toEqual({
+            symbol: 'ACME',
+            price: 42.5,
+            currency: null,
+            tradingDate: '2026-12-01',
+        });
+    });
+
+    it('devuelve null ante precio ausente o fallo del backend', async () => {
+        researchRequest.mockResolvedValueOnce({ price: null, currency: 'USD' });
+        expect(await getAlertTickerQuote('AAPL')).toBeNull();
+        researchRequest.mockRejectedValueOnce(new Error('offline'));
+        expect(await getAlertTickerQuote('AAPL')).toBeNull();
     });
 });

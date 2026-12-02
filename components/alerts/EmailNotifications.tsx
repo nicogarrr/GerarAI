@@ -14,7 +14,7 @@ import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
  * Avisos por correo a la direccion propia del usuario (la de su sesion), con
  * opt-in por tipo. Sin SMTP en el servidor la seccion avisa y no deja activar.
  */
-export default function EmailNotifications() {
+export default function EmailNotifications({ refreshSignal = 0 }: { refreshSignal?: number }) {
     const ti = useT();
     const [status, setStatus] = useState<EmailAlertStatus | null>(null);
     const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export default function EmailNotifications() {
         queueMicrotask(() => {
             void refresh();
         });
-    }, [refresh]);
+    }, [refresh, refreshSignal]);
 
     async function toggle(eventType: PushEventType, enabled: boolean) {
         setBusy(true);

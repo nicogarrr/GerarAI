@@ -115,7 +115,12 @@
     "startError": "Couldn't start linking. Try again.",
     "pollError": "Couldn't check the link. We'll keep trying.",
     "confirmError": "Couldn't confirm the link. Try again.",
-    "confirmMismatch": "The chat doesn't match the bot's proof. Connect again to generate another code."
+    "confirmMismatch": "The chat doesn't match the bot's proof. Connect again to generate another code.",
+    "subscriptionsTitle": "Telegram alerts",
+    "subscriptionsLegend": "Telegram alert types",
+    "subscriptionsLoadError": "Could not load Telegram preferences.",
+    "subscriptionsSaveError": "Could not save the Telegram preference.",
+    "reconnect": "Switch chat"
   },
   "dca": {
     "title": "DCA alerts",

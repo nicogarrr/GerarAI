@@ -635,16 +635,23 @@ class TelegramSubscriptionOut(BaseModel):
 @router.get("/telegram-subscriptions", response_model=list[TelegramSubscriptionOut])
 def list_telegram_subscriptions(db: Session = Depends(get_db)) -> list[dict]:
     from app.models import AlertSubscription
+    from app.models.entities import TelegramChatBinding
     from app.services.outbound_alerts import EVENT_TYPES
 
-    if not db.info.get("tenant_id") or not db.info.get("user_id"):
+    tenant, user = db.info.get("tenant_id"), db.info.get("user_id")
+    if not tenant or not user:
         raise ui_error(401, "verified_identity_required")
     rows = {row.event_type: row for row in db.scalars(select(AlertSubscription).where(
-        AlertSubscription.user_id == db.info["user_id"],
-        AlertSubscription.tenant_id == db.info["tenant_id"],
+        AlertSubscription.user_id == user,
+        AlertSubscription.tenant_id == tenant,
     ))}
+    binding = db.scalar(select(TelegramChatBinding).where(
+        TelegramChatBinding.tenant_id == tenant,
+        TelegramChatBinding.user_id == user,
+    ))
+    bound_chat_id = binding.chat_id if binding is not None else None
     return [{"event_type": kind, "enabled": rows[kind].enabled if kind in rows else False,
-             "chat_id": rows[kind].chat_id if kind in rows else None} for kind in EVENT_TYPES]
+             "chat_id": bound_chat_id or (rows[kind].chat_id if kind in rows else None)} for kind in EVENT_TYPES]
 
 
 @router.put("/telegram-subscriptions/{event_type}", response_model=TelegramSubscriptionOut)

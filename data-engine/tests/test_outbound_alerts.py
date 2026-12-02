@@ -412,3 +412,136 @@ def test_thesis_invalidation_filing_routes_and_dispatches(db, monkeypatch):
     stats = dispatch_pending(db)
     assert stats["candidates"] == 1 and stats["redispatched"] == 1
     assert [c["alert_id"] for c in calls] == [row.id]
+
+
+@pytest.mark.parametrize(
+    ("event_kind", "alert_kind"),
+    [
+        ("daily_digest", "daily_digest"),
+        ("earnings", "earnings_reminder"),
+        ("macro_event", "macro_event"),
+    ],
+)
+def test_dispatch_pending_email_only_user_routes_email_without_telegram(
+    db, monkeypatch, event_kind, alert_kind
+):
+    from app.models import EmailPreference
+    from app.services import email_alerts
+
+    sent: list[dict] = []
+    monkeypatch.setattr(
+        notification_service,
+        "get_settings",
+        lambda: SimpleNamespace(
+            smtp_host="smtp.example.com",
+            smtp_port=587,
+            smtp_from="avisos@gerarai.app",
+            smtp_timeout_seconds=10,
+            smtp_ssl=False,
+            smtp_starttls=True,
+            smtp_username="u",
+            smtp_password="p",
+            alert_email_to="",
+            telegram_enabled=False,
+            telegram_bot_token=None,
+            telegram_chat_id=None,
+        ),
+    )
+    monkeypatch.setattr(
+        notification_service,
+        "send_email",
+        lambda settings, content, *, to=None, **kw: sent.append({"to": to, "subject": content.subject})
+        or {"status": "delivered", "error": None},
+    )
+    email_alerts.clear_binding_cache()
+    email_alerts.sync_binding(db, 1, "owner", "solo-email@example.com")
+    db.add(
+        EmailPreference(
+            tenant_id=1,
+            user_id="owner",
+            event_type=event_kind,
+            enabled=True,
+            enabled_at=datetime.now(UTC) - timedelta(minutes=5),
+        )
+    )
+    db.commit()
+
+    row = alert(db, alert_kind)
+    stats = dispatch_pending(db)
+    assert stats == {"candidates": 1, "redispatched": 1, "errors": []}
+    assert len(sent) == 1
+    assert sent[0]["to"] == ["solo-email@example.com"]
+    db.refresh(row)
+    assert "email" in row.channels
+    assert "telegram" not in row.channels
+    assert "push" not in row.channels
+    delivery = db.scalar(
+        select(AlertDelivery).where(
+            AlertDelivery.alert_id == row.id, AlertDelivery.channel == "email"
+        )
+    )
+    assert delivery is not None and delivery.status == "delivered"
+    # Segunda pasada: la existencia de AlertDelivery(channel="email") evita re-seleccion.
+    assert dispatch_pending(db) == {"candidates": 0, "redispatched": 0, "errors": []}
+
+
+def test_dispatch_pending_oldest_filters_by_session_user_id(db, monkeypatch):
+    from app.models import EmailPreference
+    from app.services import email_alerts
+
+    sent: list[dict] = []
+    monkeypatch.setattr(
+        notification_service,
+        "get_settings",
+        lambda: SimpleNamespace(
+            smtp_host="smtp.example.com",
+            smtp_port=587,
+            smtp_from="avisos@gerarai.app",
+            smtp_timeout_seconds=10,
+            smtp_ssl=False,
+            smtp_starttls=True,
+            smtp_username="u",
+            smtp_password="p",
+            alert_email_to="",
+            telegram_enabled=False,
+            telegram_bot_token=None,
+            telegram_chat_id=None,
+        ),
+    )
+    monkeypatch.setattr(
+        notification_service,
+        "send_email",
+        lambda settings, content, *, to=None, **kw: sent.append({"to": to})
+        or {"status": "delivered", "error": None},
+    )
+    now = datetime.now(UTC)
+    email_alerts.clear_binding_cache()
+    email_alerts.sync_binding(db, 1, "other-user", "other@example.com")
+    email_alerts.sync_binding(db, 1, "owner", "owner@example.com")
+    # other-user activo hace 2 dias; owner activo ahora mismo.
+    db.add(
+        EmailPreference(
+            tenant_id=1,
+            user_id="other-user",
+            event_type="daily_digest",
+            enabled=True,
+            enabled_at=now - timedelta(days=2),
+        )
+    )
+    db.add(
+        EmailPreference(
+            tenant_id=1,
+            user_id="owner",
+            event_type="daily_digest",
+            enabled=True,
+            enabled_at=now,
+        )
+    )
+    db.commit()
+
+    # Alerta creada ayer (entre other-user.enabled_at y owner.enabled_at):
+    # owner no debe seleccionarla ni enviarla.
+    alert(db, "daily_digest", created=now - timedelta(days=1))
+    stats = dispatch_pending(db)
+    assert stats == {"candidates": 0, "redispatched": 0, "errors": []}
+    assert sent == []

@@ -58,7 +58,7 @@ function detectSupport(): Support {
     return Notification.permission === 'denied' ? 'denied' : 'ready';
 }
 
-export default function PushNotifications() {
+export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal?: number }) {
     const ti = useT();
     const [support, setSupport] = useState<Support>('checking');
     const [status, setStatus] = useState<PushStatus | null>(null);
@@ -91,7 +91,7 @@ export default function PushNotifications() {
             setSupport(detectSupport());
             void refresh();
         });
-    }, [refresh]);
+    }, [refresh, refreshSignal]);
 
     async function retryStatus() {
         setBusy(true);

@@ -319,7 +319,7 @@ def test_api_lista_estado_por_defecto(db):
     status = list_email_preferences(db)
     assert [row["event_type"] for row in status["preferences"]] == [
         "thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest",
-        "dca_levels", "macro_event", "earnings",
+        "dca_levels", "macro_event", "earnings", "price_alert",
     ]
     assert all(row["enabled"] is False for row in status["preferences"])
     assert status["email"] is None

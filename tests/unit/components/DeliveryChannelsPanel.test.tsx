@@ -1,0 +1,124 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({
+    getPushStatus: vi.fn(),
+    registerPushDevice: vi.fn(),
+    removePushDevice: vi.fn(),
+    setPushPreference: vi.fn(),
+    getEmailAlertStatus: vi.fn(),
+    setEmailAlertPreference: vi.fn(),
+    getTelegramSubscriptions: vi.fn(),
+    setTelegramSubscription: vi.fn(),
+}));
+
+const toastApi = vi.hoisted(() => ({
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+}));
+
+vi.mock('@/lib/actions/push.actions', () => ({
+    getPushStatus: api.getPushStatus,
+    registerPushDevice: api.registerPushDevice,
+    removePushDevice: api.removePushDevice,
+    setPushPreference: api.setPushPreference,
+}));
+vi.mock('@/lib/actions/email-alerts.actions', () => ({
+    getEmailAlertStatus: api.getEmailAlertStatus,
+    setEmailAlertPreference: api.setEmailAlertPreference,
+}));
+vi.mock('@/lib/actions/telegram.actions', () => ({
+    getTelegramSubscriptions: api.getTelegramSubscriptions,
+    setTelegramSubscription: api.setTelegramSubscription,
+}));
+vi.mock('@/lib/pwa/platform', () => ({
+    isIos: () => false,
+    isStandalone: () => false,
+}));
+vi.mock('sonner', () => ({ toast: toastApi }));
+
+import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    api.getPushStatus.mockResolvedValue({
+        enabled: false,
+        public_key: null,
+        devices: 0,
+        preferences: [],
+    });
+    api.getEmailAlertStatus.mockResolvedValue({
+        email: 'usuario@example.com',
+        smtp: true,
+        preferences: [
+            { event_type: 'price_alert', enabled: false },
+            { event_type: 'thesis_broken', enabled: false },
+            { event_type: 'daily_digest', enabled: false },
+        ],
+    });
+    api.getTelegramSubscriptions.mockResolvedValue([
+        { event_type: 'price_alert', enabled: false, chat_id: '123456' },
+        { event_type: 'thesis_broken', enabled: false, chat_id: '123456' },
+        { event_type: 'daily_digest', enabled: false, chat_id: '123456' },
+    ]);
+    api.setEmailAlertPreference.mockResolvedValue(undefined);
+    api.setTelegramSubscription.mockResolvedValue({
+        event_type: 'price_alert',
+        enabled: true,
+        chat_id: '123456',
+    });
+});
+
+describe('DeliveryChannelsPanel', () => {
+    it('muestra toggles de Telegram cuando está vinculado y guarda cambios explícitos', async () => {
+        render(<DeliveryChannelsPanel />);
+
+        const telegramSection = screen.getByTestId('telegram-notifications');
+        const boxes = await within(telegramSection).findAllByRole('checkbox');
+        expect(boxes).toHaveLength(3);
+        expect(boxes.every((box) => !(box as HTMLInputElement).checked)).toBe(true);
+
+        fireEvent.click(boxes[0]);
+        await waitFor(() =>
+            expect(api.setTelegramSubscription).toHaveBeenCalledWith('price_alert', true, '123456'),
+        );
+    });
+
+    it('sin Telegram vinculado enlaza a Ajustes sin inventar toggles', async () => {
+        api.getTelegramSubscriptions.mockResolvedValue([
+            { event_type: 'price_alert', enabled: false, chat_id: null },
+        ]);
+        render(<DeliveryChannelsPanel />);
+
+        const link = await screen.findByRole('link', { name: 'Conectar Telegram en Ajustes' });
+        expect(link).toHaveAttribute('href', '/settings#telegram');
+    });
+
+    it('el botón de esenciales solo actúa al pulsar y habilita los 3 tipos en canales listos', async () => {
+        render(<DeliveryChannelsPanel />);
+        await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
+
+        expect(api.setEmailAlertPreference).not.toHaveBeenCalled();
+        expect(api.setTelegramSubscription).not.toHaveBeenCalled();
+        expect(api.setPushPreference).not.toHaveBeenCalled();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Activar esenciales: Precio, Tesis rota y Resumen diario' }),
+        );
+
+        await waitFor(() => expect(api.setEmailAlertPreference).toHaveBeenCalledTimes(3));
+        expect(api.setEmailAlertPreference).toHaveBeenCalledWith('price_alert', true);
+        expect(api.setEmailAlertPreference).toHaveBeenCalledWith('thesis_broken', true);
+        expect(api.setEmailAlertPreference).toHaveBeenCalledWith('daily_digest', true);
+
+        expect(api.setTelegramSubscription).toHaveBeenCalledTimes(3);
+        expect(api.setTelegramSubscription).toHaveBeenCalledWith('price_alert', true, '123456');
+        expect(api.setTelegramSubscription).toHaveBeenCalledWith('thesis_broken', true, '123456');
+        expect(api.setTelegramSubscription).toHaveBeenCalledWith('daily_digest', true, '123456');
+
+        // Push sin dispositivos registrados no se intenta activar.
+        expect(api.setPushPreference).not.toHaveBeenCalled();
+        await waitFor(() => expect(toastApi.success).toHaveBeenCalled());
+    });
+});

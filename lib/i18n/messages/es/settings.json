@@ -115,7 +115,12 @@
     "startError": "No se pudo iniciar la vinculación. Inténtalo de nuevo.",
     "pollError": "No se pudo comprobar el enlace. Seguimos intentándolo.",
     "confirmError": "No se pudo confirmar el enlace. Inténtalo de nuevo.",
-    "confirmMismatch": "El chat no coincide con la prueba del bot. Vuelve a conectar para generar otro código."
+    "confirmMismatch": "El chat no coincide con la prueba del bot. Vuelve a conectar para generar otro código.",
+    "subscriptionsTitle": "Avisos en Telegram",
+    "subscriptionsLegend": "Tipos de aviso por Telegram",
+    "subscriptionsLoadError": "No se pudieron cargar las preferencias de Telegram.",
+    "subscriptionsSaveError": "No se pudo guardar la preferencia de Telegram.",
+    "reconnect": "Cambiar chat"
   },
   "dca": {
     "title": "Avisos DCA",

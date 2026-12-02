@@ -14,6 +14,8 @@ import {
     confirmTelegramLink,
     getTelegramLinkStatus,
     getTelegramStatus,
+    getTelegramSubscriptions,
+    setTelegramSubscription,
     startTelegramLink,
 } from '@/lib/actions/telegram.actions';
 
@@ -134,6 +136,39 @@ describe('confirmTelegramLink', () => {
 
     it('rechaza un chat_id con cero inicial aunque sea numérico', async () => {
         expect(await confirmTelegramLink(7, '0123456')).toEqual({ ok: false, reason: 'mismatch' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
+});
+
+describe('getTelegramSubscriptions y setTelegramSubscription', () => {
+    it('consulta las suscripciones por tipo del usuario', async () => {
+        const subs = [
+            { event_type: 'thesis_broken', enabled: false, chat_id: '123456' },
+            { event_type: 'price_alert', enabled: true, chat_id: '123456' },
+        ];
+        researchRequest.mockResolvedValue(subs);
+
+        expect(await getTelegramSubscriptions()).toEqual(subs);
+        expect(researchRequest).toHaveBeenCalledWith('/api/alerts/telegram-subscriptions');
+    });
+
+    it('actualiza una suscripción válida con PUT y chat_id', async () => {
+        const updated = { event_type: 'price_alert', enabled: true, chat_id: '123456' };
+        researchRequest.mockResolvedValue(updated);
+
+        expect(await setTelegramSubscription('price_alert', true, '123456')).toEqual(updated);
+        expect(researchRequest).toHaveBeenCalledWith('/api/alerts/telegram-subscriptions/price_alert', {
+            method: 'PUT',
+            body: JSON.stringify({ enabled: true, chat_id: '123456' }),
+        });
+    });
+
+    it('rechaza eventType fuera de lista o chatId inválido antes de llamar al backend', async () => {
+        await expect(setTelegramSubscription('../hack' as never, true, '123456')).rejects.toThrow();
+        await expect(setTelegramSubscription('price_alert', true, '0123')).rejects.toMatchObject({
+            code: 'VALIDATION_ERROR',
+            field: 'chatId',
+        });
         expect(researchRequest).not.toHaveBeenCalled();
     });
 });

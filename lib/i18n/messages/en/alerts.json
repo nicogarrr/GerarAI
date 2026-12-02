@@ -33,7 +33,11 @@
     "valuePrice": "Price (quote currency)",
     "pricePlaceholder": "100.00",
     "percentPlaceholder": "5",
-    "thresholdNote": "The alert stores the threshold without a currency: the engine compares it with the last close of the security in its exchange currency."
+    "thresholdNote": "The alert stores the threshold without a currency: the engine compares it with the last close of the security in its exchange currency.",
+    "currentPriceLoading": "Checking quote…",
+    "currentPriceLabel": "Current price: {price}",
+    "currentPriceUnavailable": "Current price: N/A",
+    "offsetAria": "Set threshold {offset} from current price"
   },
   "errors": {
     "invalidSymbol": "Enter a valid symbol (letters, numbers, dot or dash; maximum 20)",
@@ -113,7 +117,22 @@
     "openDocument": "Open document",
     "noChannels": "no channels",
     "noDeliveryRecord": "no record",
-    "channelTitle": "channel {channel}: {status}"
+    "channelTitle": "channel {channel}: {status}",
+    "acknowledge": "Acknowledge",
+    "dismiss": "Dismiss",
+    "viewAnalysis": "View analysis",
+    "statusAcknowledged": "Acknowledged",
+    "statusResolved": "Dismissed",
+    "statusSnoozed": "Muted",
+    "actionSuccessAcknowledge": "Alert acknowledged",
+    "actionSuccessResolve": "Alert dismissed",
+    "actionError": "Could not update the alert status.",
+    "analysisTitle": "Alert analysis",
+    "analysisLoading": "Loading analysis…",
+    "analysisError": "Could not load the analysis for this alert.",
+    "analysisEmpty": "No analysis has been generated for this alert yet.",
+    "analysisCitations": "Verified sources",
+    "analysisMissingData": "Unverified data"
   },
   "confirm": {
     "title": "Delete alert",
@@ -210,5 +229,23 @@
     "stale": "last close {date}; it will be evaluated with today's close",
     "staleNoDate": "the stored last close is old; it will be evaluated with today's close",
     "sessionGap": "a trading session is missing: it is not compared until two consecutive closes are available"
+  },
+  "deliveryChannels": {
+    "title": "Delivery channels",
+    "subtitle": "Choose where you want to receive alerts: browser, email, or Telegram.",
+    "presetButton": "Enable essentials: Price, Thesis at risk & Daily digest",
+    "presetApplying": "Enabling essentials…",
+    "presetDone": "Essentials enabled on your available channels.",
+    "presetNoneReady": "Connect at least one channel (email, push, or Telegram) before enabling essentials.",
+    "presetError": "Could not enable all essentials. Check each channel's status.",
+    "telegramTitle": "Telegram alerts",
+    "telegramLinked": "Chat linked and ready to receive alerts.",
+    "telegramNotLinked": "Link your private chat in Settings to choose which alerts reach Telegram.",
+    "telegramConnectLink": "Connect Telegram in Settings",
+    "telegramLegend": "Telegram alert types",
+    "telegramErrorLoad": "Could not load Telegram preferences.",
+    "telegramErrorSave": "Could not save the Telegram preference.",
+    "statusReady": "Ready",
+    "statusOff": "Not linked"
   }
 }

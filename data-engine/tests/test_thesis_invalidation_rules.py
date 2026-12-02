@@ -603,3 +603,163 @@ def test_rule_route_unknown_company_and_missing_thesis(db):
         with pytest.raises(HTTPException) as exc:
             set_invalidation_rules(ticker, InvalidationRulesRequest(rules=[]), db)
         assert exc.value.status_code == 404
+
+
+def test_derive_rules_from_valuation_derives_bear_case_downside_rule(db):
+    from app.services.thesis_invalidation_rules import derive_rules_from_valuation
+
+    # Precio entre bear y base: deriva subida > base y bajista < bear.
+    both = derive_rules_from_valuation(
+        {"base_value": 120, "bear_value": 70, "current_price": 90}
+    )
+    assert [(r["metric"], r["operator"], r["threshold"]) for r in both] == [
+        ("precio", ">", 120.0),
+        ("precio", "<", 70.0),
+    ]
+    assert "bajista" in both[1]["description"].lower()
+
+    # Precio ya por encima del base, pero sobre el bear: solo regla bajista.
+    bear_only = derive_rules_from_valuation(
+        {"base_value": 100, "bear_value": 70, "current_price": 110}
+    )
+    assert [(r["metric"], r["operator"], r["threshold"]) for r in bear_only] == [
+        ("precio", "<", 70.0),
+    ]
+
+    # Precio ya por debajo del bear: no deriva (dispararia de inmediato).
+    assert derive_rules_from_valuation({"bear_value": 70, "current_price": 60}) == []
+    assert derive_rules_from_valuation({"bear_value": 0, "current_price": 60}) == []
+    assert derive_rules_from_valuation({"bear_value": "NaN", "current_price": 60}) == []
+
+    # Verifica sincronizacion y disparo cuando el cierre cae bajo bear_value.
+    company = _company(db, "BEAR")
+    _thesis(db, company, rules=bear_only)
+    synced = sync_thesis_rules(db, company)
+    assert len(synced) == 1
+    _price(db, company, "65")
+    results = AlertRuleService().evaluate_all(db)
+    assert [r["status"] for r in results] == ["triggered"]
+
+
+def test_sync_all_thesis_rules_syncs_shared_published_for_position_and_watchlist():
+    from sqlalchemy.pool import StaticPool
+
+    from app.models.entities import Position, Tenant, WatchItem
+    from app.services.thesis_invalidation_rules import sync_all_thesis_rules
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as setup:
+        ta = Tenant(external_id="ta", name="Owner")
+        tb = Tenant(external_id="tb", name="Follower")
+        setup.add_all([ta, tb])
+        c_pos = Company(
+            ticker="POSCO", name="Pos Co", exchange="NASDAQ", currency="USD",
+            sector="T", industry="T", company_type="holding",
+            valuation_model="dcf", special_sources=[], special_risks=[], factor_tags=[],
+        )
+        c_watch = Company(
+            ticker="WATCO", name="Watch Co", exchange="NASDAQ", currency="USD",
+            sector="T", industry="T", company_type="holding",
+            valuation_model="dcf", special_sources=[], special_risks=[], factor_tags=[],
+        )
+        c_draft = Company(
+            ticker="DRFCO", name="Draft Co", exchange="NASDAQ", currency="USD",
+            sector="T", industry="T", company_type="holding",
+            valuation_model="dcf", special_sources=[], special_risks=[], factor_tags=[],
+        )
+        setup.add_all([c_pos, c_watch, c_draft])
+        setup.commit()
+        ids = (ta.id, tb.id, c_pos.id, c_watch.id, c_draft.id)
+
+    ta_id, tb_id, c_pos_id, c_watch_id, c_draft_id = ids
+    with Session(engine) as db_a:
+        db_a.info["tenant_id"] = ta_id
+        db_a.add_all([
+            ThesisVersion(
+                company_id=c_pos_id,
+                version=1,
+                status="published",
+                thesis_markdown="# A",
+                executive_summary="Pub Pos",
+                current_price=Decimal("100"),
+                expected_value=Decimal("140"),
+                invalidation_rules=[
+                    {"metric": "precio", "operator": "<", "threshold": 75, "description": "Bear pos"},
+                ],
+            ),
+            ThesisVersion(
+                company_id=c_watch_id,
+                version=1,
+                status="published",
+                thesis_markdown="# W",
+                executive_summary="Pub Watch",
+                current_price=Decimal("200"),
+                expected_value=Decimal("250"),
+                invalidation_rules=[
+                    {"metric": "margen_seguridad_pct", "operator": "<", "threshold": -10, "description": "Sin margen"},
+                ],
+            ),
+            ThesisVersion(
+                company_id=c_draft_id,
+                version=1,
+                status="draft",
+                thesis_markdown="# D",
+                executive_summary="Draft only",
+                invalidation_rules=[
+                    {"metric": "precio", "operator": "<", "threshold": 999},
+                ],
+            ),
+        ])
+        db_a.commit()
+
+    with Session(engine) as db_b:
+        db_b.info["tenant_id"] = tb_id
+        db_b.add(Position(company_id=c_pos_id, quantity=Decimal("10")))
+        db_b.add(WatchItem(symbol="WATCO"))
+        db_b.add(WatchItem(symbol="DRFCO"))
+        db_b.add(
+            MarketPrice(
+                company_id=c_pos_id, date=date.today(), open=Decimal("70"),
+                high=Decimal("70"), low=Decimal("70"), close=Decimal("70"),
+                adj_close=Decimal("70"), quote_currency="USD", source="test",
+            )
+        )
+        db_b.add(
+            MarketPrice(
+                company_id=c_watch_id, date=date.today(), open=Decimal("300"),
+                high=Decimal("300"), low=Decimal("300"), close=Decimal("300"),
+                adj_close=Decimal("300"), quote_currency="USD", source="test",
+            )
+        )
+        db_b.commit()
+
+        sync_all_thesis_rules(db_b)
+        db_b.commit()
+
+        rules_b = db_b.scalars(
+            select(AlertRule).where(AlertRule.rule_type == RULE_TYPE).order_by(AlertRule.company_id)
+        ).all()
+        assert [r.company_id for r in rules_b] == [c_pos_id, c_watch_id]
+        assert all(r.tenant_id == tb_id and r.active for r in rules_b)
+
+        # La evaluacion en la sesion de tenant B dispara ambas reglas compartidas
+        # y crea alertas privadas de tenant B.
+        results = AlertRuleService().evaluate_all(db_b)
+        assert len(results) == 2
+        assert all(r["status"] == "triggered" for r in results)
+        alerts_b = db_b.scalars(select(ResearchAlert)).all()
+        assert len(alerts_b) == 2
+        assert all(a.tenant_id == tb_id for a in alerts_b)
+
+    # Tenant A sigue sin tener alertas del disparo de B ni reglas extra de B.
+    with Session(engine) as db_a:
+        db_a.info["tenant_id"] = ta_id
+        assert db_a.scalars(select(AlertRule)).all() == []
+        assert db_a.scalars(select(ResearchAlert)).all() == []
+
+    engine.dispose()
