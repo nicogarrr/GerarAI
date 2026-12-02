@@ -438,6 +438,26 @@ async function MetricsGrid({ metrics }: { metrics: ResearchCalculatedMetric[] })
   );
 }
 
+async function FinancialsDividendPanel({
+  currency,
+  ticker,
+}: {
+  currency: string | null | undefined;
+  ticker: string;
+}) {
+  const [keyStats, dividends] = await Promise.all([
+    getKeyStats(ticker),
+    getCompanyDividends(ticker),
+  ]);
+  return (
+    <DividendSnapshotPanel
+      currency={currency}
+      dividends={dividends}
+      keyStats={keyStats}
+    />
+  );
+}
+
 async function ValuationView({ valuation, currency, ticker }: { valuation: ResearchValuation | null; currency: string; ticker: string }) {
   const t = await getT();
   const fmt = await getFormat();
@@ -1752,11 +1772,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
 
   const buildFinancialsContent = async (): Promise<React.ReactNode> => {
     const t = await getT();
-    const [data, keyStats, dividends] = await Promise.all([
-      viewData('financials'),
-      getKeyStats(ticker),
-      getCompanyDividends(ticker),
-    ]);
+    const data = await viewData('financials');
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap gap-3">
@@ -1775,11 +1791,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           <MutationForm action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelMetricsRefreshed')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaRecalculate')}</Button></MutationForm>
         </div>
         <Panel title={t('research.fichaCurrentFundamentals')}><TtmPanel ttm={data.ttm} locale={locale} /></Panel>
-        <DividendSnapshotPanel
-          currency={company.currency}
-          dividends={dividends}
-          keyStats={keyStats}
-        />
+        <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
+          <FinancialsDividendPanel currency={company.currency} ticker={ticker} />
+        </Suspense>
         <Panel collapsible="mobile" title={t('research.fichaTraceableMetrics')}><MetricsGrid metrics={data.calculatedMetrics} /></Panel>
         <Panel collapsible="mobile" title={t('research.fichaCanonicalFacts')}><FactTable ticker={ticker} locale={locale} facts={data.facts} refreshLabel={
             fmpCovers(ticker, company.exchange)
