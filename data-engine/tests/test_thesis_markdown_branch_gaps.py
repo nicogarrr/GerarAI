@@ -181,3 +181,55 @@ def test_earnings_markdown_ok_without_time_or_eps_forecast():
     })
     assert "Próximos resultados: 2026-07-01." in md
     assert "EPS" not in md
+
+
+def test_valuation_markdown_partial_declares_assumptions_not_reported_data():
+    valuation = {
+        "status": "partial",
+        "current_price": 10.0,
+        "bear_value": 8.0,
+        "base_value": 12.0,
+        "bull_value": 15.0,
+        "expected_value": 12.5,
+        "margin_of_safety": 0.2,
+        "missing_inputs": ["shares_outstanding"],
+        "trace": {
+            "engine": "dcf",
+            "valuation_basis": "indicative_assumptions",
+            "assumed": {
+                "fcf_margin_base": 0.1,
+                "fcf_margin_band": [0.05, 0.15],
+                "revenue_floor_used": True,
+                "revenue_growth": 0.03,
+                "wacc": 0.09,
+                "terminal_growth": 0.02,
+            },
+        },
+    }
+    md = ThesisService()._valuation_markdown(valuation)
+    assert md.startswith("**RANGO INDICATIVO PARCIAL — no es un valor justo final**")
+    assert "margen FCF base 10 % (banda 5 % / 15 %)" in md
+    assert "suelo de ingresos de 1 $ (sin ingresos coherentes)" in md
+    assert "WACC 9 %" in md
+    assert "Supuestos del motor de valoración (NO son datos reportados)" in md
+    assert "Aún falta antes de publicar:" in md
+
+
+def test_valuation_markdown_partial_without_assumptions_is_nd_and_honest():
+    valuation = {
+        "status": "partial",
+        "trace": {
+            "engine": "dcf",
+            "notice": "INDICATIVE RANGE assumed fcf margin",
+        },
+    }
+    md = ThesisService()._valuation_markdown(valuation)
+    # OJO: _pct_es(None) pinta "None" hoy; no se fija ese copy aqui porque
+    # contradice la regla «ausente = N/D» y va reportado como bug aparte.
+    assert "(banda N/D)" in md
+    assert "N/D significa que este motor no los pudo fijar" in md
+    assert "suelo de ingresos" not in md
+    assert "- este motor no lista inputs faltantes" in md
+    # El aviso del motor se traduce: nunca texto en inglés crudo en el memo.
+    assert "RANGO INDICATIVO: usa un margen FCF supuesto" in md
+    assert "INDICATIVE RANGE assumed" not in md
