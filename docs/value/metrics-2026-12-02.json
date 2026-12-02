@@ -1,6 +1,6 @@
 {
   "as_of": "2026-12-02",
-  "notes": "Medición real en Postgres de producción (13:15 CET) tras activar lectura compartida de tesis publicadas (160 filas / 157 empresas), valores razonables compartidos, señales de cuellos de botella compartidas y página /track-record. 155 de las 157 empresas publicadas tienen valor esperado e invalidación, y 16 incluyen además catalizadores estructurados (`companies_with_decision_fields`). En track record, 156 tesis publicadas tienen fila registrada en `thesis_realized_returns`, todas en estado `pending` (0 maduradas a 6M aún).",
+  "notes": "Medici?n real en Postgres de producci?n (13:15 CET) y actualizaci?n de la tarde tras desplegar enlaces p?blicos de tesis, invalidaci?n por filing en canales, ?ndice de noticias y pool 20+10. 160 filas publicadas / 157 empresas; 155 tienen valor esperado e invalidaci?n y 16 catalizadores estructurados. Los enlaces p?blicos ya cuentan como acci?n disponible; la pasada QA de latencia no se ha repetido con la misma metodolog?a, as? que el P95 del scorecard se mantiene sin cambios. En track record, 156 tesis publicadas tienen fila registrada en `thesis_realized_returns`, todas en estado `pending` (0 maduradas a 6M a?n).",
   "universe": {
     "companies": 2138,
     "companies_with_visible_thesis": 157,
@@ -9,7 +9,7 @@
     "companies_with_final_thesis_pending": 152,
     "companies_with_final_valuation": 222,
     "published_theses": 160,
-    "final_theses_pending": 745
+    "final_theses_pending": 764
   },
   "tenant": {
     "new_user_published_theses": 0,
@@ -23,17 +23,17 @@
     }
   },
   "trust": {
-    "claims": 74754,
-    "claims_with_source": 74754,
+    "claims": 75391,
+    "claims_with_source": 75093,
     "stale_layers_declared": true,
     "contradictions_open": 0
   },
   "action": {
-    "alerts_delivered_30d": 25039,
+    "alerts_delivered_30d": 25171,
     "open_positions": 28,
     "watch_items": 121,
     "export_available": true,
-    "share_available": false
+    "share_available": true
   },
   "learning": {
     "published_theses": 160,
@@ -41,24 +41,26 @@
   },
   "experience": {
     "p95_load_ms": 2500,
-    "error_rate_pct": 1.0,
+    "error_rate_pct": 1,
     "mobile_ok_pct": 95
   },
   "commercial": {
     "pricing_page": false,
     "paywall": false,
     "price_eur_month": 0,
-    "perceived_value_eur_month": 8.0,
-    "willingness_to_pay_eur_month": 5.0,
+    "perceived_value_eur_month": 8,
+    "willingness_to_pay_eur_month": 5,
     "willingness_to_pay_score": 4,
     "email_default_on": false,
     "push_enabled": false,
     "telegram_enabled": false,
-    "empty_modules": ["biblioteca"]
+    "empty_modules": [
+      "biblioteca"
+    ]
   },
   "economics": {
     "capital_eur": 10000,
-    "excess_return_pp": 1.0,
+    "excess_return_pp": 1,
     "attribution_pct": 20,
     "hours_saved_month": 2,
     "hourly_value_eur": 25,
