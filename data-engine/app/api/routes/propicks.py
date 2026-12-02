@@ -112,8 +112,13 @@ def list_runs(
                 .execution_options(include_all_tenants=True)
             ).all()
         )
-        if shared_rows and any(r.status == "completed" and r.passed_count > 0 for r in shared_rows):
-            rows = shared_rows
+        usable_shared = [
+            r for r in shared_rows if r.status == "completed" and r.passed_count > 0
+        ]
+        if usable_shared:
+            # No devolver el run vacío del propio tenant como «el más
+            # reciente»: la página elegiría ese y volvería a salir vacía.
+            rows = usable_shared
             shared = True
     return [_run_out(r, shared=shared) for r in rows]
 
