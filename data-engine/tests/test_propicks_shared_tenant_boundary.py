@@ -177,3 +177,35 @@ def test_get_run_does_not_mix_candidates_of_other_runs(world):
     _run(session_for, b, companies, candidates=[("PBBB", True, 1)])
     detail = route.get_run(run_a, only_passed=True, db=session_for(b))
     assert [c.ticker for c in detail.candidates] == ["PAAA"]
+
+
+# --- #6236: el listado compartido devuelve solo runs usables ---------------------------
+def test_newer_empty_own_run_is_not_listed_over_an_older_usable_foreign_one(world):
+    session_for, (a, b), companies = world
+    run_a = _run(session_for, a, companies, age=10)
+    own_empty = _run(session_for, b, companies, passed_count=0, age=0)
+    out = _list(session_for(b))
+    assert [r.id for r in out] == [run_a]
+    assert own_empty not in [r.id for r in out]
+    assert out[0].shared is True
+
+
+def test_shared_listing_excludes_every_unusable_run_and_keeps_usable_ones_in_order(world):
+    session_for, (a, b), companies = world
+    old_a = _run(session_for, a, companies, age=20)
+    new_a = _run(session_for, a, companies, age=10)
+    _run(session_for, a, companies, passed_count=0, age=1)
+    _run(session_for, a, companies, status="failed", passed_count=5, age=2)
+    _run(session_for, b, companies, passed_count=0, age=0)
+    _run(session_for, b, companies, status="failed", passed_count=3, age=3)
+    out = _list(session_for(b))
+    assert [r.id for r in out] == [new_a, old_a]
+    assert all(r.shared is True for r in out)
+
+
+def test_shared_listing_respects_the_limit_before_filtering_usable_runs(world):
+    session_for, (a, b), companies = world
+    run_a = _run(session_for, a, companies, age=10)
+    _run(session_for, b, companies, passed_count=0, age=0)
+    out = route.list_runs(limit=2, db=session_for(b))
+    assert [r.id for r in out] == [run_a]
