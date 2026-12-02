@@ -155,3 +155,29 @@ def test_source_ok_detail_market_with_partial_data():
     svc = ThesisService()
     assert svc._source_ok_detail("market", {"source": "yahoo", "name": "Acme"}) == "yahoo: nombre 'Acme'"
     assert svc._source_ok_detail("market", {"source": "yahoo"}) == "yahoo"
+
+
+def test_moat_markdown_missing_or_none_scores_are_nd_never_zero():
+    # Regla «ausente = N/D, nunca 0»: antes un None rompia con TypeError y
+    # una clave ausente se pintaba como 0.00, un dato inventado.
+    md = ThesisService()._moat_markdown(
+        _company(),
+        {"moat": {"moats": [
+            {"type": "red", "strength": None, "trend": "up", "confidence": 0.75, "status": "activo"},
+            {"type": "marca", "trend": "flat", "status": "dudoso"},
+            {"type": "escala", "strength": 0, "trend": "flat", "confidence": 0, "status": "activo"},
+        ]}},
+    )
+    assert "| red | N/D | up | 0.75 | activo |" in md
+    assert "| marca | N/D | flat | N/D | dudoso |" in md
+    # Un 0 explicito es un dato real y se muestra.
+    assert "| escala | 0.00 | flat | 0.00 | activo |" in md
+
+
+def test_earnings_markdown_ok_without_time_or_eps_forecast():
+    md = ThesisService()._earnings_markdown({
+        "earnings": {"status": "ok", "next_date": "2026-07-01"},
+        "transcript": {"status": "error", "detail": "pendiente"},
+    })
+    assert "Próximos resultados: 2026-07-01." in md
+    assert "EPS" not in md
