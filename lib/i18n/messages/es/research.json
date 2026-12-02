@@ -142,6 +142,15 @@
   "fichaLatestThesis": "Última tesis",
   "fichaSharedThesis": "Compartida",
   "fichaAuditedDraftNotice": "Tesis auditada, pendiente de publicación. El texto no está aprobado y no es una recomendación publicada.",
+  "thesisDecision": {
+    "title": "Resumen de decisión",
+    "expected": "Valor esperado",
+    "price": "Precio actual",
+    "margin": "Margen de seguridad",
+    "catalysts": "Catalizadores",
+    "invalidation": "Se invalida si",
+    "reviewed": "Última revisión: {date}"
+  },
   "fichaReadFullThesis": "Leer tesis completa",
   "fichaRegenerateThesis": "Regenerar tesis",
   "fichaGenerateFirstThesis": "Genera la primera tesis",
