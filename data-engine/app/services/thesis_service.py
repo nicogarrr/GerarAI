@@ -1778,6 +1778,25 @@ class ThesisService:
         return None
 
     @staticmethod
+    def _filing_cadence_next(dates: list[date], today: date) -> date | None:
+        """Siguiente 10-Q/10-K: la cadencia periódica es ~90 días.
+
+        No se usa la mediana entre 10-Q y 10-K: un hueco anual (10-K -> 10-Q
+        del año siguiente) producía fechas a 8 meses que no son el próximo
+        informe. El siguiente informe periódico tras cualquier 10-Q/10-K está
+        a ~90 días.
+        """
+        if not dates:
+            return None
+        latest = max(day for day in dates if day is not None)
+        following = latest + timedelta(days=90)
+        for _ in range(8):
+            if following > today:
+                break
+            following += timedelta(days=90)
+        return following if following <= today + timedelta(days=180) else None
+
+    @staticmethod
     def _announced_date(text: str | None) -> date | None:
         """Fecha explícita en un titular IR («... on Monday, August 10, 2026»)."""
         if not text:
@@ -1975,7 +1994,7 @@ class ThesisService:
                     for _title, published in sec_rows
                     if published is not None
                 ]
-                inferred = self._cadence_next(sec_dates, today)
+                inferred = self._filing_cadence_next(sec_dates, today)
                 if inferred is not None:
                     _append(
                         {

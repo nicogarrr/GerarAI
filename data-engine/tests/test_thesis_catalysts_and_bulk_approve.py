@@ -232,6 +232,12 @@ def test_catalysts_use_announced_ir_date_without_inventing(explicit_scope_only):
         db.close()
 
 
+def test_filing_cadence_uses_quarterly_window_not_annual_gap():
+    assert ThesisService._filing_cadence_next(
+        [date(2026, 2, 26), date(2026, 11, 5)], date(2026, 12, 2)
+    ) == date(2027, 2, 3)
+
+
 def test_cadence_next_never_returns_past_or_single_date():
     assert ThesisService._cadence_next([date(2026, 1, 1)], date(2026, 12, 2)) is None
     assert ThesisService._cadence_next(
