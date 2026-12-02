@@ -91,7 +91,9 @@ def _own(db: Session, thesis_id: int, tenant_id: int, user_id: str) -> ThesisCom
 def _item(row: ThesisComment, *, mine: bool) -> dict:
     return {
         "id": row.id,
-        "author": pseudonym(row.tenant_id, row.user_id, row.company_id),
+        # Nombre público congelado al crear; los comentarios antiguos (NULL)
+        # siguen con el seudónimo por empresa, como acordó el diseño.
+        "author": row.author_username or pseudonym(row.tenant_id, row.user_id, row.company_id),
         "body": row.body,
         "created_at": row.created_at,
         "edited": row.edited_at is not None,
@@ -154,7 +156,9 @@ def create_comment(db: Session, ticker: str, body: object) -> dict:
     ) or 0
     if recent >= MAX_NEW_COMMENTS_PER_DAY:
         raise CommentError(429, "Demasiados comentarios hoy.")
-    row = ThesisComment(thesis_version_id=thesis.id, company_id=thesis.company_id, user_id=user_id, body=text)
+    # El gate de arriba garantiza username no vacío: se congela en la fila.
+    row = ThesisComment(thesis_version_id=thesis.id, company_id=thesis.company_id, user_id=user_id, body=text,
+                        author_username=db.info.get("username"))
     db.add(row)
     try:
         db.commit()
