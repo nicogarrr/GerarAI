@@ -269,15 +269,55 @@ def _cites_other_company_only(
     return False
 
 
+PUBLIC_COMPANY_DOCUMENT_SOURCE_TYPES = frozenset({
+    "sec",
+    "sec_filing",
+    "filing",
+    "esef",
+    "esef_filing",
+    "investor_relations",
+    "earnings_release",
+    "press_release",
+    "public_filing",
+    "cnmv_filing",
+    "wacc_policy",
+    "yfinance",
+    "fred",
+    "fmp",
+})
+
+
+def _is_public_company_document(doc: Document) -> bool:
+    """True solo si el Document compartido entre tenants proviene de una fuente pública."""
+    meta = getattr(doc, "metadata_", None)
+    if isinstance(meta, dict):
+        if str(meta.get("visibility") or "").strip().lower() == "tenant_private":
+            return False
+        if meta.get("public") is False:
+            return False
+        if meta.get("public") is True:
+            raw_license = meta.get("public_license") if isinstance(meta.get("public_license"), str) else meta.get("license")
+            if isinstance(raw_license, str) and raw_license.strip():
+                return True
+    return str(getattr(doc, "source_type", "") or "").strip().lower() in PUBLIC_COMPANY_DOCUMENT_SOURCE_TYPES
+
+
 def resolve_evidence(
     db: Session, ids: list[str], *, allow_shared_public: bool = False
 ) -> dict[str, ResolvedEvidence]:
     """Resuelve ids de ``bottleneck_signal.evidence_ids`` contra el almacen del tenant.
 
     Con ``allow_shared_public=True`` (solo para señales compartidas de otros
-    workspaces), resuelve documentos públicos, noticias y cartas excluyendo
-    siempre tesis privadas (``own_thesis``).
+    workspaces), resuelve unicamente fuentes publicas verificadas: noticias
+    publicas, filings oficiales y documentos de biblioteca con
+    ``metadata.public is True`` y licencia explicita (nunca libros privados,
+    ``own_thesis`` ni notas).
     """
+    from app.services.knowledge_library_service import (
+        PRIVATE_KNOWLEDGE_DOCUMENT_TYPES,
+        is_publicly_shareable_knowledge_doc,
+    )
+
     tenant = db.info.get("tenant_id")
     if not isinstance(tenant, int):
         return {}
@@ -296,6 +336,8 @@ def resolve_evidence(
         else:
             doc_stmt = doc_stmt.where(DocumentChunk.tenant_id == tenant, Document.tenant_id == tenant)
         for chunk, doc in db.execute(doc_stmt):
+            if doc.tenant_id != tenant and not _is_public_company_document(doc):
+                continue
             key = f"document_chunk:{chunk.id}"
             out[key] = ResolvedEvidence(key, chunk.text, doc.title, _real_url(doc.source_url),
                                         doc.published_at and _utc(doc.published_at))
@@ -307,13 +349,15 @@ def resolve_evidence(
         )
         if allow_shared_public:
             know_stmt = know_stmt.where(
-                KnowledgeDocument.document_type != "own_thesis"
+                KnowledgeDocument.document_type.notin_(sorted(PRIVATE_KNOWLEDGE_DOCUMENT_TYPES))
             ).execution_options(include_all_tenants=True)
         else:
             know_stmt = know_stmt.where(
                 KnowledgeChunk.tenant_id == tenant, KnowledgeDocument.tenant_id == tenant
             )
         for kchunk, kdoc in db.execute(know_stmt):
+            if kdoc.tenant_id != tenant and not is_publicly_shareable_knowledge_doc(kdoc):
+                continue
             key = f"knowledge_chunk:{kchunk.id}"
             published = kdoc.publication_date
             out[key] = ResolvedEvidence(
@@ -326,6 +370,10 @@ def resolve_evidence(
         else:
             news_stmt = news_stmt.where(NewsEvent.tenant_id == tenant)
         for news in db.scalars(news_stmt):
+            meta = getattr(news, "metadata_", None)
+            if news.tenant_id != tenant and isinstance(meta, dict):
+                if meta.get("public") is False or str(meta.get("visibility") or "").strip().lower() == "tenant_private":
+                    continue
             key = f"news_event:{news.id}"
             out[key] = ResolvedEvidence(key, news.title, news.title, _real_url(news.url), _utc(news.date))
     return out

@@ -195,5 +195,9 @@
     "completedEmpty": "La última extracción terminó sin encontrar principios.",
     "principlesFoundOne": "{count} principio encontrado.",
     "principlesFound": "{count} principios encontrados."
-  }
+  },
+  "sharedBadge": "Compartido",
+  "sharedLibraryBadge": "Biblioteca compartida",
+  "sharedLibraryHint": "Cartas y documentos públicos con permiso explícito del catálogo compartido; tus notas y tesis privadas nunca se comparten.",
+  "sharedReadOnlyHint": "Documento público compartido en solo lectura."
 }

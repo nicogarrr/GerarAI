@@ -38,6 +38,7 @@ export type KnowledgeDocument = {
   ticker: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
+  shared?: boolean;
 };
 
 export type InvestmentPrinciple = {
@@ -254,15 +255,16 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   const q = (options.q ?? '').trim().slice(0, 200);
   const [collections, documentPage, principlePage, jobs, search] = await Promise.all([
     researchRequest<KnowledgeCollection[]>('/api/knowledge/collections'),
-    researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number> }>(`/api/knowledge/documents/page?limit=${q ? 1 : 50}&offset=${q ? 0 : documentOffset}`),
+    researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number>; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 50}&offset=${q ? 0 : documentOffset}`),
     researchRequest<{ items: InvestmentPrinciple[]; total: number; proposed_total: number }>(`/api/knowledge/principles/page?limit=50&offset=${principleOffset}${status}`),
     researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/jobs?limit=100'),
     q
-      ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=50&offset=${documentOffset}`)
+      ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=50&offset=${documentOffset}`)
       : Promise.resolve(null),
   ]);
   return { collections, documents: search ? search.items : documentPage.items, documentTotal: documentPage.total,
     documentSearch: search ? { query: q, total: search.total } : null,
+    scope: search ? (search.scope ?? 'tenant') : (documentPage.scope ?? 'tenant'),
     collectionCounts: documentPage.collection_counts, principles: principlePage.items,
     principleTotal: principlePage.total, proposedTotal: principlePage.proposed_total, jobs };
 }

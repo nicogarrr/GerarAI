@@ -271,17 +271,31 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       */}
       {selectedDocument ? (
         <section aria-labelledby="fragmentos-titulo" className="min-w-0 scroll-mt-24 rounded-xl border border-teal-900/50 bg-surface-1 p-4 sm:p-5" id="fragmentos">
-          <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase text-teal-300">{t('knowledge.explorerTitle')}</p><h2 className="text-lg font-semibold text-gray-100" id="fragmentos-titulo">{selectedDocument.title}</h2></div><Button asChild className="h-11" size="sm" variant="outline"><Link href={libraryListHref(documentOffset, searchQuery)}>{t('knowledge.backToList')}</Link></Button></div>
+          <div className="mb-4 flex items-center justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><p className="text-xs font-semibold uppercase text-teal-300">{t('knowledge.explorerTitle')}</p>{selectedDocument.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}</div><h2 className="text-lg font-semibold text-gray-100" id="fragmentos-titulo">{selectedDocument.title}</h2></div><Button asChild className="h-11" size="sm" variant="outline"><Link href={libraryListHref(documentOffset, searchQuery)}>{t('knowledge.backToList')}</Link></Button></div>
           <ArchivedThesisNotice documentType={selectedDocument.document_type} t={t} />
           {/* Conexión 10a: asociar el documento a una empresa lo muestra en su ficha. Vacío = quitar. */}
-          <MutationForm action={setKnowledgeDocumentTicker.bind(null, selectedDocument.id)} className="mb-4 flex flex-wrap items-end gap-2" successMessage={t('knowledge.tickerSaved')}>
-            <div className="min-w-[12rem] flex-1 sm:flex-none">
-              <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-doc-ticker">{t('knowledge.tickerLabel')}</label>
-              <Input autoCapitalize="characters" className="h-11 w-full uppercase" defaultValue={selectedDocument.ticker ?? ''} id="kw-doc-ticker" maxLength={32} name="ticker" placeholder={t('knowledge.tickerPlaceholder')} />
-            </div>
-            <Button className="h-11" size="sm" type="submit" variant="outline">{t('knowledge.tickerSave')}</Button>
-            {selectedDocument.ticker ? <Link className="pb-3 text-xs text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(selectedDocument.ticker)}?view=fuentes`}>{t('knowledge.viewInProfile', { ticker: selectedDocument.ticker })}</Link> : null}
-          </MutationForm>
+          {selectedDocument.shared ? (
+            <p className="mb-4 text-xs text-teal-200/80">
+              {t('knowledge.sharedReadOnlyHint')}
+              {selectedDocument.ticker ? (
+                <>
+                  {' '}
+                  <Link className="underline hover:text-teal-200" href={`/research/${encodeURIComponent(selectedDocument.ticker)}?view=fuentes`}>
+                    {t('knowledge.viewInProfile', { ticker: selectedDocument.ticker })}
+                  </Link>
+                </>
+              ) : null}
+            </p>
+          ) : (
+            <MutationForm action={setKnowledgeDocumentTicker.bind(null, selectedDocument.id)} className="mb-4 flex flex-wrap items-end gap-2" successMessage={t('knowledge.tickerSaved')}>
+              <div className="min-w-[12rem] flex-1 sm:flex-none">
+                <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-doc-ticker">{t('knowledge.tickerLabel')}</label>
+                <Input autoCapitalize="characters" className="h-11 w-full uppercase" defaultValue={selectedDocument.ticker ?? ''} id="kw-doc-ticker" maxLength={32} name="ticker" placeholder={t('knowledge.tickerPlaceholder')} />
+              </div>
+              <Button className="h-11" size="sm" type="submit" variant="outline">{t('knowledge.tickerSave')}</Button>
+              {selectedDocument.ticker ? <Link className="pb-3 text-xs text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(selectedDocument.ticker)}?view=fuentes`}>{t('knowledge.viewInProfile', { ticker: selectedDocument.ticker })}</Link> : null}
+            </MutationForm>
+          )}
           <div className="grid gap-3 md:max-h-[620px] md:overflow-y-auto md:pr-2">
             {chunks.map((chunk) => <article className="min-w-0 rounded-lg border border-gray-800 bg-black/30 p-4" key={chunk.id}><div className="mb-2 flex justify-between text-xs text-gray-500"><span>{t('knowledge.chunk', { n: formatNumber(Number(chunk.chunk_index) + 1, { maximumFractionDigits: 0 }, undefined, locale) })}</span><span>{t('knowledge.pageTokens', { page: chunk.page_number === null || chunk.page_number === undefined ? t('common.na') : formatNumber(chunk.page_number, { maximumFractionDigits: 0 }, undefined, locale), tokens: formatNumber(chunk.token_count, { maximumFractionDigits: 0 }, undefined, locale) })}</span></div><div className="min-w-0 text-sm leading-6 text-gray-300 [overflow-wrap:anywhere]"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{chunk.content}</ReactMarkdown></div></article>)}
             {!chunks.length ? <p className="text-sm text-gray-500">{t('knowledge.noChunks')}</p> : null}
@@ -315,7 +329,20 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       ) : null}
 
       <section className="min-w-0 scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5" id="documentos">
-        <div className="mb-4 flex items-center gap-2"><BookOpen aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="text-lg font-semibold text-gray-100">{t('knowledge.documents')}</h2></div>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <BookOpen aria-hidden="true" className="h-5 w-5 text-teal-300" />
+          <h2 className="text-lg font-semibold text-gray-100">{t('knowledge.documents')}</h2>
+          {library.scope === 'shared' ? (
+            <Badge className="border-teal-700/60 text-teal-200" data-testid="knowledge-shared-badge" variant="outline">
+              {t('knowledge.sharedLibraryBadge')}
+            </Badge>
+          ) : null}
+        </div>
+        {library.scope === 'shared' ? (
+          <p className="mb-4 text-xs text-teal-200/80">{t('knowledge.sharedLibraryHint')}</p>
+        ) : (
+          <div className="mb-2" />
+        )}
         <LibrarySearchForm locale={locale} query={searchQuery} t={t} total={library.documentSearch?.total ?? null} />
         <PageNavigation offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentTotal} parameter="documentOffset" tab="biblioteca" q={searchQuery} t={t} />
         {!documents.length && !library.documentSearch ? <div className="py-2 text-sm text-gray-500"><p>{t('knowledge.emptyDocuments')}</p><Link className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-md border border-teal-800 px-3 py-2 text-xs font-medium text-teal-300 hover:border-teal-600 hover:text-teal-200" href="/knowledge?tab=subir">{t('knowledge.uploadFirst')}</Link></div> : null}
@@ -329,12 +356,12 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                 const busy = job?.status === 'queued' || job?.status === 'running';
                 return (
                 <tr className="border-b border-gray-900" key={document.id}>
-                  <th className="py-3 pr-4 text-left text-sm font-normal" scope="row"><Link className="font-medium text-gray-200 hover:text-teal-200 hover:underline" href={documentReaderHref(document.id, documentOffset, searchQuery)}>{document.title}</Link><div className="text-xs text-gray-500">{document.author ?? t('knowledge.unknownAuthor')}{document.publication_date && formatDate(document.publication_date, undefined, '', locale) ? ` · ${formatDate(document.publication_date, undefined, undefined, locale)}` : ''}</div>{document.ticker ? <Link className="mt-1 inline-block text-xs font-medium text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(document.ticker)}?view=fuentes`}>{document.ticker}</Link> : null}</th>
+                  <th className="py-3 pr-4 text-left text-sm font-normal" scope="row"><div className="flex flex-wrap items-center gap-2"><Link className="font-medium text-gray-200 hover:text-teal-200 hover:underline" href={documentReaderHref(document.id, documentOffset, searchQuery)}>{document.title}</Link>{document.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}</div><div className="text-xs text-gray-500">{document.author ?? t('knowledge.unknownAuthor')}{document.publication_date && formatDate(document.publication_date, undefined, '', locale) ? ` · ${formatDate(document.publication_date, undefined, undefined, locale)}` : ''}</div>{document.ticker ? <Link className="mt-1 inline-block text-xs font-medium text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(document.ticker)}?view=fuentes`}>{document.ticker}</Link> : null}</th>
                   <td className="py-3 pr-4 text-gray-400">{document.collection_id ? collectionNames.get(document.collection_id) : t('knowledge.noCollection')}</td>
                   <td className="py-3 pr-4 text-gray-400">{documentTypeLabel(document.document_type, t)}</td>
                   <td className="py-3 pr-4 text-gray-500">{parserLabel(document.metadata.parser, t)}</td>
                   <td className="py-3 pr-4"><Badge className={statusTone(document.status)} variant="outline">{label(document.status, t)}</Badge></td>
-                  <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery)}>{t('knowledge.fragments')}</Link></Button><MutationForm action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><DeleteDocumentButton documentId={document.id} title={document.title} /></div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}</td>
+                  <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery)}>{t('knowledge.fragments')}</Link></Button>{!document.shared ? <><MutationForm action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><DeleteDocumentButton documentId={document.id} title={document.title} /></> : null}</div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}</td>
                 </tr>
                 );
               })}
@@ -350,6 +377,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                 <Link className="flex min-h-[44px] min-w-0 items-center font-medium text-gray-200 hover:text-teal-200 hover:underline" href={documentReaderHref(document.id, documentOffset, searchQuery)}>{document.title}</Link>
                 <div className="mt-1 text-xs text-gray-500">{document.author ?? t('knowledge.unknownAuthor')}{document.publication_date && formatDate(document.publication_date, undefined, '', locale) ? ` · ${formatDate(document.publication_date, undefined, undefined, locale)}` : ''}</div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {document.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}
                   <Badge variant="outline">{document.collection_id ? collectionNames.get(document.collection_id) : t('knowledge.noCollection')}</Badge>
                   <Badge variant="outline">{documentTypeLabel(document.document_type, t)}</Badge>
                   <Badge className={statusTone(document.status)} variant="outline">{label(document.status, t)}</Badge>
@@ -358,10 +386,14 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                 {extractionResultText(job, t) ? <p className="mt-2 text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}
                 <div className="mt-4 grid grid-cols-1 gap-2">
                   <Button asChild className="h-11 w-full" size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery)}>{t('knowledge.fragments')}</Link></Button>
-                  <MutationForm action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}>
-                    <Button className="h-11 w-full" disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button>
-                  </MutationForm>
-                  <DeleteDocumentButton className="h-11 w-full" documentId={document.id} title={document.title} />
+                  {!document.shared ? (
+                    <>
+                      <MutationForm action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}>
+                        <Button className="h-11 w-full" disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button>
+                      </MutationForm>
+                      <DeleteDocumentButton className="h-11 w-full" documentId={document.id} title={document.title} />
+                    </>
+                  ) : null}
                 </div>
               </article>
             );

@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.database import get_db
 from app.core.errors import safe_detail
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import (
     Company,
     InvestmentPrinciple,
@@ -293,12 +293,24 @@ class DocumentTickerUpdate(BaseModel):
     ticker: str | None = Field(default=None, max_length=32)
 
 
+def _own_document_or_none(db: Session, document_id: int) -> KnowledgeDocument | None:
+    """Devuelve el documento solo si pertenece al tenant activo (resiste identity_map)."""
+    doc = db.get(KnowledgeDocument, document_id)
+    if doc is None:
+        return None
+    tenant = session_tenant_id(db)
+    doc_tenant = getattr(doc, "tenant_id", None)
+    if tenant is not None and isinstance(doc_tenant, int) and doc_tenant != tenant:
+        return None
+    return doc
+
+
 @router.patch("/documents/{document_id}")
 def update_document_ticker(
     document_id: int, payload: DocumentTickerUpdate, db: Session = Depends(get_db)
 ) -> dict:
-    # db.get va con el filtro de tenant: otro tenant ve 404, como inexistente.
-    document = db.get(KnowledgeDocument, document_id)
+    # Aislado por tenant (nunca permite editar ticker sobre documentos compartidos).
+    document = _own_document_or_none(db, document_id)
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found")
     try:
@@ -316,6 +328,8 @@ def documents_page(
     # Aggregates require explicit tenant predicates, unlike ORM entity loads.
     total = db.scalar(select(func.count()).select_from(KnowledgeDocument)
                       .where(*tenant_filters(db, KnowledgeDocument))) or 0
+    if total == 0 and session_tenant_id(db) is not None:
+        return KnowledgeLibraryService.shared_documents_page(db, limit=limit, offset=offset)
     counts = db.execute(
         select(KnowledgeDocument.collection_id, func.count())
         .where(*tenant_filters(db, KnowledgeDocument))
@@ -394,9 +408,7 @@ async def upload_document(
 
 @router.delete("/documents/{document_id}", status_code=204)
 def delete_document(document_id: int, db: Session = Depends(get_db)) -> Response:
-    # db.get va con el filtro de tenant de la sesion: un documento de otro
-    # tenant es None aqui y responde 404, igual que uno inexistente.
-    document = db.get(KnowledgeDocument, document_id)
+    document = _own_document_or_none(db, document_id)
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found")
     KnowledgeLibraryService.delete_document(db, document)
@@ -433,8 +445,13 @@ def document_chunks(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    if db.get(KnowledgeDocument, document_id) is None:
-        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    if _own_document_or_none(db, document_id) is None:
+        shared = KnowledgeLibraryService.get_shared_document_chunks(
+            db, document_id, limit=limit, offset=offset
+        )
+        if shared is None:
+            raise HTTPException(status_code=404, detail="Knowledge document not found")
+        return shared
     return [
         {
             "id": chunk.id,
@@ -462,7 +479,7 @@ def extract_principles(
     document_id: int,
     db: Session = Depends(get_db),
 ) -> dict:
-    document = db.get(KnowledgeDocument, document_id)
+    document = _own_document_or_none(db, document_id)
     if document is None:
         raise HTTPException(status_code=404, detail="Knowledge document not found")
     active = db.scalar(
