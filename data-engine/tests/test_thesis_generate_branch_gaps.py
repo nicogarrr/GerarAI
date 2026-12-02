@@ -374,3 +374,44 @@ def test_sincronizacion_de_blockers_que_falla_no_rompe_la_tesis(db, monkeypatch)
     monkeypatch.setattr(engines_base, "apply_publication_blockers", boom)
     service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
     assert _version_count(db) == 1
+
+
+def test_fingerprint_distinto_crea_nueva_version_sin_forzar(db, monkeypatch):
+    """Sin force: si la huella cambia (p. ej. otra huella del modelo), hay versión nueva."""
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    first = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    monkeypatch.setattr(module.LongTermModelService, "build",
+                        lambda *a, **k: {"persistence": {"input_fingerprint": "otra-huella"}})
+    second = service._generate_atomic(db, "POOL", stored_evidence_only=True)
+    assert second.id != first.id
+    assert _version_count(db) == 2
+
+
+def test_firma_insufficient_distinta_crea_nueva_version(db, monkeypatch):
+    """Una insufficient con firma distinta (otros inputs faltantes) no reutiliza la vieja."""
+    _company(db)
+    service = _service(monkeypatch, VALUATION_INSUFFICIENT)
+    first = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert first.status == "insufficient_data"
+    cambiada = {**VALUATION_INSUFFICIENT, "missing_inputs": ["wacc"]}
+    monkeypatch.setattr(service.valuation_service, "value_company", lambda *a: dict(cambiada))
+    second = service._generate_atomic(db, "POOL", stored_evidence_only=True)
+    assert second.id != first.id
+    assert _version_count(db) == 2
+
+
+def test_aprobacion_que_falla_no_rompe_la_generacion(db, monkeypatch):
+    """El aviso de aprobación (Telegram) es best-effort: si revienta, la tesis sale igual."""
+    import app.services.thesis_approval_service as approval_mod
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    monkeypatch.setattr(ThesisEvidenceService, "collect", lambda *a, **k: {})
+
+    def boom(*a, **k):
+        raise RuntimeError("telegram caido")
+
+    monkeypatch.setattr(approval_mod, "maybe_request_thesis_approval", boom)
+    service._generate_atomic(db, "POOL", force_new_version=True)
+    assert _version_count(db) == 1

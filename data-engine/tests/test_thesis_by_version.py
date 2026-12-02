@@ -51,3 +51,7 @@ def test_by_version_version_inexistente_devuelve_none(db):
 
 def test_by_version_ticker_desconocido_devuelve_none(db):
     assert ThesisService().by_version(db, "NOPE", 1) is None
+
+
+def test_latest_ticker_desconocido_devuelve_none(db):
+    assert ThesisService().latest(db, "NOPE") is None

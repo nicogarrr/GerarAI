@@ -123,3 +123,14 @@ def test_freshness_filtra_tenant_aunque_falle_el_listener(db: Session):
         assert seen is not None and seen.replace(tzinfo=UTC) == base
     finally:
         event.listen(Session, "do_orm_execute", _scope_tenant_queries)
+
+
+def test_freshness_sin_tenant_en_sesion_es_global(db: Session):
+    """Sin tenant en la sesión no hay filtro: la frescura mira todas las filas."""
+    company = _company(db)
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    db.add(FinancialFact(company_id=company.id, metric="revenue", value=100,
+                         period="FY2025", updated_at=base, tenant_id=999))
+    db.commit()
+    seen = ThesisService().data_freshness(db, company.id)
+    assert seen is not None and seen.replace(tzinfo=UTC) == base

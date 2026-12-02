@@ -194,3 +194,22 @@ def test_claim_sin_fuente_no_se_evalua(db):
     payload = _payload(c, 100, _doc(db, c))
     payload["source_id"] = None
     assert ts._revenue_series_conflict(db, c.id, payload) is None
+
+
+def test_persist_claims_salta_no_materiales_vacios_y_sin_fuente_sin_evidencia(db):
+    """_persist_claims: material=False y claim vacío se saltan; sin source_id el claim
+    se crea pero sin ClaimEvidence."""
+    from app.models.entities import ClaimEvidence
+
+    c = _company(db)
+    thesis = _thesis(db, c)
+    doc = _doc(db, c)
+    ok = _payload(c, 100, doc)
+    inmaterial = {**ok, "claim_id": "CPT:x:1", "material": False}
+    sin_texto = {**ok, "claim_id": "CPT:x:2", "claim": "   "}
+    sin_fuente = {**ok, "claim_id": "CPT:x:3", "source_id": None, "source_document_id": None}
+    ThesisService()._persist_claims(db, c, thesis, [inmaterial, sin_texto, sin_fuente, ok])
+    claims = _claims(db)
+    assert [cl.metadata_["generated_claim_id"] for cl in claims] == ["CPT:x:3", ok["claim_id"]]
+    evidencias = db.scalars(select(ClaimEvidence)).all()
+    assert len(evidencias) == 1  # solo la del claim con fuente

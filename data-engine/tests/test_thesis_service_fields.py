@@ -642,3 +642,18 @@ def test_valuation_markdown_separates_present_not_usable():
     # Sin excluded_present: formato legado intacto (Ingresos dentro de Faltan).
     legacy = service._valuation_markdown(valuation)
     assert "- Ingresos" in legacy
+
+
+def test_hypothesis_sin_ausentes_reales_no_dice_faltan():
+    """Todos los inputs faltantes son presentes-no-utilizables: el motivo no lleva «faltan»."""
+    service = ThesisService()
+    valuation = {
+        "current_price": 17.09,
+        "base_value": None,
+        "margin_of_safety": None,
+        "missing_inputs": ["revenue"],
+    }
+    excluded = [{"metric": "revenue", "detail": "ingresos reportados 0 en el periodo ancla"}]
+    text = service._hypothesis(_company(), valuation, excluded_present=excluded)
+    assert "faltan " not in text
+    assert "ingresos reportados 0 en el periodo ancla (presente, no utilizable" in text

@@ -141,3 +141,17 @@ def test_dato_mas_reciente_que_el_cierre_se_conserva(db: Session):
     db.commit()
     seen = ThesisService().data_freshness(db, company.id, as_of=AS_OF_SESION_ABIERTA)
     assert seen is not None and seen.replace(tzinfo=UTC) == marca_hecho
+
+
+def test_stamp_solo_cuenta_cierre_oficial(db: Session):
+    """La consulta del updated_at también filtra source='yfinance': una barra intradía
+    con updated_at más reciente no puede inflar la marca del cierre oficial."""
+    company = _company(db)
+    db.add(MarketPrice(company_id=company.id, date=SESION, close=10, source="yfinance",
+                       updated_at=AS_OF_TRAS_CIERRE))
+    db.add(MarketPrice(company_id=company.id, date=date(2026, 9, 21), close=9,
+                       source="yahoo_finance_intraday",
+                       updated_at=AS_OF_TRAS_CIERRE + timedelta(hours=3)))
+    db.commit()
+    seen = ThesisService().data_freshness(db, company.id, as_of=AS_OF_SESION_ABIERTA)
+    assert seen is not None and seen.replace(tzinfo=UTC) == AS_OF_TRAS_CIERRE
