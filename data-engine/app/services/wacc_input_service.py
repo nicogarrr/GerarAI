@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.tenancy import tenant_filters
-from app.models import Company, Document, FinancialFact
+from app.models import CalculatedMetric, Company, Document, FinancialFact
 from app.services.connectors.damodaran import (
     DAMODARAN_ERP_COLUMN,
     DAMODARAN_ERP_PAGE,
@@ -455,3 +455,28 @@ class WaccInputService:
             return parsed if parsed.is_finite() else None
         except (InvalidOperation, TypeError, ValueError):
             return None
+
+
+def ensure_traceable_wacc(db: Session, company: Company) -> dict | None:
+    """Calcula el WACC con fuentes fechadas si aún no hay una métrica servible.
+
+    Se llama ANTES de generar la tesis: sin WACC trazable el modelo queda
+    ``insufficient_data`` y la tesis no se puede publicar. No pisa un WACC ya
+    calculado (el refresco manual sigue existiendo para actualizarlo) y nunca
+    lanza: un fallo de FRED/Damodaran/Yahoo deja el estado honesto de siempre.
+    """
+    has_wacc = db.scalar(
+        select(CalculatedMetric.id)
+        .where(
+            CalculatedMetric.company_id == company.id,
+            CalculatedMetric.metric == "wacc",
+            CalculatedMetric.status == "ok",
+            CalculatedMetric.value.isnot(None),
+        )
+        .limit(1)
+    )
+    if has_wacc is not None:
+        return None
+    from app.services.async_bridge import run_from_any_context
+
+    return run_from_any_context(WaccInputService().refresh(db, company))

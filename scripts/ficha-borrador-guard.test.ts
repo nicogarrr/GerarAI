@@ -18,13 +18,17 @@ describe('ficha: borrador sin veredicto ni cifras en «Última tesis»', () => {
         assert.match(page, /thesisIsPublic\(snapshot\.latest_thesis\.status\)/);
 
     });
-    it('rating y resumen condicionados a tesis pública; el borrador dice por qué', () => {
+    it('rating oficial solo con tesis publicada; la final auditada se marca como pendiente', () => {
         assert.match(page, /thesisIsPublic\(snapshot\.latest_thesis\.status\) && visibleThesisRating/);
         assert.match(page, /<ThesisSummary thesis=\{snapshot\.latest_thesis\} model=\{snapshot\.model_summary\} locale=\{locale\} \/>/);
+        assert.match(page, /fichaAuditedDraftNotice/);
         const summary = readFileSync('components/research/ThesisSummary.tsx', 'utf8');
         assert.match(summary, /thesisIsPublic\(thesis\.status\)/);
         // #6208: la condición vive en canShowThesisText; el resumen solo sale con ella.
         assert.match(summary, /canShowThesisText\(thesis, model\)/);
+        // La final auditada se muestra con marca de agua; el modelo no publicable
+        // sigue reteniéndola.
+        assert.match(summary, /thesis\.status === 'final'/);
         assert.match(summary, /model == null \|\| model\.publishable === true/);
     });
 });

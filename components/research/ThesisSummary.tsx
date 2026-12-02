@@ -9,11 +9,15 @@ export type ThesisTextVersion = { status: string; version: number; created_at?: 
 /** Publication alone does not establish that persisted valuation prose is usable.
  * Uses the shared published-only rule, matching the research page. */
 export function canShowThesisText(thesis: ThesisTextVersion, model: { publishable: boolean } | null | undefined): boolean {
-  if (!thesisIsPublic(thesis.status)) return false;
-  // La investigación publicada puede venir de la capa compartida: el tenant
-  // actual no tiene por qué conservar su propio modelo. La publicación ya
-  // pasó la puerta; solo se retiene si un modelo presente dice no publicable.
-  return model == null || model.publishable === true;
+  // Publicada: puede venir de la capa compartida y el tenant actual no tiene
+  // por qué conservar su modelo. Solo se retiene si un modelo presente dice
+  // no publicable.
+  if (thesisIsPublic(thesis.status)) return model == null || model.publishable !== false;
+  // `final` ya pasó la auditoría de generación. Se muestra con marca de agua
+  // («auditada, pendiente de publicación») para no esconder el análisis; un
+  // modelo explícitamente no publicable sigue reteniéndola.
+  if (thesis.status === 'final') return model == null || model.publishable === true;
+  return false;
 }
 
 export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: { publishable: boolean } | null | undefined; locale?: Locale }) {

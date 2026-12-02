@@ -921,6 +921,30 @@ def run_thesis_job(run_id: int) -> None:
                     financial_refresh = {**financial_refresh, "bridge_gaps": bridge_gaps}
                 kwargs["stored_evidence_only"] = True
                 kwargs["refresh_receipt"] = financial_refresh
+            # Sin WACC trazable el modelo queda insufficient_data y la tesis
+            # no se puede publicar. Se calcula una vez, antes de modelar, con
+            # FRED/Damodaran/beta; si ya existe, no se toca.
+            try:
+                from app.services.company_resolver import resolve_company as _resolve_wacc
+                from app.services.wacc_input_service import ensure_traceable_wacc
+
+                _wacc_company = _resolve_wacc(db, payload["ticker"])
+                if _wacc_company is not None:
+                    db.commit()
+                    wacc_refresh = ensure_traceable_wacc(db, _wacc_company)
+                    if wacc_refresh is not None:
+                        logger.info(
+                            "thesis job %s: WACC calculado; faltan %s",
+                            payload["ticker"],
+                            wacc_refresh.get("missing"),
+                        )
+            except Exception as exc:  # noqa: BLE001 - nunca rompe la generación
+                db.rollback()
+                logger.warning(
+                    "thesis job %s: WACC automático omitido (%s)",
+                    payload["ticker"],
+                    type(exc).__name__,
+                )
             thesis = ThesisService().generate(
                 db,
                 payload["ticker"],
