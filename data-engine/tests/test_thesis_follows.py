@@ -398,3 +398,39 @@ def test_follow_events_store_no_followed_identity():
     assert "followed_tenant_id" not in cols
     assert "followed_user_id" not in cols
     assert {"id", "tenant_id", "user_id", "created_at", "updated_at"} <= cols
+
+
+def test_daily_cap_is_per_user_within_same_tenant(engine, monkeypatch):
+    # Mismo tenant, dos usuarios: el cupo diario de uno no gasta el del otro.
+    # Quitar user_id== del conteo de altas diarias hace fallar este test.
+    ids = _setup3(engine)
+    monkeypatch.setattr(tc, "MAX_ACTIVE_FOLLOWS", 99)
+    monkeypatch.setattr(tc, "MAX_NEW_FOLLOWS_PER_DAY", 1)
+    a = _s(engine, 4, "gasta_cupo")
+    tc.follow_comment_author(a, ids[0])
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(a, ids[1])
+    assert exc.value.status_code == 429
+    b = _s(engine, 4, "otro_usuario")
+    assert tc.follow_comment_author(b, ids[1])["followed"] is True
+    a.close()
+    b.close()
+
+
+def test_unfollow_one_of_two_authors_from_same_followed_tenant(engine):
+    # Sigo a dos autores del MISMO tenant seguido: dejar de seguir a uno no
+    # borra el otro follow (quitar followed_user_id== del delete lo borraria).
+    _publish(engine)
+    _hold(engine, 1)
+    c1 = _comment(engine, 1, "a", "autor_a")
+    c2 = _comment(engine, 1, "b", "autor_b", body="Otro comentario razonable sobre la tesis.")
+    db = _s(engine, 4, "f")
+    tc.follow_comment_author(db, c1)
+    tc.follow_comment_author(db, c2)
+    assert tc.unfollow_comment_author(db, c1) == {"followed": False}
+    rows = db.execute(text("SELECT followed_user_id FROM thesis_investor_follows")).scalars().all()
+    assert rows == ["b"]
+    out = tc.list_comments(db, "PLTR")
+    marked = {c["author"]: c["followed"] for c in out["comments"]}
+    assert marked == {"autor_a": False, "autor_b": True}
+    db.close()
