@@ -279,6 +279,7 @@
     "missing": "Aún no tienes nombre de usuario: elígelo para comentar con él.",
     "save": "Guardar",
     "saved": "Nombre guardado.",
-    "cooldown": "Solo puedes cambiarlo una vez cada 30 días. Próximo cambio: {date}."
+    "cooldown": "Solo puedes cambiarlo una vez cada 30 días. Próximo cambio: {date}.",
+    "cooldownShort": "Solo puedes cambiar tu nombre de usuario una vez cada 30 días."
   }
 }

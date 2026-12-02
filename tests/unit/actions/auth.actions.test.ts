@@ -123,7 +123,7 @@ describe('signUpWithEmail', () => {
 
     it('sin username en el payload (cuenta antigua) -> se rechaza como inválido antes de auth', async () => {
         const { username: _omit, ...sinUsername } = signUpInput as SignUpFormData;
-        const result = await signUpWithEmail(sinUsername);
+        const result = await signUpWithEmail(sinUsername as SignUpFormData);
         expect(result.success).toBe(false);
         expect(result.error).toMatch(/usuario/i);
         expect(getAuth).not.toHaveBeenCalled();

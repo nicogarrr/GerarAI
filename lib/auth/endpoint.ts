@@ -5,6 +5,7 @@ import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { getAuth } from '@/lib/better-auth/auth';
 import { AppError } from '@/lib/types/errors';
 import { LEGAL_ACCEPTANCE_REQUIRED_CODE } from '@/lib/auth/legal-acceptance';
+import { USERNAME_CHANGE_COOLDOWN_CODE } from '@/lib/auth/username-policy';
 import { SIGNUP_NOT_INVITED_CODE, SIGNUP_NOT_INVITED_MESSAGE } from '@/lib/auth/signup-policy';
 import {
     ACCOUNT_PENDING_CODE,
@@ -99,6 +100,11 @@ export async function callAuthEndpoint(
         // Registro cerrado con lista de invitados: email fuera de SIGNUP_ALLOWLIST.
         if (path === '/sign-up/email' && response.status === 403 && code === SIGNUP_NOT_INVITED_CODE) {
             throw new AppError(SIGNUP_NOT_INVITED_MESSAGE, `AUTH_ENDPOINT_${code}`, response.status);
+        }
+        // Cooldown duro del username (hook update.before del plugin): copia
+        // propia, nunca el «demasiados intentos» genérico del rate limit.
+        if (path === '/update-user' && code === USERNAME_CHANGE_COOLDOWN_CODE) {
+            throw new AppError((await getT())('settings.username.cooldownShort'), `AUTH_ENDPOINT_${code}`, response.status);
         }
         const message = response.status === 429
             ? 'Demasiados intentos. Espera un momento antes de volver a intentarlo.'

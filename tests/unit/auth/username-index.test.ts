@@ -31,7 +31,8 @@ describe('índice único sparse de user.username', () => {
         const { getAuth } = await freshAuth();
         await getAuth();
         // El adaptador crea otros índices; el de username, exactamente uno.
-        const llamadasUsername = createIndex.mock.calls.filter(([, options]) => options?.name === 'user_username_unique');
+        const llamadasUsername = (createIndex.mock.calls as unknown as Array<[Record<string, number>, Record<string, unknown>]>)
+            .filter(([, options]) => options?.name === 'user_username_unique');
         expect(llamadasUsername).toHaveLength(1);
         expect(llamadasUsername[0]).toEqual([
             { username: 1 },

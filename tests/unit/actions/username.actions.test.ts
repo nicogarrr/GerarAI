@@ -91,13 +91,24 @@ describe('updateUsername', () => {
     expect(result).toEqual({ ok: false, message: 'El servicio de acceso no está disponible. Inténtalo más tarde.' });
   });
 
-  it('cambio OK: normaliza, actualiza vía endpoint y marca la fecha', async () => {
+  it('cambio OK: normaliza y actualiza vía endpoint (el sello del cooldown lo escribe el hook del plugin)', async () => {
     const result = await updateUsername('  Nuevo_Nombre ');
     expect(result).toEqual({ ok: true, username: 'nuevo_nombre' });
     expect(callAuthEndpoint).toHaveBeenCalledWith('/update-user', { username: 'nuevo_nombre' });
-    expect(updateOne).toHaveBeenCalledTimes(1);
-    const [, set] = updateOne.mock.calls[0];
-    expect(set.$set.usernameChangedAt).toBeInstanceOf(Date);
+    // Sin segunda escritura en Mongo: el hook update.before sella
+    // usernameChangedAt en la misma escritura que el cambio de nombre.
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it('la disponibilidad excluye a la propia cuenta ($ne en findOne)', async () => {
+    await updateUsername('nuevo_nombre');
+    expect(findOne).toHaveBeenCalledWith(expect.objectContaining({ username: 'nuevo_nombre', _id: { $ne: 'u1' } }));
+  });
+
+  it('cooldown duro del plugin (carrera tras la precomprobación): copia de cooldown, no «en uso»', async () => {
+    callAuthEndpoint.mockRejectedValue(new AppError('Solo puedes cambiar tu nombre de usuario una vez cada 30 días.', 'AUTH_ENDPOINT_USERNAME_CHANGE_COOLDOWN', 429));
+    const result = await updateUsername('nuevo_nombre');
+    expect(result).toEqual({ ok: false, message: 'Solo puedes cambiar tu nombre de usuario una vez cada 30 días.' });
   });
 
   it('cuenta antigua sin username: primer cambio sin cooldown', async () => {

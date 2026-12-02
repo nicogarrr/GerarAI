@@ -3,7 +3,7 @@ import {mongodbAdapter} from "better-auth/adapters/mongodb";
 import {connectToDatabase} from "@/database/mongoose";
 import {nextCookies} from "better-auth/next-js";
 import {twoFactor, username} from "better-auth/plugins";
-import {validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
+import {USERNAME_CHANGE_COOLDOWN_CODE, USERNAME_CHANGE_COOLDOWN_MS, validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
 import {env} from "@/lib/env";
 import {DatabaseError, toAppError} from "@/lib/types/errors";
 import {
@@ -161,7 +161,12 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     if (!hasLegalAcceptance(ctx.body)) {
                         throw new APIError(400, { code: LEGAL_ACCEPTANCE_REQUIRED_CODE, message: LEGAL_ACCEPTANCE_REQUIRED_CODE });
                     }
-                    return { data: { ...user, ...legalAcceptanceStamp() } };
+                    // Username elegido en el alta: el cooldown de cambio (30
+                    // días, ver update.before) corre desde el propio alta.
+                    const chosen = typeof (user as { username?: unknown }).username === 'string'
+                        ? { usernameChangedAt: new Date() }
+                        : {};
+                    return { data: { ...user, ...legalAcceptanceStamp(), ...chosen } };
                 },
                 after: async (createdUser: { id: string; email?: string | null; name?: string | null }) => {
                     if (autoApprove) return;
@@ -194,6 +199,28 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     } catch (error: unknown) {
                         console.error('[auth] alta con aprobación: registro/aviso falló (la cuenta sigue pending):', toAppError(error).code);
                     }
+                },
+            },
+            update: {
+                before: async (userData, ctx) => {
+                    // Cooldown duro del username (fase 3): vale para
+                    // /update-user y cualquier vía del plugin; la acción de
+                    // servidor solo adelanta el mismo mensaje con fecha.
+                    if (!userData || typeof (userData as { username?: unknown }).username !== 'string') return;
+                    const userId = ctx?.context?.session?.user?.id;
+                    if (!userId) return;
+                    const current = await ctx?.context?.adapter?.findOne({
+                        model: 'user',
+                        where: [{ field: 'id', value: userId }],
+                    }) as { usernameChangedAt?: unknown } | null | undefined;
+                    const raw = current?.usernameChangedAt;
+                    const changedAt = raw instanceof Date ? raw : typeof raw === 'string' ? new Date(raw) : null;
+                    if (changedAt && !Number.isNaN(changedAt.getTime()) && Date.now() - changedAt.getTime() < USERNAME_CHANGE_COOLDOWN_MS) {
+                        throw new APIError(429, { code: USERNAME_CHANGE_COOLDOWN_CODE, message: USERNAME_CHANGE_COOLDOWN_CODE });
+                    }
+                    // El sello viaja en la MISMA escritura que el cambio de
+                    // username: nunca queda un cambio sin cooldown registrado.
+                    return { data: { ...(userData as Record<string, unknown>), usernameChangedAt: new Date() } };
                 },
             },
         },

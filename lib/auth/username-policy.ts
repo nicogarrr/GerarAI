@@ -20,6 +20,10 @@ export const USERNAME_MAX = 20;
  * la comunidad. Lo aplica la acción de servidor (lib/actions/username.actions). */
 export const USERNAME_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Código del rechazo duro por cooldown (hook del plugin); lo mapea
+ * lib/auth/endpoint.ts a la copia i18n del ajuste. */
+export const USERNAME_CHANGE_COOLDOWN_CODE = 'USERNAME_CHANGE_COOLDOWN';
+
 const USERNAME_RE = /^[a-z0-9_]+$/;
 const EMAIL_LIKE_RE = /^\S+@\S+$/;
 

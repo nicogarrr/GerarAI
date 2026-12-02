@@ -27,7 +27,7 @@ export default async function SettingsPage() {
   }
   // Nombre de usuario público (fase 3): viene del documento de sesión;
   // las cuentas antiguas no lo tienen y el formulario les deja elegirlo.
-  const session = await getAuth().then((auth) => auth.api.getSession({ headers: nextHeaders() })).catch(() => null);
+  const session = await getAuth().then(async (auth) => auth.api.getSession({ headers: await nextHeaders() })).catch(() => null);
   const sessionUser = session?.user as { username?: unknown } | undefined;
   const username = typeof sessionUser?.username === 'string' ? sessionUser.username : null;
   const [declarant, llm, llmUsage, currency, ibkr, dca] = await Promise.all([
