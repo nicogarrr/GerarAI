@@ -64,6 +64,7 @@ def list_bottlenecks(db: Session = Depends(get_db)) -> BottlenecksOut:
         row.n_sources >= DETECTION_MIN_SOURCES for row in rows.values()
     ):
         shared_candidates = db.scalars(
+            # nosemgrep: gerarai-tenant-include-all-in-api -- fallback de solo lectura a senales publicas detectadas por otro workspace (excluye documentos own_thesis).
             select(BottleneckSignal)
             .where(BottleneckSignal.n_sources >= DETECTION_MIN_SOURCES)
             .order_by(
