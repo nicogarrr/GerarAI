@@ -2114,10 +2114,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           <CompanyNavigation ticker={ticker} activeView={activeView} locale={locale} />
           <Suspense fallback={null}><ListingStaleBanner exchange={company.exchange} priceAsOf={headerMarket?.quote?.priceAsOf ?? null} quote={headerQuotePromise} /></Suspense>
           {/* Ancla del comando GP del buscador (`ASTS GP` -> #grafico). */}
-          {headerMarket ? <div id="grafico" className="scroll-mt-6"><Suspense fallback={<CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} />}><CompanyHeaderQuote compact={activeView !== 'overview'} snapshot={headerMarket} initialQuote={headerQuotePromise} /></Suspense></div> : null}
-          {/* En móvil la decisión va antes que el resto de paneles densos:
-              el grid de Resumen empieza mucho más abajo. La tarjeta completa
-              sigue en su panel; esta es la lectura de una pantalla. */}
+          {/* En móvil la decisión va antes del gráfico: la cabecera de precio
+              incluye el gráfico técnico y empujaba la decisión a ~1.900 px.
+              La tarjeta completa sigue en su panel de Resumen. */}
           {activeView === 'overview' && snapshot.latest_thesis ? (
             <div className="mt-4 xl:hidden">
               <ThesisDecisionCard
@@ -2130,6 +2129,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               />
             </div>
           ) : null}
+          {headerMarket ? <div id="grafico" className="scroll-mt-6"><Suspense fallback={<CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} />}><CompanyHeaderQuote compact={activeView !== 'overview'} snapshot={headerMarket} initialQuote={headerQuotePromise} /></Suspense></div> : null}
           <ChangesSinceVisit ticker={ticker} />
           {/* Analistas/historial/DCA solo en Resumen y Finanzas: en el resto
               de pestañas empujaban el contenido propio ~1588px abajo (medido
