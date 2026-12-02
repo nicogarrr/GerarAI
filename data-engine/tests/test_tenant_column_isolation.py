@@ -1234,3 +1234,56 @@ def test_loader_criteria_scopes_column_and_aggregate_selects_too(two):
     _as(db, tenant_a)
     assert db.scalars(select(WatchItem.symbol)).all() == ["AAA"]
     assert db.scalar(select(func.count()).select_from(WatchItem)) == 1
+
+
+def test_foreign_issuer_keeps_explicit_filter_on_top_of_loader_criteria(two):
+    """El estatus FPI se acota por tenant con DOS capas en el SQL emitido:
+    el predicado del loader criteria y el explicito de tenant_filters
+    (defensa en profundidad, app/core/tenancy.py). Quitar el explicito no
+    cambia el resultado en una sesion ORM (el criteria acota igual), asi
+    que ningun test funcional lo caza: se fija la forma del SQL.
+
+    Ojo: Company es catalogo global (no TenantOwnedMixin); "la empresa de
+    B" no existe como fila aparte. El caso es la misma empresa con
+    Documents SEC solo en el tenant A.
+    """
+    from sqlalchemy import event
+
+    db, tenant_a, tenant_b, _, _ = two
+    fpia = _company(db, "FPIB")
+    _as(db, tenant_a)
+    db.add(
+        Document(
+            company_id=fpia.id, title="20-F FPIB", source_type="SEC",
+            metadata_={"form": "20-F"},
+        )
+    )
+    db.commit()
+
+    from app.api.routes.insider import insider_filings
+
+    engine = db.get_bind()
+    statements: list[str] = []
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _cap(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    try:
+        _as(db, tenant_b)
+        resp_b = insider_filings(ticker="FPIB", limit=20, db=db)
+    finally:
+        event.remove(engine, "before_cursor_execute", _cap)
+    assert resp_b["status"] == "ok"
+    assert resp_b["foreign_issuer"] is None  # los 20-F son del tenant A
+    doc_selects = [
+        s for s in statements if "select" in s.lower() and "documents" in s.lower()
+    ]
+    assert doc_selects, "se esperaba la lectura de Documents del estatus FPI"
+    for statement in doc_selects:
+        # 1 predicado del loader criteria + 1 explicito de tenant_filters.
+        assert statement.count("tenant_id") == 2, statement
+
+    _as(db, tenant_a)
+    resp_a = insider_filings(ticker="FPIB", limit=20, db=db)
+    assert resp_a["foreign_issuer"] is True  # solo 20-F: emisor privado extranjero
