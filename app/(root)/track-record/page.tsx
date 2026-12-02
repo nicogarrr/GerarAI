@@ -35,7 +35,7 @@ export default async function TrackRecordPage() {
               <ul className="mt-3 divide-y divide-gray-800">
                 {data.tickers.map((item) => (
                   <li key={item.ticker} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
-                    <Link className="font-mono font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(item.ticker)}`}>
+                    <Link className="inline-flex min-h-11 items-center font-mono font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(item.ticker)}`}>
                       {item.ticker}
                     </Link>
                     <span className="text-gray-400">
@@ -60,7 +60,7 @@ export default async function TrackRecordPage() {
       )}
 
       <p className="text-xs leading-5 text-gray-500">{t('research.trackRecordPage.note')}</p>
-      <Link className="text-sm text-teal-300 hover:text-teal-200" href="/research">{t('research.trackRecordPage.back')}</Link>
+      <Link className="inline-flex min-h-11 items-center text-sm text-teal-300 hover:text-teal-200" href="/research">{t('research.trackRecordPage.back')}</Link>
     </main>
   );
 }

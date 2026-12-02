@@ -1471,7 +1471,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
             </Link>
           </Button>
           <Button asChild variant="ghost">
-            <Link href="/track-record">{t('research.trackRecordPage.link')}</Link>
+            <Link className="inline-flex min-h-11 items-center" href="/track-record">{t('research.trackRecordPage.link')}</Link>
           </Button>
           <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.history.length })}</Badge>
           <Badge variant="outline">{t('research.fichaClaimsCount', { count: data.claims.length })}</Badge>

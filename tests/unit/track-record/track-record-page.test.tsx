@@ -1,0 +1,102 @@
+import { prerender } from 'react-dom/static';
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Prerender de app/(root)/track-record/page.tsx (#6234, entró sin tests).
+// La tarjeta se mockea a nivel de componente: sus ramas viven en
+// tests/unit/research/ThesisTrackRecordCard*.test.tsx.
+const mocks = vi.hoisted(() => ({ getTenantTrackRecord: vi.fn() }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('@/lib/actions/thesis-track-record.actions', () => ({
+    getTenantTrackRecord: mocks.getTenantTrackRecord,
+    getThesisTrackRecord: vi.fn(),
+}));
+vi.mock('@/components/research/ThesisTrackRecordCard', () => ({
+    ThesisTrackRecordCard: () => <div data-testid="track-record-card-stub" />,
+}));
+
+import TrackRecordPage from '@/app/(root)/track-record/page';
+
+const stats = (samples: number, hits = 0, hitRate: number | null = null) => ({
+    samples, hits, hit_rate: hitRate, median_abs_error: null, median_signed_error: null, touched_rate: null,
+});
+
+const tenant = {
+    status: 'ready',
+    best_horizon: null,
+    best_horizon_reason: 'insufficient_samples',
+    calibration: {},
+    first_maturity_date: null,
+    horizons: { '6M': stats(3, 2, 0.67), '12M': stats(0) },
+    last_computed_at: null,
+    min_samples_best_horizon: 3,
+    versions_tracked: 5,
+    tickers: [
+        { ticker: 'ASTS', best_horizon_reason: 'insufficient_samples', horizons: { '6M': stats(3, 2, 0.67), '12M': stats(0) } },
+    ],
+};
+
+const html = async () => {
+    const page = await TrackRecordPage();
+    const { prelude } = await prerender(page);
+    return new Response(prelude).text();
+};
+
+const classTokens = (markup: string, href: string): string[] => {
+    const tag = markup.match(new RegExp(`<a[^>]*href="${href.replace(/[/$]/g, '\\$&')}"[^>]*>`));
+    expect(tag, `link ${href} encontrado`).not.toBeNull();
+    const cls = tag![0].match(/class="([^"]*)"/);
+    expect(cls, `link ${href} con class`).not.toBeNull();
+    return cls![1].split(/\s+/);
+};
+
+beforeEach(() => {
+    mocks.getTenantTrackRecord.mockReset().mockResolvedValue(tenant);
+});
+
+describe('/track-record', () => {
+    it('con datos: tarjeta y filas por empresa; sin muestras va N/D, nunca un 0 % inventado', async () => {
+        const markup = await html();
+        expect(markup).toContain('track-record-card-stub');
+        expect(markup).toContain('Por empresa');
+        expect(markup).toContain('href="/research/ASTS"');
+        // El espacio antes de % es NBSP en es-ES: \s* lo cubre.
+        expect(markup).toMatch(/6M: 67\s*% \(2\/3\)/);
+        expect(markup).toContain('12M: N/D');
+        expect(markup).not.toMatch(/12M: 0\s*%/);
+        // La frontera es samples > 0: con >= 0 se pintaría «N/D (0/0)».
+        expect(markup).not.toContain('(0/0)');
+    });
+
+    it('los links de ticker y «volver» son objetivo táctil de 44px (tokens exactos)', async () => {
+        const markup = await html();
+        for (const href of ['/research/ASTS', '/research']) {
+            const tokens = classTokens(markup, href);
+            for (const token of ['inline-flex', 'min-h-11', 'items-center']) {
+                expect(tokens, `${href} lleva ${token}`).toContain(token);
+            }
+        }
+    });
+
+    it('el link de la ficha a /track-record también es objetivo táctil de 44px', () => {
+        // Prerender de la ficha entera no cabe en el harness: chequeo de fuente
+        // sobre el link que #6234 añadió junto al informe.
+        const ficha = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+        const tag = ficha.match(/<Link[^>]*href="\/track-record"[^>]*>/);
+        expect(tag, 'link de la ficha a /track-record').not.toBeNull();
+        const tokens = (tag![0].match(/className="([^"]*)"/)?.[1] ?? '').split(/\s+/);
+        for (const token of ['inline-flex', 'min-h-11', 'items-center']) {
+            expect(tokens, `ficha lleva ${token}`).toContain(token);
+        }
+    });
+
+    it('fallo de la acción: aviso role=alert, sin sección por empresa ni cifras', async () => {
+        mocks.getTenantTrackRecord.mockResolvedValue(null);
+        const markup = await html();
+        expect(markup).toContain('role="alert"');
+        expect(markup).toContain('No se pudo cargar el track record. No es un cero: es un fallo de lectura.');
+        expect(markup).not.toContain('Por empresa');
+        expect(markup).not.toContain('track-record-card-stub');
+        expect(markup).not.toMatch(/\d\s*%/);
+    });
+});
