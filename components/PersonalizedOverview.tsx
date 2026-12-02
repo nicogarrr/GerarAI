@@ -721,8 +721,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
         <div className="space-y-6">
             {/* Encabezado: el h1 es el dato accionable del día, no un saludo. */}
             <div>
-                <p className="text-sm font-semibold uppercase text-teal-300">{t('home.overview.kicker')}</p>
-                <h1 className="mt-1 text-2xl font-bold break-words text-gray-100 sm:text-3xl">{t('home.overview.title')}</h1>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-teal-400">{t('home.overview.kicker')}</p>
+                <h1 className="mt-1.5 text-2xl font-bold tracking-tight break-words text-gray-100 sm:text-3xl">{t('home.overview.title')}</h1>
             </div>
 
             {/* 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de

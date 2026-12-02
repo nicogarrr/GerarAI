@@ -356,7 +356,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     {/* Grid: gráfico de rendimiento + distribución */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         {/* Panel Izquierdo: Gráfico de Rendimiento */}
-                        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-4 sm:p-6">
+                        <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-6">
                             <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
                                 <h2 className="text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}</h2>
                                 <Suspense fallback={<NavPeriodButtonsFallback />}>

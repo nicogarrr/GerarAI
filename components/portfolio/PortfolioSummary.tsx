@@ -56,14 +56,14 @@ export default function PortfolioSummary({ summary }: Props) {
           hasta 420px (el breakpoint que ya usan los valores); desde ahí la
           etiqueta cabe en 2 columnas (>=156px). */}
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]">
-      <div className="bg-[#111111] border border-gray-800 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-teal-500/30 transition-colors">
+      <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-teal-500/40 transition-colors">
         {/* Marca de agua decorativa: en <sm queda sobre el valor y estorba la
             lectura (revisión móvil 21-oct); solo adorna desde sm. */}
         <div className="absolute top-0 right-0 hidden p-4 opacity-10 transition-opacity group-hover:opacity-20 sm:block">
           <DollarSign className="h-12 w-12 text-teal-400" />
         </div>
-        <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">{ti('portfolio.summary.totalValue')}</p>
-        <p className="text-base min-[420px]:text-lg sm:text-2xl font-bold text-gray-100 tracking-tight break-words">
+        <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.totalValue')}</p>
+        <p className="text-base min-[420px]:text-lg sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
           {nothingYet ? ti('common.na') : format(summary.totalValue)}
         </p>
         {nothingYet ? emptyNote : (
@@ -79,14 +79,14 @@ export default function PortfolioSummary({ summary }: Props) {
         )}
       </div>
 
-      <div className="bg-[#111111] border border-gray-800 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-blue-500/30 transition-colors">
+      <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-blue-500/40 transition-colors">
         {/* Marca de agua decorativa: en <sm queda sobre el valor y estorba la
             lectura (revisión móvil 21-oct); solo adorna desde sm. */}
         <div className="absolute top-0 right-0 hidden p-4 opacity-10 transition-opacity group-hover:opacity-20 sm:block">
           <PiggyBank className="h-12 w-12 text-blue-400" />
         </div>
-        <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">{ti('portfolio.summary.costTitle')}</p>
-        <p className="text-base min-[420px]:text-lg sm:text-2xl font-bold text-gray-100 tracking-tight break-words">
+        <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.costTitle')}</p>
+        <p className="text-base min-[420px]:text-lg sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
           {noData ? ti('common.na') : format(summary.totalCost)}
         </p>
         {isEmpty ? emptyNote : noData ? null : (
@@ -99,7 +99,7 @@ export default function PortfolioSummary({ summary }: Props) {
         )}
       </div>
 
-      <div className="bg-[#111111] border border-gray-800 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-purple-500/30 transition-colors">
+      <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-purple-500/40 transition-colors">
         {/* Marca de agua decorativa: en <sm queda sobre el valor y estorba la
             lectura (revisión móvil 21-oct); solo adorna desde sm. */}
         <div className="absolute top-0 right-0 hidden p-4 opacity-10 transition-opacity group-hover:opacity-20 sm:block">
@@ -111,8 +111,8 @@ export default function PortfolioSummary({ summary }: Props) {
             )
           ) : null}
         </div>
-        <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">{ti('portfolio.summary.gainTitle')}</p>
-        <p className={`text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
+        <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.gainTitle')}</p>
+        <p className={`text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
           {noData
             ? ti('common.na')
             : f.formatMoney(summary.totalGain, summary.baseCurrency, {
@@ -124,17 +124,17 @@ export default function PortfolioSummary({ summary }: Props) {
         {isEmpty ? emptyNote : null}
       </div>
 
-      <div className="bg-[#111111] border border-gray-800 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-orange-500/30 transition-colors">
-        <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">{ti('portfolio.summary.returnTitle')}</p>
+      <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-orange-500/40 transition-colors">
+        <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.returnTitle')}</p>
         <div className="flex items-baseline gap-2">
-          <p className={`text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
+          <p className={`text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
             {noData ? ti('common.na') : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
           </p>
         </div>
         {isEmpty ? emptyNote : null}
         {/* Barra de progreso visual */}
         {!noData ? (
-          <div className="w-full bg-gray-800 h-1.5 rounded-full mt-3 overflow-hidden">
+          <div className="w-full bg-surface-2 h-1.5 rounded-full mt-3 overflow-hidden">
             <div
               className={`h-full rounded-full ${isPositive ? 'bg-good-strong' : 'bg-bad'}`}
               style={{ width: `${Math.min(Math.abs(summary.totalGainPercent), 100)}%` }}

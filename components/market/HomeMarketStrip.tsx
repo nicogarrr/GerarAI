@@ -20,7 +20,7 @@ export default async function HomeMarketStrip() {
         <section aria-labelledby="home-market-title" className="min-w-0">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="home-market-title" className="text-sm font-semibold uppercase tracking-wide text-gray-400">
+                    <h2 id="home-market-title" className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
                         {t('home.market.title')}
                     </h2>
                     <p className="mt-1 text-xs text-gray-500">{t('home.market.subtitle')}</p>

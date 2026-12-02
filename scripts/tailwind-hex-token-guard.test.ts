@@ -34,33 +34,7 @@ const HEX = /#[0-9a-f]{3,8}\b/i;
  * Excepciones conocidas. Cada una dice que hacer con ella, no solo que existe:
  * una allowlist sin `why` es una deuda sin dueno.
  */
-const ALLOWLIST: readonly { file: string; hex: string; why: string }[] = [
-    {
-        file: 'components/portfolio/PortfolioAllocation.tsx',
-        hex: '#111111',
-        why: 'Panel, 1/255 por encima de `surface-1`. Fuera de la propiedad de este cambio (PR de otro agente): migrar a `bg-surface-1`.',
-    },
-    {
-        file: 'components/portfolio/PortfolioSummary.tsx',
-        hex: '#111111',
-        why: 'Panel, 1/255 por encima de `surface-1`. Fuera de la propiedad de este cambio (PR de otro agente): migrar a `bg-surface-1`.',
-    },
-    {
-        file: 'components/portfolio/PortfolioTabs.tsx',
-        hex: '#111111',
-        why: 'Panel, 1/255 por encima de `surface-1`. Fuera de la propiedad de este cambio (PR de otro agente): migrar a `bg-surface-1`.',
-    },
-    {
-        file: 'components/portfolio/PortfolioTabs.tsx',
-        hex: '#0A0A0A',
-        why: 'Panel, 1/255 por debajo de `surface-1`. Fuera de la propiedad de este cambio (PR de otro agente): migrar a `bg-surface-1`.',
-    },
-    {
-        file: 'components/portfolio/PortfolioTransactions.tsx',
-        hex: '#111111',
-        why: 'Panel, 1/255 por encima de `surface-1`. Fuera de la propiedad de este cambio (PR de otro agente): migrar a `bg-surface-1`.',
-    },
-];
+const ALLOWLIST: readonly { file: string; hex: string; why: string }[] = [];
 
 function sourceFiles(root: string, out: string[] = []): string[] {
     for (const entry of readdirSync(root, { withFileTypes: true })) {
