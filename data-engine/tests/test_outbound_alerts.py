@@ -342,3 +342,50 @@ def test_telegram_timeout_string_numerico_se_acepta(monkeypatch):
     result = notification_service.NotificationService()._dispatch_telegram(
         _telegram_settings(telegram_timeout_seconds="10"), _PAYLOAD)
     assert result["status"] == "delivered"
+
+
+PRICE_KINDS = ("price_above", "price_below", "price_change")
+
+
+def _capture_telegram(monkeypatch):
+    calls = []
+    monkeypatch.setattr(notification_service, "get_settings", lambda: SimpleNamespace())
+    monkeypatch.setattr(
+        notification_service.NotificationService,
+        "_dispatch_telegram",
+        lambda self, settings, payload: calls.append(payload) or self._result("delivered"),
+    )
+    return calls
+
+
+def test_dispatch_pending_price_alerts_need_price_alert_type(db, monkeypatch):
+    calls = _capture_telegram(monkeypatch)
+    opt_in(db, "earnings")  # tipos activos SIN price_alert
+    rows = [alert(db, kind) for kind in PRICE_KINDS]
+    stats = dispatch_pending(db)
+    # Ni candidatas (el filtro de categorias las excluye) ni marca de omitida.
+    assert stats == {"candidates": 0, "redispatched": 0, "errors": []}
+    assert calls == []
+    assert db.scalars(select(AlertDelivery).where(
+        AlertDelivery.alert_id.in_([r.id for r in rows]))).all() == []
+
+
+def test_dispatch_pending_price_alert_type_sends_all_three_price_kinds(db, monkeypatch):
+    calls = _capture_telegram(monkeypatch)
+    opt_in(db, "price_alert")
+    rows = {kind: alert(db, kind) for kind in PRICE_KINDS}
+    unrelated = alert(db, "thesis_broken")  # otro tipo: no entra por price_alert
+    stats = dispatch_pending(db)
+    assert stats["candidates"] == 3 and stats["redispatched"] == 3 and not stats["errors"]
+    assert {c["alert_id"] for c in calls} == {r.id for r in rows.values()}
+    assert db.scalar(select(AlertDelivery).where(AlertDelivery.alert_id == unrelated.id)) is None
+
+
+@pytest.mark.parametrize("kind", PRICE_KINDS)
+def test_dispatch_pending_each_price_kind_is_redispatched_alone(db, monkeypatch, kind):
+    calls = _capture_telegram(monkeypatch)
+    opt_in(db, "price_alert")
+    row = alert(db, kind)
+    stats = dispatch_pending(db)
+    assert stats["candidates"] == 1 and stats["redispatched"] == 1
+    assert [c["alert_id"] for c in calls] == [row.id]
