@@ -1794,7 +1794,9 @@ class ThesisService:
             if following > today:
                 break
             following += timedelta(days=90)
-        return following if following <= today + timedelta(days=180) else None
+        # Con un ultimo informe muy antiguo el bucle no alcanza el futuro: nunca se
+        # publica una fecha pasada como «proximo informe estimado».
+        return following if today < following <= today + timedelta(days=180) else None
 
     @staticmethod
     def _announced_date(text: str | None) -> date | None:
