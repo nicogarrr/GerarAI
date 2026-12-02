@@ -622,12 +622,19 @@ describe('PersonalizedOverview', () => {
         });
         await renderHome();
         expect(screen.getByText(/Oportunidades por valor intrínseco/)).toBeInTheDocument();
-        const links = screen.getAllByRole('link').filter((l) => /view=valuation/.test(l.getAttribute('href') ?? ''));
+        // La URL canónica de la pestaña es ?view=valoracion (tabHref en
+        // research-views); ?view=valuation es la clave de módulo histórica y
+        // asView la acepta igual. El enlace va a la forma canónica.
+        const links = screen.getAllByRole('link').filter((l) => /view=valoracion/.test(l.getAttribute('href') ?? ''));
         expect(links.map((l) => l.getAttribute('href'))).toEqual([
-            '/research/TOP?view=valuation', '/research/MID?view=valuation', '/research/FOUR?view=valuation',
+            '/research/TOP?view=valoracion', '/research/MID?view=valoracion', '/research/FOUR?view=valoracion',
         ]);
-        expect(screen.getByText(/Fuente: Tesis publicada v3 · /)).toBeInTheDocument();
-        expect(screen.getByText('Orientación del motor, no valoración final')).toBeInTheDocument();
+        // La tarjeta usa CanonicalFairValueInline (#6307): la fuente es una
+        // línea propia (el separador «·» es otro span) y la orientación se
+        // declara con la insignia canónica «Orientativo», no con la frase
+        // antigua «Orientación del motor, no valoración final».
+        expect(screen.getByText(/Fuente: Tesis publicada v3/)).toBeInTheDocument();
+        expect(screen.getAllByText('Orientativo').length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText(/Precio \(divisa N\/D\): 10/)).toBeInTheDocument();
         expect(screen.getByText(/Las 3 con más potencial de 4/)).toBeInTheDocument();
         expect(screen.getByText(/1 no se pudieron evaluar/)).toBeInTheDocument();
