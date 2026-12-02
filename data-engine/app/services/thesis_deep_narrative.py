@@ -827,7 +827,19 @@ def sections_with_uncited_figures(parsed, facts: list[dict]) -> list[str]:
 # Cifra seguida de % o de moneda/millones. Un entero de 1-2 digitos asi es una cifra
 # de datos, no un conteo ni un ordinal: «12,5 %», un ano («2026») o «8 de octubre»
 # no son enteros pequenos con unidad.
-_FIGURE_UNIT_RE = re.compile(r"(\d[\d.,]*\d|\d)\s?(%|USD|EUR|€|mil millones|millones)")
+_FIGURE_UNIT_RE = re.compile(
+    r"(\d[\d.,]*\d|\d)\s?(%|€|(?:puntos porcentuales|por ciento|mil millones|millones|"
+    r"d[óo]lar(?:es)?|euros?|USD|EUR)(?![A-Za-záéíóúñ]))"
+)
+
+
+def _unit_class(unit: str) -> str:
+    """Clase de unidad: porcentaje, escala (mil millones != millones) o moneda."""
+    if unit in {"%", "por ciento", "puntos porcentuales"}:
+        return "pct"
+    if unit in {"millones", "mil millones"}:
+        return unit
+    return "moneda"
 
 
 def _figure_unit_pairs(text: str) -> set[tuple[str, str]]:
@@ -836,7 +848,7 @@ def _figure_unit_pairs(text: str) -> set[tuple[str, str]]:
     for number, unit in _FIGURE_UNIT_RE.findall(text):
         norm = _norm_number(number)
         if norm is not None:
-            pairs.add((norm, "pct" if unit == "%" else "money"))
+            pairs.add((norm, _unit_class(unit)))
     return pairs
 
 
