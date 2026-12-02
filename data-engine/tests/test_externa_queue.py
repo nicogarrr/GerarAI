@@ -78,12 +78,17 @@ def test_refresh_valuation_metrics_tiene_time_limit_acotado():
     assert actor.options["time_limit"] == 3_600_000
 
 
-def test_worker_externa_sin_prefetch_extra():
-    """Trabajos pesados y largos: prefetch 1 como worker-knowledge; un
-    mensaje prefetcheado espera en local invisible para HLEN."""
+def test_worker_externa_prefetch_igual_a_hilos():
+    """Dramatiq cuenta mensajes en vuelo por cola: prefetch 1 dejaba 'sec' con
+    un solo hilo efectivo aunque haya 2 (ocupacion medida 38 %). El prefetch
+    listo iguala a los hilos; el diferido se queda en 1."""
     compose = yaml.load(COMPOSE_PATH.read_text(), Loader=_ComposeLoader)
-    env = compose["services"]["worker-externa"]["environment"]
-    assert env["dramatiq_queue_prefetch"] == "1"
+    service = compose["services"]["worker-externa"]
+    env = service["environment"]
+    command = service["command"]
+    threads = command[command.index("--threads") + 1]
+    assert threads == "${EXTERNA_THREADS:-2}"
+    assert env["dramatiq_queue_prefetch"] == threads
     assert env["dramatiq_delay_queue_prefetch"] == "1"
 
 
@@ -97,3 +102,40 @@ def _assert_memory_budget(compose):
         value = float(memory.rstrip("MG"))
         total += int(value * 1024) if memory.endswith("G") else int(value)
     assert total <= 20480, f"los limites suman {total} MiB (>20480 MiB)"
+
+
+def _in_flight_with_prefetch(prefetch, free_threads=2):
+    """Mensajes que el consumer Redis de Dramatiq entrega sin ack previo."""
+    from types import SimpleNamespace
+
+    from dramatiq import Message
+    from dramatiq.brokers.redis import _RedisConsumer
+
+    ids = iter(range(100))
+
+    def do_fetch(queue_name, count):
+        out = []
+        for _ in range(count):
+            msg = Message(queue_name="sec", actor_name="a", args=(), kwargs={}, options={})
+            out.append(msg.encode())
+            next(ids)
+        return out
+
+    broker = SimpleNamespace(do_fetch=do_fetch)
+    consumer = _RedisConsumer(broker, "sec", prefetch, 5000)
+    delivered = []
+    for _ in range(free_threads):
+        # Sin ack: lo que un hilo ocupado retiene.
+        try:
+            proxy = next(consumer)
+        except Exception:  # noqa: BLE001
+            proxy = None
+        if proxy is not None:
+            delivered.append(proxy)
+    return len(delivered)
+
+
+def test_prefetch_1_deja_un_solo_mensaje_en_vuelo_por_cola(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda *_: None)
+    assert _in_flight_with_prefetch(1) == 1
+    assert _in_flight_with_prefetch(2) == 2
