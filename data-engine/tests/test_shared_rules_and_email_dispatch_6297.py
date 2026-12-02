@@ -317,3 +317,19 @@ def test_reader_gets_no_rules_from_a_foreign_draft_only(world):
         sync_thesis_rules(s, s.get(Company, cid))
         s.commit()
         assert s.scalars(select(AlertRule)).all() == []
+
+
+def test_dispatch_pending_marks_channels_before_handing_off_to_the_dispatcher(db, monkeypatch):
+    """El despacho (NotificationService) ya añade etiquetas por su cuenta: la marca previa de
+    dispatch_pending debe existir por si el despacho falla antes de añadirlas."""
+    seen: list[list[str]] = []
+    monkeypatch.setattr(
+        notification_service.NotificationService, "dispatch",
+        lambda self, db_, alert: seen.append(list(alert.channels)),
+    )
+    email_alerts.clear_binding_cache()
+    email_alerts.sync_binding(db, 1, "owner", "owner@example.com")
+    _email_pref(db, "owner", "daily_digest")
+    _alert(db)
+    assert dispatch_pending(db)["redispatched"] == 1
+    assert seen == [["in_app", "email"]]
