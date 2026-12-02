@@ -40,6 +40,8 @@ import { thesisCatalystLabel } from '@/lib/research/catalyst-label';
 import { visiblePublishedThesisRating } from '@/lib/research/coverage-state';
 import { ThesisTrackRecordCard } from '@/components/research/ThesisTrackRecordCard';
 import { getThesisTrackRecord } from '@/lib/actions/thesis-track-record.actions';
+import { ThesisCommunityCard } from '@/components/research/ThesisCommunityCard';
+import { getThesisComments, getThesisVotes } from '@/lib/actions/thesis-community.actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -226,6 +228,9 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
 
   // «Nuestro acierto» en paralelo; null si falla, sin tumbar la tesis.
   const trackRecordRead = getThesisTrackRecord(ticker);
+  // Comunidad (votos y comentarios): igual, null si el backend no responde.
+  const communityVotesRead = getThesisVotes(ticker);
+  const communityCommentsRead = getThesisComments(ticker);
   const [snapshotRead, workspace, expertThesis] = await Promise.all([
     // null = 404 «compañía ausente del master» (getResearchCompanySnapshot
     // solo devuelve null ahí); cualquier otro fallo es `failed`. Antes ambos
@@ -249,6 +254,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   const versions = workspace ? await readLatestPublished(ticker) : { published: null, failed: false, missing: false };
   const published = versions.published;
   const trackRecord = await trackRecordRead;
+  const [communityVotes, communityComments] = await Promise.all([communityVotesRead, communityCommentsRead]);
   // Fuentes por cifra: /versions no las trae; /latest si. Solo se muestran
   // cuando la publicada ES la ultima version: la procedencia de un borrador
   // mas nuevo no describe este documento y afirmarlo seria inventarlo.
@@ -526,6 +532,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                 ) : null}
               </dl>
               <ThesisTrackRecordCard data={trackRecord} />
+              <ThesisCommunityCard ticker={ticker} votes={communityVotes} comments={communityComments} />
             </section>
 
             {provenance && provenance.length > 0 ? (

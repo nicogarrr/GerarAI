@@ -1,0 +1,174 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LocaleProvider } from '@/lib/i18n/client';
+import { ThesisCommunityCard } from '@/components/research/ThesisCommunityCard';
+import type { ThesisCommentsOut, ThesisVotesSummary } from '@/lib/actions/thesis-community.actions';
+
+const actions = vi.hoisted(() => ({
+  castThesisVote: vi.fn(),
+  removeThesisVote: vi.fn(),
+  createThesisComment: vi.fn(),
+  editThesisComment: vi.fn(),
+  deleteThesisComment: vi.fn(),
+  reportThesisComment: vi.fn(),
+}));
+
+vi.mock('@/lib/actions/thesis-community.actions', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/actions/thesis-community.actions')>();
+  return { ...original, ...actions };
+});
+
+const votes: ThesisVotesSummary = {
+  thesis_version_id: 10, version: 1, vote_count: 4, holder_vote_count: 3,
+  my_vote: false, few_votes: true, label: 'Utilidad percibida',
+};
+
+const comments: ThesisCommentsOut = {
+  thesis_version_id: 10, version: 1, label: 'Opinion',
+  comments: [
+    { id: 1, author: 'Inversor #ab12', body: 'Tesis razonable.', created_at: '2026-12-01T10:00:00', edited: false, mine: false, status: 'visible', label: 'Opinion' },
+    { id: 2, author: 'Inversor #cd34', body: 'Mi comentario.', created_at: '2026-12-01T11:00:00', edited: true, mine: true, status: 'visible', label: 'Opinion' },
+  ],
+};
+
+function renderCard(
+  props: { votes?: ThesisVotesSummary | null; comments?: ThesisCommentsOut | null } = {},
+  locale: 'es' | 'en' = 'es',
+) {
+  return render(
+    <LocaleProvider locale={locale}>
+      <ThesisCommunityCard
+        ticker="PLTR"
+        votes={props.votes === undefined ? votes : props.votes}
+        comments={props.comments === undefined ? comments : props.comments}
+      />
+    </LocaleProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('Comunidad de la tesis', () => {
+  it('sin datos (backend caído o sin tesis) no pinta nada', () => {
+    const { container } = renderCard({ votes: null, comments: null });
+    expect(container.textContent).toBe('');
+  });
+
+  it('votos: contador con titulares y aviso de pocos votos', () => {
+    renderCard();
+    expect(screen.getByTestId('thesis-vote-count').textContent).toBe('4 votos, 3 de titulares');
+    expect(screen.getByTestId('thesis-vote-few').textContent).toContain('Pocos votos');
+    expect(screen.getByTestId('thesis-vote-toggle').textContent).toContain('Me resulta útil');
+  });
+
+  it('votar llama a la acción y actualiza el contador', async () => {
+    actions.castThesisVote.mockResolvedValue({ ok: true, data: { ...votes, vote_count: 5, holder_vote_count: 4, my_vote: true } });
+    renderCard();
+    fireEvent.click(screen.getByTestId('thesis-vote-toggle'));
+    await waitFor(() => expect(screen.getByTestId('thesis-vote-count').textContent).toBe('5 votos, 4 de titulares'));
+    expect(actions.castThesisVote).toHaveBeenCalledWith('PLTR');
+    expect(screen.getByTestId('thesis-vote-toggle').textContent).toContain('Te resulta útil');
+  });
+
+  it('quitar el voto llama a DELETE', async () => {
+    actions.removeThesisVote.mockResolvedValue({ ok: true, data: { ...votes, vote_count: 3, my_vote: false } });
+    renderCard({ votes: { ...votes, my_vote: true } });
+    fireEvent.click(screen.getByTestId('thesis-vote-toggle'));
+    await waitFor(() => expect(actions.removeThesisVote).toHaveBeenCalledWith('PLTR'));
+    await waitFor(() => expect(screen.getByTestId('thesis-vote-count').textContent).toBe('3 votos, 3 de titulares'));
+  });
+
+  it('401 al votar pide iniciar sesión', async () => {
+    actions.castThesisVote.mockResolvedValue({ ok: false, status: 401, message: 'Inicia sesion para votar' });
+    renderCard();
+    fireEvent.click(screen.getByTestId('thesis-vote-toggle'));
+    await waitFor(() => expect(screen.getByTestId('thesis-community-error').textContent).toBe('Inicia sesión para participar.'));
+  });
+
+  it('comentarios: seudónimo, fecha y marca de editado; nunca nombre real', () => {
+    renderCard();
+    const first = screen.getByTestId('thesis-comment-1');
+    expect(first.textContent).toContain('Inversor #ab12');
+    expect(first.textContent).toContain('01/12/2026');
+    expect(first.textContent).toContain('Tesis razonable.');
+    const own = screen.getByTestId('thesis-comment-2');
+    expect(own.textContent).toContain('editado');
+    expect(screen.getByTestId('thesis-comment-list').textContent).not.toMatch(/Nico|Garcia/);
+  });
+
+  it('publicar: añade el comentario y limpia el formulario', async () => {
+    actions.createThesisComment.mockResolvedValue({
+      ok: true,
+      data: { id: 9, author: 'Inversor #ef56', body: 'Nueva idea.', created_at: '2026-12-02T09:00:00', edited: false, mine: true, status: 'visible', label: 'Opinion' },
+    });
+    renderCard({ comments: { ...comments, comments: [] } });
+    expect(screen.getByTestId('thesis-comments-empty')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Nueva idea.' } });
+    expect(screen.getByTestId('thesis-comment-counter').textContent).toBe('11/280');
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+    await waitFor(() => expect(screen.getByTestId('thesis-comment-9').textContent).toContain('Nueva idea.'));
+    expect(actions.createThesisComment).toHaveBeenCalledWith('PLTR', 'Nueva idea.');
+  });
+
+  it('403 al publicar muestra la regla de titulares del backend', async () => {
+    actions.createThesisComment.mockResolvedValue({ ok: false, status: 403, message: 'Solo comentan quienes tienen posicion en esta empresa.' });
+    renderCard({ comments: { ...comments, comments: [] } });
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Hola' } });
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+    await waitFor(() => expect(screen.getByTestId('thesis-community-error').textContent).toContain('Solo comentan'));
+  });
+
+  it('editar el propio: precarga el texto y guarda', async () => {
+    actions.editThesisComment.mockResolvedValue({
+      ok: true,
+      data: { ...comments.comments[1], body: 'Texto corregido.', edited: true },
+    });
+    renderCard();
+    fireEvent.click(screen.getByTestId('thesis-comment-edit'));
+    const box = screen.getByLabelText(/Tu comentario/) as HTMLTextAreaElement;
+    expect(box.value).toBe('Mi comentario.');
+    fireEvent.change(box, { target: { value: 'Texto corregido.' } });
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+    await waitFor(() => expect(screen.getByTestId('thesis-comment-2').textContent).toContain('Texto corregido.'));
+    expect(actions.editThesisComment).toHaveBeenCalledWith('PLTR', 'Texto corregido.');
+  });
+
+  it('borrar pide confirmación y quita el comentario', async () => {
+    actions.deleteThesisComment.mockResolvedValue({ ok: true, data: { deleted: true } });
+    renderCard();
+    fireEvent.click(screen.getByTestId('thesis-comment-delete'));
+    fireEvent.click(screen.getByTestId('thesis-comment-delete-yes'));
+    await waitFor(() => expect(screen.queryByTestId('thesis-comment-2')).toBeNull());
+    expect(actions.deleteThesisComment).toHaveBeenCalledWith('PLTR');
+  });
+
+  it('reportar: elige motivo y agradece', async () => {
+    actions.reportThesisComment.mockResolvedValue({ ok: true, data: { reported: true } });
+    renderCard();
+    fireEvent.click(screen.getByTestId('thesis-comment-report-1'));
+    fireEvent.click(screen.getByText('Datos falsos'));
+    await waitFor(() => expect(screen.getByTestId('thesis-comment-reported-1').textContent).toContain('Reportado'));
+    expect(actions.reportThesisComment).toHaveBeenCalledWith(1, 'datos_falsos');
+  });
+
+  it('el propio comentario oculto por reportes lo dice', () => {
+    renderCard({ comments: { ...comments, comments: [{ ...comments.comments[1], status: 'hidden' }] } });
+    expect(screen.getByTestId('thesis-comment-hidden').textContent).toContain('Oculto por reportes');
+  });
+
+  it('en inglés no queda castellano', () => {
+    renderCard({}, 'en');
+    expect(screen.getByText('Community')).toBeInTheDocument();
+    expect(screen.getByTestId('thesis-vote-count').textContent).toBe('4 votes, 3 from holders');
+    expect(document.body.textContent).not.toMatch(/Comunidad|votos|titulares|Publicar/);
+  });
+
+  it('los objetivos táctiles reservan 44px', () => {
+    renderCard();
+    for (const id of ['thesis-vote-toggle', 'thesis-comment-publish', 'thesis-comment-report-1', 'thesis-comment-edit', 'thesis-comment-delete']) {
+      expect(screen.getByTestId(id).className).toMatch(/min-h-11/);
+    }
+  });
+});

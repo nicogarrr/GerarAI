@@ -1,0 +1,157 @@
+'use server';
+
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { jsonBody, researchRequest } from '@/lib/research/client';
+import { AppError } from '@/lib/types/errors';
+
+/**
+ * Comunidad sobre tesis publicadas: voto «me resulta útil» y comentarios
+ * cortos de titulares. Las reglas (solo holders comentan, 280 caracteres,
+ * seudónimo, reportes que cuentan solo de titulares) las impone el backend;
+ * aquí solo se transporta la llamada y su error legible.
+ *
+ * Las lecturas devuelven null cuando el backend no responde o no hay tesis
+ * publicada: la página de tesis no cae por la comunidad. Las escrituras
+ * devuelven un resultado con el mensaje del backend (ya en español) para
+ * enseñarlo tal cual: 401 «inicia sesión», 403 «solo titulares», 409/429.
+ */
+
+export type ThesisVotesSummary = {
+  thesis_version_id: number;
+  version: number;
+  vote_count: number;
+  holder_vote_count: number;
+  my_vote: boolean | null;
+  few_votes: boolean;
+  label: string;
+};
+
+export type ThesisCommentItem = {
+  id: number;
+  author: string;
+  body: string;
+  created_at: string;
+  edited: boolean;
+  mine: boolean;
+  status: 'visible' | 'hidden' | 'removed' | string;
+  label: string;
+};
+
+export type ThesisCommentsOut = {
+  thesis_version_id: number;
+  version: number;
+  comments: ThesisCommentItem[];
+  label: string;
+};
+
+export type CommunityWrite<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: number | null; message: string };
+
+const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.';
+
+function writeError<T>(error: unknown): CommunityWrite<T> {
+  if (error instanceof AppError) {
+    return { ok: false, status: error.statusCode, message: error.message || GENERIC_ERROR };
+  }
+  return { ok: false, status: null, message: GENERIC_ERROR };
+}
+
+const path = (ticker: string, suffix: string) =>
+  `/api/thesis/${encodeURIComponent(ticker.toUpperCase())}${suffix}`;
+
+export async function getThesisVotes(ticker: string): Promise<ThesisVotesSummary | null> {
+  try {
+    return await researchRequest<ThesisVotesSummary>(path(ticker, '/votes'), { timeoutMs: 8_000 });
+  } catch {
+    return null;
+  }
+}
+
+export async function getThesisComments(ticker: string): Promise<ThesisCommentsOut | null> {
+  try {
+    return await researchRequest<ThesisCommentsOut>(path(ticker, '/comments'), { timeoutMs: 8_000 });
+  } catch {
+    return null;
+  }
+}
+
+export async function castThesisVote(ticker: string): Promise<CommunityWrite<ThesisVotesSummary>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<ThesisVotesSummary>(path(ticker, '/vote'), { method: 'PUT' });
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
+export async function removeThesisVote(ticker: string): Promise<CommunityWrite<ThesisVotesSummary>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<ThesisVotesSummary>(path(ticker, '/vote'), { method: 'DELETE' });
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
+export async function createThesisComment(
+  ticker: string,
+  body: string,
+): Promise<CommunityWrite<ThesisCommentItem>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<ThesisCommentItem>(path(ticker, '/comment'), {
+      method: 'POST',
+      body: jsonBody({ body }),
+    });
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
+export async function editThesisComment(
+  ticker: string,
+  body: string,
+): Promise<CommunityWrite<ThesisCommentItem>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<ThesisCommentItem>(path(ticker, '/comment'), {
+      method: 'PATCH',
+      body: jsonBody({ body }),
+    });
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
+export async function deleteThesisComment(ticker: string): Promise<CommunityWrite<{ deleted: boolean }>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<{ deleted: boolean }>(path(ticker, '/comment'), { method: 'DELETE' });
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
+export type ThesisReportReason = 'spam' | 'abuso' | 'datos_falsos' | 'otro';
+
+export async function reportThesisComment(
+  commentId: number,
+  reason: ThesisReportReason,
+): Promise<CommunityWrite<{ reported: boolean }>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<{ reported: boolean }>(
+      `/api/thesis/comments/${encodeURIComponent(String(commentId))}/report`,
+      { method: 'POST', body: jsonBody({ reason }) },
+    );
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
