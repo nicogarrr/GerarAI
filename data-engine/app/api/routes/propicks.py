@@ -99,10 +99,12 @@ def list_runs(
         db.scalars(select(ProPickRun).order_by(ProPickRun.as_of.desc()).limit(limit)).all()
     )
     shared = False
-    if not rows:
-        # Un usuario nuevo no debe ver «sin selección» mientras otro workspace
-        # ya ejecutó el embudo público. Se sirve en solo lectura.
-        rows = list(
+    # Un run completado con 0 aptos no es una selección útil: un usuario nuevo
+    # no debe ver «sin selección» mientras otro workspace ya ejecutó el embudo
+    # público. Se sirve en solo lectura, con aviso en la UI.
+    usable = any(r.status == "completed" and r.passed_count > 0 for r in rows)
+    if not rows or not usable:
+        shared_rows = list(
             db.scalars(
                 select(ProPickRun)
                 .order_by(ProPickRun.as_of.desc())
@@ -110,7 +112,9 @@ def list_runs(
                 .execution_options(include_all_tenants=True)
             ).all()
         )
-        shared = bool(rows)
+        if shared_rows and any(r.status == "completed" and r.passed_count > 0 for r in shared_rows):
+            rows = shared_rows
+            shared = True
     return [_run_out(r, shared=shared) for r in rows]
 
 
