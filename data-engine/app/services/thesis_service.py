@@ -1933,6 +1933,7 @@ class ThesisService:
                     )
                     .order_by(desc(Document.published_at), desc(Document.id))
                     .limit(40)
+                    .execution_options(include_all_tenants=True)
                 ).all()
                 announced = sorted(
                     (
@@ -1967,6 +1968,7 @@ class ThesisService:
                     )
                     .order_by(desc(Document.published_at), desc(Document.id))
                     .limit(80)
+                    .execution_options(include_all_tenants=True)
                 ).all()
                 sec_dates = [
                     published.date()

@@ -179,6 +179,35 @@ def test_catalysts_infer_sec_filing_cadence_only_when_no_real_date(explicit_scop
         db.close()
 
 
+def test_catalysts_infer_from_public_sec_docs_of_another_tenant(explicit_scope_only):
+    db, _tenant_id, _held, stale_co = _fresh_db()
+    try:
+        other = Tenant(external_id="t2", name="Other")
+        db.add(other)
+        db.flush()
+        original_tenant = db.info.get("tenant_id")
+        db.info["tenant_id"] = other.id
+        today = date.today()
+        for days in (270, 180, 90):
+            db.add(
+                Document(
+                    tenant_id=other.id,
+                    company_id=stale_co.id,
+                    title=f"10-Q presentado ante la SEC el {(today - timedelta(days=days)).isoformat()}",
+                    source_type="SEC",
+                    source_url="https://www.sec.gov/Archives/example",
+                    published_at=datetime.now(UTC) - timedelta(days=days),
+                    metadata_={},
+                )
+            )
+        db.commit()
+        db.info["tenant_id"] = original_tenant
+        cats = ThesisService()._catalysts({}, db=db, company=stale_co)
+        assert cats[0]["source"] == "sec_filing_cadence"
+    finally:
+        db.close()
+
+
 def test_catalysts_use_announced_ir_date_without_inventing(explicit_scope_only):
     db, tenant_id, _held, stale_co = _fresh_db()
     try:
