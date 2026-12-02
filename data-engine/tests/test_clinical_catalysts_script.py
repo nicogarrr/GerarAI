@@ -298,3 +298,107 @@ def test_clinical_source_error_keeps_existing_trials(script_module):
         assert [item["external_id"] for item in after] == ["NCT_EXISTENTE"]
     finally:
         engine.dispose()
+
+
+def test_dry_run_never_mutates_thesis_objects_in_session(script_module):
+    # El mutante que escribe sin --confirm no llega a la base porque el commit
+    # sigue protegido; la escritura en memoria ya es un incumplimiento del
+    # contrato dry-run y aqui queda fijado.
+    engine, ids = _world()
+    try:
+        session = Session(engine, expire_on_commit=False)
+        session.info["tenant_id"] = ids["t2"]
+        theses = session.scalars(
+            select(ThesisVersion).where(ThesisVersion.company_id == ids["health"])
+        ).all()
+        before = {thesis.id: list(thesis.catalysts) for thesis in theses}
+        script_module.run(
+            session,
+            tenant_id=ids["t2"],
+            confirm=False,
+            today=TODAY,
+            collector=_fake_collector,
+        )
+        for thesis in theses:
+            assert thesis.catalysts == before[thesis.id]
+        session.close()
+    finally:
+        engine.dispose()
+
+
+def test_dry_run_never_commits(script_module, monkeypatch):
+    engine, ids = _world()
+    try:
+        session = Session(engine, expire_on_commit=False)
+        session.info["tenant_id"] = ids["t2"]
+        calls = []
+        original_commit = session.commit
+
+        def spy_commit():
+            calls.append(1)
+            return original_commit()
+
+        monkeypatch.setattr(session, "commit", spy_commit)
+        script_module.run(
+            session,
+            tenant_id=ids["t2"],
+            confirm=False,
+            today=TODAY,
+            collector=_fake_collector,
+        )
+        assert calls == []
+        session.close()
+    finally:
+        engine.dispose()
+
+
+def test_foreign_tenant_thesis_is_never_latest_even_with_a_higher_version(script_module):
+    # Sin el filtro explicito de tenant, la tesis publicada de otro tenant con
+    # version mas alta ganaria el «ultimo por empresa y estado». El listener
+    # global se quita para probar el filtro del script, no el del ORM.
+    from sqlalchemy import event
+
+    from app.core.database import _scope_tenant_queries
+
+    event.remove(Session, "do_orm_execute", _scope_tenant_queries)
+    try:
+        engine, ids = _world()
+        try:
+            setup = Session(engine)
+            foreign_newer = _thesis(
+                ids["t1"],
+                ids["health"],
+                9,
+                "published",
+                [{"source": "earnings_calendar", "label": "Otro tenant", "date": "2026-07-01"}],
+            )
+            setup.add(foreign_newer)
+            setup.commit()
+            foreign_id = foreign_newer.id
+            setup.close()
+
+            session = Session(engine, expire_on_commit=False)
+            result = script_module.run(
+                session,
+                tenant_id=ids["t2"],
+                confirm=True,
+                today=TODAY,
+                collector=_fake_collector,
+            )
+            session.close()
+
+            thesis_ids = {
+                row["thesis_id"] for company in result["companies"] for row in company["theses"]
+            }
+            assert foreign_id not in thesis_ids
+
+            verify = Session(engine, expire_on_commit=False)
+            try:
+                foreign = verify.get(ThesisVersion, foreign_id)
+                assert [item["source"] for item in foreign.catalysts] == ["earnings_calendar"]
+            finally:
+                verify.close()
+        finally:
+            engine.dispose()
+    finally:
+        event.listen(Session, "do_orm_execute", _scope_tenant_queries)
