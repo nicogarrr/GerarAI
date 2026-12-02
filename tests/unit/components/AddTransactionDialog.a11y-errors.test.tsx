@@ -1,0 +1,57 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+const addTransaction = vi.fn();
+vi.mock('@/lib/actions/portfolio.actions', () => ({ addTransaction: (...args: unknown[]) => addTransaction(...args) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
+vi.mock('@/components/ui/dialog', () => ({
+    DialogContent: ({ children }: { children: React.ReactNode }) => <div role="dialog">{children}</div>,
+    DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+    DialogDescription: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
+}));
+// Buscador sin resultados (proveedor caído o ticker no cubierto): solo texto.
+vi.mock('@/components/search/TickerSearchInput', () => ({
+    TickerSearchInput: ({ value, onValueChange }: { value: string; onValueChange: (v: string) => void }) => (
+        <input aria-label="buscador" value={value} onChange={(e) => onValueChange(e.target.value)} />
+    ),
+}));
+import AddTransactionDialog from '@/components/portfolio/AddTransactionDialog';
+
+function submitWithSymbol(quantity: string, price: string) {
+    fireEvent.change(screen.getByLabelText('buscador'), { target: { value: 'sap.de' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Usar «SAP.DE» como símbolo' }));
+    fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: quantity } });
+    fireEvent.change(screen.getByLabelText('Precio (EUR)'), { target: { value: price } });
+    fireEvent.submit(screen.getByLabelText('Cantidad').closest('form')!);
+}
+
+describe('Nueva inversión: errores accesibles', () => {
+    it('marca el campo inválido, lo enlaza con su mensaje y le da el foco', async () => {
+        addTransaction.mockReset();
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        submitWithSymbol('0', '10');
+        const quantity = screen.getByLabelText('Cantidad');
+        await waitFor(() => expect(quantity).toHaveAttribute('aria-invalid', 'true'));
+        const message = document.getElementById(quantity.getAttribute('aria-describedby')!);
+        expect(message).toHaveTextContent('Introduce una cantidad mayor que 0.');
+        expect(quantity).toHaveFocus();
+        expect(screen.getByLabelText('Precio (EUR)')).not.toHaveAttribute('aria-invalid');
+        expect(addTransaction).not.toHaveBeenCalled();
+    });
+
+    it('con varios errores el foco va al primero en orden de pantalla', async () => {
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        submitWithSymbol('2', 'abc');
+        const price = screen.getByLabelText('Precio (EUR)');
+        await waitFor(() => expect(price).toHaveAttribute('aria-invalid', 'true'));
+        expect(price).toHaveFocus();
+    });
+
+    it('la etiqueta «Tipo de operación» apunta a un control real', () => {
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        expect(screen.getByLabelText('Tipo de operación')).toBeInTheDocument();
+    });
+});
