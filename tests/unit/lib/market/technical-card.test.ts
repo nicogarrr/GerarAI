@@ -103,6 +103,16 @@ describe('buildTechnicalCard', () => {
     });
 });
 
+describe('windowUsed', () => {
+    it('es min(ventana nominal, velas cerradas)', () => {
+        expect(buildTechnicalCard(sine(), '2026-11-28').daily.windowUsed).toBe(63);
+        expect(buildTechnicalCard(sine().slice(0, 40), '2026-11-28').daily.windowUsed).toBe(40);
+        expect(buildTechnicalCard(sine().slice(0, 63), '2026-11-28').daily.windowUsed).toBe(63);
+        expect(buildTechnicalCard(sine().slice(0, 62), '2026-11-28').daily.windowUsed).toBe(62);
+        expect(buildTechnicalCard(sine(), '2026-11-28').weekly.windowUsed).toBe(23);
+    });
+});
+
 describe('technicalEventKey', () => {
     it('cada tipo y dirección tiene su clave propia y distinta', () => {
         const kinds = ['macd_signal_cross', 'rsi_band_exit', 'stochastic_zone_cross', 'momentum_zero_cross', 'kst_signal_cross', 'cci_band_exit'] as const;

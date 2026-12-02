@@ -56,7 +56,7 @@ describe('TechnicalSignalsCard', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Semanal' }));
         const card = screen.getByTestId('technical-signals');
         expect(card).toHaveTextContent('2 alcistas · 2 bajistas');
-        expect(card).toHaveTextContent('Últimas 26 semanas cerradas');
+        expect(card).toHaveTextContent('Últimas 23 semanas cerradas');
         expect(card).toHaveTextContent('hasta 20 nov 2026');
         expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(4);
         expect(screen.getByRole('button', { name: 'Semanal' })).toHaveAttribute('aria-pressed', 'true');
@@ -138,3 +138,31 @@ describe('TechnicalSignalsCard: «hoy» con reloj fijo (límite UTC)', () => {
         expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')[0].querySelector('time')).toHaveAttribute('datetime', '2026-11-27');
     });
 });
+
+describe('TechnicalSignalsCard: ventana real', () => {
+    it('con menos velas que la ventana nominal muestra el número real de velas cerradas', () => {
+        render(<TechnicalSignalsCard bars={SINE.slice(0, 40)} today={TODAY} />);
+        const card = screen.getByTestId('technical-signals');
+        expect(card).toHaveTextContent('Últimas 40 sesiones cerradas');
+        expect(card).not.toHaveTextContent('63 sesiones');
+    });
+
+    it('la vela de hoy no cuenta: 40 velas con hoy = la última → 39 sesiones cerradas', () => {
+        render(<TechnicalSignalsCard bars={SINE.slice(0, 40)} today={SINE[39].date} />);
+        expect(screen.getByTestId('technical-signals')).toHaveTextContent('Últimas 39 sesiones cerradas');
+    });
+
+    it('semanal con menos semanas que 26: número real de semanas cerradas', () => {
+        render(<TechnicalSignalsCard bars={SINE.slice(0, 100)} today={TODAY} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Semanal' }));
+        const card = screen.getByTestId('technical-signals');
+        expect(card).toHaveTextContent('Últimas 20 semanas cerradas');
+        expect(card).not.toHaveTextContent('26 semanas');
+    });
+
+    it('con más velas que la ventana se queda en 63 (nominal)', () => {
+        render(<TechnicalSignalsCard bars={SINE} today={TODAY} />);
+        expect(screen.getByTestId('technical-signals')).toHaveTextContent('Últimas 63 sesiones cerradas');
+    });
+});
+

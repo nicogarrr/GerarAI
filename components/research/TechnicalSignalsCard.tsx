@@ -32,7 +32,7 @@ export default function TechnicalSignalsCard({ bars, today }: { bars: readonly T
     const view = card[period];
     const { summary } = view;
     const shown = expanded ? summary.events : summary.events.slice(0, VISIBLE_EVENTS);
-    const windowLabel = t(period === 'daily' ? 'research.chart.techWindowDaily' : 'research.chart.techWindowWeekly', { count: summary.windowBars });
+    const windowLabel = t(period === 'daily' ? 'research.chart.techWindowDaily' : 'research.chart.techWindowWeekly', { count: view.windowUsed });
     return (
         <section className="border-t border-gray-800 p-3 sm:p-5" data-testid="technical-signals" aria-label={t('research.chart.techAria')}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
