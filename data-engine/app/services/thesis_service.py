@@ -1463,9 +1463,11 @@ class ThesisService:
                 "value_currency": valuation.get("value_currency"),
                 "price_currency": trace.get("price_currency"),
             }
-        if consensus_check:
+        # apply_consensus_control devuelve siempre un dict no vacío (con "status").
+        if consensus_check:  # pragma: no branch
             valuation_basis = {**(valuation_basis or {}), "consensus_check": consensus_check}
-        if value_drivers_check:
+        # value_driver_gate devuelve siempre un dict no vacío (con "status").
+        if value_drivers_check:  # pragma: no branch
             valuation_basis = {**(valuation_basis or {}), "value_drivers": value_drivers_check}
         if expert_inputs:
             valuation_basis = {**(valuation_basis or {}), "expert_inputs": expert_inputs}
