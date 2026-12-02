@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -191,14 +193,41 @@ describe('PersonalizedOverview', () => {
         });
         await renderHome();
         await waitFor(() => expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument());
-        expect(window.localStorage.getItem('cavaai:onboarding-complete')).toBe('1');
+        expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBe('1');
     });
 
     it('con el alta completada en este navegador, la tarjeta no vuelve aunque falten datos', async () => {
-        window.localStorage.setItem('cavaai:onboarding-complete', '1');
+        window.localStorage.setItem('cavaai:onboarding-complete:u1', '1');
         setup();
         await renderHome();
         expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument();
+    });
+
+    it('sin parpadeo: con el alta hecha la tarjeta no aparece ni en el primer render', () => {
+        // El layout effect retira la tarjeta ANTES del primer pintado:
+        // aquí se comprueba de forma síncrona, sin esperar efectos.
+        window.localStorage.setItem('cavaai:onboarding-complete:u1', '1');
+        setup();
+        render(<PersonalizedOverview userId="u1" />);
+        expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument();
+    });
+
+    it('sin parpadeo en navegador: la retirada va en layout effect, no en effect pasivo', () => {
+        // jsdom no observa el pintado (act() vacía también los effects
+        // pasivos), así que el comportamiento anterior fija el MECANISMO:
+        // useLayoutEffect se ejecuta antes del paint del navegador;
+        // useEffect se ejecutaría después y la tarjeta parpadearía un frame.
+        const src = readFileSync(join(process.cwd(), 'components/PersonalizedOverview.tsx'), 'utf8');
+        expect(src).toContain('useLayoutEffect');
+        expect(src).not.toContain('const useIsoLayoutEffect = useEffect;');
+    });
+
+    it('el alta completada es por usuario: otra cuenta en el mismo navegador sí ve la tarjeta', async () => {
+        window.localStorage.setItem('cavaai:onboarding-complete:otro-usuario', '1');
+        setup();
+        await renderHome();
+        expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
+        expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBeNull();
     });
 
     it('sin el alta completada, la tarjeta aparece aunque falte un solo paso', async () => {
@@ -212,7 +241,7 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
         expect(screen.getByText('3 de 4 pasos completados.')).toBeInTheDocument();
-        expect(window.localStorage.getItem('cavaai:onboarding-complete')).toBeNull();
+        expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBeNull();
     });
 
     it('escalera de 4 pasos: siguiendo 2 empresas marca el paso 1 y propone el brief', async () => {
@@ -322,7 +351,7 @@ describe('PersonalizedOverview', () => {
         await waitFor(() => expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument());
         expect(screen.queryByText('Has completado los cuatro pasos.')).not.toBeInTheDocument();
         expect(screen.queryByText('Siguiente mejor acción')).not.toBeInTheDocument();
-        expect(window.localStorage.getItem('cavaai:onboarding-complete')).toBe('1');
+        expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBe('1');
     });
 
     it('cartera con coste: G/P, desglose, posiciones y enlace a lo que más se mueve', async () => {

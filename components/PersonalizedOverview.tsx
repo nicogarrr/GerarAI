@@ -6,7 +6,7 @@ import {
     summarizeDcfProbe,
     type DcfScope,
 } from '@/lib/overview/dcf-candidates';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -125,6 +125,7 @@ interface OnboardingStep {
 }
 
 interface OnboardingStepsProps {
+    userId: string;
     watchlistCount: number | null;
     watchlistSymbol: string | null;
     holdingCount: number | null;
@@ -145,6 +146,7 @@ interface OnboardingStepsProps {
  * dice). La «siguiente mejor acción» es el primer paso no completado.
  */
 function OnboardingSteps({
+    userId,
     watchlistCount,
     watchlistSymbol,
     holdingCount,
@@ -278,14 +280,16 @@ function OnboardingSteps({
     const next = steps.find((step) => step.status !== 'done') ?? null;
 
     // Al completar los cuatro pasos la tarjeta se retira sola y no vuelve:
-    // el alta ya está hecha. Persistido en ESTE navegador
+    // el alta ya está hecha. Persistido en ESTE navegador Y POR USUARIO
     // (onboarding-completion); sin storage solo se oculta en la sesión en
-    // que se completa.
+    // que se completa. Layout effect: la retirada se aplica ANTES del
+    // primer pintado, sin parpadeo de la tarjeta al volver al Inicio.
     const [dismissed, setDismissed] = useState(false);
-    /* eslint-disable react-hooks/set-state-in-effect -- lectura única de localStorage al montar y marca única al completar; no hay fuente externa suscribible sin duplicar el estado. */
-    useEffect(() => {
+    const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+     
+    useIsoLayoutEffect(() => {
         try {
-            if (isOnboardingComplete(window.localStorage)) {
+            if (isOnboardingComplete(window.localStorage, userId)) {
                 setDismissed(true);
                 return;
             }
@@ -294,14 +298,14 @@ function OnboardingSteps({
         }
         if (completed === 4) {
             try {
-                markOnboardingComplete(window.localStorage);
+                markOnboardingComplete(window.localStorage, userId);
             } catch {
                 // Sin acceso a storage: se oculta igualmente en esta sesión.
             }
             setDismissed(true);
         }
-    }, [completed]);
-    /* eslint-enable react-hooks/set-state-in-effect */
+    }, [completed, userId]);
+     
 
     if (dismissed) return null;
 
@@ -873,6 +877,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
             <Card>
                 <CardContent className="pt-4">
                     <OnboardingSteps
+                        userId={userId}
                         watchlistCount={watchlistLoading || watchlistError ? null : watchlistTotal}
                         watchlistSymbol={watchlist[0]?.symbol ?? null}
                         holdingCount={portfolioLoading ? null : portfolioError && !portfolioSummary ? null : (portfolioSummary?.holdings.length ?? 0)}
