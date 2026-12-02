@@ -26,7 +26,9 @@
 #   llm/opencode_usage.py: exact https://opencode.ai/zen/go/v1 allowlist enforced before sending credentials; redirects disabled
 #   llm/thesis_go.py: LLM provider endpoint; custom URLs via egress_guard
 #   services/class_filer_eps_service.py: SEC EDGAR fixed host
+#   services/clinical_catalysts_service.py: hosts oficiales fijos como constantes (clinicaltrials.gov, api.fda.gov, data.sec.gov); CIK solo como parametro de ruta; httpx sin redirects por defecto
 #   services/company_enrichment_service.py: fixed provider APIs (OpenFIGI/Finnhub)
+#   services/public_contracts_service.py: hosts oficiales fijos como constantes (api.usaspending.gov, api.ted.europa.eu, www.contractsfinder.service.gov.uk), follow_redirects=False, sin URLs de usuario
 #   services/unofficial_sector.py: fixed hosts query.wikidata.org (SPARQL) and Yahoo quoteSummary; ISIN/ticker as params, no user URL
 #   services/annual_report_exhibits.py: SEC filing index on the fixed host www.sec.gov (SEC pacer + identity headers)
 #   services/connectors/alpha_vantage.py: Alpha Vantage fixed host (www.alphavantage.co), rate-limited
@@ -113,7 +115,9 @@ rules:
     - /data-engine/app/llm/opencode_usage.py
     - /data-engine/app/llm/thesis_go.py
     - /data-engine/app/services/class_filer_eps_service.py
+    - /data-engine/app/services/clinical_catalysts_service.py
     - /data-engine/app/services/company_enrichment_service.py
+    - /data-engine/app/services/public_contracts_service.py
     - /data-engine/app/services/connectors/alpha_vantage.py
     - /data-engine/app/services/connectors/base.py
     - /data-engine/app/services/connectors/ca_insider_yahoo.py

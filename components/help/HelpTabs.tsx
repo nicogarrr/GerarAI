@@ -43,6 +43,13 @@ export default function HelpTabs() {
             {t('help.methodologyLink')}
           </Link>
         </p>
+        {/* El tour de primera vez sale solo una vez por usuario; desde aquí
+            se vuelve a ver cuando uno quiera. */}
+        <p className="mt-2 text-sm text-gray-400">
+          <Link href="/inicio?tour=1" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+            {t('help.tourReplay')}
+          </Link>
+        </p>
         {/* Esta página es pública, pero casi todos los módulos que documenta
             viven dentro de la app. Se avisa aquí para que nadie pulse un enlace
             y se encuentre de golpe con el formulario de acceso. */}

@@ -591,7 +591,7 @@ services:
     image: cavaai-backend:prod
     container_name: cavaai-worker-externa
     restart: unless-stopped
-    command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${EXTERNA_THREADS:-2}", "-Q", "externa", "sec"]
+    command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${EXTERNA_THREADS:-2}", "-Q", "externa"]
     environment:
       <<: [*app-env, *worker-db-env]
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
@@ -618,6 +618,39 @@ services:
         limits:
           cpus: "0.75"
           memory: 1G
+
+  # Carril propio de SEC (3-dic-2026). Compartido con externa, 'sec' corria con
+  # 1 hilo efectivo (prefetch 1 = 1 mensaje en vuelo por cola; ocupacion 38 %,
+  # backlog 1194 creciendo) y subir el prefetch de externa dejaria a 'sec' sin
+  # hilo tras 2 jobs largos de externa (time_limit 1 h). Aqui prefetch = hilos.
+  # El ritmo a SEC lo sigue fijando el pacer global en Redis (150 ms/peticion).
+  # Comentario ANTES del servicio: los guards localizan command en 200 chars.
+  worker-sec:
+    image: cavaai-backend:prod
+    container_name: cavaai-worker-sec
+    restart: unless-stopped
+    command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${SEC_THREADS:-2}", "-Q", "sec"]
+    environment:
+      <<: [*app-env, *worker-db-env]
+      dramatiq_queue_prefetch: "${SEC_THREADS:-2}"
+      dramatiq_delay_queue_prefetch: "1"
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)\""]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 768M
 
   # Carriles de ingesta por proveedor (31-oct): una racha de 429 o una
   # corrida larga de UN proveedor ya no frena a los demas. Los hilos solo

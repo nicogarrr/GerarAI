@@ -174,5 +174,19 @@
     "noneEvaluated": "The intrinsic value of the {probed} screener candidates probed could not be computed.",
     "noneAbove": "None of the {evaluated} screener candidates evaluated beats its intrinsic value by {min} % today.",
     "noneAboveWithFailures": "None of the {evaluated} screener candidates evaluated beats its intrinsic value by {min} % today; {failed} could not be evaluated."
+  },
+  "tour": {
+    "progress": "Step {n} of 6",
+    "skip": "Skip tour",
+    "next": "Next",
+    "done": "Got it",
+    "dialogAria": "First-time guided tour",
+    "cerebroTitle": "Brain",
+    "inicioBody": "Your daily summary: what changed in your companies and what needs attention now.",
+    "discoverBody": "New investment ideas for your style, explained with data.",
+    "watchlistBody": "Follow the companies you care about and get alerts when they move.",
+    "cerebroBody": "Ask in plain language. It answers with your data and its sources.",
+    "carteraBody": "Your positions, gains and losses, and your portfolio's health.",
+    "researchBody": "Each company's full report: numbers, thesis and evidence."
   }
 }

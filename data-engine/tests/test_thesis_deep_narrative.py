@@ -660,3 +660,88 @@ def test_validate_sections_rejects_cjk_paragraph_with_language_code():
     sections, reason = svc._validate_sections(out, facts)
     assert sections is None
     assert reason == "idioma_o_corrupcion"
+
+
+def test_uncited_figures_are_measured_per_section_without_changing_acceptance():
+    facts = _facts()
+    ok = _model_output(facts)
+    assert svc.sections_with_uncited_figures(ok, facts) == []
+
+    loose = _model_output(facts)
+    loose["secciones"][0]["fact_ids"] = ["fJ", "fK"]  # sin cifras: el parrafo cita 733.12, 800.00...
+    assert svc.sections_with_uncited_figures(loose, facts) == ["que_sabemos"]
+    # La medicion no cambia la regla: el validador sigue aceptandola.
+    sections, reason = svc._validate_sections(loose, facts)
+    assert sections is not None and reason is None
+
+
+def test_uncited_figures_flag_each_section_and_only_figures_not_cited(context):
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][1]["fact_ids"] = ["fJ"]  # 12,5 % viene de fH
+    out["secciones"][0]["fact_ids"] = ["fJ", "fK"]
+    assert svc.sections_with_uncited_figures(out, facts) == ["que_sabemos", "como_se_construye"]
+
+
+def test_acceptance_logs_greppable_token_without_content(context, caplog):
+    import logging
+
+    facts = _facts()
+    loose = _model_output(facts)
+    loose["secciones"][0]["fact_ids"] = ["fJ", "fK"]
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=loose)) is not None
+    msgs = [r.getMessage() for r in caplog.records if "cifra_no_citada_en_seccion" in r.getMessage()]
+    assert len(msgs) == 1
+    assert "que_sabemos" in msgs[0] and "733.12" not in msgs[0] and "Meta Platforms" not in msgs[0]
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=_model_output(facts))) is not None
+    assert not [r for r in caplog.records if "cifra_no_citada_en_seccion" in r.getMessage()]
+
+
+def test_uncited_figures_ambiguous_surface_needs_literal_copy_in_cited_facts():
+    facts = [
+        {"id": "fX", "texto": "Ratio registrado 0.021 sobre ingresos.", "fuente": "s1"},
+        {"id": "fY", "texto": "Sin cifras aqui.", "fuente": "s2"},
+    ]
+
+    def parsed(cited):
+        return {"secciones": [{"id": "que_sabemos", "fact_ids": cited,
+                               "parrafos": ["El ratio registrado fue 0.021 en el ultimo periodo."]}]}
+
+    assert svc.sections_with_uncited_figures(parsed(["fX"]), facts) == []
+    assert svc.sections_with_uncited_figures(parsed(["fY"]), facts) == ["que_sabemos"]
+
+
+def test_uncited_figures_flags_section_when_any_paragraph_is_loose():
+    facts = [{"id": "fX", "texto": "Escenario base 800.00 USD.", "fuente": "s"},
+             {"id": "fY", "texto": "Sin cifras aqui.", "fuente": "s2"}]
+    parsed = {"secciones": [{"id": "que_sabemos", "fact_ids": ["fY"], "parrafos": [
+        "Un parrafo limpio sin ninguna cifra que comprobar.",
+        "Otro parrafo que menciona 800.00 USD sin citar el hecho que lo contiene."]}]}
+    assert svc.sections_with_uncited_figures(parsed, facts) == ["que_sabemos"]
+    parsed["secciones"][0]["parrafos"].reverse()
+    assert svc.sections_with_uncited_figures(parsed, facts) == ["que_sabemos"]
+
+
+def test_uncited_figures_measure_the_text_after_markup_is_stripped():
+    facts = _facts()
+    parsed = {"secciones": [{"id": "que_sabemos", "fact_ids": ["fF"],
+                             "parrafos": ["El valor esperado es <b>81</b>0.00 USD por accion segun el modelo."]}]}
+    assert svc.sections_with_uncited_figures(parsed, facts) == []
+
+
+def test_measurement_failure_never_breaks_an_accepted_narrative(context, caplog, monkeypatch):
+    import logging
+
+    def boom(parsed, facts):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(svc, "sections_with_uncited_figures", boom)
+    facts = _facts()
+    with caplog.at_level(logging.ERROR, logger="app.services.thesis_deep_narrative"):
+        result = _call(context, Provider(payload=_model_output(facts)))
+    assert result is not None and result["sections"]
+    assert any("medicion_cifras_fallo" in r.getMessage() for r in caplog.records)

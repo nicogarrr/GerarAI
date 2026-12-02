@@ -34,14 +34,20 @@ _US_CLOSE = (_NY, time(16, 0))
 # (las etiquetas reales de ``companies.exchange``: Finnhub, Yahoo y el
 # ``listingExchange`` de la Flex de IBKR, p. ej. BM, IBIS, SBF, AEB). Solo
 # bolsas con hora inequívoca: «TSE» (Tokio o Toronto) se resuelve por el sufijo
-# del ticker (``_SUFFIX_SESSION``). Sin calendario asiático en el código, Tokio
-# y Hong Kong siguen con la regla de días naturales.
+# del ticker (``_SUFFIX_SESSION``).
 _MADRID_CLOSE = (ZoneInfo("Europe/Madrid"), time(17, 30))
 _LONDON_CLOSE = (ZoneInfo("Europe/London"), time(16, 30))
 _XETRA_CLOSE = (ZoneInfo("Europe/Berlin"), time(17, 30))
 _EURONEXT_CLOSE = (ZoneInfo("Europe/Paris"), time(17, 30))
 _SIX_CLOSE = (ZoneInfo("Europe/Zurich"), time(17, 30))
 _TSX_CLOSE = (ZoneInfo("America/Toronto"), time(16, 0))
+# HKEX: sesión de subasta de cierre hasta un cierre aleatorio entre 16:08 y 16:10
+# (hkex.com.hk, Securities Market Operations); se toma 16:10, el último instante
+# posible, para no marcar «vieja» una cotización que aún podía fijarse.
+_HKEX_CLOSE = (ZoneInfo("Asia/Hong_Kong"), time(16, 10))
+# TSE (Tokio): sesión de tarde hasta las 15:30 desde el 5-nov-2024, ya con
+# subasta de cierre incluida (jpx.co.jp, tradinghours_eg.pdf).
+_TSE_JP_CLOSE = (ZoneInfo("Asia/Tokyo"), time(15, 30))
 SESSION_CLOSE: dict[str, tuple[ZoneInfo, time]] = {
     **dict.fromkeys(US_EXCHANGES, _US_CLOSE),
     **dict.fromkeys(("BME", "BOLSA DE MADRID", "XMAD", "MC", "MCE", "BM"), _MADRID_CLOSE),
@@ -57,6 +63,8 @@ SESSION_CLOSE: dict[str, tuple[ZoneInfo, time]] = {
     ),
     **dict.fromkeys(("SWISS EXCHANGE", "SIX", "XSWX", "EBS"), _SIX_CLOSE),
     **dict.fromkeys(("TORONTO STOCK EXCHANGE", "TSX", "XTSE"), _TSX_CLOSE),
+    **dict.fromkeys(("HKEX", "SEHK", "XHKG", "HKG"), _HKEX_CLOSE),
+    **dict.fromkeys(("XTKS", "TYO", "TOKYO STOCK EXCHANGE", "JPX"), _TSE_JP_CLOSE),
 }
 
 # Sufijo Yahoo del ticker -> cierre. Desempata etiquetas ambiguas («TSE») y cubre
@@ -71,6 +79,8 @@ _SUFFIX_SESSION: dict[str, tuple[ZoneInfo, time]] = {
     "BR": _EURONEXT_CLOSE,
     "SW": _SIX_CLOSE,
     "TO": _TSX_CLOSE,
+    "HK": _HKEX_CLOSE,
+    "T": _TSE_JP_CLOSE,
 }
 
 

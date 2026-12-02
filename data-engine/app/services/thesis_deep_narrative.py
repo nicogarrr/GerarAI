@@ -791,6 +791,39 @@ def _validate_sections(
     return [*validated, dict(_DISCLAIMER_SECTION)], None
 
 
+def sections_with_uncited_figures(parsed, facts: list[dict]) -> list[str]:
+    """Ids de seccion con cifras que NO estan en los hechos que esa seccion cita.
+
+    ``_validate_sections`` ancla cada cifra contra todo el paquete, asi que una
+    seccion puede mostrar una cifra con «Fuentes citadas» que no la contienen.
+    Esto solo MIDE (no cambia que se acepta): devuelve ids, nunca contenido.
+    Se llama con una salida ya validada.
+
+    La logica de normalizacion y de superficies ambiguas copia la de
+    ``_validate_sections``: si una cambia, la otra debe cambiar igual.
+    """
+    by_id = {fact["id"]: fact for fact in facts}
+
+    def _uncited(text: str, allowed: set[str], ambiguas: set[str]) -> bool:
+        for match in _NUMBER_RE.findall(text):
+            surface = _surface_key(match)
+            if surface and _AMBIGUOUS_SURFACE_RE.match(surface):
+                if surface not in ambiguas:
+                    return True
+                continue
+            norm = _norm_number(match)
+            if norm is None or norm not in allowed:
+                return True
+        return False
+
+    loose: list[str] = []
+    for item in parsed["secciones"]:
+        allowed, ambiguas = _allowed_numbers([by_id[c] for c in item["fact_ids"]])
+        if any(_uncited(_strip_markup(p.strip()), allowed, ambiguas) for p in item["parrafos"]):
+            loose.append(item["id"])
+    return loose
+
+
 _PROMPT = get_prompt("thesis_deep_narrative", allow_remote=False)
 _SYSTEM = _PROMPT.text
 
@@ -1017,6 +1050,17 @@ def maybe_deep_narrative(
                 list(getattr(response, "fallback_trail", ()) or ()),
             )
             continue
+        try:
+            loose = sections_with_uncited_figures(parsed, facts)
+            if loose:
+                # Medicion para decidir el endurecimiento: grep «cifra_no_citada_en_seccion».
+                logger.warning(
+                    "narrativa extensa: cifra_no_citada_en_seccion secciones=%s modelo=%s",
+                    loose,
+                    response.model,
+                )
+        except Exception:  # noqa: BLE001 - medir nunca rompe una narrativa aceptada
+            logger.error("narrativa extensa: medicion_cifras_fallo modelo=%s", response.model, exc_info=False)
         requested_model = None
         try:
             requested_model = provider.model_router.resolve(request)

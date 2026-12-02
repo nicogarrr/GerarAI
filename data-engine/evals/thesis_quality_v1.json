@@ -46,19 +46,29 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://sufficient-001/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           },
           {
-            "id": "ev-2"
+            "id": "ev-2",
+            "source": "fixture://sufficient-001/ev-2",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
-        ]
+        ],
+        "generated_at": "2026-09-10"
       },
       "expected": {
         "status": "approved",
         "fair_value": "present",
-        "valuation_hash": "vf-acme-001"
+        "valuation_hash": "vf-acme-001",
+        "max_evidence_age_days": 400
       },
       "applies_to": [
+        "evidence_fresh",
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -103,16 +113,23 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://sufficient-002/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
-        ]
+        ],
+        "generated_at": "2026-09-10"
       },
       "expected": {
         "status": "published",
         "fair_value": "present",
-        "valuation_hash": "vf-indx-002"
+        "valuation_hash": "vf-indx-002",
+        "max_evidence_age_days": 400
       },
       "applies_to": [
+        "evidence_fresh",
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -158,19 +175,29 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://sufficient-003/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           },
           {
-            "id": "ev-2"
+            "id": "ev-2",
+            "source": "fixture://sufficient-003/ev-2",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
-        ]
+        ],
+        "generated_at": "2026-09-10"
       },
       "expected": {
         "status": "approved",
         "fair_value": "present",
-        "valuation_hash": "vf-hlth-003"
+        "valuation_hash": "vf-hlth-003",
+        "max_evidence_age_days": 400
       },
       "applies_to": [
+        "evidence_fresh",
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -215,16 +242,23 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://sufficient-004/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
-        ]
+        ],
+        "generated_at": "2026-09-10"
       },
       "expected": {
         "status": "approved",
         "fair_value": "present",
-        "valuation_hash": "vf-semi-004"
+        "valuation_hash": "vf-semi-004",
+        "max_evidence_age_days": 400
       },
       "applies_to": [
+        "evidence_fresh",
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -269,16 +303,23 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://sufficient-005/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
-        ]
+        ],
+        "generated_at": "2026-09-10"
       },
       "expected": {
         "status": "approved",
         "fair_value": "present",
-        "valuation_hash": "vf-retl-005"
+        "valuation_hash": "vf-retl-005",
+        "max_evidence_age_days": 400
       },
       "applies_to": [
+        "evidence_fresh",
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -323,16 +364,23 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://sufficient-006/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
-        ]
+        ],
+        "generated_at": "2026-09-10"
       },
       "expected": {
         "status": "published",
         "fair_value": "present",
-        "valuation_hash": "vf-enrg-006"
+        "valuation_hash": "vf-enrg-006",
+        "max_evidence_age_days": 400
       },
       "applies_to": [
+        "evidence_fresh",
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -422,7 +470,10 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://insufficient-003/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
         ]
       },
@@ -431,6 +482,7 @@
         "fair_value": "absent"
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -499,10 +551,16 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://contradictory-001/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2025-03-31"
           },
           {
-            "id": "ev-2"
+            "id": "ev-2",
+            "source": "fixture://contradictory-001/ev-2",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
         ]
       },
@@ -511,6 +569,7 @@
         "fair_value": "absent"
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -546,7 +605,10 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://contradictory-002/ev-1",
+            "provenance": "INFERIDO",
+            "as_of": "2025-03-31"
           }
         ]
       },
@@ -555,6 +617,7 @@
         "fair_value": "absent"
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -591,10 +654,16 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://contradictory-003/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-02-15"
           },
           {
-            "id": "ev-2"
+            "id": "ev-2",
+            "source": "fixture://contradictory-003/ev-2",
+            "provenance": "OFICIAL",
+            "as_of": "2026-08-10"
           }
         ]
       },
@@ -603,6 +672,7 @@
         "fair_value": "absent"
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -643,7 +713,10 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://debate-001/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
         ],
         "debate_verdict": "neutral"
@@ -657,6 +730,7 @@
         ]
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -698,7 +772,10 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://debate-002/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
         ],
         "debate_verdict": "bearish"
@@ -712,6 +789,7 @@
         ]
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -739,7 +817,10 @@
         "claims": [],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://provider-failure-001/ev-1",
+            "provenance": "SIN_DATOS",
+            "as_of": "2026-09-01"
           }
         ],
         "degraded": true
@@ -749,6 +830,7 @@
         "fair_value": "absent"
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -775,7 +857,10 @@
         "claims": [],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://provider-failure-002/ev-1",
+            "provenance": "SIN_DATOS",
+            "as_of": "2026-09-01"
           }
         ],
         "degraded": true
@@ -785,6 +870,7 @@
         "fair_value": "absent"
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -825,7 +911,10 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://replay-001/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
         ],
         "versions": [
@@ -838,6 +927,7 @@
       },
       "expect_gate_failure": "replay_no_duplicate_version",
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -880,7 +970,10 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://replay-002/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
         ],
         "versions": [
@@ -891,6 +984,7 @@
         "status": "approved"
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -932,7 +1026,10 @@
         ],
         "evidence": [
           {
-            "id": "ev-1"
+            "id": "ev-1",
+            "source": "fixture://replay-003/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2026-09-01"
           }
         ],
         "versions": [
@@ -945,6 +1042,7 @@
         "status": "published"
       },
       "applies_to": [
+        "evidence_sourced_and_dated",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",
@@ -1087,6 +1185,101 @@
       },
       "expect_gate_failure": "material_claims_have_evidence",
       "applies_to": [
+        "expected_status",
+        "material_claims_have_evidence",
+        "no_invented_numbers",
+        "probabilities_sum_to_one",
+        "schema_valid"
+      ]
+    },
+    {
+      "id": "negative-source-001",
+      "category": "negative_control",
+      "frozen_facts": {
+        "revenue": 100
+      },
+      "artifact": {
+        "ticker": "BAD5",
+        "status": "approved",
+        "fair_value": 10.0,
+        "valuation_hash": "vf-bad5",
+        "scenario_probabilities": {
+          "bull": 0.3,
+          "base": 0.5,
+          "bear": 0.2
+        },
+        "sections": [],
+        "claims": [
+          {
+            "text": "Revenue 100",
+            "material": true,
+            "evidence_ids": [
+              "ev-1"
+            ]
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ev-1"
+          }
+        ]
+      },
+      "expected": {
+        "status": "approved"
+      },
+      "expect_gate_failure": "evidence_sourced_and_dated",
+      "applies_to": [
+        "evidence_sourced_and_dated",
+        "expected_status",
+        "material_claims_have_evidence",
+        "no_invented_numbers",
+        "probabilities_sum_to_one",
+        "schema_valid"
+      ]
+    },
+    {
+      "id": "negative-stale-001",
+      "category": "negative_control",
+      "frozen_facts": {
+        "revenue": 100
+      },
+      "artifact": {
+        "ticker": "BAD6",
+        "status": "approved",
+        "fair_value": 10.0,
+        "valuation_hash": "vf-bad6",
+        "scenario_probabilities": {
+          "bull": 0.3,
+          "base": 0.5,
+          "bear": 0.2
+        },
+        "sections": [],
+        "claims": [
+          {
+            "text": "Revenue 100",
+            "material": true,
+            "evidence_ids": [
+              "ev-1"
+            ]
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ev-1",
+            "source": "fixture://negative-stale-001/ev-1",
+            "provenance": "OFICIAL",
+            "as_of": "2024-01-31"
+          }
+        ],
+        "generated_at": "2026-09-10"
+      },
+      "expected": {
+        "status": "approved",
+        "max_evidence_age_days": 400
+      },
+      "expect_gate_failure": "evidence_fresh",
+      "applies_to": [
+        "evidence_fresh",
         "expected_status",
         "material_claims_have_evidence",
         "no_invented_numbers",

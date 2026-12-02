@@ -308,6 +308,54 @@ def test_collector_isolates_a_source_failure_without_inventing():
     assert report["errors"][0]["source"] == cc.SOURCE_OPENFDA
 
 
+def test_collector_redacts_every_source_error_payload():
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        if host in ("clinicaltrials.gov", "api.fda.gov", "data.sec.gov"):
+            return httpx.Response(503)
+        raise AssertionError(f"host inesperado: {host}")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        report = cc.collect_company_catalysts(
+            "Pfizer Inc.",
+            cik="320193",
+            client=client,
+            today=TODAY,
+            throttle=lambda: None,
+        )
+
+    assert set(report["sources"].values()) == {"error"}
+    by_source = {entry["source"]: entry["error"] for entry in report["errors"]}
+    assert set(by_source) == {cc.SOURCE_CLINICALTRIALS, cc.SOURCE_OPENFDA, cc.SOURCE_SEC_8K}
+    # El payload publico lleva el tipo y el texto ya pasados por redact_secrets.
+    for text in by_source.values():
+        assert text.split(":", 1)[0].endswith("Error")
+        assert len(text) <= 200
+
+
+def test_collector_error_payload_redacts_secrets_and_truncates_per_source(monkeypatch):
+    # Excepcion con URL larga y credencial en query, como las de httpx: cada
+    # fuente debe redactar el secreto y cortar a 200 (sin el corte, >200).
+    long_url = "https://api.example.com/v1/endpoint?api_key=sk-1234567890abcdef&" + "p=x&" * 40
+    assert len(long_url) > 200
+
+    def boom(*args, **kwargs):
+        raise cc.ClinicalCatalystsError(f"fallo consultando {long_url}")
+
+    monkeypatch.setattr(cc, "fetch_clinical_trials", boom)
+    monkeypatch.setattr(cc, "fetch_openfda_approvals", boom)
+    monkeypatch.setattr(cc, "fetch_sec_8k_events", boom)
+    report = cc.collect_company_catalysts(
+        "Pfizer Inc.", cik="320193", client=None, today=TODAY, throttle=lambda: None
+    )
+    by_source = {entry["source"]: entry["error"] for entry in report["errors"]}
+    assert set(by_source) == {cc.SOURCE_CLINICALTRIALS, cc.SOURCE_OPENFDA, cc.SOURCE_SEC_8K}
+    for text in by_source.values():
+        assert "sk-1234567890abcdef" not in text
+        assert "api_key=REDACTED" in text
+        assert len(text) <= 200
+
+
 def test_merge_replaces_stale_trials_keeps_other_catalysts_and_dedupes():
     existing = [
         {"source": "earnings_calendar", "label": "Próximos resultados", "date": "2026-07-01"},
