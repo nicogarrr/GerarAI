@@ -180,6 +180,41 @@ describe('PersonalizedOverview', () => {
         expect(within(skeleton).getByText(/Cargando(?:…|\.\.\.)/u)).toHaveAttribute('role', 'status');
     });
 
+    it('4 de 4 completados: la tarjeta se retira sola y persiste el alta hecha', async () => {
+        // Los cuatro pasos verificados: 2 en watchlist, ficha abierta en este
+        // navegador, una tesis guardada y una posición registrada.
+        window.localStorage.setItem('cavaai:last-visit:AAPL', new Date().toISOString());
+        setup({
+            portfolio: summary([holding('AAA')]),
+            watch: { unavailable: false, total: 2, items: [watch('AAPL')] },
+            thesis: ['AAA'],
+        });
+        await renderHome();
+        await waitFor(() => expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument());
+        expect(window.localStorage.getItem('cavaai:onboarding-complete')).toBe('1');
+    });
+
+    it('con el alta completada en este navegador, la tarjeta no vuelve aunque falten datos', async () => {
+        window.localStorage.setItem('cavaai:onboarding-complete', '1');
+        setup();
+        await renderHome();
+        expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument();
+    });
+
+    it('sin el alta completada, la tarjeta aparece aunque falte un solo paso', async () => {
+        // 3 de 4: watchlist, brief y posición hechos; falta la tesis.
+        window.localStorage.setItem('cavaai:last-visit:AAPL', new Date().toISOString());
+        setup({
+            portfolio: summary([holding('AAA')]),
+            watch: { unavailable: false, total: 2, items: [watch('AAPL')] },
+            thesis: [],
+        });
+        await renderHome();
+        expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
+        expect(screen.getByText('3 de 4 pasos completados.')).toBeInTheDocument();
+        expect(window.localStorage.getItem('cavaai:onboarding-complete')).toBeNull();
+    });
+
     it('escalera de 4 pasos: siguiendo 2 empresas marca el paso 1 y propone el brief', async () => {
         setup({ watch: { unavailable: false, total: 2, items: [watch('AAPL')] } });
         await renderHome();
@@ -273,7 +308,7 @@ describe('PersonalizedOverview', () => {
         expect(within(next).getByText('Añade 1 empresa más a la watchlist (mínimo 2).')).toBeInTheDocument();
     });
 
-    it('los cuatro pasos completados muestran el cierre, no una siguiente acción', async () => {
+    it('los cuatro pasos completados retiran la tarjeta: no hay cierre permanente ni siguiente acción', async () => {
         window.localStorage.setItem('cavaai:last-visit:AAPL', '2026-11-01T10:00:00.000Z');
         setup({
             portfolio: summary([holding('AAA')]),
@@ -282,9 +317,12 @@ describe('PersonalizedOverview', () => {
             thesis: ['AAA'],
         });
         await renderHome();
-        expect(await screen.findByText('Has completado los cuatro pasos.')).toBeInTheDocument();
-        expect(screen.getByText('4 de 4 pasos completados.')).toBeInTheDocument();
+        // El alta está hecha: la escalera se retira sola (y persiste) en
+        // lugar de quedarse fija con el mensaje de cierre.
+        await waitFor(() => expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument());
+        expect(screen.queryByText('Has completado los cuatro pasos.')).not.toBeInTheDocument();
         expect(screen.queryByText('Siguiente mejor acción')).not.toBeInTheDocument();
+        expect(window.localStorage.getItem('cavaai:onboarding-complete')).toBe('1');
     });
 
     it('cartera con coste: G/P, desglose, posiciones y enlace a lo que más se mueve', async () => {
