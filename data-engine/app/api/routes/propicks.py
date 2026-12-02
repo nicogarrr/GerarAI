@@ -32,6 +32,9 @@ class ProPickRunOut(BaseModel):
     top_n: int
     duration_ms: int
     params: dict
+    # Selección publicada por otro tenant, servida en solo lectura. El embudo
+    # es público (métricas de empresas); la cartera/watchlist no se comparte.
+    shared: bool = False
 
     class Config:
         from_attributes = True
@@ -57,8 +60,10 @@ class ProPickRunDetailOut(ProPickRunOut):
     candidates: list[ProPickCandidateOut]
 
 
-def _run_out(run: ProPickRun) -> ProPickRunOut:
-    return ProPickRunOut.model_validate(run)
+def _run_out(run: ProPickRun, *, shared: bool = False) -> ProPickRunOut:
+    out = ProPickRunOut.model_validate(run)
+    out.shared = shared
+    return out
 
 
 @router.post("/prices/refresh", status_code=202)
@@ -90,10 +95,23 @@ def list_runs(
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ) -> list[ProPickRunOut]:
-    rows = db.scalars(
-        select(ProPickRun).order_by(ProPickRun.as_of.desc()).limit(limit)
-    ).all()
-    return [_run_out(r) for r in rows]
+    rows = list(
+        db.scalars(select(ProPickRun).order_by(ProPickRun.as_of.desc()).limit(limit)).all()
+    )
+    shared = False
+    if not rows:
+        # Un usuario nuevo no debe ver «sin selección» mientras otro workspace
+        # ya ejecutó el embudo público. Se sirve en solo lectura.
+        rows = list(
+            db.scalars(
+                select(ProPickRun)
+                .order_by(ProPickRun.as_of.desc())
+                .limit(limit)
+                .execution_options(include_all_tenants=True)
+            ).all()
+        )
+        shared = bool(rows)
+    return [_run_out(r, shared=shared) for r in rows]
 
 
 @router.get("/runs/{run_id}", response_model=ProPickRunDetailOut)
@@ -103,6 +121,14 @@ def get_run(
     db: Session = Depends(get_db),
 ) -> ProPickRunDetailOut:
     run = db.scalar(select(ProPickRun).where(ProPickRun.id == run_id))
+    shared = False
+    if run is None:
+        run = db.scalar(
+            select(ProPickRun)
+            .where(ProPickRun.id == run_id)
+            .execution_options(include_all_tenants=True)
+        )
+        shared = run is not None
     if run is None:
         raise HTTPException(status_code=404, detail="propick run not found")
     stmt = select(ProPickCandidate, Company).join(
@@ -111,6 +137,8 @@ def get_run(
     stmt = stmt.where(ProPickCandidate.run_id == run_id)
     if only_passed:
         stmt = stmt.where(ProPickCandidate.passed.is_(True))
+    if shared:
+        stmt = stmt.execution_options(include_all_tenants=True)
     # Orden declarado en los dos motores (Postgres pone NULL primero en DESC y
     # SQLite al final): sin nulls_last() los descartados por el embudo
     # (score NULL) se colaban por ENCIMA de los aptos fuera del top_n en
@@ -163,6 +191,7 @@ def get_run(
             ).all():
                 latest_prices.setdefault(price.company_id, price)
     out = ProPickRunDetailOut(**ProPickRunOut.model_validate(run).model_dump(), candidates=[])
+    out.shared = shared
     out.candidates = [
         ProPickCandidateOut(
             company_id=c.company_id,

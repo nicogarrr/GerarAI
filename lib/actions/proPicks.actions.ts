@@ -250,6 +250,8 @@ export interface EnhancedProPicksResult {
    *  0 con run existente significa que el embudo no produjo candidatos, no
    *  que los filtros descartaran picks (estado vacío honesto, F49). */
   passedCount: number | null;
+  /** Selección del embudo publicada por otro tenant. */
+  shared: boolean;
 }
 
 export async function generateEnhancedProPicksWithRun(filters: EnhancedProPicksFilters = {}, options: { includeSignalOverlays?: boolean } = {}): Promise<EnhancedProPicksResult> {
@@ -277,6 +279,7 @@ export async function generateEnhancedProPicksWithRun(filters: EnhancedProPicksF
       : await attachSignalOverlays(finalists, funnel?.runAsOf),
     runAsOf: funnel?.runAsOf ?? null,
     passedCount: funnel?.passedCount ?? null,
+    shared: funnel?.shared ?? false,
   };
 }
 

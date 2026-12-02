@@ -25,6 +25,8 @@ interface FunnelRunSummary {
   universe_size: number;
   passed_count: number;
   top_n: number;
+  /** Selección publicada por otro tenant, en solo lectura. */
+  shared?: boolean;
 }
 
 interface FunnelCandidate {
@@ -53,6 +55,7 @@ export interface FunnelPicksResult {
   runAsOf: string;
   universeSize: number;
   passedCount: number;
+  shared: boolean;
 }
 
 /** Ultimo run completado con sus candidatos (passed, ordenados por rank). */
@@ -72,6 +75,7 @@ export async function getLatestFunnelPicks(): Promise<FunnelPicksResult | null> 
     runAsOf: detail.as_of,
     universeSize: detail.universe_size,
     passedCount: detail.passed_count,
+    shared: Boolean(latest.shared || detail.shared),
   };
 }
 
