@@ -140,7 +140,12 @@ def test_dividends_empty_company_is_200_without_inventing_rows(monkeypatch) -> N
     assert payload["last_fetched_at"] is None
 
 
-def test_dividends_do_not_cross_tenants(monkeypatch) -> None:
+def test_public_dividend_records_are_shared_across_tenants(monkeypatch) -> None:
+    """Los dividendos DECLARADOS por el proveedor son datos públicos.
+
+    La cartera, la caja y el ledger de dividendos cobrados siguen siendo
+    privados; `DividendRecord` solo guarda la declaración de la empresa.
+    """
     client, tenant_a, user = _client(monkeypatch)
     tenant_b = f"company-dividends-{uuid4().hex[:8]}"
     db = SessionLocal()
@@ -176,7 +181,7 @@ def test_dividends_do_not_cross_tenants(monkeypatch) -> None:
     )
 
     assert mine.status_code == 200, mine.text
-    assert mine.json()["count"] == 0
+    assert mine.json()["count"] == 1
     assert theirs.status_code == 200, theirs.text
     assert theirs.json()["count"] == 1
 

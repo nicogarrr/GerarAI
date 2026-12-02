@@ -16,7 +16,7 @@ test('Sharpe y caída máxima se rotulan indicativos cuando el TWR no es exacto'
     for (const [exactKey, indicativeKey, exact, indicative] of [
         ['kpiSharpe', 'kpiSharpeIndicative', 'Sharpe', 'Sharpe indicativo'],
         ['kpiMaxDrawdown', 'kpiMaxDrawdownIndicative', 'Máx. caída', 'Máx. caída indicativa'],
-        ['kpiTwrDaily', 'kpiTwrIndicative', 'TWR diario', 'TWR indicativo'],
+        ['kpiTwrDaily', 'kpiTwrIndicative', 'TWR diario', 'Rentabilidad simulada'],
     ]) {
         assert.ok(
             page.includes(`twr_is_exact ? ti('portfolio.intelligence.${exactKey}') : ti('portfolio.intelligence.${indicativeKey}')`),

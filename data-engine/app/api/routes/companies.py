@@ -183,19 +183,31 @@ def _company_dividends(db: Session, company: Company) -> CompanyDividendsOut:
 
     as_of = local_today()
     desde = as_of - timedelta(days=DIVIDEND_HISTORY_DAYS)
+    filters = (
+        DividendRecord.company_id == company.id,
+        DividendRecord.ex_date >= desde,
+        DividendRecord.ex_date <= as_of,
+    )
     rows = list(
         db.scalars(
             select(DividendRecord)
-            .where(
-                DividendRecord.company_id == company.id,
-                DividendRecord.ex_date >= desde,
-                DividendRecord.ex_date <= as_of,
-                *tenant_filters(db, DividendRecord),
-            )
+            .where(*filters, *tenant_filters(db, DividendRecord))
             .order_by(DividendRecord.ex_date.desc(), DividendRecord.id.desc())
             .execution_options(yield_per=128)
         )
     )
+    if not rows:
+        # Los dividendos declarados son un dato público: un tenant nuevo no
+        # debe ver «sin historial» mientras otro workspace ya lo ingirió. Se
+        # lee en solo lectura el último historial disponible de la empresa.
+        rows = list(
+            db.scalars(
+                select(DividendRecord)
+                .where(*filters)
+                .order_by(DividendRecord.ex_date.desc(), DividendRecord.id.desc())
+                .execution_options(include_all_tenants=True, yield_per=128)
+            )
+        )
     usable, uncertain = resolve_yahoo_events(rows)
     records = sorted(
         (
