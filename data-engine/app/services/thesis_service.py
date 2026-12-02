@@ -1854,7 +1854,8 @@ class ThesisService:
             label = str(item.get("label") or "").strip()
             raw_date = item.get("date")
             key_date = str(raw_date).strip() if raw_date is not None else None
-            if not label:
+            # Defensivo: todos los llamadores construyen la etiqueta (nunca vacía).
+            if not label:  # pragma: no cover
                 return
             key = (label.casefold(), key_date)
             if key in seen_keys:
@@ -1974,7 +1975,8 @@ class ThesisService:
                         "date": event_date.isoformat(),
                         "source": "ir_announcement",
                     }
-                    if title:
+                    # La fecha anunciada se extrae del propio título: aquí nunca es "".
+                    if title:  # pragma: no branch
                         ir_item["basis"] = title[:200]
                     if source_url:
                         ir_item["url"] = source_url
