@@ -5,6 +5,7 @@ import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { getAuth } from '@/lib/better-auth/auth';
 import { AppError } from '@/lib/types/errors';
 import { LEGAL_ACCEPTANCE_REQUIRED_CODE } from '@/lib/auth/legal-acceptance';
+import { USERNAME_CHANGE_COOLDOWN_CODE } from '@/lib/auth/username-policy';
 import { SIGNUP_NOT_INVITED_CODE, SIGNUP_NOT_INVITED_MESSAGE } from '@/lib/auth/signup-policy';
 import {
     ACCOUNT_PENDING_CODE,
@@ -21,6 +22,7 @@ type AuthEndpoint =
     | '/reset-password'
     | '/change-password'
     | '/verify-password'
+    | '/update-user'
     | '/delete-user';
 
 /** Use the official HTTP pipeline, including its existing rate limits/CSRF.
@@ -78,6 +80,10 @@ export async function callAuthEndpoint(
             PASSWORD_TOO_SHORT: 'La contraseña debe tener al menos 8 caracteres.',
             PASSWORD_TOO_LONG: 'La contraseña no puede superar los 128 caracteres.',
             INVALID_EMAIL: 'Introduce un email válido.',
+            USERNAME_IS_ALREADY_TAKEN: (await getT())('auth.endpointErrors.usernameTaken'),
+            INVALID_USERNAME: (await getT())('auth.endpointErrors.usernameInvalid'),
+            USERNAME_TOO_SHORT: (await getT())('auth.endpointErrors.usernameInvalid'),
+            USERNAME_TOO_LONG: (await getT())('auth.endpointErrors.usernameInvalid'),
             [LEGAL_ACCEPTANCE_REQUIRED_CODE]: (await getT())('auth.signUp.acceptTermsRequired'),
         };
         const signupMessage = path === '/sign-up/email' && (response.status === 400 || response.status === 422)
@@ -94,6 +100,11 @@ export async function callAuthEndpoint(
         // Registro cerrado con lista de invitados: email fuera de SIGNUP_ALLOWLIST.
         if (path === '/sign-up/email' && response.status === 403 && code === SIGNUP_NOT_INVITED_CODE) {
             throw new AppError(SIGNUP_NOT_INVITED_MESSAGE, `AUTH_ENDPOINT_${code}`, response.status);
+        }
+        // Cooldown duro del username (hook update.before del plugin): copia
+        // propia, nunca el «demasiados intentos» genérico del rate limit.
+        if (path === '/update-user' && code === USERNAME_CHANGE_COOLDOWN_CODE) {
+            throw new AppError((await getT())('settings.username.cooldownShort'), `AUTH_ENDPOINT_${code}`, response.status);
         }
         const message = response.status === 429
             ? 'Demasiados intentos. Espera un momento antes de volver a intentarlo.'

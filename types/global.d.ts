@@ -7,6 +7,7 @@ declare global {
 
     type SignUpFormData = {
         fullName: string;
+        username: string;
         email: string;
         password: string;
         country: string;

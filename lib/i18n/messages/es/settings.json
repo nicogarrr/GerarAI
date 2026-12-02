@@ -9,7 +9,8 @@
     "telegram": "Telegram",
     "dca": "Avisos DCA",
     "llm": "IA",
-    "tax": "Fiscalidad"
+    "tax": "Fiscalidad",
+    "username": "Usuario"
   },
   "language": {
     "title": "Idioma",
@@ -270,5 +271,15 @@
   "common": {
     "saving": "Guardando…",
     "save": "Guardar"
+  },
+  "username": {
+    "title": "Nombre de usuario",
+    "description": "Público en tus comentarios de la comunidad. Un cambio cada 30 días.",
+    "current": "Tu nombre actual: {username}",
+    "missing": "Aún no tienes nombre de usuario: elígelo para comentar con él.",
+    "save": "Guardar",
+    "saved": "Nombre guardado.",
+    "cooldown": "Solo puedes cambiarlo una vez cada 30 días. Próximo cambio: {date}.",
+    "cooldownShort": "Solo puedes cambiar tu nombre de usuario una vez cada 30 días."
   }
 }

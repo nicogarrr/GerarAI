@@ -2,7 +2,8 @@ import { APIError, betterAuth } from "better-auth";
 import {mongodbAdapter} from "better-auth/adapters/mongodb";
 import {connectToDatabase} from "@/database/mongoose";
 import {nextCookies} from "better-auth/next-js";
-import {twoFactor} from "better-auth/plugins";
+import {twoFactor, username} from "better-auth/plugins";
+import {USERNAME_CHANGE_COOLDOWN_CODE, USERNAME_CHANGE_COOLDOWN_MS, validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
 import {env} from "@/lib/env";
 import {DatabaseError, toAppError} from "@/lib/types/errors";
 import {
@@ -160,7 +161,12 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     if (!hasLegalAcceptance(ctx.body)) {
                         throw new APIError(400, { code: LEGAL_ACCEPTANCE_REQUIRED_CODE, message: LEGAL_ACCEPTANCE_REQUIRED_CODE });
                     }
-                    return { data: { ...user, ...legalAcceptanceStamp() } };
+                    // Username elegido en el alta: el cooldown de cambio (30
+                    // días, ver update.before) corre desde el propio alta.
+                    const chosen = typeof (user as { username?: unknown }).username === 'string'
+                        ? { usernameChangedAt: new Date() }
+                        : {};
+                    return { data: { ...user, ...legalAcceptanceStamp(), ...chosen } };
                 },
                 after: async (createdUser: { id: string; email?: string | null; name?: string | null }) => {
                     if (autoApprove) return;
@@ -195,6 +201,28 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     }
                 },
             },
+            update: {
+                before: async (userData, ctx) => {
+                    // Cooldown duro del username (fase 3): vale para
+                    // /update-user y cualquier vía del plugin; la acción de
+                    // servidor solo adelanta el mismo mensaje con fecha.
+                    if (!userData || typeof (userData as { username?: unknown }).username !== 'string') return;
+                    const userId = ctx?.context?.session?.user?.id;
+                    if (!userId) return;
+                    const current = await ctx?.context?.adapter?.findOne({
+                        model: 'user',
+                        where: [{ field: 'id', value: userId }],
+                    }) as { usernameChangedAt?: unknown } | null | undefined;
+                    const raw = current?.usernameChangedAt;
+                    const changedAt = raw instanceof Date ? raw : typeof raw === 'string' ? new Date(raw) : null;
+                    if (changedAt && !Number.isNaN(changedAt.getTime()) && Date.now() - changedAt.getTime() < USERNAME_CHANGE_COOLDOWN_MS) {
+                        throw new APIError(429, { code: USERNAME_CHANGE_COOLDOWN_CODE, message: USERNAME_CHANGE_COOLDOWN_CODE });
+                    }
+                    // El sello viaja en la MISMA escritura que el cambio de
+                    // username: nunca queda un cambio sin cooldown registrado.
+                    return { data: { ...(userData as Record<string, unknown>), usernameChangedAt: new Date() } };
+                },
+            },
         },
     },
     // Contadores compartidos entre instancias (ver lib/better-auth/rate-limit.ts).
@@ -225,6 +253,8 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             termsVersion: { type: 'string', required: false, input: false, returned: false },
             privacyVersion: { type: 'string', required: false, input: false, returned: false },
             legalAcceptedAt: { type: 'date', required: false, input: false, returned: false },
+            // Last username change (30-day limit): server action only, never client input.
+            usernameChangedAt: { type: 'date', required: false, input: false },
             country: { type: 'string', required: false },
             investmentGoals: { type: 'string', required: false },
             riskTolerance: { type: 'string', required: false },
@@ -274,6 +304,14 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
         twoFactor({
             issuer: "GerarAI",
         }),
+        // Username público (fase 3): opcional en cuentas antiguas (el schema
+        // del plugin lo marca required:false). Misma política que el formulario
+        // (lib/auth/username-policy); la carrera la cierra el índice de Mongo.
+        username({
+            minUsernameLength: USERNAME_MIN,
+            maxUsernameLength: USERNAME_MAX,
+            usernameValidator: (value) => validateUsername(value).ok,
+        }),
         nextCookies(),
     ],
 });
@@ -281,6 +319,20 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
 type AuthInstance = ReturnType<typeof createAuthInstance>;
 
 let authInstance: AuthInstance | null = null;
+
+let usernameIndexPromise: Promise<unknown> | null = null;
+
+/** Índice único sparse sobre user.username (ver getAuth). El fallo se logea
+ * y no tumba el arranque. */
+function ensureUsernameUniqueIndex(db: { collection: (name: string) => { createIndex: (keys: Record<string, number>, options: Record<string, unknown>) => Promise<unknown> } }): Promise<unknown> {
+    usernameIndexPromise ??= db.collection('user').createIndex(
+        { username: 1 },
+        { unique: true, sparse: true, name: 'user_username_unique' },
+    ).catch((error: unknown) => {
+        console.error('[auth] could not create the unique username index:', error);
+    });
+    return usernameIndexPromise;
+}
 
 
 export const getAuth = async (): Promise<AuthInstance> => {
@@ -320,6 +372,10 @@ export const getAuth = async (): Promise<AuthInstance> => {
         if (!db) {
             throw new DatabaseError('MongoDB native database handle is not available');
         }
+
+        // Unicidad real de user.username (sparse: las cuentas antiguas sin
+        // username no chocan). Una vez por proceso; no-op si ya existe.
+        void ensureUsernameUniqueIndex(db);
 
         authInstance = createAuthInstance(mongodbAdapter(db));
 

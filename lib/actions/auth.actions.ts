@@ -1,6 +1,7 @@
 'use server';
 
 import { hasLegalAcceptance } from '@/lib/auth/legal-acceptance';
+import { validateUsername } from '@/lib/auth/username-policy';
 import { getAuth } from "@/lib/better-auth/auth";
 import { headers } from "next/headers";
 import { callAuthEndpoint } from "@/lib/auth/endpoint";
@@ -8,9 +9,14 @@ import { AuthenticationError, toAppError, getSafeErrorMessage } from "@/lib/type
 import { getT } from "@/lib/i18n/server";
 import { authEndpointErrorMessage } from "@/lib/auth/endpoint-messages";
 
-export const signUpWithEmail = async ({ email, password, fullName, country, acceptTerms }: SignUpFormData): Promise<{ success: boolean; error?: string; accountStatus?: string }> => {
+export const signUpWithEmail = async ({ email, password, fullName, username, country, acceptTerms }: SignUpFormData): Promise<{ success: boolean; error?: string; accountStatus?: string }> => {
     const t = await getT();
     if (!hasLegalAcceptance({ acceptTerms })) return { success: false, error: t('auth.signUp.acceptTermsRequired') };
+    // Nombre de usuario público (fase 3): la política es la misma aquí, en el
+    // formulario y en el plugin (lib/auth/username-policy); esta comprobación
+    // temprana evita una llamada al endpoint con un nombre ya invalido.
+    const usernameCheck = validateUsername(username ?? '');
+    if (!usernameCheck.ok) return { success: false, error: t('auth.endpointErrors.usernameInvalid') };
     try {
         const auth = await getAuth();
         if (!auth) {
@@ -19,7 +25,7 @@ export const signUpWithEmail = async ({ email, password, fullName, country, acce
 
         // País y aceptación explícita viajan al endpoint. Las versiones y la
         // fecha se generan en servidor, nunca desde este payload.
-        const response = await callAuthEndpoint('/sign-up/email', { email, password, name: fullName, country, acceptTerms });
+        const response = await callAuthEndpoint('/sign-up/email', { email, password, name: fullName, username: usernameCheck.username, country, acceptTerms });
 
         // The auth endpoint delivers the session in HttpOnly cookies. Never serialize
         // Better Auth's response: it also contains the raw bearer session token.

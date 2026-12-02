@@ -41,6 +41,7 @@ describe('Alta sin perfil inversor (#5357)', () => {
     it('alta válida con solo nombre/email/contraseña/país/términos y payload sin los 3 campos', async () => {
         render(<SignUpForm signUpOpen />);
         fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Nico Pruebas' } });
+    fireEvent.change(screen.getByLabelText('Nombre de usuario'), { target: { value: 'nico_pruebas' } });
         fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nico@example.com' } });
         fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'super-secreta-1' } });
         fireEvent.click(screen.getByRole('checkbox'));
@@ -51,6 +52,7 @@ describe('Alta sin perfil inversor (#5357)', () => {
         const payload = signUpWithEmail.mock.calls[0][0] as Record<string, unknown>;
         expect(payload).toEqual({
             fullName: 'Nico Pruebas',
+            username: 'nico_pruebas',
             email: 'nico@example.com',
             password: 'super-secreta-1',
             country: 'ES',

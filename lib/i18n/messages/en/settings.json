@@ -9,7 +9,8 @@
     "telegram": "Telegram",
     "dca": "DCA alerts",
     "llm": "AI",
-    "tax": "Taxes"
+    "tax": "Taxes",
+    "username": "Username"
   },
   "language": {
     "title": "Language",
@@ -270,5 +271,15 @@
   "common": {
     "saving": "Saving…",
     "save": "Save"
+  },
+  "username": {
+    "title": "Username",
+    "description": "Public on your community comments. One change every 30 days.",
+    "current": "Your current username: {username}",
+    "missing": "You don't have a username yet: choose one to comment with it.",
+    "save": "Save",
+    "saved": "Username saved.",
+    "cooldown": "You can only change it once every 30 days. Next change: {date}.",
+    "cooldownShort": "You can only change your username once every 30 days."
   }
 }

@@ -19,6 +19,7 @@ import SignUpForm from '@/components/forms/SignUpForm';
 async function submitValidForm() {
     render(<SignUpForm signUpOpen />);
     fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Nico Pruebas' } });
+    fireEvent.change(screen.getByLabelText('Nombre de usuario'), { target: { value: 'nico_pruebas' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nico@example.com' } });
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'super-secreta-1' } });
     fireEvent.click(screen.getByRole('checkbox'));

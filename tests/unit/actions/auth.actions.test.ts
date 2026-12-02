@@ -34,6 +34,7 @@ const signUpInput = {
     email: 'nico@example.com',
     password: 'super-secreta',
     fullName: 'Nico',
+    username: 'nico_inversor',
     country: 'ES',
     acceptTerms: true,
 } as unknown as SignUpFormData;
@@ -65,10 +66,31 @@ describe('signUpWithEmail', () => {
             email: 'nico@example.com',
             password: 'super-secreta',
             name: 'Nico',
+            username: 'nico_inversor',
             country: 'ES',
             acceptTerms: true,
         });
         expect(result).toEqual({ success: true });
+    });
+
+    it.each(['', 'ab', 'con espacios', 'pepe@correo.com', 'admin'])('username inválido %j: se rechaza antes de llamar a auth o al endpoint', async (username) => {
+        const result = await signUpWithEmail({ ...signUpInput, username } as SignUpFormData);
+        expect(result.success).toBe(false);
+        expect(result.error).toMatch(/usuario/i);
+        expect(getAuth).not.toHaveBeenCalled();
+        expect(callAuthEndpoint).not.toHaveBeenCalled();
+    });
+
+    it('username normalizado viaja al endpoint (minúsculas, sin espacios)', async () => {
+        callAuthEndpoint.mockResolvedValue({ twoFactorRedirect: false });
+        await signUpWithEmail({ ...signUpInput, username: '  Nico_Inversor ' } as SignUpFormData);
+        expect(callAuthEndpoint).toHaveBeenCalledWith('/sign-up/email', expect.objectContaining({ username: 'nico_inversor' }));
+    });
+
+    it('username en uso -> copia propia, sin el texto del upstream', async () => {
+        callAuthEndpoint.mockRejectedValue(new AppError('Username is already taken. Please try another.', 'AUTH_ENDPOINT_USERNAME_IS_ALREADY_TAKEN', 400));
+        const result = await signUpWithEmail(signUpInput);
+        expect(result).toEqual({ success: false, error: 'Ese nombre de usuario ya está en uso. Prueba con otro.' });
     });
 
     it('error AUTH_ENDPOINT_* devuelve la copia segura del endpoint sin reinterpretarla', async () => {
@@ -92,6 +114,24 @@ describe('signUpWithEmail', () => {
         const result = await signUpWithEmail(signUpInput);
         expect(result.success).toBe(false);
         expect(result.error).not.toContain('SECRET123');
+    });
+
+    it('error genérico con "unavailable" -> copia de servicio no disponible', async () => {
+        callAuthEndpoint.mockRejectedValue(new Error('Service temporarily unavailable'));
+        expect(await signUpWithEmail(signUpInput)).toEqual({ success: false, error: 'El servicio de autenticación no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.' });
+    });
+
+    it('sin username en el payload (cuenta antigua) -> se rechaza como inválido antes de auth', async () => {
+        const { username: _omit, ...sinUsername } = signUpInput as SignUpFormData;
+        const result = await signUpWithEmail(sinUsername as SignUpFormData);
+        expect(result.success).toBe(false);
+        expect(result.error).toMatch(/usuario/i);
+        expect(getAuth).not.toHaveBeenCalled();
+    });
+
+    it('respuesta con accountStatus pendiente viaja al front para enrutar a /cuenta-pendiente', async () => {
+        callAuthEndpoint.mockResolvedValue({ twoFactorRedirect: false, accountStatus: 'pending' });
+        expect(await signUpWithEmail(signUpInput)).toEqual({ success: true, accountStatus: 'pending' });
     });
 });
 
@@ -122,6 +162,30 @@ describe('signInWithEmail', () => {
         callAuthEndpoint.mockRejectedValue(new Error('Invalid credentials'));
         expect(await signInWithEmail(input)).toEqual({ success: false, error: 'Email o contraseña no válidos. Revisa los datos e inténtalo de nuevo.' });
     });
+
+    it('sin auth disponible -> AUTH_UNAVAILABLE sin llamar al endpoint', async () => {
+        getAuth.mockResolvedValue(null);
+        expect(await signInWithEmail(input)).toEqual({ success: false, error: 'El servicio de autenticación no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.' });
+        expect(callAuthEndpoint).not.toHaveBeenCalled();
+    });
+
+    it('error genérico con "invalid" en minúsculas -> copia de credenciales inválidas', async () => {
+        callAuthEndpoint.mockRejectedValue(new Error('invalid email or password'));
+        expect(await signInWithEmail(input)).toEqual({ success: false, error: 'Email o contraseña no válidos. Revisa los datos e inténtalo de nuevo.' });
+    });
+
+    it('error genérico con "temporarily" -> copia de servicio no disponible', async () => {
+        callAuthEndpoint.mockRejectedValue(new Error('Service temporarily unavailable'));
+        expect(await signInWithEmail(input)).toEqual({ success: false, error: 'El servicio de autenticación no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.' });
+    });
+
+    it.each([
+        ['AUTH_ENDPOINT_ACCOUNT_PENDING', 'ACCOUNT_PENDING', 'Tu cuenta está pendiente de aprobación. Te avisaremos por email cuando esté activa.'],
+        ['AUTH_ENDPOINT_ACCOUNT_REJECTED', 'ACCOUNT_REJECTED', 'Tu solicitud de acceso no fue aprobada.'],
+    ])('código %s se traduce al código estable %s para el front', async (upstream, stable, copy) => {
+        callAuthEndpoint.mockRejectedValue(new AppError('raw upstream detail', upstream, 403));
+        expect(await signInWithEmail(input)).toEqual({ success: false, error: copy, code: stable });
+    });
 });
 
 describe('verifyTwoFactorTotp', () => {
@@ -141,6 +205,13 @@ describe('verifyTwoFactorTotp', () => {
     it('código incorrecto -> mensaje de código no válido', async () => {
         callAuthEndpoint.mockRejectedValue(new AppError('INVALID_TOTP', 'AUTH_ENDPOINT_ERROR', 401));
         expect(await verifyTwoFactorTotp(input)).toEqual({ success: false, error: 'Código de autenticación no válido. Inténtalo de nuevo.' });
+    });
+
+    it('sin auth disponible -> mensaje seguro sin llamar al endpoint', async () => {
+        getAuth.mockResolvedValue(null);
+        const result = await verifyTwoFactorTotp(input);
+        expect(result.success).toBe(false);
+        expect(callAuthEndpoint).not.toHaveBeenCalled();
     });
 });
 
@@ -181,11 +252,30 @@ describe('2FA setup y estado', () => {
     });
 });
 
+describe('2FA: auth no disponible', () => {
+    it.each([
+        ['enableTwoFactorTotp', () => enableTwoFactorTotp({ password: 'x' })],
+        ['activateTwoFactorTotp', () => activateTwoFactorTotp({ totpCode: '123456' })],
+        ['disableTwoFactor', () => disableTwoFactor({ password: 'x' })],
+        ['getTwoFactorStatus', () => getTwoFactorStatus()],
+    ])('%s sin auth -> error seguro sin llamar a la API', async (_name, run) => {
+        getAuth.mockResolvedValue(null);
+        const result = await run();
+        expect(result.success).toBe(false);
+        expect(result.error).toBeTruthy();
+    });
+});
+
 describe('signOut', () => {
     it('cierra la sesión', async () => {
         authApi.signOut.mockResolvedValue({});
         expect(await signOut()).toEqual({ success: true });
         expect(authApi.signOut).toHaveBeenCalled();
+    });
+
+    it('sin auth disponible -> mensaje accionable', async () => {
+        getAuth.mockResolvedValue(null);
+        expect((await signOut()).success).toBe(false);
     });
 
     it('fallo al cerrar -> mensaje accionable', async () => {

@@ -8,6 +8,8 @@ import { getPortfolioCurrencySettings } from '@/lib/actions/portfolio-settings.a
 import { getTaxDeclarant } from '@/lib/actions/taxes.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
+import { getAuth } from '@/lib/better-auth/auth';
+import { headers as nextHeaders } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -23,6 +25,11 @@ export default async function SettingsPage() {
   } catch {
     return redirectToSignIn();
   }
+  // Nombre de usuario público (fase 3): viene del documento de sesión;
+  // las cuentas antiguas no lo tienen y el formulario les deja elegirlo.
+  const session = await getAuth().then(async (auth) => auth.api.getSession({ headers: await nextHeaders() })).catch(() => null);
+  const sessionUser = session?.user as { username?: unknown } | undefined;
+  const username = typeof sessionUser?.username === 'string' ? sessionUser.username : null;
   const [declarant, llm, llmUsage, currency, ibkr, dca] = await Promise.all([
     getTaxDeclarant().catch(() => null),
     getLlmSettings().catch(() => null),
@@ -32,5 +39,5 @@ export default async function SettingsPage() {
     getDcaAlertSettings().catch(() => null),
   ]);
 
-  return <SettingsContent declarant={declarant} llm={llm} llmUsage={llmUsage} currency={currency} ibkr={ibkr} dca={dca} />;
+  return <SettingsContent declarant={declarant} llm={llm} llmUsage={llmUsage} currency={currency} ibkr={ibkr} dca={dca} username={username} />;
 }
