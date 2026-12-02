@@ -196,7 +196,8 @@ console.log(line('score', score.toFixed(1), ' / 100'));
 if (m.tenant) {
   console.log('');
   console.log('Vista de un usuario nuevo:');
-  console.log(line('  publicadas', m.tenant.new_user_published_theses));
+  console.log(line('  propias', m.tenant.new_user_published_theses));
+  console.log(line('  compartidas', m.tenant.new_user_shared_theses ?? 'sin medir'));
   console.log(line('  finales', m.tenant.new_user_final_theses));
   console.log(line('  1ª tesis', `>${m.tenant.first_thesis_generation_seconds}`, ' s'));
   console.log(line('  potencial', m.tenant.owner_final_theses, ' finales en el tenant principal'));

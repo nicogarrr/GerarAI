@@ -254,10 +254,14 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   // (404) y lanza cuando el backend falla: `workspace === null` es un fallo,
   // no un «todavía no hay tesis». Lo mismo con las versiones.
   const versions = workspace ? await readLatestPublished(ticker) : { published: null, failed: false, missing: false };
-  const published = versions.published;
+  // Un tenant nuevo no tiene versiones propias, pero /latest puede devolver
+  // la tesis publicada compartida. Se pinta igual, en solo lectura.
+  const published = versions.published
+    ?? (latest?.shared && latest.status === 'published' ? latest : null);
+  const isSharedThesis = Boolean(published?.shared);
   // Estado del enlace publico: una lectura pequena; si falla, el boton sigue
   // funcionando y lo trata como inactivo.
-  const shareState = published ? await getThesisShareState(ticker) : null;
+  const shareState = published && !isSharedThesis ? await getThesisShareState(ticker) : null;
   const trackRecord = await trackRecordRead;
   const [communityVotes, communityComments] = await Promise.all([communityVotesRead, communityCommentsRead]);
   // Fuentes por cifra: /versions no las trae; /latest si. Solo se muestran
@@ -435,15 +439,19 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               </h1>
               <div className="flex flex-wrap items-center gap-2">
                 {publishedRating ? <Badge className="thesis-meta-badge" variant="outline">{t('research.thesisDoc.ratingBadge', { rating: ratingLabel(publishedRating, t, locale) })}</Badge> : null}
+                {isSharedThesis ? <Badge className="thesis-meta-badge" variant="outline">{t('research.fichaSharedThesis')}</Badge> : null}
                 <Badge className="thesis-meta-badge" variant="outline">v{published.version}</Badge>
                 {generated ? <span className="text-xs text-gray-500">{t('research.thesisDoc.generatedOn', { date: generated })}</span> : null}
               </div>
+              {isSharedThesis ? (
+                <p className="text-xs leading-5 text-teal-200/80">{t('research.thesisDoc.sharedReadOnly')}</p>
+              ) : null}
               {latest && latest.version !== published.version ? (
                 <p className="text-xs text-amber-300">
                   {t('research.thesisDoc.newerDraft', { version: latest.version })}
                 </p>
               ) : null}
-              {published ? (
+              {published && !isSharedThesis ? (
               <div className="flex flex-wrap items-center gap-2 print:hidden">
                 <a
                   href={`/api/thesis/${encoded}/pdf`}
