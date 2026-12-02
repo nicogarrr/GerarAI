@@ -74,6 +74,20 @@ describe('thesis-community actions', () => {
     expect(result).toEqual({ ok: false, status: 403, message: 'Solo comentan quienes tienen posicion en esta empresa.' });
   });
 
+  it('un 502 del motor no enseña ruta interna ni inglés: mensaje genérico', async () => {
+    request.mockRejectedValue(
+      new AppError('Research engine unavailable for /api/thesis/AAPL/vote (timeout de 8000 ms); reintenta en unos segundos.', 'EXTERNAL_API_ERROR', 502),
+    );
+    const result = await castThesisVote('AAPL');
+    expect(result).toEqual({ ok: false, status: 502, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+  });
+
+  it('un 5xx sin detail (500 Internal Server Error) también va al genérico', async () => {
+    request.mockRejectedValue(new AppError('500 Internal Server Error', 'RESEARCH_API_ERROR', 500));
+    const result = await reportThesisComment(1, 'spam');
+    expect(result).toEqual({ ok: false, status: 500, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+  });
+
   it('un AppError sin mensaje cae en el genérico', async () => {
     request.mockRejectedValue(new AppError('', 'RESEARCH_API_ERROR', 500));
     const result = await removeThesisVote('PLTR');

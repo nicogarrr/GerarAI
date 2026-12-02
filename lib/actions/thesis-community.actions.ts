@@ -52,6 +52,11 @@ const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.'
 
 function writeError<T>(error: unknown): CommunityWrite<T> {
   if (error instanceof AppError) {
+    // 5xx y caídas del motor llevan ruta interna y texto en inglés: al
+    // usuario solo le sirve el mensaje genérico, nunca ese detalle.
+    if (error.statusCode >= 500 || error.code === 'EXTERNAL_API_ERROR') {
+      return { ok: false, status: error.statusCode, message: GENERIC_ERROR };
+    }
     return { ok: false, status: error.statusCode, message: error.message || GENERIC_ERROR };
   }
   return { ok: false, status: null, message: GENERIC_ERROR };

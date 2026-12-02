@@ -43,7 +43,14 @@ export function ThesisCommunityCard({
   const [voteState, setVoteState] = useState(validVotes);
   const [items, setItems] = useState<ThesisCommentItem[]>(
     (validComments?.comments ?? []).filter(
-      (item) => item && typeof item.id === 'number' && typeof item.author === 'string' && typeof item.body === 'string',
+      (item) =>
+        item &&
+        typeof item.id === 'number' &&
+        typeof item.author === 'string' &&
+        typeof item.body === 'string' &&
+        // Defensa en profundidad: lo oculto o retirado de OTRO nunca se
+        // muestra aunque el backend lo mande; lo propio oculto se avisa.
+        (item.status === 'visible' || (item.status === 'hidden' && item.mine === true)),
     ),
   );
   const [draft, setDraft] = useState('');

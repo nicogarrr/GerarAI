@@ -153,6 +153,20 @@ describe('Comunidad de la tesis', () => {
     expect(actions.reportThesisComment).toHaveBeenCalledWith(1, 'datos_falsos');
   });
 
+  it('lo oculto de OTRO nunca se muestra aunque el backend lo mande', () => {
+    const hiddenOther = { ...comments.comments[0], id: 5, body: 'Texto oculto ajeno.', status: 'hidden' };
+    const removedOther = { ...comments.comments[0], id: 6, body: 'Texto retirado ajeno.', status: 'removed' };
+    renderCard({ comments: { ...comments, comments: [hiddenOther, removedOther, comments.comments[0]] } });
+    expect(screen.queryByText('Texto oculto ajeno.')).toBeNull();
+    expect(screen.queryByText('Texto retirado ajeno.')).toBeNull();
+    expect(screen.getByTestId('thesis-comment-1')).toBeInTheDocument();
+  });
+
+  it('el textarea limita a 280 caracteres', () => {
+    renderCard();
+    expect(screen.getByLabelText(/Tu comentario/)).toHaveAttribute('maxLength', '280');
+  });
+
   it('el propio comentario oculto por reportes lo dice', () => {
     renderCard({ comments: { ...comments, comments: [{ ...comments.comments[1], status: 'hidden' }] } });
     expect(screen.getByTestId('thesis-comment-hidden').textContent).toContain('Oculto por reportes');
@@ -165,10 +179,22 @@ describe('Comunidad de la tesis', () => {
     expect(document.body.textContent).not.toMatch(/Comunidad|votos|titulares|Publicar/);
   });
 
-  it('los objetivos táctiles reservan 44px', () => {
-    renderCard();
-    for (const id of ['thesis-vote-toggle', 'thesis-comment-publish', 'thesis-comment-report-1', 'thesis-comment-edit', 'thesis-comment-delete']) {
-      expect(screen.getByTestId(id).className).toMatch(/min-h-11/);
-    }
+  it('los objetivos táctiles reservan 44px en TODOS los botones y estados', () => {
+    const { container } = renderCard();
+    const assertAll = () => {
+      const buttons = Array.from(container.querySelectorAll('button'));
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const button of buttons) expect(button.className).toMatch(/\bmin-h-11\b/);
+    };
+    assertAll();
+    // Menú de reporte abierto: motivos y cancelar también reservan 44px.
+    fireEvent.click(screen.getByTestId('thesis-comment-report-1'));
+    assertAll();
+    // Edición: sus botones también. La confirmación de borrado sustituye
+    // a los botones de editar/borrar, así que se comprueba al final.
+    fireEvent.click(screen.getByTestId('thesis-comment-edit'));
+    assertAll();
+    fireEvent.click(screen.getByTestId('thesis-comment-delete'));
+    assertAll();
   });
 });
