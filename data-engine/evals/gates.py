@@ -10,6 +10,7 @@ devuelve {"gate", "passed", "details"}.
 from __future__ import annotations
 
 import re
+from datetime import date
 
 REQUIRED_ARTIFACT_KEYS = {
     "ticker": str,
@@ -172,6 +173,47 @@ def gate_material_claims_have_evidence(case: dict) -> dict:
     return _result("material_claims_have_evidence", not problems, problems[:10])
 
 
+_PROVENANCE_LABELS = {"OFICIAL", "INFERIDO", "SIN_DATOS"}
+
+
+def _is_iso_date(value: object) -> bool:
+    """A real calendar date, optionally followed by a time ("2026-09-01T10:00")."""
+    text = str(value or "")
+    if len(text) > 10 and text[10] != "T":
+        return False
+    try:
+        date.fromisoformat(text[:10])
+    except ValueError:
+        return False
+    return True
+
+
+def gate_evidence_sourced_and_dated(case: dict) -> dict:
+    """Evidence cited by a material claim must say where it came from and when.
+
+    `material_claims_have_evidence` only checks that an id resolves; an evidence
+    row with no source or date still lets the user read an unverifiable claim.
+    Each cited row needs a non-empty `source`, a provenance label and an ISO
+    `as_of` date, so the Confianza dimension (fuente y fecha) is measurable.
+    """
+    artifact = case.get("artifact") or {}
+    by_id = {e.get("id"): e for e in artifact.get("evidence", []) if isinstance(e, dict)}
+    cited: list[str] = []
+    for claim in artifact.get("claims", []):
+        if claim.get("material", True):
+            cited += [eid for eid in claim.get("evidence_ids", []) if eid in by_id]
+    problems = []
+    for eid in dict.fromkeys(cited):
+        row = by_id[eid]
+        if not str(row.get("source") or "").strip():
+            problems.append(f"evidencia {eid} sin fuente")
+        if row.get("provenance") not in _PROVENANCE_LABELS:
+            problems.append(f"evidencia {eid} sin etiqueta de procedencia valida")
+        if not _is_iso_date(row.get("as_of")):
+            problems.append(f"evidencia {eid} sin fecha as_of ISO")
+    return _result("evidence_sourced_and_dated", not problems, problems[:10])
+
+
 def gate_valuation_unchanged_by_prompt_edits(case: dict) -> dict:
     """La valoracion es determinista: el hash congelado no puede cambiar."""
     artifact = case.get("artifact") or {}
@@ -232,6 +274,7 @@ GATES = {
     "probabilities_sum_to_one": gate_probabilities_sum_to_one,
     "no_invented_numbers": gate_no_invented_numbers,
     "material_claims_have_evidence": gate_material_claims_have_evidence,
+    "evidence_sourced_and_dated": gate_evidence_sourced_and_dated,
     "valuation_unchanged": gate_valuation_unchanged_by_prompt_edits,
     "replay_no_duplicate_version": gate_replay_no_duplicate_version,
     "expected_status": gate_expected_status,
