@@ -16,6 +16,8 @@ export type AuthenticatedUser = {
   id: string;
   email?: string | null;
   name?: string | null;
+  /** Nombre público elegido (fase 3); null en cuentas antiguas sin él. */
+  username: string | null;
 };
 
 /**
@@ -53,7 +55,15 @@ const resolveSessionUser = cache(async (): Promise<AuthenticatedUser> => {
       403,
     );
   }
-  return { id: user.id, email: user.email, name: user.name };
+  // El username viaja en la sesión (plugin username de better-auth): leerlo
+  // aquí no añade ninguna consulta.
+  const username = (user as { username?: unknown }).username;
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    username: typeof username === 'string' && username.length > 0 ? username : null,
+  };
 });
 
 /** Resolve identity server-side; caller-supplied user IDs are never trusted. */
@@ -69,7 +79,7 @@ export async function requireAuthenticatedUser(): Promise<AuthenticatedUser> {
     process.env.NODE_ENV !== 'production' &&
     process.env.APP_ENV === 'test'
   ) {
-    return { id: 'e2e-browser-user', email: 'browser@gerarai.test', name: 'Browser Analyst' };
+    return { id: 'e2e-browser-user', email: 'browser@gerarai.test', name: 'Browser Analyst', username: 'browser_analyst' };
   }
   return resolveSessionUser();
 }

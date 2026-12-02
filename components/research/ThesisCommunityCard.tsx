@@ -15,6 +15,8 @@ import {
   type ThesisReportReason,
   type ThesisVotesSummary,
 } from '@/lib/actions/thesis-community.actions';
+import { updateUsername } from '@/lib/actions/username.actions';
+import { USERNAME_REQUIRED_CODE } from '@/lib/auth/username-policy';
 
 const MAX_LEN = 280;
 
@@ -60,6 +62,10 @@ export function ThesisCommunityCard({
   const [reportedIds, setReportedIds] = useState<number[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Flujo guiado: la cuenta no tiene nombre público y lo elige aquí mismo
+  // (fase 3). El borrador del comentario se conserva y se publica al guardar.
+  const [askingUsername, setAskingUsername] = useState(false);
+  const [usernameDraft, setUsernameDraft] = useState('');
 
   if (validVotes === null && validComments === null) return null;
 
@@ -95,10 +101,35 @@ export function ThesisCommunityCard({
       });
       setDraft('');
       setEditing(false);
+      setAskingUsername(false);
+    } else if (result.code === USERNAME_REQUIRED_CODE) {
+      // No es un error: la acción pide elegir nombre público primero.
+      setAskingUsername(true);
     } else {
       fail(result);
     }
     setPending(false);
+  };
+
+  const saveUsernameAndPublish = async () => {
+    const name = usernameDraft.trim();
+    if (!name || pending) return;
+    setPending(true);
+    setError(null);
+    const chosen = await updateUsername(name);
+    if (!chosen.ok) {
+      // Validador compartido con el alta y ajustes: el mensaje ya viene
+      // listo (en uso, no válido, cooldown...).
+      setError(chosen.message);
+      setPending(false);
+      return;
+    }
+    setAskingUsername(false);
+    setUsernameDraft('');
+    // El nombre ya queda sellado: publicar ahora reutiliza el borrador.
+    // publish() sale sin actuar si pending sigue alto: hay que bajarlo antes.
+    setPending(false);
+    await publish();
   };
 
   const startEdit = () => {
@@ -285,6 +316,45 @@ export function ThesisCommunityCard({
               ))}
             </ul>
           )}
+
+          {askingUsername ? (
+            <div className="mt-3 rounded-lg border border-gray-700 p-3" data-testid="thesis-username-form">
+              <label htmlFor="thesis-username-input" className="text-sm font-medium text-gray-200">
+                {t('ui.thesisCommunity.usernameNeeded')}
+              </label>
+              <input
+                id="thesis-username-input"
+                type="text"
+                value={usernameDraft}
+                maxLength={20}
+                autoComplete="off"
+                onChange={(event) => setUsernameDraft(event.target.value)}
+                placeholder={t('auth.signUp.usernamePlaceholder')}
+                className="mt-2 w-full rounded-lg border border-gray-700 bg-transparent p-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-gray-500 focus:outline-none sm:text-sm"
+                data-testid="thesis-username-input"
+              />
+              <p className="mt-1 text-xs text-gray-500" data-testid="thesis-username-hint">{t('auth.signUp.usernameHint')}</p>
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => { setAskingUsername(false); setUsernameDraft(''); setError(null); }}
+                  className="flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-400"
+                >
+                  {t('ui.thesisCommunity.cancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={pending || usernameDraft.trim().length === 0}
+                  onClick={saveUsernameAndPublish}
+                  className="flex min-h-11 items-center rounded-lg bg-teal-700 px-4 text-sm font-medium text-white hover:bg-teal-600 disabled:opacity-50"
+                  data-testid="thesis-username-save"
+                >
+                  {t('ui.thesisCommunity.saveAndPublish')}
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <div className="mt-3" data-testid="thesis-comment-form">
             <label htmlFor="thesis-comment-body" className="sr-only">{t('ui.thesisCommunity.placeholder')}</label>

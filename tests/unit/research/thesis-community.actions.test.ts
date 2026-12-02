@@ -7,6 +7,11 @@ vi.mock('@/lib/research/client', () => ({
   jsonBody: (v: unknown) => JSON.stringify(v),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: () => auth() }));
+// getT lee la cookie de locale: sin request scope en el test, cookie ausente = es.
+vi.mock('next/headers', () => ({
+  headers: vi.fn(async () => new Headers()),
+  cookies: vi.fn(async () => ({ get: () => undefined })),
+}));
 
 import { AppError } from '@/lib/types/errors';
 import {
@@ -27,6 +32,9 @@ const summary = { thesis_version_id: 1, version: 1, vote_count: 2, holder_vote_c
 beforeEach(() => {
   request.mockReset();
   auth.mockReset();
+  // Por defecto la sesión tiene nombre público; los casos que prueban su
+  // ausencia lo anulan explícitamente.
+  auth.mockResolvedValue({ id: 'u1', username: 'inversor_1' });
 });
 
 describe('thesis-community actions', () => {
@@ -61,6 +69,25 @@ describe('thesis-community actions', () => {
     expect(await deleteThesisComment('PLTR')).toEqual({ ok: true, data: { deleted: true } });
     expect(request).toHaveBeenLastCalledWith('/api/thesis/PLTR/comment', { method: 'DELETE' });
     expect(auth).toHaveBeenCalledTimes(3);
+  });
+
+  it('comentar sin username: pide elegir nombre y no llama al backend', async () => {
+    auth.mockResolvedValue({ id: 'u1', username: null });
+    const result = await createThesisComment('PLTR', 'hola');
+    expect(result).toEqual({
+      ok: false,
+      status: null,
+      code: 'USERNAME_REQUIRED',
+      message: 'Elige un nombre de usuario para comentar.',
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('votar no exige username: la cuenta antigua vota igual', async () => {
+    auth.mockResolvedValue({ id: 'u1', username: null });
+    request.mockResolvedValue(summary);
+    expect(await castThesisVote('pltr')).toEqual({ ok: true, data: summary });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/PLTR/vote', { method: 'PUT' });
   });
 
   it('reportar usa la ruta plana con el id y el motivo', async () => {

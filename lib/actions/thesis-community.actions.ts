@@ -1,6 +1,8 @@
 'use server';
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { USERNAME_REQUIRED_CODE } from '@/lib/auth/username-policy';
+import { getT } from '@/lib/i18n/server';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { AppError } from '@/lib/types/errors';
 
@@ -46,7 +48,9 @@ export type ThesisCommentsOut = {
 
 export type CommunityWrite<T> =
   | { ok: true; data: T }
-  | { ok: false; status: number | null; message: string };
+  // code señala respuestas que no son un error a mostrar: p.ej.
+  // USERNAME_REQUIRED abre el flujo guiado para elegir nombre público.
+  | { ok: false; status: number | null; message: string; code?: string };
 
 const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.';
 
@@ -105,7 +109,16 @@ export async function createThesisComment(
   ticker: string,
   body: string,
 ): Promise<CommunityWrite<ThesisCommentItem>> {
-  await requireAuthenticatedUser();
+  const user = await requireAuthenticatedUser();
+  // Comentar exige nombre público (fase 3): enlaza los comentarios entre
+  // empresas. Las cuentas antiguas sin él lo eligen en el flujo guiado que
+  // abre el cliente con este código; no es un error a mostrar tal cual.
+  // El voto NO lo exige, y editar o borrar un comentario propio anterior
+  // tampoco: moderar lo propio ya escrito siempre debe ser posible.
+  if (!user.username) {
+    const t = await getT();
+    return { ok: false, status: null, code: USERNAME_REQUIRED_CODE, message: t('ui.thesisCommunity.usernameNeeded') };
+  }
   try {
     const data = await researchRequest<ThesisCommentItem>(path(ticker, '/comment'), {
       method: 'POST',

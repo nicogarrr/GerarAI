@@ -18,6 +18,9 @@ vi.mock('@/lib/actions/thesis-community.actions', async (importOriginal) => {
   return { ...original, ...actions };
 });
 
+const usernameActions = vi.hoisted(() => ({ updateUsername: vi.fn() }));
+vi.mock('@/lib/actions/username.actions', () => usernameActions);
+
 const votes: ThesisVotesSummary = {
   thesis_version_id: 10, version: 1, vote_count: 4, holder_vote_count: 3,
   my_vote: false, few_votes: true, label: 'Utilidad percibida',
@@ -118,6 +121,48 @@ describe('Comunidad de la tesis', () => {
     fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Hola' } });
     fireEvent.click(screen.getByTestId('thesis-comment-publish'));
     await waitFor(() => expect(screen.getByTestId('thesis-community-error').textContent).toContain('Solo comentan'));
+  });
+
+  it('sin username: abre el flujo guiado, guarda el nombre y publica el borrador', async () => {
+    actions.createThesisComment
+      .mockResolvedValueOnce({ ok: false, status: null, code: 'USERNAME_REQUIRED', message: 'Elige un nombre de usuario para comentar.' })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { id: 9, author: 'inversor_1', body: 'Nueva idea.', created_at: '2026-12-02T09:00:00', edited: false, mine: true, status: 'visible', label: 'Opinion' },
+      });
+    usernameActions.updateUsername.mockResolvedValue({ ok: true, username: 'inversor_1' });
+    renderCard({ comments: { ...comments, comments: [] } });
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Nueva idea.' } });
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+
+    // No es un error: se abre el formulario guiado con el aviso de privacidad.
+    await waitFor(() => expect(screen.getByTestId('thesis-username-form')).toBeInTheDocument());
+    expect(screen.queryByTestId('thesis-community-error')).not.toBeInTheDocument();
+    expect(screen.getByTestId('thesis-username-hint').textContent).toContain('No uses tu nombre real');
+
+    fireEvent.change(screen.getByTestId('thesis-username-input'), { target: { value: 'Inversor_1' } });
+    fireEvent.click(screen.getByTestId('thesis-username-save'));
+    await waitFor(() => expect(screen.getByTestId('thesis-comment-9').textContent).toContain('Nueva idea.'));
+    expect(usernameActions.updateUsername).toHaveBeenCalledWith('Inversor_1');
+    expect(actions.createThesisComment).toHaveBeenLastCalledWith('PLTR', 'Nueva idea.');
+    expect(screen.queryByTestId('thesis-username-form')).not.toBeInTheDocument();
+  });
+
+  it('flujo guiado: nombre en uso muestra el mensaje y no publica', async () => {
+    actions.createThesisComment.mockResolvedValue({ ok: false, status: null, code: 'USERNAME_REQUIRED', message: 'Elige un nombre de usuario para comentar.' });
+    usernameActions.updateUsername.mockResolvedValue({ ok: false, message: 'Ese nombre de usuario ya está en uso. Prueba con otro.' });
+    renderCard({ comments: { ...comments, comments: [] } });
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Nueva idea.' } });
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+    await waitFor(() => expect(screen.getByTestId('thesis-username-form')).toBeInTheDocument());
+
+    fireEvent.change(screen.getByTestId('thesis-username-input'), { target: { value: 'cogido' } });
+    fireEvent.click(screen.getByTestId('thesis-username-save'));
+    await waitFor(() => expect(screen.getByTestId('thesis-community-error').textContent).toContain('ya está en uso'));
+    // El formulario sigue abierto, el borrador intacto y no se reintenta.
+    expect(screen.getByTestId('thesis-username-form')).toBeInTheDocument();
+    expect(actions.createThesisComment).toHaveBeenCalledTimes(1);
+    expect((screen.getByLabelText(/Tu comentario/) as HTMLTextAreaElement).value).toBe('Nueva idea.');
   });
 
   it('editar el propio: precarga el texto y guarda', async () => {

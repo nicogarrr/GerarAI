@@ -24,6 +24,11 @@ export const USERNAME_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
  * lib/auth/endpoint.ts a la copia i18n del ajuste. */
 export const USERNAME_CHANGE_COOLDOWN_CODE = 'USERNAME_CHANGE_COOLDOWN';
 
+/** Código de la respuesta «falta nombre de usuario» de las acciones de
+ * comunidad (fase 3): comentar exige nombre público y el cliente abre el
+ * flujo guiado en vez de mostrar un error. El voto no lo exige. */
+export const USERNAME_REQUIRED_CODE = 'USERNAME_REQUIRED';
+
 const USERNAME_RE = /^[a-z0-9_]+$/;
 const EMAIL_LIKE_RE = /^\S+@\S+$/;
 
