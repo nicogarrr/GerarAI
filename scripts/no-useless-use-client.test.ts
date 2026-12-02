@@ -99,6 +99,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/research/DeleteSotpResultButton.tsx': 'useState controls the confirmation dialog; useRef submits the mutation only after the user confirms; useT reads the client locale.',
   'components/alerts/EmailNotifications.tsx': 'useState/useEffect mantienen preferencias por usuario y onChange guarda el opt-in; useT consume el locale React',
   'components/alerts/DeliveryChannelsPanel.tsx': 'useState/useEffect cargan y guardan los canales de entrega por usuario; onClick/onChange activan o desactivan cada canal; useT consume el locale React',
+  'components/knowledge/KnowledgeDocumentsFilter.tsx': 'useState/useMemo filtran la biblioteca de documentos en cliente; onClick cambia el filtro activo',
+  'components/research/SotpNoticesAccordion.tsx': 'useState abre y cierra el acordeon de avisos SOTP; onClick alterna el estado',
   'components/LoadingState.tsx': 'useT lee el contexto de locale para estados de carga accesibles',
   'components/brain/BrainGuideAnswer.tsx': 'useT lee locale para el copy de respuestas guía (vacía/insuficiente) del Cerebro',
   'components/brain/BrainLibraryAnswer.tsx': 'useT lee locale para el copy de respuestas de biblioteca del Cerebro',
