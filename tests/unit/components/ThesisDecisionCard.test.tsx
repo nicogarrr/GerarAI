@@ -53,4 +53,49 @@ describe('ThesisDecisionCard', () => {
         expect(link.className.split(/\s+/)).toContain('min-h-11');
         expect(link.className.split(/\s+/)).toContain('sm:min-h-0');
     });
+
+    describe('variante compact (primera pantalla móvil)', () => {
+        const renderCompact = (ticker?: string) =>
+            render(<ThesisDecisionCard compact ticker={ticker} thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
+
+        it('mantiene veredicto y cifras pero omite catalizadores, invalidaciones y el pie completo', () => {
+            renderCompact('AAPL');
+            const card = screen.getByTestId('thesis-decision-card');
+            expect(card).toHaveTextContent('compra');
+            expect(card).toHaveTextContent(/120,00/);
+            expect(card).not.toHaveTextContent('Resultados');
+            expect(card).not.toHaveTextContent('Margen bruto < 40 %');
+            expect(card.querySelectorAll('ul')).toHaveLength(0);
+            expect(screen.queryByRole('link', { name: /Cómo acertamos/ })).toBeNull();
+        });
+
+        it('la tarjeta completa sigue pintando las listas (contraste con compact)', () => {
+            render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
+            const card = screen.getByTestId('thesis-decision-card');
+            expect(card).toHaveTextContent('Resultados');
+            expect(card).toHaveTextContent('Margen bruto < 40 %');
+            expect(card.querySelectorAll('ul')).toHaveLength(2);
+        });
+
+        it('enlaza a ?view=tesis con el ticker codificado', () => {
+            renderCompact('BRK.B/X y');
+            const link = screen.getByRole('link');
+            expect(link).toHaveAttribute('href', '/research/BRK.B%2FX%20y?view=tesis');
+            renderCompact('AAPL');
+            expect(screen.getAllByRole('link')[1]).toHaveAttribute('href', '/research/AAPL?view=tesis');
+        });
+
+        it('sin ticker no pinta ningún enlace', () => {
+            renderCompact(undefined);
+            expect(screen.getByTestId('thesis-decision-card')).toBeInTheDocument();
+            expect(screen.queryByRole('link')).toBeNull();
+        });
+
+        it('el enlace mide 44px en móvil (min-h-11 y sm:min-h-0 como tokens exactos)', () => {
+            renderCompact('AAPL');
+            const tokens = screen.getByRole('link').className.split(/\s+/);
+            expect(tokens).toContain('min-h-11');
+            expect(tokens).toContain('sm:min-h-0');
+        });
+    });
 });
