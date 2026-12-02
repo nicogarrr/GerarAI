@@ -159,3 +159,13 @@ def test_cnmv_backward_stale_future_and_same_date_blocked(db):
     new["positions"][0]["position_date"] = "2026-10-01"
     emit_shorts_increase(db, company, old, new, now)
     assert "2026-10-01" in db.scalar(select(ResearchAlert)).message
+
+
+def test_relay_non_ascii_signature_is_401_not_500():
+    secret = "test-only-" * 8
+    body = b"{}"
+    stamp = str(int(time.time()))
+    for bad in ("é" * 64, "\u202e" + "0" * 63):
+        with pytest.raises(HTTPException) as exc:
+            verify_relay(secret, body, stamp, bad)
+        assert exc.value.status_code == 401

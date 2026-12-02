@@ -53,7 +53,9 @@ def verify_relay(secret: str | None, body: bytes, timestamp: str, signature: str
     if not 0 <= datetime.now(UTC).timestamp()-seconds <= 60:
         raise HTTPException(401, "Firma de bot caducada")
     expected = hmac.new(secret.encode(), timestamp.encode()+b"."+body, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(signature, expected):
+    # compare_digest(str, str) lanza TypeError con no-ASCII: una cabecera
+    # hostil daba 500 en vez de 401. Se compara en bytes.
+    if not hmac.compare_digest(signature.encode("utf-8", "replace"), expected.encode()):
         raise HTTPException(401, "Firma de bot no válida")
 
 
