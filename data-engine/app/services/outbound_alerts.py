@@ -21,7 +21,7 @@ def event_type(db: Session, alert: ResearchAlert) -> str | None:
         return "macro_event"
     if kind == "earnings_reminder":
         return "earnings"
-    if kind in {"thesis_broken", "claim_contradicted"}:
+    if kind in {"thesis_broken", "claim_contradicted", "thesis_invalidation"}:
         return "thesis_broken"
     if kind.startswith("insider_"):
         return "insiders"
@@ -130,7 +130,9 @@ def dispatch_pending(db: Session, *, limit: int = 100) -> dict:
         return {"candidates": 0, "redispatched": 0, "errors": []}
     categories = []
     if "thesis_broken" in types:
-        categories.append(ResearchAlert.alert_type.in_(("thesis_broken", "claim_contradicted")))
+        categories.append(
+            ResearchAlert.alert_type.in_(("thesis_broken", "claim_contradicted", "thesis_invalidation"))
+        )
     if "insiders" in types:
         categories.append(ResearchAlert.alert_type.like("insider_%"))
     if "shorts_rising" in types:

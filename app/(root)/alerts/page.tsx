@@ -20,7 +20,12 @@ export default async function AlertsPage() {
         <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-6">
             <PageHeader
                 title={ti('alerts.header.title')}
-                actions={<Link href="/calendar/resultados" className="inline-flex min-h-11 items-center text-sm text-gray-400 transition-colors hover:text-teal-200">{ti('alerts.header.resultsLink')}</Link>}
+                actions={
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Link href="/settings#telegram" className="inline-flex min-h-11 items-center text-sm text-teal-300 transition-colors hover:text-teal-200">{ti('alerts.header.channelsLink')}</Link>
+                        <Link href="/calendar/resultados" className="inline-flex min-h-11 items-center text-sm text-gray-400 transition-colors hover:text-teal-200">{ti('alerts.header.resultsLink')}</Link>
+                    </div>
+                }
             />
 
             <PushNotifications />

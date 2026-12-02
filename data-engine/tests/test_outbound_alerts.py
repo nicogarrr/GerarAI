@@ -389,3 +389,13 @@ def test_dispatch_pending_each_price_kind_is_redispatched_alone(db, monkeypatch,
     stats = dispatch_pending(db)
     assert stats["candidates"] == 1 and stats["redispatched"] == 1
     assert [c["alert_id"] for c in calls] == [row.id]
+
+
+def test_thesis_invalidation_routes_through_thesis_broken_category(db, monkeypatch):
+    calls = _capture_telegram(monkeypatch)
+    assert event_type(db, alert(db, "thesis_invalidation", created=datetime.now(UTC) - timedelta(minutes=1))) == "thesis_broken"
+    opt_in(db, "thesis_broken")
+    row = alert(db, "thesis_invalidation")
+    stats = dispatch_pending(db)
+    assert stats["candidates"] == 1 and stats["redispatched"] == 1
+    assert [c["alert_id"] for c in calls] == [row.id]

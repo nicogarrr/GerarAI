@@ -339,11 +339,16 @@ class AlertRuleService:
         if triggered:
             # Idioma guardado del usuario (Ajustes); sin preferencia, espanol como siempre.
             language = generation_language(db)
+            currency_suffix = (
+                f" {company.currency}"
+                if observation.get("kind") == "market_price" and getattr(company, "currency", None)
+                else ""
+            )
             alert_message = (
-                f"{company.ticker}: rule «{rule.name}» was met (observed value: {observed})."
+                f"{company.ticker}: rule «{rule.name}» was met (observed value: {observed}{currency_suffix})."
                 if language == "en"
                 else f"{company.ticker}: se cumplió la regla «{rule.name}» "
-                f"(valor observado: {observed})."
+                f"(valor observado: {observed}{currency_suffix})."
             )
             alert_title = rule.name
             if observation.get("kind") == "thesis_metric":
