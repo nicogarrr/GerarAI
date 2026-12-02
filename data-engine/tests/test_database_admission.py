@@ -72,8 +72,10 @@ def test_fastapi_admission_precedes_db_and_health_is_independent(monkeypatch):
     app.dependency_overrides[get_research_principal] = lambda: None
     entered = asyncio.Event()
     done = asyncio.Event()
-    @app.get("/api/read")
-    async def read(db=Depends(coredb.get_db)):
+    # A mutation keeps its admission slot until the response, so the gate can
+    # still reject a second concurrent write before any SessionLocal is built.
+    @app.post("/api/write")
+    async def write(db=Depends(coredb.get_db)):
         entered.set()
         await done.wait()
         return {"ok": True}
@@ -82,9 +84,9 @@ def test_fastapi_admission_precedes_db_and_health_is_independent(monkeypatch):
         return {"ok": True}
     async def scenario():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            first = asyncio.create_task(client.get("/api/read"))
+            first = asyncio.create_task(client.post("/api/write"))
             await entered.wait()
-            denied = await client.get("/api/read")
+            denied = await client.post("/api/write")
             assert denied.status_code == 429
             assert int(denied.headers["Retry-After"]) > 0
             assert len(created) == 1
@@ -92,6 +94,105 @@ def test_fastapi_admission_precedes_db_and_health_is_independent(monkeypatch):
             done.set()
             assert (await first).status_code == 200
         assert gate.active == 0
+    asyncio.run(scenario())
+
+
+def test_ten_concurrent_reads_same_tenant_do_not_get_429(monkeypatch):
+    """A read tab fans out; identical-tenant reads must not time out on admission."""
+    gate = admission.AdmissionGate(global_limit=8, tenant_limit=4, wait_seconds=0.5)
+    monkeypatch.setattr(admission, "request_gate", lambda: gate)
+    created = []
+
+    class Session:
+        def __init__(self):
+            self.info = {}
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    def factory():
+        session = Session()
+        created.append(session)
+        return session
+
+    monkeypatch.setattr(coredb, "SessionLocal", factory)
+    monkeypatch.setattr(coredb, "settings", SimpleNamespace(research_auth_required=False, is_production=False))
+    app = FastAPI()
+    app.dependency_overrides[get_research_principal] = lambda: None
+
+    @app.get("/api/read")
+    async def read(db=Depends(coredb.get_db)):
+        # Simulated external I/O (no network): longer than the admission wait.
+        # If the slot stayed held through the handler, only four reads could run
+        # and the other six would get 429 when the wait expires.
+        await asyncio.sleep(0.8)
+        return {"ok": True}
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            responses = await asyncio.gather(*(client.get("/api/read") for _ in range(10)))
+        assert [response.status_code for response in responses] == [200] * 10
+        assert len(created) == 10
+        assert gate.active == 0
+        assert gate.tenants == {}
+
+    asyncio.run(scenario())
+
+
+def test_read_admission_is_released_before_handler_but_write_admission_is_not(monkeypatch):
+    """GET/HEAD release after preflight; mutations keep the slot for the response."""
+    spies = []
+
+    class LeaseSpy:
+        def __init__(self):
+            self.released = False
+
+        def release(self):
+            self.released = True
+
+    async def admission_stub():
+        spy = LeaseSpy()
+        spies.append(spy)
+        try:
+            yield spy
+        finally:
+            spy.release()
+
+    class Session:
+        def __init__(self):
+            self.info = {}
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(coredb, "SessionLocal", Session)
+    monkeypatch.setattr(coredb, "settings", SimpleNamespace(research_auth_required=False, is_production=False))
+
+    app = FastAPI()
+    app.dependency_overrides[get_research_principal] = lambda: None
+    app.dependency_overrides[admission.admit_database_request] = admission_stub
+
+    @app.get("/read")
+    async def read(db=Depends(coredb.get_db)):
+        return {"released": spies[-1].released}
+
+    @app.post("/write")
+    async def write(db=Depends(coredb.get_db)):
+        return {"released": spies[-1].released}
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            read_response = await client.get("/read")
+            write_response = await client.post("/write")
+        assert read_response.json() == {"released": True}
+        assert write_response.json() == {"released": False}
+
     asyncio.run(scenario())
 
 
@@ -158,8 +259,10 @@ def test_default_pool_preserves_another_tenants_admission(monkeypatch, tmp_path)
     app.dependency_overrides[get_research_principal] = identity
     entered = asyncio.Event()
     done = asyncio.Event()
-    @app.get("/read")
-    async def read(db=Depends(coredb.get_db)):
+    # Mutations hold admission until the response (tenants a/b are the ones
+    # writing here); reads have their own release path below.
+    @app.post("/write")
+    async def write(db=Depends(coredb.get_db)):
         if db.info["user_id"] == "user" and db.info["tenant_id"]:
             entered.set()
         if gate.tenants.get("a", 0) and len(gate.tenants) == 1:
@@ -171,13 +274,13 @@ def test_default_pool_preserves_another_tenants_admission(monkeypatch, tmp_path)
             requests = []
             try:
                 for count in range(4):
-                    requests.append(asyncio.create_task(client.get("/read", headers={"x-test-tenant": "a"})))
+                    requests.append(asyncio.create_task(client.post("/write", headers={"x-test-tenant": "a"})))
                     await entered.wait()
                     entered.clear()
                 assert gate.tenants == {"a": 4}
-                denied = await client.get("/read", headers={"x-test-tenant": "a"})
+                denied = await client.post("/write", headers={"x-test-tenant": "a"})
                 assert denied.status_code == 429
-                other = await client.get("/read", headers={"x-test-tenant": "b"})
+                other = await client.post("/write", headers={"x-test-tenant": "b"})
                 assert other.status_code == 200
                 assert engine.pool.checkedout() == 0
             finally:
