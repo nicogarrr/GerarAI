@@ -120,7 +120,11 @@ def _backfill_catalysts(
     *,
     confirm: bool,
 ) -> dict:
-    """Rellena `catalysts` trazables en la última versión `published`/`final` si están vacíos."""
+    """Rellena catálisis en la última `published` y la última `final` por empresa.
+
+    Una empresa puede tener una `final` más nueva que su `published`; mirar
+    solo la última global dejaba la tesis que se muestra sin catálisis.
+    """
     stmt = (
         select(ThesisVersion, Company)
         .join(Company, Company.id == ThesisVersion.company_id)
@@ -132,14 +136,18 @@ def _backfill_catalysts(
     )
     if tickers:
         stmt = stmt.where(Company.ticker.in_(sorted(tickers)))
-    latest_by_company: dict[int, tuple[ThesisVersion, Company]] = {}
+    latest_by_company_status: dict[tuple[int, str], tuple[ThesisVersion, Company]] = {}
     for thesis, company in db.execute(stmt).all():
-        latest_by_company.setdefault(int(thesis.company_id), (thesis, company))
+        latest_by_company_status.setdefault(
+            (int(thesis.company_id), str(thesis.status)), (thesis, company)
+        )
 
     svc = ThesisService()
     updated: list[dict] = []
     no_catalysts_available: list[str] = []
-    for thesis, company in sorted(latest_by_company.values(), key=lambda x: str(x[1].ticker)):
+    for thesis, company in sorted(
+        latest_by_company_status.values(), key=lambda x: (str(x[1].ticker), str(x[0].status))
+    ):
         if thesis.catalysts:
             continue
         derived = svc._catalysts({}, db=db, company=company)

@@ -1,15 +1,17 @@
 {
   "as_of": "2026-12-02",
-  "notes": "Medición real en Postgres de producción (13:15 CET) y actualización de la tarde tras desplegar enlaces públicos, invalidación por filing, índice de noticias, pool 20+10 y backfill de catálisis (27 empresas con decisión completa). 160 filas publicadas / 157 empresas; 155 tienen valor esperado e invalidación. Biblioteca pública: 161 cartas del corpus libre. La pasada QA de latencia no se ha repetido con la misma metodología; P95 sin cambios. Track record: 156 tesis con fila, todas pending (0 maduradas a 6M).",
+  "notes": "Medición real en Postgres de producción (13:15 CET) y actualización tras enlaces públicos, invalidación por filing, índice de noticias, pool 20+10, biblioteca pública (161 cartas) y catálisis inferidos por cadencia SEC/IR/earnings/dividendos (144 empresas con decisión completa: 28 reales + 116 inferidas, todas etiquetadas). 160 filas publicadas / 157 empresas; 155 con valor esperado e invalidación. La pasada QA de latencia no se ha repetido con la misma metodología; P95 sin cambios. Track record: 156 tesis con fila, todas pending (0 maduradas a 6M).",
   "universe": {
     "companies": 2138,
     "companies_with_visible_thesis": 157,
-    "companies_with_decision_fields": 27,
+    "companies_with_decision_fields": 144,
     "companies_with_visible_thesis_global": 157,
     "companies_with_final_thesis_pending": 152,
     "companies_with_final_valuation": 222,
     "published_theses": 160,
-    "final_theses_pending": 764
+    "final_theses_pending": 764,
+    "companies_with_decision_fields_real": 28,
+    "companies_with_decision_fields_inferred": 116
   },
   "tenant": {
     "new_user_published_theses": 0,
