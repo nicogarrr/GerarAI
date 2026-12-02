@@ -27,6 +27,7 @@ export const PUSH_TYPE_LABELS: Record<PushEventType, string> = {
     insiders: esAlerts.push.types.insiders,
     shorts_rising: esAlerts.push.types.shortsRising,
     daily_digest: esAlerts.push.types.dailyDigest,
+    price_alert: esAlerts.push.types.priceAlert,
 };
 
 type Support = 'checking' | 'unsupported' | 'ios-install' | 'denied' | 'ready';

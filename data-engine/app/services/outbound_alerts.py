@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import AlertDelivery, AlertSubscription, NewsEvent, PushPreference, ResearchAlert
 
 ALERT_TYPE_MACRO = "macro_event"
-EVENT_TYPES = ("thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "macro_event", "earnings")
+EVENT_TYPES = ("thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "macro_event", "earnings", "price_alert")
 
 
 def event_type(db: Session, alert: ResearchAlert) -> str | None:
@@ -29,6 +29,8 @@ def event_type(db: Session, alert: ResearchAlert) -> str | None:
         return "shorts_rising"
     if kind in {"filing_changes", "earnings_release", "new_filing"}:
         return "new_filing"
+    if kind in {"price_above", "price_below", "price_change"}:
+        return "price_alert"
     if kind == "tracked_news":
         news_id = (alert.metadata_ or {}).get("news_event_id")
         news = db.get(NewsEvent, news_id) if news_id else None
@@ -139,6 +141,10 @@ def dispatch_pending(db: Session, *, limit: int = 100) -> dict:
         categories.append(ResearchAlert.alert_type == "daily_digest")
     if "dca_levels" in types:
         categories.append(ResearchAlert.alert_type == "dca_level")
+    if "price_alert" in types:
+        categories.append(
+            ResearchAlert.alert_type.in_(("price_above", "price_below", "price_change"))
+        )
     if "macro_event" in types:
         categories.append(ResearchAlert.alert_type == ALERT_TYPE_MACRO)
     if "earnings" in types:

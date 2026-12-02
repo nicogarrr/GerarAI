@@ -88,6 +88,9 @@ def test_types_and_cross_tenant(db):
     assert event_type(db, alert(db, "claim_contradicted")) == "thesis_broken"
     assert event_type(db, alert(db, "insider_big_buy")) == "insiders"
     assert event_type(db, alert(db, "new_filing")) == "new_filing"
+    assert event_type(db, alert(db, "price_above")) == "price_alert"
+    assert event_type(db, alert(db, "price_below")) == "price_alert"
+    assert event_type(db, alert(db, "price_change")) == "price_alert"
     opt_in(db)
     row = alert(db)
     db.refresh(row)

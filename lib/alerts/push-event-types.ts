@@ -8,6 +8,7 @@ export const PUSH_EVENT_TYPES = [
     'dca_levels',
     'macro_event',
     'earnings',
+    'price_alert',
 ] as const;
 
 export type PushEventType = (typeof PUSH_EVENT_TYPES)[number];

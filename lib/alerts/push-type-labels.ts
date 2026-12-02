@@ -14,4 +14,5 @@ export const PUSH_TYPE_LABEL_KEYS: Record<PushEventType, TranslationKey> = {
     insiders: 'alerts.push.types.insiders',
     shorts_rising: 'alerts.push.types.shortsRising',
     daily_digest: 'alerts.push.types.dailyDigest',
+    price_alert: 'alerts.push.types.priceAlert',
 };
