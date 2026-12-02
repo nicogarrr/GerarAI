@@ -69,7 +69,9 @@ export default function GuidedTour({ userId }: { userId: string }) {
     };
 
     // Gestión de foco: al abrirse y en cada paso, el foco entra en la acción
-    // principal del diálogo (reserva del auditor, junto a aria-modal).
+    // principal del diálogo. El diálogo es NO modal a propósito (sin
+    // aria-modal): la barra inferior sigue usable porque el tour guía por
+    // ella; declararlo modal sin trampa de foco sería peor (auditor).
     const primaryRef = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         if (step !== null) primaryRef.current?.focus();
@@ -104,7 +106,6 @@ export default function GuidedTour({ userId }: { userId: string }) {
     return (
         <div
             aria-label={t('home.tour.dialogAria')}
-            aria-modal="true"
             className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:hidden"
             role="dialog"
         >

@@ -115,9 +115,9 @@ describe('GuidedTour', () => {
         expect(screen.getByText('Paso 2 de 6')).toBeInTheDocument();
     });
 
-    it('el diálogo es modal (aria-modal) y el foco entra en la acción principal', () => {
+    it('el diálogo es NO modal (sin aria-modal: la barra guía sigue usable) y el foco entra en la acción principal', () => {
         render(<GuidedTour userId="u1" />);
-        expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+        expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-modal', 'true');
         expect(screen.getByRole('button', { name: 'Siguiente' })).toHaveFocus();
         fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
         expect(screen.getByRole('button', { name: 'Siguiente' })).toHaveFocus();
