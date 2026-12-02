@@ -25,10 +25,14 @@ def db():
         engine = raw.execution_options(schema_translate_map={None: schema})
     else:
         engine = raw
+    # FactRevision: la capa pública de fundamentales (shared_public_fundamentals,
+    # #6296) excluye hechos con revisión humana aprobada con una subconsulta; su
+    # FK es inversa (apunta a financial_facts), así que el cierre por FK no la
+    # alcanza y hay que sembrarla explícita.
     tables = {getattr(models, name).__table__ for name in (
         'Company', 'Tenant', 'ThesisVersion', 'FundamentalModelVersion', 'ValuationModel',
         'ThesisChange', 'ResearchReview', 'NewsEvent', 'Document', 'FinancialFact',
-        'CalculatedMetric', 'Claim', 'ResearchAlert', 'Position')}
+        'FactRevision', 'CalculatedMetric', 'Claim', 'ResearchAlert', 'Position')}
     while True:
         count = len(tables)
         tables.update(fk.column.table for table in list(tables) for fk in table.foreign_keys)
