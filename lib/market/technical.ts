@@ -170,15 +170,19 @@ function rsiFromAverages(avgGain: number, avgLoss: number): number {
 
 export type StochasticSeries = { k: (number | null)[]; d: (number | null)[] };
 
-/** Estocástico rápido: %K 14 barras (rango plano → 50), %D = SMA3 de %K. */
+/** Estocástico rápido: %K 14 barras (rango plano → 50), %D = SMA3 de %K.
+ *  Una barra sin OHLC anula solo los %K cuya ventana la contiene, nunca los
+ *  anteriores: añadir barras sin OHLC no borra valores ya calculados. */
 export function stochasticSeries(bars: readonly TechnicalBar[], kPeriod = 14, dPeriod = 3): StochasticSeries {
     const k: (number | null)[] = new Array(bars.length).fill(null);
     const d: (number | null)[] = new Array(bars.length).fill(null);
-    if (bars.some((bar) => !hasOHLC(bar))) return { k, d };
     for (let i = kPeriod - 1; i < bars.length; i++) {
-        let hh = -Infinity, ll = Infinity;
-        for (let j = i - kPeriod + 1; j <= i; j++) { hh = Math.max(hh, bars[j].high!); ll = Math.min(ll, bars[j].low!); }
-        k[i] = hh === ll ? 50 : (100 * (bars[i].close - ll)) / (hh - ll);
+        let hh = -Infinity, ll = Infinity, complete = true;
+        for (let j = i - kPeriod + 1; j <= i; j++) {
+            if (!hasOHLC(bars[j])) { complete = false; break; }
+            hh = Math.max(hh, bars[j].high!); ll = Math.min(ll, bars[j].low!);
+        }
+        if (complete) k[i] = hh === ll ? 50 : (100 * (bars[i].close - ll)) / (hh - ll);
     }
     for (let i = dPeriod - 1; i < bars.length; i++) {
         const window = k.slice(i - dPeriod + 1, i + 1);
@@ -235,15 +239,18 @@ export function kstSeries(
 }
 
 /** CCI 20: precio típico, SMA, desviación media absoluta, constante 0.015. */
+/** CCI (precio típico, desviación media, constante 0.015). Una barra sin
+ *  OHLC anula solo los CCI cuya ventana la contiene, nunca los anteriores. */
 export function cciSeries(bars: readonly TechnicalBar[], period = 20, constant = 0.015): (number | null)[] {
     const out: (number | null)[] = new Array(bars.length).fill(null);
-    if (bars.some((bar) => !hasOHLC(bar))) return out;
-    const typical = bars.map((bar) => (bar.high! + bar.low! + bar.close) / 3);
+    const typical = bars.map((bar) => (hasOHLC(bar) ? (bar.high! + bar.low! + bar.close) / 3 : null));
     for (let i = period - 1; i < bars.length; i++) {
         const window = typical.slice(i - period + 1, i + 1);
-        const mean = window.reduce((sum, value) => sum + value, 0) / period;
-        const meanDeviation = window.reduce((sum, value) => sum + Math.abs(value - mean), 0) / period;
-        out[i] = meanDeviation === 0 ? 0 : (typical[i] - mean) / (constant * meanDeviation);
+        if (window.some((value) => value === null)) continue;
+        const complete = window as number[];
+        const mean = complete.reduce((sum, value) => sum + value, 0) / period;
+        const meanDeviation = complete.reduce((sum, value) => sum + Math.abs(value - mean), 0) / period;
+        out[i] = meanDeviation === 0 ? 0 : (complete[complete.length - 1] - mean) / (constant * meanDeviation);
     }
     return out;
 }

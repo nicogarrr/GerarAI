@@ -3,7 +3,7 @@ import {
     DAILY_EVENT_WINDOW_BARS, MACD_EVENT_MIN_BARS, WEEKLY_EVENT_WINDOW_BARS,
     detectTechnicalEvents, isoWeekMonday, summarizeTechnicalEvents,
 } from '@/lib/market/technical-events';
-import { aggregateWeekly, stochasticSeries, type TechnicalBar } from '@/lib/market/technical';
+import { aggregateWeekly, rsiSeries, stochasticSeries, type TechnicalBar } from '@/lib/market/technical';
 
 /**
  * Los eventos esperados están congelados desde una transcripción Python
@@ -143,6 +143,16 @@ describe('detectTechnicalEvents — calentamiento y veracidad', () => {
         const full = detectTechnicalEvents(bars, THROUGH_ALL);
         const truncated = detectTechnicalEvents(bars.slice(0, 45), THROUGH_ALL);
         expect(full.filter((event) => event.date < bars[45].date)).toEqual(truncated);
+    });
+
+    it('una barra posterior sin OHLC no borra eventos ya emitidos', () => {
+        const bars = sineBars();
+        const before = detectTechnicalEvents(bars, THROUGH_ALL);
+        expect(before.length).toBeGreaterThan(30);
+        const last = bars[bars.length - 1];
+        const extended = [...bars, { ...last, date: '2026-12-01', high: null, low: null }];
+        const after = detectTechnicalEvents(extended, THROUGH_ALL);
+        expect(after).toEqual(before);
     });
 
     it('serie plana: cero eventos de cualquier indicador', () => {
@@ -286,6 +296,77 @@ describe('summarizeTechnicalEvents', () => {
         const mondayThrough = summarizeTechnicalEvents(weekly, isoWeekMonday('2026-11-27'), WEEKLY_EVENT_WINDOW_BARS);
         expect(mondayThrough.events.every((event) => event.date < '2026-11-23')).toBe(true);
         expect(allThrough.confirmedBars).toBe(24);
+    });
+});
+
+function waveBars(amp: number, period: number, freq: number, count = 120): TechnicalBar[] {
+    const closes = Array.from({ length: count }, (_, i) => 50 + 10 * Math.sin(i / period) + amp * Math.sin(i * freq));
+    const dates = weekdayDates(count);
+    let prev = closes[0];
+    return closes.map((close, i) => {
+        const open = prev;
+        prev = close;
+        return { date: dates[i], open, high: Math.max(open, close) + 0.5, low: Math.min(open, close) - 0.5, close, volume: 1000 };
+    });
+}
+
+const hasEventAt = (bars: TechnicalBar[], index: number, indicator: string, direction?: string) =>
+    detectTechnicalEvents(bars, THROUGH_ALL).some((event) =>
+        event.date === bars[index].date && event.indicator === indicator && (!direction || event.direction === direction));
+
+describe('detectTechnicalEvents — bordes de umbral (mutantes ±1)', () => {
+    it('MACD: cruce en la barra 33 no emite; en la barra 34 sí (26+9-1)', () => {
+        const at33 = vShapeBars(70, 31);
+        const at34 = vShapeBars(70, 32);
+        expect(hasEventAt(at33, 33, 'macd')).toBe(false);
+        expect(hasEventAt(at34, 34, 'macd', 'alcista')).toBe(true);
+    });
+
+    it('RSI 70: bajar de 71.92 a 69.83 emite (salida de sobrecompra), no se mueve a 69', () => {
+        const bars = waveBars(0, 4, 0.7);
+        const rsi = rsiSeries(bars.map((bar) => bar.close));
+        expect(rsi[57]!).toBeCloseTo(71.92, 1);
+        expect(rsi[58]!).toBeCloseTo(69.83, 1);
+        expect(hasEventAt(bars, 58, 'rsi', 'bajista')).toBe(true);
+    });
+
+    it('estocástico alcista: cruce con %K = 24.09 (>20) NO emite (umbral 20, no 25)', () => {
+        const bars = waveBars(0.6, 7, 1.7);
+        const { k, d } = stochasticSeries(bars);
+        expect(k[36]! <= d[36]! && k[37]! > d[37]!).toBe(true);
+        expect(k[37]!).toBeCloseTo(24.09, 1);
+        expect(hasEventAt(bars, 37, 'stochastic')).toBe(false);
+    });
+
+    it('estocástico bajista: cruce con %K = 78.09 (<80) NO emite (umbral 80, no 75)', () => {
+        const bars = waveBars(0.6, 10, 1.0);
+        const { k, d } = stochasticSeries(bars);
+        expect(k[19]! >= d[19]! && k[20]! < d[20]!).toBe(true);
+        expect(k[20]!).toBeCloseTo(78.09, 1);
+        expect(hasEventAt(bars, 20, 'stochastic')).toBe(false);
+    });
+});
+
+describe('summarizeTechnicalEvents — borde exacto de la ventana', () => {
+    // sineBars(): eventos en 40 (estocástico), 41 (RSI y CCI). La barra 41 es
+    // la primera de la ventana cuando confirmedCount = 41 + windowBars.
+    for (const [label, windowBars] of [['diaria', DAILY_EVENT_WINDOW_BARS], ['semanal', WEEKLY_EVENT_WINDOW_BARS]] as const) {
+        it(`ventana ${label} (${windowBars}): incluye la barra del borde y excluye la anterior`, () => {
+            const bars = sineBars();
+            const confirmedCount = 41 + windowBars;
+            const summary = summarizeTechnicalEvents(bars, bars[confirmedCount].date, windowBars);
+            expect(summary.confirmedBars).toBe(confirmedCount);
+            const dates = summary.events.map((event) => event.date);
+            expect(dates).toContain(bars[41].date);
+            expect(dates).not.toContain(bars[40].date);
+            expect(summary.events.filter((event) => event.date === bars[41].date).map((event) => event.indicator).sort()).toEqual(['cci', 'rsi']);
+            expect(Math.min(...dates.map((date) => bars.findIndex((bar) => bar.date === date)))).toBe(41);
+        });
+    }
+
+    it('las constantes de ventana son 63 (diario) y 26 (semanal)', () => {
+        expect(DAILY_EVENT_WINDOW_BARS).toBe(63);
+        expect(WEEKLY_EVENT_WINDOW_BARS).toBe(26);
     });
 });
 
