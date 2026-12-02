@@ -30,7 +30,7 @@ describe('TaxesView: ejercicio sin actividad', () => {
         view(emptyReport);
         expect(screen.getByTestId('empty-tax-year')).toHaveTextContent('Aún no hay compras, ventas ni dividendos en 2026');
         expect(screen.getByRole('link', { name: 'Añadir inversión' })).toHaveAttribute('href', '/portfolio?anadir=1');
-        expect(screen.getByRole('link', { name: 'Conectar IBKR' })).toHaveAttribute('href', '/settings');
+        expect(screen.getByRole('link', { name: 'Conectar IBKR' })).toHaveAttribute('href', '/settings#ibkr');
     });
 
     it('con dividendos, ventas o posiciones no muestra el aviso', () => {

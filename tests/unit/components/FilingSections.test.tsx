@@ -171,6 +171,39 @@ describe('FilingSection con datos', () => {
         renderFiling(filing({ tme_percent_manual: '21' }));
         expect(screen.queryByText('TME manual aplicado (%)')).not.toBeInTheDocument();
     });
+
+    it('agrupa las casillas por seccion de Renta Web y permite copiar cada casilla', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.assign(navigator, { clipboard: { writeText } });
+        renderFiling(filing());
+
+        expect(screen.getByText(/Ganancias y pérdidas patrimoniales/)).toBeInTheDocument();
+        expect(screen.getByText(/Rendimientos del capital mobiliario/)).toBeInTheDocument();
+        expect(screen.getByText(/Retenciones a cuenta y deducciones/)).toBeInTheDocument();
+
+        const copyBtn = screen.getByRole('button', { name: /Copiar 0328 · Transmisión global/i });
+        fireEvent.click(copyBtn);
+        expect(writeText).toHaveBeenCalledWith('12345,67');
+        expect(await screen.findByText('Copiado')).toBeInTheDocument();
+    });
+
+    it('no muestra boton copiar cuando la casilla es N/D o pendiente de TME', () => {
+        renderFiling(filing({
+            double_taxation: { status: 'pendiente_tme', spanish_withholding_base: { amount: null } },
+        }));
+        expect(screen.queryByRole('button', { name: /Copiar 0588/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Copiar 0597/i })).not.toBeInTheDocument();
+    });
+
+    it('el enlace de Modelo 720 incompleto apunta a /settings#fiscal', () => {
+        render(
+            <Modelo720Section
+                thresholds={{ fiscal_year: 2025, categories: { valores: { status: 'desconocido' } } }}
+                file720={{ available: false, reason: 'Faltan datos del declarante' }}
+            />,
+        );
+        expect(screen.getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/settings#fiscal');
+    });
 });
 
 describe('Modelo720Section', () => {

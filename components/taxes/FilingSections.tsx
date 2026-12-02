@@ -2,13 +2,13 @@
 
 import { downloadBlob } from '@/lib/download-blob';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RecordList } from '@/components/data/RecordViews';
 import TmePreviewForm from '@/components/taxes/TmePreviewForm';
 import { useLocale, useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
-import { Landmark, FileDown, AlertTriangle } from 'lucide-react';
+import { Landmark, FileDown, AlertTriangle, Copy, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { taxText } from '@/lib/taxes/tax-text';
 import { filingSectionKey } from '@/lib/taxes/section-keys';
@@ -66,11 +66,72 @@ function Section({ title, description, icon, children }: {
     );
 }
 
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
+function CopyCasillaButton({ rawValue, label }: { rawValue: unknown; label: string }) {
+    const t = useT();
+    const f = useFormat();
+    const [copied, setCopied] = useState(false);
+
+    useEffect(() => {
+        if (!copied) return;
+        const timer = setTimeout(() => setCopied(false), 1500);
+        return () => clearTimeout(timer);
+    }, [copied]);
+
+    if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) return null;
+
+    const handleCopy = async () => {
+        const formatted = f.formatNumber(rawValue, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+            useGrouping: false,
+        });
+        try {
+            await navigator.clipboard?.writeText(formatted);
+            setCopied(true);
+        } catch {
+            // Ignora errores si el navegador bloquea el portapapeles en entorno restringido.
+        }
+    };
+
     return (
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-700/40 py-2.5 text-sm last:border-0">
+        <button
+            type="button"
+            onClick={handleCopy}
+            aria-label={t('taxes.filing.copyAria', { casilla: label })}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md border border-gray-700/80 bg-surface-2 px-2.5 text-xs font-medium text-gray-300 transition hover:border-teal-500/60 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400 sm:min-h-7 sm:min-w-0 sm:px-2"
+        >
+            {copied ? (
+                <>
+                    <Check className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+                    <span>{t('taxes.filing.copiedLabel')}</span>
+                </>
+            ) : (
+                <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('taxes.filing.copyLabel')}</span>
+                </>
+            )}
+        </button>
+    );
+}
+
+function Row({ label, value, copyValue }: { label: string; value: React.ReactNode; copyValue?: unknown }) {
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-700/40 py-2.5 text-sm last:border-0">
             <span className="text-gray-400">{label}</span>
-            <span className="text-right font-medium tabular-nums text-gray-100">{value}</span>
+            <span className="flex items-center gap-2 text-right font-medium tabular-nums text-gray-100">
+                <span>{value}</span>
+                {copyValue !== undefined && <CopyCasillaButton rawValue={copyValue} label={label} />}
+            </span>
+        </div>
+    );
+}
+
+function CasillaGroup({ title, children }: { title: string; children: React.ReactNode }) {
+    return (
+        <div className="rounded-lg border border-gray-700/50 bg-surface-2/40 p-3.5">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-teal-300">{title}</h3>
+            <div className="grid gap-0.5">{children}</div>
         </div>
     );
 }
@@ -172,9 +233,11 @@ function WarningList({ items }: { items: string[] }) {
     );
 }
 
-export function FilingSection({ filing, year, onPreview, onReset }: {
+export function FilingSection({ filing, year, dividends = [], realized = [], onPreview, onReset }: {
     filing: DataRecord | null;
     year: number;
+    dividends?: DataRecord[];
+    realized?: DataRecord[];
     onPreview: (report: DataRecord) => void;
     onReset: () => void;
 }) {
@@ -245,63 +308,222 @@ export function FilingSection({ filing, year, onPreview, onReset }: {
             ? [t('taxes.filing.specialPayments', { tickers: specialTickers.join(', ') })]
             : []),
     ];
+    const spanishWithholding = (dt.spanish_withholding_base as DataRecord | undefined)?.amount;
+    const interestAmount = intereses.received?.amount_base;
     return (
         <Section
             title={t('taxes.filing.title')}
             description={t('taxes.filing.descBoxesFull')}
             icon={<Landmark className="h-5 w-5 text-teal-400" />}
         >
-            <div className="grid gap-1">
-                <Row label={t('taxes.filing.row0328')} value={money(acciones['0328_transmision_global'], f, t)} />
-                <Row label={t('taxes.filing.row0331')} value={money(acciones['0331_adquisicion_global'], f, t)} />
-                <Row label={t('taxes.filing.row0339')} value={money(acciones['0339_suma_ganancias'], f, t)} />
-                <Row label={t('taxes.filing.row0340')} value={money(acciones['0340_suma_perdidas'], f, t)} />
-                <Row label={t('taxes.filing.row0029')} value={money(dividendos['0029_ingresos_integros'], f, t)} />
-                <Row
-                    label={t('taxes.filing.row0027')}
-                    value={
-                        intereses.received?.amount_base == null
-                            ? t('taxes.filing.row0027NoData')
-                            : money(intereses.received.amount_base, f, t)
-                    }
-                />
-                {Number(intereses.margin_interest_paid?.amount_base ?? 0) > 0 && (
+            <div className="grid gap-3">
+                <CasillaGroup title={t('taxes.filing.sectionGainsTitle')}>
                     <Row
-                        label={t('taxes.filing.marginInterest')}
-                        value={`${money(intereses.margin_interest_paid?.amount_base, f, t)} · ${t('taxes.filing.marginInterestNote')}`}
+                        label={t('taxes.filing.row0328')}
+                        value={money(acciones['0328_transmision_global'], f, t)}
+                        copyValue={acciones['0328_transmision_global']}
                     />
-                )}
-                <Row label={t('taxes.filing.row0597')} value={
-                    (dt.spanish_withholding_base as DataRecord | undefined)?.amount == null
-                        ? t('taxes.filing.row0597NoData')
-                        : money((dt.spanish_withholding_base as DataRecord | undefined)?.amount, f, t)
-                } />
-                <Row
-                    label={t('taxes.filing.row0588')}
-                    value={
-                        dt.status === 'pendiente_tme'
-                            ? t('taxes.filing.row0588Pending')
-                            : money(dt.total_deduction_base, f, t)
-                    }
-                />
-                {lc && Object.keys(lc).length > 0 && (
                     <Row
-                        label={t('taxes.filing.lossComp')}
+                        label={t('taxes.filing.row0331')}
+                        value={money(acciones['0331_adquisicion_global'], f, t)}
+                        copyValue={acciones['0331_adquisicion_global']}
+                    />
+                    <Row
+                        label={t('taxes.filing.row0339')}
+                        value={money(acciones['0339_suma_ganancias'], f, t)}
+                        copyValue={acciones['0339_suma_ganancias']}
+                    />
+                    <Row
+                        label={t('taxes.filing.row0340')}
+                        value={money(acciones['0340_suma_perdidas'], f, t)}
+                        copyValue={acciones['0340_suma_perdidas']}
+                    />
+                </CasillaGroup>
+
+                <CasillaGroup title={t('taxes.filing.sectionIncomeTitle')}>
+                    <Row
+                        label={t('taxes.filing.row0029')}
+                        value={money(dividendos['0029_ingresos_integros'], f, t)}
+                        copyValue={dividendos['0029_ingresos_integros']}
+                    />
+                    <Row
+                        label={t('taxes.filing.row0027')}
                         value={
-                            lc.estimativo === true
-                                ? t('taxes.filing.lossCompEstimative', { amount: money(lc.remaining_to_carry_base, f, t) })
-                                : t('taxes.filing.lossCompApplied', { gains: money(lc.applied_to_gains_total_base, f, t), income: money(lc.applied_to_income_total_base, f, t) })
+                            interestAmount == null
+                                ? t('taxes.filing.row0027NoData')
+                                : money(interestAmount, f, t)
                         }
+                        copyValue={interestAmount}
                     />
-                )}
+                    {Number(intereses.margin_interest_paid?.amount_base ?? 0) > 0 && (
+                        <Row
+                            label={t('taxes.filing.marginInterest')}
+                            value={`${money(intereses.margin_interest_paid?.amount_base, f, t)} · ${t('taxes.filing.marginInterestNote')}`}
+                        />
+                    )}
+                </CasillaGroup>
+
+                <CasillaGroup title={t('taxes.filing.sectionDeductionsTitle')}>
+                    <Row
+                        label={t('taxes.filing.row0597')}
+                        value={
+                            spanishWithholding == null
+                                ? t('taxes.filing.row0597NoData')
+                                : money(spanishWithholding, f, t)
+                        }
+                        copyValue={spanishWithholding}
+                    />
+                    <Row
+                        label={t('taxes.filing.row0588')}
+                        value={
+                            dt.status === 'pendiente_tme'
+                                ? t('taxes.filing.row0588Pending')
+                                : money(dt.total_deduction_base, f, t)
+                        }
+                        copyValue={dt.status === 'pendiente_tme' ? undefined : dt.total_deduction_base}
+                    />
+                    {lc && Object.keys(lc).length > 0 && (
+                        <Row
+                            label={t('taxes.filing.lossComp')}
+                            value={
+                                lc.estimativo === true
+                                    ? t('taxes.filing.lossCompEstimative', { amount: money(lc.remaining_to_carry_base, f, t) })
+                                    : t('taxes.filing.lossCompApplied', { gains: money(lc.applied_to_gains_total_base, f, t), income: money(lc.applied_to_income_total_base, f, t) })
+                            }
+                        />
+                    )}
+                </CasillaGroup>
             </div>
             <DoubleTaxationByCountry countries={Array.isArray(dt.countries) ? dt.countries as DataRecord[] : []} />
             {dt.partial === true && <p className="mt-2 text-xs text-amber-300">{t('taxes.filing.partialNote')}</p>}
             {typeof filing.tme_percent_manual === 'number' && <Row label={t('taxes.filing.tmeManual')} value={String(filing.tme_percent_manual)} />}
             <TmePreviewForm key={filingSectionKey('tme-preview', year)} year={year} onPreview={onPreview} onReset={onReset} />
+            <CollapsibleBreakdownTables
+                key={filingSectionKey('breakdown-tables', year)}
+                dividends={dividends}
+                realized={realized}
+            />
             <SaleCasillas key={filingSectionKey('sale-casillas', year)} rows={Array.isArray(acciones.rows) ? acciones.rows as DataRecord[] : []} />
             <WarningList items={warnings} />
         </Section>
+    );
+}
+
+function formatNativeMoney(value: unknown, currency: unknown, f: Formatters, t: TFunction): string {
+    if (value === null || value === undefined) return t('common.na');
+    const code = typeof currency === 'string' && currency.trim() ? currency.trim().toUpperCase() : 'EUR';
+    return f.formatMoney(value as number | string, code);
+}
+
+function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRecord[]; realized: DataRecord[] }) {
+    const t = useT();
+    const f = useFormat();
+    const [showDividends, setShowDividends] = useState(false);
+    const [showRealized, setShowRealized] = useState(false);
+
+    if (dividends.length === 0 && realized.length === 0) return null;
+
+    return (
+        <div className="mt-4 space-y-3 border-t border-gray-800 pt-4">
+            {dividends.length > 0 && (
+                <div className="rounded-lg border border-gray-700/50 bg-surface-2/30">
+                    <button
+                        type="button"
+                        aria-expanded={showDividends}
+                        onClick={() => setShowDividends((open) => !open)}
+                        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm font-medium text-gray-200 transition hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400"
+                    >
+                        <span>{t('taxes.filing.dividendsTableToggle', { count: dividends.length })}</span>
+                        {showDividends ? (
+                            <ChevronDown className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                        ) : (
+                            <ChevronRight className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                        )}
+                    </button>
+                    {showDividends && (
+                        <div className="overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5">
+                            <table className="w-full min-w-[540px] text-left text-xs">
+                                <thead>
+                                    <tr className="border-b border-gray-700/60 text-gray-400">
+                                        <th className="py-2 pr-3 font-semibold">{t('taxes.filing.colTicker')}</th>
+                                        <th className="py-2 pr-3 font-semibold">{t('taxes.filing.colCurrency')}</th>
+                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGrossNative')}</th>
+                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGrossEur')}</th>
+                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colWithheldEur')}</th>
+                                        <th className="py-2 text-right font-semibold">{t('taxes.filing.colStatus')}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {dividends.map((row, idx) => {
+                                        const incomplete = Boolean(row.missing_fx || row.ambiguous_cash);
+                                        return (
+                                            <tr key={`${String(row.ticker ?? idx)}-${idx}`} className="border-b border-gray-800/60 last:border-0">
+                                                <td className="py-2 pr-3 font-medium text-gray-100">{String(row.ticker ?? t('common.na'))}</td>
+                                                <td className="py-2 pr-3 text-gray-400">{String(row.currency ?? t('common.na'))}</td>
+                                                <td className="py-2 pr-3 text-right tabular-nums text-gray-200">{formatNativeMoney(row.dividends_native, row.currency, f, t)}</td>
+                                                <td className="py-2 pr-3 text-right tabular-nums text-gray-100">{money(row.dividends_base, f, t)}</td>
+                                                <td className="py-2 pr-3 text-right tabular-nums text-gray-200">{money(row.withholding_base, f, t)}</td>
+                                                <td className={`py-2 text-right font-medium ${incomplete ? 'text-amber-300' : 'text-teal-300'}`}>
+                                                    {incomplete ? t('taxes.filing.statusIncomplete') : t('taxes.filing.statusComplete')}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {realized.length > 0 && (
+                <div className="rounded-lg border border-gray-700/50 bg-surface-2/30">
+                    <button
+                        type="button"
+                        aria-expanded={showRealized}
+                        onClick={() => setShowRealized((open) => !open)}
+                        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm font-medium text-gray-200 transition hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400"
+                    >
+                        <span>{t('taxes.filing.realizedTableToggle', { count: realized.length })}</span>
+                        {showRealized ? (
+                            <ChevronDown className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                        ) : (
+                            <ChevronRight className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                        )}
+                    </button>
+                    {showRealized && (
+                        <div className="overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5">
+                            <table className="w-full min-w-[600px] text-left text-xs">
+                                <thead>
+                                    <tr className="border-b border-gray-700/60 text-gray-400">
+                                        <th className="py-2 pr-3 font-semibold">{t('taxes.filing.colTicker')}</th>
+                                        <th className="py-2 pr-3 font-semibold">{t('taxes.filing.colCurrency')}</th>
+                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colSalesCount')}</th>
+                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colProceedsNative')}</th>
+                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colCostNative')}</th>
+                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGainEur')}</th>
+                                        <th className="py-2 text-right font-semibold">{t('taxes.filing.colBlockedEur')}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {realized.map((row, idx) => (
+                                        <tr key={`${String(row.ticker ?? idx)}-${idx}`} className="border-b border-gray-800/60 last:border-0">
+                                            <td className="py-2 pr-3 font-medium text-gray-100">{String(row.ticker ?? t('common.na'))}</td>
+                                            <td className="py-2 pr-3 text-gray-400">{String(row.currency ?? t('common.na'))}</td>
+                                            <td className="py-2 pr-3 text-right tabular-nums text-gray-300">{String(row.sale_count ?? 0)}</td>
+                                            <td className="py-2 pr-3 text-right tabular-nums text-gray-200">{formatNativeMoney(row.proceeds_native, row.currency, f, t)}</td>
+                                            <td className="py-2 pr-3 text-right tabular-nums text-gray-200">{formatNativeMoney(row.cost_native, row.currency, f, t)}</td>
+                                            <td className="py-2 pr-3 text-right tabular-nums font-medium text-gray-100">{money(row.gain_base, f, t)}</td>
+                                            <td className="py-2 text-right tabular-nums text-gray-300">{money(row.blocked_loss_base, f, t)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -474,7 +696,7 @@ export function Modelo720Section({ thresholds, file720, unavailable }: {
                                 ? taxText(file720.reason, locale)
                                 : t('taxes.modelo720.noFileReason')}
                             {' '}
-                            <Link className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0" href="/settings">
+                            <Link className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0" href="/settings#fiscal">
                                 {t('taxes.modelo720.completeData')}
                             </Link>
                         </p>
