@@ -153,6 +153,7 @@
     "revenueTiming": "Revenue timing",
     "operatingLeverage": "Operating leverage",
     "churn": "Churn",
-    "capex": "Capital expenditure"
+    "capex": "Capital expenditure",
+    "revenueGrowth3y": "Revenue growth (3 years)"
   }
 }

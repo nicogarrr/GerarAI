@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { MutationForm } from '@/components/forms/MutationForm';
 import { DeleteSotpResultButton } from '@/components/research/DeleteSotpResultButton';
 import SotpAgentsButton from '@/components/research/SotpAgentsButton';
+import { SotpNoticesAccordion } from '@/components/research/SotpNoticesAccordion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { saveSotpResult } from '@/lib/actions/sotp.actions';
@@ -36,7 +37,7 @@ const WHY_KEYS = {
   shares: 'research.sotp.why.shares',
 } as const;
 
-const BOX = 'rounded-lg border border-gray-800 bg-gray-900/40 p-3';
+const BOX = 'surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-3';
 const LABEL = 'grid min-w-0 content-start gap-1 text-xs text-gray-400';
 
 function pct(fmt: F, value: number | null | undefined, sign = true): string {
@@ -67,87 +68,117 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
     const opts = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
     return currency ? fmt.formatMoney(v, currency, opts) : fmt.formatNumber(v, opts);
   };
+  const hasNoAgents = !(data.variants ?? []).some((v) => v.key === 'agents' && v.available);
+  const noticeItems = [
+    data.origin === 'example',
+    data.origin === 'agents',
+    data.origin === 'agents' && Boolean(data.agents?.mostly_cash),
+    data.origin === 'agents' && Boolean(data.agents_stability?.unstable),
+    data.origin === 'saved',
+    hasNoAgents,
+    data.origin === 'agents' && Boolean(data.agents?.readings_differ && data.agents.readings?.length),
+    data.origin === 'agents' && Boolean(data.agents?.changed_by?.length),
+    Boolean(model?.warnings?.length),
+    Boolean(model?.unvalued?.length),
+    Boolean(model?.source),
+    Boolean(baseRateText),
+  ].filter(Boolean).length;
+  const hasAlertNotice = Boolean(
+    (data.origin === 'agents' && (data.agents?.mostly_cash || data.agents_stability?.unstable || data.agents?.readings_differ))
+    || model?.warnings?.length,
+  );
+  const noticeCountLabel = noticeItems === 1
+    ? t('research.sotp.noticesCountOne')
+    : t('research.sotp.noticesCount', { count: noticeItems });
   return (
-    <section aria-labelledby="sotp-title" className="min-w-0 space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="sotp-breakdown">
+    <section aria-labelledby="sotp-title" className="surface-card min-w-0 space-y-3 rounded-xl border border-gray-700/60 bg-surface-1 p-4" data-testid="sotp-breakdown">
       <div className="flex flex-wrap items-center gap-2">
         <Layers aria-hidden="true" className="h-5 w-5 text-teal-300" />
         <h3 className="text-lg font-semibold text-gray-100" id="sotp-title">{t('research.sotp.title')}</h3>
         <span className="rounded-full border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-xs text-amber-200" data-testid="sotp-unvalidated">{data.origin === 'agents' ? t('research.sotp.unvalidatedAgents') : t('research.sotp.unvalidated')}</span>
       </div>
       <SotpVariantNav data={data} t={t} ticker={ticker} />
-      {data.origin === 'example' ? <p className="text-xs text-amber-200/90">{t('research.sotp.exampleNico')} {t('research.sotp.exampleDraft', { author: model?.author ?? '—' })}</p> : null}
-      {data.origin === 'agents' ? (
-        <p className="text-xs text-teal-200" data-testid="sotp-agents-label">
-          {t('research.sotp.agentsLabel', {
-            date: data.agents?.generated_at ? formatUserDate(data.agents.generated_at, undefined, '—', locale) : '—',
-            price: data.agents?.price !== null && data.agents?.price !== undefined ? perShare(data.agents.price) : '—',
-          })}
-        </p>
-      ) : null}
-      {data.origin === 'agents' && data.agents?.mostly_cash ? (
-        <p className="rounded-md border border-amber-600 bg-amber-950/60 px-3 py-2 text-sm font-medium text-amber-100" data-testid="sotp-mostly-cash" role="note">
-          {t('research.sotp.mostlyCash', {
-            cash: perShare(data.agents.mostly_cash.cash_per_share),
-            total: perShare(data.agents.mostly_cash.value_per_share),
-            share: fmt.formatPercent(data.agents.mostly_cash.share, { digits: 0 }),
-          })}
-        </p>
-      ) : null}
-      {data.origin === 'agents' ? <p className="text-xs text-amber-200/90">{t('research.sotp.agentsVariance')}</p> : null}
-      {data.origin === 'agents' && data.agents_stability?.unstable ? (
-        <p className="rounded-md border border-amber-700/60 bg-amber-950/40 px-2 py-1 text-xs text-amber-100" data-testid="sotp-unstable">
-          {t('research.sotp.unstable', {
-            previous: perShare(data.agents_stability.previous_value_per_share),
-            current: perShare(data.agents_stability.current_value_per_share),
-            change: pct(fmt, data.agents_stability.change),
-          })}
-        </p>
-      ) : null}
-      {data.origin === 'saved' ? <p className="text-xs text-gray-400">{t('research.sotp.userLabel')}</p> : null}
-      {!(data.variants ?? []).some((v) => v.key === 'agents' && v.available) ? (
-        <p className="text-xs text-gray-400" data-testid="sotp-no-agents">
-          {t('research.sotp.noAgents')}
-          {data.agents_status?.problems?.length ? ` ${t('research.sotp.noAgentsWhy', { why: data.agents_status.problems.slice(0, 3).join(' · ') })}` : ''}
-        </p>
-      ) : null}
-      {model?.summary ? <p className="text-sm text-gray-300" data-testid="sotp-summary">{model.summary}</p> : null}
-      {data.origin === 'agents' && data.agents?.readings_differ && data.agents.readings?.length ? (
-        <p className="text-xs text-amber-200/90" data-testid="sotp-readings">
-          {t('research.sotp.readingsDiffer', { values: data.agents.readings.map((r) => perShare(r.value_per_share)).join(' / ') })}
-        </p>
-      ) : null}
-      {data.origin === 'agents' && data.agents?.changed_by?.length ? (
-        <p className="text-xs text-gray-400" data-testid="sotp-changed-by">{t('research.sotp.changedBy', { what: data.agents.changed_by.slice(0, 4).join(' · ') })}</p>
-      ) : null}
-      {model?.warnings?.length ? (
-        <ul className="space-y-1 rounded-md border border-amber-800/60 bg-amber-950/30 px-2 py-1 text-xs text-amber-100" data-testid="sotp-warnings">
-          {model.warnings.map((w, i) => <li key={i}>{w}</li>)}
-        </ul>
-      ) : null}
-      {model?.unvalued?.length ? (
-        <div className="text-xs text-gray-400" data-testid="sotp-unvalued">
-          <p className="text-gray-300">{t('research.sotp.unvaluedTitle')}</p>
-          <ul className="list-disc pl-4">
-            {model.unvalued.map((u, i) => <li key={`${u.name}-${i}`}>{u.name}{u.reason ? ` — ${u.reason}` : ''}</li>)}
-          </ul>
+      {model && result ? (
+        <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+          <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.totalPerShare')}</p><p className="text-xl font-semibold tabular-nums text-gray-100" data-testid="sotp-total">{perShare(result.value_per_share)}</p></div>
+          <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.vsPrice', { price: perShare(result.price) })}</p><p className="text-xl font-semibold tabular-nums text-gray-100">{pct(fmt, result.vs_price)}</p></div>
+          <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.discount')}</p><p className="text-sm tabular-nums text-gray-200">{t('research.sotp.discountValue', { rate: pct(fmt, model.discount_rate, false), years: fmt.formatNumber(result.discount_years, { maximumFractionDigits: 1 }), factor: fmt.formatNumber(result.discount_factor, { maximumFractionDigits: 4 }) })}</p></div>
+          <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.shares')}</p><p className="text-sm tabular-nums text-gray-200">{t('research.sotp.sharesValue', { current: fmt.formatNumber(model.shares_current, { maximumFractionDigits: 1 }), diluted: fmt.formatNumber(result.shares_diluted, { maximumFractionDigits: 1 }) })}</p></div>
         </div>
-      ) : null}
-      {model?.source ? <p className="text-xs text-gray-500">{model.source}</p> : null}
-      {baseRateText ? (
-        <p className={`${BOX} text-xs text-gray-300`} data-testid="sotp-base-rate">
-          {baseRate.applies === false ? t('research.sotp.baseRateNotApplies') : baseRate.applies === null ? t('research.sotp.baseRateUnknown') : null}
-          {baseRate.applies === true ? null : ' '}
-          {baseRateText}
-        </p>
+      ) : (
+        <p className="text-sm text-gray-400">{t('research.sotp.empty')}</p>
+      )}
+      {model?.summary ? <p className="text-sm text-gray-300" data-testid="sotp-summary">{model.summary}</p> : null}
+      {noticeItems > 0 ? (
+        <SotpNoticesAccordion countLabel={noticeCountLabel} hasAlert={hasAlertNotice} title={t('research.sotp.noticesTitle')}>
+          {data.origin === 'example' ? <p className="text-xs text-amber-200/90">{t('research.sotp.exampleNico')} {t('research.sotp.exampleDraft', { author: model?.author ?? '—' })}</p> : null}
+          {data.origin === 'agents' ? (
+            <p className="text-xs tabular-nums text-teal-200" data-testid="sotp-agents-label">
+              {t('research.sotp.agentsLabel', {
+                date: data.agents?.generated_at ? formatUserDate(data.agents.generated_at, undefined, '—', locale) : '—',
+                price: data.agents?.price !== null && data.agents?.price !== undefined ? perShare(data.agents.price) : '—',
+              })}
+            </p>
+          ) : null}
+          {data.origin === 'agents' && data.agents?.mostly_cash ? (
+            <p className="rounded-md border border-amber-600 bg-amber-950/60 px-3 py-2 text-sm font-medium tabular-nums text-amber-100" data-testid="sotp-mostly-cash" role="note">
+              {t('research.sotp.mostlyCash', {
+                cash: perShare(data.agents.mostly_cash.cash_per_share),
+                total: perShare(data.agents.mostly_cash.value_per_share),
+                share: fmt.formatPercent(data.agents.mostly_cash.share, { digits: 0 }),
+              })}
+            </p>
+          ) : null}
+          {data.origin === 'agents' ? <p className="text-xs text-amber-200/90">{t('research.sotp.agentsVariance')}</p> : null}
+          {data.origin === 'agents' && data.agents_stability?.unstable ? (
+            <p className="rounded-md border border-amber-700/60 bg-amber-950/40 px-2 py-1 text-xs tabular-nums text-amber-100" data-testid="sotp-unstable">
+              {t('research.sotp.unstable', {
+                previous: perShare(data.agents_stability.previous_value_per_share),
+                current: perShare(data.agents_stability.current_value_per_share),
+                change: pct(fmt, data.agents_stability.change),
+              })}
+            </p>
+          ) : null}
+          {data.origin === 'saved' ? <p className="text-xs text-gray-400">{t('research.sotp.userLabel')}</p> : null}
+          {hasNoAgents ? (
+            <p className="text-xs text-gray-400" data-testid="sotp-no-agents">
+              {t('research.sotp.noAgents')}
+              {data.agents_status?.problems?.length ? ` ${t('research.sotp.noAgentsWhy', { why: data.agents_status.problems.slice(0, 3).join(' · ') })}` : ''}
+            </p>
+          ) : null}
+          {data.origin === 'agents' && data.agents?.readings_differ && data.agents.readings?.length ? (
+            <p className="text-xs tabular-nums text-amber-200/90" data-testid="sotp-readings">
+              {t('research.sotp.readingsDiffer', { values: data.agents.readings.map((r) => perShare(r.value_per_share)).join(' / ') })}
+            </p>
+          ) : null}
+          {data.origin === 'agents' && data.agents?.changed_by?.length ? (
+            <p className="text-xs text-gray-400" data-testid="sotp-changed-by">{t('research.sotp.changedBy', { what: data.agents.changed_by.slice(0, 4).join(' · ') })}</p>
+          ) : null}
+          {model?.warnings?.length ? (
+            <ul className="space-y-1 rounded-md border border-amber-800/60 bg-amber-950/30 px-2 py-1 text-xs text-amber-100" data-testid="sotp-warnings">
+              {model.warnings.map((w, i) => <li key={i}>{w}</li>)}
+            </ul>
+          ) : null}
+          {model?.unvalued?.length ? (
+            <div className="text-xs text-gray-400" data-testid="sotp-unvalued">
+              <p className="text-gray-300">{t('research.sotp.unvaluedTitle')}</p>
+              <ul className="list-disc pl-4">
+                {model.unvalued.map((u, i) => <li key={`${u.name}-${i}`}>{u.name}{u.reason ? ` — ${u.reason}` : ''}</li>)}
+              </ul>
+            </div>
+          ) : null}
+          {model?.source ? <p className="text-xs text-gray-500">{model.source}</p> : null}
+          {baseRateText ? (
+            <p className="rounded-lg border border-gray-800 bg-surface-2/50 p-3 text-xs text-gray-300" data-testid="sotp-base-rate">
+              {baseRate.applies === false ? t('research.sotp.baseRateNotApplies') : baseRate.applies === null ? t('research.sotp.baseRateUnknown') : null}
+              {baseRate.applies === true ? null : ' '}
+              {baseRateText}
+            </p>
+          ) : null}
+        </SotpNoticesAccordion>
       ) : null}
       {model && result ? (
         <>
-          <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-            <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.totalPerShare')}</p><p className="text-xl font-semibold text-gray-100" data-testid="sotp-total">{perShare(result.value_per_share)}</p></div>
-            <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.vsPrice', { price: perShare(result.price) })}</p><p className="text-xl font-semibold text-gray-100">{pct(fmt, result.vs_price)}</p></div>
-            <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.discount')}</p><p className="text-sm text-gray-200">{t('research.sotp.discountValue', { rate: pct(fmt, model.discount_rate, false), years: fmt.formatNumber(result.discount_years, { maximumFractionDigits: 1 }), factor: fmt.formatNumber(result.discount_factor, { maximumFractionDigits: 4 }) })}</p></div>
-            <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.shares')}</p><p className="text-sm text-gray-200">{t('research.sotp.sharesValue', { current: fmt.formatNumber(model.shares_current, { maximumFractionDigits: 1 }), diluted: fmt.formatNumber(result.shares_diluted, { maximumFractionDigits: 1 }) })}</p></div>
-          </div>
           {model.discount_rate_source ? <p className="text-xs text-gray-500">{t('research.sotp.rateSource', { source: model.discount_rate_source })}</p> : null}
           {model.dilution.length ? (
             <div className="text-xs text-gray-400">
@@ -173,10 +204,10 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
               </tr></thead>
               <tbody>
                 {result.rows.map((row, index) => (
-                  <tr className="border-b border-gray-900 align-top" key={`${row.name}-${index}`}>
+                  <tr className="border-b border-gray-900 align-top transition-colors hover:bg-surface-2/40" key={`${row.name}-${index}`}>
                     <th className="py-2 pr-2 text-left font-normal" scope="row">
                       <span className="block text-gray-200">{row.name}</span>
-                      <span className="block text-xs text-gray-500">
+                      <span className="block text-xs tabular-nums text-gray-500">
                         {row.kind === 'operating'
                           ? t('research.sotp.arithOperating', { ebitda: money(row.ebitda ?? 0), multiple: fmt.formatNumber(row.multiple ?? 0, { maximumFractionDigits: 1 }), ev: money(row.value_at_maturity), year: String(model.valuation_year), revenue: row.revenue === null ? '—' : money(row.revenue) })
                           : t('research.sotp.arithAsset', { value: money(row.value_at_maturity) })}
@@ -186,14 +217,14 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
                       </span>
                       <SotpWhyDetails assumption={row.assumption} sources={row.sources} t={t} why={row.why} />
                     </th>
-                    <td className="py-2 text-right text-gray-300">{money(row.present_value)}</td>
-                    <td className="py-2 text-right font-medium text-gray-100">{perShare(row.value_per_share)}</td>
+                    <td className="py-2 text-right tabular-nums text-gray-300">{money(row.present_value)}</td>
+                    <td className="py-2 text-right font-medium tabular-nums text-gray-100">{perShare(row.value_per_share)}</td>
                   </tr>
                 ))}
                 <tr className="font-semibold">
-                  <th className="py-2 text-left text-gray-100" scope="row">{t('research.sotp.total')}<span className="block text-xs font-normal text-gray-500">{t('research.sotp.totalArith', { ev: money(result.total_value_at_maturity), multiple: result.weighted_multiple === null ? '—' : fmt.formatNumber(result.weighted_multiple, { maximumFractionDigits: 1 }) })}</span></th>
-                  <td className="py-2 text-right text-gray-100">{money(result.total_present_value)}</td>
-                  <td className="py-2 text-right text-gray-100">{perShare(result.value_per_share)}</td>
+                  <th className="py-2 text-left text-gray-100" scope="row">{t('research.sotp.total')}<span className="block text-xs font-normal tabular-nums text-gray-500">{t('research.sotp.totalArith', { ev: money(result.total_value_at_maturity), multiple: result.weighted_multiple === null ? '—' : fmt.formatNumber(result.weighted_multiple, { maximumFractionDigits: 1 }) })}</span></th>
+                  <td className="py-2 text-right tabular-nums text-gray-100">{money(result.total_present_value)}</td>
+                  <td className="py-2 text-right tabular-nums text-gray-100">{perShare(result.value_per_share)}</td>
                 </tr>
               </tbody>
             </table>
@@ -215,7 +246,7 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
                 {result.scenarios.map((s) => (
                   <li className={`${BOX} flex flex-wrap justify-between gap-x-3`} key={s.key}>
                     <span className="text-gray-300">{s.label}</span>
-                    <span className="text-right text-gray-100">
+                    <span className="text-right tabular-nums text-gray-100">
                       {s.computed ? `${perShare(s.value_per_share)} (${pct(fmt, s.vs_price)})` : t('research.sotp.notComputed')}
                       {s.computed && s.value_per_share !== null && s.value_per_share <= 0 ? <span className="block text-xs text-amber-200/90">{t('research.sotp.belowZero')}</span> : null}
                       {s.stated_value_per_share !== null && s.stated_value_per_share !== undefined ? <span className="block text-xs text-gray-500">{t('research.sotp.stated', { value: perShare(s.stated_value_per_share) })}</span> : null}
@@ -232,15 +263,15 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
               {result.sensitivity.map((s) => (
                 <li className={`${BOX} flex flex-wrap justify-between gap-x-3`} key={s.key}>
                   <span className="text-gray-300">{s.key in SENS_KEYS ? t(SENS_KEYS[s.key as keyof typeof SENS_KEYS]) : s.label}</span>
-                  <span className="text-gray-100">{perShare(s.value_per_share)} <span className="text-xs text-gray-500">({pct(fmt, s.vs_base)} · {t('research.sotp.vsPriceShort')} {pct(fmt, s.vs_price)})</span></span>
+                  <span className="tabular-nums text-gray-100">{perShare(s.value_per_share)} <span className="text-xs text-gray-500">({pct(fmt, s.vs_base)} · {t('research.sotp.vsPriceShort')} {pct(fmt, s.vs_price)})</span></span>
                 </li>
               ))}
             </ul>
           </div>
         </>
-      ) : <p className="text-sm text-gray-400">{t('research.sotp.empty')}</p>}
+      ) : null}
       {data.origin === 'agents' && data.agents?.narrative?.sections?.length ? (
-        <section aria-label={t('research.sotp.narrativeTitle')} className="space-y-3 rounded-lg border border-gray-800 bg-gray-900/40 p-3" data-testid="sotp-narrative">
+        <section aria-label={t('research.sotp.narrativeTitle')} className="surface-card space-y-3 rounded-lg border border-gray-700/60 bg-surface-1 p-3" data-testid="sotp-narrative">
           <h3 className="text-sm font-semibold text-gray-100">{t('research.sotp.narrativeTitle')}</h3>
           <p className="text-xs text-gray-500">{t('research.sotp.narrativeHint')}</p>
           {data.agents.narrative.sections.map((section) => (
@@ -284,7 +315,7 @@ function SotpCompaniesHouseAccounts({ rows, t, fmt }: { rows: SotpCompaniesHouse
             {` (${row.company_number ?? '—'}) · ${row.made_up_to ?? '—'}`}
           </p>
           {row.figures.length ? (
-            <ul className="space-y-0.5 text-xs text-gray-300">
+            <ul className="space-y-0.5 text-xs tabular-nums text-gray-300">
               {CH_METRICS.flatMap((metric) => row.figures.filter((f) => f.metric === metric)).map((f) => (
                 <li key={f.metric} title={f.line ?? undefined}>
                   <span className="text-gray-400">{t(CH_METRIC_KEYS[f.metric as keyof typeof CH_METRIC_KEYS])}: </span>
@@ -392,7 +423,7 @@ function SotpEditor({ model, t, locale, ticker, saved, versions, fromAgents = fa
             <div className="grid grid-cols-2 gap-2 rounded-md border border-gray-800 p-2 sm:grid-cols-4" key={`part-${i}`}>
               <label className={`${LABEL} col-span-2`}><span>{t('research.sotp.partName')}</span><Input className="min-h-11" name={`part_name_${i}`} defaultValue={p?.name ?? ''} /></label>
               <label className={LABEL}><span>{t('research.sotp.partKind')}</span>
-                <select className="h-11 rounded-md border border-gray-800 bg-black px-2 text-base text-gray-200 sm:h-9 sm:text-sm" name={`part_kind_${i}`} defaultValue={p?.kind ?? 'operating'}>
+                <select className="h-11 rounded-md border border-gray-700/80 bg-surface-2 px-2 text-base text-gray-200 sm:h-9 sm:text-sm" name={`part_kind_${i}`} defaultValue={p?.kind ?? 'operating'}>
                   <option value="operating">{t('research.sotp.kindOperating')}</option>
                   <option value="asset">{t('research.sotp.kindAsset')}</option>
                 </select>
@@ -405,7 +436,7 @@ function SotpEditor({ model, t, locale, ticker, saved, versions, fromAgents = fa
               <label className={LABEL}><span>{t('research.sotp.assetValue')}</span><Input className="min-h-11" name={`part_value_${i}`} inputMode="decimal" defaultValue={v(p?.value)} /></label>
               <label className={LABEL}><span>{t('research.sotp.probabilityField')}</span><Input className="min-h-11" name={`part_probability_${i}`} inputMode="decimal" defaultValue={v(p?.probability, 100)} /></label>
               <label className={LABEL}><span>{t('research.sotp.discounted')}</span>
-                <select className="h-11 rounded-md border border-gray-800 bg-black px-2 text-base text-gray-200 sm:h-9 sm:text-sm" name={`part_discounted_${i}`} defaultValue={p?.discounted === false ? 'no' : 'yes'}>
+                <select className="h-11 rounded-md border border-gray-700/80 bg-surface-2 px-2 text-base text-gray-200 sm:h-9 sm:text-sm" name={`part_discounted_${i}`} defaultValue={p?.discounted === false ? 'no' : 'yes'}>
                   <option value="yes">{t('research.sotp.discountedYes')}</option>
                   <option value="no">{t('research.sotp.discountedNo')}</option>
                 </select>

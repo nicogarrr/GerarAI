@@ -1,0 +1,132 @@
+import React from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { library } = vi.hoisted(() => ({ library: vi.fn() }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('@/components/forms/MutationForm', () => ({
+  MutationForm: ({ children, className }: { children: React.ReactNode; className?: string }) => (
+    <form className={className}>{children}</form>
+  ),
+}));
+vi.mock('@/components/forms/FileUploadInput', () => ({ FileUploadInput: () => null }));
+vi.mock('@/components/knowledge/ExtractionRefresh', () => ({ ExtractionRefresh: () => null }));
+vi.mock('@/components/knowledge/DeleteDocumentButton', () => ({ DeleteDocumentButton: () => null }));
+vi.mock('@/components/knowledge/DeleteCollectionButton', () => ({ DeleteCollectionButton: () => null }));
+vi.mock('@/app/(root)/inversores/_components/LibraryChat', () => ({ LibraryChat: () => null }));
+vi.mock('@/components/research/ThesisMarkdown', () => ({ markdownComponents: {} }));
+vi.mock('@/lib/actions/research-tools.actions', () => ({
+  getKnowledgeLibrary: library,
+  getKnowledgeDocument: vi.fn(async () => null),
+  getKnowledgeDocumentChunks: vi.fn(async () => []),
+  createKnowledgeCollectionResult: vi.fn(),
+  decideKnowledgePrinciple: vi.fn(),
+  extractKnowledgePrinciples: vi.fn(),
+  installKnowledgeDefaults: vi.fn(),
+  mergeKnowledgePrinciple: vi.fn(),
+  reviseKnowledgePrincipleResult: vi.fn(),
+  setKnowledgeDocumentTicker: vi.fn(),
+  uploadKnowledgeDocumentResult: vi.fn(),
+}));
+
+import Knowledge from '@/app/(root)/knowledge/page';
+
+const sharedDoc = (over: Record<string, unknown>) => ({
+  id: 1,
+  collection_id: 99,
+  title: 'Carta compartida',
+  author: 'Terry Smith',
+  ticker: null,
+  document_type: 'fund_letter',
+  language: 'en',
+  status: 'ready',
+  publication_date: null,
+  metadata: { parser: 'pypdf' },
+  shared: true,
+  ...over,
+});
+
+describe('Knowledge library · ámbito compartido y filtros locales', () => {
+  beforeEach(() => library.mockReset());
+
+  it('muestra collection_name o «Biblioteca compartida» sin celdas ni badges vacíos', async () => {
+    library.mockResolvedValue({
+      collections: [],
+      documents: [
+        sharedDoc({ id: 1, title: 'Carta sin colección', collection_id: 999 }),
+        sharedDoc({ id: 2, title: 'Libro con nombre', collection_id: 888, collection_name: 'Value Classics', document_type: 'book', language: 'es' }),
+      ],
+      documentTotal: 2,
+      collectionCounts: {},
+      principles: [],
+      principleTotal: 0,
+      proposedTotal: 0,
+      jobs: [],
+      scope: 'shared',
+    });
+
+    render(await Knowledge({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByText('Catálogo compartido')).toBeInTheDocument();
+    expect(screen.getAllByText('Propias').length).toBe(2);
+
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Biblioteca compartida')).toBeInTheDocument();
+    expect(within(table).getByText('Value Classics')).toBeInTheDocument();
+  });
+
+  it('filtra por tipo de documento e idioma en cliente y permite limpiar filtros', async () => {
+    library.mockResolvedValue({
+      collections: [],
+      documents: [
+        sharedDoc({ id: 1, title: 'Carta 2024', document_type: 'fund_letter', language: 'en' }),
+        sharedDoc({ id: 2, title: 'Libro ES', document_type: 'book', language: 'es' }),
+        sharedDoc({ id: 3, title: 'Tesis ES', document_type: 'own_thesis', language: 'es' }),
+      ],
+      documentTotal: 3,
+      collectionCounts: {},
+      principles: [],
+      principleTotal: 0,
+      proposedTotal: 0,
+      jobs: [],
+      scope: 'shared',
+    });
+
+    render(await Knowledge({ searchParams: Promise.resolve({}) }));
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Carta 2024')).toBeInTheDocument();
+    expect(within(table).getByText('Libro ES')).toBeInTheDocument();
+    expect(within(table).getByText('Tesis ES')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Libros' }));
+    expect(within(table).getByText('Libro ES')).toBeInTheDocument();
+    expect(within(table).queryByText('Carta 2024')).toBeNull();
+    expect(within(table).queryByText('Tesis ES')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'EN' }));
+    expect(screen.getByText('Ningún documento en esta página coincide con los filtros seleccionados.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+    const restoredTable = screen.getByRole('table');
+    expect(within(restoredTable).getByText('Carta 2024')).toBeInTheDocument();
+    expect(within(restoredTable).getByText('Libro ES')).toBeInTheDocument();
+    expect(within(restoredTable).getByText('Tesis ES')).toBeInTheDocument();
+  });
+
+  it('pestaña Principios vacía en ámbito compartido explica la extracción y enlaza a Subir', async () => {
+    library.mockResolvedValue({
+      collections: [],
+      documents: [sharedDoc({ id: 1 })],
+      documentTotal: 1,
+      collectionCounts: {},
+      principles: [],
+      principleTotal: 0,
+      proposedTotal: 0,
+      jobs: [],
+      scope: 'shared',
+    });
+
+    render(await Knowledge({ searchParams: Promise.resolve({ tab: 'principios' }) }));
+    expect(screen.getByText(/Los principios se extraen de tus propios documentos/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Subir PDF o nota' })).toHaveAttribute('href', '/knowledge?tab=subir');
+  });
+});

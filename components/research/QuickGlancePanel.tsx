@@ -27,7 +27,7 @@ function Row({ href, label, value, note }: { href?: string; label: string; value
           <span className="block text-xs text-gray-500">{label}</span>
           {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
         </span>
-        <span className="shrink-0 text-sm font-semibold text-gray-100">{value}</span>
+        <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-100">{value}</span>
       </li>
     );
   }
@@ -38,7 +38,7 @@ function Row({ href, label, value, note }: { href?: string; label: string; value
           <span className="block text-xs text-gray-500">{label}</span>
           {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
         </span>
-        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-gray-100 group-hover:text-teal-200">
+        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-gray-100 group-hover:text-teal-200">
           {value}
           <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-gray-600 group-hover:text-teal-300" />
         </span>
@@ -279,7 +279,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // valor justo publicable» con su motivo también es información.
   if (!rows.length && !fairValue) return null;
   return (
-    <aside aria-label={t('research.glance.title')} className="h-fit rounded-xl border border-gray-800 bg-surface-1 p-4">
+    <aside aria-label={t('research.glance.title')} className="surface-card h-fit rounded-xl border border-gray-700/60 bg-surface-1 p-4">
       <h2 className="text-sm font-semibold text-gray-200">{t('research.glance.title')}</h2>
       <FairValueCard compact locale={locale} reading={fairValue} ticker={ticker} />
       {rows.length ? <ul className="mt-1">{rows}</ul> : null}

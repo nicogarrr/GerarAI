@@ -153,6 +153,7 @@
     "revenueTiming": "Momento de reconocimiento de ingresos",
     "operatingLeverage": "Apalancamiento operativo",
     "churn": "Tasa de cancelación",
-    "capex": "Inversión de capital"
+    "capex": "Inversión de capital",
+    "revenueGrowth3y": "Crecimiento de ingresos (3 años)"
   }
 }

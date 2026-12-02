@@ -26,6 +26,7 @@ export type KnowledgeCollection = {
 export type KnowledgeDocument = {
   id: number;
   collection_id: number | null;
+  collection_name?: string | null;
   title: string;
   author: string | null;
   document_type: string;

@@ -76,12 +76,12 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
         // El proveedor fallo para ESTE instrumento: la fila conserva su
         // identidad (nombre + simbolo) y solo el dato queda N/D.
         return (
-            <tr className="border-b border-gray-800/60">
+            <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
                 <td className="py-2.5 pr-2">
                     <div className="text-gray-100">{spec.name}</div>
                     <div className="text-xs text-gray-500">{spec.symbol}</div>
                 </td>
-                <td className="py-2.5 px-2 text-right text-gray-500 whitespace-nowrap" colSpan={2}>{na}</td>
+                <td className="py-2.5 px-2 text-right tabular-nums text-gray-500 whitespace-nowrap" colSpan={2}>{na}</td>
             </tr>
         );
     }
@@ -93,11 +93,11 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
     const age = quoteAgeSeconds(Math.max(fetchedAt, nowMs ?? 0), quote.timestamp);
     const session = sessionLabel(quote.session, t);
     return (
-        <tr className="border-b border-gray-800/60">
+        <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
             <td className="py-2.5 pr-2">
                 <div className="text-gray-100">{quote.name}</div>
                 <div className="text-xs text-gray-500">{identityLine(quote, locale)}</div>
-                <div className="text-xs text-gray-500">
+                <div className="text-xs tabular-nums text-gray-500">
                     {quote.timestamp ? timeFormatter(locale).format(new Date(quote.timestamp * 1000)) : t('markets.live.noTime')}
                     {/* La frase de edad es una unidad inseparable: si la linea
                         no cabe (390 + autosizing), salta entera a la 2ª linea
@@ -111,8 +111,8 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     {session ? ` · ${session}` : ''}
                 </div>
             </td>
-            <td className="py-2.5 px-2 text-right font-medium text-gray-100 whitespace-nowrap">{formatPrice(quote, locale)}</td>
-            <td className={`py-2.5 pl-2 text-right whitespace-nowrap ${changeClass}`}>
+            <td className="py-2.5 px-2 text-right font-medium tabular-nums text-gray-100 whitespace-nowrap">{formatPrice(quote, locale)}</td>
+            <td className={`py-2.5 pl-2 text-right tabular-nums whitespace-nowrap ${changeClass}`}>
                 {quote.change === null || quote.changePercent === null ? (
                     na
                 ) : (

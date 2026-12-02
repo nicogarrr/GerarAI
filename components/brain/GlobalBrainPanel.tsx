@@ -316,8 +316,8 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
             ? // Maximizado el panel cubre casi toda la pantalla: fondo sólido,
               // sin transparencia; con /95 la barra inferior se veía detrás
               // del campo de texto (informe UX 29-oct, punto 9).
-              'top-4 bottom-4 left-4 right-4 w-auto h-auto bg-slate-950'
-            : 'inset-x-2 bottom-[calc(7rem+env(safe-area-inset-bottom))] top-20 bg-slate-950/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[420px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0'
+              'top-4 bottom-4 left-4 right-4 w-auto h-auto bg-surface-1'
+            : 'inset-x-2 bottom-[calc(7rem+env(safe-area-inset-bottom))] top-20 bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[420px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0'
             }`}
         >
             <DialogPortalContainerProvider value={portalContainer}>
@@ -341,7 +341,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                             onBlur={() => { if (!guideTicker.trim()) setShowGuideInput(false); }}
                             placeholder={t('brain.panel.tickerPlaceholder')}
                             ariaLabel={t('brain.panel.tickerAria')}
-                            className="w-full min-w-0 rounded-full border border-slate-700 bg-slate-900 px-2 text-slate-200"
+                            className="w-full min-w-0 rounded-full border border-gray-700 bg-surface-2 px-2 text-slate-200"
                         />
                         </div>
                     ) : (
@@ -350,7 +350,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                             onClick={() => { onClearKnowledge(); setShowGuideInput(true); }}
                             title={t('brain.panel.guideButtonTitle')}
                             aria-label={t('brain.panel.guideButtonAria')}
-                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-xs text-slate-400 hover:border-indigo-400 hover:text-slate-200"
+                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-gray-700 bg-surface-2 px-2 py-0.5 text-xs text-slate-400 hover:border-indigo-400 hover:text-slate-200"
                         >
                             {t('brain.panel.guideButton')}
                         </button>
@@ -407,7 +407,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
             {knowledge && <div className="shrink-0 flex flex-col gap-2 border-b border-slate-700 p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2"><span>{knowledge.documentTitle ? t('brain.panel.letterPrefix', { title: knowledge.documentTitle }) : knowledge.scope === 'letters' ? t('brain.panel.letters') : t('brain.panel.library')} · {t('brain.panel.doctrineNote')}</span><button type="button" className="min-h-11 text-indigo-300" onClick={() => onClearKnowledge()}>{t('brain.panel.backToChat')}</button></div>
                 <details><summary className="min-h-11 cursor-pointer py-2">{t('brain.panel.authorAnalysis')}</summary>
-                {!!knowledge.authors?.length && <label>{t('brain.panel.authorLabel')}<select aria-label={t('brain.panel.authorLabel')} value={author} onChange={e => setAuthor(e.target.value)} className="block min-h-11 w-full rounded bg-slate-900 p-2"><option value="">{t('brain.panel.allAuthors')}</option>{knowledge.authors.map(a => <option key={a} value={a}>{a}</option>)}</select></label>}
+                {!!knowledge.authors?.length && <label>{t('brain.panel.authorLabel')}<select aria-label={t('brain.panel.authorLabel')} value={author} onChange={e => setAuthor(e.target.value)} className="block min-h-11 w-full rounded border border-gray-700/80 bg-surface-2 p-2"><option value="">{t('brain.panel.allAuthors')}</option>{knowledge.authors.map(a => <option key={a} value={a}>{a}</option>)}</select></label>}
                 <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={analysis} onChange={e => setAnalysis(e.target.checked)} />{t('brain.panel.structuredAnalysis')}</label></details>
             </div>}
             <CardContent className="min-h-0 flex-1 p-0 overflow-hidden relative">
@@ -449,7 +449,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                                 <div className="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center shrink-0">
                                     <Bot aria-hidden="true" className="h-3 w-3 text-white" />
                                 </div>
-                                <div role="status" aria-live="polite" className="p-3 rounded-lg bg-slate-800 border border-slate-700 rounded-tl-none">
+                                <div role="status" aria-live="polite" className="p-3 rounded-lg bg-surface-2 border border-gray-700/70 rounded-tl-none">
                                     <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-400" />
                                     <span className="sr-only">{knowledge && analysis ? t('brain.panel.preparingAnalysis') : t('brain.panel.writing')}</span>
                                 </div>
@@ -459,7 +459,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                 </div>
             </CardContent>
 
-            <CardFooter className="shrink-0 flex-col gap-2 p-3 border-t border-slate-800 bg-slate-900/50">
+            <CardFooter className="shrink-0 flex-col gap-2 p-3 border-t border-gray-700/60 bg-surface-2/60">
                 {/* Sin cartel de disponibilidad en el panel: si el envío
                     falla, el error sale en el propio mensaje de respuesta
                     (handleSend), no como aviso fijo (producto, 17-nov-2026).
@@ -482,7 +482,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                         onKeyDown={e => { if (isSubmitShortcut(e)) { e.preventDefault(); void handleSend(); } }}
                         minLength={3} maxLength={1200} rows={2}
                         placeholder={t('brain.panel.libraryPlaceholder')}
-                        className="min-h-11 min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 p-2"
+                        className="min-h-11 min-w-0 flex-1 rounded border border-gray-700/80 bg-surface-2 p-2"
                     /> : <Input
                         ref={inputRef as React.RefObject<HTMLInputElement>}
                         id="global-brain-input"
@@ -551,7 +551,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                     dentro de la burbuja, como en ThesisMarkdown. */}
                 <div className={`min-w-0 p-3 rounded-lg text-sm overflow-hidden [overflow-wrap:anywhere] [&_pre]:max-w-full [&_pre]:overflow-x-auto ${m.role === 'user'
                     ? 'bg-blue-600 text-white rounded-tr-none'
-                    : 'bg-slate-800 text-slate-200 border border-slate-700 rounded-tl-none'
+                    : 'bg-surface-2 text-slate-200 border border-gray-700/70 rounded-tl-none'
                     }`}>
                     {m.role === 'assistant' && m.library ? (
                         <BrainLibraryAnswer result={m.library} />

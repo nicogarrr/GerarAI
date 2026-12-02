@@ -120,6 +120,7 @@
   "fichaVersionsCount": "{count} versiones",
   "fichaClaimsCount": "{count} afirmaciones",
   "fichaVersionHistory": "Historial de versiones y aprobaciones",
+  "fichaLatestVersionTag": "última v{version} · {status}",
   "fichaNoVersionHistory": "Aún no hay historial de versiones.",
   "fichaSameSummaryVersions": "{count} versiones seguidas con el mismo resumen (v{from}–v{to})",
   "fichaFirstVersionNoDiff": "Primera versión registrada o sin diff persistido.",
@@ -2206,6 +2207,9 @@
     "chPage": "pág. {page}",
     "chChecks": "Comprobación: {why}",
     "chRejected": "No se usa ({metric}, pág. {page}): {reason}",
+    "noticesTitle": "Estado y avisos del modelo",
+    "noticesCount": "{count} avisos",
+    "noticesCountOne": "1 aviso",
     "chMetric": {
       "revenue": "Ingresos / primas",
       "profitBeforeTax": "Resultado antes de impuestos",
