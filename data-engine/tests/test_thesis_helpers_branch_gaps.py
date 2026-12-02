@@ -183,3 +183,26 @@ def test_inputs_pipeline_solo_una_etapa_tambien_es_ok():
     assert out["status"] == "ok"
     assert out["recopilador"] == {"text": "inventario"}
     assert out["analista"] == {}
+
+
+@pytest.mark.parametrize(
+    ("status", "label"),
+    [
+        ("confirmed", "confirmado"),
+        ("single_source", "estimado: una sola fuente, no oficial"),
+        ("discrepancy", "estimado: fuentes en desacuerdo"),
+        ("primary_only", "estimado: fuente oficial de otro cierre"),
+    ],
+)
+def test_inputs_estimados_etiqueta_cada_estado(status, label):
+    text = ts.estimated_inputs_markdown({
+        "estimated_inputs": [{"metric": "net_debt", "status": status, "value": 1, "period": "FY2024"}]
+    })
+    assert f"({label};" in text
+
+
+def test_inputs_estimados_periodo_ausente_es_nd():
+    text = ts.estimated_inputs_markdown({
+        "estimated_inputs": [{"metric": "net_debt", "status": "confirmed", "value": 1}]
+    })
+    assert "periodo N/D" in text
