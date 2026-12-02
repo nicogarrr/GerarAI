@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import delete, desc, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.llm import LLMProvider, LLMRequest, Message, ResponseFormat
 from app.llm.chat_provider import create_background_llm_provider
 from app.llm.errors import ProviderDisabledError
@@ -62,6 +62,39 @@ KNOWLEDGE_DOCUMENT_TYPES = {
     "historical_case",
     "personal_postmortem",
 }
+
+PRIVATE_KNOWLEDGE_DOCUMENT_TYPES = frozenset({"own_thesis", "personal_note", "personal_postmortem"})
+PUBLIC_KNOWLEDGE_DOCUMENT_TYPES = frozenset({
+    "fund_letter",
+    "book",
+    "article",
+    "paper",
+    "sector_report",
+    "third_party_thesis",
+    "historical_case",
+})
+
+
+def is_publicly_shareable_knowledge_doc(document: KnowledgeDocument) -> bool:
+    """True SOLO si el documento es público y redistribuible de forma explícita.
+
+    Nunca comparte tipos privados (`own_thesis`, `personal_note`,
+    `personal_postmortem`), documentos marcados `visibility="tenant_private"`,
+    ni libros o cartas subidos por usuarios sin flag explícito ``public is True``
+    acompañado de licencia/permiso declarado (``public_license`` o ``license``).
+    """
+    doc_type = str(getattr(document, "document_type", "") or "").strip()
+    if doc_type in PRIVATE_KNOWLEDGE_DOCUMENT_TYPES or doc_type not in PUBLIC_KNOWLEDGE_DOCUMENT_TYPES:
+        return False
+    meta = getattr(document, "metadata_", None)
+    if not isinstance(meta, dict):
+        return False
+    if str(meta.get("visibility") or "").strip().lower() == "tenant_private":
+        return False
+    if meta.get("public") is not True:
+        return False
+    raw_license = meta.get("public_license") if isinstance(meta.get("public_license"), str) else meta.get("license")
+    return isinstance(raw_license, str) and bool(raw_license.strip())
 
 from app.services.prompt_registry import get_prompt
 
@@ -226,6 +259,7 @@ class KnowledgeLibraryService:
         language: str = "en",
         content_type: str | None = None,
         ticker: str | None = None,
+        extra_metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         normalized_ticker = normalize_knowledge_ticker(ticker)
         if not content:
@@ -283,6 +317,7 @@ class KnowledgeLibraryService:
                 "parser": parsed.parser,
                 "warnings": parsed.warnings,
                 "raw_size_bytes": len(content),
+                **(extra_metadata or {}),
             },
         )
         db.add(document)
@@ -837,7 +872,7 @@ class KnowledgeLibraryService:
         return contradictions
 
     @staticmethod
-    def document_dict(document: KnowledgeDocument) -> dict:
+    def document_dict(document: KnowledgeDocument, *, shared: bool = False) -> dict:
         return {
             "id": document.id,
             "collection_id": document.collection_id,
@@ -852,7 +887,62 @@ class KnowledgeLibraryService:
             "ticker": document.ticker,
             "metadata": document.metadata_,
             "created_at": document.created_at,
+            "shared": shared,
         }
+
+    @staticmethod
+    def _shared_public_documents(
+        db: Session,
+        *,
+        document_type: str | None = None,
+        status: str | None = None,
+        ticker: str | None = None,
+        extra_conditions: list[Any] | None = None,
+    ) -> list[KnowledgeDocument]:
+        if session_tenant_id(db) is None:
+            return []
+        statement = (
+            select(KnowledgeDocument)
+            .where(KnowledgeDocument.document_type.in_(sorted(PUBLIC_KNOWLEDGE_DOCUMENT_TYPES)))
+            .order_by(desc(KnowledgeDocument.created_at), KnowledgeDocument.id.asc())
+            .execution_options(include_all_tenants=True)
+        )
+        if document_type is not None:
+            statement = statement.where(KnowledgeDocument.document_type == document_type)
+        if status is not None:
+            statement = statement.where(KnowledgeDocument.status == status)
+        if ticker is not None and ticker.strip():
+            statement = statement.where(KnowledgeDocument.ticker == ticker.strip().upper())
+        for cond in extra_conditions or ():
+            statement = statement.where(cond)
+        deduped: dict[str, KnowledgeDocument] = {}
+        for document in db.scalars(statement).all():
+            if not is_publicly_shareable_knowledge_doc(document):
+                continue
+            key = document.checksum or f"{document.document_type}:{_compact(document.title)}:{_compact(document.author or '')}"
+            existing = deduped.get(key)
+            if existing is None or (existing.status != "ready" and document.status == "ready"):
+                deduped[key] = document
+        return list(deduped.values())
+
+    @staticmethod
+    def _document_filters(
+        *,
+        collection_id: int | None = None,
+        document_type: str | None = None,
+        status: str | None = None,
+        ticker: str | None = None,
+    ) -> list[Any]:
+        filters: list[Any] = []
+        if collection_id is not None:
+            filters.append(KnowledgeDocument.collection_id == collection_id)
+        if document_type is not None:
+            filters.append(KnowledgeDocument.document_type == document_type)
+        if status is not None:
+            filters.append(KnowledgeDocument.status == status)
+        if ticker is not None and ticker.strip():
+            filters.append(KnowledgeDocument.ticker == ticker.strip().upper())
+        return filters
 
     @staticmethod
     def list_documents(
@@ -860,31 +950,58 @@ class KnowledgeLibraryService:
         offset: int = 0, document_type: str | None = None, status: str | None = None,
         ticker: str | None = None,
     ) -> list[dict]:
+        filters = KnowledgeLibraryService._document_filters(
+            collection_id=collection_id,
+            document_type=document_type,
+            status=status,
+            ticker=ticker,
+        )
         statement = (
             select(KnowledgeDocument)
+            .where(*filters)
             .order_by(desc(KnowledgeDocument.created_at), desc(KnowledgeDocument.id))
             .limit(limit).offset(offset)
         )
-        if collection_id is not None:
-            statement = statement.where(KnowledgeDocument.collection_id == collection_id)
-        if document_type is not None:
-            statement = statement.where(KnowledgeDocument.document_type == document_type)
-        if status is not None:
-            statement = statement.where(KnowledgeDocument.status == status)
-        if ticker is not None and ticker.strip():
-            # Se guarda normalizado (upper): el filtro normaliza igual, asi
-            # ``?ticker=san.mc`` encuentra ``SAN.MC``.
-            statement = statement.where(KnowledgeDocument.ticker == ticker.strip().upper())
+        own_rows = list(db.scalars(statement).all())
+        if own_rows:
+            return [KnowledgeLibraryService.document_dict(document, shared=False) for document in own_rows]
+        if collection_id is not None or session_tenant_id(db) is None:
+            return []
+        own_total = db.scalar(
+            select(func.count())
+            .select_from(KnowledgeDocument)
+            .where(*tenant_filters(db, KnowledgeDocument), *filters)
+        ) or 0
+        if own_total > 0:
+            return []
+        shared = KnowledgeLibraryService._shared_public_documents(
+            db, document_type=document_type, status=status, ticker=ticker
+        )
         return [
-            KnowledgeLibraryService.document_dict(document)
-            for document in db.scalars(statement).all()
+            KnowledgeLibraryService.document_dict(document, shared=True)
+            for document in shared[offset : offset + limit]
         ]
+
+    @staticmethod
+    def shared_documents_page(db: Session, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
+        shared = KnowledgeLibraryService._shared_public_documents(db)
+        if not shared:
+            return {"items": [], "total": 0, "collection_counts": {}}
+        return {
+            "items": [
+                KnowledgeLibraryService.document_dict(document, shared=True)
+                for document in shared[offset : offset + limit]
+            ],
+            "total": len(shared),
+            "collection_counts": {},
+            "scope": "shared",
+        }
 
     @staticmethod
     def search_documents(
         db: Session, query: str, *, limit: int = 50, offset: int = 0,
     ) -> dict[str, Any]:
-        """Busca documentos del tenant por título, autor o ticker.
+        """Busca documentos del tenant por título, autor o ticker (o catálogo público verificado si el tenant no tiene documentos).
 
         Cada palabra de ``query`` debe aparecer (sin distinguir mayúsculas)
         en alguno de esos campos. ILIKE basta a esta escala (cientos de
@@ -906,18 +1023,38 @@ class KnowledgeLibraryService:
             )
         where = [*tenant_filters(db, KnowledgeDocument), *conditions]
         total = db.scalar(select(func.count()).select_from(KnowledgeDocument).where(*where)) or 0
-        statement = (
-            select(KnowledgeDocument).where(*where)
-            .order_by(desc(KnowledgeDocument.created_at), desc(KnowledgeDocument.id))
-            .limit(limit).offset(offset)
-        )
+        joined_query = " ".join(terms)
+        if total > 0 or session_tenant_id(db) is None:
+            statement = (
+                select(KnowledgeDocument).where(*where)
+                .order_by(desc(KnowledgeDocument.created_at), desc(KnowledgeDocument.id))
+                .limit(limit).offset(offset)
+            )
+            return {
+                "items": [
+                    KnowledgeLibraryService.document_dict(document, shared=False)
+                    for document in db.scalars(statement).all()
+                ],
+                "total": total,
+                "query": joined_query,
+                "scope": "tenant",
+            }
+        # Solo si el tenant aún no tiene biblioteca propia, busca en los
+        # documentos públicos compartidos (nunca si el tenant ya tiene corpus propio).
+        own_any = db.scalar(
+            select(func.count()).select_from(KnowledgeDocument).where(*tenant_filters(db, KnowledgeDocument))
+        ) or 0
+        if own_any > 0:
+            return {"items": [], "total": 0, "query": joined_query, "scope": "tenant"}
+        shared = KnowledgeLibraryService._shared_public_documents(db, extra_conditions=conditions)
         return {
             "items": [
-                KnowledgeLibraryService.document_dict(document)
-                for document in db.scalars(statement).all()
+                KnowledgeLibraryService.document_dict(document, shared=True)
+                for document in shared[offset : offset + limit]
             ],
-            "total": total,
-            "query": " ".join(terms),
+            "total": len(shared),
+            "query": joined_query,
+            "scope": "shared" if shared else "tenant",
         }
 
     @staticmethod
@@ -1008,19 +1145,76 @@ class KnowledgeLibraryService:
 
     @staticmethod
     def get_document(db: Session, document_id: int) -> dict | None:
-        """Un documento por id, con el numero total de fragmentos (``chunk_count``)."""
-        document = db.get(KnowledgeDocument, document_id)
-        if document is None:
+        """Un documento por id (propio o público compartido), con ``chunk_count``."""
+        document = db.scalar(
+            select(KnowledgeDocument).where(
+                KnowledgeDocument.id == document_id,
+                *tenant_filters(db, KnowledgeDocument),
+            )
+        )
+        if document is not None:
+            count = db.scalar(
+                select(func.count())
+                .select_from(KnowledgeChunk)
+                .where(
+                    KnowledgeChunk.knowledge_document_id == document_id,
+                    *tenant_filters(db, KnowledgeChunk),
+                )
+            )
+            return {**KnowledgeLibraryService.document_dict(document, shared=False), "chunk_count": int(count or 0)}
+        if session_tenant_id(db) is None:
+            return None
+        shared_doc = db.scalar(
+            select(KnowledgeDocument)
+            .where(KnowledgeDocument.id == document_id)
+            .execution_options(include_all_tenants=True)
+        )
+        if shared_doc is None or not is_publicly_shareable_knowledge_doc(shared_doc):
             return None
         count = db.scalar(
             select(func.count())
             .select_from(KnowledgeChunk)
-            .where(
-                KnowledgeChunk.knowledge_document_id == document_id,
-                *tenant_filters(db, KnowledgeChunk),
-            )
+            .where(KnowledgeChunk.knowledge_document_id == document_id)
+            .execution_options(include_all_tenants=True)
         )
-        return {**KnowledgeLibraryService.document_dict(document), "chunk_count": int(count or 0)}
+        return {**KnowledgeLibraryService.document_dict(shared_doc, shared=True), "chunk_count": int(count or 0)}
+
+    @staticmethod
+    def get_shared_document_chunks(
+        db: Session, document_id: int, *, limit: int = 200, offset: int = 0
+    ) -> list[dict] | None:
+        """Fragmentos de un documento público compartido y verificado (solo lectura)."""
+        if session_tenant_id(db) is None:
+            return None
+        shared_doc = db.scalar(
+            select(KnowledgeDocument)
+            .where(KnowledgeDocument.id == document_id)
+            .execution_options(include_all_tenants=True)
+        )
+        if not isinstance(shared_doc, KnowledgeDocument) or not is_publicly_shareable_knowledge_doc(shared_doc):
+            return None
+        chunks = db.scalars(
+            select(KnowledgeChunk)
+            .where(KnowledgeChunk.knowledge_document_id == document_id)
+            .order_by(KnowledgeChunk.chunk_index)
+            .offset(offset)
+            .limit(limit)
+            .execution_options(include_all_tenants=True)
+        ).all()
+        return [
+            {
+                "id": chunk.id,
+                "knowledge_document_id": chunk.knowledge_document_id,
+                "chunk_index": chunk.chunk_index,
+                "content": chunk.content,
+                "page_number": chunk.page_number,
+                "section_title": chunk.section_title,
+                "token_count": chunk.token_count,
+                "source_locator": chunk.source_locator,
+                "metadata": chunk.metadata_,
+            }
+            for chunk in chunks
+        ]
 
     @staticmethod
     def _strings(value: Any) -> list[str]:

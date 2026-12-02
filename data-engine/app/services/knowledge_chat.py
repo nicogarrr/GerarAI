@@ -194,6 +194,52 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
                 seen.add(group[i][0].id)
             if len(chosen) >= 6:
                 return chosen, "semantica_y_texto" if semantic else "solo_texto"
+    if chosen:
+        return chosen, "semantica_y_texto" if semantic else "solo_texto"
+    # Fallback de solo lectura al catálogo público verificado (metadata.public is True
+    # y licencia explícita) solo si el tenant no obtuvo fragmentos propios ni filtró por
+    # colección privada. Nunca filtra libros privados, notas ni own_thesis.
+    if terms and collection_id is None:
+        from app.services.knowledge_library_service import (
+            PUBLIC_KNOWLEDGE_DOCUMENT_TYPES,
+            is_publicly_shareable_knowledge_doc,
+        )
+
+        shared_stmt = (
+            select(KnowledgeChunk, KnowledgeDocument)
+            .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id)
+            .where(
+                KnowledgeDocument.status == "ready",
+                KnowledgeDocument.document_type.in_(sorted(PUBLIC_KNOWLEDGE_DOCUMENT_TYPES)),
+            )
+            .execution_options(include_all_tenants=True)
+        )
+        if scope == "letters":
+            shared_stmt = shared_stmt.where(KnowledgeDocument.document_type == "fund_letter")
+        if author:
+            shared_stmt = shared_stmt.where(KnowledgeDocument.author == author)
+        if document_id:
+            shared_stmt = shared_stmt.where(KnowledgeDocument.id == document_id)
+        shared_candidates = list(
+            db.execute(
+                shared_stmt.where(
+                    or_(*[KnowledgeChunk.content.icontains(term, autoescape=True) for term in terms])
+                )
+                .order_by(_phrase_priority(question, terms), KnowledgeChunk.id)
+                .limit(120)
+            ).all()
+        )
+        shared_scored = sorted(
+            (
+                (sum((2 if " " in t else 1) for t in terms if _fold(t) in _fold(row[0].content)), row)
+                for row in shared_candidates
+                if is_publicly_shareable_knowledge_doc(row[1])
+            ),
+            key=lambda item: -item[0],
+        )
+        if shared_scored and shared_scored[0][0] >= 2:
+            shared_scored = [item for item in shared_scored if item[0] >= 2]
+        return [row for _, row in shared_scored[:6]], "solo_texto"
     return chosen, "semantica_y_texto" if semantic else "solo_texto"
 
 

@@ -299,6 +299,11 @@ def ingest_free_corpus(db) -> dict:
                     source_url=source["url"],
                     language=source["language"],
                     publication_date=source.get("published_on"),
+                    extra_metadata={
+                        "public": True,
+                        "public_license": "public_investor_letter",
+                        "visibility": "public",
+                    },
                 )
                 db.commit()
                 if result["status"] == "duplicate":

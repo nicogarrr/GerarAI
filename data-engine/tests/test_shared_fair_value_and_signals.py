@@ -158,6 +158,7 @@ def world():
             source_url="https://letter.example/q3",
             publication_date=today,
             status="ready",
+            metadata_={"public": True, "public_license": "public_investor_letter"},
         )
         kdoc_priv = KnowledgeDocument(
             tenant_id=1,

@@ -195,5 +195,9 @@
     "completedEmpty": "The last extraction finished without finding any principles.",
     "principlesFoundOne": "{count} principle found.",
     "principlesFound": "{count} principles found."
-  }
+  },
+  "sharedBadge": "Shared",
+  "sharedLibraryBadge": "Shared library",
+  "sharedLibraryHint": "Public letters and documents with explicit permission from the shared catalog; your private notes and theses are never shared.",
+  "sharedReadOnlyHint": "Shared public read-only document."
 }
