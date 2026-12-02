@@ -75,3 +75,13 @@ def test_evidence_gate_ignores_uncited_and_nonmaterial_rows():
     assert gate(_case([good, bare]))["passed"] is True
     nonmaterial = {"artifact": {"claims": [{"text": "x", "material": False, "evidence_ids": ["ev-2"]}], "evidence": [bare]}}
     assert gate(nonmaterial)["passed"] is True
+
+
+def test_evidence_gate_rejects_impossible_dates():
+    from evals.gates import gate_evidence_sourced_and_dated as gate
+
+    base = {"id": "ev-1", "source": "s", "provenance": "OFICIAL"}
+    for bad in ("2026-99-99", "9999-99-99", "0000-00-00", "2026-09-01x", "2026-02-30", "2026-09-01 10:00"):
+        assert gate(_case([{**base, "as_of": bad}]))["passed"] is False, bad
+    for good in ("2026-09-01", "2026-09-01T10:00:00Z"):
+        assert gate(_case([{**base, "as_of": good}]))["passed"] is True, good

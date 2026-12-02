@@ -10,6 +10,7 @@ devuelve {"gate", "passed", "details"}.
 from __future__ import annotations
 
 import re
+from datetime import date
 
 REQUIRED_ARTIFACT_KEYS = {
     "ticker": str,
@@ -173,7 +174,18 @@ def gate_material_claims_have_evidence(case: dict) -> dict:
 
 
 _PROVENANCE_LABELS = {"OFICIAL", "INFERIDO", "SIN_DATOS"}
-_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+def _is_iso_date(value: object) -> bool:
+    """A real calendar date, optionally followed by a time ("2026-09-01T10:00")."""
+    text = str(value or "")
+    if len(text) > 10 and text[10] != "T":
+        return False
+    try:
+        date.fromisoformat(text[:10])
+    except ValueError:
+        return False
+    return True
 
 
 def gate_evidence_sourced_and_dated(case: dict) -> dict:
@@ -197,7 +209,7 @@ def gate_evidence_sourced_and_dated(case: dict) -> dict:
             problems.append(f"evidencia {eid} sin fuente")
         if row.get("provenance") not in _PROVENANCE_LABELS:
             problems.append(f"evidencia {eid} sin etiqueta de procedencia valida")
-        if not _ISO_DATE.match(str(row.get("as_of") or "")):
+        if not _is_iso_date(row.get("as_of")):
             problems.append(f"evidencia {eid} sin fecha as_of ISO")
     return _result("evidence_sourced_and_dated", not problems, problems[:10])
 
