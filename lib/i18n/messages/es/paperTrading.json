@@ -23,7 +23,8 @@
     "historyPanel": "Historial de operaciones",
     "historyLabel": "Historial de operaciones",
     "notWired": "El registro en servidor todavía no está conectado; el formulario se activará cuando lo esté.",
-    "loadMoreError": "No se pudo cargar más historial: {error}"
+    "loadMoreError": "No se pudo cargar más historial: {error}",
+    "splitPanel": "Split de acciones"
   },
   "valuation": {
     "valuedCoverage": "Valoradas {valued} de {count} con cotización del proveedor.",
@@ -247,6 +248,26 @@
     "splitOptions": "split {id} ({symbol}): hay opciones abiertas sobre {symbol}; la demo no ajusta contratos",
     "docSplitNoDate": "doc {id}: split sin executedAt válido; no entra en el libro",
     "docSplitIncoherent": "doc {id}: split con datos de precio, comisión, fx o contrato, o cantidad incoherente (corrupción); no entra en el libro",
-    "docSplitInvalid": "doc {id}: split inválido (símbolo o razón); no entra en el libro"
+    "docSplitInvalid": "doc {id}: split inválido (símbolo o razón); no entra en el libro",
+    "splitNoPosition": "split {id} ({symbol}): no hay posición abierta en esa fecha; no aplicado"
+  },
+  "split": {
+    "ariaLabel": "Registrar split de acciones",
+    "symbolLabel": "Símbolo",
+    "newLabel": "Acciones nuevas",
+    "oldLabel": "por cada antiguas",
+    "dateLabel": "Fecha del split",
+    "note": "No mueve efectivo: reescala cantidad y coste de tu posición abierta. Solo acciones; no ajusta opciones ni dividendos.",
+    "symbolRequired": "Indica el símbolo.",
+    "ratioInvalid": "La razón debe ser dos enteros entre 1 y 1000.",
+    "ratioSame": "Un split 1:1 no cambia nada.",
+    "dateRequired": "Indica la fecha del split.",
+    "dateFuture": "La fecha no puede ser futura.",
+    "filled": "Split registrado.",
+    "rejected": "Split rechazado: {reason}",
+    "duplicateFill": "Este split ya estaba registrado.",
+    "duplicateRejected": "Este split ya se había rechazado: {reason}",
+    "submit": "Registrar split",
+    "submitPending": "Registrando…"
   }
 }

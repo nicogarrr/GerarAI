@@ -6,6 +6,7 @@ import { ManualDemoPanel } from '@/components/paper-trading/ManualDemoPanel';
 import { PageHeader } from '@/components/ui/page-header';
 import {
     convertManualDemoCurrency,
+    registerManualDemoSplit,
     getManualDemoAccount,
     getManualDemoValuation,
     placeManualOrder,
@@ -15,7 +16,7 @@ import { getDemoOptionChain } from '@/lib/actions/demo-option-chain.actions';
 import type { RefreshResult } from '@/components/paper-trading/ManualDemoPanel';
 import { getT } from '@/lib/i18n/server';
 import type { DemoValuation } from '@/lib/market/demo-valuation';
-import type { DemoStateView, FillSubmit, FxSubmit, HistoryPageResult, HistoryRow, SubmitResult } from '@/components/paper-trading/submit';
+import type { DemoStateView, FillSubmit, FxSubmit, SplitSubmit, HistoryPageResult, HistoryRow, SubmitResult } from '@/components/paper-trading/submit';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -216,6 +217,14 @@ export default async function PaperTradingPage() {
         return { ok: true, outcome: result.outcome, reason: result.reason, state: result.state };
     }
 
+    async function submitSplit(input: SplitSubmit): Promise<SubmitResult> {
+        'use server';
+        const result = await registerManualDemoSplit(input);
+        if (!result.ok) return { ok: false, error: result.message };
+        if (result.outcome === 'rejected') revalidatePath('/paper-trading');
+        return { ok: true, outcome: result.outcome, reason: result.reason, state: result.state };
+    }
+
     async function refreshValuation(): Promise<RefreshResult> {
         'use server';
         const result = await getManualDemoValuation();
@@ -260,6 +269,7 @@ export default async function PaperTradingPage() {
                 loadMoreHistory={loadMoreHistory}
                 submitFill={submitFill}
                 submitFx={submitFx}
+                submitSplit={submitSplit}
                 fetchOptionChain={getDemoOptionChain}
                 valuation={valuation}
                 valuationAsOf={valuationAsOf}

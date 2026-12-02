@@ -88,6 +88,11 @@ export function computeManualDemoAccount(
         }
         const suffix = `|A:${symbol}`;
         const keys = [...lots.keys()].filter((k) => k.endsWith(suffix) && (lots.get(k) ?? []).length > 0);
+        const hasOptions = [...lots.keys()].some((k) => k.includes(`|O:${symbol}:`) && (lots.get(k) ?? []).length > 0);
+        if (keys.length === 0) {
+            violations.push(vmsg(hasOptions ? 'paperTrading.violations.splitOptions' : 'paperTrading.violations.splitNoPosition', { id: split.clientOrderId, symbol }));
+            return;
+        }
         // Sin acciones fraccionarias en la demo: si algún lote no queda entero
         // (contrasplit), NO se aplica a ese símbolo y queda visible.
         for (const k of keys) {
@@ -104,7 +109,7 @@ export function computeManualDemoAccount(
                 lot.price = (lot.price * ratioOld) / ratioNew;
             }
         }
-        if ([...lots.keys()].some((k) => k.includes(`|O:${symbol}:`) && (lots.get(k) ?? []).length > 0)) {
+        if (hasOptions) {
             violations.push(vmsg('paperTrading.violations.splitOptions', { id: split.clientOrderId, symbol }));
         }
     };

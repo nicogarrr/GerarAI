@@ -170,6 +170,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
         'formulario controlado del ticket manual (estado, validacion y envio)',
     'components/paper-trading/FxTicket.tsx':
         'formulario controlado de la conversion de divisa manual',
+    'components/paper-trading/SplitTicket.tsx':
+        'formulario controlado del split de acciones manual',
     'components/paper-trading/AccountSummary.tsx':
         'hooks i18n (useT/useFormat) dentro del arbol cliente de ManualDemoPanel',
     'components/paper-trading/LedgerTable.tsx':

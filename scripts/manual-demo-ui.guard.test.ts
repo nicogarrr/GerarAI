@@ -199,7 +199,7 @@ test('un rechazo confirmado revalida /paper-trading: el Historial no puede queda
     const page = readFileSync(PAGE, 'utf8');
     assert.match(page, /import \{ revalidatePath \} from 'next\/cache'/, 'la página debe importar revalidatePath');
     const sites = page.match(/if \(result\.outcome === 'rejected'\) revalidatePath\('\/paper-trading'\)/g) ?? [];
-    assert.equal(sites.length, 2, 'submitFill y submitFx deben revalidar tras un rechazo confirmado');
+    assert.equal(sites.length, 3, 'submitFill, submitFx y submitSplit deben revalidar tras un rechazo confirmado');
 });
 
 test('el historial es paginado: cursor estable cableado página -> panel -> paginación', () => {

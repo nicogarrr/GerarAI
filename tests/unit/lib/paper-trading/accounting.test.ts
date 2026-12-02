@@ -279,3 +279,16 @@ describe('split: mensajes de violation vía i18n', () => {
         expect(paperTradingMessage(opt.violations[0], 'en')).toContain('open options on AAPL');
     });
 });
+
+describe('split sin posición en su fecha', () => {
+    it('queda en violations (es y en) y no cambia nada', async () => {
+        const { paperTradingMessage } = await import('@/lib/paper-trading/messages-en');
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            { kind: 'split', symbol: 'SAN', ratioNew: 2, ratioOld: 1, executedAt: 1_700_000_000_000, source: 'manual-simulado', clientOrderId: 'np-1' },
+            fill({ quantity: 10, price: 4, executedAt: 1_800_000_000_000 }),
+        ]);
+        expect(state.positions[0]).toMatchObject({ quantity: 10, avgCost: 4 });
+        expect(state.violations[0]).toBe('split np-1 (SAN): no hay posición abierta en esa fecha; no aplicado');
+        expect(paperTradingMessage(state.violations[0], 'en')).toBe('split np-1 (SAN): position not open on that date; not applied');
+    });
+});
