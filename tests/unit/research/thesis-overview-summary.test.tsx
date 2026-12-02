@@ -13,9 +13,13 @@ describe('overview latest thesis summary', () => {
   render(<ThesisSummary thesis={thesis} model={{ publishable: true }} />);
   expect(screen.getByText(thesis.executive_summary)).toBeInTheDocument();
  });
- it.each(['draft', 'approved', 'final'])('does not expose %s text against a publishable model', (status) => {
+ it.each(['draft', 'approved'])('does not expose %s text against a publishable model', (status) => {
   render(<ThesisSummary thesis={{ ...thesis, status }} model={{ publishable: true }} />);
   expect(screen.queryByText(/65,1/)).not.toBeInTheDocument();
   expect(screen.getByRole('note')).toHaveTextContent('la tesis no está publicada');
+ });
+ it('expone la final auditada con modelo publicable (marca de agua en la ficha)', () => {
+  render(<ThesisSummary thesis={{ ...thesis, status: 'final' }} model={{ publishable: true }} />);
+  expect(screen.getByText(/65,1/)).toBeInTheDocument();
  });
 });
