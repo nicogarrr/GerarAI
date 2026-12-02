@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 // cada página (avatar de la cabecera, Guardar, Reintentar, Evaluar ahora).
 // En escritorio no cambia nada.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-all duration-200 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-all duration-150 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
   {
     variants: {
       variant: {
@@ -17,11 +17,11 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm",
         outline:
-          "border border-gray-700/50 bg-gray-800/50 hover:bg-gray-700/50 hover:text-foreground",
+          "border border-gray-700/70 bg-surface-1/80 text-gray-200 hover:border-gray-600 hover:bg-surface-2 hover:text-gray-50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:
-          "hover:bg-gray-700/30 hover:text-foreground",
+          "hover:bg-surface-2/70 hover:text-gray-100",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

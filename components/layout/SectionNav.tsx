@@ -74,13 +74,13 @@ export default function SectionNav(){
  // Activo neutro (gris claro sobre surface-2), igual que el item activo del
  // sidebar: el teal queda para acciones y datos, no para "estoy aqui".
  return <div className="-mx-4 mb-4 border-b border-gray-800 px-4 pb-1 sm:mx-0 sm:mb-6 sm:border-b-0 sm:px-0 sm:pb-0">
-  <button disabled={!ready} aria-controls="subnav-seccion-lista" aria-expanded={open} className="-ml-3 inline-flex min-h-11 items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-gray-200 sm:hidden" onClick={toggle} type="button">
+  <button disabled={!ready} aria-controls="subnav-seccion-lista" aria-expanded={open} className="-ml-3 inline-flex min-h-11 items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-gray-200 transition-colors hover:text-teal-300 sm:hidden" onClick={toggle} type="button">
    {currentItem?t(currentItem.subnavLabelKey??currentItem.labelKey):t('shell.sectionNav.sections')}
    {open?<ChevronUp aria-hidden className="text-gray-500" size={16}/>:<ChevronDown aria-hidden className="text-gray-500" size={16}/>}
   </button>
-  <nav aria-label={t('shell.sectionNav.ariaLabel')} className={`${open?'block':'hidden'} sm:block sm:border-b sm:border-gray-800 sm:pb-3`} id="subnav-seccion-lista"><OverflowScrollRegion hint={t('shell.sectionNav.scrollHint')} label={t('shell.sectionNav.ariaLabel')} regionClassName="[-ms-overflow-style:none] [scrollbar-width:none] sm:overflow-visible [&::-webkit-scrollbar]:hidden"><div className="flex flex-nowrap gap-1.5 sm:flex-wrap">{items.map((item)=>{
+  <nav aria-label={t('shell.sectionNav.ariaLabel')} className={`${open?'block':'hidden'} sm:block sm:border-b sm:border-gray-700/50 sm:pb-3`} id="subnav-seccion-lista"><OverflowScrollRegion hint={t('shell.sectionNav.scrollHint')} label={t('shell.sectionNav.ariaLabel')} regionClassName="[-ms-overflow-style:none] [scrollbar-width:none] sm:overflow-visible [&::-webkit-scrollbar]:hidden"><div className="flex flex-nowrap gap-1.5 sm:flex-wrap">{items.map((item)=>{
    const active=item.href===current;
-   return <Link key={item.href} href={item.href} scroll={false} aria-current={active?'page':undefined} className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${active?'bg-gray-800 font-medium text-gray-100':'text-gray-400 hover:bg-gray-800/60 hover:text-gray-100'}`}>{t(item.subnavLabelKey??item.labelKey)}<LinkPendingIndicator /></Link>;
+   return <Link key={item.href} href={item.href} scroll={false} aria-current={active?'page':undefined} className={`inline-flex min-h-11 sm:min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-all ${active?'bg-surface-2 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/70 shadow-xs':'text-gray-400 hover:bg-surface-2/60 hover:text-gray-100'}`}>{t(item.subnavLabelKey??item.labelKey)}<LinkPendingIndicator /></Link>;
   })}</div></OverflowScrollRegion></nav>
  </div>;
 }

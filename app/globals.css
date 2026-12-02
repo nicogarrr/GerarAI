@@ -164,7 +164,9 @@
         @apply border-border outline-ring/50;
     }
     body {
-        @apply bg-gray-900 text-foreground;
+        @apply bg-gray-900 text-foreground selection:bg-teal-400/25 selection:text-teal-100;
+        scrollbar-width: thin;
+        scrollbar-color: rgb(63 63 70 / 0.6) transparent;
     }
 
     /*
@@ -246,6 +248,13 @@
         @apply mx-auto w-full max-w-[1600px] px-4 md:px-6 lg:px-8;
     }
 
+    .surface-card {
+        box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.04), 0 1px 2px 0 rgb(0 0 0 / 0.35);
+    }
+    .surface-elevated {
+        box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.06), 0 12px 32px -4px rgb(0 0 0 / 0.65);
+    }
+
     /* CTA de marca. Alias visual del primario de `Button` (mismos tokens y
      * mismo hover): no es una segunda receta de color. Solo aporta la altura
      * de CTA y el cursor. */
@@ -257,7 +266,7 @@
      * variable, asi que el desfase de 4-5px que antes escondia el borde
      * superior del sidebar bajo el header no puede volver a aparecer. */
     .header {
-        @apply z-50 flex h-[var(--header-h)] w-full items-center bg-gray-800/80 backdrop-blur-md border-b border-gray-700/50;
+        @apply z-50 flex h-[var(--header-h)] w-full items-center border-b border-gray-700/60 bg-gray-900/85 backdrop-blur-xl;
     }
     /* El padding horizontal vive solo en `.container`: antes se sumaba tres
      * veces (.container px-4/6/8 + .header-wrapper px-6 + px-4 sm:px-6 inline)
@@ -324,13 +333,13 @@
      * dvh para que el conjunto nunca supere el viewport.
      */
     .search-dialog {
-        @apply !bg-gray-800/95 backdrop-blur-xl sm:min-w-[560px] lg:min-w-[720px] border-gray-700/50 fixed top-[8vh] left-1/2 -translate-x-1/2 translate-y-0;
+        @apply !bg-surface-1/95 backdrop-blur-xl sm:min-w-[560px] lg:min-w-[720px] border-gray-700/70 fixed top-[8vh] left-1/2 -translate-x-1/2 translate-y-0;
     }
     .search-field {
-        @apply !bg-gray-800/95 border-b border-gray-700/50 relative;
+        @apply !bg-surface-1/95 border-b border-gray-700/60 relative;
     }
     .search-list {
-        @apply !bg-gray-800/95 max-h-[min(400px,55dvh)];
+        @apply !bg-surface-1/95 max-h-[min(400px,55dvh)];
     }
     .search-list-indicator {
         @apply px-5 py-2;
@@ -339,7 +348,7 @@
         @apply py-6 !bg-transparent text-center text-gray-500;
     }
     .search-input {
-        @apply !bg-gray-800/95 border-0 text-gray-300 placeholder:text-gray-500 focus:ring-0 text-base h-14 pr-10;
+        @apply !bg-surface-1/95 border-0 text-gray-300 placeholder:text-gray-500 focus:ring-0 text-base h-14 pr-10;
     }
     .search-loader {
         @apply absolute right-12 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 animate-spin;
@@ -348,7 +357,7 @@
         @apply px-4 py-2 text-sm font-medium text-gray-400 bg-gray-700/30 border-b border-gray-700/50;
     }
     .search-item {
-        @apply rounded-none px-1 my-1 w-full data-[selected=true]:bg-gray-700/50;
+        @apply rounded-none px-1 my-1 w-full data-[selected=true]:bg-surface-2/90;
     }
     .search-item-link {
         @apply px-2 py-2 w-full cursor-pointer border-b border-gray-700/30 last:border-b-0 transition-all flex items-center gap-3;
@@ -369,7 +378,7 @@
         @apply flex min-h-dvh flex-col text-gray-300;
     }
     .public-header {
-        @apply sticky top-0 z-50 border-b border-gray-700/50 bg-gray-800/80 backdrop-blur-md;
+        @apply sticky top-0 z-50 border-b border-gray-700/60 bg-gray-900/85 backdrop-blur-xl;
     }
     /* Una sola fila en TODOS los viewports: la lista de paginas vive en el
      * drawer de PublicMobileNav por debajo de md en vez de en una segunda fila

@@ -235,7 +235,7 @@ export function RecordList({
         setRecords((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
 
     return (
-        <Card className="rounded-lg border border-gray-700">
+        <Card className="rounded-xl border-gray-700/60">
             <CardHeader className={`flex flex-col gap-3 border-b border-gray-700/50 pb-4 sm:flex-row sm:items-center sm:justify-between sm:space-y-0${hideTitle ? ' items-end' : ''}`}>
                 {hideTitle ? (
                     <CardTitle as={titleAs} className="sr-only">{title}</CardTitle>
@@ -334,7 +334,7 @@ export function RecordList({
                             {visibleRecords.map((record, localIndex) => {
                                 const index = pageStart + localIndex;
                                 return (
-                                <li className="min-w-0 rounded-xl border border-gray-700/50 bg-gray-800/40 p-4" key={index}>
+                                <li className="min-w-0 rounded-xl border border-gray-700/60 bg-surface-2/40 p-4" key={index}>
                                     <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
                                         {visibleColumns.map((column) => {
                                             const href = cellHref(record, index, column);
@@ -458,7 +458,7 @@ export function RecordDetail({
         : [];
 
     return (
-        <Card className="rounded-lg border border-gray-700">
+        <Card className="rounded-xl border-gray-700/60">
             <CardHeader className="flex flex-col gap-3 border-b border-gray-700/50 pb-4 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
                 <div className="flex items-center gap-3">
                     {icon}
@@ -491,9 +491,9 @@ export function RecordDetail({
                 {!data || entries.length === 0 ? (
                     <EmptyState action={emptyAction} icon={Inbox} title={resolvedEmptyMessage} />
                 ) : (
-                    <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-gray-700/50 bg-gray-700/40 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-700/50 bg-gray-700/40 sm:grid-cols-2">
                         {entries.map(([key, value]) => (
-                            <div key={key} className="flex flex-col gap-1 bg-surface-0/60 p-3">
+                            <div key={key} className="flex flex-col gap-1 bg-surface-0/70 p-3.5">
                                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{columnLabels?.[key] ?? key}</span>
                                 <span className="break-words text-sm text-gray-200">
                                     <span className={formatColumns?.[key] ? "whitespace-pre-line" : "line-clamp-4"}>{formatColumns?.[key] ? formatColumns[key](value, data!) : formatRecordValue(value, t)}</span>

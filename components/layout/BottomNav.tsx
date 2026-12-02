@@ -48,7 +48,9 @@ export default function BottomNav() {
                                     onClick={() => openBrain()}
                                     type="button"
                                 >
-                                    <BrainGlassesIcon aria-hidden="true" className="h-5 w-5 text-teal-300" />
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-400/10 ring-1 ring-teal-400/25">
+                                        <BrainGlassesIcon aria-hidden="true" className="h-4 w-4 text-teal-300" />
+                                    </span>
                                     <span>{t('brain.name')}</span>
                                 </button>
                             </li>
@@ -60,8 +62,10 @@ export default function BottomNav() {
                             <IntentLink
                                 href={item.href}
                                 aria-current={active ? (isNavItemExact(pathname, item.href) ? 'page' : 'true') : undefined}
-                                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-[360px]:text-xs transition-colors ${
-                                    active ? 'text-teal-300' : 'text-gray-500 hover:text-gray-300'
+                                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-[360px]:text-xs transition-colors ${
+                                    active
+                                        ? 'text-teal-300 before:absolute before:top-0 before:h-0.5 before:w-6 before:rounded-full before:bg-teal-400'
+                                        : 'text-gray-500 hover:text-gray-300'
                                 }`}
                             >
                                 <item.icon aria-hidden="true" className="h-5 w-5" />

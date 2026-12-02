@@ -37,22 +37,22 @@ export default function Breadcrumbs() {
 
   return (
     <nav aria-label={t('shell.breadcrumbs.aria')} className="mb-4 hidden md:block">
-      <ol className="flex flex-wrap items-center gap-1 text-sm text-gray-500">
+      <ol className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-gray-500">
         {crumbs.map((crumb, index) => {
           const isLast = index === crumbs.length - 1;
           const text = crumb.labelKey ? t(crumb.labelKey) : crumb.rawLabel;
           return (
-            <li className="flex items-center gap-1" key={`${text}-${index}`}>
-              {index > 0 && <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+            <li className="flex items-center gap-1.5" key={`${text}-${index}`}>
+              {index > 0 && <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-500" />}
               {isLast || !crumb.href ? (
                 <span
                   aria-current={isLast ? 'page' : undefined}
-                  className="max-w-[24ch] truncate text-gray-300"
+                  className="max-w-[24ch] truncate text-gray-200"
                 >
                   {text}
                 </span>
               ) : (
-                <Link href={crumb.href} className="max-w-[24ch] truncate hover:text-teal-300">{text}</Link>
+                <Link href={crumb.href} className="max-w-[24ch] truncate transition-colors hover:text-teal-300">{text}</Link>
               )}
             </li>
           );
