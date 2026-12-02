@@ -140,7 +140,9 @@ export function macdSeries(closes: readonly number[], fast = 12, slow = 26, sign
     return { macd, signal, histogram: macd.map((value, i) => value - signal[i]) };
 }
 
-/** RSI de Wilder (semilla SMA + suavizado de Wilder); null antes de `period`. */
+/** RSI de Wilder (semilla SMA + suavizado de Wilder); null antes de `period`.
+ *  Serie sin movimiento (ganancia y pérdida media 0) = 50 neutro, como el
+ *  estocástico en rango plano; 100 solo con ganancias reales y pérdida 0. */
 export function rsiSeries(closes: readonly number[], period = 14): (number | null)[] {
     const out: (number | null)[] = new Array(closes.length).fill(null);
     if (!Number.isInteger(period) || period <= 0 || closes.length <= period) return out;
@@ -150,14 +152,20 @@ export function rsiSeries(closes: readonly number[], period = 14): (number | nul
         if (change > 0) avgGain += change; else avgLoss -= change;
     }
     avgGain /= period; avgLoss /= period;
-    out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    out[period] = rsiFromAverages(avgGain, avgLoss);
     for (let i = period + 1; i < closes.length; i++) {
         const change = closes[i] - closes[i - 1];
         avgGain = (avgGain * (period - 1) + Math.max(change, 0)) / period;
         avgLoss = (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
-        out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+        out[i] = rsiFromAverages(avgGain, avgLoss);
     }
     return out;
+}
+
+function rsiFromAverages(avgGain: number, avgLoss: number): number {
+    if (avgGain === 0 && avgLoss === 0) return 50;
+    if (avgLoss === 0) return 100;
+    return 100 - 100 / (1 + avgGain / avgLoss);
 }
 
 export type StochasticSeries = { k: (number | null)[]; d: (number | null)[] };
@@ -212,7 +220,8 @@ export function kstSeries(
     const signal: (number | null)[] = new Array(n).fill(null);
     const smoothed = rocPeriods.map((rocPeriod, idx) => {
         const roc: (number | null)[] = new Array(n).fill(null);
-        for (let i = rocPeriod; i < n; i++) roc[i] = 100 * (closes[i] / closes[i - rocPeriod] - 1);
+        // Cierre previo 0 (o negativo): sin ROC, nunca Infinity/NaN.
+        for (let i = rocPeriod; i < n; i++) roc[i] = closes[i - rocPeriod] > 0 ? 100 * (closes[i] / closes[i - rocPeriod] - 1) : null;
         const out: (number | null)[] = new Array(n).fill(null);
         for (let i = 0; i < n; i++) out[i] = smaWindow(roc, i, smaPeriods[idx]);
         return out;

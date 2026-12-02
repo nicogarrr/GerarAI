@@ -286,7 +286,21 @@ describe('indicadores técnicos: bordes sin inventar datos', () => {
         const { k } = stochasticSeries(flat);
         expect(k[13]).toBe(50);
         expect(cciSeries(flat)[19]).toBe(0);
-        expect(rsiSeries(flat.map((bar) => bar.close))[14]).toBe(100);
+        expect(rsiSeries(flat.map((bar) => bar.close))[14]).toBe(50);
+    });
+
+    it('RSI 100 solo con ganancias reales y pérdidas 0 (serie plana da 50)', () => {
+        const rising = Array.from({ length: 20 }, (_, i) => 10 + i);
+        expect(rsiSeries(rising)[14]).toBe(100);
+        expect(rsiSeries(rising)[19]).toBe(100);
+    });
+
+    it('un cierre a 0 no produce Infinity ni NaN en el ROC del KST', () => {
+        const closes = Array.from({ length: 60 }, (_, i) => (i === 25 ? 0 : 10 + i / 10));
+        const { kst, signal } = kstSeries(closes);
+        for (const value of [...kst, ...signal]) {
+            if (value !== null) expect(Number.isFinite(value)).toBe(true);
+        }
     });
 });
 
