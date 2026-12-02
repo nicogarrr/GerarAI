@@ -65,6 +65,7 @@ SEC_ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{d
 #: usa su propio UA de navegador con contacto (``resolve_user_agent``): bloquea
 #: los UA de producto aunque lleven email.
 USER_AGENT = "GerarAI/0.1 (clinical catalysts; +mailto:contact@example.com)"
+# nosemgrep: gerarai-direct-http-client -- hosts fijos (clinicaltrials.gov, api.fda.gov, data.sec.gov, www.sec.gov) como constantes del modulo, sin follow_redirects, sin URLs de usuario
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 DEFAULT_RECENT_DAYS = 365
 MAX_FUTURE_DAYS = 1095  # 3 años; un fin primario más lejano no es accionable.
@@ -347,6 +348,7 @@ def fetch_clinical_trials(
     """Descarga hasta ``max_pages`` páginas y parsea los ensayos válidos."""
     today = today or date.today()
     owned = client is None
+    # nosemgrep: gerarai-direct-http-client -- hosts fijos (clinicaltrials.gov, api.fda.gov, data.sec.gov, www.sec.gov) como constantes del modulo, sin follow_redirects, sin URLs de usuario
     active_client = client if client is not None else httpx.Client(timeout=TIMEOUT)
     params: dict[str, Any] = {
         "query.spons": company_name,
@@ -493,6 +495,7 @@ def fetch_openfda_approvals(
     if not query_name:
         return []
     owned = client is None
+    # nosemgrep: gerarai-direct-http-client -- hosts fijos (clinicaltrials.gov, api.fda.gov, data.sec.gov, www.sec.gov) como constantes del modulo, sin follow_redirects, sin URLs de usuario
     active_client = client if client is not None else httpx.Client(timeout=TIMEOUT)
     try:
         payload = _request_json(
@@ -637,6 +640,7 @@ def fetch_sec_8k_events(
         raise ClinicalCatalystsSourceError(SOURCE_SEC_8K, "sin CIK")
     today = today or date.today()
     owned = client is None
+    # nosemgrep: gerarai-direct-http-client -- hosts fijos (clinicaltrials.gov, api.fda.gov, data.sec.gov, www.sec.gov) como constantes del modulo, sin follow_redirects, sin URLs de usuario
     active_client = client if client is not None else httpx.Client(timeout=TIMEOUT)
     try:
         throttle()
@@ -678,6 +682,7 @@ def collect_company_catalysts(
     """
     today = today or date.today()
     owned = client is None
+    # nosemgrep: gerarai-direct-http-client -- hosts fijos (clinicaltrials.gov, api.fda.gov, data.sec.gov, www.sec.gov) como constantes del modulo, sin follow_redirects, sin URLs de usuario
     active_client = client if client is not None else httpx.Client(timeout=TIMEOUT)
     future: list[dict[str, Any]] = []
     past_events: list[dict[str, Any]] = []
