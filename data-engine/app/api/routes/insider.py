@@ -203,6 +203,7 @@ def insider_filings(
             # los muestra. Fallback de solo lectura entre tenants.
             shared_total = (
                 db.scalar(
+                    # nosemgrep: gerarai-tenant-include-all-in-api -- lectura compartida de solo lectura, cerrada por los tests de #6247
                     select(func.count())
                     .select_from(InsiderFiling)
                     .where(InsiderFiling.issuer_ticker == wanted)
@@ -213,6 +214,7 @@ def insider_filings(
             if shared_total:
                 filings = list(
                     db.scalars(
+                        # nosemgrep: gerarai-tenant-include-all-in-api -- lectura compartida de solo lectura, cerrada por los tests de #6247
                         page_stmt.limit(limit)
                         .offset(offset)
                         .execution_options(include_all_tenants=True)
@@ -246,6 +248,7 @@ def insider_filings(
                 # Las filas de transacción viven en el mismo tenant que su
                 # filing: la lectura compartida debe abarcar ambas o el panel
                 # enseñaría el filing sin operaciones.
+                # nosemgrep: gerarai-tenant-include-all-in-api -- lectura compartida de solo lectura, cerrada por los tests de #6247
                 tx_stmt = tx_stmt.execution_options(include_all_tenants=True)
             for tx in db.scalars(tx_stmt).all():
                 txs_by_filing[tx.filing_id].append(tx)
