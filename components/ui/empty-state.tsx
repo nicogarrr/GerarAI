@@ -37,20 +37,24 @@ function EmptyState({
   return (
     <div
       className={cn(
-        'rounded-lg border border-dashed border-gray-700/50 p-8 text-center',
+        'rounded-xl border border-dashed border-gray-700/60 bg-surface-1/60 px-6 py-10 text-center',
         className
       )}
     >
-      {Icon ? <Icon aria-hidden className="mx-auto h-8 w-8 text-gray-500" /> : null}
+      {Icon ? (
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-gray-700/60 bg-surface-2/80">
+          <Icon aria-hidden className="h-5 w-5 text-gray-400" />
+        </div>
+      ) : null}
       {React.createElement(
         titleAs,
-        { className: cn('break-words text-base font-semibold text-gray-100', Icon && 'mt-3') },
+        { className: cn('break-words text-base font-semibold tracking-tight text-gray-100', Icon && 'mt-3.5') },
         title
       )}
       {description ? (
-        <p className="mx-auto mt-1 max-w-xl break-words text-sm text-gray-500">{description}</p>
+        <p className="mx-auto mt-1.5 leading-relaxed max-w-xl break-words text-sm text-gray-500">{description}</p>
       ) : null}
-      {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
+      {action ? <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div> : null}
     </div>
   )
 }

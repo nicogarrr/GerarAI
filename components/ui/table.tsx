@@ -73,7 +73,7 @@ const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} role="rowgroup" className={cn("[&_tr]:border-b", className)} {...props} />
+  <thead ref={ref} role="rowgroup" className={cn("bg-surface-2/40 [&_tr]:border-b [&_tr]:border-gray-700/60", className)} {...props} />
 ))
 TableHeader.displayName = "TableHeader"
 
@@ -114,7 +114,7 @@ const TableRow = React.forwardRef<
     ref={ref}
     role="row"
     className={cn(
-      "border-b border-gray-700/50 transition-all duration-150 hover:bg-gray-700/30 data-[state=selected]:bg-gray-700/50",
+      "border-b border-gray-700/40 transition-colors duration-150 hover:bg-surface-2/50 data-[state=selected]:bg-surface-2/80",
       "group-data-[dense]/table:[&>th]:px-3 group-data-[dense]/table:[&>th]:py-2 group-data-[dense]/table:[&>th]:h-auto group-data-[dense]/table:[&>td]:p-2",
       className
     )}
@@ -138,7 +138,7 @@ const TableHead = React.forwardRef<
     role={scope === 'row' || scope === 'rowgroup' ? 'rowheader' : 'columnheader'}
     scope={scope}
     className={cn(
-      "h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0",
+      "h-11 px-4 text-left align-middle text-xs font-semibold uppercase tracking-wider text-gray-500 [&:has([role=checkbox])]:pr-0",
       // La densidad se hereda del contenedor por CSS (ver docblock del modulo).
       "group-data-[dense]/table:h-auto group-data-[dense]/table:px-3 group-data-[dense]/table:py-2",
       className

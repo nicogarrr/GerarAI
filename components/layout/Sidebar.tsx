@@ -36,17 +36,19 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
     return (
         <aside
             data-collapsed={collapsed || undefined}
-            className="sticky top-[var(--shell-top)] z-10 hidden h-[calc(100dvh-var(--shell-top))] shrink-0 flex-col border-r border-gray-700/50 bg-gray-900 transition-[width] duration-200 md:flex data-[collapsed]:w-[var(--sidebar-w-collapsed)] w-[var(--sidebar-w)]"
+            className="sticky top-[var(--shell-top)] z-10 hidden h-[calc(100dvh-var(--shell-top))] shrink-0 flex-col border-r border-gray-700/50 bg-surface-0/95 transition-[width] duration-200 md:flex data-[collapsed]:w-[var(--sidebar-w-collapsed)] w-[var(--sidebar-w)]"
         >
-            <button
-                onClick={toggle}
-                title={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
-                aria-label={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
-                aria-expanded={!collapsed}
-                className="m-2 flex h-9 w-fit items-center justify-center rounded-lg text-gray-300 hover:bg-gray-800 hover:text-teal-300"
-            >
-                {collapsed ? <ChevronsRight aria-hidden="true" className="h-5 w-5" /> : <ChevronsLeft aria-hidden="true" className="h-5 w-5" />}
-            </button>
+            <div className="flex items-center px-2 pt-2 pb-1">
+                <button
+                    onClick={toggle}
+                    title={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
+                    aria-label={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
+                    aria-expanded={!collapsed}
+                    className={`flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300 ${collapsed ? 'mx-auto' : 'ml-auto'}`}
+                >
+                    {collapsed ? <ChevronsRight aria-hidden="true" className="h-4 w-4" /> : <ChevronsLeft aria-hidden="true" className="h-4 w-4" />}
+                </button>
+            </div>
 
             <nav
                 className="scrollbar-hide-default min-h-0 flex-1 overflow-y-auto px-2 pb-4"
@@ -104,7 +106,7 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
                 aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href))}
                 className={linkClasses(active, collapsed, 'text-sm', branchActive)}
             >
-                {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                {item.icon && <item.icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${active ? 'text-teal-400' : ''}`} />}
                 {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
             </IntentLink>
             {item.children && (
@@ -142,12 +144,12 @@ function linkClasses(active: boolean, collapsed: boolean, extra = 'text-sm', bra
         extra,
         collapsed ? 'justify-center' : '',
         active
-            ? 'bg-gray-800 text-gray-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-400'
+            ? 'bg-surface-2/90 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/60 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-400'
             : branch
               // La rama contiene la pagina actual, pero el padre NO es la
               // pagina: texto claro sin fondo ni barra, para que no parezca
               // un segundo destino activo (F283).
               ? 'text-gray-100 hover:bg-gray-800 hover:text-teal-300'
-              : 'text-gray-400 hover:bg-gray-800 hover:text-teal-300',
+              : 'text-gray-400 hover:bg-surface-2/60 hover:text-teal-300',
     ].join(' ');
 }

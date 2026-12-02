@@ -39,9 +39,9 @@ const UserDropdown = ({ user }: { user: User }) => {
                     quedaba "…borrable , menú de usuario" (espacio antes de la
                     coma). En móvil el nombre se oculta a la vista pero no al
                     lector… salvo que ahora el lector usa el span interpolado. */}
-                <Button className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700">
-                    <Avatar aria-hidden="true" className="h-8 w-8">
-                        <AvatarFallback className="bg-teal-500 text-gray-900 text-sm font-bold">
+                <Button className="flex h-9 max-sm:min-h-11 items-center gap-2 rounded-lg border border-transparent bg-transparent px-2 text-gray-300 shadow-none hover:border-gray-700/70 hover:bg-surface-2/80">
+                    <Avatar aria-hidden="true" className="h-7 w-7 ring-1 ring-teal-400/30">
+                        <AvatarFallback className="bg-teal-500 text-gray-900 text-xs font-bold">
                             {user.name[0]}
                         </AvatarFallback>
                     </Avatar>
@@ -51,7 +51,7 @@ const UserDropdown = ({ user }: { user: User }) => {
                     {/* md:whitespace-nowrap + md:overflow-hidden: not-sr-only
                         resetea white-space y overflow a normal/visible y se
                         cargaba el truncate (el nombre envolvía a 3 líneas). */}
-                    <span aria-hidden="true" className="sr-only max-w-36 truncate text-sm font-medium text-gray-400 md:not-sr-only md:inline md:overflow-hidden md:whitespace-nowrap lg:max-w-60">{user.name}</span>
+                    <span aria-hidden="true" className="sr-only max-w-36 truncate text-sm font-medium text-gray-300 md:not-sr-only md:inline md:overflow-hidden md:whitespace-nowrap lg:max-w-60">{user.name}</span>
                     <span className="sr-only">{t('shell.user.menuLabel', { name: user.name })}</span>
                     <ChevronDown aria-hidden="true" className="hidden h-4 w-4 text-gray-500 md:inline" />
                 </Button>
@@ -60,7 +60,7 @@ const UserDropdown = ({ user }: { user: User }) => {
                 que se corrigia a mano la alineacion del menu. El tope de ancho
                 evita que un nombre o email largo desborde la pantalla en
                 movil (390px): el texto se trunca, el menu no empuja el layout. */}
-            <DropdownMenuContent align="end" sideOffset={8} className="max-w-[calc(100vw-1rem)] bg-gray-800 text-gray-400">
+            <DropdownMenuContent align="end" sideOffset={8} className="surface-elevated max-w-[calc(100vw-1rem)] border-gray-700/70 bg-surface-1/95 text-gray-300 backdrop-blur-xl">
                 <DropdownMenuLabel>
                     <div className="flex items-center gap-3 py-2">
                         <Avatar className="h-10 w-10 shrink-0">
@@ -76,7 +76,7 @@ const UserDropdown = ({ user }: { user: User }) => {
                         </div>
                     </div>
                 </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-gray-600" />
+                <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
                     onClick={() => router.push("/help")}
                     className="cursor-pointer text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
@@ -84,7 +84,7 @@ const UserDropdown = ({ user }: { user: User }) => {
                     <CircleHelp aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
                     {t('nav.items.ayuda')}
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-gray-600" />
+                <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
                     onClick={() => router.push("/settings#llm")}
                     className="cursor-pointer text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"

@@ -110,13 +110,13 @@ export function Panel({
 
     return (
         <section
-            className={cn('rounded-xl border border-gray-700/50 bg-surface-1', spacing.container, className)}
+            className={cn('surface-card rounded-xl border border-gray-700/60 bg-surface-1', spacing.container, className)}
             {...props}
         >
             <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                 {renderIcon(icon)}
                 <div className="min-w-0">
-                    {React.createElement(titleAs, { className: 'text-base font-semibold text-gray-100' }, title)}
+                    {React.createElement(titleAs, { className: 'text-base font-semibold tracking-tight text-gray-100' }, title)}
                     {description ? <p className="mt-1 text-sm text-gray-500">{description}</p> : null}
                 </div>
                 {actions ? (
@@ -129,7 +129,7 @@ export function Panel({
                         aria-controls={contentId}
                         aria-expanded={effectiveOpen}
                         className={cn(
-                            '-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-500 transition hover:text-gray-200',
+                            '-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-surface-2 hover:text-gray-200',
                             mobileOnly && 'md:hidden',
                         )}
                         onClick={() => setOpen((value) => !value)}

@@ -39,7 +39,7 @@ const Header = async ({ user, initialStocks }: { user: User; initialStocks?: Sto
                             initialStocks={initialStocks}
                         />
                     </div>
-                    <IntentLink href="/alerts" aria-label={t('shell.header.alerts')} title={t('shell.header.alerts')} className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-teal-300"><Bell aria-hidden="true" className="h-5 w-5" /></IntentLink>
+                    <IntentLink href="/alerts" aria-label={t('shell.header.alerts')} title={t('shell.header.alerts')} className="flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-gray-400 transition-colors hover:border-gray-700/70 hover:bg-surface-2/80 hover:text-teal-300"><Bell aria-hidden="true" className="h-5 w-5" /></IntentLink>
                     <UserDropdown user={user} />
                 </div>
             </div>

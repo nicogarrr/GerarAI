@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 // `neutral` para etiquetas no semanticas; el default teal se reserva a
 // estados activos reales. span: es contenido inline, no un bloque.
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-wide",
   {
     variants: {
       variant: {
@@ -17,8 +17,8 @@ const badgeVariants = cva(
           "border-transparent bg-secondary text-secondary-foreground",
         destructive:
           "border-transparent bg-destructive text-destructive-foreground",
-        neutral: "border-gray-700/50 bg-surface-2 text-muted-foreground",
-        outline: "text-foreground",
+        neutral: "border-gray-700/60 bg-surface-2/90 text-gray-300",
+        outline: "border-gray-700/70 text-gray-300",
       },
     },
     defaultVariants: {

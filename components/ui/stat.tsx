@@ -56,16 +56,16 @@ function Stat({ label, value, tone = 'default', size = 'md', hint, className, ..
   return (
     <div
       className={cn(
-        'min-w-0 rounded-xl border border-gray-700/50 bg-surface-1',
+        'surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 transition-colors hover:border-gray-700',
         PADDING_CLASSES[size],
         className
       )}
       {...props}
     >
-      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+      <div className="text-xs font-medium uppercase tracking-wider text-gray-500">
         {label}
       </div>
-      <div className={cn('mt-2 break-words tabular-nums', VALUE_SIZE_CLASSES[size], TONE_CLASSES[tone])}>
+      <div className={cn('mt-2 break-words tracking-tight tabular-nums', VALUE_SIZE_CLASSES[size], TONE_CLASSES[tone])}>
         {value}
       </div>
       {hint ? <div className="mt-1 text-xs text-gray-500">{hint}</div> : null}
