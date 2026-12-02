@@ -25,7 +25,8 @@ describe('ficha: cifra grande y métricas compactas', () => {
     });
     it('pestañas limpias sin borrar rutas ni módulos', () => {
         // Una fila de seis pestañas (29-oct-2026): la activa lleva la marca teal.
-        assert.match(navigation, /activeTab === tab\.key \? 'border-teal-300 text-gray-100'/);
+        // #6289 restyled the active tab (teal-400 + surface fill); the contract is a teal border plus light text on the active branch.
+        assert.match(navigation, /activeTab === tab\.key \? '[^']*border-teal-[34]00[^']*text-gray-(?:50|100)(?![0-9])[^']*'/);
         const views = readFileSync('lib/research/research-views.ts', 'utf8');
         for (const view of ['resumen', 'tesis', 'finanzas', 'valoracion', 'seguimiento', 'fuentes']) assert.ok(views.includes(`key: '${view}'`));
         // Las claves de grupo antiguas siguen abriendo su módulo (compat ?view=), en un Map (sin prototipo).

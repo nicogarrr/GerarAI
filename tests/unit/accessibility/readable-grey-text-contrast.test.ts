@@ -62,7 +62,9 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
 
     it('cuellos: el badge N/D y la meta de descubrimiento son legibles', () => {
         const src = readFileSync('app/(root)/cuellos/page.tsx', 'utf8');
-        expectLegible(classNamesWith(src, /bg-gray-800 px-1\.5 py-0\.5/), 'gray-800', 'el badge N/D');
+        // #6289 rediseñó el badge N/D (píldora con bg-surface-2, mismo #18181b que
+        // gray-800); se mide contra ese fondo, con los mismos tokens reales.
+        expectLegible(classNamesWith(src, /bg-surface-2 px-2\.5 py-0\.5/), 'surface-2', 'el badge N/D');
         expectLegible(classNamesWith(src, /discoveryMeta/, 1), 'surface-0', 'la meta de descubrimiento');
     });
 

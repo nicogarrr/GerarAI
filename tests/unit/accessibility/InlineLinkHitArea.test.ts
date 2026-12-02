@@ -83,7 +83,15 @@ describe('zona táctil de enlaces inline', () => {
 
     it('las anclas de sección de /settings son 44×44 también con etiquetas cortas («IA» medía 39,7 px de ancho, 29-nov)', () => {
         const s = src('components/settings/SettingsContent.tsx');
-        expect(s).toContain('min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3');
+        // Estructura, no cadena literal: el rediseño (#6289) cambió borde, fondo y
+        // padding de las anclas, pero la zona táctil 44×44 sigue siendo el contrato.
+        const anchors = [...s.matchAll(/<a className="([^"]*)"/g)].map((m) => m[1].split(/\s+/));
+        expect(anchors.length).toBeGreaterThan(0);
+        for (const tokens of anchors) {
+            for (const token of ['flex', 'min-h-11', 'min-w-11', 'items-center', 'justify-center']) {
+                expect(tokens, `ancla de sección sin ${token}`).toContain(token);
+            }
+        }
     });
 
     it('el ticker del screener es 44×44 reales también en anchura (35-43 px medidos en prod, 29-nov)', () => {
