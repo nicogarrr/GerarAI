@@ -33,6 +33,17 @@ _DATED_TYPES = {DocType.FILING, DocType.DATASET}
 RIGHTS_VALUES = ("public_domain", "open_license", "owner_licensed", "private_use", "unknown")
 LANGUAGES = ("en", "es")
 
+#: Derechos que permiten compartir el fragmento con otros tenants. El resto
+#: (``owner_licensed``, ``private_use``, ``unknown``) se queda en el tenant que
+#: lo subio: la licencia del propietario o la falta de licencia no autoriza
+#: redistribucion.
+PUBLIC_SHARED_RIGHTS = frozenset({"public_domain", "open_license"})
+
+
+def is_public_rights(rights: str) -> bool:
+    """Regla unica del corpus publico compartido para el RAG de fuentes."""
+    return rights in PUBLIC_SHARED_RIGHTS
+
 
 class SourceMetadataError(ValueError):
     pass
@@ -156,9 +167,15 @@ def payload_for_child(
     source_sha256: str,
     extractor: str,
 ) -> dict[str, Any]:
-    """Payload de Qdrant: procedencia completa + campos filtrables."""
+    """Payload de Qdrant: procedencia completa + campos filtrables.
+
+    ``public_shared`` solo es True con derechos de redistribucion
+    (``PUBLIC_SHARED_RIGHTS``). Es el unico campo que autoriza a otro tenant a
+    recuperar el fragmento; ``tenant_id`` sigue siendo el dueno del punto.
+    """
     return {
         "tenant_id": tenant_id,
+        "public_shared": is_public_rights(meta.rights),
         "source_id": source_id,
         "source_sha256": source_sha256,
         "parent_id": parent.id,

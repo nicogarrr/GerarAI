@@ -18,6 +18,11 @@ class SearchFilters:
 
     Los datos financieros fechados no se mezclan con cartas/libros salvo que se
     pidan expresamente (``corpus="any"`` o ``"dated"``).
+
+    Frontera de tenant: por defecto solo se buscan puntos del ``tenant_id`` de la
+    consulta. ``include_public=True`` permite ademas el corpus publico compartido
+    (``public_shared=True``) de cualquier tenant; ``public_only=True`` busca solo
+    ese corpus. ``include_public`` y ``public_only`` son excluyentes.
     """
 
     corpus: str = "evergreen"  # evergreen | dated | any
@@ -29,17 +34,34 @@ class SearchFilters:
     published_to: date | None = None
     as_of_from: date | None = None
     as_of_to: date | None = None
+    include_public: bool = False
+    public_only: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
 
 def build_filter(tenant_id: int | None, filters: SearchFilters):
     from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue, Range
 
-    must: Any = (
-        [FieldCondition(key="tenant_id", match=MatchValue(value=tenant_id))]
-        if (tenant_id is not None)
-        else []
-    )
+    if filters.include_public and filters.public_only:
+        raise ValueError("include_public and public_only are mutually exclusive")
+    must: Any = []
+    should: Any = []
+    public_condition = FieldCondition(key="public_shared", match=MatchValue(value=True))
+    if filters.public_only:
+        must.append(public_condition)
+    elif tenant_id is not None:
+        tenant_condition = FieldCondition(
+            key="tenant_id", match=MatchValue(value=tenant_id)
+        )
+        if filters.include_public:
+            # Qdrant combina ``must`` con AND y ``should`` con OR: el punto es
+            # del tenant o esta marcado como publico compartido.
+            should.extend([tenant_condition, public_condition])
+        else:
+            must.append(tenant_condition)
+    elif filters.include_public:
+        # Sin tenant no hay rama privada que preservar: solo corpus publico.
+        must.append(public_condition)
     if filters.corpus not in ("evergreen", "dated", "any"):
         raise ValueError("corpus must be evergreen, dated or any")
     if filters.corpus != "any":
@@ -74,7 +96,7 @@ def build_filter(tenant_id: int | None, filters: SearchFilters):
                 ),
             )
         )
-    return Filter(must=must)
+    return Filter(must=must, should=should or None)
 
 
 class CollectionConfigError(ValueError):
@@ -120,6 +142,7 @@ class KnowledgeStore:
             "language": PayloadSchemaType.KEYWORD,
             "doc_type": PayloadSchemaType.KEYWORD,
             "corpus": PayloadSchemaType.KEYWORD,
+            "public_shared": PayloadSchemaType.BOOL,
         }
         for key, schema in indexes.items():
             self.client.create_payload_index(self.collection, field_name=key, field_schema=schema)

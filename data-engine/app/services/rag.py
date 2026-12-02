@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.core.config import get_settings
 from app.core.errors import redact_secrets as _redact_core
@@ -211,7 +211,12 @@ class RAGIndex:
             if not _hybrid.collection_has_sparse(client, collection, sparse_name):
                 _hybrid.ensure_sparse_vector(client, collection, sparse_name)
 
-    _PAYLOAD_INDEXES = (("tenant_id", "integer"), ("ticker", "keyword"), ("entity_type", "keyword"))
+    _PAYLOAD_INDEXES = (
+        ("tenant_id", "integer"),
+        ("ticker", "keyword"),
+        ("entity_type", "keyword"),
+        ("public_shared", "bool"),
+    )
 
     def _ensure_payload_indexes(self, client: QdrantClient, collection: str) -> None:
         """Indices de payload de los campos que filtra la busqueda.
@@ -361,6 +366,12 @@ class RAGIndex:
                 ),
                 "collection": self._collection(),
             }
+        # Solo los documentos que pasan el gate publico (tipo publico,
+        # metadata.public is True y licencia) pueden recuperarse desde otro
+        # tenant. El resto queda privado aunque comparta la coleccion.
+        from app.services.knowledge_library_service import is_publicly_shareable_knowledge_doc
+
+        public_shared = is_publicly_shareable_knowledge_doc(document)
         hybrid = self._hybrid_wanted(None)
         sparse_vectors = self._sparse_embeddings([chunk.content for chunk in chunks]) if hybrid else None
         sparse_skipped = bool(hybrid and sparse_vectors is None)
@@ -398,6 +409,7 @@ class RAGIndex:
                         "entity_type": "knowledge_chunk",
                         "entity_id": chunk.id,
                         "tenant_id": tenant_id,
+                        "public_shared": public_shared,
                     },
                 )
             )
@@ -563,26 +575,50 @@ class RAGIndex:
             row["scores"] = scores
         return row
 
-    def _query_filter(self, ticker: str | None, tenant_id: int, entity_type: str | None = None):
+    def _query_filter(
+        self,
+        ticker: str | None,
+        tenant_id: int | None,
+        entity_type: str | None = None,
+        *,
+        include_public: bool = False,
+    ):
+        """Filtro de busqueda: privado por defecto, tenant OR publico si se pide.
+
+        ``include_public`` mete el tenant en ``should`` junto a
+        ``public_shared=True`` (OR); sin el flag el tenant sigue en ``must`` y
+        ningun punto de otro tenant puede colarse.
+        """
         from qdrant_client.models import FieldCondition, Filter, MatchValue
-        conditions = []
+        conditions: list[Any] = []
+        should: list[Any] = []
         if ticker:
             conditions.append(
                 FieldCondition(
                     key="ticker", match=MatchValue(value=ticker)
                 )
             )
-        conditions.append(
-            FieldCondition(
+        if tenant_id is not None:
+            tenant_condition = FieldCondition(
                 key="tenant_id",
                 match=MatchValue(value=tenant_id),
             )
-        )
+            if include_public:
+                should.extend([
+                    tenant_condition,
+                    FieldCondition(key="public_shared", match=MatchValue(value=True)),
+                ])
+            else:
+                conditions.append(tenant_condition)
+        elif include_public:
+            conditions.append(
+                FieldCondition(key="public_shared", match=MatchValue(value=True))
+            )
         if entity_type:
             conditions.append(
                 FieldCondition(key="entity_type", match=MatchValue(value=entity_type))
             )
-        return Filter(must=conditions) if conditions else None
+        return Filter(must=conditions, should=should or None) if (conditions or should) else None
 
     def search(
         self,
@@ -593,24 +629,25 @@ class RAGIndex:
         hybrid: bool | None = None,
         *,
         entity_type: str | None = None,
+        include_public: bool = False,
     ) -> list[dict]:
         """Busqueda semantica densa (default, contrato intacto) o hibrida RRF.
 
         ``hybrid=None`` respeta ``rag_hybrid_enabled``; ``hybrid=False``
         fuerza el path denso historico (sin campo ``scores``). En modo
         hibrido cada hit suma ``scores`` = {dense, sparse, rrf} y ``score``
-        es la fusion RRF. Ante cualquier fallo devuelve [] con warning.
+        es la fusion RRF. ``include_public`` suma el corpus publico compartido
+        de cualquier tenant; el privado de otro tenant sigue fuera. Ante
+        cualquier fallo devuelve [] con warning.
         """
-        if tenant_id is None:
+        if tenant_id is None and not include_public:
             return []
         try:
             vector = self._dense_vectors([query])[0]
             client = self.client()
             self._ensure_collection(client)
-            query_filter = (
-                self._query_filter(ticker, tenant_id, entity_type)
-                if entity_type
-                else self._query_filter(ticker, tenant_id)
+            query_filter = self._query_filter(
+                ticker, tenant_id, entity_type, include_public=include_public
             )
             if not self._hybrid_wanted(hybrid):
                 results = client.query_points(

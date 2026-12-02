@@ -134,10 +134,11 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
     tenant = db.info.get("tenant_id")
     if tenant is None:
         return [], "sin_datos"
+    # Base comun de la lectura: estado y filtros de alcance/obra. El tenant se
+    # anade solo en la rama privada; la semantica puede sumar el corpus publico.
     statement = select(KnowledgeChunk, KnowledgeDocument).join(
         KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id
-    ).where(KnowledgeChunk.tenant_id == tenant, KnowledgeDocument.tenant_id == tenant,
-            KnowledgeDocument.status == "ready")
+    ).where(KnowledgeDocument.status == "ready")
     if scope == "letters":
         statement = statement.where(KnowledgeDocument.document_type == "fund_letter")
     if author:
@@ -146,6 +147,13 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
         statement = statement.where(KnowledgeDocument.id == document_id)
     if collection_id:
         statement = statement.where(KnowledgeDocument.collection_id == collection_id)
+    # Una coleccion concreta es un limite duro: nunca se completa con el
+    # catalogo publico. Sin coleccion, la semantica busca tenant OR publico;
+    # el privado de otro tenant lo corta la verificacion SQL de abajo.
+    include_public = collection_id is None
+    own_statement = statement.where(
+        KnowledgeChunk.tenant_id == tenant, KnowledgeDocument.tenant_id == tenant
+    )
     # El lookup de tenant del request puede haber abierto ya una transacción.
     # Esta operación es de solo lectura: cerrar ANTES del embedder/Qdrant.
     db.rollback()
@@ -153,7 +161,10 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
     if os.getenv("CAVAAI_ENABLE_VECTOR_SEARCH") == "1":
         from app.services.rag import RAGIndex
         try:
-            hits = RAGIndex().search(question, tenant_id=tenant, entity_type="knowledge_chunk", limit=40)
+            hits = RAGIndex().search(
+                question, tenant_id=tenant, entity_type="knowledge_chunk", limit=40,
+                include_public=include_public,
+            )
         except Exception as exc:
             logger.warning("Knowledge retrieval unavailable: %s", type(exc).__name__)
             hits = []
@@ -162,7 +173,7 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
     terms = _terms(question)
     lexical = []
     if terms:
-        lexical = list(db.execute(statement.where(or_(
+        lexical = list(db.execute(own_statement.where(or_(
             *[KnowledgeChunk.content.icontains(term, autoescape=True) for term in terms]
         )).order_by(_phrase_priority(question, terms), KnowledgeChunk.id).limit(120)).all())
         covered = sorted(
@@ -182,7 +193,29 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
         lexical = [row for _, row in covered]
     semantic = []
     if ids:
-        verified = {c.id: (c, d) for c, d in db.execute(statement.where(KnowledgeChunk.id.in_(ids))).all()}
+        if include_public:
+            # Los ids vienen de un filtro Qdrant tenant OR public_shared; la
+            # puerta real se revalida aqui contra Postgres (defensa en
+            # profundidad): propio del tenant, o publico redistribuible.
+            from app.services.knowledge_library_service import (
+                is_publicly_shareable_knowledge_doc,
+            )
+
+            candidates = db.execute(
+                statement.where(KnowledgeChunk.id.in_(ids))
+                .execution_options(include_all_tenants=True)
+            ).all()
+            verified = {
+                c.id: (c, d)
+                for c, d in candidates
+                if (c.tenant_id == tenant and d.tenant_id == tenant)
+                or (c.tenant_id == d.tenant_id and is_publicly_shareable_knowledge_doc(d))
+            }
+        else:
+            verified = {
+                c.id: (c, d)
+                for c, d in db.execute(own_statement.where(KnowledgeChunk.id.in_(ids))).all()
+            }
         semantic = [verified[i] for i in ids if i in verified]
     # Alternar conserva resultados semánticos y lexicales; no lee el texto del vector como evidencia.
     chosen = []
