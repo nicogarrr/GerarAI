@@ -68,4 +68,20 @@ describe('«Nuestro acierto»', () => {
     render(<LocaleProvider locale="en"><ThesisTrackRecordCard data={sharedEs} /></LocaleProvider>);
     expect(screen.getByText('Shared sample')).toBeInTheDocument();
   });
+  it('no pinta la insignia con scope tenant ni sin scope', () => {
+    const tenant = { ...ready, scope: 'tenant' } as unknown as ComponentProps<typeof ThesisTrackRecordCard>['data'];
+    const first = render(<LocaleProvider locale="es"><ThesisTrackRecordCard data={tenant} /></LocaleProvider>);
+    expect(screen.getByTestId('thesis-track-record')).toBeInTheDocument();
+    expect(screen.queryByTestId('thesis-track-record-shared')).toBeNull();
+    expect(first.container.textContent).not.toContain('Muestra compartida');
+    first.unmount();
+
+    const { scope: _omitted, ...withoutScope } = ready;
+    expect(_omitted).toBe('tenant');
+    const noScope = withoutScope as unknown as ComponentProps<typeof ThesisTrackRecordCard>['data'];
+    const second = render(<LocaleProvider locale="es"><ThesisTrackRecordCard data={noScope} /></LocaleProvider>);
+    expect(screen.getByTestId('thesis-track-record')).toBeInTheDocument();
+    expect(screen.queryByTestId('thesis-track-record-shared')).toBeNull();
+    expect(second.container.textContent).not.toContain('Muestra compartida');
+  });
 });
