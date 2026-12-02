@@ -1,0 +1,408 @@
+{
+  "version": 1,
+  "purpose": "Corpus RAG curado de fuentes oficiales publicas por area. Cada entrada lleva URL, derechos, base de la licencia (URL + nota), fecha de consulta y politica (ingest|link_only). Nada se ingiere hasta medir recall con evals/rag.",
+  "retrieved_on": "2026-12-02",
+  "sources": [
+    {
+      "id": "sec-margin-accounts",
+      "area": "bróker y margen",
+      "title": "Investor Bulletin: Understanding Margin Accounts",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-29",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-understanding-margin-accounts.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "sec-margin-interest",
+      "area": "bróker y margen",
+      "title": "Investor Bulletin: Interested in Margin? Understand Interest.",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins/investor-bulletin-interested-margin-understand-interest",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-margin-interest.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "sec-leveraged-strategies",
+      "area": "bróker y margen",
+      "title": "Leveraged Investing Strategies - Know the Risks Before Using These Advanced Investment Tools",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins/leveraged-investing-strategies-know-risks-using-these-advanced-investment-tools",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-leveraged-strategies.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "sec-short-sales",
+      "area": "bróker y margen",
+      "title": "Investor Bulletin: An Introduction to Short Sales",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-51",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-short-sales.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "sec-options-intro",
+      "area": "derivados",
+      "title": "An Introduction to Options - Investor Bulletin",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-63",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-options-intro.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "sec-options-account",
+      "area": "derivados",
+      "title": "Opening an Options Account - Investor Bulletin",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-77",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-options-account.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "sec-etfs",
+      "area": "fondos",
+      "title": "Updated Investor Bulletin: Exchange-Traded Funds (ETFs)",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-24",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-etfs.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "sec-fund-fees",
+      "area": "fondos",
+      "title": "Mutual Fund and ETF Fees and Expenses - Investor Bulletin",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins/mutual-fund-and-etf-fees-and-expenses-investor-bulletin",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-fund-fees.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "sec-bonds-rates",
+      "area": "fondos",
+      "title": "Investor Bulletin: Fixed Income Investments - When Interest Rates Go Up, Prices of Fixed-Rate Bonds Fall",
+      "source_uri": "https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-86",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.sec.gov/about/webmaster-frequently-asked-questions",
+      "license_basis_note": "SEC webmaster FAQ: contenido creado por el Gobierno en sec.gov es libre de acceder y reutilizar. investor.gov no publica una nota de reutilizacion propia que yo haya encontrado (disclaimer y privacy policy no la contienen): se aplica por ser obra de la SEC (OIEA); contenido de terceros dentro de una pagina queda excluido. Verificar antes de ingerir.",
+      "conditions": [
+        "Credito: SEC OIEA"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/sec-bonds-rates.html",
+      "author": "SEC OIEA"
+    },
+    {
+      "id": "irs-w8ben-instructions",
+      "area": "fiscalidad",
+      "title": "Instructions for Form W-8BEN (10/2021)",
+      "source_uri": "https://www.irs.gov/instructions/iw8ben",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "public_domain",
+      "license_basis_url": "https://www.irs.gov/about-irs/use-of-content-from-irsgov",
+      "license_basis_note": "IRS.gov: el contenido creado por empleados federales no esta sujeto a copyright y puede copiarse libremente; se pide credito.",
+      "conditions": [
+        "Credito: IRS"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/irs-w8ben-instructions.html",
+      "author": "IRS"
+    },
+    {
+      "id": "aeat-ganancias-acciones",
+      "area": "fiscalidad",
+      "title": "Ganancias y pérdidas patrimoniales derivadas de transmisiones de acciones admitidas a negociación",
+      "source_uri": "https://sede.agenciatributaria.gob.es/Sede/Ayuda/24Presentacion/100/7_6_6_2/ganancias_perdidas_patrimoniales_derivadas_acciones.html",
+      "language": "es",
+      "doc_type": "article",
+      "rights": "open_license",
+      "license_basis_url": "https://sede.agenciatributaria.gob.es/Sede/condiciones-uso-sede-electronica/aviso-legal/utilizacion-informacion-contenida-web-aeat.html",
+      "license_basis_note": "AEAT: reutilizacion autorizada (reproduccion total o parcial, modificacion, distribucion, usos comerciales y no comerciales) salvo indicacion en contrario.",
+      "conditions": [
+        "No desnaturalizar el contenido",
+        "Citar la fuente",
+        "Mencionar la fecha de ultima actualizacion cuando este disponible"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/aeat-ganancias-acciones.html",
+      "author": "Agencia Tributaria"
+    },
+    {
+      "id": "aeat-modelo-720",
+      "area": "fiscalidad",
+      "title": "Modelo 720. Declaración informativa sobre bienes y derechos situados en el extranjero",
+      "source_uri": "https://sede.agenciatributaria.gob.es/Sede/procedimientos/GI34.shtml",
+      "language": "es",
+      "doc_type": "article",
+      "rights": "open_license",
+      "license_basis_url": "https://sede.agenciatributaria.gob.es/Sede/condiciones-uso-sede-electronica/aviso-legal/utilizacion-informacion-contenida-web-aeat.html",
+      "license_basis_note": "AEAT: reutilizacion autorizada (reproduccion total o parcial, modificacion, distribucion, usos comerciales y no comerciales) salvo indicacion en contrario.",
+      "conditions": [
+        "No desnaturalizar el contenido",
+        "Citar la fuente",
+        "Mencionar la fecha de ultima actualizacion cuando este disponible"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/aeat-modelo-720.html",
+      "author": "Agencia Tributaria"
+    },
+    {
+      "id": "aeat-doble-imposicion",
+      "area": "fiscalidad",
+      "title": "Deducción por doble imposición internacional (manual práctico IRPF 2025)",
+      "source_uri": "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/irpf-2025/c18-cuota-liquida-resultante-autoliquidacion/deducciones-cuota-liquida-total/deduccion-doble-imposicion-internacional.html",
+      "language": "es",
+      "doc_type": "article",
+      "rights": "open_license",
+      "license_basis_url": "https://sede.agenciatributaria.gob.es/Sede/condiciones-uso-sede-electronica/aviso-legal/utilizacion-informacion-contenida-web-aeat.html",
+      "license_basis_note": "AEAT: reutilizacion autorizada (reproduccion total o parcial, modificacion, distribucion, usos comerciales y no comerciales) salvo indicacion en contrario.",
+      "conditions": [
+        "No desnaturalizar el contenido",
+        "Citar la fuente",
+        "Mencionar la fecha de ultima actualizacion cuando este disponible"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/aeat-doble-imposicion.html",
+      "author": "Agencia Tributaria"
+    },
+    {
+      "id": "aeat-dividendos-extranjero",
+      "area": "fiscalidad",
+      "title": "Obtención de dividendos procedentes de otro país",
+      "source_uri": "https://sede.agenciatributaria.gob.es/Sede/ciudadanos-familias-personas-discapacidad/residentes-rentas-procedentes-extranjero/obtencion-dividendos-procedentes-otro-pais.html",
+      "language": "es",
+      "doc_type": "article",
+      "rights": "open_license",
+      "license_basis_url": "https://sede.agenciatributaria.gob.es/Sede/condiciones-uso-sede-electronica/aviso-legal/utilizacion-informacion-contenida-web-aeat.html",
+      "license_basis_note": "AEAT: reutilizacion autorizada (reproduccion total o parcial, modificacion, distribucion, usos comerciales y no comerciales) salvo indicacion en contrario.",
+      "conditions": [
+        "No desnaturalizar el contenido",
+        "Citar la fuente",
+        "Mencionar la fecha de ultima actualizacion cuando este disponible"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/aeat-dividendos-extranjero.html",
+      "author": "Agencia Tributaria"
+    },
+    {
+      "id": "cnmv-guia-etf",
+      "area": "fondos",
+      "title": "Los fondos cotizados en bolsa (ETF)",
+      "source_uri": "https://www.cnmv.es/DocPortal/Publicaciones/Guias/G07_ETF.pdf",
+      "language": "es",
+      "doc_type": "article",
+      "rights": "private_use",
+      "license_basis_url": "https://www.cnmv.es/portal/utilidades/notalegal?lang=es",
+      "license_basis_note": "CNMV: copyright de la CNMV; uso privado libre; otros usos solo si la reproduccion es fiel, sin alterar el contenido, y avisando de que es gratuito si se incluye en un servicio de pago. Se ingiere solo en el tenant del usuario (private_use), nunca en el corpus compartido.",
+      "conditions": [
+        "Reproduccion fiel, sin manipular ni alterar",
+        "Uso privado (tenant del usuario), no corpus compartido",
+        "Si se incluye en un servicio de pago, informar de que es gratuito en cnmv.es"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/cnmv-g07-etf.pdf",
+      "author": "CNMV"
+    },
+    {
+      "id": "cnmv-guia-fondos",
+      "area": "fondos",
+      "title": "Los fondos de inversión y la inversión colectiva",
+      "source_uri": "https://www.cnmv.es/DocPortal/Publicaciones/Guias/G06_Fondos_IIC.pdf",
+      "language": "es",
+      "doc_type": "article",
+      "rights": "private_use",
+      "license_basis_url": "https://www.cnmv.es/portal/utilidades/notalegal?lang=es",
+      "license_basis_note": "CNMV: copyright de la CNMV; uso privado libre; otros usos solo si la reproduccion es fiel, sin alterar el contenido, y avisando de que es gratuito si se incluye en un servicio de pago. Se ingiere solo en el tenant del usuario (private_use), nunca en el corpus compartido.",
+      "conditions": [
+        "Reproduccion fiel, sin manipular ni alterar",
+        "Uso privado (tenant del usuario), no corpus compartido",
+        "Si se incluye en un servicio de pago, informar de que es gratuito en cnmv.es"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "ingest",
+      "summary_status": "n/a",
+      "inbox_filename": "official/cnmv-g06-fondos-iic.pdf",
+      "author": "CNMV"
+    },
+    {
+      "id": "occ-odd",
+      "area": "derivados",
+      "title": "Characteristics and Risks of Standardized Options (OCC)",
+      "source_uri": "https://www.theocc.com/company-information/documents-and-archives/options-disclosure-document",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "unknown",
+      "license_basis_url": "https://www.theocc.com/company-information/documents-and-archives/options-disclosure-document",
+      "license_basis_note": "No encontre en esa pagina una nota de reutilizacion; sin permiso verificado no se copia.",
+      "conditions": [
+        "Solo enlace + resumen propio revisado"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "link_only",
+      "summary_status": "pending"
+    },
+    {
+      "id": "finra-4210",
+      "area": "bróker y margen",
+      "title": "FINRA Rule 4210. Margin Requirements",
+      "source_uri": "https://www.finra.org/rules-guidance/rulebooks/finra-rules/4210",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "unknown",
+      "license_basis_url": "https://www.finra.org/contact-finra/permission-use-finra-copyrighted-material",
+      "license_basis_note": "FINRA exige permiso para reproducir material con copyright de FINRA; no se copia.",
+      "conditions": [
+        "Solo enlace + resumen propio revisado"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "link_only",
+      "summary_status": "pending"
+    },
+    {
+      "id": "finra-margin-accounts",
+      "area": "bróker y margen",
+      "title": "Margin Accounts (FINRA, investors)",
+      "source_uri": "https://www.finra.org/investors/investing/investment-accounts/brokerage-accounts/margin-accounts",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "unknown",
+      "license_basis_url": "https://www.finra.org/contact-finra/permission-use-finra-copyrighted-material",
+      "license_basis_note": "FINRA exige permiso para reproducir material con copyright de FINRA; no se copia.",
+      "conditions": [
+        "Solo enlace + resumen propio revisado"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "link_only",
+      "summary_status": "pending"
+    },
+    {
+      "id": "ibkr-margin-requirements",
+      "area": "bróker y margen",
+      "title": "IBKR Glossary: Margin Requirements",
+      "source_uri": "https://www.interactivebrokers.com/campus/glossary-terms/margin-requirements/",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "unknown",
+      "license_basis_url": "https://www.interactivebrokers.com/campus/about-ibkr-campus/",
+      "license_basis_note": "No encontre condiciones de reutilizacion del IBKR Campus; sin permiso verificado no se copia. Las reglas de margen de IBKR cambian: citar siempre con fecha.",
+      "conditions": [
+        "Solo enlace + resumen propio revisado"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "link_only",
+      "summary_status": "pending"
+    },
+    {
+      "id": "ibkr-intro-margin",
+      "area": "bróker y margen",
+      "title": "IBKR Traders' Academy: Introduction to Margin",
+      "source_uri": "https://www.interactivebrokers.com/campus/trading-lessons/margin/",
+      "language": "en",
+      "doc_type": "article",
+      "rights": "unknown",
+      "license_basis_url": "https://www.interactivebrokers.com/campus/about-ibkr-campus/",
+      "license_basis_note": "No encontre condiciones de reutilizacion del IBKR Campus; sin permiso verificado no se copia.",
+      "conditions": [
+        "Solo enlace + resumen propio revisado"
+      ],
+      "retrieved_on": "2026-12-02",
+      "policy": "link_only",
+      "summary_status": "pending"
+    }
+  ]
+}
