@@ -8,6 +8,7 @@ import {CountrySelectField} from "@/components/forms/CountrySelectField";
 import FooterLink from "@/components/forms/FooterLink";
 import {signUpWithEmail} from "@/lib/actions/auth.actions";
 import {emailFieldValidation} from "@/lib/validation/email";
+import {validateUsername} from "@/lib/auth/username-policy";
 import AccessRequestForm from "@/components/forms/AccessRequestForm";
 import AccountStatusNotice from "@/components/auth/AccountStatusNotice";
 import {afterSignUpRoute, cuentaPendienteHref, type PendingAccountState} from "@/lib/auth/pending-account";
@@ -41,6 +42,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
     } = useForm<SignUpFormData>({
         defaultValues: {
             fullName: '',
+            username: '',
             email: '',
             password: '',
             country: 'ES',
@@ -150,6 +152,22 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     error={errors.fullName}
                     validation={{ required: t('auth.signUp.fullNameRequired'), minLength: { value: 2, message: t('auth.signUp.fullNameMinLength') } }}
                 />
+
+                <div>
+                    <InputField
+                        name="username"
+                        label={t('auth.signUp.usernameLabel')}
+                        placeholder={t('auth.signUp.usernamePlaceholder')}
+                        register={register}
+                        error={errors.username}
+                        autoComplete="username"
+                        validation={{
+                            required: t('auth.signUp.usernameRequired'),
+                            validate: (value: string) => validateUsername(value).ok || t('auth.signUp.usernameInvalid'),
+                        }}
+                    />
+                    <p className="mt-1 text-xs leading-5 text-gray-500">{t('auth.signUp.usernameHint')}</p>
+                </div>
 
                 <InputField
                     name="email"

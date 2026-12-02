@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeUsername, validateUsername, USERNAME_MAX, USERNAME_MIN } from '@/lib/auth/username-policy';
+
+describe('política de nombre de usuario', () => {
+  it('acepta letras minúsculas, números y guion bajo, y normaliza', () => {
+    expect(validateUsername('inversor_2026')).toEqual({ ok: true, username: 'inversor_2026' });
+    expect(validateUsername('  Pepe_Largo ')).toEqual({ ok: true, username: 'pepe_largo' });
+    expect(normalizeUsername('ABC')).toBe('abc');
+  });
+
+  it('longitud fuera de rango', () => {
+    expect(validateUsername('ab')).toMatchObject({ ok: false, reason: 'length' });
+    expect(validateUsername('a'.repeat(USERNAME_MAX + 1))).toMatchObject({ ok: false, reason: 'length' });
+    expect(validateUsername('a'.repeat(USERNAME_MIN))).toMatchObject({ ok: true });
+    expect(validateUsername('a'.repeat(USERNAME_MAX))).toMatchObject({ ok: true });
+    expect(validateUsername('   ')).toMatchObject({ ok: false, reason: 'length' });
+  });
+
+  it('caracteres no permitidos', () => {
+    for (const bad of ['con espacios', 'con-guion', 'punto.com', 'acentúación', 'emoji😀']) {
+      expect(validateUsername(bad)).toMatchObject({ ok: false, reason: 'chars' });
+    }
+  });
+
+  it('sin parecerse a un email', () => {
+    expect(validateUsername('pepe@correo.com')).toMatchObject({ ok: false, reason: 'email' });
+  });
+
+  it('reservados y ofensivos, exactos y sin distinguir mayúsculas', () => {
+    expect(validateUsername('Admin')).toMatchObject({ ok: false, reason: 'reserved' });
+    expect(validateUsername('soporte')).toMatchObject({ ok: false, reason: 'reserved' });
+    expect(validateUsername('MIERDA')).toMatchObject({ ok: false, reason: 'offensive' });
+    // Sin falso positivo por subcadena: el filtro es de palabra exacta.
+    expect(validateUsername('supporteam')).toMatchObject({ ok: true });
+    expect(validateUsername('moderador2')).toMatchObject({ ok: true });
+  });
+});

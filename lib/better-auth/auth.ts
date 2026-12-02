@@ -2,7 +2,8 @@ import { APIError, betterAuth } from "better-auth";
 import {mongodbAdapter} from "better-auth/adapters/mongodb";
 import {connectToDatabase} from "@/database/mongoose";
 import {nextCookies} from "better-auth/next-js";
-import {twoFactor} from "better-auth/plugins";
+import {twoFactor, username} from "better-auth/plugins";
+import {validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
 import {env} from "@/lib/env";
 import {DatabaseError, toAppError} from "@/lib/types/errors";
 import {
@@ -225,6 +226,8 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             termsVersion: { type: 'string', required: false, input: false, returned: false },
             privacyVersion: { type: 'string', required: false, input: false, returned: false },
             legalAcceptedAt: { type: 'date', required: false, input: false, returned: false },
+            // Last username change (30-day limit): server action only, never client input.
+            usernameChangedAt: { type: 'date', required: false, input: false },
             country: { type: 'string', required: false },
             investmentGoals: { type: 'string', required: false },
             riskTolerance: { type: 'string', required: false },
@@ -274,6 +277,14 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
         twoFactor({
             issuer: "GerarAI",
         }),
+        // Username público (fase 3): opcional en cuentas antiguas (el schema
+        // del plugin lo marca required:false). Misma política que el formulario
+        // (lib/auth/username-policy); la carrera la cierra el índice de Mongo.
+        username({
+            minUsernameLength: USERNAME_MIN,
+            maxUsernameLength: USERNAME_MAX,
+            usernameValidator: (value) => validateUsername(value).ok,
+        }),
         nextCookies(),
     ],
 });
@@ -281,6 +292,20 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
 type AuthInstance = ReturnType<typeof createAuthInstance>;
 
 let authInstance: AuthInstance | null = null;
+
+let usernameIndexPromise: Promise<unknown> | null = null;
+
+/** Índice único sparse sobre user.username (ver getAuth). El fallo se logea
+ * y no tumba el arranque. */
+function ensureUsernameUniqueIndex(db: { collection: (name: string) => { createIndex: (keys: Record<string, number>, options: Record<string, unknown>) => Promise<unknown> } }): Promise<unknown> {
+    usernameIndexPromise ??= db.collection('user').createIndex(
+        { username: 1 },
+        { unique: true, sparse: true, name: 'user_username_unique' },
+    ).catch((error: unknown) => {
+        console.error('[auth] could not create the unique username index:', error);
+    });
+    return usernameIndexPromise;
+}
 
 
 export const getAuth = async (): Promise<AuthInstance> => {
@@ -320,6 +345,10 @@ export const getAuth = async (): Promise<AuthInstance> => {
         if (!db) {
             throw new DatabaseError('MongoDB native database handle is not available');
         }
+
+        // Unicidad real de user.username (sparse: las cuentas antiguas sin
+        // username no chocan). Una vez por proceso; no-op si ya existe.
+        void ensureUsernameUniqueIndex(db);
 
         authInstance = createAuthInstance(mongodbAdapter(db));
 

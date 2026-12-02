@@ -21,6 +21,7 @@ type AuthEndpoint =
     | '/reset-password'
     | '/change-password'
     | '/verify-password'
+    | '/update-user'
     | '/delete-user';
 
 /** Use the official HTTP pipeline, including its existing rate limits/CSRF.
@@ -78,6 +79,10 @@ export async function callAuthEndpoint(
             PASSWORD_TOO_SHORT: 'La contraseña debe tener al menos 8 caracteres.',
             PASSWORD_TOO_LONG: 'La contraseña no puede superar los 128 caracteres.',
             INVALID_EMAIL: 'Introduce un email válido.',
+            USERNAME_IS_ALREADY_TAKEN: (await getT())('auth.endpointErrors.usernameTaken'),
+            INVALID_USERNAME: (await getT())('auth.endpointErrors.usernameInvalid'),
+            USERNAME_TOO_SHORT: (await getT())('auth.endpointErrors.usernameInvalid'),
+            USERNAME_TOO_LONG: (await getT())('auth.endpointErrors.usernameInvalid'),
             [LEGAL_ACCEPTANCE_REQUIRED_CODE]: (await getT())('auth.signUp.acceptTermsRequired'),
         };
         const signupMessage = path === '/sign-up/email' && (response.status === 400 || response.status === 422)

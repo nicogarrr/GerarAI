@@ -18,6 +18,10 @@ const CODE_KEYS: Record<string, TranslationKey> = {
     AUTH_ENDPOINT_ACCOUNT_PENDING: 'auth.endpointErrors.accountPending',
     AUTH_ENDPOINT_ACCOUNT_REJECTED: 'auth.endpointErrors.accountRejected',
     AUTH_ENDPOINT_SIGNUP_NOT_INVITED: 'auth.endpointErrors.notInvited',
+    AUTH_ENDPOINT_USERNAME_IS_ALREADY_TAKEN: 'auth.endpointErrors.usernameTaken',
+    AUTH_ENDPOINT_INVALID_USERNAME: 'auth.endpointErrors.usernameInvalid',
+    AUTH_ENDPOINT_USERNAME_TOO_SHORT: 'auth.endpointErrors.usernameInvalid',
+    AUTH_ENDPOINT_USERNAME_TOO_LONG: 'auth.endpointErrors.usernameInvalid',
 };
 
 const STATUS_KEYS: Record<number, TranslationKey> = {

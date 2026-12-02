@@ -12,6 +12,7 @@ import LlmUsagePanel from '@/components/settings/LlmUsagePanel';
 import TaxDeclarantForm from '@/components/settings/TaxDeclarantForm';
 import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
 import { Panel } from '@/components/ui/panel';
+import UsernameForm from '@/components/settings/UsernameForm';
 import type { LlmSettings, LlmUsage } from '@/lib/actions/llm-settings.actions';
 import type { PortfolioCurrencySettings } from '@/lib/actions/portfolio-settings.actions';
 import type { TaxDeclarant } from '@/lib/actions/taxes.actions';
@@ -23,9 +24,10 @@ export type SettingsContentProps = {
   llmUsage?: LlmUsage | null;
   currency: PortfolioCurrencySettings | null;
   ibkr: IBKRConnection | null;
+  username: string | null;
 };
 
-export default async function SettingsContent({ declarant, llm, llmUsage, currency, ibkr, dca }: SettingsContentProps) {
+export default async function SettingsContent({ declarant, llm, llmUsage, currency, ibkr, dca, username }: SettingsContentProps) {
   const t = await getT();
   const unavailable = <p className="text-sm text-gray-400">{t('settings.unavailable')}</p>;
   return (
@@ -33,7 +35,7 @@ export default async function SettingsContent({ declarant, llm, llmUsage, curren
       <h1 className="text-3xl font-bold text-gray-100">{t('settings.title')}</h1>
       <nav aria-label={t('settings.navAria')} className="flex flex-wrap gap-2 text-sm">
         {[
-          ['idioma', t('settings.sections.language')], ['ibkr', t('settings.sections.ibkr')], ['divisa', t('settings.sections.currency')], ['telegram', t('settings.sections.telegram')], ['dca', t('settings.sections.dca')], ['llm', t('settings.sections.llm')], ['fiscal', t('settings.sections.tax')],
+          ['idioma', t('settings.sections.language')], ['usuario', t('settings.sections.username')], ['ibkr', t('settings.sections.ibkr')], ['divisa', t('settings.sections.currency')], ['telegram', t('settings.sections.telegram')], ['dca', t('settings.sections.dca')], ['llm', t('settings.sections.llm')], ['fiscal', t('settings.sections.tax')],
         ].map(([id, label]) => (
           <a className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-gray-300 transition hover:border-teal-500 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400" href={`#${id}`} key={id}>
             {label}
@@ -42,6 +44,9 @@ export default async function SettingsContent({ declarant, llm, llmUsage, curren
       </nav>
       <Panel className="scroll-mt-24" id="idioma" title={t('settings.language.title')} description={t('settings.language.description')}>
         <LanguageForm />
+      </Panel>
+      <Panel className="scroll-mt-24" id="usuario" title={t('settings.username.title')} description={t('settings.username.description')}>
+        <UsernameForm initial={username} />
       </Panel>
       <Panel className="scroll-mt-24" id="ibkr" title={t('settings.ibkr.title')} description="">
         {ibkr ? <IBKRConnectionForm initial={ibkr} /> : unavailable}
