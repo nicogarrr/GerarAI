@@ -10,7 +10,7 @@ devuelve {"gate", "passed", "details"}.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import datetime
 
 REQUIRED_ARTIFACT_KEYS = {
     "ticker": str,
@@ -176,13 +176,16 @@ def gate_material_claims_have_evidence(case: dict) -> dict:
 _PROVENANCE_LABELS = {"OFICIAL", "INFERIDO", "SIN_DATOS"}
 
 
+_ISO_SHAPE = re.compile(r"^\d{4}-\d{2}-\d{2}(T.+)?$")
+
+
 def _is_iso_date(value: object) -> bool:
-    """A real calendar date, optionally followed by a time ("2026-09-01T10:00")."""
+    """A real date, or a full ISO datetime. Nothing else: no bare time, week or basic form."""
     text = str(value or "")
-    if len(text) > 10 and text[10] != "T":
+    if not _ISO_SHAPE.match(text):
         return False
     try:
-        date.fromisoformat(text[:10])
+        datetime.fromisoformat(text)
     except ValueError:
         return False
     return True
