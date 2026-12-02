@@ -142,6 +142,18 @@
   "fichaLatestThesis": "Última tesis",
   "fichaSharedThesis": "Compartida",
   "fichaAuditedDraftNotice": "Tesis auditada, pendiente de publicación. El texto no está aprobado y no es una recomendación publicada.",
+  "trackRecordPage": {
+    "metaTitle": "Cómo acertamos | GerarAI",
+    "metaDescription": "Resultado real de las tesis publicadas a 6 y 12 meses, con aciertos, errores y muestra.",
+    "kicker": "Prueba",
+    "title": "Cómo acertamos",
+    "description": "Qué pasó con nuestras tesis publicadas: acierto, error mediano y muestra a 6 y 12 meses. Si aún no hay muestra madura, lo decimos; no la inventamos.",
+    "byCompany": "Por empresa",
+    "unavailable": "No se pudo cargar el track record. No es un cero: es un fallo de lectura.",
+    "note": "Solo se cuentan tesis con valor razonable y precio real. Las pendientes de madurar no suman como acierto.",
+    "back": "Volver a Research",
+    "link": "Cómo acertamos"
+  },
   "thesisDecision": {
     "title": "Resumen de decisión",
     "expected": "Valor esperado",

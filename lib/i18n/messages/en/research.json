@@ -140,6 +140,18 @@
   "fichaLatestThesis": "Latest thesis",
   "fichaSharedThesis": "Shared",
   "fichaAuditedDraftNotice": "Audited thesis, pending publication. The text is not approved and is not a published recommendation.",
+  "trackRecordPage": {
+    "metaTitle": "How we did | GerarAI",
+    "metaDescription": "Real outcome of published theses at 6 and 12 months, with hits, misses and sample size.",
+    "kicker": "Evidence",
+    "title": "How we did",
+    "description": "What happened to our published theses: hit rate, median error and sample at 6 and 12 months. If the sample is not mature yet, we say so; we do not invent it.",
+    "byCompany": "By company",
+    "unavailable": "The track record could not be loaded. That is not a zero: it is a read failure.",
+    "note": "Only theses with a fair value and a real price are counted. Pending horizons do not count as hits.",
+    "back": "Back to Research",
+    "link": "How we did"
+  },
   "thesisDecision": {
     "title": "Decision summary",
     "expected": "Expected value",
