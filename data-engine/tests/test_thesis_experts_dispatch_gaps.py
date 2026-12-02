@@ -175,3 +175,25 @@ def test_fallo_del_consenso_conserva_etiquetas_del_esceptico(db, monkeypatch):
     assert out["consensus"] is None
     assert out["consensus_error"] == "RuntimeError"
     assert out[ts._SKEPTIC_LABELS] == {"P": "alza"}
+
+
+def test_store_un_fallo_no_deja_escrituras_parciales(db, monkeypatch):
+    """El savepoint de verdad: si store_pipeline escribe algo y luego falla, esa escritura parcial
+    NO queda en la transacción de la tesis. Sin ``begin_nested`` la fila parcial sobrevivía."""
+    import app.services.expert_team.thesis_v2_experts as v2
+    from app.models.entities import Company
+
+    def escribe_y_rompe(session, company_id, pipeline):
+        session.add(
+            Company(ticker="PARCIAL", name="p", exchange="X", company_type="c", valuation_model="m")
+        )
+        session.flush()
+        raise RuntimeError("tabla rota")
+
+    monkeypatch.setattr(v2, "store_pipeline", escribe_y_rompe)
+    ts._store_thesis_experts(db, SimpleNamespace(id=1), {"stages": [{"name": "x"}]})
+    assert db.query(Company).filter_by(ticker="PARCIAL").count() == 0
+    # Y la sesión de la tesis sigue usable después del fallo.
+    db.add(Company(ticker="VIVA", name="v", exchange="X", company_type="c", valuation_model="m"))
+    db.commit()
+    assert db.query(Company).filter_by(ticker="VIVA").count() == 1

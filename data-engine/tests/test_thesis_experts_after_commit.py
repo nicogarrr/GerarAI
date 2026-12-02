@@ -85,3 +85,62 @@ def test_el_job_de_tesis_tiene_plazo_para_expertos_y_v2():
 
     limit_s = dramatiq_app.generate_thesis_job.options["time_limit"] / 1000
     assert limit_s >= thesis.AFTER_COMMIT_TIMEOUT_S + thesis_v2.CALL_TIMEOUT_SECONDS + 600
+
+
+def test_sin_empresa_no_guarda_pero_confirma_y_devuelve_el_pipeline(monkeypatch):
+    """``company is not None``: sin ficha no hay dónde guardar la salida, pero el pipeline se devuelve
+    igual (con el pop de etiquetas aplicado) y el commit final se hace."""
+    monkeypatch.setattr(get_settings(), "thesis_experts_enabled", True)
+    db = SimpleNamespace(commit=Mock(), rollback=Mock())
+
+    async def base(system, user, max_tokens, task):
+        return "{}"
+
+    monkeypatch.setattr(service, "provider_reasoner", lambda **kw: base)
+
+    async def run(session, ticker, *, reasoner):
+        return {"stages": [{"name": "esceptico", "status": "ok"}], thesis._SKEPTIC_LABELS: {"x": 1}}
+
+    monkeypatch.setattr(thesis, "_run_thesis_experts", run)
+    stored = []
+    monkeypatch.setattr(thesis_v2_experts, "store_pipeline", lambda s, cid, p: stored.append((cid, p)))
+    import app.services.company_resolver as resolver
+
+    monkeypatch.setattr(resolver, "resolve_company", lambda s, t: None)
+    out = thesis.run_thesis_experts_after_commit(db, "POOL")
+    assert stored == []
+    assert out == {"stages": [{"name": "esceptico", "status": "ok"}]}
+    db.commit.assert_called()
+    db.rollback.assert_not_called()
+
+
+def test_el_equipo_corre_con_el_tope_propio(monkeypatch):
+    """El wait_for lleva AFTER_COMMIT_TIMEOUT_S: un plazo cambiado o quitado deja al equipo
+    colgar el job de la tesis (límite de 10 min del worker)."""
+    import asyncio
+
+    monkeypatch.setattr(get_settings(), "thesis_experts_enabled", True)
+    db = SimpleNamespace(commit=Mock(), rollback=Mock())
+
+    async def base(system, user, max_tokens, task):
+        return "{}"
+
+    monkeypatch.setattr(service, "provider_reasoner", lambda **kw: base)
+
+    async def run(session, ticker, *, reasoner):
+        return {"stages": []}
+
+    monkeypatch.setattr(thesis, "_run_thesis_experts", run)
+    monkeypatch.setattr(thesis_v2_experts, "store_pipeline", lambda *a: None)
+    import app.services.company_resolver as resolver
+
+    monkeypatch.setattr(resolver, "resolve_company", lambda s, t: None)
+    seen = {}
+
+    async def spy_wait_for(coro, timeout):
+        seen["timeout"] = timeout
+        return await coro
+
+    monkeypatch.setattr(asyncio, "wait_for", spy_wait_for)
+    thesis.run_thesis_experts_after_commit(db, "POOL")
+    assert seen["timeout"] == thesis.AFTER_COMMIT_TIMEOUT_S
