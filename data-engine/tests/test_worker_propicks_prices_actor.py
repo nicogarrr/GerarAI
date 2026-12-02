@@ -150,3 +150,34 @@ def test_freeze_snapshot_session_error_is_handled_without_rollback(env, monkeypa
     assert out == {"status": "error", "actor": "freeze_propicks_snapshot"}
     assert env.handled == [("freeze_propicks_snapshot", boom, {"tenant_id": 7})]
     assert env.rolled == []
+
+
+def test_freeze_snapshot_ok_returns_the_real_month_and_passed_count(env, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.propicks_snapshot_service.freeze_monthly_snapshot",
+        lambda db: SimpleNamespace(month="2026-12", passed_count=17),
+    )
+    out = worker.freeze_propicks_snapshot.fn(tenant_id=7, user_id="u")
+    assert out == {"actor": "freeze_propicks_snapshot", "month": "2026-12", "passed_count": 17}
+    env.db.close.assert_called_once_with()
+    assert env.rolled == []
+
+
+def test_freeze_snapshot_without_snapshot_reports_no_month_and_zero(env, monkeypatch):
+    monkeypatch.setattr("app.services.propicks_snapshot_service.freeze_monthly_snapshot", lambda db: None)
+    out = worker.freeze_propicks_snapshot.fn(tenant_id=7, user_id="u")
+    assert out == {"actor": "freeze_propicks_snapshot", "month": None, "passed_count": 0}
+    env.db.close.assert_called_once_with()
+
+
+def test_refresh_acquire_failure_closes_exactly_once_and_rolls_nothing(env, monkeypatch):
+    def acquire(key, ttl_seconds, redis_url=None):
+        raise ConnectionError("redis caido")
+
+    monkeypatch.setattr(worker, "acquire_job_lease", acquire)
+    called = []
+    _patch_refresh(monkeypatch, lambda db, budget_seconds: called.append(1))
+    with pytest.raises(ConnectionError):
+        worker.refresh_propicks_prices.fn(tenant_id=7, user_id="u")
+    assert env.db.close.call_count == 1
+    assert called == [] and env.rolled == [] and env.released == [] and env.handled == []
