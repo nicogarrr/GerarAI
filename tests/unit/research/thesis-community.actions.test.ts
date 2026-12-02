@@ -19,12 +19,14 @@ import {
   createThesisComment,
   deleteThesisComment,
   editThesisComment,
+  followCommentAuthor,
   getCommentReviewQueue,
   getThesisComments,
   getThesisVotes,
   moderateThesisComment,
   removeThesisVote,
   reportThesisComment,
+  unfollowCommentAuthor,
 } from '@/lib/actions/thesis-community.actions';
 
 const summary = { thesis_version_id: 1, version: 1, vote_count: 2, holder_vote_count: 1, my_vote: true, few_votes: true, label: 'x' };
@@ -95,6 +97,30 @@ describe('thesis-community actions', () => {
     expect(await reportThesisComment(7, 'spam')).toEqual({ ok: true, data: { reported: true } });
     expect(request).toHaveBeenCalledWith('/api/thesis/comments/7/report', { method: 'POST', body: '{"reason":"spam"}' });
     expect(auth).toHaveBeenCalledTimes(1);
+  });
+
+  it('seguir y dejar de seguir: ruta plana con el id del comentario, POST y DELETE, autenticado', async () => {
+    request.mockResolvedValueOnce({ followed: true, author: 'ana' });
+    expect(await followCommentAuthor(7)).toEqual({ ok: true, data: { followed: true, author: 'ana' } });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/comments/7/follow', { method: 'POST' });
+    request.mockResolvedValueOnce({ followed: false });
+    expect(await unfollowCommentAuthor(7)).toEqual({ ok: true, data: { followed: false } });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/comments/7/follow', { method: 'DELETE' });
+    expect(auth).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [404, 'Comentario no encontrado.'],
+    [422, 'No puedes seguirte a ti mismo.'],
+    [429, 'Maximo 50 inversores seguidos.'],
+  ])('seguir: el %i del backend llega con su estado y su mensaje en español', async (status, message) => {
+    request.mockRejectedValue(new AppError(message, 'RESEARCH_API_ERROR', status));
+    expect(await followCommentAuthor(7)).toEqual({ ok: false, status, message });
+  });
+
+  it('seguir: un 5xx no filtra detalle interno', async () => {
+    request.mockRejectedValue(new AppError('Research engine unavailable for /api/thesis/comments/7/follow', 'EXTERNAL_API_ERROR', 502));
+    expect(await followCommentAuthor(7)).toEqual({ ok: false, status: 502, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
   });
 
   it('cola de moderación: lectura, forma inesperada y acciones', async () => {

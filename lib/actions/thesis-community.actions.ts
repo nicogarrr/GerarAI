@@ -35,6 +35,8 @@ export type ThesisCommentItem = {
   created_at: string;
   edited: boolean;
   mine: boolean;
+  // Fase 3: la identidad del autor nunca viaja; solo si la sigues (false en lo propio).
+  followed?: boolean;
   status: 'visible' | 'hidden' | 'removed' | string;
   label: string;
 };
@@ -203,6 +205,38 @@ export async function reportThesisComment(
     const data = await researchRequest<{ reported: boolean }>(
       `/api/thesis/comments/${encodeURIComponent(String(commentId))}/report`,
       { method: 'POST', body: jsonBody({ reason }) },
+    );
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
+/** Seguir al autor de un comentario. El backend resuelve la identidad desde la
+ * fila del comentario y nunca la devuelve; errores 404/422/429 llegan ya en
+ * español con su motivo (tope de 50 seguidos, 20 altas al día, uno mismo). */
+export async function followCommentAuthor(
+  commentId: number,
+): Promise<CommunityWrite<{ followed: boolean; author?: string }>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<{ followed: boolean; author?: string }>(
+      `/api/thesis/comments/${encodeURIComponent(String(commentId))}/follow`,
+      { method: 'POST' },
+    );
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
+/** Dejar de seguir: idempotente, el backend responde 200 aunque no hubiera follow. */
+export async function unfollowCommentAuthor(commentId: number): Promise<CommunityWrite<{ followed: boolean }>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<{ followed: boolean }>(
+      `/api/thesis/comments/${encodeURIComponent(String(commentId))}/follow`,
+      { method: 'DELETE' },
     );
     return { ok: true, data };
   } catch (error) {

@@ -159,7 +159,12 @@
     "hiddenMine": "Oculto por reportes, en revisión.",
     "signIn": "Inicia sesión para participar.",
     "usernameNeeded": "Elige un nombre de usuario para comentar.",
-    "saveAndPublish": "Guardar y publicar"
+    "saveAndPublish": "Guardar y publicar",
+    "follow": "Seguir",
+    "following": "Siguiendo",
+    "followAria": "Seguir a {name}",
+    "unfollowAria": "Dejar de seguir a {name}",
+    "followNotFound": "Ese comentario ya no está disponible."
   },
   "rateLimit": {
     "title": "Demasiadas peticiones",
