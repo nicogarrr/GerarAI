@@ -256,7 +256,7 @@ function CompanyCard({
     return (
         <li>
             <Link
-                className="block rounded-xl border border-gray-700/50 bg-surface-1 p-4 transition hover:border-teal-700"
+                className="surface-card block rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/40"
                 href={`/research/${encodeURIComponent(company.ticker)}`}
                 // Sin prefetch: la página muestra hasta 40 tarjetas y cada
                 // prefetch dispara el render RSC completo de la ficha (la
@@ -350,7 +350,7 @@ function CompanyCard({
                                 fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })
                             )}
                         </p>
-                        <p className="mt-1 text-[11px] text-gray-500">
+                        <p className="mt-1 text-xs text-gray-500">
                             {pricePending || !dated ? null : dated.date ? (
                                 t('research.sessionDate', { date: fmt.formatMarketDate(dated.date) })
                             ) : (
@@ -642,10 +642,10 @@ async function ResearchIndexSection({
                                 <Link
                                     key={tab.scope}
                                     aria-current={active ? 'page' : undefined}
-                                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3 py-1.5 transition sm:min-h-0 ${
+                                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm transition-all sm:min-h-0 ${
                                         active
-                                            ? 'border-teal-700 bg-teal-400/10 text-teal-300'
-                                            : 'border-gray-700 text-gray-300 hover:border-teal-700 hover:text-gray-100'
+                                            ? 'border-teal-500/50 bg-teal-500/10 font-medium text-teal-200 shadow-xs'
+                                            : 'border-gray-700/70 bg-surface-1/60 text-gray-300 hover:border-gray-600 hover:text-gray-100'
                                     }`}
                                     href={researchIndexHref(query, 1, tab.scope, sort)}
                                     title={tab.partial ? t('research.scopePartial') : undefined}
@@ -666,7 +666,7 @@ async function ResearchIndexSection({
                         {scope !== 'mine' ? <input name="scope" type="hidden" value={scope} /> : null}
                         {sort !== 'relevance' ? <input name="sort" type="hidden" value={sort} /> : null}
                         <TickerSearchInput
-                            className="min-w-0 flex-1 rounded-lg border border-gray-700 bg-surface-1 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus:border-teal-600 focus:outline-none sm:max-w-xs sm:flex-none"
+                            className="min-w-0 flex-1 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus:border-teal-400 focus:outline-none sm:max-w-xs sm:flex-none"
                             defaultValue={query}
                             id="research-index-q"
                             name="q"
@@ -674,7 +674,7 @@ async function ResearchIndexSection({
                             options={ordered.map(company => ({symbol: company.ticker, name: company.name}))}
                         />
                         <button
-                            className="min-h-[44px] rounded-lg border border-gray-700 px-3 py-2 text-sm text-gray-200 transition hover:border-teal-700 sm:min-h-0"
+                            className="min-h-[44px] rounded-lg border border-gray-700 px-3 py-2 text-sm font-medium bg-surface-1 text-gray-200 transition hover:border-teal-500/50 hover:bg-surface-2 sm:min-h-0"
                             type="submit"
                         >
                             {t('research.filterSubmit')}
