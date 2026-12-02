@@ -174,5 +174,19 @@
     "noneEvaluated": "No se pudo calcular el valor intrínseco de las {probed} candidatas del screener probadas.",
     "noneAbove": "Ninguna de las {evaluated} candidatas del screener evaluadas supera hoy un {min} % de potencial sobre su valor intrínseco.",
     "noneAboveWithFailures": "Ninguna de las {evaluated} candidatas del screener evaluadas supera hoy un {min} % de potencial sobre su valor intrínseco; {failed} no se pudieron evaluar."
+  },
+  "tour": {
+    "progress": "Paso {n} de 6",
+    "skip": "Saltar tour",
+    "next": "Siguiente",
+    "done": "Entendido",
+    "dialogAria": "Tour guiado de primera vez",
+    "cerebroTitle": "Cerebro",
+    "inicioBody": "Tu resumen del día: qué ha cambiado en tus empresas y qué merece atención ahora.",
+    "discoverBody": "Ideas nuevas de inversión según tu forma de invertir, explicadas con datos.",
+    "watchlistBody": "Sigue las empresas que te interesan y recibe avisos cuando se mueven.",
+    "cerebroBody": "Pregunta en lenguaje normal. Responde con tus datos y sus fuentes.",
+    "carteraBody": "Tus posiciones, ganancias y pérdidas, y la salud de tu cartera.",
+    "researchBody": "La ficha completa de cada empresa: números, tesis y evidencia."
   }
 }
