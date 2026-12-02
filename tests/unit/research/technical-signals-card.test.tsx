@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
 import { LocaleProvider } from '@/lib/i18n/client';
 import type { TechnicalBar } from '@/lib/market/technical';
@@ -89,5 +89,52 @@ describe('TechnicalSignalsCard', () => {
     it('móvil primero: selector Diario/Semanal con objetivos de 44 px', () => {
         render(<TechnicalSignalsCard bars={SINE} today={TODAY} />);
         for (const name of ['Diario', 'Semanal']) expect(screen.getByRole('button', { name }).className).toContain('min-h-11');
+    });
+
+    it('menos de 15 velas: ni «Historial corto» ni señales, solo «Sin datos suficientes»', () => {
+        render(<TechnicalSignalsCard bars={SINE.slice(0, 10)} today={TODAY} />);
+        expect(screen.queryByTestId('technical-signals-short')).toBeNull();
+        expect(screen.queryByTestId('technical-signals-list')).toBeNull();
+        expect(screen.getByTestId('technical-signals-nodata')).toBeInTheDocument();
+    });
+
+    it('borde exacto de 5 señales: se ven las 5 y no hay «Ver las N señales»; con 36 sí', () => {
+        const down = bars(80, (i) => (i < 40 ? 100 + i : 100 + 40 - (i - 39))); // V invertida: 5 señales bajistas
+        render(<TechnicalSignalsCard bars={down} today={TODAY} />);
+        expect(screen.getByTestId('technical-signals')).toHaveTextContent('0 alcistas · 5 bajistas');
+        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(5);
+        expect(screen.queryByRole('button', { name: /Ver las/ })).toBeNull();
+    });
+
+    it('cambiar de periodo recoge la lista desplegada (vuelve a 5 al regresar al diario)', () => {
+        render(<TechnicalSignalsCard bars={SINE} today={TODAY} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 36 señales' }));
+        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(36);
+        fireEvent.click(screen.getByRole('button', { name: 'Semanal' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Diario' }));
+        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(5);
+        expect(screen.getByRole('button', { name: 'Ver las 36 señales' })).toHaveAttribute('aria-expanded', 'false');
+    });
+});
+
+describe('TechnicalSignalsCard: «hoy» con reloj fijo (límite UTC)', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('27-nov 23:59:59 UTC: la vela del 27 es «hoy» y no emite (observada hasta el 26)', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-11-27T23:59:59Z'));
+        render(<TechnicalSignalsCard bars={SINE} />);
+        const card = screen.getByTestId('technical-signals');
+        expect(card).toHaveTextContent('Calculado con velas cerradas hasta 26 nov 2026.');
+        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')[0].querySelector('time')).toHaveAttribute('datetime', '2026-11-26');
+    });
+
+    it('28-nov 00:00:00 UTC: la vela del 27 ya está cerrada y emite', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-11-28T00:00:00Z'));
+        render(<TechnicalSignalsCard bars={SINE} />);
+        const card = screen.getByTestId('technical-signals');
+        expect(card).toHaveTextContent('Calculado con velas cerradas hasta 27 nov 2026.');
+        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')[0].querySelector('time')).toHaveAttribute('datetime', '2026-11-27');
     });
 });
