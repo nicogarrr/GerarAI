@@ -11,6 +11,7 @@ type TrackRecord = {
   best_horizon?: string | null;
   best_horizon_reason?: string;
   min_samples_best_horizon: number;
+  scope?: 'tenant' | 'shared';
 };
 
 const HORIZONS = ['6M', '12M'] as const;
@@ -35,7 +36,17 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
     : null;
   return (
     <section aria-labelledby="track-record-title" className="mt-6 rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="thesis-track-record">
-      <h3 id="track-record-title" className="text-sm font-semibold text-gray-100">{t('ui.thesisTrackRecord.title')}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="track-record-title" className="text-sm font-semibold text-gray-100">{t('ui.thesisTrackRecord.title')}</h3>
+        {data.scope === 'shared' ? (
+          <span
+            className="rounded border border-teal-700/50 bg-teal-950/30 px-2 py-0.5 text-xs font-medium text-teal-200"
+            data-testid="thesis-track-record-shared"
+          >
+            {t('ui.thesisTrackRecord.sharedBadge')}
+          </span>
+        ) : null}
+      </div>
       <p className="mt-1 text-xs leading-5 text-gray-400">{t('ui.thesisTrackRecord.description')}</p>
       {data.status === 'pending' ? (
         <p className="mt-3 text-sm text-gray-300" data-testid="thesis-track-record-pending">

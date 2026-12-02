@@ -26,6 +26,14 @@ describe('ThesisDecisionCard', () => {
         expect(card).toHaveTextContent(/100,00/);
         expect(card).toHaveTextContent('Resultados');
         expect(card).toHaveTextContent('Margen bruto < 40 %');
+        const link = screen.getByRole('link', { name: /Cómo acertamos/ });
+        expect(link).toHaveAttribute('href', '/track-record');
+    });
+
+    it('muestra el enlace a /track-record localizado en inglés', () => {
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="en" />);
+        const link = screen.getByRole('link', { name: /How we did/ });
+        expect(link).toHaveAttribute('href', '/track-record');
     });
 
     it('no pinta un borrador sin auditar ni una tesis sin cifras publicables', () => {

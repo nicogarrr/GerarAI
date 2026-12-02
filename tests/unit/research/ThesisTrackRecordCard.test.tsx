@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -57,5 +58,14 @@ describe('«Nuestro acierto»', () => {
     // Una respuesta con otra forma (proxy o mock genérico) tampoco rompe la tesis.
     const third = render(<LocaleProvider locale="es"><ThesisTrackRecordCard data={{ ok: true } as unknown as ThesisTrackRecord} /></LocaleProvider>);
     expect(third.container.textContent).toBe('');
+  });
+
+  it('muestra la insignia cuando la muestra es compartida en es y en', () => {
+    const sharedEs = { ...ready, scope: 'shared' } as unknown as ComponentProps<typeof ThesisTrackRecordCard>['data'];
+    render(<LocaleProvider locale="es"><ThesisTrackRecordCard data={sharedEs} /></LocaleProvider>);
+    expect(screen.getByTestId('thesis-track-record-shared').textContent).toBe('Muestra compartida');
+
+    render(<LocaleProvider locale="en"><ThesisTrackRecordCard data={sharedEs} /></LocaleProvider>);
+    expect(screen.getByText('Shared sample')).toBeInTheDocument();
   });
 });

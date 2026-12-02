@@ -185,16 +185,29 @@ export default async function CuellosPage({ searchParams }: PageProps) {
   }
 
   const detectedCount = bottlenecks.signals.filter((signal) => signal.status === 'detectado').length;
+  const isShared = (bottlenecks as { scope?: 'tenant' | 'shared' }).scope === 'shared';
   const totalPages = Math.max(1, Math.ceil(discoveries.total / PAGE_SIZE));
   const pageHref = (target: number) => (target <= 1 ? '/cuellos' : `/cuellos?pagina=${target}`);
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-6">
       <header>
-        <h1 className="text-3xl font-bold text-gray-100">{t('bottlenecks.page.title')}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-3xl font-bold text-gray-100">{t('bottlenecks.page.title')}</h1>
+          {isShared ? (
+            <Badge
+              variant="outline"
+              className="border-teal-700/60 text-teal-200"
+              data-testid="bottlenecks-shared-badge"
+            >
+              {t('bottlenecks.page.sharedBadge')}
+            </Badge>
+          ) : null}
+        </div>
         <p className="mt-1 text-sm text-gray-400">
           {t('bottlenecks.page.summary', { detected: detectedCount, total: bottlenecks.signals.length })}
         </p>
+        {isShared ? <p className="mt-1 text-xs text-teal-200/80">{t('bottlenecks.page.sharedHint')}</p> : null}
       </header>
 
       <section aria-label={t('bottlenecks.page.signalsAria')}>
