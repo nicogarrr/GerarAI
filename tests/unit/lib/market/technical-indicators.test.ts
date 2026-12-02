@@ -273,10 +273,28 @@ describe('indicadores técnicos: bordes sin inventar datos', () => {
         }
     });
 
-    it('una sola barra sin OHLC apaga estocástico y CCI, nunca los fabrica', () => {
+    it('una barra sin OHLC apaga solo las ventanas que la contienen, nunca las anteriores', () => {
         const broken = BARS.map((bar, i) => (i === 100 ? { ...bar, high: null } : bar));
-        expect(stochasticSeries(broken).k.every((value) => value === null)).toBe(true);
-        expect(cciSeries(broken).every((value) => value === null)).toBe(true);
+        const sto = stochasticSeries(broken);
+        const cci = cciSeries(broken);
+        const stoOk = stochasticSeries(BARS);
+        const cciOk = cciSeries(BARS);
+        for (let i = 0; i < BARS.length; i++) {
+            const inKWindow = i >= 100 && i < 100 + 14;
+            const inCciWindow = i >= 100 && i < 100 + 20;
+            if (inKWindow) expect(sto.k[i]).toBeNull(); else expect(sto.k[i]).toBe(stoOk.k[i]);
+            if (inCciWindow) expect(cci[i]).toBeNull(); else expect(cci[i]).toBe(cciOk[i]);
+        }
+    });
+
+    it('añadir una barra sin OHLC al final no cambia ningún valor pasado (sin repintado)', () => {
+        const last = BARS[BARS.length - 1];
+        const extended = [...BARS, { ...last, date: '2099-01-01', high: null, low: null }];
+        expect(stochasticSeries(extended).k.slice(0, BARS.length)).toEqual(stochasticSeries(BARS).k);
+        expect(stochasticSeries(extended).d.slice(0, BARS.length)).toEqual(stochasticSeries(BARS).d);
+        expect(cciSeries(extended).slice(0, BARS.length)).toEqual(cciSeries(BARS));
+        expect(stochasticSeries(extended).k[BARS.length]).toBeNull();
+        expect(cciSeries(extended)[BARS.length]).toBeNull();
     });
 
     it('rango plano (máximo = mínimo) fija %K en 50, no en NaN', () => {
@@ -286,7 +304,21 @@ describe('indicadores técnicos: bordes sin inventar datos', () => {
         const { k } = stochasticSeries(flat);
         expect(k[13]).toBe(50);
         expect(cciSeries(flat)[19]).toBe(0);
-        expect(rsiSeries(flat.map((bar) => bar.close))[14]).toBe(100);
+        expect(rsiSeries(flat.map((bar) => bar.close))[14]).toBe(50);
+    });
+
+    it('RSI 100 solo con ganancias reales y pérdidas 0 (serie plana da 50)', () => {
+        const rising = Array.from({ length: 20 }, (_, i) => 10 + i);
+        expect(rsiSeries(rising)[14]).toBe(100);
+        expect(rsiSeries(rising)[19]).toBe(100);
+    });
+
+    it('un cierre a 0 no produce Infinity ni NaN en el ROC del KST', () => {
+        const closes = Array.from({ length: 60 }, (_, i) => (i === 25 ? 0 : 10 + i / 10));
+        const { kst, signal } = kstSeries(closes);
+        for (const value of [...kst, ...signal]) {
+            if (value !== null) expect(Number.isFinite(value)).toBe(true);
+        }
     });
 });
 

@@ -140,7 +140,9 @@ export function macdSeries(closes: readonly number[], fast = 12, slow = 26, sign
     return { macd, signal, histogram: macd.map((value, i) => value - signal[i]) };
 }
 
-/** RSI de Wilder (semilla SMA + suavizado de Wilder); null antes de `period`. */
+/** RSI de Wilder (semilla SMA + suavizado de Wilder); null antes de `period`.
+ *  Serie sin movimiento (ganancia y pérdida media 0) = 50 neutro, como el
+ *  estocástico en rango plano; 100 solo con ganancias reales y pérdida 0. */
 export function rsiSeries(closes: readonly number[], period = 14): (number | null)[] {
     const out: (number | null)[] = new Array(closes.length).fill(null);
     if (!Number.isInteger(period) || period <= 0 || closes.length <= period) return out;
@@ -150,27 +152,37 @@ export function rsiSeries(closes: readonly number[], period = 14): (number | nul
         if (change > 0) avgGain += change; else avgLoss -= change;
     }
     avgGain /= period; avgLoss /= period;
-    out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    out[period] = rsiFromAverages(avgGain, avgLoss);
     for (let i = period + 1; i < closes.length; i++) {
         const change = closes[i] - closes[i - 1];
         avgGain = (avgGain * (period - 1) + Math.max(change, 0)) / period;
         avgLoss = (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
-        out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+        out[i] = rsiFromAverages(avgGain, avgLoss);
     }
     return out;
 }
 
+function rsiFromAverages(avgGain: number, avgLoss: number): number {
+    if (avgGain === 0 && avgLoss === 0) return 50;
+    if (avgLoss === 0) return 100;
+    return 100 - 100 / (1 + avgGain / avgLoss);
+}
+
 export type StochasticSeries = { k: (number | null)[]; d: (number | null)[] };
 
-/** Estocástico rápido: %K 14 barras (rango plano → 50), %D = SMA3 de %K. */
+/** Estocástico rápido: %K 14 barras (rango plano → 50), %D = SMA3 de %K.
+ *  Una barra sin OHLC anula solo los %K cuya ventana la contiene, nunca los
+ *  anteriores: añadir barras sin OHLC no borra valores ya calculados. */
 export function stochasticSeries(bars: readonly TechnicalBar[], kPeriod = 14, dPeriod = 3): StochasticSeries {
     const k: (number | null)[] = new Array(bars.length).fill(null);
     const d: (number | null)[] = new Array(bars.length).fill(null);
-    if (bars.some((bar) => !hasOHLC(bar))) return { k, d };
     for (let i = kPeriod - 1; i < bars.length; i++) {
-        let hh = -Infinity, ll = Infinity;
-        for (let j = i - kPeriod + 1; j <= i; j++) { hh = Math.max(hh, bars[j].high!); ll = Math.min(ll, bars[j].low!); }
-        k[i] = hh === ll ? 50 : (100 * (bars[i].close - ll)) / (hh - ll);
+        let hh = -Infinity, ll = Infinity, complete = true;
+        for (let j = i - kPeriod + 1; j <= i; j++) {
+            if (!hasOHLC(bars[j])) { complete = false; break; }
+            hh = Math.max(hh, bars[j].high!); ll = Math.min(ll, bars[j].low!);
+        }
+        if (complete) k[i] = hh === ll ? 50 : (100 * (bars[i].close - ll)) / (hh - ll);
     }
     for (let i = dPeriod - 1; i < bars.length; i++) {
         const window = k.slice(i - dPeriod + 1, i + 1);
@@ -212,7 +224,8 @@ export function kstSeries(
     const signal: (number | null)[] = new Array(n).fill(null);
     const smoothed = rocPeriods.map((rocPeriod, idx) => {
         const roc: (number | null)[] = new Array(n).fill(null);
-        for (let i = rocPeriod; i < n; i++) roc[i] = 100 * (closes[i] / closes[i - rocPeriod] - 1);
+        // Cierre previo 0 (o negativo): sin ROC, nunca Infinity/NaN.
+        for (let i = rocPeriod; i < n; i++) roc[i] = closes[i - rocPeriod] > 0 ? 100 * (closes[i] / closes[i - rocPeriod] - 1) : null;
         const out: (number | null)[] = new Array(n).fill(null);
         for (let i = 0; i < n; i++) out[i] = smaWindow(roc, i, smaPeriods[idx]);
         return out;
@@ -226,15 +239,18 @@ export function kstSeries(
 }
 
 /** CCI 20: precio típico, SMA, desviación media absoluta, constante 0.015. */
+/** CCI (precio típico, desviación media, constante 0.015). Una barra sin
+ *  OHLC anula solo los CCI cuya ventana la contiene, nunca los anteriores. */
 export function cciSeries(bars: readonly TechnicalBar[], period = 20, constant = 0.015): (number | null)[] {
     const out: (number | null)[] = new Array(bars.length).fill(null);
-    if (bars.some((bar) => !hasOHLC(bar))) return out;
-    const typical = bars.map((bar) => (bar.high! + bar.low! + bar.close) / 3);
+    const typical = bars.map((bar) => (hasOHLC(bar) ? (bar.high! + bar.low! + bar.close) / 3 : null));
     for (let i = period - 1; i < bars.length; i++) {
         const window = typical.slice(i - period + 1, i + 1);
-        const mean = window.reduce((sum, value) => sum + value, 0) / period;
-        const meanDeviation = window.reduce((sum, value) => sum + Math.abs(value - mean), 0) / period;
-        out[i] = meanDeviation === 0 ? 0 : (typical[i] - mean) / (constant * meanDeviation);
+        if (window.some((value) => value === null)) continue;
+        const complete = window as number[];
+        const mean = complete.reduce((sum, value) => sum + value, 0) / period;
+        const meanDeviation = complete.reduce((sum, value) => sum + Math.abs(value - mean), 0) / period;
+        out[i] = meanDeviation === 0 ? 0 : (complete[complete.length - 1] - mean) / (constant * meanDeviation);
     }
     return out;
 }
