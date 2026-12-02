@@ -45,8 +45,9 @@ describe('ThesisMemo badges de cabecera', () => {
         expect(screen.getByText('Borrador en revisión: texto sin auditar')).toBeInTheDocument();
     });
     it('una tesis publicada compartida se lee aunque el tenant no tenga modelo', () => {
-        expect(canShowThesisText(thesis({ status: 'published' }), null)).toBe(true);
-        expect(canShowThesisText(thesis({ status: 'published' }), { publishable: false })).toBe(false);
+        expect(canShowThesisText(thesis({ status: 'published', shared: true }), null)).toBe(true);
+        expect(canShowThesisText(thesis({ status: 'published', shared: false }), null)).toBe(false);
+        expect(canShowThesisText(thesis({ status: 'published', shared: true }), { publishable: false })).toBe(false);
         expect(canShowThesisText(thesis({ status: 'draft' }), null)).toBe(false);
     });
 });
