@@ -47,8 +47,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("tenant_id", sa.Integer(), sa.ForeignKey("tenants.id"), nullable=True),
         sa.Column("user_id", sa.String(160), nullable=False),
-        sa.Column("followed_tenant_id", sa.Integer(), sa.ForeignKey("tenants.id"), nullable=False),
-        sa.Column("followed_user_id", sa.String(160), nullable=False),
+        # Sin followed_*: el tope solo necesita quien y cuando, no a quien.
         *_ts(),
     )
     op.create_index("ix_thesis_investor_follow_events_tenant_id", "thesis_investor_follow_events", ["tenant_id"])

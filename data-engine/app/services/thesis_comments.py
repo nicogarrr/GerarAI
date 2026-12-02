@@ -212,8 +212,7 @@ def follow_comment_author(db: Session, comment_id: int) -> dict:
     ) or 0
     if today >= MAX_NEW_FOLLOWS_PER_DAY:
         raise CommentError(429, "Demasiados follows nuevos hoy.")
-    db.add(ThesisInvestorFollowEvent(user_id=user_id, followed_tenant_id=row.tenant_id,
-                                     followed_user_id=row.user_id))
+    db.add(ThesisInvestorFollowEvent(user_id=user_id))
     db.add(ThesisInvestorFollow(user_id=user_id, followed_tenant_id=row.tenant_id,
                                 followed_user_id=row.user_id))
     try:
@@ -225,20 +224,21 @@ def follow_comment_author(db: Session, comment_id: int) -> dict:
 
 
 def unfollow_comment_author(db: Session, comment_id: int) -> dict:
-    """Dejar de seguir al autor de un comentario. Idempotente y siempre
-    permitido si el comentario existe (oculto o retirado): el follow nunca
-    queda atascado ocupando un hueco de los 50."""
+    """Dejar de seguir al autor de un comentario. Idempotente, siempre 200:
+    ni el id inexistente ni el estado (oculto/retirado) cambian la respuesta,
+    asi no hay oraculo de IDs y el follow nunca queda atascado."""
     tenant_id, user_id = _identity(db)
-    row = _comment_for_follow(db, comment_id)
-    db.execute(
-        delete(ThesisInvestorFollow).where(
-            ThesisInvestorFollow.tenant_id == tenant_id,
-            ThesisInvestorFollow.user_id == str(user_id),
-            ThesisInvestorFollow.followed_tenant_id == row.tenant_id,
-            ThesisInvestorFollow.followed_user_id == row.user_id,
-        ).execution_options(include_all_tenants=True)
-    )
-    db.commit()
+    row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
+    if row is not None:
+        db.execute(
+            delete(ThesisInvestorFollow).where(
+                ThesisInvestorFollow.tenant_id == tenant_id,
+                ThesisInvestorFollow.user_id == str(user_id),
+                ThesisInvestorFollow.followed_tenant_id == row.tenant_id,
+                ThesisInvestorFollow.followed_user_id == row.user_id,
+            ).execution_options(include_all_tenants=True)
+        )
+        db.commit()
     return {"followed": False}
 
 

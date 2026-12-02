@@ -131,9 +131,6 @@ def test_follow_unknown_or_removed_comment_is_404(engine):
     with pytest.raises(tc.CommentError) as exc:
         tc.follow_comment_author(db, ids[0])
     assert exc.value.status_code == 404
-    with pytest.raises(tc.CommentError) as exc:
-        tc.unfollow_comment_author(db, 9999)
-    assert exc.value.status_code == 404
     db.close()
 
 
@@ -365,3 +362,39 @@ def test_same_user_id_in_two_tenants_stays_isolated(engine, monkeypatch):
     assert [c["followed"] for c in out_a["comments"]] == [True, False, False]
     a.close()
     b.close()
+
+
+def test_unfollow_is_always_200_even_for_unknown_id(engine):
+    _setup3(engine)
+    db = _s(engine, 4, "f")
+    # Sin oraculo de IDs: id inexistente responde igual que uno sin follow.
+    assert tc.unfollow_comment_author(db, 9999) == {"followed": False}
+    assert tc.unfollow_comment_author(db, 9999) == {"followed": False}
+    db.close()
+
+
+def test_daily_cap_same_user_id_in_two_tenants_stays_isolated(engine, monkeypatch):
+    # Quitar tenant_id del conteo de altas diarias hace fallar este test:
+    # el cupo de "u" en el tenant 4 no puede gastar el de "u" en el tenant 5.
+    ids = _setup3(engine)
+    monkeypatch.setattr(tc, "MAX_ACTIVE_FOLLOWS", 99)
+    monkeypatch.setattr(tc, "MAX_NEW_FOLLOWS_PER_DAY", 1)
+    a = _s(engine, 4, "u")
+    tc.follow_comment_author(a, ids[0])
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(a, ids[1])
+    assert exc.value.status_code == 429
+    b = _s(engine, 5, "u")
+    assert tc.follow_comment_author(b, ids[1])["followed"] is True
+    a.close()
+    b.close()
+
+
+def test_follow_events_store_no_followed_identity():
+    # Privacidad: la tabla de altas no registra a quien se siguio.
+    from app.models.entities import ThesisInvestorFollowEvent
+
+    cols = {c.name for c in ThesisInvestorFollowEvent.__table__.columns}
+    assert "followed_tenant_id" not in cols
+    assert "followed_user_id" not in cols
+    assert {"id", "tenant_id", "user_id", "created_at", "updated_at"} <= cols
