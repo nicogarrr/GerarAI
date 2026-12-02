@@ -257,7 +257,7 @@
     "newLabel": "Acciones nuevas",
     "oldLabel": "por cada antiguas",
     "dateLabel": "Fecha del split",
-    "note": "No mueve efectivo: reescala cantidad y coste de tu posición abierta. Solo acciones; no ajusta opciones ni dividendos.",
+    "note": "No mueve efectivo: reescala cantidad y coste de tu posición abierta. Solo acciones; no ajusta opciones ni dividendos. Usa la razón oficial del emisor: no se comprueba y una razón mal puesta reescala tu posición sin aviso.",
     "symbolRequired": "Indica el símbolo.",
     "ratioInvalid": "La razón debe ser dos enteros entre 1 y 1000.",
     "ratioSame": "Un split 1:1 no cambia nada.",

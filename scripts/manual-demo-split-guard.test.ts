@@ -95,9 +95,11 @@ describe('registerManualDemoSplit', () => {
         const again = await actions.registerManualDemoSplit(input);
         assert.equal(again.ok, true);
         if (again.ok) assert.equal(again.outcome, 'duplicate');
-        const other = await actions.registerManualDemoSplit({ ...input, ratioNew: 3 });
-        assert.equal(other.ok, false);
-        if (!other.ok) assert.equal(other.field, 'clientOrderId');
+        for (const changed of [{ ratioNew: 3 }, { ratioOld: 3 }, { symbol: 'BBVA' }, { executedAt: NOW - 30_000 }]) {
+            const other = await actions.registerManualDemoSplit({ ...input, ...changed });
+            assert.equal(other.ok, false, JSON.stringify(changed));
+            if (!other.ok) assert.equal(other.field, 'clientOrderId');
+        }
         assert.equal(modelStub.__snapshot().trades.filter((t) => t.kind === 'split').length, 1);
     });
 

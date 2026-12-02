@@ -257,7 +257,7 @@
     "newLabel": "New shares",
     "oldLabel": "for every old share(s)",
     "dateLabel": "Split date",
-    "note": "Moves no cash: rescales quantity and cost of your open position. Stocks only; options and dividends are not adjusted.",
+    "note": "Moves no cash: rescales quantity and cost of your open position. Stocks only; options and dividends are not adjusted. Use the issuer's official ratio: it is not checked, and a wrong ratio rescales your position without warning.",
     "symbolRequired": "Enter the symbol.",
     "ratioInvalid": "The ratio must be two whole numbers between 1 and 1000.",
     "ratioSame": "A 1:1 split changes nothing.",
