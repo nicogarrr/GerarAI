@@ -381,3 +381,63 @@ def test_analysis_mode_keeps_clean_validated_analysis(monkeypatch):
         mode="analisis", provider=Provider({"tesis": []})))
     assert result["status"] == "ok"
     assert result["analysis"] == clean
+
+
+def _mismatched_chunk_library():
+    """Un chunk cuyo tenant no es el de su documento: enlace corrupto a rechazar.
+
+    El verificador semántico debe exigir en la rama pública que chunk y
+    documento sean del mismo tenant, y en la rama propia que el documento sea
+    del tenant que pide. Un documento público o un chunk propio no bastan.
+    """
+    db = Session(create_engine("sqlite://"))
+    Base.metadata.create_all(db.get_bind())
+    public_doc = KnowledgeDocument(
+        tenant_id=2, title="Public letter", author="Buffett",
+        document_type="fund_letter", status="ready",
+        metadata_={"public": True, "public_license": "cc-by"},
+    )
+    private_doc = KnowledgeDocument(
+        tenant_id=2, title="Private memo", author="Buffett",
+        document_type="fund_letter", status="ready",
+    )
+    db.add_all([public_doc, private_doc])
+    db.flush()
+    legit = KnowledgeChunk(
+        tenant_id=2, knowledge_document_id=public_doc.id, chunk_index=0,
+        content="Public letter explains repurchases with discipline.",
+    )
+    foreign_chunk_on_public_doc = KnowledgeChunk(
+        tenant_id=3, knowledge_document_id=public_doc.id, chunk_index=1,
+        content="Tenant three chunk glued to a public document about repurchases.",
+    )
+    own_chunk_on_foreign_doc = KnowledgeChunk(
+        tenant_id=1, knowledge_document_id=private_doc.id, chunk_index=0,
+        content="Tenant one chunk glued to a private foreign memo on repurchases.",
+    )
+    db.add_all([legit, foreign_chunk_on_public_doc, own_chunk_on_foreign_doc])
+    db.commit()
+    db.info["tenant_id"] = 1
+    return db, legit.id, foreign_chunk_on_public_doc.id, own_chunk_on_foreign_doc.id
+
+
+def test_semantic_public_branch_requires_chunk_and_document_same_tenant(monkeypatch):
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "1")
+    db, legit_id, bad_id, _ = _mismatched_chunk_library()
+    from app.services.rag import RAGIndex
+    monkeypatch.setattr(RAGIndex, "search", lambda *args, **kwargs: [
+        {"entity_id": bad_id}, {"entity_id": legit_id},
+    ])
+    rows, _ = retrieve(db, "repurchases", scope="library")
+    assert [chunk.id for chunk, _ in rows] == [legit_id]
+
+
+def test_semantic_own_branch_requires_document_in_requesting_tenant(monkeypatch):
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "1")
+    db, legit_id, _, bad_id = _mismatched_chunk_library()
+    from app.services.rag import RAGIndex
+    monkeypatch.setattr(RAGIndex, "search", lambda *args, **kwargs: [
+        {"entity_id": bad_id}, {"entity_id": legit_id},
+    ])
+    rows, _ = retrieve(db, "repurchases", scope="library")
+    assert [chunk.id for chunk, _ in rows] == [legit_id]
