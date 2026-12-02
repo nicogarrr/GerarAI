@@ -17,6 +17,7 @@ import { adx, cleanBars, dailyPivots, fibonacci, preferCandlesticks, rangeBars, 
 import { getChartEvents, type ChartEvents } from '@/lib/actions/price-events.actions';
 import { barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
+import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
 import { storedEventText } from '@/lib/market/price-events-text';
 
 function price(value: number, currency: string | null, { formatMoney, formatNumber }: Pick<Formatters, 'formatMoney' | 'formatNumber'>) {
@@ -201,6 +202,7 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
                     </div>
                 </aside></MobileCollapse>
             </div>
+            <TechnicalSignalsCard bars={bars} />
         </section>
     );
 }
