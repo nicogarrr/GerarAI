@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -45,6 +46,14 @@ type Props = {
     busy?: boolean;
 };
 
+/** Enlaza el error del campo con su input para lectores de pantalla. */
+function errorProps(id: string, error?: string) {
+    return error ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-error` } : {};
+}
+
+/** Campos con error en el orden en que aparecen en el formulario. */
+const FOCUS_ORDER = ['quantity', 'price', 'fees', 'date'] as const;
+
 export function TransactionFormFields({
     formData,
     onPatch,
@@ -61,6 +70,14 @@ export function TransactionFormFields({
     busy,
 }: Props) {
     const ti = useT();
+    // Un submit con errores deja el foco en el botón: lleva el foco al primer
+    // campo inválido. Si falla el símbolo (campo del diálogo) no se lo quita.
+    useEffect(() => {
+        if (fieldErrors.symbol) return;
+        const first = FOCUS_ORDER.find((key) => fieldErrors[key]);
+        const target = first === 'fees' ? feesId : first;
+        if (target) document.getElementById(target)?.focus();
+    }, [fieldErrors, feesId]);
     return (
         <>
             <div className="space-y-2">
@@ -79,7 +96,7 @@ export function TransactionFormFields({
                     value={formData.type}
                     onValueChange={(value: 'buy' | 'sell') => onPatch({ type: value })}
                 >
-                    <SelectTrigger className="bg-gray-800 border-gray-700 text-gray-100">
+                    <SelectTrigger id="type" className="bg-gray-800 border-gray-700 text-gray-100">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-gray-800 border-gray-700">
@@ -94,6 +111,7 @@ export function TransactionFormFields({
                     <Label htmlFor="quantity" className="text-gray-300">{ti('portfolio.addTransaction.quantityLabel')}</Label>
                     <Input
                         id="quantity"
+                        {...errorProps("quantity", fieldErrors.quantity)}
                         type="text"
                         inputMode="decimal"
                         placeholder={quantityPlaceholder}
@@ -103,7 +121,7 @@ export function TransactionFormFields({
                         className="bg-gray-800 border-gray-700 text-gray-100"
                     />
                     {fieldErrors.quantity && (
-                        <p role="alert" className="text-sm text-red-400">{fieldErrors.quantity}</p>
+                        <p id="quantity-error" role="alert" className="text-sm text-red-400">{fieldErrors.quantity}</p>
                     )}
                 </div>
 
@@ -111,6 +129,7 @@ export function TransactionFormFields({
                     <Label htmlFor="price" className="text-gray-300">{ti('portfolio.addTransaction.priceLabel', { currency: formData.currency })}</Label>
                     <Input
                         id="price"
+                        {...errorProps("price", fieldErrors.price)}
                         type="text"
                         inputMode="decimal"
                         placeholder={pricePlaceholder}
@@ -120,7 +139,7 @@ export function TransactionFormFields({
                         className="bg-gray-800 border-gray-700 text-gray-100"
                     />
                     {fieldErrors.price && (
-                        <p role="alert" className="text-sm text-red-400">{fieldErrors.price}</p>
+                        <p id="price-error" role="alert" className="text-sm text-red-400">{fieldErrors.price}</p>
                     )}
                 </div>
             </div>
@@ -129,6 +148,7 @@ export function TransactionFormFields({
                 <Label htmlFor={feesId} className="text-gray-300">{ti('portfolio.addTransaction.feesLabel', { currency: formData.currency })}</Label>
                 <Input
                     id={feesId}
+                    {...errorProps(feesId, fieldErrors.fees)}
                     type="text"
                     inputMode="decimal"
                     placeholder={ti('portfolio.addTransaction.feesPlaceholder')}
@@ -137,7 +157,7 @@ export function TransactionFormFields({
                     className="bg-gray-800 border-gray-700 text-gray-100"
                 />
                 {fieldErrors.fees && (
-                    <p role="alert" className="text-sm text-red-400">{fieldErrors.fees}</p>
+                    <p id={`${feesId}-error`} role="alert" className="text-sm text-red-400">{fieldErrors.fees}</p>
                 )}
             </div>
 
@@ -145,6 +165,7 @@ export function TransactionFormFields({
                 <Label htmlFor="date" className="text-gray-300">{ti('portfolio.addTransaction.dateLabel')}</Label>
                 <Input
                     id="date"
+                    {...errorProps("date", fieldErrors.date)}
                     type="date"
                     value={formData.date}
                     onChange={(e) => onPatch({ date: e.target.value })}
@@ -152,7 +173,7 @@ export function TransactionFormFields({
                     className="bg-gray-800 border-gray-700 text-gray-100"
                 />
                 {fieldErrors.date && (
-                    <p role="alert" className="text-sm text-red-400">{fieldErrors.date}</p>
+                    <p id="date-error" role="alert" className="text-sm text-red-400">{fieldErrors.date}</p>
                 )}
             </div>
 
