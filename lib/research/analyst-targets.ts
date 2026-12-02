@@ -21,3 +21,16 @@ export const getAnalystTargets = cache(async (symbol: string): Promise<AnalystTa
     return null;
   }
 });
+
+/**
+ * Consenso sin prensa para el cuerpo del Resumen y el vistazo rápido. La
+ * búsqueda de notas (press=1) puede tardar 3-7 s y no se pinta ahí; el panel
+ * completo de analistas la sigue pidiendo por su cuenta y de forma diferida.
+ */
+export const getAnalystConsensus = cache(async (symbol: string): Promise<AnalystTargets | null> => {
+  try {
+    return await researchRequest<AnalystTargets>(`/api/companies/${encodeURIComponent(symbol)}/analyst-targets`, { timeoutMs: 6000 });
+  } catch {
+    return null;
+  }
+});
