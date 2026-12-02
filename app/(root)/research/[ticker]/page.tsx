@@ -1470,6 +1470,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               <FileText className="mr-2 h-4 w-4" />{t('research.informe.link')}
             </Link>
           </Button>
+          <Button asChild variant="ghost">
+            <Link href="/track-record">{t('research.trackRecordPage.link')}</Link>
+          </Button>
           <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.history.length })}</Badge>
           <Badge variant="outline">{t('research.fichaClaimsCount', { count: data.claims.length })}</Badge>
         </div>
