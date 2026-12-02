@@ -254,7 +254,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     event.preventDefault();
                     getFocusTarget()?.focus();
                 }}
-                className="search-dialog z-[70]"
+                className="search-dialog surface-elevated z-[70]"
                 overlayClassName="z-[70]"
                 title={t('ui.command.title')}
                 description={t('ui.command.subtitle')}

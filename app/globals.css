@@ -333,7 +333,7 @@
      * dvh para que el conjunto nunca supere el viewport.
      */
     .search-dialog {
-        @apply surface-elevated !bg-surface-1/95 backdrop-blur-xl sm:min-w-[560px] lg:min-w-[720px] border-gray-700/70 fixed top-[8vh] left-1/2 -translate-x-1/2 translate-y-0;
+        @apply !bg-surface-1/95 backdrop-blur-xl sm:min-w-[560px] lg:min-w-[720px] border-gray-700/70 fixed top-[8vh] left-1/2 -translate-x-1/2 translate-y-0;
     }
     .search-field {
         @apply !bg-surface-1/95 border-b border-gray-700/60 relative;
