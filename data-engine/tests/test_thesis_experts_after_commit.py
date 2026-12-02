@@ -144,3 +144,31 @@ def test_el_equipo_corre_con_el_tope_propio(monkeypatch):
     monkeypatch.setattr(asyncio, "wait_for", spy_wait_for)
     thesis.run_thesis_experts_after_commit(db, "POOL")
     assert seen["timeout"] == thesis.AFTER_COMMIT_TIMEOUT_S
+
+
+def test_un_fallo_al_guardar_no_rompe_y_devuelve_el_pipeline(monkeypatch):
+    """Segundo except: si store_pipeline falla tras el pop, se hace rollback, se registra
+    y el pipeline se devuelve igual (la tesis v2 pierde la salida, el llamador no)."""
+    monkeypatch.setattr(get_settings(), "thesis_experts_enabled", True)
+    db = SimpleNamespace(commit=Mock(), rollback=Mock())
+
+    async def base(system, user, max_tokens, task):
+        return "{}"
+
+    monkeypatch.setattr(service, "provider_reasoner", lambda **kw: base)
+
+    async def run(session, ticker, *, reasoner):
+        return {"stages": [{"name": "esceptico", "status": "ok"}], thesis._SKEPTIC_LABELS: {"x": 1}}
+
+    monkeypatch.setattr(thesis, "_run_thesis_experts", run)
+
+    def boom(session, cid, pipeline):
+        raise RuntimeError("tabla rota")
+
+    monkeypatch.setattr(thesis_v2_experts, "store_pipeline", boom)
+    import app.services.company_resolver as resolver
+
+    monkeypatch.setattr(resolver, "resolve_company", lambda s, t: SimpleNamespace(id=7))
+    out = thesis.run_thesis_experts_after_commit(db, "POOL")
+    assert out == {"stages": [{"name": "esceptico", "status": "ok"}]}
+    db.rollback.assert_called_once()
