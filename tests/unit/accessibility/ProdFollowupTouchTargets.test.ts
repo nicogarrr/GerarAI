@@ -181,7 +181,14 @@ describe('production mobile follow-up touch controls', () => {
         expect(tactile).toBe(thesis);
     });
     it('keeps input sizing scoped instead of changing shared input behavior', () => {
-        expect(src('components/ui/input.tsx')).toContain('border-gray-600 h-10');
+        // #6278 cambió el borde base (gray-600 -> gray-700/80); el contrato es la altura compartida h-10 sin tocar,
+        // no la cadena exacta del borde. Los 44px van por className en cada sitio (abajo).
+        const base = src('components/ui/input.tsx').match(/"([^"]*\bh-10\b[^"]*)"/);
+        expect(base).not.toBeNull();
+        const baseTokens = (base as RegExpMatchArray)[1].split(/\s+/);
+        expect(baseTokens).toContain('h-10');
+        expect(baseTokens).not.toContain('h-11');
+        expect(baseTokens).not.toContain('min-h-11');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
         expect(src('app/(root)/research/sources/page.tsx')).toContain('<Input className="min-h-11"');
         expect(src('app/(root)/portfolio/intelligence/page.tsx')).toContain('className="min-h-11 w-24"');
