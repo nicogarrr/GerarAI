@@ -76,8 +76,17 @@ function userCoverage(t) {
   if (covered < 0 || covered > total) throw new Error('cobertura propia inválida: con tesis > total o negativa');
   return Number(((100 * covered) / total).toFixed(1));
 }
+function userDecisionCoverage(t) {
+  const total = t?.holdings_total;
+  const covered = t?.holdings_with_decision_fields;
+  if (!Number.isFinite(total) || !Number.isFinite(covered) || total <= 0) return null;
+  if (covered < 0 || covered > total) throw new Error('decisión propia inválida: con campos > total o negativa');
+  return Number(((100 * covered) / total).toFixed(1));
+}
 const userCoverageNew = userCoverage(m.tenant?.new_user);
 const userCoverageOwner = userCoverage(m.tenant?.owner);
+const userDecisionCoverageNew = userDecisionCoverage(m.tenant?.new_user);
+const userDecisionCoverageOwner = userDecisionCoverage(m.tenant?.owner);
 
 const e = m.economics;
 const readiness = decision / 100;
@@ -157,6 +166,7 @@ if (json) {
     as_of: m.as_of,
     score: Number(score.toFixed(1)),
     user_coverage_pct: { new_user: userCoverageNew, owner: userCoverageOwner },
+    user_decision_coverage_pct: { new_user: userDecisionCoverageNew, owner: userDecisionCoverageOwner },
     dimensions: Object.fromEntries(dimensions.map((d) => [d.key, Number(d.value.toFixed(1))])),
     value: {
       gross_eur_month: Number(gross.toFixed(2)),
@@ -193,6 +203,7 @@ if (m.tenant) {
   const fmt = (v) => (v === null ? 'sin medir' : `${v} %`);
   console.log(line('  cobertura propia', fmt(userCoverageNew), ' (cartera+watchlist con tesis publicada, usuario nuevo)'));
   console.log(line('  cobertura propia', fmt(userCoverageOwner), ' (tenant principal)'));
+  console.log(line('  decisión propia', fmt(userDecisionCoverageOwner), ' (nombres relevantes con decisión completa)'));
 }
 console.log('');
 console.log('Valor mensual (supuestos del JSON):');

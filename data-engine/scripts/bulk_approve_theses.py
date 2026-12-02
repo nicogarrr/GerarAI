@@ -28,16 +28,29 @@ from sqlalchemy import desc, exists, select  # noqa: E402
 from sqlalchemy.orm import aliased  # noqa: E402
 
 from app.core.database import SessionLocal  # noqa: E402
-from app.models import Company, ThesisVersion  # noqa: E402
+from app.models import Company, Position, ThesisVersion, WatchItem  # noqa: E402
 from app.services.thesis_approval_service import (  # noqa: E402
     DECISION_APPROVE,
     apply_approval_decision,
 )
+from app.services.thesis_service import ThesisService  # noqa: E402
 
 
-def _latest_final_by_company(db, tenant_id: int, tickers: set[str] | None) -> list[tuple[ThesisVersion, str]]:
-    # Una empresa que ya tiene una versión publicada no necesita otra: aprobar
-    # una `final` anterior solo produce el error "vN is stale".
+def _latest_final_by_company(
+    db,
+    tenant_id: int,
+    tickers: set[str] | None,
+    *,
+    skipped_newer: list[dict] | None = None,
+) -> list[tuple[ThesisVersion, str]]:
+    """Última versión por empresa cuando esa última versión es `final`.
+
+    Antes filtraba `status == 'final'` antes de agrupar, de modo que una `final`
+    antigua superada por un `draft` o `insufficient_data` posterior entraba y
+    fallaba en `apply_approval_decision` con `"vN is stale"`. Ahora toma la
+    versión máxima por empresa sin filtrar por estado primero y descarta las que
+    ya tienen una versión posterior no `final`.
+    """
     published = aliased(ThesisVersion)
     already_published = exists(
         select(published.id).where(
@@ -51,7 +64,6 @@ def _latest_final_by_company(db, tenant_id: int, tickers: set[str] | None) -> li
         .join(Company, Company.id == ThesisVersion.company_id)
         .where(
             ThesisVersion.tenant_id == tenant_id,
-            ThesisVersion.status == "final",
             ~already_published,
         )
         .order_by(ThesisVersion.company_id, desc(ThesisVersion.version))
@@ -59,10 +71,99 @@ def _latest_final_by_company(db, tenant_id: int, tickers: set[str] | None) -> li
     if tickers:
         stmt = stmt.where(Company.ticker.in_(sorted(tickers)))
     rows = db.execute(stmt).all()
-    latest: dict[int, tuple[ThesisVersion, str]] = {}
+    latest_any: dict[int, tuple[ThesisVersion, str]] = {}
+    has_older_final: set[int] = set()
     for thesis, ticker in rows:
-        latest.setdefault(int(thesis.company_id), (thesis, str(ticker)))
-    return sorted(latest.values(), key=lambda item: item[1])
+        cid = int(thesis.company_id)
+        if cid not in latest_any:
+            latest_any[cid] = (thesis, str(ticker))
+        elif thesis.status == "final":
+            has_older_final.add(cid)
+
+    eligible: list[tuple[ThesisVersion, str]] = []
+    for cid, (thesis, ticker) in latest_any.items():
+        if thesis.status == "final":
+            eligible.append((thesis, ticker))
+        elif cid in has_older_final and skipped_newer is not None:
+            skipped_newer.append(
+                {
+                    "ticker": ticker,
+                    "latest_version": thesis.version,
+                    "latest_status": thesis.status,
+                    "reason": f"última versión v{thesis.version} en {thesis.status} (final previa obsoleta)",
+                }
+            )
+    return sorted(eligible, key=lambda item: item[1])
+
+
+def _tenant_relevant_tickers(db, tenant_id: int) -> set[str]:
+    """Tickers en cartera activa o watchlist del tenant."""
+    held = {
+        str(t or "").upper()
+        for t in db.scalars(
+            select(Company.ticker)
+            .join(Position, Position.company_id == Company.id)
+            .where(Position.tenant_id == tenant_id, Position.quantity > 0)
+        ).all()
+    }
+    watched = {
+        str(t or "").upper()
+        for t in db.scalars(select(WatchItem.company).where(WatchItem.tenant_id == tenant_id)).all()
+    }
+    return {t for t in (held | watched) if t}
+
+
+def _backfill_catalysts(
+    db,
+    tenant_id: int,
+    tickers: set[str] | None,
+    *,
+    confirm: bool,
+) -> dict:
+    """Rellena `catalysts` trazables en la última versión `published`/`final` si están vacíos."""
+    stmt = (
+        select(ThesisVersion, Company)
+        .join(Company, Company.id == ThesisVersion.company_id)
+        .where(
+            ThesisVersion.tenant_id == tenant_id,
+            ThesisVersion.status.in_(("published", "final")),
+        )
+        .order_by(ThesisVersion.company_id, desc(ThesisVersion.version))
+    )
+    if tickers:
+        stmt = stmt.where(Company.ticker.in_(sorted(tickers)))
+    latest_by_company: dict[int, tuple[ThesisVersion, Company]] = {}
+    for thesis, company in db.execute(stmt).all():
+        latest_by_company.setdefault(int(thesis.company_id), (thesis, company))
+
+    svc = ThesisService()
+    updated: list[dict] = []
+    no_catalysts_available: list[str] = []
+    for thesis, company in sorted(latest_by_company.values(), key=lambda x: str(x[1].ticker)):
+        if thesis.catalysts:
+            continue
+        derived = svc._catalysts({}, db=db, company=company)
+        if not derived:
+            no_catalysts_available.append(str(company.ticker))
+            continue
+        updated.append(
+            {
+                "ticker": company.ticker,
+                "thesis_id": thesis.id,
+                "status": thesis.status,
+                "version": thesis.version,
+                "catalysts_count": len(derived),
+            }
+        )
+        if confirm:
+            thesis.catalysts = derived
+    if confirm and updated:
+        db.commit()
+    return {
+        "candidates": len(updated),
+        "updated": updated if not confirm else [item["ticker"] for item in updated],
+        "without_real_catalysts": no_catalysts_available,
+    }
 
 
 def main() -> None:
@@ -77,13 +178,26 @@ def main() -> None:
         default=None,
         help="Excluye tesis con |margen de seguridad| mayor que este valor (p. ej. 1.0)",
     )
+    parser.add_argument(
+        "--prioritize-holdings",
+        action="store_true",
+        help="Procesa primero empresas de cartera y watchlist del tenant",
+    )
+    parser.add_argument(
+        "--backfill-catalysts",
+        action="store_true",
+        help="Rellena catalizadores reales (earnings, oficiales, ex-dividendo) en tesis sin catalizadores",
+    )
     args = parser.parse_args()
 
     tickers = {t.strip().upper() for t in args.tickers.split(",") if t.strip()} or None
     db = SessionLocal()
     db.info["tenant_id"] = args.tenant
     try:
-        candidates = _latest_final_by_company(db, args.tenant, tickers)
+        skipped_newer: list[dict] = []
+        candidates = _latest_final_by_company(
+            db, args.tenant, tickers, skipped_newer=skipped_newer
+        )
         excluded = []
         if args.max_abs_margin is not None:
             kept = []
@@ -98,6 +212,9 @@ def main() -> None:
                 else:
                     kept.append((thesis, ticker))
             candidates = kept
+        if args.prioritize_holdings:
+            relevant = _tenant_relevant_tickers(db, args.tenant)
+            candidates.sort(key=lambda item: (item[1].upper() not in relevant, item[1]))
         if args.limit is not None:
             candidates = candidates[: max(0, args.limit)]
         listed = [
@@ -118,6 +235,7 @@ def main() -> None:
             "candidates": len(listed),
             "items": listed,
             "excluded": excluded,
+            "skipped_newer_version": skipped_newer,
             "approved": [],
             "failed": [],
         }
@@ -131,6 +249,10 @@ def main() -> None:
                 except ValueError as exc:
                     db.rollback()
                     result["failed"].append({"ticker": ticker, "reason": str(exc)})
+        if args.backfill_catalysts:
+            result["catalysts_backfill"] = _backfill_catalysts(
+                db, args.tenant, tickers, confirm=args.confirm
+            )
         print(json.dumps(result, ensure_ascii=False, indent=1))
     finally:
         db.close()
