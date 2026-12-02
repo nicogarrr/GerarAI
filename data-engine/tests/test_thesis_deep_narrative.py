@@ -745,3 +745,26 @@ def test_measurement_failure_never_breaks_an_accepted_narrative(context, caplog,
         result = _call(context, Provider(payload=_model_output(facts)))
     assert result is not None and result["sections"]
     assert any("medicion_cifras_fallo" in r.getMessage() for r in caplog.records)
+
+
+def test_acceptance_logs_one_line_with_model_and_attempt_and_no_content(context, caplog):
+    import logging
+
+    facts = _facts()
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=_model_output(facts), executed_model="deepseek-v4.1-flash")) is not None
+    msgs = [r.getMessage() for r in caplog.records if "narrativa extensa: aceptada" in r.getMessage()]
+    assert len(msgs) == 1
+    assert "deepseek-v4.1-flash" in msgs[0] and "intento=1" in msgs[0]
+    assert "733.12" not in msgs[0] and "Meta Platforms" not in msgs[0]
+
+
+def test_rejected_narrative_does_not_log_acceptance(context, caplog):
+    import logging
+
+    facts = _facts()
+    bad = _model_output(facts)
+    bad["secciones"][0]["parrafos"] = ["La empresa cotiza a 999.99 USD con un margen enorme para el escenario base registrado en esta tesis provisional."]
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=bad)) is None
+    assert not [r for r in caplog.records if "narrativa extensa: aceptada" in r.getMessage()]

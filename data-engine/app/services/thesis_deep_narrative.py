@@ -1050,6 +1050,11 @@ def maybe_deep_narrative(
                 list(getattr(response, "fallback_trail", ()) or ()),
             )
             continue
+        # Denominador de la tasa de cifra_no_citada_en_seccion. Nivel warning a
+        # proposito: la config de logs por defecto no emite INFO. Sin contenido.
+        logger.warning(
+            "narrativa extensa: aceptada modelo=%s intento=%s", response.model, attempt + 1
+        )
         try:
             loose = sections_with_uncited_figures(parsed, facts)
             if loose:
