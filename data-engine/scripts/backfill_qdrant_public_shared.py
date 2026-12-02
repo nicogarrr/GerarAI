@@ -139,4 +139,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())  # pragma: no cover - entrada de proceso, testeada via main()
-
