@@ -798,6 +798,9 @@ def sections_with_uncited_figures(parsed, facts: list[dict]) -> list[str]:
     seccion puede mostrar una cifra con «Fuentes citadas» que no la contienen.
     Esto solo MIDE (no cambia que se acepta): devuelve ids, nunca contenido.
     Se llama con una salida ya validada.
+
+    La logica de normalizacion y de superficies ambiguas copia la de
+    ``_validate_sections``: si una cambia, la otra debe cambiar igual.
     """
     by_id = {fact["id"]: fact for fact in facts}
 
@@ -1047,14 +1050,17 @@ def maybe_deep_narrative(
                 list(getattr(response, "fallback_trail", ()) or ()),
             )
             continue
-        loose = sections_with_uncited_figures(parsed, facts)
-        if loose:
-            # Medicion para decidir el endurecimiento: grep «cifra_no_citada_en_seccion».
-            logger.warning(
-                "narrativa extensa: cifra_no_citada_en_seccion secciones=%s modelo=%s",
-                loose,
-                response.model,
-            )
+        try:
+            loose = sections_with_uncited_figures(parsed, facts)
+            if loose:
+                # Medicion para decidir el endurecimiento: grep «cifra_no_citada_en_seccion».
+                logger.warning(
+                    "narrativa extensa: cifra_no_citada_en_seccion secciones=%s modelo=%s",
+                    loose,
+                    response.model,
+                )
+        except Exception:  # noqa: BLE001 - medir nunca rompe una narrativa aceptada
+            logger.error("narrativa extensa: medicion_cifras_fallo modelo=%s", response.model, exc_info=False)
         requested_model = None
         try:
             requested_model = provider.model_router.resolve(request)

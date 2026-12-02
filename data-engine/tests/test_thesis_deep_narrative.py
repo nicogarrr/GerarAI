@@ -724,3 +724,24 @@ def test_uncited_figures_flags_section_when_any_paragraph_is_loose():
     assert svc.sections_with_uncited_figures(parsed, facts) == ["que_sabemos"]
     parsed["secciones"][0]["parrafos"].reverse()
     assert svc.sections_with_uncited_figures(parsed, facts) == ["que_sabemos"]
+
+
+def test_uncited_figures_measure_the_text_after_markup_is_stripped():
+    facts = _facts()
+    parsed = {"secciones": [{"id": "que_sabemos", "fact_ids": ["fF"],
+                             "parrafos": ["El valor esperado es <b>81</b>0.00 USD por accion segun el modelo."]}]}
+    assert svc.sections_with_uncited_figures(parsed, facts) == []
+
+
+def test_measurement_failure_never_breaks_an_accepted_narrative(context, caplog, monkeypatch):
+    import logging
+
+    def boom(parsed, facts):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(svc, "sections_with_uncited_figures", boom)
+    facts = _facts()
+    with caplog.at_level(logging.ERROR, logger="app.services.thesis_deep_narrative"):
+        result = _call(context, Provider(payload=_model_output(facts)))
+    assert result is not None and result["sections"]
+    assert any("medicion_cifras_fallo" in r.getMessage() for r in caplog.records)
