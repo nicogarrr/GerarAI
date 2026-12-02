@@ -21,13 +21,13 @@ import hmac
 import re
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.i18n import current_language
-from app.models import ThesisComment, ThesisCommentReport
+from app.models import ThesisComment, ThesisCommentReport, ThesisInvestorFollow, ThesisInvestorFollowEvent
 from app.services.llm_output_guard import inspect_text
 from app.services.thesis_votes import VoteError, _holds_position, votable_thesis
 from app.services import thesis_votes as _votes
@@ -36,6 +36,8 @@ MAX_LEN = 280
 EDIT_WINDOW = timedelta(minutes=10)
 MAX_NEW_COMMENTS_PER_DAY = 5
 MAX_REPORTS_PER_DAY = 20
+MAX_ACTIVE_FOLLOWS = 50
+MAX_NEW_FOLLOWS_PER_DAY = 20
 HIDE_AT_DISTINCT_REPORTERS = 3
 REPORT_REASONS = ("spam", "abuso", "datos_falsos", "otro")
 LABEL = "Opinion de un usuario, no verificada"
@@ -114,13 +116,18 @@ def list_comments(db: Session, ticker: str) -> dict:
         .order_by(ThesisComment.created_at, ThesisComment.id)
         .execution_options(include_all_tenants=True)
     ).all()
-    items = []
+    followed = _followed_pairs(db, tenant_id, user_id)  # una sola consulta
+    entries = []
     for row in rows:
         mine = tenant_id is not None and row.tenant_id == tenant_id and row.user_id == str(user_id)
         if row.status == "removed" or (row.status == "hidden" and not mine):
             continue
-        items.append(_item(row, mine=mine))
-    return {"thesis_version_id": thesis.id, "version": thesis.version, "comments": items, "label": LABEL}
+        item = _item(row, mine=mine)
+        item["followed"] = not mine and (row.tenant_id, row.user_id) in followed
+        entries.append(item)
+    # Seguidos primero (fase 3); el orden cronologico se conserva en cada grupo.
+    entries.sort(key=lambda item: not item["followed"])
+    return {"thesis_version_id": thesis.id, "version": thesis.version, "comments": entries, "label": LABEL}
 
 
 
@@ -131,6 +138,109 @@ def _identity(db):
         return _votes._identity(db)
     except VoteError as exc:
         raise CommentError(exc.status_code, exc.detail) from exc
+
+def _followed_pairs(db: Session, tenant_id, user_id) -> set[tuple[int, str]]:
+    """Pares (tenant, usuario) que sigue la identidad actual. Lista vacia sin
+    sesion firmada: los follows nunca revelan identidad en respuestas."""
+    if tenant_id is None or user_id is None:
+        return set()
+    pairs = db.execute(
+        select(ThesisInvestorFollow.followed_tenant_id, ThesisInvestorFollow.followed_user_id)
+        .where(
+            ThesisInvestorFollow.tenant_id == tenant_id,
+            ThesisInvestorFollow.user_id == str(user_id),
+        )
+        .execution_options(include_all_tenants=True)
+    ).all()
+    return {(ft, fu) for ft, fu in pairs}
+
+
+def _existing_follow(db: Session, tenant_id, user_id: str, followed_tenant_id: int, followed_user_id: str):
+    return db.scalar(
+        select(ThesisInvestorFollow).where(
+            ThesisInvestorFollow.tenant_id == tenant_id,
+            ThesisInvestorFollow.user_id == user_id,
+            ThesisInvestorFollow.followed_tenant_id == followed_tenant_id,
+            ThesisInvestorFollow.followed_user_id == followed_user_id,
+        ).execution_options(include_all_tenants=True)
+    )
+
+
+def _comment_for_follow(db: Session, comment_id: int) -> ThesisComment:
+    # include_all_tenants: seguir cruza tenants; el backend resuelve la
+    # identidad del autor desde la fila y nunca la expone en la respuesta.
+    row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
+    if row is None:
+        raise CommentError(404, "Comentario no encontrado.")
+    return row
+
+
+def follow_comment_author(db: Session, comment_id: int) -> dict:
+    """Seguir al autor de un comentario (fase 3). Anclado al comentario porque
+    no existe directorio nombre -> identidad: la fila ya trae (tenant, user).
+    Idempotente; topes: 50 seguidos activos y 20 altas al dia."""
+    tenant_id, user_id = _identity(db)
+    user_id = str(user_id)
+    row = _comment_for_follow(db, comment_id)
+    self_follow = row.tenant_id == tenant_id and row.user_id == user_id
+    if row.status == "removed" or (row.status == "hidden" and not self_follow):
+        # Como en el listado: lo oculto o retirado no existe para otros, y un
+        # 404 no revela ni el estado ni el nombre del autor.
+        raise CommentError(404, "Comentario no encontrado.")
+    if self_follow:
+        raise CommentError(422, "No puedes seguirte a ti mismo.")
+    if not row.author_username:
+        raise CommentError(422, "Ese autor no tiene nombre publico: no se puede seguir.")
+    if _existing_follow(db, tenant_id, user_id, row.tenant_id, row.user_id) is not None:
+        return {"followed": True, "author": row.author_username}
+    active = db.scalar(
+        select(func.count(ThesisInvestorFollow.id)).where(
+            ThesisInvestorFollow.tenant_id == tenant_id,
+            ThesisInvestorFollow.user_id == user_id,
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    if active >= MAX_ACTIVE_FOLLOWS:
+        raise CommentError(429, f"Maximo {MAX_ACTIVE_FOLLOWS} inversores seguidos.")
+    since = _now() - timedelta(days=1)
+    # El tope cuenta ALTAS registradas, no filas vivas: unfollow no devuelve cupo.
+    today = db.scalar(
+        select(func.count(ThesisInvestorFollowEvent.id)).where(
+            ThesisInvestorFollowEvent.tenant_id == tenant_id,
+            ThesisInvestorFollowEvent.user_id == user_id,
+            ThesisInvestorFollowEvent.created_at >= since,
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    if today >= MAX_NEW_FOLLOWS_PER_DAY:
+        raise CommentError(429, "Demasiados follows nuevos hoy.")
+    db.add(ThesisInvestorFollowEvent(user_id=user_id))
+    db.add(ThesisInvestorFollow(user_id=user_id, followed_tenant_id=row.tenant_id,
+                                followed_user_id=row.user_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        # Carrera de follows simultaneos: el par ya existe, mismo resultado.
+        db.rollback()
+    return {"followed": True, "author": row.author_username}
+
+
+def unfollow_comment_author(db: Session, comment_id: int) -> dict:
+    """Dejar de seguir al autor de un comentario. Idempotente, siempre 200:
+    ni el id inexistente ni el estado (oculto/retirado) cambian la respuesta,
+    asi no hay oraculo de IDs y el follow nunca queda atascado."""
+    tenant_id, user_id = _identity(db)
+    row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
+    if row is not None:
+        db.execute(
+            delete(ThesisInvestorFollow).where(
+                ThesisInvestorFollow.tenant_id == tenant_id,
+                ThesisInvestorFollow.user_id == str(user_id),
+                ThesisInvestorFollow.followed_tenant_id == row.tenant_id,
+                ThesisInvestorFollow.followed_user_id == row.user_id,
+            ).execution_options(include_all_tenants=True)
+        )
+        db.commit()
+    return {"followed": False}
+
 
 def create_comment(db: Session, ticker: str, body: object) -> dict:
     tenant_id, user_id = _identity(db)

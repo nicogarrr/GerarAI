@@ -3579,3 +3579,28 @@ class ThesisCommentReport(TenantOwnedMixin, Base, TimestampMixin):
     user_id: Mapped[str] = mapped_column(String(160))
     reason: Mapped[str] = mapped_column(String(20))
     reporter_is_holder: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ThesisInvestorFollow(TenantOwnedMixin, Base, TimestampMixin):
+    """Seguimiento de un inversor con nombre publico (fase 3 comunidad). La
+    identidad del seguido es el par (tenant, usuario), no el nombre: cambiar
+    de nombre no rompe el follow. Sin notificaciones ni contadores."""
+    __tablename__ = "thesis_investor_follows"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "followed_tenant_id", "followed_user_id",
+                         name="uq_thesis_investor_follow_pair"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    followed_tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    followed_user_id: Mapped[str] = mapped_column(String(160))
+
+
+class ThesisInvestorFollowEvent(TenantOwnedMixin, Base, TimestampMixin):
+    """Alta de seguimiento (fase 3): cada follow nuevo queda registrado aunque
+    luego se deshaga, para que el tope diario no se eluda con ciclos de
+    follow/unfollow. Privacidad: NO guarda a quien se siguio; solo tenant,
+    usuario y fecha, que es lo unico que el tope necesita."""
+    __tablename__ = "thesis_investor_follow_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
