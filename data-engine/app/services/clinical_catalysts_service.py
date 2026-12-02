@@ -49,8 +49,8 @@ from typing import Any, cast
 
 import httpx
 
-from app.services.connectors.base import sec_throttle
 from app.core.errors import redact_secrets
+from app.services.connectors.base import sec_throttle
 from app.services.connectors.edgar_common import resolve_user_agent
 
 SOURCE_CLINICALTRIALS = "clinicaltrials_gov"
