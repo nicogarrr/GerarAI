@@ -292,6 +292,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/research/CompanyHeaderQuote.tsx': 'useState, useEffect, browser:document, browser:window, importa cliente: components/research/CompanyTechnicalWorkspace.tsx',
   'components/research/CompanyTechnicalChart.tsx': 'useState, useEffect, jsx-onClick, useRef, browser:window',
   'components/research/CompanyTechnicalWorkspace.tsx': 'dynamic-ssr-false, importa cliente: components/research/CompanyTechnicalChart.tsx',
+  'components/research/TechnicalSignalsCard.tsx': 'useState, jsx-onClick',
   'components/research/ExternalNewsHeadline.tsx': 'useState, useRef, useEffect, browser:new IntersectionObserver, browser:IntersectionObserver',
   'components/research/GuideBrainButton.tsx': 'jsx-onClick, browser:window',
   'components/research/CompanyActionsMenu.tsx': 'popover de Radix (estado de apertura en cliente)',
