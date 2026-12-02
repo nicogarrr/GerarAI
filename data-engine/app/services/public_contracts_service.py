@@ -80,8 +80,6 @@ _TED_FIELDS = (
     "buyer-name",
     "winner-name",
     "contract-duration-end-date-lot",
-    "deadline-receipt-tender-date-lot",
-    "deadline-receipt-request",
     "notice-type",
     "links",
 )
@@ -334,12 +332,7 @@ def parse_ted(payload: Mapping[str, Any], *, company_name: str, today: date) -> 
         if matched is None:
             continue
         event_date = _first_future_date(
-            (
-                notice.get("contract-duration-end-date-lot"),
-                notice.get("deadline-receipt-tender-date-lot"),
-                notice.get("deadline-receipt-request"),
-                notice.get("deadline-date-lot"),
-            ),
+            (notice.get("contract-duration-end-date-lot"),),
             today,
         )
         if event_date is None:
@@ -610,3 +603,4 @@ def merge_contract_catalysts(
         merged.append(candidate)
         added.append(contract)
     return merged, added
+
