@@ -5,6 +5,7 @@ import Breadcrumbs from "@/components/layout/Breadcrumbs";
 import Header from "@/components/Header";
 import BottomNav from "@/components/layout/BottomNav";
 import { GlobalBrain } from "@/components/brain/GlobalBrain";
+import GuidedTour from "@/components/GuidedTour";
 import Sidebar from "@/components/layout/Sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/ui/sidebar-preference";
 import OnlineBanner from "@/components/OnlineBanner";
@@ -88,6 +89,11 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
             {/* Cerebro global: una sola instancia para toda la app, con
                 contexto de página explícito. Solo lectura. */}
             <GlobalBrain userId={user.id} />
+            {/* Tour de primera vez: tooltip «Paso N de 6» sobre la barra
+                inferior; una vez por usuario, repetible desde Ayuda. */}
+            <React.Suspense fallback={null}>
+                <GuidedTour userId={user.id} />
+            </React.Suspense>
         </div>
     );
 };
