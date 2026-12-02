@@ -987,17 +987,14 @@ def _company_guidance_outputs(db: Session, company: Company, tenant_id: int) -> 
 
     Es lo que un segmento aún no comercial puede usar como ``guidance_anchor``
     («guia»); sin ella queda «infravalorado por falta de estimaciones»."""
-    from sqlalchemy import select
+    from app.services.company_guidance import read_company_guidance_rows
 
-    from app.models.declared_input_value import DeclaredInputValue
-
-    rows = db.scalars(
-        select(DeclaredInputValue).where(
-            DeclaredInputValue.tenant_id == tenant_id, DeclaredInputValue.company_id == company.id,
-            DeclaredInputValue.method == "extract", DeclaredInputValue.input_key.like("guidance.%"),
-            DeclaredInputValue.superseded_at.is_(None))
-        .order_by(DeclaredInputValue.input_key).limit(20)
-    ).all()
+    rows = sorted(
+        read_company_guidance_rows(
+            db, company.id, tenant_id=tenant_id, current_only=True, official_only=True
+        ),
+        key=lambda r: r.input_key,
+    )[:20]
     out: list[ToolOutput] = []
     for row in rows:
         meta = row.metadata_ or {}

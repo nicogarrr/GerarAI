@@ -79,15 +79,23 @@ def fact_source_link(ticker: str, metric: str = Query(..., max_length=60),
     from app.models import FinancialFact
     from app.services.own_consensus import actuals_from_facts
     from app.services.sec_fact_anchor import source_link
+    from app.services.shared_public_fundamentals import shared_public_facts
 
     company = _company(db, ticker)
     fact = db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id,
                                                   FinancialFact.metric == metric,
                                                   FinancialFact.period == period)).first()
+    if fact is None:
+        shared = shared_public_facts(
+            db, company.id, metric=metric, period=period, limit=1, load_source=True
+        )
+        fact = shared[0] if shared else None
     additive = metric in {"revenue", "operating_income"}
     if fact is None and period.endswith(":Q4") and additive:
-        rows = db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id,
-                                                      FinancialFact.metric == metric)).all()
+        rows = list(db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id,
+                                                           FinancialFact.metric == metric)).all())
+        if not rows:
+            rows = shared_public_facts(db, company.id, metric=metric, load_source=True)
         acts = actuals_from_facts([(str(r.period), float(r.value), r.filed, r.source_url, getattr(r, "fiscal_year", None)) for r in rows],
                                   metric=metric)
         derived = next((a for a in acts.values() if a.derived and a.end.isoformat() == period[:10]), None)

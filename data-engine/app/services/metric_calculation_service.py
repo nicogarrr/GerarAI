@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import and_, delete, desc, func, or_, select
+from sqlalchemy import and_, delete, desc, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -12,6 +12,11 @@ from app.core.units import is_from_percent, to_fraction
 from app.models import CalculatedMetric, Company, FinancialFact
 from app.services.moat_profile import NONCOMPARABLE_PROFILES, PROFILE_LABELS, financial_quality_profile
 from app.services.owner_earnings import WORKING_CAPITAL_SIGN_CONVENTION, owner_earnings
+from app.services.shared_public_fundamentals import (
+    companies_with_own_rows,
+    public_financial_fact_filter,
+    select_donor_tenants_for_facts_batch,
+)
 
 MetricFormula = tuple[str, str, tuple[str, ...], str]
 
@@ -327,6 +332,7 @@ def _capital_scale_conflict(equity_fact: FinancialFact, debt_fact: FinancialFact
 
 # Clave de db.info para la cache de hechos de calculate_all (ver alli).
 _FACTS_CACHE_KEY = "metric_calculation_facts_cache"
+_SHARED_PUBLIC_DONORS_KEY = "metric_calculation_shared_donors"
 _AS_OF_KEY = "metric_calculation_as_of"
 # Hechos que lee _facts_for_metric por metrica (tope y orden comunes al
 # camino de una metrica y a la precarga de calculate_all).
@@ -353,7 +359,13 @@ _PREFETCH_METRICS = frozenset(
 
 class MetricCalculationService:
     @contextmanager
-    def prefetched_companies(self, db: Session, companies: list[Company]):
+    def prefetched_companies(
+        self,
+        db: Session,
+        companies: list[Company],
+        *,
+        allow_shared_public: bool = False,
+    ):
         """One bounded read per company batch, cache only for this computation."""
         owns_cache = _FACTS_CACHE_KEY not in db.info
         if owns_cache:
@@ -361,14 +373,24 @@ class MetricCalculationService:
             db.info[_FACTS_CACHE_KEY] = cache
         else:
             cache = db.info[_FACTS_CACHE_KEY]
+        owns_donors = allow_shared_public and _SHARED_PUBLIC_DONORS_KEY not in db.info
+        if owns_donors:
+            db.info[_SHARED_PUBLIC_DONORS_KEY] = {}
         try:
             # Keep bind parameters bounded even when reused outside peer comparison.
             for start in range(0, len(companies), 100):
-                self._prefetch_company_ids(db, [c.id for c in companies[start:start + 100]], cache)
+                batch_ids = [c.id for c in companies[start:start + 100]]
+                self._prefetch_company_ids(db, batch_ids, cache)
+                if allow_shared_public:
+                    self._prefetch_shared_public_company_ids(
+                        db, batch_ids, cache, db.info[_SHARED_PUBLIC_DONORS_KEY]
+                    )
             yield
         finally:
             if owns_cache:
                 db.info.pop(_FACTS_CACHE_KEY, None)
+            if owns_donors:
+                db.info.pop(_SHARED_PUBLIC_DONORS_KEY, None)
 
     def calculate_all(self, db: Session, company: Company, persist: bool = True) -> list[MetricResult]:
         # Cache de hechos SOLO durante este calculate_all: muchas metricas
@@ -657,6 +679,23 @@ class MetricCalculationService:
                 .limit(_FACTS_PER_METRIC)
             ).all()
         )
+        if not facts and cutoff is None:
+            donors = db.info.get(_SHARED_PUBLIC_DONORS_KEY)
+            if isinstance(donors, dict) and company.id in donors:
+                facts = list(
+                    db.scalars(
+                        select(FinancialFact)
+                        .where(
+                            FinancialFact.company_id == company.id,
+                            FinancialFact.tenant_id == donors[company.id],
+                            FinancialFact.metric == metric,
+                            public_financial_fact_filter(),
+                        )
+                        .order_by(*_FACT_ORDER)
+                        .limit(_FACTS_PER_METRIC)
+                        .execution_options(include_all_tenants=True)
+                    ).all()
+                )
         if cache is not None:
             cache[key] = facts
             return list(facts)
@@ -700,6 +739,63 @@ class MetricCalculationService:
             .join(ranked, FinancialFact.id == ranked.c.id)
             .where(ranked.c.rn <= _FACTS_PER_METRIC)
         ).all()
+        for fact, rn in sorted(rows, key=lambda row: (row[0].metric, row[1])):
+            grouped[(fact.company_id, fact.metric)].append(fact)
+        for key, facts in grouped.items():
+            cache[key] = facts
+
+    def _prefetch_shared_public_company_ids(
+        self,
+        db: Session,
+        company_ids: list[int],
+        cache: dict[tuple[int, str], list[FinancialFact]],
+        donors: dict[int, object],
+    ) -> None:
+        tenant_id = db.info.get("tenant_id")
+        if not company_ids or tenant_id is None:
+            return
+        metrics = sorted(_PREFETCH_METRICS)
+        empty_cids = [
+            cid for cid in company_ids if not any(cache.get((cid, m)) for m in metrics)
+        ]
+        if not empty_cids:
+            return
+        own_cids = companies_with_own_rows(db, FinancialFact, empty_cids)
+        truly_missing = [cid for cid in empty_cids if cid not in own_cids]
+        if not truly_missing:
+            return
+        donor_map = select_donor_tenants_for_facts_batch(
+            db, truly_missing, current_tenant_id=tenant_id
+        )
+        if not donor_map:
+            return
+        donors.update(donor_map)
+        ranked = (
+            select(
+                FinancialFact.id,
+                func.row_number()
+                .over(partition_by=(FinancialFact.company_id, FinancialFact.metric), order_by=_FACT_ORDER)
+                .label("rn"),
+            )
+            .where(
+                tuple_(FinancialFact.company_id, FinancialFact.tenant_id).in_(
+                    list(donor_map.items())
+                ),
+                FinancialFact.metric.in_(metrics),
+                public_financial_fact_filter(),
+            )
+            .execution_options(include_all_tenants=True)
+            .subquery()
+        )
+        rows = db.execute(
+            select(FinancialFact, ranked.c.rn)
+            .join(ranked, FinancialFact.id == ranked.c.id)
+            .where(ranked.c.rn <= _FACTS_PER_METRIC)
+            .execution_options(include_all_tenants=True)
+        ).all()
+        grouped: dict[tuple[int, str], list[FinancialFact]] = {
+            (cid, metric): [] for cid in donor_map for metric in metrics
+        }
         for fact, rn in sorted(rows, key=lambda row: (row[0].metric, row[1])):
             grouped[(fact.company_id, fact.metric)].append(fact)
         for key, facts in grouped.items():

@@ -95,6 +95,10 @@ from app.services.moat_service import MoatService
 from app.services.peer_analysis_service import PeerAnalysisService
 from app.services.peer_comparison_service import DEFAULT_PEER_METRICS, PeerComparisonService
 from app.services.red_team_service import RedTeamService
+from app.services.shared_public_fundamentals import (
+    shared_public_calculated_metrics,
+    shared_public_facts,
+)
 from app.services.ttm_service import build_company_ttm
 from app.services.wacc_input_service import WaccInputService
 from app.valuation.currency import canonical_currency_code, is_currency_code
@@ -948,7 +952,20 @@ def list_financial_facts(
         FinancialFact.fiscal_year.desc().nullslast(),
         desc(FinancialFact.created_at),
     ).limit(limit)
-    return list(db.scalars(query).all())
+    rows = list(db.scalars(query).all())
+    if not rows:
+        rows = shared_public_facts(
+            db,
+            company.id,
+            metric=metric,
+            order_by=(
+                FinancialFact.fiscal_year.desc().nullslast(),
+                desc(FinancialFact.created_at),
+            ),
+            limit=limit,
+            load_source=True,
+        )
+    return rows
 
 
 @router.get("/{ticker}/financial-terminal")
@@ -1011,6 +1028,16 @@ def list_calculated_metrics(
             .limit(limit)
         ).all()
     )
+    if not metrics:
+        metrics = shared_public_calculated_metrics(
+            db,
+            company.id,
+            order_by=(
+                CalculatedMetric.fiscal_year.desc().nullslast(),
+                desc(CalculatedMetric.created_at),
+            ),
+            limit=limit,
+        )
     return {
         "ticker": company.ticker,
         "status": "persisted" if metrics else "not_generated",

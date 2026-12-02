@@ -674,11 +674,9 @@ def display_name(name: str) -> str:
 
 def company_guidance_rows(db: Session, company: Company) -> list[dict[str, Any]]:
     """La guía que la empresa da en sus notas de resultados (``company_guidance``), con su frase y su URL."""
-    from app.models.declared_input_value import DeclaredInputValue
+    from app.services.company_guidance import read_company_guidance_rows
 
-    rows = db.scalars(select(DeclaredInputValue).where(
-        DeclaredInputValue.company_id == company.id, DeclaredInputValue.input_key.like("guidance.%"),
-        DeclaredInputValue.superseded_at.is_(None)).order_by(DeclaredInputValue.input_key)).all()
+    rows = sorted(read_company_guidance_rows(db, company.id, current_only=True), key=lambda r: r.input_key)
     out = []
     for r in rows:
         meta = r.metadata_ or {}

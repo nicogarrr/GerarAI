@@ -170,11 +170,26 @@ def _frozen(db: Any, company: Any, tenant_id: int) -> list[Estimate]:
     from sqlalchemy import select
 
     from app.models.declared_input_value import DeclaredInputValue
+    from app.services.shared_public_fundamentals import shared_public_declared_inputs
 
+    active_tenant = tenant_id if tenant_id not in (None, 0) else db.info.get("tenant_id")
+    stmt = select(DeclaredInputValue).where(
+        DeclaredInputValue.company_id == company.id,
+        DeclaredInputValue.input_key.like("estimate.%"),
+    )
+    if active_tenant is not None:
+        stmt = stmt.where(DeclaredInputValue.tenant_id == active_tenant)
+    rows = list(db.scalars(stmt.order_by(DeclaredInputValue.id)).all())
+    if not rows and active_tenant is not None:
+        rows = shared_public_declared_inputs(
+            db,
+            company.id,
+            key_prefix="estimate.",
+            current_only=False,
+            tenant_id=active_tenant,
+        )
     out: list[Estimate] = []
-    for row in db.scalars(select(DeclaredInputValue).where(
-            DeclaredInputValue.tenant_id == tenant_id, DeclaredInputValue.company_id == company.id,
-            DeclaredInputValue.input_key.like("estimate.%")).order_by(DeclaredInputValue.id)).all():
+    for row in rows:
         parts = row.input_key.split(".")
         meta = row.metadata_ or {}
         if len(parts) != 3 or row.base is None or row.as_of is None or not meta.get("source"):

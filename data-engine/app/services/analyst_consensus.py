@@ -256,11 +256,20 @@ def _revenue_facts(db: Any, company: Any) -> dict[int, tuple[float, date]]:
     from sqlalchemy import select
 
     from app.models import FinancialFact
+    from app.services.shared_public_fundamentals import shared_public_facts
 
+    rows = list(db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id,
+                                                       FinancialFact.metric == "revenue",
+                                                       FinancialFact.period.like("%:FY"))).all())
+    if not rows:
+        rows = shared_public_facts(
+            db,
+            company.id,
+            metric="revenue",
+            extra_where=(FinancialFact.period.like("%:FY"),),
+        )
     out: dict[int, tuple[float, date]] = {}
-    for row in db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id,
-                                                      FinancialFact.metric == "revenue",
-                                                      FinancialFact.period.like("%:FY"))).all():
+    for row in rows:
         year = row.fiscal_year or int(str(row.period)[:4])
         try:
             end = date.fromisoformat(str(row.period).split(":")[0])

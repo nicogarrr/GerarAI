@@ -333,3 +333,40 @@ def refresh_company_guidance(db: Any, company: Any, tenant_id: int, *, today: da
         result = service.upsert(db, company=company, tenant_id=tenant_id, item=declared)
         stored.append({"key": key, "action": result.reason, "base": str(item.base), "as_of": published.isoformat()})
     return {"documents": len(docs), "guidance": stored}
+
+
+def read_company_guidance_rows(
+    db: Any,
+    company_id: int,
+    tenant_id: int | None = None,
+    *,
+    current_only: bool = True,
+    official_only: bool = False,
+) -> list[Any]:
+    """Lee guias ``guidance.*``: propias del tenant primero; si tiene 0, fallback oficial."""
+    from sqlalchemy import select
+
+    from app.models.declared_input_value import DeclaredInputValue
+    from app.services.shared_public_fundamentals import shared_public_declared_inputs
+
+    active_tenant = tenant_id if tenant_id not in (None, 0) else db.info.get("tenant_id")
+    stmt = select(DeclaredInputValue).where(
+        DeclaredInputValue.company_id == company_id,
+        DeclaredInputValue.input_key.like("guidance.%"),
+    )
+    if active_tenant is not None:
+        stmt = stmt.where(DeclaredInputValue.tenant_id == active_tenant)
+    if current_only:
+        stmt = stmt.where(DeclaredInputValue.superseded_at.is_(None))
+    if official_only:
+        stmt = stmt.where(DeclaredInputValue.method == "extract")
+    rows = list(db.scalars(stmt.order_by(DeclaredInputValue.id)).all())
+    if not rows and active_tenant is not None:
+        rows = shared_public_declared_inputs(
+            db,
+            company_id,
+            key_prefix="guidance.",
+            current_only=current_only,
+            tenant_id=active_tenant,
+        )
+    return rows

@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.sql_chunks import sql_in_chunks
@@ -13,6 +13,12 @@ from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact, PeerRelationship
 from app.models.entities import InstrumentReference
 from app.services.metric_calculation_service import METRIC_DEFINITIONS, MetricCalculationService, MetricResult
+from app.services.shared_public_fundamentals import (
+    companies_with_own_rows,
+    public_financial_fact_filter,
+    select_donor_tenants_for_facts_batch,
+    shared_public_facts,
+)
 from app.valuation.currency import resolve_fx
 
 DEFAULT_PEER_METRICS = [
@@ -268,7 +274,9 @@ class PeerComparisonService:
         peers, basis, selection_trace = self._find_peers(db, company, limit)
         participants = [company, *peers]
         # Write/refresh retains its existing per-company transaction lifecycle.
-        with nullcontext() if refresh else self.metric_service.prefetched_companies(db, participants):
+        with nullcontext() if refresh else self.metric_service.prefetched_companies(
+            db, participants, allow_shared_public=True
+        ):
             rows = [self._company_row(db, participant, metric_names, participant.id == company.id, refresh) for participant in participants]
 
         # F26: un comparable sin ninguna metrica calculada (status ok) no es
@@ -681,6 +689,49 @@ class PeerComparisonService:
                 .join(ranked, FinancialFact.id == ranked.c.id)
                 .where(ranked.c.rank == 1)
             ).all())
+        tenant_id = db.info.get("tenant_id")
+        if tenant_id is not None:
+            found_cids = {int(fact.company_id) for fact in facts}
+            missing_cids = [int(cid) for cid in set(company_ids) if int(cid) not in found_cids]
+            if missing_cids:
+                own_cids = companies_with_own_rows(db, FinancialFact, missing_cids)
+                truly_missing = [cid for cid in missing_cids if cid not in own_cids]
+                donor_map = select_donor_tenants_for_facts_batch(
+                    db, truly_missing, current_tenant_id=tenant_id
+                )
+                for chunk_pairs in sql_in_chunks(list(donor_map.items())):
+                    shared_ranked = (
+                        select(
+                            FinancialFact.id,
+                            func.row_number()
+                            .over(
+                                partition_by=FinancialFact.company_id,
+                                order_by=(
+                                    FinancialFact.fiscal_year.desc().nullslast(),
+                                    desc(FinancialFact.created_at),
+                                    desc(FinancialFact.id),
+                                ),
+                            )
+                            .label("rank"),
+                        )
+                        .where(
+                            tuple_(FinancialFact.company_id, FinancialFact.tenant_id).in_(
+                                chunk_pairs
+                            ),
+                            FinancialFact.metric == "market_cap",
+                            public_financial_fact_filter(),
+                        )
+                        .execution_options(include_all_tenants=True)
+                        .subquery()
+                    )
+                    facts.extend(
+                        db.scalars(
+                            select(FinancialFact)
+                            .join(shared_ranked, FinancialFact.id == shared_ranked.c.id)
+                            .where(shared_ranked.c.rank == 1)
+                            .execution_options(include_all_tenants=True)
+                        ).all()
+                    )
         return facts
 
     def _latest_market_cap(
@@ -698,6 +749,19 @@ class PeerComparisonService:
             )
             .limit(1)
         )
+        if fact is None:
+            shared = shared_public_facts(
+                db,
+                company_id,
+                metric="market_cap",
+                order_by=(
+                    FinancialFact.fiscal_year.desc().nullslast(),
+                    desc(FinancialFact.created_at),
+                    desc(FinancialFact.id),
+                ),
+                limit=1,
+            )
+            fact = shared[0] if shared else None
         return fact.value if fact else None
 
     def _company_row(

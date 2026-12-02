@@ -24,6 +24,7 @@ from app.models import Company, FinancialFact
 from app.services.esef_fact_quarantine import fact_quarantine_reason
 from app.services.financial_ingestion_service import SOURCE_PRIORITY
 from app.services.reviewed_eps_adjustments import NOTE, SOURCE_TYPE, is_reviewed_eps_adjustment
+from app.services.shared_public_fundamentals import shared_public_facts
 from app.services.split_adjustment import fact_split_factor, split_events_by_company
 from app.services.ttm_fundamentals import (
     FLOW_METRICS,
@@ -279,6 +280,13 @@ def build_company_ttm(db: Session, company: Company) -> dict[str, Any]:
             .options(selectinload(FinancialFact.source))
         ).all()
     )
+    if not facts:
+        facts = shared_public_facts(
+            db,
+            company.id,
+            extra_where=(FinancialFact.metric.in_(sorted(metrics)),),
+            load_source=True,
+        )
     results = compute_company_ttm(
         facts,
         split_events_by_company(db, [company.id]).get(company.id, []),
