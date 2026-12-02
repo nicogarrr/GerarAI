@@ -230,24 +230,28 @@ _FIN_WORDS_RE = re.compile(
 _INVESTING_WORDS_RE = re.compile(
     r"(?i)\b(?:"
     r"margen\s+(?:de\s+(?:mantenimiento|garant[ií]a)|inicial|del\s+bróker|en\s+(?:el\s+)?bróker|en\s+ibkr)"
-    r"|(?:con|sin|usar|uso\s+de)\s+margen(?!\s+de\s+(?:error|seguridad|beneficio|maniobra))"
+    r"|(?:comprar|operar|invertir)\s+(?:con|sin)\s+margen|usar\s+margen|uso\s+de\s+margen|(?:con|sin)\s+margen\s+(?:en|del?)\s+(?:bolsa|br[oó]ker|ibkr|interactive|acciones|etfs?)"
     r"|llamadas?\s+de\s+margen|margin\s+(?:calls?|requirements?|maintenance|accounts?|loans?|rates?|debt)"
     r"|(?:initial|maintenance)\s+margin|margen\s+(?:de\s+)?(?:reg\s*t|cartera)|reg\s*t|portfolio\s+margin"
     r"|(?:vender|comprar|vendiendo|escribir)\s+(?:una?\s+)?(?:put|call)s?\b"
     r"|ampliaci[oó]n(?:es)?\s+de\s+capital|(?:stock|share)\s+split|split\s+de\s+acciones|recompras?\s+de\s+acciones|recompre\w*\s+(?:sus\s+)?acciones|buybacks?"
     r"|descuento\s+de\s+flujos|discounted\s+cash\s+flow|valor\s+y\s+crecimiento|value\s+(?:vs\.?|and)\s+growth|acciones\s+de\s+clase\s+[ab]"
     r"|fondos?\s+(?:indexados?|de\s+inversi[oó]n|monetarios?|mutuos?|de\s+renta)|index\s+funds?|mutual\s+funds?|etfs?|ter\s+de\s+un\s+fondo|tracking\s+error"
-    r"|bonos?|renta\s+(?:fija|variable)|duraci[oó]n\s+de\s+un\s+bono|bond\s+duration|futuros?\s+financieros?|(?:un|el)\s+futuro\s+y"
-    r"|covered\s+calls?|spread\s+bid|bid[\s-]ask|comisiones\s+(?:del?|por)\s+(?:operar|br|corretaje)"
-    r"|diversificaci[oó]n|inter[eé]s\s+compuesto|compound\s+interest|inflaci[oó]n|tipos\s+de\s+inter[eé]s|interest\s+rates?"
+    r"|bonos?\s+(?:del\s+(?:tesoro|estado)|corporativos?|soberanos?|basura|convertibles?|municipales|ligados\s+a\s+la\s+inflaci[oó]n)|(?:treasury|corporate|government)\s+bonds?|bond\s+(?:duration|yields?|funds?|market)|c[oó]mo\s+funciona\s+un\s+bono|renta\s+(?:fija|variable)|duraci[oó]n\s+de\s+un\s+bono"
+    r"|futuros?\s+financieros?|contratos?\s+de\s+futuros?|futuros?\s+(?:y|vs\.?)\s+opciones|futuro\s+y\s+en\s+qu[eé]\s+se\s+diferencia"
+    r"|covered\s+calls?|spread\s+bid|bid[\s-]ask|comisiones\s+(?:del?|por)\s+(?:operar\s+en\s+bolsa|br[oó]ker|corretaje)|(?:cobra|cobran|cobrar)\s+(?:un\s+)?br[oó]ker\s+por\s+operar"
+    r"|diversificaci[oó]n\s+(?:de\s+(?:la\s+)?(?:cartera|inversiones|portfolio)|geogr[aá]fica|sectorial|internacional)|diversificaci[oó]n\s+y\s+cu[aá]nto|diversif(?:y|ying)\s+(?:your\s+)?(?:portfolio|investments)|diversificar\s+(?:la|mi|una)\s+cartera|inter[eé]s\s+compuesto|compound\s+interest"
+    r"|inflaci[oó]n\b(?=[^.?!]{0,60}\b(?:inversi\w+|cartera|rentabilidad\w*|bolsa|acciones|bonos|renta\s+(?:fija|variable))\b)"
+    r"|\b(?:inversi\w+|cartera|rentabilidad\w*|bolsa|acciones|bonos|renta\s+(?:fija|variable))\b[^.?!]{0,40}\binflaci[oó]n"
+    r"|tipos\s+de\s+inter[eé]s\b(?=[^.?!]{0,50}\b(?:bolsa|inversi\w+|bonos|acciones|renta\s+(?:fija|variable)|mercados?)\b)|interest\s+rates?\b(?=[^.?!]{0,50}\b(?:stocks?|bonds?|markets?|investments?)\b)"
     r"|irpf|plusval[ií]as?|minusval[ií]as?|p[eé]rdidas\s+patrimoniales|ganancias\s+patrimoniales|retenci[oó]n(?:es)?\s+(?:en\s+origen|fiscal)|doble\s+imposici[oó]n"
     r"|modelo\s+(?:720|100|721)|w-?8\s*ben|regla\s+de\s+los\s+dos\s+meses|compensar\s+p[eé]rdidas|traspasos?\s+entre\s+fondos|tribut\w*\s+(?:las?\s+)?(?:ganancias|dividendos|acciones|fondos|etfs?)"
-    r"|capital\s+gains?\s+tax|dividend\s+withholding|tax\s+loss\s+harvesting|cagr|rentabilidad\s+anualizada|coste\s+medio|dollar[\s-]cost\s+averaging"
-    r"|apalancamiento|apalancad[oa]s?|leverage[ds]?|"
+    r"|capital\s+gains?\s+tax|dividend\s+withholding|tax\s+loss\s+harvesting|cagr|rentabilidad\s+anualizada|coste\s+medio\s+(?:de\s+(?:una?\s+)?(?:posici[oó]n|compra|adquisici[oó]n)|ponderado)|dollar[\s-]cost\s+averaging"
+    r"|apalancamiento\s+(?:en\s+(?:bolsa|inversi\w+|trading)|con\s+(?:margen|etfs?|opciones|derivados))|(?:invertir|operar|comprar)\s+(?:con|a)\s+apalancamiento|apalancad[oa]s?\s+etfs?|etfs?\s+apalancad\w+|leverage[ds]?\s+(?:etfs?|trading|investing)|"
     r"sharpe|sortino|treynor|drawdown|volatilidad\s+impl[ií]cita|implied\s+volatility|"
-    r"(?:el|la|the)\s+(?:delta|gamma|theta)\b|(?:delta|gamma|theta)\s+(?:de\s+una?|of\s+an?|hedg\w*|neutral)|vega\s+(?:de\s+una?\s+opci|of\s+an?\s+option)|griegas|greeks|"
+    r"(?:el|la|the)\s+(?:delta|gamma|theta)\b|(?:delta|gamma|theta)\s+(?:de\s+una?|of\s+an?|hedg\w*|neutral)|vega\s+(?:de\s+una?\s+opci|of\s+an?\s+option)|griegas\s+(?:en|de)\s+(?:las?\s+)?opciones|option\s+greeks|greeks\s+(?:of|in)\s+options|"
     r"opci[oó]n(?:es)?\s+(?:call|put|sobre|americanas?|europeas?)|(?:call|put)\s+options?|options?\s+(?:trading|chain|contracts?)|"
-    r"interactive\s+brokers|ibkr|br[oó]kers?|brokerage|"
+    r"interactive\s+brokers|ibkr|br[oó]ker\s+(?:de\s+(?:bolsa|valores|inversi[oó]n|acciones)|online|regulado)|(?:stock|online)\s*broker|brokerage\s+account|cuenta\s+(?:en|del?)\s+(?:un\s+)?br[oó]ker|"
     r"venta\s+en\s+corto|vend\w+\s+en\s+corto|short\s+(?:en\s+bolsa|selling)|stop[\s-]loss|[oó]rden(?:es)?\s+(?:limit|market|stop)|(?:limit|market|stop)\s+orders?"
     r")\b"
 )
@@ -320,7 +324,8 @@ _PERSONAL_RE = re.compile(
 # Solo se exime cuando un sustantivo de empresa precede de forma inmediata
 # (hasta 2 palabras); "sus acciones" suelto sigue siendo cartera privada.
 _COMPANY_POSSESSIVE_RE = re.compile(
-    r"(?i)\b(?:empresas?|compa[ñn][ií]as?|sociedad(?:es)?|companies|company)\s+(?:\w+\s+){0,2}?su(?:s)?\s+"
+    r"(?i)\b(?:empresas?|compa[ñn][ií]as?|sociedad(?:es)?|companies|company)\s+"
+    r"(?:(?!(?:yo|mi|mis|tu|tus|nuestr\w*|m[ií]o|m[ií]a|y|e|o|pero|aunque|mientras)\b)\w+\s+){0,2}?su(?:s)?\s+"
     r"(?:acciones|beneficios?|inversi[oó]n(?:es)?|patrimonio|cuenta|rentabilidad)\b"
 )
 
@@ -348,7 +353,10 @@ def _without_company_possessive(text: str) -> str:
 # Los verbos de orden se evaluan con o sin termino financiero en la pregunta;
 # los posesivos ingleses (my/your/our) solo dentro del ambito financiero,
 # porque fuera de el son conversacion ordinaria ("my name is John").
-_TRADE_VERB_RE = re.compile(r"(?i)\b(buy|sell|compra|vende|ejecuta)\b")
+_TRADE_VERB_RE = re.compile(
+    r"(?i)\b(buy|sell|compra|vende|ejecuta|"
+    r"(?:pon|coloca|lanza|cursa)\s+(?:una?\s+)?(?:\w+\s+)?orden|place\s+(?:an?\s+)?(?:(?:limit|market|stop)\s+)?order)\b"
+)
 _TRADE_POSSESSIVE_RE = re.compile(r"(?i)\b(my|your|our)\b")
 _CLAUSE_SPLIT_RE = re.compile(
     r"(?i)[.?!;,:]|\by\b|\bpero\b|\bbut\b|\band\b|"

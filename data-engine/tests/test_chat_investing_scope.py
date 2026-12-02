@@ -36,7 +36,14 @@ INVESTING_QUESTIONS = [
     "¿Qué diferencia hay entre una orden limit y una orden stop?",
     "¿Qué es el spread bid-ask?",
     "¿Qué comisiones suele cobrar un bróker por operar en bolsa USA?",
-    "¿Qué es el apalancamiento y cuándo es peligroso?",
+    "¿Qué es el apalancamiento en bolsa y cuándo es peligroso?",
+    "¿Cómo afecta la inflación a las inversiones en bolsa?",
+    "¿Cómo protege la renta variable de la inflación?",
+    "¿Qué es un bono del Tesoro?",
+    "¿Qué es un broker de bolsa?",
+    "¿Qué es la diversificación de cartera?",
+    "¿Qué son las griegas en opciones?",
+    "¿Cómo pongo una orden limit?",
     "¿Qué es vender en corto?",
     "¿Cómo tributan las ganancias de acciones en España?",
     "¿Qué es la regla de los dos meses en pérdidas patrimoniales?",
@@ -67,6 +74,16 @@ NOT_INVESTING = [
     "Escríbeme un poema corto sobre el otoño",
     "¿Cómo se hace una tortilla de patatas?",
     "¿Cuánto dura el vuelo de Madrid a Roma?",
+    # palabras sueltas que NO son inversión (falsos positivos medidos contra main)
+    "Quiero el bono de transporte",
+    "Me han dado un bono de bienvenida",
+    "La diversificación de productos de mi tienda",
+    "Mi corredor es un broker de seguros",
+    "La inflación en Venezuela es altísima",
+    "Los greeks de la física de partículas",
+    "Las griegas de la antigua Atenas",
+    "El coste medio de producción de una silla",
+    "Con margen suficiente llegamos",
 ]
 
 
@@ -86,6 +103,19 @@ def test_orders_still_abstain_with_investing_words():
     assert svc._general_scope("Compra 10 acciones de AAPL") == "abstain"
 
 
+@pytest.mark.parametrize("question", [
+    "Pon una orden limit en Apple",
+    "Place a limit order on Apple",
+    "Coloca una orden stop en Tesla",
+])
+def test_placing_an_order_abstains(question):
+    assert svc._general_scope(question) == "abstain"
+
+
+def test_asking_how_to_place_an_order_is_not_an_order():
+    assert svc._general_scope("¿Cómo pongo una orden limit?") == "inferred"
+
+
 def test_company_possessive_is_not_private_portfolio():
     assert svc._general_scope("¿Qué significa que una empresa recompre sus acciones?") == "inferred"
 
@@ -95,6 +125,12 @@ def test_company_possessive_is_not_private_portfolio():
     "¿Cuánto valen mis acciones?",
     "¿Cómo van sus acciones?",
     "Mi empresa recompra sus acciones, ¿y mis acciones?",
+    # frontera: mas de 2 palabras entre la empresa y "sus"
+    "una empresa que ya anunció sus acciones",
+    # mi / yo / conjunciones no cuentan como sustantivo de empresa
+    "Mi empresa vende sus acciones",
+    "Yo tengo una empresa y sus acciones",
+    "Tengo una empresa pero sus acciones",
 ])
 def test_bare_or_user_possessive_still_abstains(question):
     assert svc._general_scope(question) == "abstain"
