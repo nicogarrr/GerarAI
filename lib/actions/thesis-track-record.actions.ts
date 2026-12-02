@@ -4,6 +4,7 @@ import { researchRequest } from '@/lib/research/client';
 import type { components } from '@/lib/research/openapi.generated';
 
 export type ThesisTrackRecord = components['schemas']['CompanyTrackRecordOut'];
+export type TenantTrackRecord = components['schemas']['TenantTrackRecordOut'];
 
 /** «Nuestro acierto» de una empresa; null si el backend no responde (la tesis no cae por ello). */
 export async function getThesisTrackRecord(ticker: string): Promise<ThesisTrackRecord | null> {
@@ -12,6 +13,15 @@ export async function getThesisTrackRecord(ticker: string): Promise<ThesisTrackR
       `/api/companies/${encodeURIComponent(ticker)}/track-record`,
       { timeoutMs: 8_000 },
     );
+  } catch {
+    return null;
+  }
+}
+
+/** Acierto agregado del tenant (6 y 12 meses), por empresa. */
+export async function getTenantTrackRecord(): Promise<TenantTrackRecord | null> {
+  try {
+    return await researchRequest<TenantTrackRecord>('/api/thesis-track-record', { timeoutMs: 8_000 });
   } catch {
     return null;
   }

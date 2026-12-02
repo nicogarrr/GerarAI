@@ -2,8 +2,16 @@
 import type { components } from '@/lib/research/openapi.generated';
 import { useFormat, useT } from '@/lib/i18n/client';
 
-type TrackRecord = components['schemas']['CompanyTrackRecordOut'];
 type HorizonStats = components['schemas']['TrackRecordHorizonOut'];
+/** Forma común del track record de empresa y del agregado del tenant. */
+type TrackRecord = {
+  status: 'ready' | 'pending' | 'no_data';
+  first_maturity_date?: string | null;
+  horizons: Record<string, HorizonStats>;
+  best_horizon?: string | null;
+  best_horizon_reason?: string;
+  min_samples_best_horizon: number;
+};
 
 const HORIZONS = ['6M', '12M'] as const;
 
