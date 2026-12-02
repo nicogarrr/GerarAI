@@ -410,7 +410,9 @@ def _http_client(client: httpx.Client | None) -> Iterator[httpx.Client]:
     if client is not None:
         yield client
         return
+    # nosemgrep: gerarai-direct-http-client -- hosts fijos (usaspending.gov, ted.europa.eu, contractsfinder.service.gov.uk) como constantes, follow_redirects=False, sin URLs de usuario
     with httpx.Client(
+        # nosemgrep: gerarai-direct-http-client -- hosts fijos (usaspending.gov, ted.europa.eu, contractsfinder.service.gov.uk) como constantes, follow_redirects=False, sin URLs de usuario
         timeout=httpx.Timeout(DEFAULT_TIMEOUT_SECONDS, connect=10.0),
         headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
         follow_redirects=False,
