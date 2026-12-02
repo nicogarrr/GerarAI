@@ -555,8 +555,10 @@ export default async function WatchlistPage({
                     el largo del texto (+56px medidos en replica a 1440 con la
                     franja larga, 17-nov-2026). */}
                 <div className="min-w-0 w-full">
-                    <h1 className="flex items-center gap-2 text-xl font-bold break-words text-gray-100 sm:text-2xl">
-                        <Eye className="h-5 w-5 shrink-0 text-purple-400" aria-hidden="true" />
+                    <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight break-words text-gray-100 sm:text-3xl">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-purple-500/20 bg-purple-500/10">
+                            <Eye className="h-5 w-5 text-purple-300" aria-hidden="true" />
+                        </span>
                         Watchlist
                     </h1>
                     {/* Con watchlist vacia no hay franja posible (se sabe sin el
@@ -607,7 +609,7 @@ export default async function WatchlistPage({
                             <summary className="min-h-[44px] cursor-pointer list-none rounded px-2 py-2 text-xs text-gray-300 hover:text-gray-100">
                                 {t('watchlist.page.sortBy')}: {SORT_LABELS[sort]}{sort !== 'added' ? <span aria-hidden="true" className="text-teal-400"> {dir === 'asc' ? '▲' : '▼'}</span> : null}
                             </summary>
-                            <div className="absolute z-10 mt-1 min-w-44 rounded-md border border-gray-700 bg-gray-900 p-1 shadow-xl">
+                            <div className="surface-elevated absolute z-10 mt-1 min-w-44 rounded-xl border border-gray-700/70 bg-surface-1/95 p-1 shadow-xl backdrop-blur-xl">
                                 {SORT_KEYS.map((key) => (
                                     <Link
                                         key={key}
@@ -637,7 +639,7 @@ export default async function WatchlistPage({
                         dos veces en el payload RSC y en el HTML (661.831 B en 44 chunks
                         medido en prod, 2026-11-14). El contenido visible en cada
                         viewport es el de antes. */}
-                    <div className="overflow-hidden rounded-lg border-gray-700 bg-gray-900/50 max-xl:border-0 xl:border">
+                    <div className="surface-card overflow-hidden rounded-xl border-gray-700/60 bg-surface-1 max-xl:border-0 xl:border">
                         <Table className="block xl:table" regionLabel={t('watchlist.page.tableRegion')} regionClassName="xl:max-h-[80vh] xl:overflow-y-auto">
                             <TableCaption className="sr-only">{t('watchlist.page.tableCaption')}</TableCaption>
                             {/* Cabecera fija al hacer scroll dentro de la region en xl

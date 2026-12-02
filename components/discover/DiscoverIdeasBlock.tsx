@@ -26,8 +26,8 @@ export default async function DiscoverIdeasBlock() {
 
     if (!fetch.ok) {
         return (
-            <section aria-labelledby="discover-ideas-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
-                <h2 id="discover-ideas-title" className="text-lg font-semibold text-gray-100">{t('discover.ideas.title')}</h2>
+            <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+                <h2 id="discover-ideas-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">{t('discover.ideas.unavailable')}</p>
             </section>
         );
@@ -36,8 +36,8 @@ export default async function DiscoverIdeasBlock() {
     const view = deriveUnifiedViewState(fetch.result);
     if (view.state === 'error') {
         return (
-            <section aria-labelledby="discover-ideas-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
-                <h2 id="discover-ideas-title" className="text-lg font-semibold text-gray-100">{t('discover.ideas.title')}</h2>
+            <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+                <h2 id="discover-ideas-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">{t('discover.ideas.unavailable')}</p>
             </section>
         );
@@ -50,10 +50,10 @@ export default async function DiscoverIdeasBlock() {
     const partial = view.state === 'partial';
 
     return (
-        <section aria-labelledby="discover-ideas-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
+        <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-ideas-title" className="text-lg font-semibold text-gray-100">{t('discover.ideas.title')}</h2>
+                    <h2 id="discover-ideas-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.ideas.subtitle')}</p>
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/propicks">
@@ -66,7 +66,7 @@ export default async function DiscoverIdeasBlock() {
             {rows.length === 0 ? (
                 <p className="text-sm text-gray-500">{t('discover.ideas.empty')}</p>
             ) : (
-                <ol className="divide-y divide-gray-800">
+                <ol className="divide-y divide-gray-700/40">
                     {rows.map((row, index) => (
                         <li key={row.instrumentId} className="flex items-start justify-between gap-3 py-2.5">
                             <div className="flex min-w-0 items-start gap-2">

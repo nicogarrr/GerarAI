@@ -33,14 +33,14 @@ export function MarketIndicesGrid({
 
     if (error) {
         return (
-            <p className="rounded-lg border border-gray-800 bg-gray-900/40 px-3 py-4 text-sm text-gray-400">
+            <p className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-4 text-sm text-gray-400">
                 {unavailableLabel ?? t('home.market.unavailable')}
             </p>
         );
     }
     if (rows.length === 0) {
         return (
-            <p className="rounded-lg border border-gray-800 bg-gray-900/40 px-3 py-4 text-sm text-gray-400">
+            <p className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-4 text-sm text-gray-400">
                 {emptyLabel ?? t('home.market.empty')}
             </p>
         );
@@ -59,17 +59,17 @@ export function MarketIndicesGrid({
                     ? fmt.formatMarketDate(index.priceAsOf * 1000, { day: 'numeric', month: 'short' })
                     : null;
                 return (
-                    <li key={index.symbol} className="min-w-0 rounded-lg border border-gray-800 bg-gray-900/40 p-3">
-                        <p className="truncate text-xs text-gray-400" title={marketIndexName(index, locale)}>
+                    <li key={index.symbol} className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3.5 transition-colors hover:border-gray-600/80">
+                        <p className="truncate text-xs font-medium text-gray-400" title={marketIndexName(index, locale)}>
                             {marketIndexName(index, locale)}
                         </p>
-                        <p className="mt-1 truncate font-mono text-base font-semibold text-gray-100">{value}</p>
+                        <p className="mt-1 truncate font-mono text-base font-semibold tracking-tight text-gray-100">{value}</p>
                         <p className={`mt-0.5 font-mono text-xs ${changeToneClass(change)}`}>
                             {change === null
                                 ? t('home.market.changeMissing')
                                 : fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                         </p>
-                        <p className="mt-1 truncate text-[11px] text-gray-500">
+                        <p className="mt-1 truncate text-xs text-gray-500">
                             {session
                                 ? t('home.market.session', { date: session })
                                 : t('home.market.dateMissing')}

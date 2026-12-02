@@ -54,8 +54,8 @@ export default async function DiscoverWeekBlock() {
         calendar = await getCatalystCalendar({ desde: today, hasta: addDaysIso(today, WEEK_DAYS - 1) });
     } catch {
         return (
-            <section aria-labelledby="discover-week-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
-                <h2 id="discover-week-title" className="text-lg font-semibold text-gray-100">{t('discover.week.title')}</h2>
+            <section aria-labelledby="discover-week-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+                <h2 id="discover-week-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.week.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">{t('discover.week.unavailable')}</p>
             </section>
         );
@@ -69,10 +69,10 @@ export default async function DiscoverWeekBlock() {
     const partial = calendar.status !== 'ok' || (calendar.stale_days?.length ?? 0) > 0;
 
     return (
-        <section aria-labelledby="discover-week-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
+        <section aria-labelledby="discover-week-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-week-title" className="text-lg font-semibold text-gray-100">{t('discover.week.title')}</h2>
+                    <h2 id="discover-week-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.week.title')}</h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.week.subtitle')}</p>
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/calendar">
@@ -89,7 +89,7 @@ export default async function DiscoverWeekBlock() {
                     {calendar.status === 'unavailable' ? t('discover.week.unavailable') : t('discover.week.empty')}
                 </p>
             ) : (
-                <ul className="divide-y divide-gray-800">
+                <ul className="divide-y divide-gray-700/40">
                     {visible.map((event) => {
                         const origin = originLabel(event, t);
                         return (

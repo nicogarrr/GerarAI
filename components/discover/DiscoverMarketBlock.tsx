@@ -18,7 +18,7 @@ function MoverList({
         return <p className="mt-2 text-sm text-gray-500">{empty}</p>;
     }
     return (
-        <ul className="mt-2 divide-y divide-gray-800">
+        <ul className="mt-2 divide-y divide-gray-700/40">
             {rows.map((row) => (
                 <li key={row.ticker} className="flex items-center justify-between gap-3 py-2">
                     <div className="min-w-0">
@@ -55,10 +55,10 @@ export default async function DiscoverMarketBlock() {
 
     const movers = moversResult.data;
     return (
-        <section aria-labelledby="discover-market-title" className="rounded-xl border border-gray-800 bg-gray-900/30 p-4 sm:p-5">
+        <section aria-labelledby="discover-market-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-market-title" className="text-lg font-semibold text-gray-100">{t('discover.market.title')}</h2>
+                    <h2 id="discover-market-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.market.title')}</h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.market.subtitle')}</p>
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/screener">
@@ -77,7 +77,7 @@ export default async function DiscoverMarketBlock() {
             />
 
             <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="min-w-0 rounded-lg border border-gray-800 bg-gray-900/40 p-3">
+                <div className="min-w-0 rounded-xl border border-gray-700/50 bg-surface-2/40 p-3.5">
                     <h3 className="text-sm font-semibold text-gray-200">{t('discover.market.gainers')}</h3>
                     {moversResult.error ? (
                         <p className="mt-2 text-sm text-gray-500">{t('discover.market.moversUnavailable')}</p>
@@ -85,7 +85,7 @@ export default async function DiscoverMarketBlock() {
                         <MoverList empty={t('discover.market.moversEmpty')} fmt={fmt} rows={movers?.gainers ?? []} />
                     )}
                 </div>
-                <div className="min-w-0 rounded-lg border border-gray-800 bg-gray-900/40 p-3">
+                <div className="min-w-0 rounded-xl border border-gray-700/50 bg-surface-2/40 p-3.5">
                     <h3 className="text-sm font-semibold text-gray-200">{t('discover.market.losers')}</h3>
                     {moversResult.error ? (
                         <p className="mt-2 text-sm text-gray-500">{t('discover.market.moversUnavailable')}</p>

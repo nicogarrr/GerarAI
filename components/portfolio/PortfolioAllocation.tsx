@@ -69,7 +69,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
     const chartData: AllocationSlice[] = buildAllocationSlices(knownHoldings);
 
     return (
-        <div className="bg-[#111111] border border-gray-800 rounded-2xl p-6 h-full flex flex-col">
+        <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-5 sm:p-6 h-full flex flex-col">
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
                 <span className="text-gray-400 text-sm font-medium">{ti('portfolio.allocation.title')}</span>
