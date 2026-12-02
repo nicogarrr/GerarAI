@@ -165,6 +165,36 @@ def test_filings_con_transacciones_y_divisa(env):
     assert txs[1]["security_title"] == "Common"
 
 
+def test_filings_lee_copias_publicas_de_otro_tenant(env):
+    """Form 4 público: un tenant nuevo ve el filing y sus operaciones."""
+    client, db = env
+    db.add(Tenant(id=2, external_id="u"))
+    db.flush()
+    db.info["tenant_id"] = 2
+    filing = InsiderFiling(
+        tenant_id=2, accession_number="0001234567-24-000002", form="4",
+        issuer_cik="1234567", issuer_ticker="ACME", filing_date=date(2024, 3, 1),
+        parser_version="1.1",
+    )
+    db.add(filing)
+    db.flush()
+    db.add(InsiderTransaction(
+        tenant_id=2, filing_id=filing.id, form="4", fingerprint="fp-shared",
+        accession_number=filing.accession_number, insider="Ana", role="CEO",
+        code="P", shares=Decimal("10"), price=Decimal("2"), tx_date=date(2024, 2, 28),
+        issuer_ticker="ACME",
+    ))
+    db.commit()
+    db.info["tenant_id"] = 1
+
+    out = client.get("/api/insider/filings", params={"ticker": "acme"}).json()
+
+    assert out["status"] == "ok"
+    assert out["count"] == 1 and out["total"] == 1
+    assert out["filings"][0]["accession_number"] == filing.accession_number
+    assert out["filings"][0]["transactions"][0]["insider"] == "Ana"
+
+
 def test_filings_degrada_si_falla_la_base(env, monkeypatch):
     client, db = env
     monkeypatch.setattr(db, "scalars", _boom)

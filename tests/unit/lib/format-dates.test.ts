@@ -156,7 +156,7 @@ describe('formatCompact', () => {
         expect(formatCompact(4_870_000_000, {}, undefined, 'es')).toBe('4,87 mil M');
     });
     it('billones (1e12)', () => {
-        expect(formatCompact(3_414_000_000_000, {}, undefined, 'es')).toBe('3,41 B');
+        expect(formatCompact(3_414_000_000_000, {}, undefined, 'es')).toBe('3,41 billones');
     });
     it('null devuelve N/D', () => {
         expect(formatCompact(null, {}, undefined, 'es')).toBe('N/D');

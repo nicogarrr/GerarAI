@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('@/lib/research/fair-value', () => ({ getCanonicalFairValue: async () => null }));
 
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import type { MoatScoreMetric } from '@/lib/actions/research.actions';

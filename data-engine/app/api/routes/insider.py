@@ -180,26 +180,46 @@ def insider_filings(
     """
     wanted = ticker.strip().upper()
     try:
-        filings = list(
-            db.scalars(
-                select(InsiderFiling)
-                .where(InsiderFiling.issuer_ticker == wanted)
-                .order_by(desc(InsiderFiling.filing_date), desc(InsiderFiling.id))
-                .limit(limit)
-                .offset(offset)
-            ).all()
+        page_stmt = (
+            select(InsiderFiling)
+            .where(InsiderFiling.issuer_ticker == wanted)
+            .order_by(desc(InsiderFiling.filing_date), desc(InsiderFiling.id))
         )
+        scope = tenant_filters(db, InsiderFiling)
+        shared_filings = False
+        filings = list(db.scalars(page_stmt.limit(limit).offset(offset)).all())
         total = (
             db.scalar(
                 select(func.count())
                 .select_from(InsiderFiling)
-                .where(
-                    InsiderFiling.issuer_ticker == wanted,
-                    *tenant_filters(db, InsiderFiling),
-                )
+                .where(InsiderFiling.issuer_ticker == wanted, *scope)
             )
             or 0
         )
+        if total == 0 and offset == 0:
+            # Form 4/4-A son datos públicos de la SEC (y equivalentes PDMR/
+            # SEDI públicos). La ingesta deja una copia por tenant; un
+            # workspace nuevo no debe ver «sin insiders» mientras /insider ya
+            # los muestra. Fallback de solo lectura entre tenants.
+            shared_total = (
+                db.scalar(
+                    select(func.count())
+                    .select_from(InsiderFiling)
+                    .where(InsiderFiling.issuer_ticker == wanted)
+                    .execution_options(include_all_tenants=True)
+                )
+                or 0
+            )
+            if shared_total:
+                filings = list(
+                    db.scalars(
+                        page_stmt.limit(limit)
+                        .offset(offset)
+                        .execution_options(include_all_tenants=True)
+                    ).all()
+                )
+                total = shared_total
+                shared_filings = True
         # Las transacciones de la pagina se cargan en UNA consulta (nunca una
         # por filing): row_number por filing conserva el cap de 50 y el orden
         # por id que tenia el bucle, sin leer de mas en filings enormes.
@@ -216,12 +236,18 @@ def insider_filings(
                 .where(InsiderTransaction.filing_id.in_(filing_ids))
                 .subquery()
             )
-            for tx in db.scalars(
+            tx_stmt = (
                 select(InsiderTransaction)
                 .join(numbered, InsiderTransaction.id == numbered.c.id)
                 .where(numbered.c.rn <= 50)
                 .order_by(InsiderTransaction.filing_id, InsiderTransaction.id)
-            ).all():
+            )
+            if shared_filings:
+                # Las filas de transacción viven en el mismo tenant que su
+                # filing: la lectura compartida debe abarcar ambas o el panel
+                # enseñaría el filing sin operaciones.
+                tx_stmt = tx_stmt.execution_options(include_all_tenants=True)
+            for tx in db.scalars(tx_stmt).all():
                 txs_by_filing[tx.filing_id].append(tx)
         items = []
         for filing in filings:

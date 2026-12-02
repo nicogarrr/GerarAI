@@ -123,6 +123,30 @@ def test_insider_signal_sin_operaciones_es_sin_datos_no_ceros():
     assert "Form 4" in result["detail"]
 
 
+def test_insider_signal_lee_form4_publico_de_otro_tenant_si_el_suyo_esta_vacio():
+    """Form 4 es público: un workspace nuevo ve la copia ya ingerida.
+
+    La cartera/watchlist no se comparten; esto solo lee ``insider_filings`` y
+    ``insider_transactions`` (datos SEC), nunca posiciones del otro tenant.
+    """
+    db = _db()
+    mine = db.info["tenant_id"]
+    other = Tenant(external_id=f"other-{uuid4().hex[:8]}", name="Other")
+    db.add(other)
+    db.flush()
+    db.info["tenant_id"] = other.id
+    filing = _filing(db, "UBER")
+    _tx(db, filing, insider="Ana", code="P", shares=1000, price=70.0, tx_date="2026-09-10")
+    db.commit()
+    db.info["tenant_id"] = mine
+
+    result = insider_signal(db, "UBER", as_of=AS_OF)
+
+    assert result["status"] == "ok"
+    assert result["buys"]["insiders"] == 1
+    assert result["buys"]["value"] == 70000.0
+
+
 def _manager(db, cik: str, name: str, report: date) -> FundManager:
     manager = FundManager(cik=cik, name=name, last_report_date=report)
     db.add(manager)
@@ -367,7 +391,12 @@ def test_el_memo_de_la_tesis_anade_la_seccion_24_de_insiders_y_13f():
     assert "ownership_facts=ownership_fact_lines(" in source
 
 
-def test_api_ownership_signals_resume_por_tenant(monkeypatch):
+def test_api_ownership_signals_comparte_form4_publico_entre_tenants(monkeypatch):
+    """Un tenant nuevo ve el Form 4 público ya persistido por otro workspace.
+
+    Lo privado (cartera, watchlist, notas y alertas) no entra en esta
+    respuesta: solo se comparten filings/transacciones de la SEC.
+    """
     from fastapi.testclient import TestClient
 
     import main
@@ -407,7 +436,10 @@ def test_api_ownership_signals_resume_por_tenant(monkeypatch):
 
     other = signed_request(client, secret, tenant_b, "user-b", "GET", "/api/insider/ownership-signals", params={"ticker": ticker})
     assert other.status_code == 200
-    assert other.json()["insider"]["status"] == "sin_datos"
+    other_body = other.json()
+    assert other_body["insider"]["status"] == "ok"
+    assert other_body["insider"]["buys"]["value"] == 50.0
+    assert other_body["holders"]["status"] in {"sin_datos", "pendiente"}
 
 
 def test_change_labels_for_cusip_equivale_al_diff_completo():

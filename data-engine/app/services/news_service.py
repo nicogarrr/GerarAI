@@ -431,6 +431,10 @@ class NewsService:
         detect_company: bool = True,
         llm_deadline: float | None = None,
         feed_ticker_trusted: bool = True,
+        # La ingesta de fuentes públicas es compartible entre tenants; el
+        # análisis manual de /research/news es contenido del usuario y no
+        # puede servirse a otro workspace (ver news_events._public_news_predicate).
+        is_public: bool = True,
     ) -> ManualNewsResponse:
         # detect_company=False: carriles sin ticker (p.ej. macro) nunca
         # vinculan empresa por coincidencia de texto.
@@ -546,7 +550,7 @@ class NewsService:
         date_source = "ingested_at_fallback"
         if published_at:
             date_source = date_source_label or "source"
-        news_metadata: dict = {"date_source": date_source}
+        news_metadata: dict = {"date_source": date_source, "public": is_public}
         # Un texto de enlace del visor («archivo PDF, (se abre en una nueva
         # ventana)») no es un titular: se descarta aquí para que ni el title
         # ni metadata.source_headline (alertas, feed, traducción) lo usen.
@@ -803,7 +807,9 @@ class NewsService:
         )
 
     def analyze_manual_news(self, db: Session, text: str, source: str, url: str | None) -> ManualNewsResponse:
-        return self._analyze_news(db, text, source, url)
+        # Contenido introducido por el usuario: privado del tenant, nunca
+        # reutilizado como fallback público de otro workspace.
+        return self._analyze_news(db, text, source, url, is_public=False)
 
     def ingest_news_items(
         self,

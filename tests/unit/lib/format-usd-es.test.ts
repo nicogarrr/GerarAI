@@ -28,15 +28,17 @@ describe('USD en formato es-ES', () => {
 
 describe('escala de billones (10^12)', () => {
     // Visto en prod: la capitalización de GOOGL salía «3.414 mil M US$» y se
-    // leía como tres mil cuatrocientos. Desde 1e12 la escala es «B».
-    it('formatea trillones USD como B en es-ES', () => {
-        expect(nb(formatMarketCapUsd(3.414e12))).toBe('3,41 B US$');
-        expect(nb(formatMarketCapUsd(1e12))).toBe('1 B US$');
-        expect(nb(formatCompact(3.414e12))).toBe('3,41 B');
-        expect(nb(formatCompact(-3.4e12))).toBe('-3,4 B');
+    // leía como tres mil cuatrocientos. Desde 1e12 la escala se escribe en
+    // castellano («billones»), nunca «B»: el usuario leía «5,09 B» como
+    // 5.000 millones (billion inglés) cuando la cifra era 10^12.
+    it('formatea trillones USD como billones en es-ES', () => {
+        expect(nb(formatMarketCapUsd(3.414e12))).toBe('3,41 billones US$');
+        expect(nb(formatMarketCapUsd(1e12))).toBe('1 billón US$');
+        expect(nb(formatCompact(3.414e12))).toBe('3,41 billones');
+        expect(nb(formatCompact(-3.4e12))).toBe('-3,4 billones');
     });
-    it('999.999.999.999 redondea a 1.000 mil M y sube a B', () => {
-        expect(nb(formatCompact(999_999_999_999, { maximumFractionDigits: 0 }))).toBe('1 B');
+    it('999.999.999.999 redondea a 1.000 mil M y sube a billón', () => {
+        expect(nb(formatCompact(999_999_999_999, { maximumFractionDigits: 0 }))).toBe('1 billón');
     });
     it('por debajo de 1e12 conserva mil M', () => {
         expect(nb(formatCompact(9.447e11))).toBe('944,7 mil M');

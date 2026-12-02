@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import { canShowThesisText } from '@/components/research/ThesisSummary';
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import { thesisMoney, thesisEps } from '@/lib/research/thesis-number-format';
@@ -358,6 +360,19 @@ export default function ThesisMemo({
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           {t('research.memo.scenarios')}
         </h3>
+        {hideFigures ? null : (
+          <p className="mb-2 text-xs leading-5 text-gray-500">
+            {t('research.fairValueCard.scenariosNote')}
+            {ticker ? (
+              <>
+                {' '}
+                <Link className="text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}#valor-justo`}>
+                  {t('research.fairValueCard.viewCanonical')}
+                </Link>
+              </>
+            ) : null}
+          </p>
+        )}
         {hideFigures ? (
           <p className="text-sm text-gray-400">
             {t('research.memo.withheldFigures', { reason: withheldReason })}

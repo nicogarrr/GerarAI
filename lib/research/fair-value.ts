@@ -1,0 +1,51 @@
+import { cache } from 'react';
+
+import { researchRequest } from '@/lib/research/client';
+
+export type FairValueSource = 'tesis' | 'motor' | 'motor_orientativo';
+
+/**
+ * Lectura canónica del valor justo de una empresa.
+ *
+ * El backend (app/services/fair_value_service.py) aplica UNA precedencia:
+ * tesis publicada vigente > motor publicable > tesis publicada antigua >
+ * motor orientativo. La ficha consume esta misma lectura para que el Resumen,
+ * la valoración y el informe no muestren cifras distintas como «valor justo».
+ *
+ * `value: null` es una respuesta VÁLIDA (no hay cifra publicable) con su
+ * `reason`; `null` como respuesta completa solo significa que la lectura falló.
+ */
+export type CanonicalFairValue = {
+  value: number | null;
+  source: FairValueSource | null;
+  label: string;
+  publishable: boolean;
+  as_of: string | null;
+  thesis_version: number | null;
+  stale: boolean;
+  rule: string | null;
+  reason: string | null;
+  missing_inputs?: string[];
+  warnings?: unknown;
+  estimated_inputs?: string[];
+  method_label?: string | null;
+  currency?: string | null;
+  precedence?: string;
+};
+
+export const getCanonicalFairValue = cache(
+  async (ticker: string): Promise<CanonicalFairValue | null> => {
+    try {
+      const reading = await researchRequest<CanonicalFairValue>(
+        `/api/valuation/${encodeURIComponent(ticker)}/fair-value`,
+        { cache: 'no-store' },
+      );
+      if (!reading || typeof reading !== 'object') return null;
+      return reading;
+    } catch {
+      // Bloque opcional: si el motor no responde, la ficha sigue sin inventar
+      // una cifra. El resto de secciones conserva su propio estado honesto.
+      return null;
+    }
+  },
+);

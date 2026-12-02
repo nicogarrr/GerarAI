@@ -6,8 +6,10 @@ import type { KeyStats } from '@/lib/research/key-stats';
 import type { ResearchLongTermModel, MoatScoreMetric } from '@/lib/actions/research.actions';
 import type { ShareCapital } from '@/lib/actions/share-capital.actions';
 import type { ManagementCredibility } from '@/components/research/sections/ManagementCredibilitySection';
-import { getFormat, getT } from '@/lib/i18n/server';
+import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
+import { FairValueCard } from '@/components/research/FairValueCard';
+import { getCanonicalFairValue } from '@/lib/research/fair-value';
 
 const GRADE_KEYS = {
   high: 'research.credibility.grade.high',
@@ -65,12 +67,14 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
 }) {
   // Cifras y fechas con el idioma activo: con los formateadores sueltos de
   // lib/format la ficha en inglés salía «+87,2 %», «630,00 US$», «19 nov 2026».
-  const [t, { formatCompact, formatMarketCap, formatMarketDate, formatNumber, formatPrice, formatPercent }] = await Promise.all([getT(), getFormat()]);
+  const [t, locale, { formatCompact, formatMarketCap, formatMarketDate, formatNumber, formatPrice, formatPercent }] = await Promise.all([getT(), getLocale(), getFormat()]);
+  const fairValue = await getCanonicalFairValue(ticker);
   const tk = encodeURIComponent(ticker);
   const rows: React.ReactNode[] = [];
 
-  // Valor del modelo propio: etiquetado como precio del modelo con su
-  // periodo de datos, nunca como consenso de mercado (regla de la ficha).
+  // Escenario base del modelo propio: etiquetado como escenario con su
+  // periodo de datos, nunca como el valor justo canónico ni como consenso
+  // de mercado (regla de la ficha: el valor justo vive en FairValueCard).
   const baseValuation = model && model.status !== 'not_generated' && model.publishable
     ? model.scenarios?.base?.valuation?.value_per_share ?? null
     : null;
@@ -271,11 +275,14 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     );
   }
 
-  if (!rows.length) return null;
+  // La tarjeta canónica se pinta aunque no haya filas de vistazo: un «sin
+  // valor justo publicable» con su motivo también es información.
+  if (!rows.length && !fairValue) return null;
   return (
     <aside aria-label={t('research.glance.title')} className="h-fit rounded-xl border border-gray-800 bg-surface-1 p-4">
       <h2 className="text-sm font-semibold text-gray-200">{t('research.glance.title')}</h2>
-      <ul className="mt-1">{rows}</ul>
+      <FairValueCard compact locale={locale} reading={fairValue} ticker={ticker} />
+      {rows.length ? <ul className="mt-1">{rows}</ul> : null}
     </aside>
   );
 }

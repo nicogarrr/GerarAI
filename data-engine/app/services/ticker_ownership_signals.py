@@ -80,7 +80,7 @@ def insider_signal(
     normalized = ticker.strip().upper()
     today = as_of or date.today()
     cutoff = today - timedelta(days=window_days)
-    rows = db.execute(
+    stmt = (
         select(InsiderTransaction, InsiderFiling.filing_date)
         .join(InsiderFiling, InsiderFiling.id == InsiderTransaction.filing_id)
         .where(
@@ -89,7 +89,14 @@ def insider_signal(
             InsiderTransaction.code.in_(("P", "S")),
             InsiderTransaction.is_derivative.is_(False),
         )
-    ).all()
+    )
+    rows = db.execute(stmt).all()
+    if not rows:
+        # Los Form 4 son datos públicos de la SEC. La ingesta persiste una
+        # copia por tenant y un workspace nuevo (o cuya copia aún no llegó)
+        # veía «sin datos» en la ficha mientras /insider ya los tenía. Fallback
+        # de SOLO LECTURA entre tenants; no toca cartera, watchlist ni alertas.
+        rows = db.execute(stmt.execution_options(include_all_tenants=True)).all()
     sides: dict[str, dict[str, Any]] = {
         "P": {"trades": 0, "insiders": set(), "shares": 0.0, "value": 0.0, "value_missing": 0, "planned": 0},
         "S": {"trades": 0, "insiders": set(), "shares": 0.0, "value": 0.0, "value_missing": 0, "planned": 0},
