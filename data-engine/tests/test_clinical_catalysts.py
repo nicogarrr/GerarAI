@@ -373,3 +373,26 @@ def test_merge_preserves_legacy_string_catalysts():
         max_new=3,
     )
     assert after == ["Catalizador antiguo en texto"]
+
+
+def test_sponsor_matches_is_exact_never_a_substring():
+    # «Acme» es prefijo de «Acme Therapeutics», pero no son el mismo patrocinador.
+    assert cc.sponsor_matches("Acme", "Acme Therapeutics") is False
+    assert cc.sponsor_matches("Acme Therapeutics", "Acme") is False
+    assert cc.sponsor_matches("Pfizer Inc.", "PFIZER") is True
+
+
+def test_sponsor_matches_without_company_name_is_false():
+    assert cc.sponsor_matches(None, None) is False
+    assert cc.sponsor_matches("", "") is False
+    assert cc.sponsor_matches(None, "Pfizer") is False
+    assert cc.sponsor_matches("Pfizer", None) is False
+
+
+def test_openfda_url_only_accepts_https_letters():
+    insecure = {"application_docs": [{"url": "http://inseguro.example.com/carta.pdf", "type": "Letter"}]}
+    url = cc._openfda_url("NDA020776", insecure)
+    assert url.startswith("https://")
+    assert "accessdata.fda.gov" in url
+    secure = {"application_docs": [{"url": "https://www.accessdata.fda.gov/carta.pdf", "type": "Letter"}]}
+    assert cc._openfda_url("NDA020776", secure) == "https://www.accessdata.fda.gov/carta.pdf"
