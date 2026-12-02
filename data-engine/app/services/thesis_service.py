@@ -5,10 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import UTC, datetime, timedelta
+import re
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session, object_session
 
 from app.core.tenancy import tenant_filters
@@ -1757,6 +1758,52 @@ class ThesisService:
             f"soportan.{growth_txt}"
         )
 
+    @staticmethod
+    def _cadence_next(dates: list[date], today: date) -> date | None:
+        """Siguiente fecha por cadencia observada, solo si hay al menos dos."""
+        unique = sorted({day for day in dates if day is not None})
+        if len(unique) < 2:
+            return None
+        recent = unique[-5:]
+        gaps = sorted((right - left).days for left, right in zip(recent, recent[1:]))
+        gaps = [gap for gap in gaps if 20 <= gap <= 400]
+        if not gaps:
+            return None
+        gap = gaps[len(gaps) // 2]
+        following = recent[-1] + timedelta(days=gap)
+        for _ in range(4):
+            if following > today:
+                return following
+            following += timedelta(days=gap)
+        return None
+
+    @staticmethod
+    def _announced_date(text: str | None) -> date | None:
+        """Fecha explícita en un titular IR («... on Monday, August 10, 2026»)."""
+        if not text:
+            return None
+        months = {
+            "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+            "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+        }
+        match = re.search(
+            r"\b(" + "|".join(months) + r")\s+(\d{1,2}),\s+(20\d{2})\b",
+            text,
+            re.IGNORECASE,
+        )
+        if match:
+            try:
+                return date(int(match.group(3)), months[match.group(1).lower()], int(match.group(2)))
+            except ValueError:
+                return None
+        iso = re.search(r"\b(20\d{2})-(\d{2})-(\d{2})\b", text)
+        if iso:
+            try:
+                return date(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
+            except ValueError:
+                return None
+        return None
+
     def _catalysts(
         self,
         evidence: dict,
@@ -1771,6 +1818,9 @@ class ThesisService:
            o en ``earnings_dates``.
         2) Catalizadores oficiales persistidos (``official_catalysts.catalysts_for``).
         3) Próxima fecha ex-dividendo futura en ``dividend_records``.
+        4) Si no hay ninguna fecha real: una fecha **inferida** por cadencia de
+           informes SEC, earnings o dividendos, o anunciada en una nota IR. Se
+           marca ``estimated: True`` y nunca se presenta como confirmada.
         """
         sources = (evidence or {}).get("sources") or {}
         earnings = sources.get("earnings") or {}
@@ -1864,6 +1914,120 @@ class ThesisService:
                         "source": "dividend_calendar",
                     }
                 )
+
+            # Fallback explícitamente inferido: solo cuando no hay ninguna
+            # fecha real. Se etiqueta para que la UI no lo venda como confirmado.
+            if not catalysts:
+                ir_docs = db.scalars(
+                    select(Document)
+                    .where(
+                        Document.company_id == company.id,
+                        Document.source_type == "IR",
+                        Document.title.is_not(None),
+                        or_(
+                            Document.title.ilike("%announce%"),
+                            Document.title.ilike("%resultados%"),
+                            Document.title.ilike("%results%"),
+                            Document.title.ilike("%earnings%"),
+                        ),
+                    )
+                    .order_by(desc(Document.published_at), desc(Document.id))
+                    .limit(40)
+                ).all()
+                announced = sorted(
+                    (
+                        (event_date, doc.title or "", doc.source_url)
+                        for doc in ir_docs
+                        if (event_date := self._announced_date(doc.title)) is not None
+                        and today < event_date <= today + timedelta(days=400)
+                    ),
+                    key=lambda item: item[0],
+                )
+                if announced:
+                    event_date, title, source_url = announced[0]
+                    ir_item: dict = {
+                        "label": "Resultados con fecha anunciada en nota IR",
+                        "date": event_date.isoformat(),
+                        "source": "ir_announcement",
+                    }
+                    if title:
+                        ir_item["basis"] = title[:200]
+                    if source_url:
+                        ir_item["url"] = source_url
+                    _append(ir_item)
+
+            if not catalysts:
+                sec_rows = db.execute(
+                    select(Document.title, Document.published_at)
+                    .where(
+                        Document.company_id == company.id,
+                        Document.source_type == "SEC",
+                        Document.published_at.is_not(None),
+                        or_(Document.title.ilike("10-Q%"), Document.title.ilike("10-K%")),
+                    )
+                    .order_by(desc(Document.published_at), desc(Document.id))
+                    .limit(80)
+                ).all()
+                sec_dates = [
+                    published.date()
+                    for _title, published in sec_rows
+                    if published is not None
+                ]
+                inferred = self._cadence_next(sec_dates, today)
+                if inferred is not None:
+                    _append(
+                        {
+                            "label": "Próximo informe periódico (estimado)",
+                            "date": inferred.isoformat(),
+                            "source": "sec_filing_cadence",
+                            "estimated": True,
+                            "basis": "intervalo entre los últimos 10-Q/10-K",
+                        }
+                    )
+
+            if not catalysts:
+                earnings_dates = db.scalars(
+                    select(EarningsDate.event_date)
+                    .where(
+                        EarningsDate.ticker == str(company.ticker or "").upper(),
+                        EarningsDate.event_date < today,
+                    )
+                    .order_by(desc(EarningsDate.event_date))
+                    .limit(12)
+                ).all()
+                inferred = self._cadence_next(list(earnings_dates), today)
+                if inferred is not None:
+                    _append(
+                        {
+                            "label": "Próximos resultados (estimado)",
+                            "date": inferred.isoformat(),
+                            "source": "earnings_cadence",
+                            "estimated": True,
+                            "basis": "intervalo entre resultados anteriores",
+                        }
+                    )
+
+            if not catalysts:
+                dividend_dates = db.scalars(
+                    select(DividendRecord.ex_date)
+                    .where(
+                        DividendRecord.company_id == company.id,
+                        DividendRecord.ex_date < today,
+                    )
+                    .order_by(desc(DividendRecord.ex_date))
+                    .limit(12)
+                ).all()
+                inferred = self._cadence_next(list(dividend_dates), today)
+                if inferred is not None:
+                    _append(
+                        {
+                            "label": "Próxima fecha ex-dividendo (estimada)",
+                            "date": inferred.isoformat(),
+                            "source": "dividend_cadence",
+                            "estimated": True,
+                            "basis": "intervalo entre dividendos anteriores",
+                        }
+                    )
 
         return catalysts[:5]
 

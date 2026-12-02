@@ -518,6 +518,7 @@ export default function ThesisMemo({
                     <span className="text-gray-400">
                       · {catalyst.date}
                       {catalyst.time && CATALYST_TIME_LABELS[catalyst.time] ? ` ${keyedLabel(t, CATALYST_TIME_KEYS, catalyst.time) ?? CATALYST_TIME_LABELS[catalyst.time]}` : ''}
+                      {(catalyst as { estimated?: boolean }).estimated === true ? ` · ${t('research.memo.estimated')}` : ''}
                     </span>
                   ) : null}
                   {catalyst.eps_forecast !== undefined ? (

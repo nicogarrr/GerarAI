@@ -107,6 +107,7 @@ export default async function PublicThesisPage({ params }: PageProps) {
                     <span className="text-gray-500">
                       {' · '}
                       {f.formatUserDate(item.date, { dateStyle: 'long' }, item.date)}
+                      {item.estimated ? ` · ${t('researchShared.publicThesis.estimated')}` : ''}
                     </span>
                   ) : null}
                 </li>
@@ -145,4 +146,5 @@ export default async function PublicThesisPage({ params }: PageProps) {
     </main>
   );
 }
+
 

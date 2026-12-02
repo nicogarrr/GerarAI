@@ -14,6 +14,7 @@
     "catalysts": "Catalizadores",
     "invalidation": "Se invalida si",
     "catalystFallback": "Catalizador",
+    "estimated": "estimado",
     "footerNote": "Cifras y texto de la versión publicada. Si hay una versión posterior, no se mezcla aquí. La valoración puede quedar retenida si el modelo deja de ser publicable; en ese caso el enlace deja de servir.",
     "analyzeCta": "Analizar {ticker} en GerarAI",
     "methodologyCta": "Cómo trabajamos"

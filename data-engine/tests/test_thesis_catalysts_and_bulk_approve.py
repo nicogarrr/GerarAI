@@ -152,6 +152,64 @@ def test_thesis_service_catalysts_uses_real_earnings_dividend_and_official(expli
         db.close()
 
 
+def test_catalysts_infer_sec_filing_cadence_only_when_no_real_date(explicit_scope_only):
+    db, tenant_id, _held, stale_co = _fresh_db()
+    try:
+        today = date.today()
+        now = datetime.now(UTC)
+        for days in (270, 180, 90):
+            db.add(
+                Document(
+                    tenant_id=tenant_id,
+                    company_id=stale_co.id,
+                    title=f"10-Q presentado ante la SEC el {(today - timedelta(days=days)).isoformat()}",
+                    source_type="SEC",
+                    source_url="https://www.sec.gov/Archives/example",
+                    published_at=now - timedelta(days=days),
+                    metadata_={},
+                )
+            )
+        db.commit()
+        cats = ThesisService()._catalysts({}, db=db, company=stale_co)
+        assert len(cats) == 1
+        assert cats[0]["source"] == "sec_filing_cadence"
+        assert cats[0]["estimated"] is True
+        assert date.fromisoformat(cats[0]["date"]) > today
+    finally:
+        db.close()
+
+
+def test_catalysts_use_announced_ir_date_without_inventing(explicit_scope_only):
+    db, tenant_id, _held, stale_co = _fresh_db()
+    try:
+        event = date.today() + timedelta(days=30)
+        db.add(
+            Document(
+                tenant_id=tenant_id,
+                company_id=stale_co.id,
+                title=f"Stale Co to Announce Results on {event.strftime('%B %d, %Y')}",
+                source_type="IR",
+                source_url="https://ir.stale.example/results",
+                published_at=datetime.now(UTC),
+                metadata_={},
+            )
+        )
+        db.commit()
+        cats = ThesisService()._catalysts({}, db=db, company=stale_co)
+        assert cats[0]["source"] == "ir_announcement"
+        assert cats[0]["date"] == event.isoformat()
+        assert not cats[0].get("estimated")
+    finally:
+        db.close()
+
+
+def test_cadence_next_never_returns_past_or_single_date():
+    assert ThesisService._cadence_next([date(2026, 1, 1)], date(2026, 12, 2)) is None
+    assert ThesisService._cadence_next(
+        [date(2026, 1, 1), date(2026, 4, 1), date(2026, 7, 1)], date(2026, 12, 2)
+    ) > date(2026, 12, 2)
+
+
 def test_bulk_approve_skips_stale_final_prioritizes_holdings_and_backfills_catalysts(
     bulk_module, monkeypatch, capsys, explicit_scope_only
 ):

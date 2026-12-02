@@ -13,7 +13,7 @@ export type PublicThesis = {
   margin_of_safety: number | null;
   executive_summary: string;
   hypothesis: string | null;
-  catalysts: Array<{ label?: string | null; date?: string | null; source?: string | null }> | null;
+  catalysts: Array<{ label?: string | null; date?: string | null; source?: string | null; estimated?: boolean | null }> | null;
   invalidation_criteria: string[] | null;
   thesis_markdown: string;
   data_confidence_score: number;

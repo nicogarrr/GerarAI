@@ -25,6 +25,16 @@ function text(value: unknown): string | null {
   return null;
 }
 
+function catalystText(value: unknown, estimatedLabel: string, formatDate: (value: string) => string): string | null {
+  const label = text(value);
+  if (!label) return null;
+  if (!value || typeof value !== 'object') return label;
+  const item = value as { date?: unknown; estimated?: unknown };
+  const date = typeof item.date === 'string' && item.date.trim() ? item.date.trim() : null;
+  const suffix = item.estimated === true ? ` · ${estimatedLabel}` : '';
+  return date ? `${label} · ${formatDate(date)}${suffix}` : label;
+}
+
 /**
  * Tarjeta decisional de la tesis: veredicto, valor esperado, margen,
  * catalizadores y regla de invalidación en una sola vista. Solo usa lo que ya
@@ -61,7 +71,10 @@ export function ThesisDecisionCard({
   const rating = thesis.rating && RATING_KEYS[thesis.rating]
     ? t(RATING_KEYS[thesis.rating])
     : thesis.rating?.replaceAll('_', ' ') ?? null;
-  const catalysts = (thesis.catalysts ?? []).map(text).filter((item): item is string => Boolean(item)).slice(0, 3);
+  const catalysts = (thesis.catalysts ?? [])
+    .map((item) => catalystText(item, t('research.memo.estimated'), (value) => fmt.formatUserDate(value, { dateStyle: 'medium' })))
+    .filter((item): item is string => Boolean(item))
+    .slice(0, 3);
   const invalidations = (thesis.invalidation_criteria ?? []).map(text).filter((item): item is string => Boolean(item)).slice(0, 3);
   const reviewed = thesis.created_at ? fmt.formatMarketDate(thesis.created_at) : null;
 
