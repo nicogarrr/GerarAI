@@ -1080,6 +1080,7 @@
     "catalyst": "Catalyst",
     "epsEstimate": "EPS est.",
     "noCatalysts": "No catalysts with a known date; waiting on the earnings calendar.",
+    "estimated": "estimated",
     "invalidation": "What would invalidate the thesis",
     "invalidationPending": "Pending: generate a new version to record invalidation criteria.",
     "debate": "Bull/bear debate",

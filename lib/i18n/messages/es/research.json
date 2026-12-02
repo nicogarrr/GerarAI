@@ -1080,6 +1080,7 @@
     "catalyst": "Catalizador",
     "epsEstimate": "EPS est.",
     "noCatalysts": "Sin catalizadores con fecha conocida; pendiente del calendario de resultados.",
+    "estimated": "estimado",
     "invalidation": "Qué invalidaría la tesis",
     "invalidationPending": "Pendiente: genera una nueva versión para registrar criterios de invalidación.",
     "debate": "Debate bull/bear",
