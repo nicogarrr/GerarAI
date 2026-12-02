@@ -399,3 +399,16 @@ def test_thesis_invalidation_routes_through_thesis_broken_category(db, monkeypat
     stats = dispatch_pending(db)
     assert stats["candidates"] == 1 and stats["redispatched"] == 1
     assert [c["alert_id"] for c in calls] == [row.id]
+
+
+def test_thesis_invalidation_filing_routes_and_dispatches(db, monkeypatch):
+    """La alerta que nace de un filing tambien sale por los canales externos."""
+    calls = _capture_telegram(monkeypatch)
+    assert event_type(
+        db, alert(db, "thesis_invalidation_filing", created=datetime.now(UTC) - timedelta(minutes=1))
+    ) == "thesis_broken"
+    opt_in(db, "thesis_broken")
+    row = alert(db, "thesis_invalidation_filing")
+    stats = dispatch_pending(db)
+    assert stats["candidates"] == 1 and stats["redispatched"] == 1
+    assert [c["alert_id"] for c in calls] == [row.id]

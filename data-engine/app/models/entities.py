@@ -1545,6 +1545,13 @@ class NewsEvent(TenantOwnedMixin, Base, TimestampMixin):
         # 0140: dedup por url exacta (news_identity / news_service); sin indice era
         # Seq Scan sobre toda la tabla por cada consulta.
         Index("ix_news_events_url", "url"),
+        # 0146: feed por empresa en orden de fecha. La consulta filtra por
+        # tenant + company y ordena por (date DESC, id DESC); sin este indice
+        # leia miles de filas y ordenaba en memoria.
+        Index(
+            "ix_news_events_tenant_company_date_id",
+            "tenant_id", "company_id", desc("date"), desc("id"),
+        ),
         UniqueConstraint("sec_filing_identity", name="uq_news_sec_filing_identity"),
     )
 
