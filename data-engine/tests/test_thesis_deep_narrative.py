@@ -768,3 +768,74 @@ def test_rejected_narrative_does_not_log_acceptance(context, caplog):
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
         assert _call(context, Provider(payload=bad)) is None
     assert not [r for r in caplog.records if "narrativa extensa: aceptada" in r.getMessage()]
+def _small(paragraph, facts=None):
+    facts = facts or _facts()
+    parsed = {"secciones": [{"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": [paragraph]}]}
+    return svc.sections_with_unanchored_small_figures(parsed, facts)
+
+
+def test_small_figure_probe_8_percent_vs_12_5_is_measured():
+    assert _small("El precio actual exigiria un crecimiento de ingresos del 8 % anual segun el modelo.") == ["como_se_construye"]
+    assert _small("El precio actual exigiria un crecimiento de ingresos del 12,5 % anual segun el modelo.") == []
+
+
+def test_small_figure_units_and_non_figures():
+    assert _small("Una deuda de 5 millones segun el balance registrado en la tesis provisional.") == ["como_se_construye"]
+    assert _small("Un coste de 7 USD por accion segun el modelo registrado de esta tesis.") == ["como_se_construye"]
+    assert _small("Un coste de 7 EUR por accion segun el modelo registrado de esta tesis.") == ["como_se_construye"]
+    assert _small("Un coste de 7€ por accion segun el modelo registrado de esta tesis.") == ["como_se_construye"]
+    assert _small("Una deuda de 4 mil millones segun el balance registrado en la tesis provisional.") == ["como_se_construye"]
+    # Ordinales, fechas, anos, conteos y cifras de mas de 12 no son enteros pequenos con unidad.
+    assert _small("El 8 de octubre de 2026 se publico el titular citado en la seccion 3 del memo.") == []
+    assert _small("Hay 3 supuestos y 2 inputs ausentes en la valoracion registrada de esta tesis.") == []
+    assert _small("Un margen del 45 % segun el modelo registrado de esta tesis provisional.") == []
+    assert _small("Un margen del 1.5 % segun el modelo registrado de esta tesis provisional.") == []
+
+
+def test_small_figure_anchored_by_any_pack_fact_and_markup_stripped():
+    facts = [{"id": "fH", "texto": "Crecimiento del 8 % anual.", "fuente": "s"}]
+    assert _small("El crecimiento fue del 8 % anual segun el registro de esta tesis provisional.", facts) == []
+    assert _small("El crecimiento fue del <b>8</b> % anual segun el registro de esta tesis provisional.", facts) == []
+    facts_other = [{"id": "fH", "texto": "Sin cifras.", "fuente": "s"}]
+    assert _small("El crecimiento fue del <b>8</b> % anual segun el registro de esta tesis.", facts_other) == ["como_se_construye"]
+    zero = _small("Una caida del 0 % segun el registro de esta tesis provisional.", facts_other)
+    assert zero == ["como_se_construye"]
+
+
+def test_small_figure_log_does_not_change_acceptance_and_has_no_content(context, caplog):
+    import logging
+
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][1]["parrafos"] = ["Con los supuestos de este DCF inverso, el precio actual exigiria un crecimiento de ingresos del 8 % anual, interpretado en el marco Advertising / attention platform del modelo."]
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=out)) is not None
+    msgs = [r.getMessage() for r in caplog.records if "entero_pequeno_no_anclado" in r.getMessage()]
+    assert len(msgs) == 1 and "como_se_construye" in msgs[0] and "8 %" not in msgs[0]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=_model_output(facts))) is not None
+    assert not [r for r in caplog.records if "entero_pequeno_no_anclado" in r.getMessage()]
+
+
+def test_small_figure_threshold_is_12_inclusive():
+    assert _small("Un margen del 12 % segun el modelo registrado de esta tesis provisional.") == ["como_se_construye"]
+    assert _small("Un margen del 13 % segun el modelo registrado de esta tesis provisional.") == []
+    assert _small("Un margen del 11 % segun el modelo registrado de esta tesis provisional.") == ["como_se_construye"]
+
+
+def test_small_figure_needs_same_unit_class_and_may_anchor_in_fuente():
+    usd = [{"id": "fH", "texto": "Coste de 8 USD por accion.", "fuente": "s"}]
+    assert _small("El crecimiento fue del 8 % anual segun el registro de esta tesis.", usd) == ["como_se_construye"]
+    assert _small("El coste fue de 8 EUR por accion segun el registro de esta tesis.", usd) == []
+    in_fuente = [{"id": "fH", "texto": "Sin cifras.", "fuente": "Memo: crecimiento del 8 % anual"}]
+    assert _small("El crecimiento fue del 8 % anual segun el registro de esta tesis.", in_fuente) == []
+
+
+def test_small_figure_reports_each_section_once():
+    facts = [{"id": "fH", "texto": "Sin cifras.", "fuente": "s"}]
+    parsed = {"secciones": [
+        {"id": "que_sabemos", "fact_ids": ["fH"], "parrafos": ["Margen del 8 % segun el registro.", "Otro del 9 % segun el registro."]},
+        {"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": ["Texto limpio sin cifras con unidad alguna."]},
+    ]}
+    assert svc.sections_with_unanchored_small_figures(parsed, facts) == ["que_sabemos"]

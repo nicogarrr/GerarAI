@@ -824,6 +824,47 @@ def sections_with_uncited_figures(parsed, facts: list[dict]) -> list[str]:
     return loose
 
 
+# Cifra seguida de % o de moneda/millones. Un entero de 1-2 digitos asi es una cifra
+# de datos, no un conteo ni un ordinal: «12,5 %», un ano («2026») o «8 de octubre»
+# no son enteros pequenos con unidad.
+_FIGURE_UNIT_RE = re.compile(r"(\d[\d.,]*\d|\d)\s?(%|USD|EUR|€|mil millones|millones)")
+
+
+def _figure_unit_pairs(text: str) -> set[tuple[str, str]]:
+    """(cifra canonica, clase de unidad) de cada cifra con unidad del texto."""
+    pairs: set[tuple[str, str]] = set()
+    for number, unit in _FIGURE_UNIT_RE.findall(text):
+        norm = _norm_number(number)
+        if norm is not None:
+            pairs.add((norm, "pct" if unit == "%" else "money"))
+    return pairs
+
+
+def sections_with_unanchored_small_figures(parsed, facts: list[dict]) -> list[str]:
+    """Ids de seccion con un entero 0-12 con % o moneda que ningun hecho trae igual.
+
+    ``_TRIVIAL_INTS`` deja pasar los enteros 0-12 siempre, asi que «8 %» se acepta
+    aunque el paquete diga «12,5 %». Un «8» suelto del paquete (una fecha, una
+    seccion) tampoco ancla «8 %»: debe haber la misma cifra con la misma clase de
+    unidad. Solo MIDE: no cambia que se acepta, devuelve ids y nunca contenido.
+    Ancla contra todo el paquete (no por seccion).
+    """
+    pack: set[tuple[str, str]] = set()
+    for fact in facts:
+        pack |= _figure_unit_pairs(fact["texto"]) | _figure_unit_pairs(fact["fuente"])
+    loose: list[str] = []
+    for item in parsed["secciones"]:
+        for parrafo in item["parrafos"]:
+            pairs = _figure_unit_pairs(_strip_markup(parrafo.strip()))
+            if any(
+                re.fullmatch(r"\d{1,2}", norm) and int(norm) <= 12 and (norm, unit) not in pack
+                for norm, unit in pairs
+            ):
+                loose.append(item["id"])
+                break
+    return loose
+
+
 _PROMPT = get_prompt("thesis_deep_narrative", allow_remote=False)
 _SYSTEM = _PROMPT.text
 
@@ -1056,6 +1097,14 @@ def maybe_deep_narrative(
             "narrativa extensa: aceptada modelo=%s intento=%s", response.model, attempt + 1
         )
         try:
+            small = sections_with_unanchored_small_figures(parsed, facts)
+            if small:
+                # Medicion: grep «entero_pequeno_no_anclado».
+                logger.warning(
+                    "narrativa extensa: entero_pequeno_no_anclado secciones=%s modelo=%s",
+                    small,
+                    response.model,
+                )
             loose = sections_with_uncited_figures(parsed, facts)
             if loose:
                 # Medicion para decidir el endurecimiento: grep «cifra_no_citada_en_seccion».
