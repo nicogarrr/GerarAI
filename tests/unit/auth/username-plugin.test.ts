@@ -124,6 +124,18 @@ describe('elegir username después (cuentas antiguas) vía /update-user', () => 
         expect(new Date(records.user[0].usernameChangedAt as string).getTime()).toBeGreaterThanOrEqual(antes);
     });
 
+    it('reenviar el mismo nombre (otras mayúsculas): 200 sin resellar ni exigir cooldown', async () => {
+        await signUp({ ...input, username: 'inversor_1' });
+        const login = await request('/sign-in/email', { email: input.email, password: input.password });
+        const cookie = login.headers.get('set-cookie') ?? '';
+        const sello = records.user[0].usernameChangedAt;
+
+        const response = await request('/update-user', { username: 'INVERSOR_1' }, cookie);
+        expect(response.status).toBe(200);
+        expect(records.user[0].username).toBe('inversor_1');
+        expect(records.user[0].usernameChangedAt).toEqual(sello);
+    });
+
     it('una actualización sin username no toca el sello ni exige cooldown', async () => {
         await signUp({ ...input, username: 'inversor_1' });
         const login = await request('/sign-in/email', { email: input.email, password: input.password });

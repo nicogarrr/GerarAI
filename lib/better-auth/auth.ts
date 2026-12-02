@@ -3,7 +3,8 @@ import {mongodbAdapter} from "better-auth/adapters/mongodb";
 import {connectToDatabase} from "@/database/mongoose";
 import {nextCookies} from "better-auth/next-js";
 import {twoFactor, username} from "better-auth/plugins";
-import {USERNAME_CHANGE_COOLDOWN_CODE, USERNAME_CHANGE_COOLDOWN_MS, validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
+import {validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
+import {usernameUpdateBefore} from "@/lib/auth/username-update-hook";
 import {env} from "@/lib/env";
 import {DatabaseError, toAppError} from "@/lib/types/errors";
 import {
@@ -202,26 +203,12 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                 },
             },
             update: {
-                before: async (userData, ctx) => {
-                    // Cooldown duro del username (fase 3): vale para
-                    // /update-user y cualquier vía del plugin; la acción de
-                    // servidor solo adelanta el mismo mensaje con fecha.
-                    if (!userData || typeof (userData as { username?: unknown }).username !== 'string') return;
-                    const userId = ctx?.context?.session?.user?.id;
-                    if (!userId) return;
-                    const current = await ctx?.context?.adapter?.findOne({
-                        model: 'user',
-                        where: [{ field: 'id', value: userId }],
-                    }) as { usernameChangedAt?: unknown } | null | undefined;
-                    const raw = current?.usernameChangedAt;
-                    const changedAt = raw instanceof Date ? raw : typeof raw === 'string' ? new Date(raw) : null;
-                    if (changedAt && !Number.isNaN(changedAt.getTime()) && Date.now() - changedAt.getTime() < USERNAME_CHANGE_COOLDOWN_MS) {
-                        throw new APIError(429, { code: USERNAME_CHANGE_COOLDOWN_CODE, message: USERNAME_CHANGE_COOLDOWN_CODE });
-                    }
-                    // El sello viaja en la MISMA escritura que el cambio de
-                    // username: nunca queda un cambio sin cooldown registrado.
-                    return { data: { ...(userData as Record<string, unknown>), usernameChangedAt: new Date() } };
-                },
+                // Cooldown duro del username (fase 3): vale para /update-user
+                // y cualquier vía del plugin (lib/auth/username-update-hook).
+                before: async (userData, ctx) => usernameUpdateBefore(
+                    userData as { username?: unknown } & Record<string, unknown>,
+                    ctx as unknown as Parameters<typeof usernameUpdateBefore>[1],
+                ),
             },
         },
     },
