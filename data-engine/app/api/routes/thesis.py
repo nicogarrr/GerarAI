@@ -259,6 +259,63 @@ def _vote_call(fn, db: Session, ticker: str) -> dict:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
+def _comment_call(fn: str, db: Session, *args) -> dict:
+    from app.services import thesis_comments
+
+    try:
+        return getattr(thesis_comments, fn)(db, *args)
+    except thesis_comments.VoteError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+class CommentIn(BaseModel):
+    body: str = Field(max_length=2000)
+
+
+class ReportIn(BaseModel):
+    reason: str = Field(max_length=20)
+
+
+class ModerateIn(BaseModel):
+    action: str = Field(max_length=20)
+
+
+# Rutas fijas antes que /{ticker}/...: «comments» no es un ticker.
+@router.get("/comments/review")
+def thesis_comments_review(db: Session = Depends(get_db)) -> dict:
+    return _comment_call("review_queue", db)
+
+
+@router.post("/comments/{comment_id}/report")
+def thesis_comment_report(comment_id: int, payload: ReportIn, db: Session = Depends(get_db)) -> dict:
+    return _comment_call("report_comment", db, comment_id, payload.reason)
+
+
+@router.post("/comments/{comment_id}/moderate")
+def thesis_comment_moderate(comment_id: int, payload: ModerateIn, db: Session = Depends(get_db)) -> dict:
+    return _comment_call("moderate", db, comment_id, payload.action)
+
+
+@router.get("/{ticker}/comments")
+def thesis_comments_list(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _comment_call("list_comments", db, ticker)
+
+
+@router.post("/{ticker}/comment", status_code=201)
+def thesis_comment_create(ticker: str, payload: CommentIn, db: Session = Depends(get_db)) -> dict:
+    return _comment_call("create_comment", db, ticker, payload.body)
+
+
+@router.patch("/{ticker}/comment")
+def thesis_comment_edit(ticker: str, payload: CommentIn, db: Session = Depends(get_db)) -> dict:
+    return _comment_call("edit_comment", db, ticker, payload.body)
+
+
+@router.delete("/{ticker}/comment")
+def thesis_comment_delete(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _comment_call("delete_comment", db, ticker)
+
+
 @router.get("/{ticker}/votes")
 def thesis_votes_summary(ticker: str, db: Session = Depends(get_db)) -> dict:
     return _vote_call("read_votes", db, ticker)
