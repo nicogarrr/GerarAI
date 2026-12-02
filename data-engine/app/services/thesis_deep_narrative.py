@@ -829,7 +829,7 @@ def sections_with_uncited_figures(parsed, facts: list[dict]) -> list[str]:
 # no son enteros pequenos con unidad.
 _FIGURE_UNIT_RE = re.compile(
     r"(\d[\d.,]*\d|\d)\s?(%|€|(?:puntos porcentuales|por ciento|mil millones|millones|"
-    r"d[óo]lares|euros|USD|EUR)(?![a-záéíóúñ]))"
+    r"d[óo]lar(?:es)?|euros?|USD|EUR)(?![A-Za-záéíóúñ]))"
 )
 
 

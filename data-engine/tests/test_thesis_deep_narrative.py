@@ -867,3 +867,17 @@ def test_small_figure_spanish_unit_words_are_measured_and_share_a_class():
 def test_small_figure_unit_words_need_a_word_boundary():
     assert _small("El 7 eurosistema y el 5 porcientos no son unidades registradas en esta tesis.") == []
     assert _small("Habia 9 millonesimas de diferencia registradas en esta tesis provisional.") == []
+
+
+def test_small_figure_mil_millones_is_not_anchored_by_a_plain_currency():
+    euros = [{"id": "fH", "texto": "Coste de 8 euros.", "fuente": "s"}]
+    assert _small("La deuda registrada es de 8 mil millones segun el balance de esta tesis.", euros) == ["como_se_construye"]
+    assert _small("La deuda registrada es de 8 millones segun el balance de esta tesis.", euros) == ["como_se_construye"]
+
+
+def test_small_figure_singular_units_count_and_tickers_do_not():
+    assert _small("El coste registrado es de 1 euro segun el modelo de esta tesis provisional.") == ["como_se_construye"]
+    assert _small("El coste registrado es de 1 dólar segun el modelo de esta tesis provisional.") == ["como_se_construye"]
+    assert _small("El coste registrado es de 8 USDT segun el modelo de esta tesis provisional.") == []
+    assert _small("El coste registrado es de 8 EURO segun el modelo de esta tesis provisional.") == []
+    assert _small("El coste registrado es de 8 USDollar segun el modelo de esta tesis provisional.") == []
