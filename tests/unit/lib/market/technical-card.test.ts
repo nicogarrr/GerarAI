@@ -84,6 +84,8 @@ describe('buildTechnicalCard', () => {
         expect(daily.state).toBe('no-data');
         expect(weekly.state).toBe('no-data');
         expect(daily.balance).toBe('none');
+        expect(daily.shortHistory).toBe(false);
+        expect(weekly.shortHistory).toBe(false);
         const exact = buildTechnicalCard(sine().slice(0, MIN_CLOSED_BARS_FOR_SIGNALS), '2026-11-28').daily;
         expect(exact.state).toBe('ok');
     });
