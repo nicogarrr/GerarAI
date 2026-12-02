@@ -25,6 +25,17 @@ from tests.test_thesis_jobs import _enqueue_without_dispatch
 def _db():
     init_db()
     seed()
+    db = SessionLocal()
+    if db.query(Company).filter(Company.ticker == "AAPL").first() is None:
+        # AAPL no esta en el maestro: los tests directos de ensure_traceable_wacc
+        # lo necesitan aunque xdist reparta el fichero entre workers.
+        db.add(Company(
+            ticker="AAPL", name="Apple", exchange="NASDAQ", currency="USD",
+            sector="Technology", industry="Consumer electronics", company_type="stock",
+            valuation_model="dcf", special_sources=[], special_risks=[], factor_tags=[],
+        ))
+        db.commit()
+    db.close()
     yield
     db = SessionLocal()
     for model in (WorkflowStepRun, WorkflowRun):
