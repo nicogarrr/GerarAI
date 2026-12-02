@@ -1,6 +1,6 @@
 {
   "as_of": "2026-12-02",
-  "notes": "Medici?n real en Postgres de producci?n (13:15 CET) y actualizaci?n de la tarde tras desplegar enlaces p?blicos de tesis, invalidaci?n por filing en canales, ?ndice de noticias y pool 20+10. 160 filas publicadas / 157 empresas; 155 tienen valor esperado e invalidaci?n y 16 catalizadores estructurados. Los enlaces p?blicos ya cuentan como acci?n disponible; la pasada QA de latencia no se ha repetido con la misma metodolog?a, as? que el P95 del scorecard se mantiene sin cambios. En track record, 156 tesis publicadas tienen fila registrada en `thesis_realized_returns`, todas en estado `pending` (0 maduradas a 6M a?n).",
+  "notes": "Medición real en Postgres de producción (13:15 CET) y actualización de la tarde tras desplegar enlaces públicos de tesis, invalidación por filing en canales, índice de noticias y pool 20+10. 160 filas publicadas / 157 empresas; 155 tienen valor esperado e invalidación y 16 catalizadores estructurados. Los enlaces públicos ya cuentan como acción disponible; la pasada QA de latencia no se ha repetido con la misma metodología, así que el P95 del scorecard se mantiene sin cambios. En track record, 156 tesis publicadas tienen fila registrada en `thesis_realized_returns`, todas en estado `pending` (0 maduradas a 6M aún).",
   "universe": {
     "companies": 2138,
     "companies_with_visible_thesis": 157,
