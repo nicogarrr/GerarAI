@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Server component asincrono: getT/getFormat leen la cookie de locale.
@@ -78,6 +78,16 @@ describe('DividendSnapshotWithKeyStats (resumen de la ficha)', () => {
     expect(screen.getByText('10 dic 2026')).toBeVisible();
   });
 
+  it('el histórico de dividendos llega al panel: filas con fecha ex e importe, no el error de carga', async () => {
+    await show(Promise.resolve(keyStats));
+    const table = screen.getByRole('table');
+    expect(within(table).getByRole('rowheader', { name: /20 nov 2026/ })).toBeVisible();
+    expect(within(table).getByRole('rowheader', { name: /20 ago 2026/ })).toBeVisible();
+    expect(within(table).getByText('0,25')).toBeVisible();
+    expect(within(table).getByText('0,20')).toBeVisible();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('si los key-stats no llegan (null) el panel declara N/D con su motivo y no inventa cifras', async () => {
     await show(Promise.resolve(null));
     expect(screen.queryByText(/2,34\s*%/)).toBeNull();
@@ -94,6 +104,15 @@ describe('ficha: el resumen entrega los key-stats al panel de dividendos', () =>
     expect((usage as RegExpMatchArray)[0]).toMatch(/keyStatsPromise=\{overviewKeyStatsPromise \?\? Promise\.resolve\(null\)\}/);
     expect(page).not.toMatch(/<DividendSnapshotPanel[^>]*keyStats=\{null\}/);
     expect(page).not.toMatch(/<DividendSnapshotPanel[\s\S]{0,200}?keyStats=\{null\}/);
+  });
+
+  it('el esqueleto reserva la altura del panel en móvil (≈1060 px a 375 px) para evitar salto de layout', () => {
+    const fallback = page.match(/<Suspense fallback=\{<div className="([^"]*)"[^\n]*>\s*<DividendSnapshotWithKeyStats/);
+    expect(fallback).not.toBeNull();
+    const tokens = (fallback as RegExpMatchArray)[1].split(/\s+/);
+    expect(tokens).toContain('h-[66rem]');
+    expect(tokens).toContain('md:h-48');
+    expect(tokens).not.toContain('h-48');
   });
 
   it('el wrapper va en su propio Suspense', () => {

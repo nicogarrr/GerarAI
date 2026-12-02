@@ -1263,7 +1263,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               retira del overview; motor, datos y vista Modelo intactos. */}
           <CompanyPositionPanel context={holdingContext} locale={locale} />
         </div>
-        <Suspense fallback={<div className="h-48 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
+        <Suspense fallback={<div className="h-[66rem] animate-pulse md:h-48 rounded-xl border border-gray-800 bg-surface-1" />}>
           <DividendSnapshotWithKeyStats
             currency={company.currency}
             dividends={glanceDividends}
