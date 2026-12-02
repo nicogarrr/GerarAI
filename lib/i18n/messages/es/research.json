@@ -161,7 +161,8 @@
     "margin": "Margen de seguridad",
     "catalysts": "Catalizadores",
     "invalidation": "Se invalida si",
-    "reviewed": "Última revisión: {date}"
+    "reviewed": "Última revisión: {date}",
+    "open": "Ver la tesis completa"
   },
   "fichaReadFullThesis": "Leer tesis completa",
   "fichaRegenerateThesis": "Regenerar tesis",

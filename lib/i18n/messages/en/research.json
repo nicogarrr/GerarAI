@@ -159,7 +159,8 @@
     "margin": "Margin of safety",
     "catalysts": "Catalysts",
     "invalidation": "Thesis breaks if",
-    "reviewed": "Last review: {date}"
+    "reviewed": "Last review: {date}",
+    "open": "Read the full thesis"
   },
   "fichaReadFullThesis": "Read full thesis",
   "fichaRegenerateThesis": "Regenerate thesis",

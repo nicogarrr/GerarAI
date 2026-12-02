@@ -35,11 +35,16 @@ export function ThesisDecisionCard({
   model,
   currency,
   locale = DEFAULT_LOCALE,
+  compact = false,
+  ticker,
 }: {
   thesis: DecisionThesis;
   model: { publishable: boolean } | null | undefined;
   currency?: string | null;
   locale?: Locale;
+  /** Variante de una pantalla para móvil: veredicto y cifras, sin listas. */
+  compact?: boolean;
+  ticker?: string;
 }) {
   if (!canShowThesisText(thesis, model)) return null;
   const t = createTranslator(locale);
@@ -84,7 +89,7 @@ export function ThesisDecisionCard({
           <dd className="font-medium tabular-nums text-gray-100">{margin}</dd>
         </div>
       </dl>
-      {catalysts.length > 0 ? (
+      {!compact && catalysts.length > 0 ? (
         <div className="mt-3 text-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('research.thesisDecision.catalysts')}</p>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-300">
@@ -92,7 +97,7 @@ export function ThesisDecisionCard({
           </ul>
         </div>
       ) : null}
-      {invalidations.length > 0 ? (
+      {!compact && invalidations.length > 0 ? (
         <div className="mt-3 text-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('research.thesisDecision.invalidation')}</p>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-300">
@@ -100,19 +105,30 @@ export function ThesisDecisionCard({
           </ul>
         </div>
       ) : null}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-        {reviewed ? (
-          <p className="text-gray-500">{t('research.thesisDecision.reviewed', { date: reviewed })}</p>
-        ) : (
-          <span />
-        )}
-        <Link
-          className="inline-flex min-h-11 items-center font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
-          href="/track-record"
-        >
-          {t('research.trackRecordPage.link')} →
-        </Link>
-      </div>
+      {compact ? (
+        ticker ? (
+          <Link
+            className="mt-2 inline-flex min-h-11 items-center text-xs font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
+            href={`/research/${encodeURIComponent(ticker)}?view=tesis`}
+          >
+            {t('research.thesisDecision.open')} →
+          </Link>
+        ) : null
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          {reviewed ? (
+            <p className="text-gray-500">{t('research.thesisDecision.reviewed', { date: reviewed })}</p>
+          ) : (
+            <span />
+          )}
+          <Link
+            className="inline-flex min-h-11 items-center font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
+            href="/track-record"
+          >
+            {t('research.trackRecordPage.link')} →
+          </Link>
+        </div>
+      )}
     </section>
   );
 }
