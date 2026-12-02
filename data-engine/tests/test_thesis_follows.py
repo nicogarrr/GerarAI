@@ -10,7 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.api.routes import thesis as routes
 from app.models.entities import (
-    Base, Portfolio, Position, Tenant, ThesisComment, ThesisInvestorFollow, ThesisVersion,
+    Base,
+    Portfolio,
+    Position,
+    Tenant,
+    ThesisVersion,
 )
 from app.services import thesis_comments as tc
 

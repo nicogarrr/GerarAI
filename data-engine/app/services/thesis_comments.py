@@ -28,9 +28,9 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.i18n import current_language
 from app.models import ThesisComment, ThesisCommentReport, ThesisInvestorFollow, ThesisInvestorFollowEvent
+from app.services import thesis_votes as _votes
 from app.services.llm_output_guard import inspect_text
 from app.services.thesis_votes import VoteError, _holds_position, votable_thesis
-from app.services import thesis_votes as _votes
 
 MAX_LEN = 280
 EDIT_WINDOW = timedelta(minutes=10)
