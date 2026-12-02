@@ -3579,3 +3579,18 @@ class ThesisCommentReport(TenantOwnedMixin, Base, TimestampMixin):
     user_id: Mapped[str] = mapped_column(String(160))
     reason: Mapped[str] = mapped_column(String(20))
     reporter_is_holder: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ThesisInvestorFollow(TenantOwnedMixin, Base, TimestampMixin):
+    """Seguimiento de un inversor con nombre publico (fase 3 comunidad). La
+    identidad del seguido es el par (tenant, usuario), no el nombre: cambiar
+    de nombre no rompe el follow. Sin notificaciones ni contadores."""
+    __tablename__ = "thesis_investor_follows"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "followed_tenant_id", "followed_user_id",
+                         name="uq_thesis_investor_follow_pair"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    followed_tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    followed_user_id: Mapped[str] = mapped_column(String(160))

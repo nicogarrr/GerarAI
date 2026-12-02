@@ -1,0 +1,245 @@
+"""Seguir inversores (fase 3): follow anclado al comentario, identidad del
+autor resuelta en backend, idempotente, topes 50 activos / 20 altas al dia,
+marcado y orden seguidos-primero en el listado, sin contadores."""
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+
+from app.api.routes import thesis as routes
+from app.models.entities import (
+    Base, Portfolio, Position, Tenant, ThesisComment, ThesisInvestorFollow, ThesisVersion,
+)
+from app.services import thesis_comments as tc
+
+_CO = ("INSERT INTO companies (ticker, name, exchange, currency, sector, industry, company_type,"
+       " valuation_model, special_sources, special_risks, factor_tags, created_at, updated_at)"
+       " VALUES ('{t}','{t}','NASDAQ','USD','Tech','Software','operating','standard_dcf',"
+       "'[]','[]','[]','2026-11-09 00:00:00','2026-11-09 00:00:00')")
+GOOD = "Tesis razonable, aunque el margen depende de la recompra de acciones."
+
+
+@pytest.fixture
+def engine():
+    eng = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(eng)
+    with eng.connect() as conn:
+        conn.execute(text(_CO.format(t="PLTR")))
+        conn.execute(text(_CO.format(t="MSFT")))
+        conn.commit()
+    with Session(eng) as db:
+        db.add_all([Tenant(external_id=f"t{i}", name=f"t{i}") for i in range(1, 7)])
+        db.commit()
+    yield eng
+    eng.dispose()
+
+
+def _s(engine, tenant, user="u", username="inversor_1"):
+    db = Session(engine)
+    db.info["tenant_id"], db.info["user_id"] = tenant, user
+    if username is not None:
+        db.info["username"] = username
+    return db
+
+
+def _publish(engine, tenant=1, company=1, version=1):
+    with Session(engine) as db:
+        db.info["tenant_id"] = tenant
+        row = ThesisVersion(company_id=company, version=version, status="published",
+                            thesis_markdown="m", executive_summary="s")
+        db.add(row)
+        db.commit()
+        return row.id
+
+
+def _hold(engine, tenant, company=1, qty=10):
+    db = _s(engine, tenant)
+    pf = Portfolio(name="Main")
+    db.add(pf)
+    db.flush()
+    db.add(Position(portfolio_id=pf.id, company_id=company, quantity=qty))
+    db.commit()
+    db.close()
+
+
+def _comment(engine, tenant, user, username, body=GOOD, company=1):
+    """Comenta como (tenant, user) y devuelve el id del comentario."""
+    db = _s(engine, tenant, user, username)
+    out = tc.create_comment(db, "PLTR" if company == 1 else "MSFT", body)
+    db.close()
+    return out["id"]
+
+
+def _setup3(engine):
+    """Tesis publicada y tres autores (tenants 1, 2, 3) con comentario."""
+    _publish(engine)
+    ids = []
+    for t in (1, 2, 3):
+        _hold(engine, t)
+        ids.append(_comment(engine, t, "u", f"autor_{t}"))
+    return ids
+
+
+def test_follow_marks_and_orders_followed_first(engine):
+    ids = _setup3(engine)
+    follower = _s(engine, 4, "f")
+    assert tc.follow_comment_author(follower, ids[1]) == {"followed": True, "author": "autor_2"}
+    out = tc.list_comments(follower, "PLTR")
+    follower.close()
+    authors = [c["author"] for c in out["comments"]]
+    assert authors[0] == "autor_2"
+    assert [c["followed"] for c in out["comments"]] == [True, False, False]
+    assert authors[1:] == ["autor_1", "autor_3"]  # cronologico dentro del grupo
+
+
+def test_follow_is_idempotent_and_race_safe(engine, monkeypatch):
+    ids = _setup3(engine)
+    db = _s(engine, 4, "f")
+    assert tc.follow_comment_author(db, ids[0])["followed"] is True
+    assert tc.follow_comment_author(db, ids[0])["followed"] is True
+    rows = db.execute(text("SELECT COUNT(*) FROM thesis_investor_follows")).scalar()
+    assert rows == 1
+    # Carrera: el chequeo previo no ve la fila pero la unique la tiene.
+    monkeypatch.setattr(tc, "_existing_follow", lambda *a: None)
+    assert tc.follow_comment_author(db, ids[0])["followed"] is True
+    assert db.execute(text("SELECT COUNT(*) FROM thesis_investor_follows")).scalar() == 1
+    db.close()
+
+
+def test_follow_requires_signed_identity(engine):
+    ids = _setup3(engine)
+    for user in ("", None):
+        with pytest.raises(tc.CommentError) as exc:
+            tc.follow_comment_author(_s(engine, 4, user), ids[0])
+        assert exc.value.status_code == 401
+        with pytest.raises(tc.CommentError) as exc:
+            tc.unfollow_comment_author(_s(engine, 4, user), ids[0])
+        assert exc.value.status_code == 401
+
+
+def test_follow_unknown_or_removed_comment_is_404(engine):
+    ids = _setup3(engine)
+    db = _s(engine, 4, "f")
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(db, 9999)
+    assert exc.value.status_code == 404
+    with Session(engine) as w:
+        w.execute(text("UPDATE thesis_comments SET status='removed' WHERE id=:i"), {"i": ids[0]})
+        w.commit()
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(db, ids[0])
+    assert exc.value.status_code == 404
+    with pytest.raises(tc.CommentError) as exc:
+        tc.unfollow_comment_author(db, 9999)
+    assert exc.value.status_code == 404
+    db.close()
+
+
+def test_cannot_follow_pseudonym_author_or_yourself(engine):
+    _publish(engine)
+    _hold(engine, 1)
+    # Comentario antiguo con seudonimo (author_username NULL, anterior a la
+    # fase 3): hoy crear ya exige nombre, asi que se simula el dato legado.
+    anon_id = _comment(engine, 1, "u", "autor_u")
+    with Session(engine) as w:
+        w.execute(text("UPDATE thesis_comments SET author_username=NULL WHERE id=:i"), {"i": anon_id})
+        w.commit()
+    named_id = _comment(engine, 1, "v", "autor_v", body="Otra tesis razonable sobre el margen.")
+    db = _s(engine, 4, "f")
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(db, anon_id)
+    assert exc.value.status_code == 422
+    me = _s(engine, 1, "v")
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(me, named_id)
+    assert exc.value.status_code == 422
+    db.close()
+    me.close()
+
+
+def test_follow_response_never_leaks_tenant_or_user_identity(engine):
+    ids = _setup3(engine)
+    db = _s(engine, 4, "f")
+    out = tc.follow_comment_author(db, ids[0])
+    db.close()
+    assert set(out) == {"followed", "author"}
+    assert out["author"] == "autor_1"
+
+
+def test_active_follows_cap_and_real_constant(engine, monkeypatch):
+    ids = _setup3(engine)
+    monkeypatch.setattr(tc, "MAX_ACTIVE_FOLLOWS", 1)
+    db = _s(engine, 4, "f")
+    assert tc.follow_comment_author(db, ids[0])["followed"] is True
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(db, ids[1])
+    assert exc.value.status_code == 429
+    db.close()
+    monkeypatch.undo()
+    assert tc.MAX_ACTIVE_FOLLOWS == 50
+
+
+def test_daily_new_follows_cap_and_real_constant(engine, monkeypatch):
+    ids = _setup3(engine)
+    monkeypatch.setattr(tc, "MAX_ACTIVE_FOLLOWS", 99)
+    monkeypatch.setattr(tc, "MAX_NEW_FOLLOWS_PER_DAY", 2)
+    db = _s(engine, 4, "f")
+    assert tc.follow_comment_author(db, ids[0])["followed"] is True
+    assert tc.follow_comment_author(db, ids[1])["followed"] is True
+    # Re-seguir un par existente no consume cupo del dia (idempotente).
+    assert tc.follow_comment_author(db, ids[0])["followed"] is True
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(db, ids[2])
+    assert exc.value.status_code == 429
+    db.close()
+    monkeypatch.undo()
+    assert tc.MAX_NEW_FOLLOWS_PER_DAY == 20
+
+
+def test_unfollow_removes_mark_and_is_idempotent(engine):
+    ids = _setup3(engine)
+    db = _s(engine, 4, "f")
+    tc.follow_comment_author(db, ids[0])
+    assert tc.unfollow_comment_author(db, ids[0]) == {"followed": False}
+    assert db.execute(text("SELECT COUNT(*) FROM thesis_investor_follows")).scalar() == 0
+    out = tc.list_comments(db, "PLTR")
+    assert [c["followed"] for c in out["comments"]] == [False, False, False]
+    # Repetir no falla aunque no haya fila.
+    assert tc.unfollow_comment_author(db, ids[0]) == {"followed": False}
+    db.close()
+
+
+def test_follow_survives_author_rename_identity_keyed(engine):
+    _publish(engine)
+    _hold(engine, 1)
+    first = _comment(engine, 1, "u", "nombre_viejo")
+    db = _s(engine, 4, "f")
+    tc.follow_comment_author(db, first)
+    # El autor cambia de nombre y comenta la version 2: el follow es por
+    # identidad (tenant, usuario), no por el nombre congelado.
+    _publish(engine, version=2)
+    second = _comment(engine, 1, "u", "nombre_nuevo")
+    out_v1 = tc.list_comments(db, "PLTR")
+    db.close()
+    assert [c["followed"] for c in out_v1["comments"]] == [True]
+    assert out_v1["comments"][0]["author"] == "nombre_nuevo"
+    assert second != first
+
+
+def test_anonymous_list_marks_nothing_and_needs_no_follow_query(engine):
+    _setup3(engine)
+    anon = Session(engine)
+    out = tc.list_comments(anon, "PLTR")
+    assert [c["followed"] for c in out["comments"]] == [False, False, False]
+    anon.close()
+
+
+def test_routes_map_follow_and_unfollow_errors(engine):
+    ids = _setup3(engine)
+    db = _s(engine, 4, "f")
+    assert routes.thesis_comment_follow(ids[0], db)["followed"] is True
+    assert routes.thesis_comment_unfollow(ids[0], db) == {"followed": False}
+    with pytest.raises(HTTPException) as exc:
+        routes.thesis_comment_follow(9999, db)
+    assert exc.value.status_code == 404
+    db.close()

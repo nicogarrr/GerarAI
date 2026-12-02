@@ -299,6 +299,16 @@ def thesis_comment_moderate(comment_id: int, payload: ModerateIn, db: Session = 
     return _comment_call("moderate", db, comment_id, payload.action)
 
 
+@router.post("/comments/{comment_id}/follow")
+def thesis_comment_follow(comment_id: int, db: Session = Depends(get_db)) -> dict:
+    return _comment_call("follow_comment_author", db, comment_id)
+
+
+@router.delete("/comments/{comment_id}/follow")
+def thesis_comment_unfollow(comment_id: int, db: Session = Depends(get_db)) -> dict:
+    return _comment_call("unfollow_comment_author", db, comment_id)
+
+
 @router.get("/{ticker}/comments")
 def thesis_comments_list(ticker: str, db: Session = Depends(get_db)) -> dict:
     return _comment_call("list_comments", db, ticker)
