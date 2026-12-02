@@ -621,3 +621,15 @@ def test_financial_metric_ignora_hechos_de_otra_metrica(db):
     assert result["matched"] is False
     assert result["observed"] is None
     assert result["observation"]["status"] == "missing"
+
+
+def test_price_alert_includes_company_currency_in_message(db):
+    company = _company(db)
+    company.currency = "EUR"
+    db.commit()
+    _price(db, company, day=date.today(), close="210")
+    service = AlertRuleService()
+    rule = service.create(db, company, rule_type="price_above", operator=">", value=200)
+    service.evaluate(db, rule)
+    alert = db.query(ResearchAlert).one()
+    assert "EUR)" in alert.message

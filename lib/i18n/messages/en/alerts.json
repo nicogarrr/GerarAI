@@ -14,7 +14,8 @@
   },
   "header": {
     "title": "Alerts",
-    "resultsLink": "Earnings"
+    "resultsLink": "Earnings",
+    "channelsLink": "Telegram & digest"
   },
   "manager": {
     "title": "My alerts"
