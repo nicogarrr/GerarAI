@@ -50,6 +50,8 @@ def _ted_notice(
     *,
     contract_end: str | None = None,
     deadline: str | None = None,
+    deadline_request: str | None = None,
+    deadline_date: str | None = None,
     publication: str = "123-2026",
 ) -> dict:
     return {
@@ -60,6 +62,8 @@ def _ted_notice(
         "notice-title": {"eng": "Plataforma de robotica"},
         "contract-duration-end-date-lot": [contract_end] if contract_end else None,
         "deadline-receipt-tender-date-lot": [deadline] if deadline else None,
+        "deadline-receipt-request": [deadline_request] if deadline_request else None,
+        "deadline-date-lot": [deadline_date] if deadline_date else None,
         "links": {"htmlDirect": {"ENG": f"https://ted.europa.eu/en/notice/{publication}/html"}},
     }
 
@@ -186,6 +190,23 @@ def test_ted_future_contract_end_enters_and_ambiguous_winner_does_not():
     assert events[0].match_basis == "prefix"
     assert events[0].counterparty == "Ministerio de Defensa"
     assert events[0].url.endswith("/123-2026/html")
+
+
+def test_ted_deadline_solo_no_produce_catalizador():
+    """#6380: deadline-receipt-* ya no es fecha de evento TED. Un aviso con
+    solo deadline futuro (sin fin de contrato) NO genera catalizador; si se
+    reintroduce cualquier deadline-* como fecha, este test lo caza."""
+    payload = {
+        "notices": [
+            _ted_notice(
+                "ACME ROBOTICS UK LTD",
+                deadline=(TODAY + timedelta(days=30)).isoformat(),
+                deadline_request=(TODAY + timedelta(days=31)).isoformat(),
+                deadline_date=(TODAY + timedelta(days=32)).isoformat(),
+            ),
+        ]
+    }
+    assert pc.parse_ted(payload, company_name="Acme Robotics Inc", today=TODAY) == []
 
 
 def test_ted_connector_is_off_by_default(monkeypatch):
