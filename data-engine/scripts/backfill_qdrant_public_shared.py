@@ -115,16 +115,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    from qdrant_client import QdrantClient
+
     from app.core.config import get_settings
     from app.core.database import SessionLocal
-    from app.services.rag import RAGIndex, get_qdrant_client
+    from app.services.rag import RAGIndex
 
     settings = get_settings()
     db = SessionLocal()
     try:
         result = backfill_public_shared(
             db,
-            get_qdrant_client(settings.qdrant_url),
+            QdrantClient(url=settings.qdrant_url, timeout=120),
             rag_collection=settings.rag_collection or RAGIndex.collection_name,
             knowledge_rag_collection=settings.knowledge_rag_collection,
             apply=args.apply,
@@ -137,3 +139,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())  # pragma: no cover - entrada de proceso, testeada via main()
+
