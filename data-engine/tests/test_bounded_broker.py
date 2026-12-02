@@ -175,7 +175,8 @@ def test_compose_dedicated_queues_and_fixed_connection_pool():
                 # #3028: el carril "computed" (ProPicks, calculos cortos) lo
                 # consume worker-alerts en vez de anadir un contenedor nuevo.
                 "worker-thesis": ["thesis"], "worker-alerts": ["alerts", "computed"],
-                "worker-gdelt": ["gdelt"]}
+                "worker-gdelt": ["gdelt"], "worker-sec": ["sec"],
+                "worker-externa": ["externa"]}
     for name, queues in expected.items():
         command = services[name]["command"]
         assert command[command.index("-Q") + 1:] == queues

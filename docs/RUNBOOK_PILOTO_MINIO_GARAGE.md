@@ -120,7 +120,7 @@ nuevos solo en MinIO con la base apuntando a Garage:
 docker compose -p cavaai -f docker-compose.prod.yml stop \
   backend worker worker-thesis worker-kpis worker-knowledge \
   worker-alerts worker-gdelt scheduler \
-  worker-official-closes worker-prices worker-externa \
+  worker-official-closes worker-prices worker-externa worker-sec \
   worker-finnhub worker-yahoo worker-documents worker-dca-manual
 ```
 
@@ -201,7 +201,7 @@ docker compose -p cavaai -f docker-compose.prod.yml config \
 docker compose -p cavaai -f docker-compose.prod.yml up -d --no-deps \
   backend worker worker-thesis worker-kpis worker-knowledge \
   worker-alerts worker-gdelt scheduler worker-official-closes \
-  worker-prices worker-externa worker-finnhub worker-yahoo worker-documents \
+  worker-prices worker-externa worker-sec worker-finnhub worker-yahoo worker-documents \
   worker-dca-manual
 ```
 
@@ -238,7 +238,7 @@ solo en Garage.
 docker compose -p cavaai -f docker-compose.prod.yml stop \
   backend worker worker-thesis worker-kpis worker-knowledge \
   worker-alerts worker-gdelt scheduler worker-official-closes \
-  worker-prices worker-externa worker-finnhub worker-yahoo worker-documents \
+  worker-prices worker-externa worker-sec worker-finnhub worker-yahoo worker-documents \
   worker-dca-manual
 ```
 

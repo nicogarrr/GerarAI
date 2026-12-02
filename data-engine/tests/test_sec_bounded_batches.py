@@ -128,10 +128,68 @@ def test_sec_queue_is_consumed_only_outside_default():
     compose = yaml.load((Path(__file__).resolve().parents[2] / "docker-compose.prod.yml").read_text(), Loader=Loader)
     external = compose["services"]["worker-externa"]
     command = external["command"]
-    assert command[command.index("-Q") + 1:] == ["externa", "sec"]
+    assert command[command.index("-Q") + 1:] == ["externa"]
     assert "sec" not in compose["services"]["worker"]["command"]
     assert external["deploy"]["resources"]["limits"]["memory"] == "1G"
     assert command[command.index("--threads") + 1] == "${EXTERNA_THREADS:-2}"
+    assert external["environment"]["dramatiq_queue_prefetch"] == "1"
+    lane = compose["services"]["worker-sec"]
+    lane_cmd = lane["command"]
+    assert lane_cmd[lane_cmd.index("-Q") + 1:] == ["sec"]
+    assert lane_cmd[lane_cmd.index("--processes") + 1] == "1"
+    threads = lane_cmd[lane_cmd.index("--threads") + 1]
+    assert threads == "${SEC_THREADS:-2}"
+    assert lane["environment"]["dramatiq_queue_prefetch"] == threads
+    assert lane["environment"]["dramatiq_delay_queue_prefetch"] == "1"
+    assert lane["deploy"]["resources"]["limits"] == {"cpus": "0.50", "memory": "512M"}
+
+
+def _in_flight(prefetch, threads=2):
+    from types import SimpleNamespace
+
+    from dramatiq import Message
+    from dramatiq.brokers.redis import _RedisConsumer
+
+    def do_fetch(queue_name, count):
+        return [Message(queue_name="sec", actor_name="a", args=(), kwargs={}, options={}).encode()
+                for _ in range(count)]
+
+    consumer = _RedisConsumer(SimpleNamespace(do_fetch=do_fetch), "sec", prefetch, 5000)
+    got = 0
+    for _ in range(threads):  # sin ack: lo que retienen hilos ocupados
+        if next(consumer) is not None:
+            got += 1
+    return got
+
+
+def test_sec_lane_uses_both_threads_with_real_dramatiq_consumer(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda *_: None)
+    assert _in_flight(1) == 1  # configuracion anterior: 1 hilo efectivo
+    assert _in_flight(2) == 2  # carril propio: prefetch = hilos
+
+
+def test_two_sec_threads_still_respect_the_150ms_pacer():
+    import asyncio
+    import time
+
+    from app.services.connectors.sec_pacing import SecPacer
+
+    pacer = SecPacer("sec-test", min_interval_seconds=0.15, redis_client_factory=lambda: None)
+    stamps = []
+
+    async def thread_loop():
+        for _ in range(3):
+            await pacer.wait()
+            stamps.append(time.monotonic())
+
+    async def main():
+        await asyncio.gather(thread_loop(), thread_loop())
+
+    asyncio.run(main())
+    stamps.sort()
+    gaps = [b - a for a, b in zip(stamps, stamps[1:])]
+    assert len(stamps) == 6
+    assert min(gaps) >= 0.14, gaps  # 2 hilos en paralelo, mismo hueco global
 
 
 def test_document_dedup_opt_out_and_missing_url(harness, monkeypatch):
