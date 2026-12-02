@@ -1355,7 +1355,7 @@ class ThesisService:
 
         _phase("compose_thesis")
         hypothesis = self._hypothesis(company, valuation, excluded_present=snapshot.excluded_present)
-        catalysts = self._catalysts(evidence)
+        catalysts = self._catalysts(evidence, db=db, company=company)
         invalidation = self._invalidation_criteria(company, valuation)
         invalidation_rules, rules_origin = rules_for_valuation(valuation, previous)
         scenario_probabilities = self._scenario_probabilities(long_term_model)
@@ -1757,11 +1757,38 @@ class ThesisService:
             f"soportan.{growth_txt}"
         )
 
-    def _catalysts(self, evidence: dict) -> list[dict]:
-        """Catalizadores con fecha conocida (hoy: calendario de resultados)."""
+    def _catalysts(
+        self,
+        evidence: dict,
+        *,
+        db: Session | None = None,
+        company: Company | None = None,
+    ) -> list[dict]:
+        """Catalizadores reales y verificables (sin fechas inventadas).
+
+        Combina, por orden de fiabilidad:
+        1) Próximos resultados declarados en ``evidence["sources"]["earnings"]``
+           o en ``earnings_dates``.
+        2) Catalizadores oficiales persistidos (``official_catalysts.catalysts_for``).
+        3) Próxima fecha ex-dividendo futura en ``dividend_records``.
+        """
         sources = (evidence or {}).get("sources") or {}
         earnings = sources.get("earnings") or {}
         catalysts: list[dict] = []
+        seen_keys: set[tuple[str, str | None]] = set()
+
+        def _append(item: dict) -> None:
+            label = str(item.get("label") or "").strip()
+            raw_date = item.get("date")
+            key_date = str(raw_date).strip() if raw_date is not None else None
+            if not label:
+                return
+            key = (label.casefold(), key_date)
+            if key in seen_keys:
+                return
+            seen_keys.add(key)
+            catalysts.append(item)
+
         if earnings.get("status") == "ok" and earnings.get("next_date"):
             item: dict = {
                 "label": "Próximos resultados",
@@ -1772,8 +1799,73 @@ class ThesisService:
                 item["time"] = earnings["time"]
             if earnings.get("eps_forecast") is not None:
                 item["eps_forecast"] = earnings["eps_forecast"]
-            catalysts.append(item)
-        return catalysts
+            _append(item)
+
+        if db is not None and company is not None:
+            from datetime import date as _date
+
+            from sqlalchemy import asc as _asc
+
+            from app.models.entities import DividendRecord, EarningsDate
+            from app.services.official_catalysts import TYPE_LABELS, catalysts_for
+
+            today = _date.today()
+            if not any(c.get("source") == "earnings_calendar" for c in catalysts):
+                next_earnings = db.scalar(
+                    select(EarningsDate)
+                    .where(
+                        EarningsDate.ticker == str(company.ticker or "").upper(),
+                        EarningsDate.event_date >= today,
+                    )
+                    .order_by(_asc(EarningsDate.event_date), _asc(EarningsDate.id))
+                )
+                if next_earnings is not None:
+                    e_item: dict = {
+                        "label": "Próximos resultados",
+                        "date": next_earnings.event_date.isoformat(),
+                        "source": "earnings_calendar",
+                    }
+                    if next_earnings.session:
+                        e_item["time"] = next_earnings.session
+                    if next_earnings.fiscal_label:
+                        e_item["fiscal_label"] = next_earnings.fiscal_label
+                    _append(e_item)
+
+            for cat in catalysts_for(db, company)[:4]:
+                title = str(cat.get("title") or "").strip()
+                kind = str(cat.get("kind") or "").strip()
+                kind_label = TYPE_LABELS.get(kind, "catalizador oficial")
+                label = title[:140] if title else f"Catalizador oficial ({kind_label})"
+                c_item: dict = {
+                    "label": label,
+                    "source": "official_catalyst",
+                }
+                if cat.get("date"):
+                    c_item["date"] = str(cat["date"])
+                if cat.get("url"):
+                    c_item["url"] = str(cat["url"])
+                if cat.get("amount_for_company"):
+                    c_item["amount"] = str(cat["amount_for_company"])
+                _append(c_item)
+
+            next_div = db.scalar(
+                select(DividendRecord)
+                .where(
+                    DividendRecord.company_id == company.id,
+                    DividendRecord.ex_date >= today,
+                )
+                .order_by(_asc(DividendRecord.ex_date), _asc(DividendRecord.id))
+            )
+            if next_div is not None:
+                _append(
+                    {
+                        "label": "Próxima fecha ex-dividendo",
+                        "date": next_div.ex_date.isoformat(),
+                        "source": "dividend_calendar",
+                    }
+                )
+
+        return catalysts[:5]
 
     def _invalidation_criteria(self, company: Company, valuation: dict) -> list[str]:
         """Condiciones observables que invalidarian la tesis, derivadas del modelo."""
