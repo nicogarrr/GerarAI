@@ -11,7 +11,7 @@ describe('formatMarketCap en divisas distintas del USD', () => {
     it('usa la escala es-ES fija («mil M») también en EUR y GBP', () => {
         expect(nb(formatMarketCap(9.447e9, 'EUR'))).toBe('9,45 mil M €');
         expect(nb(formatMarketCap(416.16e9, 'EUR'))).toBe('416,16 mil M €');
-        expect(nb(formatMarketCap(3.4e12, 'EUR'))).toBe('3,4 B €');
+        expect(nb(formatMarketCap(3.4e12, 'EUR'))).toBe('3,4 billones €');
         expect(nb(formatMarketCap(9.447e9, 'GBP'))).toBe('9,45 mil M GBP');
     });
     it('peniques: símbolo «p», nunca «GBP»', () => {

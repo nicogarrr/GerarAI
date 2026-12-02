@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 // QuickGlancePanel es un server component asincrono (getT lee la cookie de locale).
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+// La tarjeta canónica tiene su propio test; aquí no se llama al backend.
+vi.mock('@/lib/research/fair-value', () => ({ getCanonicalFairValue: async () => null }));
 
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import type { ManagementCredibility } from '@/components/research/sections/ManagementCredibilitySection';
@@ -75,7 +77,7 @@ describe('QuickGlancePanel', () => {
     it('pinta cada fila con dato real enlazada a su sección', async () => {
         render(await view());
         expect(screen.getByRole('heading', { name: 'Vistazo rápido' })).toBeVisible();
-        expect(screen.getByRole('link', { name: /Valor del modelo \(datos a FY2025\)/ }))
+        expect(screen.getByRole('link', { name: /Escenario base del modelo \(datos a FY2025\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#modelo');
         expect(screen.getByText('123,45 US$')).toBeVisible();
         expect(screen.getByRole('link', { name: /Recompras \(registros SEC\)/ }))
@@ -108,10 +110,10 @@ describe('QuickGlancePanel', () => {
         const { rerender } = render(
             await view({ model: model({ publishable: false }) }),
         );
-        expect(screen.queryByText(/Valor del modelo/)).toBeNull();
+        expect(screen.queryByText(/Escenario base del modelo/)).toBeNull();
 
         rerender(await view({ model: model({ status: 'not_generated' }) }));
-        expect(screen.queryByText(/Valor del modelo/)).toBeNull();
+        expect(screen.queryByText(/Escenario base del modelo/)).toBeNull();
 
         rerender(await view({ analysts: analysts({ status: 'unavailable' }) }));
         expect(screen.queryByText(/Analistas/)).toBeNull();

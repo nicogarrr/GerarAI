@@ -72,6 +72,24 @@ def _lane_predicado(lane: str):
     return sa.text(f"{_NEWS_LANE_FRAGMENTO} = '{lane}'")
 
 
+def _public_news_predicate():
+    """Noticias compartibles entre tenants: ingesta de fuentes públicas.
+
+    ``NewsEvent`` es de un tenant porque la ingesta persistía una copia por
+    workspace, pero el contenido de un feed público (RSS, GDELT, SEC) es el
+    mismo para todos. El análisis manual sí es contenido del usuario: se
+    marca ``metadata.public == false`` al crearlo y nunca se sirve a otro
+    workspace. Las filas legacy sin marca se consideran públicas salvo que su
+    ``source`` sea ``manual``.
+    """
+    marker = NewsEvent.metadata_["public"].as_string()
+    # PostgreSQL JSONB devuelve «false» y SQLite (tests) «0» para el booleano.
+    return sa.and_(
+        sa.or_(marker.is_(None), marker.notin_(("false", "0"))),
+        sa.or_(NewsEvent.source.is_(None), sa.func.lower(NewsEvent.source) != "manual"),
+    )
+
+
 def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     metadata = event.metadata_ or {}
     if company is None or not metadata.get("headline_from_source", True):
@@ -270,6 +288,34 @@ def news_events(
         archive_fallback = True
         rows, clusters, story_groups = _scan(stmt.order_by(desc(NewsEvent.date), desc(NewsEvent.id)))
 
+    # La ingesta pública se persiste como una copia por tenant (ver
+    # workers/dramatiq_app.py: refresh_ticker_news_universe ->
+    # persist_ticker_news_universe). Un workspace nuevo, o uno cuya copia
+    # aún no ha llegado, veía «sin noticias» en la ficha aunque otro
+    # workspace ya tuviera la misma noticia pública en /research/news.
+    # Fallback de SOLO LECTURA cuando este tenant no tiene NINGUNA fila
+    # visible en la página: se sirven las públicas de otros tenants. El
+    # análisis manual (privado) queda fuera por _public_news_predicate.
+    shared_news = False
+    if not rows and db.info.get("tenant_id") is not None:
+        # Solo se comparte cuando el tenant no tiene NINGUNA fila propia para
+        # esta consulta: una página 2 vacía de un feed propio no debe
+        # rellenarse con el feed de otro workspace. La sonda es barata y solo
+        # se ejecuta tras un vacío.
+        tenant_has_rows = db.scalar(stmt.with_only_columns(NewsEvent.id).limit(1)) is not None
+        if not tenant_has_rows:
+            public_stmt = stmt.where(_public_news_predicate())
+            rows, clusters, story_groups = _scan(
+                public_stmt.order_by(desc(NewsEvent.date), desc(NewsEvent.id)).execution_options(
+                    include_all_tenants=True
+                )
+            )
+            shared_news = bool(rows)
+            if shared_news and lane == "macro":
+                # La lectura entre tenants no aplicó el corte de frescura de 72 h:
+                # se declara archivo, nunca frescura.
+                archive_fallback = True
+
     events = []
     related_by_event = _related_tickers_for_rows(db, rows, clusters, story_groups)
     for item in rows:
@@ -336,6 +382,9 @@ def news_events(
                 # True solo en el fallback de archivo del carril macro (sin
                 # frescura): la UI anuncia «archivo» y nunca finge frescura.
                 "archive": archive_fallback,
+                # true = fila pública servida desde la copia de otro tenant
+                # porque este workspace aún no tenía la suya.
+                "shared": shared_news,
                 "news_lane": (event.metadata_ or {}).get("news_lane"),
                 "macro_theme": (event.metadata_ or {}).get("macro_theme"),
                 "source_tier": persisted.get("source_tier"),

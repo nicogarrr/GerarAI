@@ -6,6 +6,7 @@ const cookie = vi.hoisted(() => ({ locale: 'en' as string | undefined }));
 vi.mock('next/headers', () => ({
     cookies: async () => ({ get: (name: string) => (name === 'gerarai_locale' && cookie.locale ? { value: cookie.locale } : undefined) }),
 }));
+vi.mock('@/lib/research/fair-value', () => ({ getCanonicalFairValue: async () => null }));
 
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import type { AnalystTargets } from '@/lib/research/analyst-targets';

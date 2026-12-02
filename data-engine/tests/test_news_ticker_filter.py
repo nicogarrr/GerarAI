@@ -182,6 +182,90 @@ def test_ticker_filter_does_not_leak_other_tenants():
     engine.dispose()
 
 
+def test_new_tenant_sees_public_news_persisted_by_another_tenant():
+    """La noticia de un feed público es la misma para todos los workspaces.
+
+    La ingesta deja una copia por tenant; un tenant nuevo (sin copia todavía)
+    veía «sin noticias» en la ficha aunque /research/news ya la mostrara. El
+    fallback es de solo lectura y se declara con ``shared``.
+    """
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine)
+    with factory() as db:
+        db.add_all([Tenant(id=1, external_id="t"), Tenant(id=2, external_id="u")])
+        aapl = _company("AAPL")
+        db.add(aapl)
+        db.flush()
+        db.add(
+            NewsEvent(
+                tenant_id=2, company_id=aapl.id, title="aapl pública", source="rss",
+                url="https://publisher.example/publica", date=NOW,
+                metadata_={"connector": "rss", "date_source": "source", "public": True},
+            )
+        )
+        db.commit()
+        db.info["tenant_id"] = 1
+
+        app = FastAPI()
+        app.include_router(news_module.router, prefix="/api/news")
+
+        def _override_db():
+            yield db
+
+        app.dependency_overrides[get_db] = _override_db
+        client = TestClient(app)
+
+        rows = client.get("/api/news?ticker=AAPL").json()
+        assert [row["title"] for row in rows] == ["aapl pública"]
+        assert rows[0]["shared"] is True
+    engine.dispose()
+
+
+def test_manual_news_is_not_shared_between_tenants():
+    """El análisis manual es contenido del usuario: nunca sale del tenant."""
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine)
+    with factory() as db:
+        db.add_all([Tenant(id=1, external_id="t"), Tenant(id=2, external_id="u")])
+        aapl = _company("AAPL")
+        db.add(aapl)
+        db.flush()
+        db.add_all([
+            NewsEvent(
+                tenant_id=2, company_id=aapl.id, title="nota privada", source="manual",
+                url=None, date=NOW,
+                metadata_={"date_source": "source", "public": False},
+            ),
+            # La marca explícita manda aunque la fuente parezca de un feed: una
+            # fila nueva con public=false nunca se comparte.
+            NewsEvent(
+                tenant_id=2, company_id=aapl.id, title="marcada privada", source="rss",
+                url="https://publisher.example/privada", date=NOW,
+                metadata_={"connector": "rss", "date_source": "source", "public": False},
+            ),
+        ])
+        db.commit()
+        db.info["tenant_id"] = 1
+
+        app = FastAPI()
+        app.include_router(news_module.router, prefix="/api/news")
+
+        def _override_db():
+            yield db
+
+        app.dependency_overrides[get_db] = _override_db
+        client = TestClient(app)
+
+        assert client.get("/api/news?ticker=AAPL").json() == []
+    engine.dispose()
+
+
 def test_ticker_feed_hides_rows_that_only_carry_the_ticker_label():
     engine = create_engine(
         "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool

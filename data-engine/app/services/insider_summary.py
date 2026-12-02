@@ -264,14 +264,18 @@ def insider_summary(
 ) -> dict[str, Any]:
     normalized = ticker.strip().upper()
     today = as_of or date.today()
-    pairs = db.execute(
+    stmt = (
         select(InsiderTransaction, InsiderFiling)
         .join(InsiderFiling, InsiderFiling.id == InsiderTransaction.filing_id)
-        .where(
-            InsiderTransaction.issuer_ticker == normalized,
-            *tenant_filters(db, InsiderTransaction, InsiderFiling),
-        )
-    ).all()
+        .where(InsiderTransaction.issuer_ticker == normalized)
+    )
+    pairs = db.execute(stmt.where(*tenant_filters(db, InsiderTransaction, InsiderFiling))).all()
+    if not pairs:
+        # Form 4/5 son públicos (SEC/PDMR/SEDI). Las copias se persisten por
+        # tenant; un workspace nuevo veía «sin insiders» en la ficha mientras
+        # /insider ya mostraba los mismos filings. Lectura compartida de solo
+        # lectura: la cartera, watchlist y alertas no se comparten.
+        pairs = db.execute(stmt.execution_options(include_all_tenants=True)).all()
     rows = [_row(tx, filing) for tx, filing in pairs]
     # The trade date controls its window, but the filing date controls when
     # it becomes public. Historical summaries must not see later SEC filings.

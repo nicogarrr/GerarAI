@@ -11,7 +11,7 @@ describe('formato de resultados del screener', () => {
 
     it('añade el múltiplo y no inventa divisa en importes', () => {
         expect(formatScreenCriterionValue('2.5', 'net_debt_to_ebitda')).toBe('2,5×');
-        expect(formatScreenCriterionValue('5140000000000', 'market_cap')).toBe('5,14 B');
+        expect(formatScreenCriterionValue('5140000000000', 'market_cap')).toBe('5,14 billones');
     });
 
     it('usa los símbolos matemáticos en lugar de ASCII', () => {
