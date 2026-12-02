@@ -130,14 +130,19 @@ def test_financial_terminal_portfolio_intelligence_and_management_scorecard():
         fx = PortfolioFXService()
         fx.set_base_currency(db, "EUR")
         start = date.today() - timedelta(days=30)
-        fx.upsert_rate(
-            db,
-            base_currency="EUR",
-            quote_currency="USD",
-            rate=Decimal("0.8"),
-            rate_date=start,
-            source="test",
-        )
+        # Un tipo por semana: desde #6166 un tipo con mas de MAX_FX_AGE_DAYS
+        # (7) dias esta caducado y la posicion queda sin valor base (None),
+        # asi que un unico tipo sembrado 30 dias atras excluia la posicion
+        # del TWR. Mismo tipo constante: la escalera no mete ruido de FX.
+        for offset in range(0, 31, 7):
+            fx.upsert_rate(
+                db,
+                base_currency="EUR",
+                quote_currency="USD",
+                rate=Decimal("0.8"),
+                rate_date=start + timedelta(days=offset),
+                source="test",
+            )
         ledger = PortfolioLedgerService()
         ledger.create_transaction(
             db,
