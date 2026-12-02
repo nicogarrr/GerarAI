@@ -242,6 +242,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "es": "El plan gratuito de FMP no cubre este mercado. Para emisores europeos usa la fuente ESEF y para americanos la SEC.",
         "en": "The free FMP plan does not cover this market. For European issuers use the ESEF source and for US issuers the SEC.",
     },
+    "thesis_share_not_found": {
+        "es": "Enlace no encontrado",
+        "en": "Link not found",
+    },
 }
 
 
