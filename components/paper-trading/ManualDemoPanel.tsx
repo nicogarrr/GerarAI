@@ -9,6 +9,7 @@ import { Panel } from '@/components/ui/panel';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AccountSummary } from './AccountSummary';
 import { FxTicket } from './FxTicket';
+import { SplitTicket } from './SplitTicket';
 import { LedgerTable } from './LedgerTable';
 import { OrderTicket } from './OrderTicket';
 import { PositionsTable } from './PositionsTable';
@@ -16,7 +17,7 @@ import { formatCountEs } from '@/lib/format';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { paperTradingMessage } from '@/lib/paper-trading/messages-en';
 import { valuationMatches, type DemoValuation } from '@/lib/market/demo-valuation';
-import type { DemoStateView, HistoryPageResult, HistoryRow, SubmitFill, SubmitFx } from './submit';
+import type { DemoStateView, HistoryPageResult, HistoryRow, SubmitFill, SubmitFx, SubmitSplit } from './submit';
 import type { DemoOptionChainResult } from '@/lib/paper-trading/option-chain-view';
 
 export type ManualDemoPanelProps = {
@@ -31,6 +32,8 @@ export type ManualDemoPanelProps = {
     loadMoreHistory?: (before: string) => Promise<HistoryPageResult>;
     submitFill: SubmitFill;
     submitFx: SubmitFx;
+    /** Registro de splits; sin él la sección no se muestra. */
+    submitSplit?: SubmitSplit;
     /** Cadena de opciones real diferida (CBOE) para el selector guiado del ticket. */
     fetchOptionChain?: ((underlying: string) => Promise<DemoOptionChainResult>) | null;
     /** Valoración inicial con cotizaciones reales (null = no disponible). */
@@ -112,7 +115,7 @@ function ValuationSummary({ valuation, asOf, onRefresh, pending, error }: {
  * Lo único automático es la reconsulta de la valoración mostrada (cada 60 s
  * con la pestaña visible), nunca el precio de los fills.
  */
-export function ManualDemoPanel({ account, ledger, submitFill, submitFx, fetchOptionChain = null, valuation: initialValuation = null, valuationAsOf = null, refreshValuation, historyHasMore = false, historyNextBefore = null, loadMoreHistory }: ManualDemoPanelProps) {
+export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitSplit, fetchOptionChain = null, valuation: initialValuation = null, valuationAsOf = null, refreshValuation, historyHasMore = false, historyNextBefore = null, loadMoreHistory }: ManualDemoPanelProps) {
     const ti = useT();
     const locale = useLocale();
     const wired = account !== null;
@@ -296,6 +299,13 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, fetchOp
                             </p>
                         ) : null}
                     </Panel>
+                    {submitSplit ? (
+                        <div className="mt-4">
+                            <Panel title={ti('paperTrading.panel.splitPanel')}>
+                                <SplitTicket submitSplit={submitSplit} disabled={!wired} account={account} />
+                            </Panel>
+                        </div>
+                    ) : null}
                 </TabsContent>
                 <TabsContent value="posiciones" className="mt-4">
                     <Panel title={ti('paperTrading.panel.positionsPanel')}>

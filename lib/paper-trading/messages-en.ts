@@ -70,12 +70,17 @@ const EXACT_EN: Record<string, string> = {
     'Each execution is a simulated manual fill: you enter the price; it is not checked against any live quote and is not a real execution.',
   'Comisiones: las órdenes registradas desde este formulario se anotan con comisión 0 simulada (simplificación de la demo, no la tarifa de ningún bróker); las comisiones históricas registradas se conservan tal cual y solo mueven el efectivo.':
     'Fees: orders recorded from this form are booked with a simulated fee of 0 (a demo simplification, not any broker’s rate); recorded historical fees are kept as they are and only move cash.',
-  'El libro no aplica acciones corporativas (splits, dividendos): una posición mantenida a través de una queda descuadrada.':
-    'The ledger does not apply corporate actions (splits, dividends): a position held through one is left out of balance.',
+  'El libro solo aplica los splits de acciones que registres tú; dividendos y otras acciones corporativas no se aplican y una posición mantenida a través de ellas queda descuadrada.':
+    'The ledger only applies stock splits you record yourself; dividends and other corporate actions are not applied and a position held through them is left out of balance.',
 };
 
 /** Textos con cifras: el patrón español y su versión inglesa. */
 const PATTERNS_EN: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+  [/^El split debe ser un objeto\.$/, () => 'The split must be an object.'],
+  [/^Un split 1:1 no cambia nada\.$/, () => 'A 1:1 split changes nothing.'],
+  [/^La razón del split debe ser dos enteros entre 1 y 1000\.$/, () => 'The split ratio must be two whole numbers between 1 and 1000.'],
+  [/^split (\S+) \((.+?)\): no hay posición abierta en esa fecha; no aplicado$/, (m) => `split ${m[1]} (${m[2]}): position not open on that date; not applied`],
+  [/^No hay posición abierta en (.+?): no hay nada que ajustar por el split\.$/, (m) => `Nothing to adjust for the split: ${m[1]} is not held.`],
   [/^split (\S+) \((.+?)\): razón inválida (\S+); no aplicado$/, (m) => `split ${m[1]} (${m[2]}): invalid ratio ${m[3]}; not applied`],
   [/^split (\S+) \((.+?)\): (\S+) dejaría acciones fraccionarias; no aplicado$/, (m) => `split ${m[1]} (${m[2]}): ${m[3]} would leave fractional shares; not applied`],
   [/^split (\S+) \((.+?)\): hay opciones abiertas sobre .+?; la demo no ajusta contratos$/, (m) => `split ${m[1]} (${m[2]}): there are open options on ${m[2]}; the demo does not adjust contracts`],

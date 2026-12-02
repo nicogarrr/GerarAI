@@ -23,7 +23,8 @@
     "historyPanel": "Trade history",
     "historyLabel": "Trade history",
     "notWired": "Server-side recording is not connected yet; the form will activate once it is.",
-    "loadMoreError": "Could not load more history: {error}"
+    "loadMoreError": "Could not load more history: {error}",
+    "splitPanel": "Stock split"
   },
   "valuation": {
     "valuedCoverage": "Valued {valued} of {count} with provider quotes.",
@@ -247,6 +248,26 @@
     "splitOptions": "split {id} ({symbol}): there are open options on {symbol}; the demo does not adjust contracts",
     "docSplitNoDate": "doc {id}: split without a valid executedAt; not entered in the ledger",
     "docSplitIncoherent": "doc {id}: split with price, fee, fx or contract data, or an inconsistent quantity (corruption); not entered in the ledger",
-    "docSplitInvalid": "doc {id}: invalid split (symbol or ratio); not entered in the ledger"
+    "docSplitInvalid": "doc {id}: invalid split (symbol or ratio); not entered in the ledger",
+    "splitNoPosition": "split {id} ({symbol}): position not open on that date; not applied"
+  },
+  "split": {
+    "ariaLabel": "Record a stock split",
+    "symbolLabel": "Symbol",
+    "newLabel": "New shares",
+    "oldLabel": "for every old share(s)",
+    "dateLabel": "Split date",
+    "note": "Moves no cash: rescales quantity and cost of your open position. Stocks only; options and dividends are not adjusted. Use the issuer's official ratio: it is not checked, and a wrong ratio rescales your position without warning.",
+    "symbolRequired": "Enter the symbol.",
+    "ratioInvalid": "The ratio must be two whole numbers between 1 and 1000.",
+    "ratioSame": "A 1:1 split changes nothing.",
+    "dateRequired": "Enter the split date.",
+    "dateFuture": "The date cannot be in the future.",
+    "filled": "Split recorded.",
+    "rejected": "Split rejected: {reason}",
+    "duplicateFill": "This split was already recorded.",
+    "duplicateRejected": "This split was already rejected: {reason}",
+    "submit": "Record split",
+    "submitPending": "Recording…"
   }
 }

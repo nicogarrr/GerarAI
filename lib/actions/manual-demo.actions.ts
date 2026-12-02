@@ -60,6 +60,7 @@ import {
     type AccountState,
     type Currency,
     type FxConversion,
+    type SplitAdjustment,
     type Instrument,
     type LedgerEntry,
     type OptionContract,
@@ -71,7 +72,7 @@ const DEMO_NOTICES = [
     'Cuenta demo manual: el dinero es ficticio y no toca tu broker real.',
     'Cada ejecución es un fill manual simulado: introduces tú el precio; no se comprueba contra ninguna cotización en vivo y no equivale a una ejecución real.',
     'Comisiones: las órdenes registradas desde este formulario se anotan con comisión 0 simulada (simplificación de la demo, no la tarifa de ningún bróker); las comisiones históricas registradas se conservan tal cual y solo mueven el efectivo.',
-    'El libro no aplica acciones corporativas (splits, dividendos): una posición mantenida a través de una queda descuadrada.',
+    'El libro solo aplica los splits de acciones que registres tú; dividendos y otras acciones corporativas no se aplican y una posición mantenida a través de ellas queda descuadrada.',
 ];
 
 const STARTING_CASH: Record<Currency, number> = { EUR: MANUAL_DEMO_STARTING_CASH_EUR, USD: 0 };
@@ -336,6 +337,23 @@ function parseFx(raw: unknown): ParsedFx | ManualDemoFailure {
     return { from, to, amount, rate, executedAt, clientOrderId };
 }
 
+type ParsedSplit = { symbol: string; ratioNew: number; ratioOld: number; executedAt: number; clientOrderId: string };
+
+function parseSplit(raw: unknown): ParsedSplit | ManualDemoFailure {
+    if (!raw || typeof raw !== 'object') return failure('El split debe ser un objeto.', 'split');
+    const o = raw as Record<string, unknown>;
+    const clientOrderId = parseClientOrderId(o.clientOrderId);
+    if (!clientOrderId) return failure('clientOrderId debe ser una cadena de 8 a 80 caracteres (letras, dígitos, - y _).', 'clientOrderId');
+    const symbol = typeof o.symbol === 'string' ? o.symbol.trim().toUpperCase() : '';
+    if (!SYMBOL_RE.test(symbol)) return failure('Símbolo de acción inválido (letras, dígitos, punto y guion; máx. 20).', 'symbol');
+    const okRatio = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 1000;
+    if (!okRatio(o.ratioNew) || !okRatio(o.ratioOld)) return failure('La razón del split debe ser dos enteros entre 1 y 1000.', 'ratioNew');
+    if (o.ratioNew === o.ratioOld) return failure('Un split 1:1 no cambia nada.', 'ratioNew');
+    const executedAt = parseExecutedAt(o.executedAt);
+    if (executedAt === null) return failure('executedAt debe ser la fecha en milisegundos epoch UTC, no futura.', 'executedAt');
+    return { symbol, ratioNew: o.ratioNew, ratioOld: o.ratioOld, executedAt, clientOrderId };
+}
+
 /* --------------------------- estado y libro ---------------------------- */
 
 async function readLedger(userId: string, session?: ClientSession): Promise<{ state: AccountState; entries: LedgerEntry[] }> {
@@ -561,6 +579,40 @@ function fxDocFor(parsed: ParsedFx, userId: string): DocBuilder {
         requestPayload: status === 'rejected' ? fxSnapshotFor(parsed) : null,
         rejectReason: reason,
     });
+}
+
+function splitDocFor(parsed: ParsedSplit, userId: string): DocBuilder {
+    return (status, reason) => ({
+        userId,
+        clientOrderId: parsed.clientOrderId,
+        kind: 'split',
+        symbol: parsed.symbol,
+        name: `Split ${parsed.symbol} ${parsed.ratioNew}:${parsed.ratioOld}`,
+        contract: null,
+        side: 'buy',
+        openClose: 'open',
+        fxFrom: null,
+        fxTo: null,
+        splitNew: parsed.ratioNew,
+        splitOld: parsed.ratioOld,
+        quantity: parsed.ratioNew,
+        status,
+        fillPrice: null,
+        currency: 'EUR',
+        fee: 0,
+        fillSource: 'manual-simulado',
+        executedAt: status === 'filled' ? new Date(parsed.executedAt) : null,
+        requestPayload: status === 'rejected' ? { v: 1, kind: 'split', symbol: parsed.symbol, ratioNew: parsed.ratioNew, ratioOld: parsed.ratioOld, executedAtMs: parsed.executedAt } : null,
+        rejectReason: reason,
+    });
+}
+
+function sameSplitPayload(stored: ManualDemoTradeDoc, p: ParsedSplit): boolean {
+    if (stored.kind !== 'split' || stored.symbol !== p.symbol) return false;
+    if (stored.splitNew !== p.ratioNew || stored.splitOld !== p.ratioOld) return false;
+    if (stored.status === 'filled') return (stored.executedAt ? stored.executedAt.getTime() : null) === p.executedAt;
+    const snap = stored.requestPayload as { executedAtMs?: unknown } | null;
+    return snap && typeof snap === 'object' && typeof snap.executedAtMs === 'number' ? snap.executedAtMs === p.executedAt : true;
 }
 
 function toRow(doc: ManualDemoTradeDoc): ManualDemoOrderRow {
@@ -1203,6 +1255,50 @@ export async function convertManualDemoCurrency(raw: unknown): Promise<ManualDem
             return failure('La cuenta estaba procesando otra operación a la vez. Inténtalo de nuevo.');
         }
         return unexpectedError('convertManualDemoCurrency', error);
+    }
+}
+
+/**
+ * Split de acciones registrado a mano: ajusta cantidad y coste de los lotes
+ * abiertos del símbolo en su fecha, sin mover efectivo. Rechazado entero si
+ * no hay posición abierta en esa fecha o si deja acciones fraccionarias.
+ */
+export async function registerManualDemoSplit(raw: unknown): Promise<ManualDemoOrderResult> {
+    const user = await requireDemoUser();
+    if (!isDemoUser(user)) return user;
+    const parsed = parseSplit(raw);
+    if ('ok' in parsed) return parsed;
+    try {
+        await connectToDatabase();
+        await ensureAccount(user.id);
+        const duplicate = await duplicateResult(user.id, parsed.clientOrderId, (stored) => sameSplitPayload(stored, parsed));
+        if (duplicate) return duplicate;
+
+        const decide = (state: AccountState): TxnDecision => {
+            if (!state.positions.some((p) => p.kind === 'accion' && p.instrumentKey === `A:${parsed.symbol}` && p.quantity > 0)) {
+                return { kind: 'reject', reason: `No hay posición abierta en ${parsed.symbol}: no hay nada que ajustar por el split.` };
+            }
+            const entry: SplitAdjustment = {
+                kind: 'split', symbol: parsed.symbol, ratioNew: parsed.ratioNew, ratioOld: parsed.ratioOld,
+                executedAt: parsed.executedAt, source: 'manual-simulado', clientOrderId: parsed.clientOrderId,
+            };
+            return { kind: 'fill', entry };
+        };
+
+        const outcome = await executeLedgerChange(user.id, parsed.clientOrderId, decide, splitDocFor(parsed, user.id), (stored) => sameSplitPayload(stored, parsed));
+        return { ok: true, outcome: outcome.outcome, reason: outcome.reason, state: toView(outcome.state) };
+    } catch (error) {
+        if (isDuplicateKey(error)) {
+            const duplicate = await duplicateResult(user.id, parsed.clientOrderId, (stored) => sameSplitPayload(stored, parsed));
+            if (duplicate) return duplicate;
+        }
+        if (error instanceof PayloadConflictError) {
+            return failure('Ese identificador de orden ya se usó con una operación distinta. Recarga la página para generar uno nuevo.', 'clientOrderId');
+        }
+        if (error instanceof VersionConflictError) {
+            return failure('La cuenta estaba procesando otra operación a la vez. Inténtalo de nuevo.');
+        }
+        return unexpectedError('registerManualDemoSplit', error);
     }
 }
 /* ------------------------------------------------------------------ */

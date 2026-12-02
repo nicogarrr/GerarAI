@@ -33,6 +33,15 @@ export type FxSubmit = {
     clientOrderId: string;
 };
 
+/** Split de acciones registrado a mano (razón nuevas:antiguas). */
+export type SplitSubmit = {
+    symbol: string;
+    ratioNew: number;
+    ratioOld: number;
+    executedAt: number;
+    clientOrderId: string;
+};
+
 /** Resultado explicito: filled / rejected (con reason) / duplicate, o fallo de la accion. */
 export type SubmitOutcome = 'filled' | 'rejected' | 'duplicate';
 export type SubmitResult =
@@ -142,3 +151,4 @@ export function parseEsNumber(raw: string): number {
 
 export type SubmitFill = (input: FillSubmit) => Promise<SubmitResult>;
 export type SubmitFx = (input: FxSubmit) => Promise<SubmitResult>;
+export type SubmitSplit = (input: SplitSubmit) => Promise<SubmitResult>;
