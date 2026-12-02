@@ -13,7 +13,7 @@ import {
     researchHrefFor,
     type DataRecord,
 } from '@/components/data/RecordViews';
-import { getTaxHoldings, getTaxReport, regenerateTaxReport } from '@/lib/actions/taxes.actions';
+import { getTaxAdvisorPack, getTaxHoldings, getTaxReport, regenerateTaxReport } from '@/lib/actions/taxes.actions';
 import { FilingSection, Modelo720Section } from '@/components/taxes/FilingSections';
 import { recordDetailKey } from '@/components/taxes/record-detail-key';
 import { reportForYear, type ReportOverride } from '@/lib/taxes/report-state';
@@ -335,6 +335,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
     const f = useFormat();
     const i18n: TaxI18n = { t: ti, f };
     const [regenerating, setRegenerating] = useState(false);
+    const [downloadingPack, setDownloadingPack] = useState(false);
     // F260: el informe mostrado se DERIVA del año pedido (reportForYear), no
     // se copia a un estado espejo. Un useState(initialReport) + useEffect de
     // resync dejaba un render intermedio con el informe viejo: RecordDetail se
@@ -376,6 +377,22 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
             showErrorToast(error, { onRetry: handleRegenerate });
         } finally {
             setRegenerating(false);
+        }
+    };
+
+    const handleDownloadAdvisorPack = async () => {
+        setDownloadingPack(true);
+        try {
+            const pack = await getTaxAdvisorPack(year);
+            downloadBlob(
+                pack.filename || `pack-asesor-${year}.csv`,
+                new Blob([pack.content], { type: 'text/csv;charset=utf-8' }),
+            );
+            toast.success(ti('taxes.toastAdvisorPackDownloaded', { year }));
+        } catch (error) {
+            showErrorToast(error, { onRetry: handleDownloadAdvisorPack });
+        } finally {
+            setDownloadingPack(false);
         }
     };
 
@@ -457,16 +474,28 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                 fetchRecord={async () => toDisplayReport((await getTaxReport(year)) as DataRecord | null, i18n)}
                 emptyMessage={ti('taxes.noReport')}
                 actions={
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={handleRegenerate}
-                        disabled={regenerating}
-                        className="gap-2 border-gray-600 text-gray-300 hover:text-teal-400"
-                    >
-                        <RotateCcw className={`h-4 w-4 ${regenerating ? 'animate-spin' : ''}`} />
-                        {ti('taxes.regenerate')}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={handleDownloadAdvisorPack}
+                            disabled={downloadingPack || !report}
+                            className="gap-2 border-teal-800 text-teal-300 hover:border-teal-600"
+                        >
+                            <Download className="h-4 w-4" />
+                            {ti('taxes.advisorPack')}
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={handleRegenerate}
+                            disabled={regenerating}
+                            className="gap-2 border-gray-600 text-gray-300 hover:text-teal-400"
+                        >
+                            <RotateCcw className={`h-4 w-4 ${regenerating ? 'animate-spin' : ''}`} />
+                            {ti('taxes.regenerate')}
+                        </Button>
+                    </div>
                 }
             />
 

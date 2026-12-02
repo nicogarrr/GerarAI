@@ -1,0 +1,121 @@
+"""Tests for promotional/clickbait news noise filtering."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.models.entities import Base, Company, NewsEvent, Tenant
+from app.services.news_relevance import (
+    PROMOTIONAL_NOISE_MAX_MATERIALITY,
+    is_promotional_noise,
+)
+from app.services.news_service import NewsService
+
+
+def test_is_promotional_noise_detects_listicles_and_advertorials():
+    assert is_promotional_noise(headline="Top 5 AI Stocks to Buy Right Now", text="...") == "listicle_stocks_to_buy"
+    assert is_promotional_noise(headline="Better Buy: Apple vs. Microsoft?", text="...") == "better_buy_clickbait"
+    assert is_promotional_noise(headline="Forget AAPL: Buy This Stock Instead", text="...") == "forget_ticker_clickbait"
+    assert is_promotional_noise(headline="Is Apple Stock a Buy in 2026?", text="...") == "is_stock_a_buy_now"
+    assert is_promotional_noise(headline="If You Invested $1,000 in Apple 10 Years Ago", text="...") == "backtest_clickbait"
+    assert is_promotional_noise(headline="1 Millionaire-Maker Tech Stock", text="...") == "millionaire_hype"
+    assert (
+        is_promotional_noise(headline="Apple announcement", text="...", source="Sponsored Content")
+        == "advertorial_or_sponsored"
+    )
+    assert is_promotional_noise(headline="Mejores acciones para comprar en diciembre", text="...") == "advertorial_or_sponsored"
+
+
+def test_is_promotional_noise_ignores_fundamental_reporting():
+    assert is_promotional_noise(
+        headline="Apple reports Q4 FY2025 revenue of $94.9B, up 6% YoY",
+        text="Services revenue reached a record.",
+        source="Reuters",
+    ) is None
+
+
+def _db():
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    db = sessionmaker(engine)()
+    db.add(Tenant(id=1, external_id="t"))
+    db.add(
+        Company(
+            ticker="AAPL",
+            name="Apple Inc.",
+            exchange="NASDAQ",
+            currency="USD",
+            sector="Technology",
+            industry="Consumer Electronics",
+            company_type="mature",
+            valuation_model="standard_dcf",
+            special_sources=[],
+            special_risks=[],
+            factor_tags=[],
+        )
+    )
+    db.commit()
+    return engine, db
+
+
+def test_news_service_caps_promotional_noise_for_rss_but_not_sec(monkeypatch):
+    engine, db = _db()
+    svc = NewsService()
+    monkeypatch.setattr(
+        svc.materiality,
+        "assess_news",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            event_type="earnings_guidance",
+            materiality_score=8,
+            impact_direction="positive",
+            affected_assumptions=[],
+            requires_update=True,
+            source_policy="secondary",
+            source_tier="tier_2",
+            source_trust_score=0.7,
+            portfolio_weight=0.0,
+            model_route="default",
+            reasons=[],
+        ),
+    )
+    monkeypatch.setattr(svc.thesis_graph, "assess_impact", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(svc.reviews, "create_from_news", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(svc.claim_intelligence, "scan_text", lambda *_args, **_kwargs: None)
+
+    now = datetime.now(UTC)
+    rss_res = svc._analyze_news(
+        db,
+        text="Apple Inc. Apple Inc. Apple Inc. shares surge as analysts name Top 3 Tech Stocks to Buy Now.",
+        source="Motley Fool",
+        url="https://fool.example/top-3-stocks",
+        ticker="AAPL",
+        published_at=now,
+        connector="rss",
+        source_headline="Top 3 Stocks to Buy Now: Apple Leads the List",
+    )
+    assert rss_res.materiality_score <= PROMOTIONAL_NOISE_MAX_MATERIALITY
+    assert rss_res.requires_update is False
+
+    sec_res = svc._analyze_news(
+        db,
+        text="Form 8-K mentions Better Buy program",
+        source="SEC",
+        url="https://www.sec.gov/Archives/edgar/data/320193/8k.htm",
+        ticker="AAPL",
+        published_at=now,
+        connector="sec",
+        source_headline="AAPL Form 8-K",
+    )
+    assert sec_res.materiality_score == 8
+    assert sec_res.requires_update is True
+    assert db.query(NewsEvent).count() == 2
+
+    db.close()
+    engine.dispose()

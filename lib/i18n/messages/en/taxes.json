@@ -1,6 +1,8 @@
 {
   "year": "Tax year",
   "regenerate": "Regenerate",
+  "advisorPack": "Download advisor pack (CSV)",
+  "toastAdvisorPackDownloaded": "Advisor pack {year} downloaded",
   "noReport": "No tax report available for this year. Press \"Regenerate\" to build it.",
   "meta": {
     "title": "Taxes",

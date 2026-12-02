@@ -538,6 +538,22 @@ class NewsService:
             ):
                 requires_update = False
                 materiality_reasons.append("relevancia: la empresa solo se menciona de pasada")
+        if connector not in ("sec", "ir"):
+            from app.services.news_relevance import (
+                PROMOTIONAL_NOISE_MAX_MATERIALITY,
+                is_promotional_noise,
+            )
+
+            promo_reason = is_promotional_noise(
+                headline=source_headline, text=text, source=source,
+            )
+            if promo_reason:
+                if materiality_score > PROMOTIONAL_NOISE_MAX_MATERIALITY:
+                    materiality_score = PROMOTIONAL_NOISE_MAX_MATERIALITY
+                requires_update = False
+                materiality_reasons.append(
+                    f"ruido promocional ({promo_reason}) => max {PROMOTIONAL_NOISE_MAX_MATERIALITY}, sin revisión"
+                )
 
         summary = clip_words(normalize_scraped_text(text), 320)
         # Tipo de noticia con Jev (earnings/filing/macro/opinion): 1 llamada
