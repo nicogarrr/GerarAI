@@ -97,7 +97,7 @@ export default function ThesisShareButton({
         <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
           <Input
             aria-label={t('research.thesisDoc.shareUrlLabel')}
-            className="h-9 min-w-0 flex-1 text-xs"
+            className="min-h-11 min-w-0 flex-1 text-base sm:min-h-0 sm:h-9 sm:text-xs"
             readOnly
             value={url}
           />
