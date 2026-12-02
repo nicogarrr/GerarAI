@@ -3,6 +3,8 @@ import { Receipt } from 'lucide-react';
 import TaxesView from '@/components/taxes/TaxesView';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getModelo720File, getModelo720Thresholds, getTaxHoldings, getTaxReport, type TaxRecord } from '@/lib/actions/taxes.actions';
+import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { USER_TZ } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
@@ -59,6 +61,12 @@ function asFiscalYear(raw: string | undefined): number {
 
 export default async function TaxesPage({ searchParams }: PageProps) {
     const t = await getT();
+    let userId: string;
+    try {
+        userId = (await requireAuthenticatedUser()).id;
+    } catch {
+        return redirectToSignIn();
+    }
     const fiscalYear = asFiscalYear((await searchParams)?.year);
     const [holdingsRead, reportRead, thresholdsRead, fileRead] = await Promise.all([
         read(getTaxHoldings(), [] as TaxRecord[]),
@@ -116,7 +124,7 @@ export default async function TaxesPage({ searchParams }: PageProps) {
                 </div>
             </header>
 
-            <TaxesView initialHoldings={holdings} initialReport={report} initialThresholds720={thresholds720} initialFile720={file720} initialThresholds720Unavailable={thresholds720Unavailable} year={fiscalYear} />
+            <TaxesView initialHoldings={holdings} initialReport={report} initialThresholds720={thresholds720} initialFile720={file720} initialThresholds720Unavailable={thresholds720Unavailable} year={fiscalYear} userId={userId} />
         </main>
     );
 }

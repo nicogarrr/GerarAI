@@ -122,6 +122,45 @@ TREATY_DIVIDEND_RATES = {
     # del 15 por 100 del importe bruto de los dividendos" (la exención del
     # art. 10.2.b solo vale para sociedades con participación).
     "FR": Decimal("0.15"),
+    # España-Suiza 1966 (BOE-A-1967-4271, art. 10.2.a modificado por Protocolo
+    # de 2006, BOE-A-2007-6418, y Protocolo de 2011, BOE-A-2013-6151): 15 %
+    # del importe bruto (la exención del art. 10.2.b exige sociedad con >=10 %
+    # o fondo de pensiones). Suiza retiene el 35 % en origen: el 20 % restante
+    # es reclamable ante la administración fiscal suiza.
+    "CH": Decimal("0.15"),
+    # España-Italia 1977 (BOE-A-1980-27501, art. 10.2): "no podrá exceder del
+    # 15 por 100 del importe bruto de esos dividendos".
+    "IT": Decimal("0.15"),
+    # España-Suecia 1976 (BOE-A-1977-1910, art. 10.2.b): 15 % "en todos los
+    # demás casos" (el 10 % del art. 10.2.a exige sociedad con >=50 %).
+    "SE": Decimal("0.15"),
+    # España-Japón 2018 (BOE-A-2021-2977, en vigor 1-may-2021, art. 10.2):
+    # 5 % del importe bruto de los dividendos para inversor minorista
+    # (sustituye al antiguo convenio de 1974 BOE-A-1974-1848; el 0 % del
+    # art. 10.3 exige sociedad >=10 % votos durante 12 meses o fondo de
+    # pensiones, y el 10 % del art. 10.4 aplica solo a dividendos deducibles
+    # en el pagador como REIT/TMK).
+    "JP": Decimal("0.05"),
+    # España-Bélgica 1995 (BOE-A-2003-13375, art. 10.2.a): "no podrá exceder
+    # del 15 por 100 del importe bruto de los dividendos" (la exención del
+    # art. 10.2.b exige sociedad con >=25 % del capital).
+    "BE": Decimal("0.15"),
+    # España-Portugal 1993 (BOE-A-1995-24001, art. 10.2.b): 15 % "en los demás
+    # casos" (el 10 % del art. 10.2.a exige sociedad con >=25 % del capital).
+    "PT": Decimal("0.15"),
+    # España-Noruega 1999 (BOE-A-2001-678, art. 10.2.b): 15 % "en todos los
+    # demás casos" (el 10 % del art. 10.2.a exige sociedad con >=25 %).
+    "NO": Decimal("0.15"),
+    # España-Finlandia 2015 (BOE-A-2018-7056, art. 10.2.b): 15 % "en todos los
+    # demás casos" (el 5 % del art. 10.2.a exige sociedad con >=10 % votos).
+    "FI": Decimal("0.15"),
+    # España-Australia 1992 (BOE-A-1992-28742, art. 10.2): "no podrá exceder
+    # del 15 por 100 de su importe bruto".
+    "AU": Decimal("0.15"),
+    # Dinamarca (BOE-A-1974-173) NO está a propósito: el convenio de 1972 fue
+    # denunciado por Dinamarca (BOE-A-2008-18633) y dejó de estar en vigor el
+    # 01/01/2009. Sin convenio vigente no hay tope convencional: sigue en
+    # revisión manual (art. 80 LIRPF y normativa interna danesa).
     # Irlanda (BOE-A-1994-28597, art. 10.1) NO está a propósito: el 15 % del
     # art. 10.1.b se calcula sobre dividendo + crédito fiscal irlandés y solo
     # aplica si existe ese crédito; si no, el art. 10.1.c declara exentos los
@@ -137,6 +176,15 @@ TREATY_RATE_SOURCES = {
     "NL": "BOE-A-1972-1469 art. 10.2 (convenio España-Países Bajos 1971)",
     "DE": "BOE-A-2012-10212 art. 10.2.b (convenio España-Alemania 2011)",
     "FR": "BOE-A-1997-12729 art. 10.2.a (convenio España-Francia 1995)",
+    "CH": "BOE-A-2007-6418 art. 10.2.a (convenio España-Suiza 1966, texto modificado)",
+    "IT": "BOE-A-1980-27501 art. 10.2 (convenio España-Italia 1977)",
+    "SE": "BOE-A-1977-1910 art. 10.2.b (convenio España-Suecia 1976)",
+    "JP": "BOE-A-2021-2977 art. 10.2 (convenio España-Japón 2018)",
+    "BE": "BOE-A-2003-13375 art. 10.2.a (convenio España-Bélgica 1995)",
+    "PT": "BOE-A-1995-24001 art. 10.2.b (convenio España-Portugal 1993)",
+    "NO": "BOE-A-2001-678 art. 10.2.b (convenio España-Noruega 1999)",
+    "FI": "BOE-A-2018-7056 art. 10.2.b (convenio España-Finlandia 2015)",
+    "AU": "BOE-A-1992-28742 art. 10.2 (convenio España-Australia 1992)",
 }
 
 # A16: texto para la persona (se muestra tal cual en la ficha fiscal).
@@ -150,6 +198,15 @@ IRELAND_MANUAL_REVIEW_REASON = (
     "dos casos aplica depende de la ley irlandesa, así que GerarAI no calcula "
     "esta deducción: revisa la retención en el certificado de tu bróker con "
     "un asesor antes de incluirla."
+)
+
+DENMARK_MANUAL_REVIEW_REASON = (
+    "Dinamarca va a revisión manual a propósito, no por falta de datos: "
+    "Dinamarca denunció el convenio España-Dinamarca de 1972 (BOE-A-2008-18633) "
+    "y dejó de estar en vigor el 01/01/2009. Al no existir convenio bilateral "
+    "vigente, no se aplica un tope del 15 % de convenio: revisa la retención "
+    "efectivamente satisfecha conforme al art. 80 LIRPF y la normativa interna "
+    "danesa con un asesor antes de incluirla en la casilla 0588."
 )
 
 UNKNOWN_COUNTRY = "??"
@@ -544,6 +601,15 @@ def build_double_taxation(
                 "ticker": bucket["ticker"],
                 "country": "IE",
                 "reason": IRELAND_MANUAL_REVIEW_REASON,
+            })
+            continue
+        if country == "DK":
+            # Dinamarca denunció el convenio de 1972 (BOE-A-2008-18633) desde
+            # 01/01/2009: sin convenio vigente no hay tope convencional.
+            manual_review.append({
+                "ticker": bucket["ticker"],
+                "country": "DK",
+                "reason": DENMARK_MANUAL_REVIEW_REASON,
             })
             continue
         if country != "ES" and country not in TREATY_DIVIDEND_RATES:

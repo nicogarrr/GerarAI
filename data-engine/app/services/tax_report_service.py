@@ -43,6 +43,7 @@ The report follows Spanish IRPF conventions:
 
 from __future__ import annotations
 
+import re
 from collections import deque
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -82,6 +83,7 @@ from app.services.portfolio_ledger_service import PortfolioLedgerService, trade_
 from app.services.tax_irpf_filing import (
     CARRYFORWARD_WINDOW_YEARS,
     SPECIAL_PAYMENT_TOKENS,
+    UNKNOWN_COUNTRY,
     build_casillas,
     build_double_taxation,
     build_interest,
@@ -674,6 +676,47 @@ def sanitize_summary_over_sells(summary: dict | None, realized: list[dict]) -> d
         )
         result["over_sell"] = sorted(flagged)
     return result
+
+
+# Prefijos ISIN que no identifican una jurisdicción fiscal nacional (Euroclear,
+# instrumentos supranacionales o códigos de reserva/internos).
+_NON_JURISDICTION_ISIN_PREFIXES = frozenset({"XS", "EU", "EZ", "ZZ", "XX", "XF"})
+_ADR_NAME_RE = re.compile(r"\b(?:ADR|ADS|DEPOSITARY)\b")
+
+
+def _is_adr_company(company: Company) -> bool:
+    """Detecta señales explícitas de ADR/ADS para no atribuir un ISIN ``US`` al emisor subyacente."""
+    company_type = (company.company_type or "").lower()
+    if "adr" in company_type or "ads" in company_type:
+        return True
+    for item in list(company.special_risks or []) + list(company.factor_tags or []):
+        token = str(item).strip().lower()
+        if token in {"adr", "ads"} or token.startswith(("adr:", "ads:")):
+            return True
+    return bool(_ADR_NAME_RE.search((company.name or "").upper()))
+
+
+def _resolve_company_country(company: Company) -> str | None:
+    """Resuelve el país fiscal aproximado del emisor: ``domicile_country`` o prefijo ISIN.
+
+    ``Company.domicile_country`` siempre tiene prioridad. Si falta o está en
+    blanco, se extrae el prefijo de 2 letras de un ``Company.isin`` válido
+    (12 caracteres alfanuméricos ASCII), excluyendo prefijos no nacionales
+    (``XS``, ``EU``, ``EZ``, ``ZZ``, ``XX``, ``XF``) y evitando atribuir a
+    ``US`` recibos de depósito (ADR/ADS) con señales explícitas de ADR.
+    """
+    domicile = (company.domicile_country or "").strip().upper()
+    if domicile and domicile != UNKNOWN_COUNTRY:
+        return domicile
+    isin = (company.isin or "").strip().upper()
+    if len(isin) != 12 or not isin.isascii() or not isin.isalnum() or not isin[:2].isalpha():
+        return None
+    prefix = isin[:2]
+    if prefix in _NON_JURISDICTION_ISIN_PREFIXES:
+        return None
+    if prefix == "US" and _is_adr_company(company):
+        return None
+    return prefix
 
 
 class TaxReportService:
@@ -1513,8 +1556,8 @@ class TaxReportService:
         Deriva de los agregados del informe; nunca inventa cifras: si falta
         FX o el pais del emisor, el bloque afectado queda en None o en
         ``manual_review``. El pais de retencion se aproxima con
-        ``Company.domicile_country`` (limitacion documentada en
-        ``tax_irpf_filing``).
+        ``Company.domicile_country`` y, cuando falta, con el prefijo del
+        ``Company.isin`` (limitacion documentada en ``tax_irpf_filing``).
         """
         summary0 = data.get("summary") or {}
         if (summary0.get("base_currency") or "EUR") != "EUR":
@@ -1540,7 +1583,7 @@ class TaxReportService:
             for company in db.scalars(
                 select(Company).where(Company.ticker.in_(sorted(tickers)))
             ):
-                country_by_ticker[company.ticker] = company.domicile_country
+                country_by_ticker[company.ticker] = _resolve_company_country(company)
         summary = data.get("summary") or {}
         # Saldos netos de los ejercicios anteriores, recalculados en
         # memoria sin la capa filing (evita recursion y dobles calculos).

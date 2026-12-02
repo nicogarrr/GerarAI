@@ -4,17 +4,20 @@ import { downloadBlob } from '@/lib/download-blob';
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, FileText, Receipt, RotateCcw } from 'lucide-react';
+import { Download, FileText, Receipt, RotateCcw, CheckCircle2, AlertTriangle, Clock, Inbox, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { taxText } from '@/lib/taxes/tax-text';
 import {
-    RecordDetail,
+    formatRecordValue,
     RecordList,
     researchHrefFor,
     type DataRecord,
 } from '@/components/data/RecordViews';
 import { getTaxAdvisorPack, getTaxHoldings, getTaxReport, regenerateTaxReport } from '@/lib/actions/taxes.actions';
 import { FilingSection, Modelo720Section } from '@/components/taxes/FilingSections';
+import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import { recordDetailKey } from '@/components/taxes/record-detail-key';
 import { reportForYear, type ReportOverride } from '@/lib/taxes/report-state';
 import { isValidCurrencyCode, USER_TZ } from '@/lib/format';
@@ -33,6 +36,7 @@ interface TaxesViewProps {
     initialFile720: DataRecord | null;
     initialThresholds720Unavailable?: boolean;
     year: number;
+    userId?: string;
 }
 
 /** Contexto de copy y formato ligado al locale activo: las funciones puras
@@ -329,12 +333,13 @@ function isEmptyTaxYear(report: unknown, holdings: readonly unknown[]): boolean 
     return ['dividends', 'realized', 'misc'].every((key) => Array.isArray(r[key]) && (r[key] as unknown[]).length === 0);
 }
 
-export default function TaxesView({ initialHoldings, initialReport, initialThresholds720, initialFile720, initialThresholds720Unavailable, year }: TaxesViewProps) {
+export default function TaxesView({ initialHoldings, initialReport, initialThresholds720, initialFile720, initialThresholds720Unavailable, year, userId }: TaxesViewProps) {
     const router = useRouter();
     const ti = useT();
     const f = useFormat();
     const i18n: TaxI18n = { t: ti, f };
     const [regenerating, setRegenerating] = useState(false);
+    const [refreshingReport, setRefreshingReport] = useState(false);
     const [downloadingPack, setDownloadingPack] = useState(false);
     // F260: el informe mostrado se DERIVA del año pedido (reportForYear), no
     // se copia a un estado espejo. Un useState(initialReport) + useEffect de
@@ -396,6 +401,21 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
         }
     };
 
+    const handleRefreshReport = async () => {
+        setRefreshingReport(true);
+        try {
+            const fresh = (await getTaxReport(year)) as DataRecord | null;
+            if (fresh) {
+                setOverride({ year, report: fresh });
+                setReportKey((key) => key + 1);
+            }
+        } catch (error) {
+            showErrorToast(error, { onRetry: handleRefreshReport });
+        } finally {
+            setRefreshingReport(false);
+        }
+    };
+
     // El año civil viene del reloj del navegador: leerlo en el render rompe la
     // hidratación en la frontera de año. Se arranca con un estado fijo (0) y se
     // fija el año real en el primer efecto.
@@ -412,27 +432,76 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
         : Array.from({ length: 6 }, (_, index) => currentYear - index);
     const yearOptions = [...new Set([year, ...recentYears])].sort((a, b) => b - a);
 
+    const displayReport = toDisplayReport(report, i18n);
+    const summaryRaw = (report?.summary && typeof report.summary === 'object' && !Array.isArray(report.summary)
+        ? report.summary
+        : {}) as DataRecord;
+    const filingRaw = (report?.filing && typeof report.filing === 'object' && !Array.isArray(report.filing)
+        ? report.filing
+        : null) as DataRecord | null;
+    const heroLabelKeys = new Set([
+        ti('taxes.labels.totalRealizedGainBase'),
+        ti('taxes.labels.totalDividendsBase'),
+        ti('taxes.labels.totalWithholdingBase'),
+        ti('taxes.labels.netTaxableBase'),
+    ]);
+    const detailEntries = displayReport
+        ? Object.entries(displayReport).filter(
+            ([key]) => key.toLowerCase() !== 'trace' && !heroLabelKeys.has(key),
+        )
+        : [];
+    const baseCurrency = typeof summaryRaw.base_currency === 'string' && summaryRaw.base_currency
+        ? summaryRaw.base_currency.toUpperCase()
+        : 'EUR';
+    const missingFxList = Array.isArray(summaryRaw.missing_fx) ? summaryRaw.missing_fx.map(String) : [];
+    const fxIncomplete = Boolean(summaryRaw.incomplete_fx) || missingFxList.length > 0;
+    const dtRaw = (filingRaw?.double_taxation && typeof filingRaw.double_taxation === 'object'
+        ? filingRaw.double_taxation
+        : {}) as DataRecord;
+    const filingManualReview = Array.isArray(dtRaw.manual_review) ? dtRaw.manual_review : [];
+    const hasManualReview = summaryRaw.manual_review === true || filingManualReview.length > 0;
+    const inconsistentCash = Array.isArray(summaryRaw.inconsistent_cash_rows) ? summaryRaw.inconsistent_cash_rows : [];
+    const zeroCostBuys = Array.isArray(summaryRaw.zero_cost_buys) ? summaryRaw.zero_cost_buys : [];
+    const overSellList = Array.isArray(summaryRaw.over_sell) ? summaryRaw.over_sell.map(String) : [];
+    const costUnknownList = Array.isArray(summaryRaw.cost_unknown) ? summaryRaw.cost_unknown.map(String) : [];
+    const cancelledLotList = Array.isArray(summaryRaw.cancelled_lot) ? summaryRaw.cancelled_lot.map(String) : [];
+    const ambiguousCashList = Array.isArray(summaryRaw.ambiguous_cash) ? summaryRaw.ambiguous_cash.map(String) : [];
+    const uncoveredIssues = [...new Set([...overSellList, ...costUnknownList, ...cancelledLotList, ...ambiguousCashList])];
+    const tmeManual = typeof filingRaw?.tme_percent_manual === 'number' ? filingRaw.tme_percent_manual : null;
+    const categories720 = (initialThresholds720?.categories ?? {}) as DataRecord;
+    const all720Below = ['valores', 'cuentas'].every(
+        (key) => (categories720[key] as DataRecord | undefined)?.status === 'por_debajo',
+    );
+    const modelo720Ready = initialFile720?.available === true || (Boolean(initialThresholds720) && all720Below && initialFile720?.available !== false);
+
     // [&>*]:min-w-0: a 768 px (md) la tarjeta «Posiciones fiscales» (min-content
     // 513 px) inflaba la vía implícita de esta grid y la página hacía scroll
     // horizontal; con min-w-0 cada tarjeta cabe y su tabla desliza dentro.
     return (
         <div className="grid gap-6 [&_a.font-mono]:inline-flex [&_a.font-mono]:min-h-11 [&_a.font-mono]:items-center [&>*]:min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-                <label htmlFor="tax-year" className="text-sm text-gray-400">
-                    {ti('taxes.year')}
-                </label>
-                <select
-                    id="tax-year"
-                    value={year}
-                    onChange={(event) => handleYearChange(event.target.value)}
-                    className="h-11 rounded-md border border-gray-800 bg-black px-3 text-base text-gray-200 sm:text-sm"
-                >
-                    {yearOptions.map((option) => (
-                        <option key={option} value={option}>
-                            {option}
-                        </option>
-                    ))}
-                </select>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                    <label htmlFor="tax-year" className="text-sm text-gray-400">
+                        {ti('taxes.year')}
+                    </label>
+                    <select
+                        id="tax-year"
+                        value={year}
+                        onChange={(event) => handleYearChange(event.target.value)}
+                        className="h-11 rounded-md border border-gray-700 bg-surface-2 px-3 text-base tabular-nums text-gray-200 sm:text-sm"
+                    >
+                        {yearOptions.map((option) => (
+                            <option key={option} value={option}>
+                                {option}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                {userId ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <ImportIBKRButton userId={userId} />
+                    </div>
+                ) : null}
             </div>
             {staleNotice ? (
                 <div
@@ -453,28 +522,41 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                     className="rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300"
                 >
                     <p>{ti('taxes.emptyYear.message', { year })}</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                         <Link href="/portfolio?anadir=1" className="inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
                             {ti('taxes.emptyYear.addInvestment')}
                         </Link>
-                        <Link href="/settings" className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-gray-300 hover:bg-gray-800 hover:text-gray-100">
+                        <Link href="/settings#ibkr" className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-gray-300 hover:bg-gray-800 hover:text-gray-100">
                             {ti('taxes.emptyYear.connectIbkr')}
                         </Link>
+                        {userId ? <ImportIBKRButton userId={userId} /> : null}
                     </div>
                 </div>
             ) : null}
-            <RecordDetail
-                key={recordDetailKey(year, reportKey)}
-                title={ti('taxes.report.title', { year })}
-                titleAs="h2"
-                description={ti('taxes.report.description')}
-                icon={<FileText className="h-5 w-5 text-teal-400" />}
-                hiddenKeys={['trace']}
-                record={toDisplayReport(report, i18n)}
-                fetchRecord={async () => toDisplayReport((await getTaxReport(year)) as DataRecord | null, i18n)}
-                emptyMessage={ti('taxes.noReport')}
-                actions={
+            <Card key={recordDetailKey(year, reportKey)} className="rounded-xl border-gray-700/60">
+                <CardHeader className="flex flex-col gap-3 border-b border-gray-700/50 pb-4 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
+                    <div className="flex items-center gap-3">
+                        <FileText className="h-5 w-5 text-teal-400" />
+                        <div>
+                            <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
+                                {ti('taxes.report.title', { year })}
+                            </CardTitle>
+                            <CardDescription className="mt-0.5 text-sm text-gray-500">
+                                {ti('taxes.report.description')}
+                            </CardDescription>
+                        </div>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={handleRefreshReport}
+                            disabled={refreshingReport}
+                            className="gap-2 text-gray-400 hover:text-teal-400"
+                        >
+                            <RefreshCw className={`h-4 w-4 ${refreshingReport ? 'animate-spin' : ''}`} aria-hidden="true" />
+                            {ti('taxes.cockpit.refreshReport')}
+                        </Button>
                         <Button
                             size="sm"
                             variant="outline"
@@ -496,12 +578,193 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                             {ti('taxes.regenerate')}
                         </Button>
                     </div>
-                }
-            />
+                </CardHeader>
+                <CardContent className="space-y-5 pt-4">
+                    {!displayReport ? (
+                        <EmptyState icon={Inbox} title={ti('taxes.noReport')} />
+                    ) : (
+                        <>
+                            <section aria-label={ti('taxes.cockpit.kpiTitle')}>
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                    {[
+                                        {
+                                            label: ti('taxes.cockpit.kpiRealizedGain'),
+                                            value: displayReport[ti('taxes.labels.totalRealizedGainBase')] ?? ti('common.na'),
+                                        },
+                                        {
+                                            label: ti('taxes.cockpit.kpiDividendsGross'),
+                                            value: displayReport[ti('taxes.labels.totalDividendsBase')] ?? ti('common.na'),
+                                        },
+                                        {
+                                            label: ti('taxes.cockpit.kpiWithholding'),
+                                            value: displayReport[ti('taxes.labels.totalWithholdingBase')] ?? ti('common.na'),
+                                        },
+                                        {
+                                            label: ti('taxes.cockpit.kpiNetBase'),
+                                            value: displayReport[ti('taxes.labels.netTaxableBase')] ?? ti('common.na'),
+                                        },
+                                    ].map((kpi) => (
+                                        <div
+                                            key={kpi.label}
+                                            className="rounded-xl border border-gray-700/60 bg-surface-2/60 p-3.5"
+                                        >
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                                                {kpi.label}
+                                            </p>
+                                            <p className="mt-1.5 text-lg font-semibold tabular-nums text-gray-100">
+                                                {formatRecordValue(kpi.value, ti)}
+                                            </p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
 
-            <FilingSection key={`filing-${year}-${reportKey}`} filing={(report?.filing as DataRecord | undefined) ?? null}
-                year={year} onPreview={(fresh) => setOverride({ year, report: fresh })}
-                onReset={() => setOverride(null)} />
+                            <section
+                                aria-labelledby="tax-readiness-heading"
+                                className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4"
+                            >
+                                <h3 id="tax-readiness-heading" className="mb-3 text-sm font-semibold text-gray-100">
+                                    {ti('taxes.cockpit.readinessTitle')}
+                                </h3>
+                                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    {[
+                                        {
+                                            key: 'base-currency',
+                                            label: ti('taxes.cockpit.checkBaseCurrency'),
+                                            state: baseCurrency === 'EUR' ? 'ok' as const : 'review' as const,
+                                            detail: baseCurrency === 'EUR' ? 'EUR' : ti('taxes.cockpit.checkBaseCurrencyFail', { currency: baseCurrency }),
+                                        },
+                                        {
+                                            key: 'fx',
+                                            label: ti('taxes.cockpit.checkFx'),
+                                            state: fxIncomplete ? 'review' as const : 'ok' as const,
+                                            detail: missingFxList.length > 0 ? ti('taxes.cockpit.checkFxMissing', { tickers: missingFxList.join(', ') }) : null,
+                                        },
+                                        {
+                                            key: 'manual-review',
+                                            label: ti('taxes.cockpit.checkManualReview'),
+                                            state: hasManualReview ? 'review' as const : 'ok' as const,
+                                            detail: hasManualReview
+                                                ? ti('taxes.cockpit.checkManualReviewIssues', {
+                                                    count: Math.max(1, filingManualReview.length + (summaryRaw.manual_review === true ? 1 : 0)),
+                                                })
+                                                : null,
+                                        },
+                                        {
+                                            key: 'inconsistent-cash',
+                                            label: ti('taxes.cockpit.checkInconsistentCash'),
+                                            state: inconsistentCash.length > 0 ? 'review' as const : 'ok' as const,
+                                            detail: inconsistentCash.length > 0 ? ti('taxes.cockpit.countRows', { count: inconsistentCash.length }) : null,
+                                        },
+                                        {
+                                            key: 'zero-cost',
+                                            label: ti('taxes.cockpit.checkZeroCostBuys'),
+                                            state: zeroCostBuys.length > 0 ? 'review' as const : 'ok' as const,
+                                            detail: zeroCostBuys.length > 0 ? ti('taxes.cockpit.countItems', { count: zeroCostBuys.length }) : null,
+                                        },
+                                        {
+                                            key: 'over-sell',
+                                            label: ti('taxes.cockpit.checkOverSell'),
+                                            state: uncoveredIssues.length > 0 ? 'review' as const : 'ok' as const,
+                                            detail: uncoveredIssues.length > 0 ? uncoveredIssues.join(', ') : null,
+                                        },
+                                        {
+                                            key: 'tme',
+                                            label: ti('taxes.cockpit.checkTme'),
+                                            state: tmeManual !== null ? 'ok' as const : 'pending' as const,
+                                            detail: tmeManual !== null
+                                                ? ti('taxes.cockpit.checkTmeApplied', {
+                                                    percent: f.formatNumber(tmeManual, { maximumFractionDigits: 2 }),
+                                                })
+                                                : ti('taxes.cockpit.checkTmePending'),
+                                        },
+                                        {
+                                            key: 'modelo720',
+                                            label: ti('taxes.cockpit.checkModelo720'),
+                                            state: modelo720Ready ? 'ok' as const : 'pending' as const,
+                                            detail: initialFile720?.available === true
+                                                ? ti('taxes.cockpit.checkModelo720Ready')
+                                                : modelo720Ready
+                                                    ? ti('taxes.cockpit.checkModelo720NotRequired')
+                                                    : null,
+                                            href: modelo720Ready ? null : '/settings#fiscal',
+                                        },
+                                    ].map((item) => {
+                                        const badgeClass = item.state === 'ok'
+                                            ? 'border-teal-500/40 bg-teal-500/10 text-teal-300'
+                                            : item.state === 'review'
+                                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                                                : 'border-gray-600/70 bg-surface-2 text-gray-300';
+                                        const badgeLabel = item.state === 'ok'
+                                            ? ti('taxes.cockpit.statusOk')
+                                            : item.state === 'review'
+                                                ? ti('taxes.cockpit.statusReview')
+                                                : ti('taxes.cockpit.statusPending');
+                                        return (
+                                            <li
+                                                key={item.key}
+                                                className="flex items-start justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-0/70 px-3 py-2.5 text-xs"
+                                            >
+                                                <div className="min-w-0">
+                                                    <span className="font-medium text-gray-200">{item.label}</span>
+                                                    {item.detail ? (
+                                                        <p className="mt-0.5 text-gray-400">{item.detail}</p>
+                                                    ) : null}
+                                                    {item.href ? (
+                                                        <Link
+                                                            href={item.href}
+                                                            className="mt-1 inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0"
+                                                        >
+                                                            {ti('taxes.cockpit.checkModelo720CompleteLink')}
+                                                        </Link>
+                                                    ) : null}
+                                                </div>
+                                                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${badgeClass}`}>
+                                                    {item.state === 'ok' ? (
+                                                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                                    ) : item.state === 'review' ? (
+                                                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                                    ) : (
+                                                        <Clock className="h-3 w-3" aria-hidden="true" />
+                                                    )}
+                                                    {badgeLabel}
+                                                </span>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </section>
+
+                            <div>
+                                <div className="mb-2">
+                                    <h3 id="tax-details-heading" className="text-sm font-semibold text-gray-200">{ti('taxes.cockpit.detailsTitle')}</h3>
+                                    <p className="text-xs text-gray-500">{ti('taxes.cockpit.detailsDescription')}</p>
+                                </div>
+                                <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-700/50 bg-gray-700/40 sm:grid-cols-2">
+                                    {detailEntries.map(([key, value]) => (
+                                        <div key={key} className="flex flex-col gap-1 bg-surface-0/70 p-3.5">
+                                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{key}</span>
+                                            <span className="break-words text-sm text-gray-200">
+                                                {formatRecordValue(value, ti)}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </>
+                    )}
+                </CardContent>
+            </Card>
+
+            <FilingSection
+                key={`filing-${year}-${reportKey}`}
+                filing={(report?.filing as DataRecord | undefined) ?? null}
+                year={year}
+                dividends={Array.isArray(report?.dividends) ? (report.dividends as DataRecord[]) : []}
+                realized={Array.isArray(report?.realized) ? (report.realized as DataRecord[]) : []}
+                onPreview={(fresh) => setOverride({ year, report: fresh })}
+                onReset={() => setOverride(null)}
+            />
 
             <Modelo720Section thresholds={initialThresholds720} file720={initialFile720} unavailable={initialThresholds720Unavailable} />
 

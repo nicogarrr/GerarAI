@@ -75,7 +75,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/sign-up": ["auth","brain","labels","researchShared","settings","signals"],
   "/stocks/[symbol]": ["auth","brain","labels","researchShared","settings","signals"],
   "/t/[token]": ["auth","brain","labels","research","researchShared","settings","signals"],
-  "/taxes": ["auth","brain","data","labels","researchShared","settings","signals","taxes"],
+  "/taxes": ["auth","brain","data","labels","portfolio","researchShared","settings","signals","taxes"],
   "/temas": ["auth","bottlenecks","brain","labels","researchShared","settings","signals","themes"],
   "/terminos": ["auth","brain","labels","researchShared","settings","signals"],
   "/track-record": ["auth","brain","labels","research","researchShared","settings","signals"],
