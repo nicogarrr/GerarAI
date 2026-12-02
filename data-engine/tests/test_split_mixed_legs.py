@@ -142,8 +142,12 @@ def test_post_split_sell_updates_base_fx_and_unrealized_like_rebuild(db):
     c = _company(db)
     base = PortfolioFXService().ensure_portfolio(db).base_currency.upper()
     if base != "USD":
-        db.add(FXRate(base_currency=base, quote_currency="USD", rate=Decimal("0.9"),
-                      rate_date=date(2024, 1, 1), source="test"))
+        # Frescura de #6166 (MAX_FX_AGE_DAYS=7): un tipo por fecha de
+        # conversion (compra, venta y refresco post-split). El tipo unico
+        # de 2024 quedaba caducado y cost_basis_base salia None.
+        for rate_date in (date(2025, 1, 10), date(2025, 7, 10), PRICE_AS_OF):
+            db.add(FXRate(base_currency=base, quote_currency="USD", rate=Decimal("0.9"),
+                          rate_date=rate_date, source="test"))
     db.commit()
     rate = Decimal("1") if base == "USD" else Decimal("0.9")
     _buy(db, c, "10", "100", date(2025, 1, 10))
