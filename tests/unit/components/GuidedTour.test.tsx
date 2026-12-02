@@ -82,6 +82,53 @@ describe('GuidedTour', () => {
         expect(window.localStorage.getItem(tourDoneKey('u1'))).toBe('1');
     });
 
+    it('no arranca fuera de /inicio aunque no haya marca (solo Inicio)', () => {
+        currentPathname = '/portfolio';
+        render(<GuidedTour userId="u1" />);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('?tour=1 fuera de /inicio tampoco arranca', () => {
+        currentPathname = '/portfolio';
+        currentParams = new URLSearchParams('tour=1');
+        render(<GuidedTour userId="u1" />);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('una vez en marcha, navegar a otra pestaña no lo reinicia', () => {
+        const { rerender } = render(<GuidedTour userId="u1" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+        expect(screen.getByText('Paso 2 de 6')).toBeInTheDocument();
+        currentPathname = '/discover'; // el router.push ya navegó
+        rerender(<GuidedTour userId="u1" />);
+        expect(screen.getByText('Paso 2 de 6')).toBeInTheDocument();
+    });
+
+    it('volver a /inicio a mitad del tour no lo reinicia', () => {
+        const { rerender } = render(<GuidedTour userId="u1" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+        expect(screen.getByText('Paso 2 de 6')).toBeInTheDocument();
+        currentPathname = '/discover';
+        rerender(<GuidedTour userId="u1" />);
+        currentPathname = '/inicio'; // re-ejecuta el efecto de arranque
+        rerender(<GuidedTour userId="u1" />);
+        expect(screen.getByText('Paso 2 de 6')).toBeInTheDocument();
+    });
+
+    it('el diálogo es modal (aria-modal) y el foco entra en la acción principal', () => {
+        render(<GuidedTour userId="u1" />);
+        expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+        expect(screen.getByRole('button', { name: 'Siguiente' })).toHaveFocus();
+        fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+        expect(screen.getByRole('button', { name: 'Siguiente' })).toHaveFocus();
+    });
+
+    it('el tooltip renderizado es solo móvil (md:hidden en el DOM)', () => {
+        render(<GuidedTour userId="u1" />);
+        expect(screen.getByRole('dialog').className).toContain('md:hidden');
+        expect(screen.getByRole('dialog').className).toContain('env(safe-area-inset-bottom)');
+    });
+
     it('los botones cumplen el objetivo táctil mínimo de 44px', () => {
         const { container } = render(<GuidedTour userId="u1" />);
         const buttons = container.querySelectorAll('button');

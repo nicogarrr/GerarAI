@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useT } from '@/lib/i18n/client';
 import { isTourDone, markTourDone } from '@/lib/home/tour-state';
@@ -41,17 +41,22 @@ export default function GuidedTour({ userId }: { userId: string }) {
     // pintado, sin parpadeo del tooltip.
      
     useIsoLayoutEffect(() => {
+        // El tour ARRANCA solo en Inicio (reserva del auditor): no interrumpe
+        // al aterrizar en otra ruta del shell. Una vez en marcha, navegar
+        // entre pestañas no lo reinicia (`prev ?? 0`), porque el efecto se
+        // vuelve a ejecutar al cambiar pathname.
+        if (pathname !== '/inicio') return;
         if (forced) {
-            setStep(0);
+            setStep((prev) => prev ?? 0);
             return;
         }
         try {
-            if (!isTourDone(window.localStorage, userId)) setStep(0);
+            if (!isTourDone(window.localStorage, userId)) setStep((prev) => prev ?? 0);
         } catch {
             // Sin acceso a storage (modo privado estricto): se muestra igualmente esta sesión.
-            setStep(0);
+            setStep((prev) => prev ?? 0);
         }
-    }, [forced, userId]);
+    }, [forced, userId, pathname]);
      
 
     const finish = () => {
@@ -62,6 +67,13 @@ export default function GuidedTour({ userId }: { userId: string }) {
         }
         setStep(null);
     };
+
+    // Gestión de foco: al abrirse y en cada paso, el foco entra en la acción
+    // principal del diálogo (reserva del auditor, junto a aria-modal).
+    const primaryRef = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (step !== null) primaryRef.current?.focus();
+    }, [step]);
 
     // Escape equivale a «Saltar tour» (y persiste, como los botones).
     useEffect(() => {
@@ -92,7 +104,8 @@ export default function GuidedTour({ userId }: { userId: string }) {
     return (
         <div
             aria-label={t('home.tour.dialogAria')}
-            className="fixed inset-x-3 bottom-20 z-40 rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:hidden"
+            aria-modal="true"
+            className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:hidden"
             role="dialog"
         >
             <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">
@@ -111,6 +124,7 @@ export default function GuidedTour({ userId }: { userId: string }) {
                 <button
                     className="inline-flex min-h-[44px] items-center rounded-lg bg-teal-500 px-4 text-sm font-semibold text-teal-950 hover:bg-teal-400"
                     onClick={next}
+                    ref={primaryRef}
                     type="button"
                 >
                     {last ? t('home.tour.done') : t('home.tour.next')}
