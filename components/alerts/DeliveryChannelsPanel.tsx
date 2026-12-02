@@ -176,7 +176,7 @@ export default function DeliveryChannelsPanel() {
                             onClick={() => void enableEssentials()}
                             disabled={presetBusy}
                             aria-busy={presetBusy}
-                            className="min-h-[44px] gap-2 border-teal-700/70 text-teal-200 hover:text-teal-100"
+                            className="h-auto min-h-[44px] max-w-full gap-2 whitespace-normal border-teal-700/70 py-2 text-left text-teal-200 hover:text-teal-100"
                         >
                             <Sparkles aria-hidden="true" className="h-4 w-4" />
                             {presetBusy

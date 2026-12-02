@@ -95,6 +95,15 @@ describe('DeliveryChannelsPanel', () => {
         expect(link).toHaveAttribute('href', '/settings#telegram');
     });
 
+    it('el botón de esenciales puede partir el texto en 375px (sin nowrap que ensanche la página)', async () => {
+        render(<DeliveryChannelsPanel />);
+        await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
+        const button = screen.getByRole('button', {
+            name: 'Activar esenciales: Precio, Tesis rota y Resumen diario',
+        });
+        expect(button).toHaveClass('whitespace-normal', 'max-w-full', 'h-auto');
+    });
+
     it('el botón de esenciales solo actúa al pulsar y habilita los 3 tipos en canales listos', async () => {
         render(<DeliveryChannelsPanel />);
         await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
