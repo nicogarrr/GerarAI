@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 const FIXED = [
     ['app/(root)/research/sources/page.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 5],
     ['components/portfolio/PortfolioTransactions.tsx', 'px-2 text-base text-gray-100 sm:text-sm', 2],
-    ['components/research/FundamentalModelPanels.tsx', 'text-base text-gray-200 sm:h-10 sm:text-sm', 2],
+    ['components/research/FundamentalModelPanels.tsx', 'text-base text-gray-200 sm:h-10 sm:text-sm', 1],
     ['app/(root)/screeners/page.tsx', 'font-mono text-base sm:text-xs', 1],
     ['app/(root)/screeners/page.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 1],
     ['components/screeners/FilterFields.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 1],
@@ -31,6 +31,16 @@ describe('guard móvil: inputs sin zoom automático de iOS (text-base en móvil)
             const n = src.split(needle).length - 1;
             assert.equal(n, count, `${file} debe tener ${count} controles con "${needle}"`);
         }
+        // FundamentalModelPanels reutiliza selectClass en sus tres <select>;
+        // el guard cuenta una sola receta literal, no cada uso.
+        const fundamental = readFileSync('components/research/FundamentalModelPanels.tsx', 'utf8');
+        assert.equal(fundamental.split('<select').length - 1, 3, 'tres selects de diario');
+        assert.equal(fundamental.split('className={selectClass}').length - 1, 2, 'dos selects con selectClass');
+        assert.equal(
+            fundamental.split('className={`${selectClass} min-h-11 text-base sm:h-9 sm:min-h-0 sm:text-sm`}').length - 1,
+            1,
+            'select de vínculo con selectClass y altura móvil',
+        );
     });
     it('Textarea: fuente de móvil >=16px, sin fijar padding ni anillo', () => {
         // Contrato discriminante (Auditor, 19-nov): #6020 unifico la receta de
@@ -83,10 +93,11 @@ describe('guard móvil: inputs sin zoom automático de iOS (text-base en móvil)
     });
     it('ThesisShareButton: el Input del enlace público tiene 44px táctiles en móvil y 16px de fuente', () => {
         const src = readFileSync('components/research/ThesisShareButton.tsx', 'utf8');
-        const m = src.match(/<Input[^>]*?className="([^"]*)"/s);
+        const m = src.match(/<Input[^>]*?className="([^"]*)"/);
         assert.ok(m, 'Input con className');
         const tokens = m[1].split(/\s+/);
         for (const t of ['min-h-11', 'text-base', 'sm:min-h-0', 'sm:h-9', 'sm:text-xs']) assert.ok(tokens.includes(t), `falta ${t}`);
         assert.ok(!tokens.some((t) => /^(h-9|min-h-9|text-xs|text-sm)$/.test(t)), 'sin h/min-h/texto pequeño sin prefijo sm:');
     });
 });
+
