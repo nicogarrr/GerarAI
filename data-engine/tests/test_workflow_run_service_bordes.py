@@ -144,8 +144,11 @@ def test_carrera_en_commit_inicial_recupera_fila_rival(
 
     env = begin_run(db, "WF", idempotency_key="k-race")
 
-    # La fila rival sigue "running": no hay replay de resultado.
-    assert env.replayed is False
+    # La fila rival sigue "running": desde #6019 (BE-02) la reentrega con
+    # rival vivo se devuelve replayed=True para no doble-ejecutar el
+    # workflow (contrato fijado por test_raced_running_rival_is_replayed_
+    # not_reexecuted en tests/test_workflow_run_identity.py).
+    assert env.replayed is True
     assert env.run.status == "running"
     assert db.query(WorkflowRun).count() == 1
 
