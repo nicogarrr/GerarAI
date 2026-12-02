@@ -839,3 +839,31 @@ def test_small_figure_reports_each_section_once():
         {"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": ["Texto limpio sin cifras con unidad alguna."]},
     ]}
     assert svc.sections_with_unanchored_small_figures(parsed, facts) == ["que_sabemos"]
+
+
+def test_small_figure_scale_is_part_of_the_unit():
+    millones = [{"id": "fH", "texto": "Deuda de 8 millones.", "fuente": "s"}]
+    mil = [{"id": "fH", "texto": "Deuda de 8 mil millones.", "fuente": "s"}]
+    para_mil = "La deuda registrada es de 8 mil millones segun el balance de esta tesis."
+    para_mill = "La deuda registrada es de 8 millones segun el balance de esta tesis."
+    assert _small(para_mil, millones) == ["como_se_construye"]
+    assert _small(para_mill, mil) == ["como_se_construye"]
+    assert _small(para_mil, mil) == []
+    assert _small(para_mill, millones) == []
+
+
+def test_small_figure_spanish_unit_words_are_measured_and_share_a_class():
+    for unit in ("por ciento", "puntos porcentuales", "euros", "dólares", "dolares"):
+        text = f"El dato registrado es de 7 {unit} segun el modelo de esta tesis provisional."
+        assert _small(text) == ["como_se_construye"], unit
+    pct = [{"id": "fH", "texto": "Margen del 7 por ciento.", "fuente": "s"}]
+    assert _small("El margen registrado es de 7 puntos porcentuales segun el modelo de esta tesis.", pct) == []
+    assert _small("El margen registrado es de 7 % segun el modelo de esta tesis.", pct) == []
+    eur = [{"id": "fH", "texto": "Coste de 7 euros.", "fuente": "s"}]
+    assert _small("El coste registrado es de 7 USD segun el modelo de esta tesis provisional.", eur) == []
+    assert _small("El margen registrado es de 7 % segun el modelo de esta tesis provisional.", eur) == ["como_se_construye"]
+
+
+def test_small_figure_unit_words_need_a_word_boundary():
+    assert _small("El 7 eurosistema y el 5 porcientos no son unidades registradas en esta tesis.") == []
+    assert _small("Habia 9 millonesimas de diferencia registradas en esta tesis provisional.") == []
