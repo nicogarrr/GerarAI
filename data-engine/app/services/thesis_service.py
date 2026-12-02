@@ -440,7 +440,9 @@ def _thesis_percent(value: float) -> str:
 
 
 def _pct_es(value: object) -> str:
-    """Fracción (0,25) -> «25 %»; texto original si no es numérica."""
+    """Fracción (0,25) -> «25 %»; ausente = N/D; texto original si no es numérica."""
+    if value is None:
+        return "N/D"
     try:
         number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
