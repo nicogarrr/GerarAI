@@ -256,6 +256,22 @@ def test_report_cap_per_user(engine, monkeypatch):
     assert exc.value.status_code == 429
 
 
+def test_report_cap_uses_real_constant_of_twenty(engine):
+    """El tope real es 20/dia por usuario, sin parchear la constante."""
+    _setup(engine)
+    for i in range(tc.MAX_REPORTS_PER_DAY + 1):
+        tc.create_comment(_s(engine, 1, f"w{i}"), "PLTR", GOOD)
+    s = _s(engine, 2)
+    from sqlalchemy import select as _sel
+    ids = list(s.scalars(_sel(ThesisComment.id).execution_options(include_all_tenants=True)))
+    assert len(ids) == tc.MAX_REPORTS_PER_DAY + 1 == 21
+    for cid in ids[: tc.MAX_REPORTS_PER_DAY]:
+        assert tc.report_comment(s, cid, "spam") == {"reported": True}
+    with pytest.raises(tc.CommentError) as exc:
+        tc.report_comment(s, ids[-1], "spam")
+    assert exc.value.status_code == 429
+
+
 def test_report_race_is_idempotent(engine, monkeypatch):
     _setup(engine)
     cid = _comment(engine)
