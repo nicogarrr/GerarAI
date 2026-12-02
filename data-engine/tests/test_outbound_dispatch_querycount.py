@@ -236,3 +236,44 @@ def test_email_coverage_statement_count_with_cache(db):
     assert all(t is not None for t in targets)
     # ANTES (sin _cache): 40 SELECTs por tabla. DESPUES: 1 por tabla.
     assert counts == {"email_preferences": 1, "user_email_bindings": 1}
+
+
+def test_email_cache_does_not_leak_across_categories(db):
+    """Dos categorias en una misma llamada: el opt-in de una NUNCA cubre otra.
+
+    Caza el mutante de clave constante ("email", 0): con el, la alerta de la
+    categoria en opt-out heredaria la preferencia habilitada cacheada y se
+    enviaria un correo sin consentimiento.
+    """
+    from app.models.entities import EmailPreference, UserEmailBinding
+    from app.services import email_alerts
+
+    now = datetime.now(UTC)
+    db.info.update(tenant_id=1, user_id="owner")
+    db.add(
+        EmailPreference(
+            tenant_id=1, user_id="owner", event_type="new_filing",
+            enabled=True, enabled_at=now - timedelta(days=1),
+        )
+    )
+    db.add(
+        EmailPreference(
+            tenant_id=1, user_id="owner", event_type="dca_levels",
+            enabled=False, enabled_at=now - timedelta(days=1),
+        )
+    )
+    db.add(UserEmailBinding(tenant_id=1, user_id="owner", address="owner@example.com"))
+    filing = ResearchAlert(
+        tenant_id=1, alert_type="filing_changes", title="F", message="F",
+        fingerprint="fc-mix", channels=["in_app"], created_at=now,
+    )
+    dca = ResearchAlert(
+        tenant_id=1, alert_type="dca_level", title="D", message="D",
+        fingerprint="dca-mix", channels=["in_app"], created_at=now,
+    )
+    db.add_all([filing, dca])
+    db.commit()
+    cache: dict = {}
+    assert email_alerts.preference_for(db, filing, _cache=cache) is not None
+    # Opt-out de dca_levels: ni con la preferencia de new_filing ya cacheada.
+    assert email_alerts.preference_for(db, dca, _cache=cache) is None
