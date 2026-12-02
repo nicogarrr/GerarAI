@@ -43,6 +43,9 @@ class ResearchPrincipal:
     # lo firma con el mismo secreto que la identidad). Nunca de la cabecera a
     # pelo: sin firma valida se descarta.
     email: str | None = None
+    # Nombre publico de la sesion (fase 3), con el mismo criterio de firma
+    # que el correo. Lo exige comentar en la comunidad; el voto no.
+    username: str | None = None
 
 
 def signature_payload(
@@ -150,6 +153,65 @@ def verified_email_identity(
     return email
 
 
+def sign_username_identity(
+    secret: str,
+    *,
+    tenant_id: str,
+    user_id: str,
+    timestamp: str,
+    nonce: str,
+    username: str,
+) -> str:
+    """Firma del nombre público de sesión: ligado a la misma identidad y nonce."""
+    return hmac.new(
+        secret.encode("utf-8"),
+        f"{tenant_id}:{user_id}:{timestamp}:{nonce}:username:{username}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+# Formato del nombre público: la regla completa (reservados, ofensivos) vive
+# en el frontend (lib/auth/username-policy); aquí basta la forma, porque el
+# nombre solo nace del alta o del flujo guiado, que ya la aplican.
+_USERNAME_RE = re.compile(r"[a-z0-9_]{3,20}")
+
+
+def verified_username_identity(
+    secret: str,
+    *,
+    tenant_id: str,
+    user_id: str,
+    timestamp: str,
+    nonce: str | None,
+    username_header: str | None,
+    signature: str | None,
+) -> str | None:
+    """Nombre público de la sesión si su firma es válida; None en otro caso.
+
+    Mismo criterio que el correo: una cabecera ausente o falsificada deja al
+    principal sin nombre (los clientes antiguos no la envían); quien lo exija
+    (comentar en la comunidad) responde 403.
+    """
+    if not username_header or not signature or nonce is None:
+        return None
+    username = username_header.strip().lower()
+    if _USERNAME_RE.fullmatch(username) is None:
+        return None
+    if re.fullmatch(r"[0-9a-f]{64}", signature) is None:
+        return None
+    expected = sign_username_identity(
+        secret,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        timestamp=timestamp,
+        nonce=nonce,
+        username=username,
+    )
+    if not hmac.compare_digest(expected, signature):
+        return None
+    return username
+
+
 def body_digest(body: bytes) -> str:
     """SHA-256 hexdigest of the raw request body bytes."""
     return hashlib.sha256(body).hexdigest()
@@ -199,6 +261,8 @@ async def get_research_principal(
     x_cavaai_body_hash: str | None = Header(default=None),
     x_cavaai_email: str | None = Header(default=None),
     x_cavaai_email_signature: str | None = Header(default=None),
+    x_cavaai_username: str | None = Header(default=None),
+    x_cavaai_username_signature: str | None = Header(default=None),
 ) -> ResearchPrincipal | None:
     settings = get_settings()
     required = settings.research_auth_required or getattr(
@@ -325,5 +389,14 @@ async def get_research_principal(
             nonce=x_cavaai_nonce if uses_bound_payload else None,
             email_header=x_cavaai_email,
             signature=x_cavaai_email_signature,
+        ),
+        username=verified_username_identity(
+            research_auth_secret,
+            tenant_id=(x_cavaai_tenant or "").strip(),
+            user_id=(x_cavaai_user or "").strip(),
+            timestamp=x_cavaai_timestamp or "",
+            nonce=x_cavaai_nonce if uses_bound_payload else None,
+            username_header=x_cavaai_username,
+            signature=x_cavaai_username_signature,
         ),
     )

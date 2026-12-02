@@ -37,9 +37,13 @@ def engine():
     eng.dispose()
 
 
-def _s(engine, tenant, user="u"):
+def _s(engine, tenant, user="u", username="inversor_1"):
     db = Session(engine)
     db.info["tenant_id"], db.info["user_id"] = tenant, user
+    # Comentar exige nombre publico firmado (fase 3): las sesiones de prueba
+    # lo llevan por defecto; los casos del gate lo quitan explicitamente.
+    if username is not None:
+        db.info["username"] = username
     return db
 
 
@@ -87,6 +91,21 @@ def test_demo_tenant_cannot_comment(engine):
     with pytest.raises(tc.CommentError) as exc:
         tc.create_comment(_s(engine, 7), "PLTR", GOOD)
     assert exc.value.status_code == 403
+
+
+def test_comment_requires_signed_public_username_but_vote_does_not(engine):
+    from app.services import thesis_votes as tv
+
+    _setup(engine, holders=(1,))
+    for sin_nombre in (_s(engine, 1, username=None), _s(engine, 1, username="")):
+        with pytest.raises(tc.CommentError) as exc:
+            tc.create_comment(sin_nombre, "PLTR", GOOD)
+        assert exc.value.status_code == 403
+        assert "nombre de usuario" in exc.value.detail
+        sin_nombre.close()
+    # El voto no exige nombre publico.
+    out = tv.cast_vote(_s(engine, 1, username=None), "PLTR")
+    assert out["my_vote"] is True
 
 
 @pytest.mark.parametrize("body,code", [

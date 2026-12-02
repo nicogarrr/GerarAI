@@ -342,6 +342,12 @@ def get_db(
                         # existe; la siguiente peticion la actualiza si hace falta.
                         db.rollback()
                         clear_binding_cache(db, tenant_id=tenant.id, user_id=principal.user_id)
+            # Nombre público firmado (fase 3): lo exige comentar en la
+            # comunidad (thesis_comments.create_comment). Fuera del bloque de
+            # correo: son datos independientes.
+            principal_username = getattr(principal, "username", None)
+            if principal_username:
+                db.info["username"] = principal_username
             # #E5: el middleware de latencia por endpoint tiene que particionar
             # sus filas por tenant, y el id interno del tenant SOLO se resuelve
             # aqui (la identidad firmada lleva el external_id). request.state
