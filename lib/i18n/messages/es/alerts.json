@@ -145,7 +145,8 @@
       "thesisBroken": "Tesis en riesgo",
       "insiders": "Movimientos de directivos",
       "shortsRising": "Posiciones cortas al alza",
-      "dailyDigest": "Resumen diario de tu cartera"
+      "dailyDigest": "Resumen diario de tu cartera",
+      "priceAlert": "Alertas de precio (por encima, por debajo o cambio %)"
     }
   },
   "card": {

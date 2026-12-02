@@ -145,7 +145,8 @@
       "thesisBroken": "Thesis at risk",
       "insiders": "Insider moves",
       "shortsRising": "Rising short positions",
-      "dailyDigest": "Daily portfolio digest"
+      "dailyDigest": "Daily portfolio digest",
+      "priceAlert": "Price alerts (above, below or % change)"
     }
   },
   "card": {
