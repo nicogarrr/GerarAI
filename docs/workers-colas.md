@@ -20,7 +20,7 @@ Clases (definicion completa en el docstring de `queue_taxonomy.py`):
 | `default` | ingesta 24, calculo 10, interactiva 1 | `worker` | `${WORKER_THREADS:-4}` |
 | `prices` | ingesta 2 | `worker-prices` | `${WORKER_THREADS:-2}` |
 | `externa` | ingesta 2, calculo 1 | `worker-externa` | `${EXTERNA_THREADS:-2}` |
-| `sec` | ingesta 1 | `worker-sec` | `${SEC_THREADS:-2}`, prefetch = hilos, 512M |
+| `sec` | ingesta 1 | `worker-sec` | `${SEC_THREADS:-2}`, prefetch = hilos, 768M |
 | `finnhub` | ingesta 1 | `worker-finnhub` | `${FINNHUB_THREADS:-2}` |
 | `yahoo` | ingesta 6 | `worker-yahoo` | `${YAHOO_THREADS:-2}` |
 | `gdelt` | ingesta 2 | `worker-gdelt` | 2 |

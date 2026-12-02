@@ -650,7 +650,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 512M
+          memory: 768M
 
   # Carriles de ingesta por proveedor (31-oct): una racha de 429 o una
   # corrida larga de UN proveedor ya no frena a los demas. Los hilos solo

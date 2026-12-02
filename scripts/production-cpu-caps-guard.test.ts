@@ -44,7 +44,7 @@ function assertGlobalMemoryBudget(compose: string): void {
     const total = memory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0);
     // Techo conservador de 20480 MiB frente a los 23972 MiB del host
     // medidos el 16-nov-2026: margen de 3492 MiB para el sistema.
-    // La suma configurada es 20224 MiB con worker-knowledge en 4G y worker-sec en 512M.
+    // La suma configurada es 20480 MiB (exactamente el techo) con worker-knowledge en 4G y worker-sec en 768M.
     // Este guard evita crecimiento no presupuestado; no sustituye medir
     // el consumo simultaneo ni garantiza capacidad operativa.
     assert.ok(total <= 20480, `stack memory ${total} MiB exceeds 20480 MiB`);
@@ -54,5 +54,5 @@ test('global memory budget holds and rejects unbudgeted growth', () => {
     assertGlobalMemoryBudget(source);
     const mutant = source.replace('memory: 1472M', 'memory: 3G');
     assert.notEqual(mutant, source, 'negative control must mutate backend limit');
-    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 21824 MiB exceeds 20480 MiB/);
+    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 22080 MiB exceeds 20480 MiB/);
 });
