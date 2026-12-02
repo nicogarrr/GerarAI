@@ -167,3 +167,113 @@ def test_coverage_cache_keeps_scalar_semantics(db):
     assert ("sub", "new_filing") in cache  # la consulta se hizo UNA vez
     row = cache[("sub", "new_filing")]
     assert row is not None and row.event_type == "new_filing"
+
+
+def test_email_preference_for_with_cache(db):
+    """preference_for de correo: preferencia + binding, y segundo uso cacheado."""
+    from app.models.entities import EmailPreference, UserEmailBinding
+    from app.services import email_alerts
+
+    _seed_100_candidates(db)
+    now = datetime.now(UTC)
+    alert = db.query(ResearchAlert).filter_by(alert_type="filing_changes").first()
+    assert email_alerts.preference_for(db, alert) is None  # sin preferencia
+    db.add(
+        EmailPreference(
+            tenant_id=1, user_id="owner", event_type="new_filing",
+            enabled=True, enabled_at=now - timedelta(days=1),
+        )
+    )
+    db.flush()
+    assert email_alerts.preference_for(db, alert) is None  # sin binding firmado
+    db.add(UserEmailBinding(tenant_id=1, user_id="owner", address="owner@example.com"))
+    db.flush()
+    cache: dict = {}
+    target = email_alerts.preference_for(db, alert, _cache=cache)
+    assert target is not None
+    assert target.preference.event_type == "new_filing"
+    assert target.binding.address == "owner@example.com"
+    again = email_alerts.preference_for(db, alert, _cache=cache)
+    assert again is not None
+    assert again.preference is target.preference  # cache, no otra consulta
+    assert again.binding is target.binding
+    # Alerta anterior al alta: el filtro temporal queda fuera de la memo.
+    late = ResearchAlert(
+        tenant_id=1, alert_type="filing_changes", title="Viejo", message="Viejo",
+        fingerprint="fc-old-email", channels=["in_app"],
+        created_at=now - timedelta(days=2),
+    )
+    assert email_alerts.preference_for(db, late, _cache=cache) is None
+
+
+def test_email_coverage_statement_count_with_cache(db):
+    """Con _cache compartida, 40 alertas de una categoria = 1 SELECT por tabla."""
+    from app.models.entities import EmailPreference, UserEmailBinding
+    from app.services import email_alerts
+
+    _seed_100_candidates(db)
+    now = datetime.now(UTC)
+    db.add(
+        EmailPreference(
+            tenant_id=1, user_id="owner", event_type="new_filing",
+            enabled=True, enabled_at=now - timedelta(days=1),
+        )
+    )
+    db.add(UserEmailBinding(tenant_id=1, user_id="owner", address="owner@example.com"))
+    db.commit()
+    alerts = db.query(ResearchAlert).filter_by(alert_type="filing_changes").all()
+    assert len(alerts) == N_FILING
+    counts = {"email_preferences": 0, "user_email_bindings": 0}
+
+    @event.listens_for(db.get_bind(), "before_cursor_execute")
+    def _count(conn, cursor, statement, parameters, context, executemany):
+        for table in counts:
+            if table in statement:
+                counts[table] += 1
+
+    cache: dict = {}
+    targets = [email_alerts.preference_for(db, alert, _cache=cache) for alert in alerts]
+    assert all(t is not None for t in targets)
+    # ANTES (sin _cache): 40 SELECTs por tabla. DESPUES: 1 por tabla.
+    assert counts == {"email_preferences": 1, "user_email_bindings": 1}
+
+
+def test_email_cache_does_not_leak_across_categories(db):
+    """Dos categorias en una misma llamada: el opt-in de una NUNCA cubre otra.
+
+    Caza el mutante de clave constante ("email", 0): con el, la alerta de la
+    categoria en opt-out heredaria la preferencia habilitada cacheada y se
+    enviaria un correo sin consentimiento.
+    """
+    from app.models.entities import EmailPreference, UserEmailBinding
+    from app.services import email_alerts
+
+    now = datetime.now(UTC)
+    db.info.update(tenant_id=1, user_id="owner")
+    db.add(
+        EmailPreference(
+            tenant_id=1, user_id="owner", event_type="new_filing",
+            enabled=True, enabled_at=now - timedelta(days=1),
+        )
+    )
+    db.add(
+        EmailPreference(
+            tenant_id=1, user_id="owner", event_type="dca_levels",
+            enabled=False, enabled_at=now - timedelta(days=1),
+        )
+    )
+    db.add(UserEmailBinding(tenant_id=1, user_id="owner", address="owner@example.com"))
+    filing = ResearchAlert(
+        tenant_id=1, alert_type="filing_changes", title="F", message="F",
+        fingerprint="fc-mix", channels=["in_app"], created_at=now,
+    )
+    dca = ResearchAlert(
+        tenant_id=1, alert_type="dca_level", title="D", message="D",
+        fingerprint="dca-mix", channels=["in_app"], created_at=now,
+    )
+    db.add_all([filing, dca])
+    db.commit()
+    cache: dict = {}
+    assert email_alerts.preference_for(db, filing, _cache=cache) is not None
+    # Opt-out de dca_levels: ni con la preferencia de new_filing ya cacheada.
+    assert email_alerts.preference_for(db, dca, _cache=cache) is None

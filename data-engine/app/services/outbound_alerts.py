@@ -218,7 +218,7 @@ def dispatch_pending(db: Session, *, limit: int = 100) -> dict:
     for alert in candidates:
         sub = subscription_for(db, alert, _cache=coverage_cache)
         push_pref = preference_for(db, alert, _cache=coverage_cache)
-        email_target = email_alerts.preference_for(db, alert)
+        email_target = email_alerts.preference_for(db, alert, _cache=coverage_cache)
         if sub is None and push_pref is None and email_target is None:
             # Record terminal skip without HTTP. Prevents a page of non-filing
             # news or events from before a later opt-in starving newer alerts.

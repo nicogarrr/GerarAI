@@ -127,7 +127,9 @@ def sync_binding(db: Session, tenant_id: int, user_id: str, address: str) -> Use
     return row
 
 
-def preference_for(db: Session, alert: ResearchAlert) -> UserEmailTarget | None:
+def preference_for(
+    db: Session, alert: ResearchAlert, *, _cache: dict | None = None
+) -> UserEmailTarget | None:
     """Destino de correo propio que cubre esta alerta, o None.
 
     Solo aplica si la alerta es del tenant y del usuario de la sesion que la
@@ -139,19 +141,39 @@ def preference_for(db: Session, alert: ResearchAlert) -> UserEmailTarget | None:
     user = db.info.get("user_id")
     if not category or not user:
         return None
-    row = db.scalar(
-        select(EmailPreference).where(
-            EmailPreference.tenant_id == alert.tenant_id,
-            EmailPreference.user_id == user,
-            EmailPreference.event_type == category,
-            EmailPreference.enabled.is_(True),
+    # _cache (solo dispatch_pending): memoiza por categoria y por usuario las
+    # MISMAS consultas de siempre, como hace subscription_for; sin ella una
+    # pagina de 100 alertas hacia 100 SELECTs de email_preferences y otros
+    # 100 de user_email_bindings. La consulta y sus filtros no cambian; solo
+    # se repite menos dentro de UNA llamada. El filtro por alerta
+    # (alert_after_opt_in) queda fuera de la memoizacion.
+    pref_key = ("email", category)
+    row: EmailPreference | None
+    if _cache is not None and pref_key in _cache:
+        row = _cache[pref_key]
+    else:
+        row = db.scalar(
+            select(EmailPreference).where(
+                EmailPreference.tenant_id == alert.tenant_id,
+                EmailPreference.user_id == user,
+                EmailPreference.event_type == category,
+                EmailPreference.enabled.is_(True),
+            )
         )
-    )
+        if _cache is not None:
+            _cache[pref_key] = row
     if row is None:
         return None
     if not alert_after_opt_in(alert.created_at, row.enabled_at):
         return None
-    binding = binding_for(db, alert.tenant_id, user)
+    bind_key = ("email_binding", user)
+    binding: UserEmailBinding | None
+    if _cache is not None and bind_key in _cache:
+        binding = _cache[bind_key]
+    else:
+        binding = binding_for(db, alert.tenant_id, user)
+        if _cache is not None:
+            _cache[bind_key] = binding
     if binding is None:
         return None
     return UserEmailTarget(preference=row, binding=binding)
