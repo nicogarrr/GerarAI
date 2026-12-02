@@ -50,6 +50,7 @@ from typing import Any, cast
 import httpx
 
 from app.services.connectors.base import sec_throttle
+from app.core.errors import redact_secrets
 from app.services.connectors.edgar_common import resolve_user_agent
 
 SOURCE_CLINICALTRIALS = "clinicaltrials_gov"
@@ -700,7 +701,7 @@ def collect_company_catalysts(
             sources[SOURCE_CLINICALTRIALS] = "ok"
         except ClinicalCatalystsError as exc:
             sources[SOURCE_CLINICALTRIALS] = "error"
-            errors.append({"source": SOURCE_CLINICALTRIALS, "error": str(exc)})
+            errors.append({"source": SOURCE_CLINICALTRIALS, "error": redact_secrets(f"{type(exc).__name__}: {exc}")[:200]})
 
         try:
             past_events.extend(
@@ -714,7 +715,7 @@ def collect_company_catalysts(
             sources[SOURCE_OPENFDA] = "ok"
         except ClinicalCatalystsError as exc:
             sources[SOURCE_OPENFDA] = "error"
-            errors.append({"source": SOURCE_OPENFDA, "error": str(exc)})
+            errors.append({"source": SOURCE_OPENFDA, "error": redact_secrets(f"{type(exc).__name__}: {exc}")[:200]})
 
         if cik is None or not str(cik).strip():
             sources[SOURCE_SEC_8K] = "skipped"
@@ -732,7 +733,7 @@ def collect_company_catalysts(
                 sources[SOURCE_SEC_8K] = "ok"
             except ClinicalCatalystsError as exc:
                 sources[SOURCE_SEC_8K] = "error"
-                errors.append({"source": SOURCE_SEC_8K, "error": str(exc)})
+                errors.append({"source": SOURCE_SEC_8K, "error": redact_secrets(f"{type(exc).__name__}: {exc}")[:200]})
     finally:
         if owned:
             active_client.close()
