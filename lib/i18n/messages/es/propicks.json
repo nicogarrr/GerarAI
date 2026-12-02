@@ -203,6 +203,8 @@
     "gemBadge": "💎 JOYA",
     "score": "Puntuación",
     "upside": "Potencial (12m)",
+    "upsideCue": "INFERIDO · embudo {date}",
+    "upsideCueNoDate": "INFERIDO · embudo",
     "catValue": "Valor",
     "catMomentum": "Momentum",
     "catProfitability": "Rentab.",

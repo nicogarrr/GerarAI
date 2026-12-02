@@ -155,6 +155,12 @@ export type FairValueReading = {
   label: string;
   /** Fecha (ISO) de la tesis o del calculo del motor; null si no consta. */
   asOf: string | null;
+  /** Divisa principal del valor justo (ej. USD, EUR, GBP); null si no consta. */
+  currency: string | null;
+  /** true = lectura antigua o desplazada por datos/modelo más nuevos. */
+  stale: boolean;
+  /** Método explícito del motor (si el backend lo informa). */
+  method: string | null;
 };
 
 const FAIR_VALUE_SOURCES: readonly FairValueSource[] = ['tesis', 'motor', 'motor_orientativo'];
@@ -178,17 +184,30 @@ export const getFairValueReading = cache(
         publishable?: boolean;
         warnings?: unknown;
         as_of?: string | null;
+        currency?: string | null;
+        stale?: boolean;
+        method_label?: string | null;
+        method?: string | null;
       }>(`/api/valuation/${encodeURIComponent(symbol)}/fair-value`, { cache: 'no-store' });
       const value = data?.value ?? null;
       const source = FAIR_VALUE_SOURCES.find((s) => s === data?.source);
       if (value == null || !(value > 0) || !source) return null;
       const warnings = fairValueWarnings(data?.warnings);
+      const currency = typeof data?.currency === 'string' && data.currency.trim() ? data.currency.trim() : null;
+      const methodRaw = typeof data?.method_label === 'string' && data.method_label.trim()
+        ? data.method_label.trim()
+        : typeof data?.method === 'string' && data.method.trim()
+          ? data.method.trim()
+          : null;
       return {
         value,
         publishable: data?.publishable === true,
         source,
         label: data?.label || 'Valor justo',
         asOf: data?.as_of ?? null,
+        currency,
+        stale: data?.stale === true,
+        method: methodRaw,
         ...(warnings.length ? { warnings } : {}),
       };
     } catch {

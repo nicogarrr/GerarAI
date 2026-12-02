@@ -203,6 +203,8 @@
     "gemBadge": "💎 GEM",
     "score": "Score",
     "upside": "Upside (12m)",
+    "upsideCue": "INFERRED · funnel {date}",
+    "upsideCueNoDate": "INFERRED · funnel",
     "catValue": "Value",
     "catMomentum": "Momentum",
     "catProfitability": "Profit.",

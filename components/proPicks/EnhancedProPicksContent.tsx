@@ -340,7 +340,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                                     {pick.symbol}
                                                 </h3>
                                                 {pick.isStrongBuy && (
-                                                    <span className="px-2 py-0.5 rounded text-xs font-bold text-gray-900 bg-gradient-to-r from-teal-500 to-emerald-500 animate-pulse">
+                                                    <span className="px-2 py-0.5 rounded text-xs font-bold text-gray-900 bg-gradient-to-r from-teal-500 to-emerald-500">
                                                         {t('propicks.content.gemBadge')}
                                                     </span>
                                                 )}
@@ -356,7 +356,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                             )}
                                         </div>
                                         <div className={`text-right px-3 py-2 rounded-lg border ${getScoreColor(pick.score)}`}>
-                                            <div className="text-2xl font-bold">
+                                            <div className="text-2xl font-bold tabular-nums">
                                                 {formatNumber(pick.score, { maximumFractionDigits: 1 })}
                                             </div>
                                             <div className="text-xs">{t('propicks.content.score')}</div>
@@ -366,7 +366,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                         {pick.currentPrice > 0 && pick.priceAsOf && pick.priceCurrency && (
                                             <div>
-                                                <div className="text-xl font-semibold text-gray-100">
+                                                <div className="text-xl font-semibold tabular-nums text-gray-100">
                                                     {formatPrice(pick.currentPrice, pick.priceCurrency)}
                                                 </div>
                                                 <div className="text-xs text-gray-500">Precio registrado · {formatUserDate(pick.priceAsOf)}</div>
@@ -374,10 +374,15 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                         )}
                                         {pick.upsidePotential && pick.upsidePotential > 0 && (
                                             <div className="text-right">
-                                                <div className={`text-xl font-bold ${pick.upsidePotential > 15 ? 'text-emerald-400' : 'text-green-400'}`}>
+                                                <div className={`text-xl font-bold tabular-nums ${pick.upsidePotential > 15 ? 'text-emerald-400' : 'text-green-400'}`}>
                                                     {formatPercent(pick.upsidePotential, { fromRatio: false, digits: 1, signDisplay: 'always' })}
                                                 </div>
                                                 <div className="text-xs text-gray-500">{t('propicks.content.upside')}</div>
+                                                <div className="text-xs text-gray-400 tabular-nums">
+                                                    {pick.asOf
+                                                        ? t('propicks.content.upsideCue', { date: formatUserDate(pick.asOf) })
+                                                        : t('propicks.content.upsideCueNoDate')}
+                                                </div>
                                             </div>
                                         )}
                                     </div>
@@ -397,7 +402,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                                     {display.kind === 'neutral' ? (
                                                         <div className="text-sm font-semibold text-gray-500">{t('propicks.content.naMark')}</div>
                                                     ) : (
-                                                        <div className={`text-sm font-semibold ${display.value >= 70 ? 'text-green-400' : 'text-gray-400'}`}>
+                                                        <div className={`text-sm font-semibold tabular-nums ${display.value >= 70 ? 'text-green-400' : 'text-gray-400'}`}>
                                                             {formatNumber(display.value, { maximumFractionDigits: 1 })}
                                                         </div>
                                                     )}

@@ -45,10 +45,11 @@ from sqlalchemy.orm import Session
 from app.core.i18n import current_language
 from app.core.local_date import as_date as _as_date
 from app.core.tenancy import session_tenant_id, tenant_filters
-from app.models import Company, ThesisVersion, ValuationModel
+from app.models import Company, FundamentalModelVersion, ThesisVersion, ValuationModel
 from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_inputs
 from app.services.date_format import readable_date
 from app.services.thesis_publication_gate import thesis_withheld_reasons
+from app.valuation.currency import listing_currency, normalize_currency
 
 logger = logging.getLogger(__name__)
 
@@ -513,6 +514,17 @@ def thesis_candidates(
     return out
 
 
+def _fair_value_currency(company: Company) -> str | None:
+    """Divisa principal del listado comparable con el valor justo."""
+    raw = getattr(company, "currency", None)
+    if raw is None:
+        return None
+    major, divisor = normalize_currency(raw)
+    if divisor != 1:
+        return major
+    return listing_currency(getattr(company, "ticker", None), raw)
+
+
 def listed_value(source: object, *, fallback: dict | None) -> float | None:
     """Valor por acción COTIZADA (lo que se compara con el precio del ticker).
 
@@ -539,6 +551,24 @@ def listed_value(source: object, *, fallback: dict | None) -> float | None:
         if value is not None:
             return value
     return None
+
+
+def listed_scenario_value(
+    source: object, scenario: str, fallback_value: object
+) -> float | None:
+    """Valor por acción COTIZADA para un escenario concreto (bear/base/bull/expected)."""
+    if scenario == "expected":
+        return listed_value(
+            source,
+            fallback={"expected_value": fallback_value} if fallback_value is not None else None,
+        )
+    if isinstance(source, dict):
+        listed = source.get("listed_share_values")
+        if isinstance(listed, dict) and listed.get(scenario) is not None:
+            return _positive(listed.get(scenario))
+        if source.get("adr_ratio"):
+            return None
+    return _positive(fallback_value)
 
 
 def _estimated_inputs(payload: object) -> tuple[str, ...]:
@@ -631,6 +661,128 @@ def _engine_block(model: ValuationModel) -> EngineBlock:
     )
 
 
+def shared_final_valuation_models(
+    db: Session, company_ids: Iterable[int]
+) -> dict[int, ValuationModel]:
+    """Último ``ValuationModel`` en estado ``final`` de cualquier tenant (solo lectura)."""
+    ids = list(company_ids)
+    if not ids or session_tenant_id(db) is None:
+        return {}
+    # Solo modelos ``final`` publicados por el motor son compartibles entre
+    # tenants; nunca borradores (``draft``) ni ``insufficient_data`` ajenos.
+    shared_candidates = db.scalars(
+        select(ValuationModel)
+        .where(
+            ValuationModel.company_id.in_(ids),
+            ValuationModel.status == "final",
+        )
+        .order_by(
+            ValuationModel.company_id,
+            desc(ValuationModel.created_at),
+            desc(ValuationModel.id),
+        )
+        .execution_options(include_all_tenants=True)
+    ).all()
+    shared_by_company: dict[int, ValuationModel] = {}
+    for model in shared_candidates:
+        shared_by_company.setdefault(int(model.company_id), model)
+    return shared_by_company
+
+
+def published_theses_with_shared_fallback(
+    db: Session, company_ids: Iterable[int]
+) -> tuple[dict[int, ThesisVersion], set[int]]:
+    """Tesis vigente = última PUBLICADA propia, o compartida en solo lectura si falta.
+
+    Devuelve ``(publicadas_por_empresa, empresas_solo_borrador_propio)``.
+    Una tesis publicada propia siempre prevalece sobre una compartida de otro
+    tenant; los borradores ajenos nunca se comparten.
+    """
+    ids = list(company_ids)
+    if not ids:
+        return {}, set()
+    rows = db.scalars(
+        select(ThesisVersion)
+        .where(
+            ThesisVersion.company_id.in_(ids),
+            *tenant_filters(db, ThesisVersion),
+        )
+        .order_by(ThesisVersion.company_id, ThesisVersion.version.desc())
+    ).all()
+    published: dict[int, ThesisVersion] = {}
+    draft_only: set[int] = set()
+    for row in rows:
+        cid = int(row.company_id)
+        if row.status == "published":
+            published.setdefault(cid, row)
+        elif cid not in published:
+            draft_only.add(cid)
+    missing_ids = [cid for cid in ids if cid not in published]
+    if missing_ids and session_tenant_id(db) is not None:
+        shared_rows = db.scalars(
+            select(ThesisVersion)
+            .where(
+                ThesisVersion.company_id.in_(missing_ids),
+                ThesisVersion.status == "published",
+            )
+            .order_by(
+                ThesisVersion.company_id,
+                desc(ThesisVersion.version),
+                desc(ThesisVersion.updated_at),
+                desc(ThesisVersion.id),
+            )
+            .execution_options(include_all_tenants=True)
+        ).all()
+        for row in shared_rows:
+            if valuation_uses_inferred_inputs(row.valuation_basis):
+                continue
+            cid = int(row.company_id)
+            if cid not in published:
+                published[cid] = row
+                draft_only.discard(cid)
+    return published, draft_only
+
+
+def publishable_models_with_shared_fallback(
+    db: Session, company_ids: Iterable[int]
+) -> dict[int, FundamentalModelVersion]:
+    """Modelo vigente = última versión publicable propia o compartida en solo lectura."""
+    ids = list(company_ids)
+    if not ids:
+        return {}
+    rows = db.scalars(
+        select(FundamentalModelVersion)
+        .where(
+            FundamentalModelVersion.company_id.in_(ids),
+            *tenant_filters(db, FundamentalModelVersion),
+        )
+        .order_by(FundamentalModelVersion.company_id, FundamentalModelVersion.version.desc())
+    ).all()
+    publishable: dict[int, FundamentalModelVersion] = {}
+    for row in rows:
+        if row.publishable:
+            publishable.setdefault(int(row.company_id), row)
+    missing_ids = [cid for cid in ids if cid not in publishable]
+    if missing_ids and session_tenant_id(db) is not None:
+        shared_rows = db.scalars(
+            select(FundamentalModelVersion)
+            .where(
+                FundamentalModelVersion.company_id.in_(missing_ids),
+                FundamentalModelVersion.publishable.is_(True),
+            )
+            .order_by(
+                FundamentalModelVersion.company_id,
+                desc(FundamentalModelVersion.version),
+                desc(FundamentalModelVersion.created_at),
+                desc(FundamentalModelVersion.id),
+            )
+            .execution_options(include_all_tenants=True)
+        ).all()
+        for row in shared_rows:
+            publishable.setdefault(int(row.company_id), row)
+    return publishable
+
+
 def persisted_engine_readings(
     db: Session, company_ids: Iterable[int], *, gaps: dict[int, EngineGap] | None = None
 ) -> tuple[dict[int, Candidate], dict[int, EngineBlock]]:
@@ -671,27 +823,7 @@ def persisted_engine_readings(
     )
     own_cids = {int(model.company_id) for model in own_models}
     missing_cids = [cid for cid in ids if cid not in own_cids]
-    shared_models: list[ValuationModel] = []
-    if missing_cids and session_tenant_id(db) is not None:
-        # Solo modelos ``final`` publicados por el motor son compartibles entre
-        # tenants; nunca borradores (``draft``) ni ``insufficient_data`` ajenos.
-        shared_candidates = db.scalars(
-            select(ValuationModel)
-            .where(
-                ValuationModel.company_id.in_(missing_cids),
-                ValuationModel.status == "final",
-            )
-            .order_by(
-                ValuationModel.company_id,
-                desc(ValuationModel.created_at),
-                desc(ValuationModel.id),
-            )
-            .execution_options(include_all_tenants=True)
-        ).all()
-        shared_by_company: dict[int, ValuationModel] = {}
-        for model in shared_candidates:
-            shared_by_company.setdefault(int(model.company_id), model)
-        shared_models = list(shared_by_company.values())
+    shared_models = list(shared_final_valuation_models(db, missing_cids).values())
     models = own_models + shared_models
     if not models:
         if gaps is not None:
@@ -783,7 +915,7 @@ def resolve_fair_values(
             ),
         )
         reading["ticker"] = str(company.ticker).upper()
-        reading["currency"] = company.currency
+        reading["currency"] = _fair_value_currency(company)
         out[int(company.id)] = reading
     return out
 
@@ -920,5 +1052,5 @@ def resolve_fair_value(
         absence=_no_candidate_reason(thesis_gaps.get(int(company.id)), engine_gap),
     )
     reading["ticker"] = str(company.ticker).upper()
-    reading["currency"] = company.currency
+    reading["currency"] = _fair_value_currency(company)
     return reading

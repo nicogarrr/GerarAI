@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
 from sqlalchemy import desc, func, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session, aliased, defer
 
+from app.core.local_date import as_date as _as_date
 from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import (
     CalculatedMetric,
@@ -19,9 +23,15 @@ from app.models import (
     ThesisChange,
     ThesisVersion,
     ValuationModel,
+    ValuationOutput,
 )
 from app.schemas import CompanySnapshotOut
 from app.services.document_visibility import without_archive_duplicates
+from app.services.fair_value_service import (
+    THESIS_MAX_AGE_DAYS,
+    listed_scenario_value,
+    shared_final_valuation_models,
+)
 from app.services.news_headline_translation import display_translation, original_headline
 from app.services.thesis_change_identity import ChangeItem, group_change_items
 from app.services.thesis_publication_gate import model_withheld_reason, withhold_thesis_payload
@@ -105,6 +115,17 @@ class CompanySnapshotService:
             .limit(1)
             .options(*self._defer_payloads(ValuationModel))
         )
+        shared_valuation_model = False
+        if valuation_model is None:
+            shared_vm = shared_final_valuation_models(db, [int(company.id)]).get(int(company.id))
+            if shared_vm is not None:
+                valuation_model = shared_vm
+                shared_valuation_model = True
+        engine_payloads = (
+            self._engine_outputs_by_model(db, [(valuation_model, shared_valuation_model)])
+            if valuation_model is not None and valuation_model.status in ("final", "draft")
+            else {}
+        )
         recent_changes = self._enrich_changes_many(
             db,
             {
@@ -129,6 +150,9 @@ class CompanySnapshotService:
             counts,
             in_portfolio=company.id in held,
             shared_thesis=shared_thesis,
+            valuation_output_payload=(
+                engine_payloads.get(valuation_model.id) if valuation_model is not None else None
+            ),
         )
 
     def build_many(
@@ -185,6 +209,18 @@ class CompanySnapshotService:
             desc(ValuationModel.version),
             desc(ValuationModel.created_at),
         )
+        missing_vm_cids = [cid for cid in company_ids if cid not in valuations]
+        shared_vm_ids: set[int] = set()
+        if missing_vm_cids:
+            for cid, shared_vm in shared_final_valuation_models(db, missing_vm_cids).items():
+                valuations[cid] = shared_vm
+                shared_vm_ids.add(cid)
+        vm_pairs = [
+            (vm, cid in shared_vm_ids)
+            for cid, vm in valuations.items()
+            if vm.status in ("final", "draft")
+        ]
+        engine_payloads = self._engine_outputs_by_model(db, vm_pairs)
         changes = self._enrich_changes_many(db, self._recent_changes_many(db, company_ids))
         counts = self._counts_many(db, company_ids)
         held = self._held_company_ids(db, company_ids)
@@ -198,6 +234,11 @@ class CompanySnapshotService:
                 counts[company.id],
                 in_portfolio=company.id in held,
                 shared_thesis=company.id in shared_ids,
+                valuation_output_payload=(
+                    engine_payloads.get(valuations[company.id].id)
+                    if company.id in valuations
+                    else None
+                ),
             )
             for company in companies
         }
@@ -227,6 +268,66 @@ class CompanySnapshotService:
             .options(*CompanySnapshotService._defer_payloads(entity, aliased_entity))
         ).all()
         return {row.company_id: row for row in rows}
+
+    @staticmethod
+    def _engine_outputs_by_model(
+        db: Session, model_pairs: list[tuple[ValuationModel, bool]]
+    ) -> dict[int, dict]:
+        """Carga en lote los ``output_payload`` del escenario principal para modelos final/draft."""
+        if not model_pairs or not sa_inspect(db.get_bind()).has_table(ValuationOutput.__tablename__):
+            return {}
+        own_ids = [model.id for model, is_shared in model_pairs if not is_shared]
+        shared_ids = [model.id for model, is_shared in model_pairs if is_shared]
+        rows: list[ValuationOutput] = []
+        if own_ids:
+            rows.extend(
+                db.scalars(
+                    select(ValuationOutput)
+                    .where(
+                        *tenant_filters(db, ValuationOutput),
+                        ValuationOutput.valuation_model_id.in_(own_ids),
+                    )
+                    .order_by(
+                        ValuationOutput.valuation_model_id,
+                        desc(ValuationOutput.created_at),
+                        desc(ValuationOutput.id),
+                    )
+                ).all()
+            )
+        if shared_ids:
+            rows.extend(
+                db.scalars(
+                    select(ValuationOutput)
+                    .where(ValuationOutput.valuation_model_id.in_(shared_ids))
+                    .order_by(
+                        ValuationOutput.valuation_model_id,
+                        desc(ValuationOutput.created_at),
+                        desc(ValuationOutput.id),
+                    )
+                    .execution_options(include_all_tenants=True)
+                ).all()
+            )
+        by_model: dict[int, list[ValuationOutput]] = {}
+        for row in rows:
+            by_model.setdefault(int(row.valuation_model_id), []).append(row)
+        out: dict[int, dict] = {}
+        for model_id, items in by_model.items():
+            chosen = next((item for item in items if item.scenario == "base" and isinstance(item.output_payload, dict)), None)
+            if chosen is None:
+                chosen = next((item for item in items if isinstance(item.output_payload, dict)), None)
+            if chosen is not None and isinstance(chosen.output_payload, dict):
+                out[model_id] = chosen.output_payload
+        return out
+
+    @staticmethod
+    def _decimal_or_none(raw: object) -> Decimal | None:
+        if raw is None or isinstance(raw, bool):
+            return None
+        try:
+            parsed = Decimal(str(raw))
+        except (InvalidOperation, ValueError):
+            return None
+        return parsed if parsed.is_finite() else None
 
     @staticmethod
     def _shared_published_theses(
@@ -462,6 +563,7 @@ class CompanySnapshotService:
         counts: dict[str, int],
         in_portfolio: bool = False,
         shared_thesis: bool = False,
+        valuation_output_payload: dict | None = None,
     ) -> CompanySnapshotOut:
         missing: list[str] = []
         if counts["documents"] == 0:
@@ -543,6 +645,115 @@ class CompanySnapshotService:
         if thesis_summary and thesis_summary["margin_of_safety_status"] == "withheld":
             margin_fields = {key: thesis_summary[key] for key in margin_fields}
 
+        thesis_basis = thesis.valuation_basis if thesis and isinstance(thesis.valuation_basis, dict) else {}
+        thesis_withheld = bool(thesis_summary and thesis_summary.get("margin_of_safety_status") == "withheld")
+        thesis_published = thesis is not None and thesis.status == "published" and not thesis_withheld
+        thesis_date = _as_date(thesis.updated_at or thesis.created_at) if thesis is not None else None
+        thesis_fresh = (
+            thesis_published
+            and thesis_date is not None
+            and (date.today() - thesis_date).days <= THESIS_MAX_AGE_DAYS
+        )
+
+        # Valores ADR-safe de la tesis si es utilizable (publicada vigente o borrador visible).
+        thesis_bear = (
+            self._decimal_or_none(listed_scenario_value(thesis_basis, "bear", thesis_summary["bear_value"]))
+            if thesis_summary and not thesis_withheld
+            else None
+        )
+        thesis_base = (
+            self._decimal_or_none(listed_scenario_value(thesis_basis, "base", thesis_summary["base_value"]))
+            if thesis_summary and not thesis_withheld
+            else None
+        )
+        thesis_bull = (
+            self._decimal_or_none(listed_scenario_value(thesis_basis, "bull", thesis_summary["bull_value"]))
+            if thesis_summary and not thesis_withheld
+            else None
+        )
+        thesis_expected = (
+            self._decimal_or_none(listed_scenario_value(thesis_basis, "expected", thesis_summary["expected_value"]))
+            if thesis_summary and not thesis_withheld
+            else None
+        )
+
+        # Valores ADR-safe del motor persistido (final/draft) cuando existe payload.
+        engine_payload = (
+            valuation_output_payload
+            if valuation_model is not None
+            and valuation_model.status in ("final", "draft")
+            and isinstance(valuation_output_payload, dict)
+            else None
+        )
+        engine_expected = (
+            self._decimal_or_none(
+                listed_scenario_value(
+                    engine_payload,
+                    "expected",
+                    engine_payload.get("expected_value") or engine_payload.get("base_value"),
+                )
+            )
+            if engine_payload is not None
+            else None
+        )
+        engine_bear = (
+            self._decimal_or_none(listed_scenario_value(engine_payload, "bear", engine_payload.get("bear_value")))
+            if engine_payload is not None
+            else None
+        )
+        engine_base = (
+            self._decimal_or_none(listed_scenario_value(engine_payload, "base", engine_payload.get("base_value")))
+            if engine_payload is not None
+            else None
+        )
+        engine_bull = (
+            self._decimal_or_none(listed_scenario_value(engine_payload, "bull", engine_payload.get("bull_value")))
+            if engine_payload is not None
+            else None
+        )
+        engine_has_value = engine_expected is not None and engine_expected > 0
+        engine_is_final = valuation_model is not None and valuation_model.status == "final" and engine_has_value
+
+        # Alineado con fair_value_service.resolve_fair_values:
+        # tesis publicada vigente > motor final > tesis publicada (antigua) > motor orientativo.
+        use_engine_summary = (
+            (engine_is_final and (not thesis_fresh or thesis_expected is None))
+            or (
+                not thesis_published
+                and engine_has_value
+                and (thesis is None or not thesis_withheld)
+            )
+        )
+
+        if use_engine_summary and engine_payload is not None and valuation_model is not None:
+            val_current_price = self._decimal_or_none(engine_payload.get("current_price")) or (
+                thesis.current_price if thesis and not thesis_withheld else None
+            )
+            val_bear = engine_bear
+            val_base = engine_base
+            val_bull = engine_bull
+            val_expected = engine_expected
+            engine_trace = engine_payload.get("trace") if isinstance(engine_payload.get("trace"), dict) else {}
+            engine_mos = self._decimal_or_none(engine_payload.get("margin_of_safety"))
+            val_margin_fields = {
+                "margin_of_safety": None,
+                "archived_margin_of_safety": engine_mos,
+                "margin_of_safety_convention": engine_trace.get("margin_of_safety_convention"),
+                "margin_of_safety_status": (
+                    "missing" if engine_mos is None else "unknown_convention"
+                ),
+            }
+            if engine_mos is not None and margin_convention_known(engine_trace):
+                val_margin_fields["margin_of_safety"] = engine_mos
+                val_margin_fields["margin_of_safety_status"] = known_margin_status(valuation_model.status)
+        else:
+            val_current_price = thesis.current_price if thesis and not thesis_withheld else None
+            val_bear = thesis_bear
+            val_base = thesis_base
+            val_bull = thesis_bull
+            val_expected = thesis_expected
+            val_margin_fields = margin_fields
+
         model_summary = None
         if model is not None:
             model_summary = {
@@ -582,12 +793,12 @@ class CompanySnapshotService:
                     "status": (
                         valuation_model.status if valuation_model else "not_generated"
                     ),
-                    "current_price": thesis.current_price if thesis else None,
-                    "bear_value": thesis_summary["bear_value"] if thesis_summary else None,
-                    "base_value": thesis_summary["base_value"] if thesis_summary else None,
-                    "bull_value": thesis_summary["bull_value"] if thesis_summary else None,
-                    "expected_value": thesis_summary["expected_value"] if thesis_summary else None,
-                    **margin_fields,
+                    "current_price": val_current_price,
+                    "bear_value": val_bear,
+                    "base_value": val_base,
+                    "bull_value": val_bull,
+                    "expected_value": val_expected,
+                    **val_margin_fields,
                     "updated_at": (
                         valuation_model.updated_at if valuation_model else None
                     ),

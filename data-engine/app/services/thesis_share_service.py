@@ -19,7 +19,9 @@ from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
 from app.models import Company, Tenant, ThesisShareLink, ThesisVersion
+from app.services.fair_value_service import listed_scenario_value, listed_value
 from app.services.thesis_publication_gate import thesis_withheld_reason
+from app.valuation.currency import listing_currency, normalize_currency
 
 TOKEN_PREFIX = "gts_"
 TOKEN_MAX_LENGTH = 80
@@ -149,20 +151,25 @@ def public_payload(db: Session, token: str) -> dict | None:
         link.last_used_at = now
         db.commit()
 
+    basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
+    company_ccy = company.currency
+    if company_ccy is not None and normalize_currency(company_ccy)[1] != 1:
+        company_ccy = listing_currency(company.ticker, company_ccy)
+
     return {
         "company": {
             "name": company.name,
             "ticker": company.ticker,
-            "currency": company.currency,
+            "currency": company_ccy,
         },
         "version": thesis.version,
         "published_at": _iso(thesis.updated_at or thesis.created_at),
         "rating": thesis.rating,
         "current_price": _number(thesis.current_price),
-        "bear_value": _number(thesis.bear_value),
-        "base_value": _number(thesis.base_value),
-        "bull_value": _number(thesis.bull_value),
-        "expected_value": _number(thesis.expected_value),
+        "bear_value": listed_scenario_value(basis, "bear", thesis.bear_value),
+        "base_value": listed_scenario_value(basis, "base", thesis.base_value),
+        "bull_value": listed_scenario_value(basis, "bull", thesis.bull_value),
+        "expected_value": listed_value(basis, fallback={"expected_value": thesis.expected_value}),
         "margin_of_safety": _number(thesis.margin_of_safety),
         "executive_summary": thesis.executive_summary,
         "hypothesis": thesis.hypothesis,

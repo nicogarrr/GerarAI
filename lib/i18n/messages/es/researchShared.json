@@ -23,7 +23,6 @@
     "fact": "hecho {id}",
     "fairValue": "Valor justo",
     "notEvaluable": "No evaluable",
-    "reviewAge": "Revisar antigüedad",
     "margin": "Margen de seguridad",
     "marginHelp": "(Valor justo − precio) / valor justo. Solo misma divisa y valor publicable.",
     "reverseDcf": "DCF inverso: crecimiento exigido",

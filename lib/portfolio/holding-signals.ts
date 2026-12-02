@@ -21,6 +21,7 @@ export type HoldingFairValue = {
     asOf: string | null;
     currency: string | null;
     publishable: boolean;
+    stale?: boolean;
 };
 
 export type HoldingDcaLevel = {
@@ -63,6 +64,7 @@ export function mapFairValues(raw: unknown): Record<string, HoldingFairValue> {
             asOf: typeof item.as_of === 'string' ? item.as_of : null,
             currency: typeof item.currency === 'string' ? item.currency : null,
             publishable: item.publishable === true,
+            ...(item.stale === true ? { stale: true } : {}),
             ...(warnings.length ? { warnings } : {}),
         };
     }

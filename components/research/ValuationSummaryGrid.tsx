@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import FairValueWarnings from '@/components/research/FairValueWarnings';
+import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import { isUnofficialSource } from '@/lib/research/source-quality';
 import { useEffect, useState } from 'react';
 import { getValuationSummaries } from '@/lib/actions/valuation-summary.actions';
@@ -72,21 +72,19 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   const reach = baseRateReach(r.base_rate_check);
   // #5381: el backend explica el N/D de la tasa base (plazo no medido, divisa sin tipo oficial…); sin esta línea la tarjeta callaba.
   const reachMissing = r.status === 'ok' ? reverseBaseRateMissing(r.base_rate_check, locale === 'en' ? 'en' : 'es') : null;
-  return <article className="min-w-0 rounded-xl border border-gray-800 bg-gray-900/40 p-4">
+  return <article className="surface-card min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4">
     <h3 className="font-semibold text-gray-100"><Link className="inline-flex min-h-[44px] min-w-11 items-center underline decoration-gray-700 underline-offset-4" href={`/research/${encodeURIComponent(item.ticker)}`}>{item.ticker}</Link></h3>
     <dl className="mt-3 space-y-3 text-sm">
-      <div><dt className="text-gray-400">{t('researchShared.valuationSummary.fairValue')}</dt><dd className="text-gray-100">{fair.value != null && fair.currency && isValidCurrencyCode(fair.currency) ? formatPrice(fair.value, fair.currency) : na}</dd>
-        <dd className="text-xs text-gray-400">{valuationSummaryText(fair.label, locale)}{fair.as_of ? ` · ${formatMarketDate(fair.as_of)}` : ''}{fair.stale ? ` · ${t('researchShared.valuationSummary.reviewAge')}` : ''}</dd>
-        {fair.warnings?.length ? <dd><FairValueWarnings warnings={fair.warnings} label={t('research.fairValueModelWarnings')} /></dd> : null}
-        {fair.value == null && fair.reason ? <dd className="text-xs text-gray-400">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</dd> : null}
-        {baseRate ? <dd className="text-xs text-gray-500">{baseRate}</dd> : null}</div>
-      <div><dt className="text-gray-400">{t('researchShared.valuationSummary.margin')}</dt><dd className="text-gray-100">{margin === null ? na : formatPercent(margin)}</dd></div>
-      <div><dt className="text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}</dt><dd className="text-gray-100">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
-        {r.as_of ? <dd className="text-xs text-gray-400">{valuationSummaryText(r.source, locale)} · {formatMarketDate(r.as_of)}{r.market_price != null && fair.currency && isValidCurrencyCode(fair.currency) ? t('researchShared.valuationSummary.modelPrice', { price: formatPrice(r.market_price, fair.currency) }) : ''}. {t('researchShared.valuationSummary.scenarioNote')}</dd> : null}
+      <div><dt className="text-gray-400">{t('researchShared.valuationSummary.fairValue')}</dt><dd className="mt-1"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
+        {fair.value == null && fair.reason ? <dd className="mt-1 text-xs text-gray-400">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</dd> : null}
+        {baseRate ? <dd className="mt-1 text-xs text-gray-500">{baseRate}</dd> : null}</div>
+      <div><dt className="text-gray-400">{t('researchShared.valuationSummary.margin')}</dt><dd className="text-gray-100 tabular-nums">{margin === null ? na : formatPercent(margin)}</dd></div>
+      <div><dt className="text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}</dt><dd className="text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
+        {r.as_of ? <dd className="text-xs text-gray-400 tabular-nums">{valuationSummaryText(r.source, locale)} · {formatMarketDate(r.as_of)}{r.market_price != null && fair.currency && isValidCurrencyCode(fair.currency) ? t('researchShared.valuationSummary.modelPrice', { price: formatPrice(r.market_price, fair.currency) }) : ''}. {t('researchShared.valuationSummary.scenarioNote')}</dd> : null}
         {r.status !== 'ok' && r.reason ? <dd className="text-xs text-gray-400">{valuationSummaryText(r.reason, locale)}</dd> : null}
         {r.status === 'ok' && reach ? <dd className="text-xs text-gray-500" title={r.base_rate_check?.formula ?? undefined} data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</dd> : null}
         {reachMissing ? <dd className="text-xs text-gray-500" data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</dd> : null}</div>
-      <div><dt className="text-gray-400">{t('researchShared.valuationSummary.piotroski')}</dt><dd className="text-gray-100">{p.score == null ? t('researchShared.valuationSummary.piotroskiPartial', { count: p.evaluated }) : p.partial ? t('researchShared.valuationSummary.piotroskiPartialScore', { score: p.score, count: p.evaluated }) : `${p.score}/9`}</dd>
+      <div><dt className="text-gray-400">{t('researchShared.valuationSummary.piotroski')}</dt><dd className="text-gray-100 tabular-nums">{p.score == null ? t('researchShared.valuationSummary.piotroskiPartial', { count: p.evaluated }) : p.partial ? t('researchShared.valuationSummary.piotroskiPartialScore', { score: p.score, count: p.evaluated }) : `${p.score}/9`}</dd>
         <dd className="text-xs text-gray-400">{health.period_end ? t('researchShared.valuationSummary.fiscalYear', { date: formatMarketDate(health.period_end) }) : valuationSummaryText(health.reason ?? '', locale)}</dd></div>
     </dl>
     <details className="mt-3 text-xs text-gray-400"><summary className="min-h-[44px] cursor-pointer py-3 text-teal-300">{t('researchShared.valuationSummary.details')}</summary>

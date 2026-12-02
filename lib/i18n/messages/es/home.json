@@ -165,7 +165,6 @@
     "potential": "{value} potencial",
     "fairUnknown": "Valor justo (divisa {na}): {value}",
     "source": "Fuente: {label}",
-    "orientation": "Orientación del motor, no valoración final",
     "topN": "Las {limit} con más potencial de {total}; las demás se afinan en «Afinar con el Screener»."
   },
   "dcf": {

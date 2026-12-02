@@ -1,14 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import { getHoldingSignals } from '@/lib/actions/holding-signals.actions';
 import {
     dcaLevelText,
-    fairValueLabelText,
     fairValueGapPercent,
     type HoldingSignals,
 } from '@/lib/portfolio/holding-signals';
-import { isValidCurrencyCode } from '@/lib/format';
 import { useLocale, useT, useFormat } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
 import { readableInk } from '@/lib/dca/readable-ink';
@@ -80,26 +79,26 @@ export function FairValueLine({
     signals: HoldingSignals | null;
 }) {
     const ti = useT();
-    const f = useFormat();
     const locale = useLocale();
     if (signals === null) return <span className="text-xs text-gray-500">…</span>;
     const fair = signals.fairValues[symbol.toUpperCase()];
     if (!fair) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.noFairValueTitle')}>{ti('portfolio.holdingSignals.noFairValue')}</span>;
     const gap = fairValueGapPercent(price, priceCurrency, fair);
-    const amount = fair.currency && isValidCurrencyCode(fair.currency) ? f.formatPrice(fair.value, fair.currency) : f.formatNumber(fair.value);
     return (
-        <span
-            className="block text-right text-xs text-gray-300"
-            title={ti('portfolio.holdingSignals.fairSource', { label: fairValueLabelText(fair.label, locale) }) + (fair.asOf ? ` · ${f.formatMarketDate(fair.asOf)}` : '')}
-        >
-            {amount}
-            {gap !== null ? (
-                <span className={cn('ml-1', gap >= 0 ? 'text-good' : 'text-bad')}>
-                    ({f.formatPercent(gap, { fromRatio: false, digits: 1, signDisplay: 'always' })}{' '}
-                    <span className="text-gray-500">{ti('portfolio.holdingSignals.vsPrice')}</span>)
-                </span>
-            ) : null}
-            <span className="block text-xs text-gray-500">{fairValueLabelText(fair.label, locale)}</span>
-        </span>
+        <CanonicalFairValueInline
+            align="right"
+            asOf={fair.asOf}
+            compact
+            currency={fair.currency}
+            label={fair.label}
+            locale={locale}
+            publishable={fair.publishable}
+            source={fair.source}
+            stale={fair.stale}
+            upsideContextLabel={ti('portfolio.holdingSignals.vsPrice')}
+            upsidePct={gap}
+            value={fair.value}
+            warnings={fair.warnings}
+        />
     );
 }

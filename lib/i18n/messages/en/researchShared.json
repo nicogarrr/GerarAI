@@ -23,7 +23,6 @@
     "fact": "fact {id}",
     "fairValue": "Fair value",
     "notEvaluable": "Not assessable",
-    "reviewAge": "Check how old it is",
     "margin": "Margin of safety",
     "marginHelp": "(Fair value − price) / fair value. Same currency and publishable value only.",
     "reverseDcf": "Reverse DCF: required growth",
