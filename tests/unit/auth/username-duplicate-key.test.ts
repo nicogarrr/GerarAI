@@ -32,6 +32,9 @@ describe('isUsernameDuplicateKey', () => {
 
     it('no reinterpreta otros errores ni otros índices', () => {
         expect(isUsernameDuplicateKey({ code: 11000, keyPattern: { email: 1 } })).toBe(false);
+        // El 11000 del índice del email (mensaje parecido, sin keyPattern) NO
+        // es del username: mata al mutante que afloja el includes a 'user_'.
+        expect(isUsernameDuplicateKey({ code: 11000, message: 'E11000 duplicate key error collection: gerarai.user index: user_email_unique dup key' })).toBe(false);
         expect(isUsernameDuplicateKey({ code: 11000 })).toBe(false);
         expect(isUsernameDuplicateKey({ message: 'user_username_unique sin código' })).toBe(false);
         expect(isUsernameDuplicateKey(null)).toBe(false);
