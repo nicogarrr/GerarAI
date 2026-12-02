@@ -221,7 +221,10 @@ def gate_evidence_fresh(case: dict) -> dict:
     """Cited evidence cannot be newer than the thesis nor older than the case's age limit.
 
     The case declares `generated_at` on the artifact and `max_evidence_age_days`
-    in `expected`; a case that opts in without both fails instead of passing
+    in `expected`. The limit is a per-case fixture value: the dataset uses 400 days
+    (one annual filing cycle plus a quarter of slack) for frozen annual-report
+    facts. Market data or quarterly results would need a much smaller limit in
+    their own case, which is why it is not a module constant; a case that opts in without both fails instead of passing
     silently.
     """
     artifact = case.get("artifact") or {}

@@ -138,3 +138,33 @@ def test_freshness_gate_rejects_negative_limit_even_without_cited_evidence():
 
     nonmaterial = [{"text": "x", "material": False, "evidence_ids": []}]
     assert gate(_fresh_case("2026-09-10", limit=-1, claims=nonmaterial))["passed"] is False
+
+
+def test_freshness_gate_checks_every_cited_evidence_not_only_the_first():
+    from evals.gates import gate_evidence_fresh as gate
+
+    case = {
+        "artifact": {
+            "generated_at": "2026-09-10",
+            "claims": [{"text": "x", "material": True, "evidence_ids": ["ev-1", "ev-2"]}],
+            "evidence": [{"id": "ev-1", "as_of": "2026-09-01"}, {"id": "ev-2", "as_of": "2020-01-01"}],
+        },
+        "expected": {"max_evidence_age_days": 400},
+    }
+    result = gate(case)
+    assert result["passed"] is False
+    assert any("ev-2" in d for d in result["details"])
+
+
+def test_freshness_gate_defaults_claims_to_material():
+    from evals.gates import gate_evidence_fresh as gate
+
+    case = _fresh_case("2020-01-01", claims=[{"text": "x", "evidence_ids": ["ev-1"]}])
+    assert gate(case)["passed"] is False
+
+
+def test_freshness_gate_ignores_dangling_evidence_ids():
+    from evals.gates import gate_evidence_fresh as gate
+
+    claims = [{"text": "x", "material": True, "evidence_ids": ["ev-404", "ev-1"]}]
+    assert gate(_fresh_case("2026-09-10", claims=claims))["passed"] is True
