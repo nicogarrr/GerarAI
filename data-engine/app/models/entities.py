@@ -3519,3 +3519,34 @@ class ThesisVote(TenantOwnedMixin, Base, TimestampMixin):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     user_id: Mapped[str] = mapped_column(String(160))
     holds_position: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ThesisComment(TenantOwnedMixin, Base, TimestampMixin):
+    """Comentario corto de un titular sobre una tesis PUBLICADA. Opinion no
+    verificada: nunca entra en valoracion, puerta de publicacion ni texto."""
+    __tablename__ = "thesis_comments"
+    __table_args__ = (
+        UniqueConstraint("thesis_version_id", "tenant_id", "user_id", name="uq_thesis_comment_author"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    thesis_version_id: Mapped[int] = mapped_column(ForeignKey("thesis_versions.id", ondelete="CASCADE"), index=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    body: Mapped[str] = mapped_column(String(280))
+    status: Mapped[str] = mapped_column(String(20), default="visible", index=True)  # visible|hidden|removed
+    hidden_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ThesisCommentReport(TenantOwnedMixin, Base, TimestampMixin):
+    """Reporte de un comentario. Uno por (comentario, tenant del que reporta):
+    varias cuentas de un mismo tenant cuentan como un solo reporte."""
+    __tablename__ = "thesis_comment_reports"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "tenant_id", name="uq_thesis_comment_report_tenant"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    comment_id: Mapped[int] = mapped_column(ForeignKey("thesis_comments.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    reason: Mapped[str] = mapped_column(String(20))
+    reporter_is_holder: Mapped[bool] = mapped_column(Boolean, default=False)

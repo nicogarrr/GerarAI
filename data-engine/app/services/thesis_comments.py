@@ -1,0 +1,271 @@
+"""Comentarios cortos de titulares sobre tesis publicadas (fase 2 comunidad).
+
+Reglas: solo versiones publicadas o compartidas; solo si el tenant DEL AUTOR
+tiene hoy una posicion abierta en la empresa (misma regla y mismo limite
+documentado que los votos: demo/audit por subcadena); 1 comentario por usuario
+y version, 280 caracteres, texto plano, sin enlaces ni menciones ni marcado y
+con el guard de corrupcion/idioma (sin LLM, coste 0). Seudonimo por empresa:
+no enlazable entre empresas, sin nombre ni tenant en ninguna respuesta. Opinion
+no verificada: nunca entra en valoracion, puerta de publicacion ni tesis.
+
+Moderacion: un reporte por (comentario, tenant); solo cuentan para ocultar los
+reportes de tenants que tambien tienen posicion en esa empresa (cuentas
+desechables no esconden a nadie); 3 tenants distintos => oculto. Tope diario de
+reportes por usuario. Cola de revision y restaurar/retirar solo para el
+propietario (GLOBAL_ALERT_OWNER_USER_ID).
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.i18n import current_language
+from app.models import ThesisComment, ThesisCommentReport
+from app.services.llm_output_guard import inspect_text
+from app.services.thesis_votes import VoteError, _holds_position, votable_thesis
+from app.services import thesis_votes as _votes
+
+MAX_LEN = 280
+EDIT_WINDOW = timedelta(minutes=10)
+MAX_NEW_COMMENTS_PER_DAY = 5
+MAX_REPORTS_PER_DAY = 20
+HIDE_AT_DISTINCT_REPORTERS = 3
+REPORT_REASONS = ("spam", "abuso", "datos_falsos", "otro")
+LABEL = "Opinion de un usuario, no verificada"
+
+_LINK_RE = re.compile(r"(https?://|www\.|\b[\w-]+\.(com|es|net|org|io|ly|co)\b)", re.I)
+_MARKUP_RE = re.compile(r"[<>`]|\[[^\]]*\]\([^)]*\)|(^|\s)[*_#]{1,3}\S")
+_MENTION_RE = re.compile(r"(^|\s)@\w")
+
+
+class CommentError(VoteError):
+    pass
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def pseudonym(tenant_id: int, user_id: str, company_id: int) -> str:
+    key = (get_settings().research_auth_secret or "thesis-comments").encode()
+    digest = hmac.new(key, f"{tenant_id}|{user_id}|{company_id}".encode(), hashlib.sha256).hexdigest()
+    return f"Inversor #{digest[:4]}"
+
+
+def validate_body(body: object) -> str:
+    if not isinstance(body, str):
+        raise CommentError(422, "El comentario debe ser texto.")
+    text = " ".join(body.split())
+    if not text:
+        raise CommentError(422, "El comentario esta vacio.")
+    if len(text) > MAX_LEN:
+        raise CommentError(422, f"Maximo {MAX_LEN} caracteres.")
+    if _LINK_RE.search(text) or _MARKUP_RE.search(text) or _MENTION_RE.search(text):
+        raise CommentError(422, "Sin enlaces, menciones ni marcado: solo texto.")
+    if inspect_text(text, expected_language=current_language()):
+        raise CommentError(422, "El texto no parece valido en el idioma esperado.")
+    return text
+
+
+def _own(db: Session, thesis_id: int, tenant_id: int, user_id: str) -> ThesisComment | None:
+    return db.scalar(
+        select(ThesisComment).where(
+            ThesisComment.thesis_version_id == thesis_id,
+            ThesisComment.tenant_id == tenant_id,
+            ThesisComment.user_id == user_id,
+        ).execution_options(include_all_tenants=True)
+    )
+
+
+def _item(row: ThesisComment, *, mine: bool) -> dict:
+    return {
+        "id": row.id,
+        "author": pseudonym(row.tenant_id, row.user_id, row.company_id),
+        "body": row.body,
+        "created_at": row.created_at,
+        "edited": row.edited_at is not None,
+        "mine": mine,
+        "status": row.status if mine else "visible",
+        "label": LABEL,
+    }
+
+
+def list_comments(db: Session, ticker: str) -> dict:
+    thesis = votable_thesis(db, ticker)
+    if thesis is None:
+        raise CommentError(404, "No hay tesis publicada.")
+    tenant_id, user_id = db.info.get("tenant_id"), db.info.get("user_id")
+    rows = db.scalars(
+        select(ThesisComment)
+        .where(ThesisComment.thesis_version_id == thesis.id)
+        .order_by(ThesisComment.created_at, ThesisComment.id)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    items = []
+    for row in rows:
+        mine = tenant_id is not None and row.tenant_id == tenant_id and row.user_id == str(user_id)
+        if row.status == "removed" or (row.status == "hidden" and not mine):
+            continue
+        items.append(_item(row, mine=mine))
+    return {"thesis_version_id": thesis.id, "version": thesis.version, "comments": items, "label": LABEL}
+
+
+
+
+def _identity(db):
+    """Same identity check as votes, but surfaced as CommentError."""
+    try:
+        return _votes._identity(db)
+    except VoteError as exc:
+        raise CommentError(exc.status_code, exc.detail) from exc
+
+def create_comment(db: Session, ticker: str, body: object) -> dict:
+    tenant_id, user_id = _identity(db)
+    text = validate_body(body)
+    thesis = votable_thesis(db, ticker)
+    if thesis is None:
+        raise CommentError(404, "No hay tesis publicada para comentar.")
+    if not _holds_position(db, thesis.company_id):
+        raise CommentError(403, "Solo comentan quienes tienen posicion en esta empresa.")
+    if _own(db, thesis.id, tenant_id, user_id) is not None:
+        raise CommentError(409, "Ya comentaste esta version de la tesis.")
+    since = _now() - timedelta(days=1)
+    recent = db.scalar(
+        select(func.count(ThesisComment.id)).where(
+            ThesisComment.tenant_id == tenant_id, ThesisComment.user_id == user_id,
+            ThesisComment.created_at >= since,
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    if recent >= MAX_NEW_COMMENTS_PER_DAY:
+        raise CommentError(429, "Demasiados comentarios hoy.")
+    row = ThesisComment(thesis_version_id=thesis.id, company_id=thesis.company_id, user_id=user_id, body=text)
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise CommentError(409, "Ya comentaste esta version de la tesis.") from None
+    return _item(row, mine=True)
+
+
+def edit_comment(db: Session, ticker: str, body: object) -> dict:
+    tenant_id, user_id = _identity(db)
+    text = validate_body(body)
+    thesis = votable_thesis(db, ticker)
+    row = _own(db, thesis.id, tenant_id, user_id) if thesis else None
+    if row is None or row.status == "removed":
+        raise CommentError(404, "No tienes comentario en esta tesis.")
+    if _now() - _aware(row.created_at) > EDIT_WINDOW:
+        raise CommentError(409, "Ya no se puede editar (10 minutos).")
+    row.body, row.edited_at = text, _now()
+    db.commit()
+    return _item(row, mine=True)
+
+
+def delete_comment(db: Session, ticker: str) -> dict:
+    tenant_id, user_id = _identity(db)
+    thesis = votable_thesis(db, ticker)
+    row = _own(db, thesis.id, tenant_id, user_id) if thesis else None
+    if row is not None:
+        db.delete(row)
+        db.commit()
+    return {"deleted": row is not None}
+
+
+def report_comment(db: Session, comment_id: int, reason: str) -> dict:
+    tenant_id, user_id = _identity(db)
+    if reason not in REPORT_REASONS:
+        raise CommentError(422, "Motivo no valido.")
+    row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
+    if row is None or row.status == "removed":
+        raise CommentError(404, "Comentario no encontrado.")
+    if row.tenant_id == tenant_id:
+        raise CommentError(403, "No puedes reportar comentarios de tu propio tenant.")
+    since = _now() - timedelta(days=1)
+    today = db.scalar(
+        select(func.count(ThesisCommentReport.id)).where(
+            ThesisCommentReport.tenant_id == tenant_id, ThesisCommentReport.user_id == user_id,
+            ThesisCommentReport.created_at >= since,
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    if today >= MAX_REPORTS_PER_DAY:
+        raise CommentError(429, "Demasiados reportes hoy.")
+    existing = db.scalar(
+        select(ThesisCommentReport.id).where(
+            ThesisCommentReport.comment_id == comment_id, ThesisCommentReport.tenant_id == tenant_id,
+        ).execution_options(include_all_tenants=True)
+    )
+    if existing is None:
+        db.add(ThesisCommentReport(
+            comment_id=comment_id, user_id=user_id, reason=reason,
+            reporter_is_holder=_holds_position(db, row.company_id),
+        ))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+    counted = db.scalar(
+        select(func.count(ThesisCommentReport.id)).where(
+            ThesisCommentReport.comment_id == comment_id,
+            ThesisCommentReport.reporter_is_holder.is_(True),
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    if counted >= HIDE_AT_DISTINCT_REPORTERS and row.status == "visible":
+        row.status, row.hidden_reason = "hidden", "reports"
+        db.commit()
+    return {"reported": True}
+
+
+def _require_owner(db: Session) -> None:
+    _, user_id = _identity(db)
+    owner = str(get_settings().global_alert_owner_user_id or "").strip()
+    if not owner or user_id != owner:
+        raise CommentError(403, "Solo el propietario modera.")
+
+
+def review_queue(db: Session) -> dict:
+    _require_owner(db)
+    rows = db.scalars(
+        select(ThesisComment).where(ThesisComment.status == "hidden")
+        .order_by(ThesisComment.id).execution_options(include_all_tenants=True)
+    ).all()
+    out = []
+    for row in rows:
+        reports = db.execute(
+            select(ThesisCommentReport.reason, func.count(ThesisCommentReport.id))
+            .where(ThesisCommentReport.comment_id == row.id)
+            .group_by(ThesisCommentReport.reason).execution_options(include_all_tenants=True)
+        ).all()
+        out.append({"id": row.id, "body": row.body, "company_id": row.company_id,
+                    "hidden_reason": row.hidden_reason, "reports": {r: int(n) for r, n in reports}})
+    return {"hidden": out}
+
+
+def moderate(db: Session, comment_id: int, action: str) -> dict:
+    _require_owner(db)
+    if action not in ("restore", "remove"):
+        raise CommentError(422, "Accion no valida.")
+    row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
+    if row is None:
+        raise CommentError(404, "Comentario no encontrado.")
+    if action == "restore":
+        row.status, row.hidden_reason = "visible", None
+        # Restaurado por el propietario: los reportes previos ya no vuelven a ocultarlo.
+        for rep in db.scalars(select(ThesisCommentReport).where(
+                ThesisCommentReport.comment_id == comment_id).execution_options(include_all_tenants=True)):
+            rep.reporter_is_holder = False
+    else:
+        row.status, row.hidden_reason = "removed", "owner"
+    db.commit()
+    return {"id": row.id, "status": row.status}
