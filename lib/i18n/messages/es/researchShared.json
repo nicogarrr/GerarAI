@@ -1,4 +1,23 @@
 {
+  "publicThesis": {
+    "metaTitle": "Tesis compartida",
+    "metaDescription": "Tesis de inversión publicada sobre {company}, compartida con un enlace de GerarAI.",
+    "unavailableTitle": "Tesis no disponible",
+    "badge": "Tesis compartida",
+    "publishedOn": "publicada el {date}",
+    "disclaimer": "Documento compartido por un inversor de GerarAI. Solo incluye la tesis publicada: no contiene cartera, watchlist, notas ni alertas. No es asesoramiento financiero.",
+    "expectedValue": "Valor esperado",
+    "priceInThesis": "Precio en la tesis",
+    "margin": "Margen de seguridad",
+    "hypothesis": "Hipótesis",
+    "analysis": "Análisis",
+    "catalysts": "Catalizadores",
+    "invalidation": "Se invalida si",
+    "catalystFallback": "Catalizador",
+    "footerNote": "Cifras y texto de la versión publicada. Si hay una versión posterior, no se mezcla aquí. La valoración puede quedar retenida si el modelo deja de ser publicable; en ese caso el enlace deja de servir.",
+    "analyzeCta": "Analizar {ticker} en GerarAI",
+    "methodologyCta": "Cómo trabajamos"
+  },
   "valuationSummary": {
     "fact": "hecho {id}",
     "fairValue": "Valor justo",

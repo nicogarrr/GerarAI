@@ -27,7 +27,9 @@ import { readingSections } from '@/lib/research/thesis-reading-sections';
 import { thesisScenarioDisplay } from '@/lib/research/listed-share-values';
 import { isValidCurrencyCode } from '@/lib/format';
 import PrintButton from '@/components/research/PrintButton';
+import ThesisShareButton from '@/components/research/ThesisShareButton';
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
+import { getThesisShareState } from '@/lib/actions/thesis-share.actions';
 import { ExpertThesisPanel } from '@/components/research/ExpertThesisPanel';
 import { getExpertThesis } from '@/lib/actions/expert-thesis.actions';
 import { PROVENANCE_GROUPS, provenanceBasis, provenanceGroup } from '@/lib/research/provenance-groups';
@@ -253,6 +255,9 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   // no un «todavía no hay tesis». Lo mismo con las versiones.
   const versions = workspace ? await readLatestPublished(ticker) : { published: null, failed: false, missing: false };
   const published = versions.published;
+  // Estado del enlace publico: una lectura pequena; si falla, el boton sigue
+  // funcionando y lo trata como inactivo.
+  const shareState = published ? await getThesisShareState(ticker) : null;
   const trackRecord = await trackRecordRead;
   const [communityVotes, communityComments] = await Promise.all([communityVotesRead, communityCommentsRead]);
   // Fuentes por cifra: /versions no las trae; /latest si. Solo se muestran
@@ -455,6 +460,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                   <FileText className="h-4 w-4" />Markdown
                 </a>
                 <PrintButton />
+                <ThesisShareButton initialActive={Boolean(shareState?.active)} ticker={ticker} />
               </div>
               ) : null}
               <ThesisToc items={toc} variant="inline" t={t} />

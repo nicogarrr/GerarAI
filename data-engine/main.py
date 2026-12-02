@@ -452,6 +452,17 @@ app.include_router(
     dependencies=[Depends(enforce_public_ip_rate_limit)],
 )
 
+# Enlace publico de tesis (token en la URL, sin identidad firmada): el mismo
+# limite por IP que el feed ICS. El resto de /api/thesis sigue autenticado.
+from app.api.routes.thesis import public_router as thesis_public_router  # noqa: E402
+
+app.include_router(
+    thesis_public_router,
+    prefix="/api/thesis",
+    tags=["thesis"],
+    dependencies=[Depends(enforce_public_ip_rate_limit)],
+)
+
 app.include_router(
     research_api_router,
     prefix="/api",

@@ -34,5 +34,7 @@ export function requiresSession(pathname: string): boolean {
     // Cada handler de API se autentica solo; una redirección del middleware
     // rompería los clientes de API.
     if (pathname.startsWith('/api/')) return false;
+    // Enlace público de tesis: el token de la URL es la única credencial.
+    if (pathname.startsWith('/t/')) return false;
     return !PUBLIC_PATHS.has(pathname);
 }
