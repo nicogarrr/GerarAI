@@ -53,11 +53,11 @@ function Section({ title, description, icon, children }: {
     children: React.ReactNode;
 }) {
     return (
-        <section className="rounded-lg border border-gray-800 bg-gray-950/40 p-5">
+        <section className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <header className="mb-4 flex items-start gap-3">
                 <span className="mt-0.5">{icon}</span>
                 <div>
-                    <h2 className="text-lg font-semibold text-gray-100">{title}</h2>
+                    <h2 className="text-lg font-semibold tracking-tight text-gray-100">{title}</h2>
                     <p className="mt-1 text-sm leading-6 text-gray-400">{description}</p>
                 </div>
             </header>
@@ -68,18 +68,18 @@ function Section({ title, description, icon, children }: {
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
     return (
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-800/60 py-2 text-sm last:border-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-700/40 py-2.5 text-sm last:border-0">
             <span className="text-gray-400">{label}</span>
-            <span className="text-right text-gray-200">{value}</span>
+            <span className="text-right font-medium tabular-nums text-gray-100">{value}</span>
         </div>
     );
 }
 
 const CHIP_CLASS: Record<string, string> = {
-    supera: 'border-amber-700 text-amber-300',
-    por_debajo: 'border-teal-800 text-teal-300',
-    desconocido: 'border-gray-600 text-gray-300',
-    no_evaluable: 'border-gray-700 text-gray-500',
+    supera: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+    por_debajo: 'border-teal-500/40 bg-teal-500/10 text-teal-300',
+    desconocido: 'border-gray-600/70 bg-surface-2 text-gray-300',
+    no_evaluable: 'border-gray-700/60 bg-surface-2/60 text-gray-500',
 };
 
 const CHIP_LABEL_KEYS: Record<string, Parameters<TFunction>[0]> = {

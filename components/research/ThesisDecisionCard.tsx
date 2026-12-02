@@ -68,54 +68,62 @@ export function ThesisDecisionCard({
   return (
     <section
       aria-label={t('research.thesisDecision.title')}
-      className="mt-4 rounded-lg border border-teal-900/50 bg-teal-950/10 p-4"
+      className="surface-card mt-4 rounded-xl border border-teal-500/30 bg-surface-1 p-4 sm:p-5"
       data-testid="thesis-decision-card"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-teal-100">{t('research.thesisDecision.title')}</h3>
-        {rating ? <span className="text-sm font-medium text-gray-100">{rating}</span> : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold tracking-tight text-teal-200">{t('research.thesisDecision.title')}</h3>
+        {rating ? (
+          <span className="inline-flex items-center rounded-full border border-teal-500/30 bg-teal-500/10 px-2.5 py-0.5 text-xs font-semibold text-teal-200">
+            {rating}
+          </span>
+        ) : null}
       </div>
-      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="text-xs text-gray-500">{t('research.thesisDecision.expected')}</dt>
-          <dd className="font-medium tabular-nums text-gray-100">{expected}</dd>
+      <dl className="mt-3 grid gap-2.5 text-sm sm:grid-cols-3">
+        <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
+          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{t('research.thesisDecision.expected')}</dt>
+          <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{expected}</dd>
         </div>
-        <div>
-          <dt className="text-xs text-gray-500">{t('research.thesisDecision.price')}</dt>
-          <dd className="font-medium tabular-nums text-gray-100">{price}</dd>
+        <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
+          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{t('research.thesisDecision.price')}</dt>
+          <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{price}</dd>
         </div>
-        <div>
-          <dt className="text-xs text-gray-500">{t('research.thesisDecision.margin')}</dt>
-          <dd className="font-medium tabular-nums text-gray-100">{margin}</dd>
+        <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
+          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{t('research.thesisDecision.margin')}</dt>
+          <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{margin}</dd>
         </div>
       </dl>
-      {!compact && catalysts.length > 0 ? (
-        <div className="mt-3 text-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('research.thesisDecision.catalysts')}</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-300">
-            {catalysts.map((item) => <li key={item}>{item}</li>)}
-          </ul>
-        </div>
-      ) : null}
-      {!compact && invalidations.length > 0 ? (
-        <div className="mt-3 text-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('research.thesisDecision.invalidation')}</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-300">
-            {invalidations.map((item) => <li key={item}>{item}</li>)}
-          </ul>
+      {!compact && (catalysts.length > 0 || invalidations.length > 0) ? (
+        <div className="mt-4 grid gap-4 border-t border-gray-700/40 pt-4 md:grid-cols-2">
+          {catalysts.length > 0 ? (
+            <div className="text-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{t('research.thesisDecision.catalysts')}</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 leading-relaxed text-gray-300">
+                {catalysts.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
+          ) : null}
+          {invalidations.length > 0 ? (
+            <div className="text-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{t('research.thesisDecision.invalidation')}</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 leading-relaxed text-gray-300">
+                {invalidations.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {compact ? (
         ticker ? (
           <Link
-            className="mt-2 inline-flex min-h-11 items-center text-xs font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
+            className="mt-3 inline-flex min-h-11 items-center text-xs font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
             href={`/research/${encodeURIComponent(ticker)}?view=tesis`}
           >
             {t('research.thesisDecision.open')} →
           </Link>
         ) : null
       ) : (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-700/40 pt-3 text-xs">
           {reviewed ? (
             <p className="text-gray-500">{t('research.thesisDecision.reviewed', { date: reviewed })}</p>
           ) : (

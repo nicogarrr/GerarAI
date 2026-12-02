@@ -373,7 +373,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             const job = latestJobByDocument.get(document.id);
             const busy = job?.status === 'queued' || job?.status === 'running';
             return (
-              <article className="min-w-0 rounded-lg border border-gray-800 bg-black/30 p-4 break-words" key={document.id}>
+              <article className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1/90 p-4 break-words" key={document.id}>
                 <Link className="flex min-h-[44px] min-w-0 items-center font-medium text-gray-200 hover:text-teal-200 hover:underline" href={documentReaderHref(document.id, documentOffset, searchQuery)}>{document.title}</Link>
                 <div className="mt-1 text-xs text-gray-500">{document.author ?? t('knowledge.unknownAuthor')}{document.publication_date && formatDate(document.publication_date, undefined, '', locale) ? ` · ${formatDate(document.publication_date, undefined, undefined, locale)}` : ''}</div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -403,8 +403,8 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
 
       <PageNavigation offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentTotal} parameter="documentOffset" tab="biblioteca" q={searchQuery} t={t} />
 
-      <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-        <h2 className="mb-3 font-semibold text-gray-100">{t('knowledge.stats.collections')}</h2>
+      <section className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+        <h2 className="mb-3 font-semibold tracking-tight text-gray-100">{t('knowledge.stats.collections')}</h2>
         {/*
           Las vacías (p. ej. las 10 instaladas por defecto antes de subir
           nada) no compiten con las que tienen documentos: quedan plegadas
@@ -415,7 +415,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             {collectionsWithCount.nonEmpty.length ? (
               <ul className="grid gap-2 sm:grid-cols-2">
                 {collectionsWithCount.nonEmpty.map(({ collection, count }) => (
-                  <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-800 p-3 text-sm" key={collection.id}>
+                  <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
                     <span>
                       <span className="font-medium text-gray-200">{collection.name}</span>
                       <span className="ml-2 text-xs text-gray-500">· {count === 1 ? t('knowledge.documentsCount.one', { count }) : t('knowledge.documentsCount.other', { count })}</span>
@@ -431,7 +431,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                 </summary>
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {collectionsWithCount.empty.map(({ collection }) => (
-                    <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-800 p-3 text-sm" key={collection.id}>
+                    <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
                       <span className="font-medium text-gray-200">{collection.name}</span>
                       <DeleteCollectionButton collectionId={collection.id} name={collection.name} />
                     </li>
@@ -447,7 +447,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
 
         {activeTab === TABS.subir ? (
         <TabsContent className="mt-2" value={TABS.subir}>
-          <MutationForm id="upload-knowledge" action={uploadKnowledgeDocumentResult} className="rounded-xl border border-gray-800 bg-surface-1 p-5" resetOnSuccess successMessage={t('knowledge.uploadSuccess')}>
+          <MutationForm id="upload-knowledge" action={uploadKnowledgeDocumentResult} className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 sm:p-6" resetOnSuccess successMessage={t('knowledge.uploadSuccess')}>
             <div className="mb-4 flex items-center gap-2"><UploadCloud aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="font-semibold text-gray-100">{t('knowledge.upload')}</h2></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {/* F142: etiquetas visibles - antes solo había placeholders/valores
@@ -458,7 +458,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-collection">{t('knowledge.colCollection')}</label>
-                <select className="h-11 w-full rounded-md border border-gray-800 bg-black px-3 text-base text-gray-200 md:text-sm" id="kw-collection" name="collection_id" defaultValue="">
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus:border-teal-400 focus:outline-none md:text-sm" id="kw-collection" name="collection_id" defaultValue="">
                   <option value="">{t('knowledge.noCollection')}</option>
                   {collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
                 </select>
@@ -478,7 +478,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   KNOWLEDGE_DOCUMENT_TYPES, etiquetados en español. */}
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-doctype">{t('knowledge.typeLabel')}</label>
-                <select className="h-11 w-full rounded-md border border-gray-800 bg-black px-3 text-base text-gray-200 md:text-sm" id="kw-doctype" name="document_type" defaultValue="book" required>
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus:border-teal-400 focus:outline-none md:text-sm" id="kw-doctype" name="document_type" defaultValue="book" required>
                   <option value="book">{t('knowledge.documentTypes.book')}</option>
                   <option value="fund_letter">{t('knowledge.documentTypes.fundLetter')}</option>
                   <option value="article">{t('knowledge.documentTypes.article')}</option>
@@ -504,7 +504,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   inglés (dato prod: 48 en / 26 es). */}
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-language">{t('knowledge.languageLabel')}</label>
-                <select className="h-11 w-full rounded-md border border-gray-800 bg-black px-3 text-base text-gray-200 md:text-sm" id="kw-language" name="language" defaultValue="en" required>
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus:border-teal-400 focus:outline-none md:text-sm" id="kw-language" name="language" defaultValue="en" required>
                   <option value="en">{t('knowledge.languageEn')}</option>
                   <option value="es">{t('knowledge.languageEs')}</option>
                 </select>
