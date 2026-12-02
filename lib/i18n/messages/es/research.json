@@ -1102,6 +1102,7 @@
     "shareUrlLabel": "Enlace público de la tesis",
     "shareActiveHint": "Hay un enlace activo, pero no se puede volver a mostrar. Genera uno nuevo para copiarlo; el anterior dejará de funcionar.",
     "sharePublicHint": "Cualquiera con el enlace puede leer esta tesis publicada. No incluye tu cartera, watchlist, notas ni alertas. Puedes revocarlo cuando quieras.",
+    "sharedReadOnly": "Tesis publicada compartida por otro workspace: solo lectura. Tu cartera, watchlist, notas y alertas no se comparten.",
     "tocToggle": "Índice del documento",
     "tocTitle": "En este documento",
     "summary": "Resumen ejecutivo",

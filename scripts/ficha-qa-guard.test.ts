@@ -41,8 +41,12 @@ describe('QA ficha: tesis en borrador sin callejon sin salida (4)', () => {
         // nunca se presentan como publicada valida.
         assert.ok(tesis.includes("t('research.thesisDoc.withheldNote')"), 'nota de retencion explicita');
     });
+    it('un tenant nuevo lee la tesis publicada compartida sin generar', () => {
+        assert.ok(tesis.includes("latest?.shared && latest.status === 'published'"), 'fallback a la tesis compartida de /latest');
+        assert.ok(tesis.includes("research.thesisDoc.sharedReadOnly"), 'aviso de solo lectura');
+    });
     it('los botones de exportacion se ocultan sin version publicada (eran un 404)', () => {
-        assert.ok(tesis.includes('{published ? ('), 'exportacion condicionada a publicada');
+        assert.ok(tesis.includes('{published && !isSharedThesis ? ('), 'exportacion condicionada a publicada propia');
     });
     it('el PDF de la ficha siempre se ofrece: publicada o borrador marcado', () => {
         const menu = readFileSync('components/research/ThesisExportMenu.tsx', 'utf8');

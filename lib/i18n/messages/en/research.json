@@ -1102,6 +1102,7 @@
     "shareUrlLabel": "Public thesis link",
     "shareActiveHint": "A link is active, but it cannot be shown again. Create a new one to copy it; the previous one will stop working.",
     "sharePublicHint": "Anyone with the link can read this published thesis. It does not include your portfolio, watchlist, notes or alerts. You can revoke it at any time.",
+    "sharedReadOnly": "Thesis published and shared by another workspace: read-only. Your portfolio, watchlist, notes and alerts are not shared.",
     "tocToggle": "Contents",
     "tocTitle": "In this document",
     "summary": "Executive summary",
