@@ -41,7 +41,7 @@ function matchesLang(language: string | null | undefined, filter: LangFilter): b
 }
 
 const PILL_BASE =
-  'inline-flex min-h-[44px] items-center rounded-full border px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-8 sm:py-1';
+  'inline-flex min-h-[44px] min-w-11 items-center justify-center rounded-full border px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-8 sm:min-w-0 sm:py-1';
 const PILL_ACTIVE = 'border-teal-400 bg-teal-400/15 text-teal-200';
 const PILL_IDLE = 'border-gray-700/80 bg-surface-2/60 text-gray-300 hover:border-gray-600 hover:text-gray-100';
 
