@@ -5,6 +5,7 @@ import {nextCookies} from "better-auth/next-js";
 import {twoFactor, username} from "better-auth/plugins";
 import {validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
 import {usernameUpdateBefore} from "@/lib/auth/username-update-hook";
+import {withUsernameDuplicateKey} from "@/lib/auth/username-duplicate-key";
 import {env} from "@/lib/env";
 import {DatabaseError, toAppError} from "@/lib/types/errors";
 import {
@@ -61,7 +62,9 @@ if (!autoApprove && (process.env.SIGNUP_AUTO_APPROVE === 'true' || process.env.S
 }
 
 export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>) => betterAuth({
-    ...(database ? { database } : {}),
+    // La carrera de unicidad del username la cierra el índice de Mongo; este
+    // envoltorio traduce su duplicate-key al contrato del plugin (400).
+    ...(database ? { database: withUsernameDuplicateKey(database) } : {}),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL || env.VERCEL_URL || 'http://localhost:3000',
     emailAndPassword: {
