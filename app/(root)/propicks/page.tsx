@@ -63,8 +63,8 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col overflow-x-clip p-4 sm:p-6">
             {/* Header */}
-            <div className="mb-5">
-                <h1 className="mb-3 text-xl font-bold text-gray-100 sm:text-2xl">{t('propicks.page.title')}</h1>
+            <div className="mb-6 border-b border-gray-700/50 pb-5">
+                <h1 className="mb-3 text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl">{t('propicks.page.title')}</h1>
                 <MethodologyDisclosure>
                     <p>{t('propicks.page.methodFunnel')}</p>
                     <p>{t('propicks.page.methodBacktest')}</p>

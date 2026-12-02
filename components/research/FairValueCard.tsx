@@ -61,19 +61,19 @@ export function FairValueCard({
   return (
     <section
       aria-label={t('research.fairValueCard.title')}
-      className={`${compact ? 'rounded-xl border border-gray-800 bg-surface-1 p-3' : 'rounded-lg border border-gray-800 bg-surface-1 p-4'} min-w-0`}
+      className={`${compact ? 'surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-3.5' : 'surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4'} min-w-0`}
       data-testid="fair-value-card"
       id="valor-justo"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t('research.fairValueCard.title')}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">{t('research.fairValueCard.title')}</h2>
         <Badge variant={hasValue && reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge>
       </div>
 
       {hasValue ? (
-        <p className="mt-2 text-2xl font-semibold tabular-nums text-gray-100">{valueText}</p>
+        <p className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums text-gray-100">{valueText}</p>
       ) : (
-        <p className="mt-2 text-sm font-semibold text-amber-200">{t('research.fairValueCard.noValue')}</p>
+        <p className="mt-2.5 text-sm font-semibold text-amber-200">{t('research.fairValueCard.noValue')}</p>
       )}
 
       {hasValue ? <p className="mt-1 text-xs text-gray-400">{sourceLabel}</p> : null}
@@ -101,10 +101,10 @@ export function FairValueCard({
         </p>
       ) : null}
 
-      <p className="mt-2 text-xs leading-5 text-gray-500">
+      <p className="mt-3 border-t border-gray-700/40 pt-2.5 text-xs leading-5 text-gray-500">
         {t('research.fairValueCard.precedence', { text: precedence })}
       </p>
-      <Link className="mt-1 inline-flex min-h-11 items-center text-xs text-teal-300 hover:text-teal-200 sm:min-h-0" href={valuationHref}>
+      <Link className="mt-1 inline-flex min-h-11 items-center text-xs font-medium text-teal-300 transition-colors hover:text-teal-200 sm:min-h-0" href={valuationHref}>
         {t('research.fairValueCard.viewValuation')}
       </Link>
     </section>
