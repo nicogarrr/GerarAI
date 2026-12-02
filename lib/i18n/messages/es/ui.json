@@ -162,5 +162,15 @@
     "title": "Demasiadas peticiones",
     "message": "Espera a que termine la cuenta atrás antes de volver a intentarlo. Tus datos no han cambiado.",
     "wait": "Reintentar en {seconds} s"
+  },
+  "thesisModeration": {
+    "title": "Moderación de comentarios",
+    "description": "Comentarios ocultos por reportes. Restaurar los deja visibles y desarma los reportes; retirar los borra para siempre.",
+    "empty": "No hay comentarios ocultos.",
+    "company": "Empresa #{id}",
+    "restore": "Restaurar",
+    "remove": "Retirar",
+    "removeConfirm": "¿Retirar para siempre?",
+    "removeYes": "Sí, retirar"
   }
 }

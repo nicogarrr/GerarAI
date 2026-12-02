@@ -41,19 +41,20 @@
     "calendarioMacro": "Calendario macro",
     "plan": "Plan",
     "ayuda": "Ayuda",
-    "export": "Exportación"
+    "export": "Exportación",
+    "moderacion": "Moderación"
   },
   "descriptions": {
     "screener": "Explora empresas por sector y mira subidas, bajadas y más activas.",
     "screeners": "Filtros guardados y métricas personalizadas con cobertura y ranking.",
     "panoramaMercado": "Índices, futuros, acciones, materias primas y divisas con la hora de cada cotización.",
-    "insider": "Compras declaradas por directivos en Form\u00A04.",
-    "ownership": "Posiciones declaradas por los grandes fondos en el Form\u00A013F.",
+    "insider": "Compras declaradas por directivos en Form 4.",
+    "ownership": "Posiciones declaradas por los grandes fondos en el Form 13F.",
     "inversores": "Carteras declaradas y cambios en los filings.",
     "propicks": "Ranking, reglas de selección y backtest.",
     "temas": "Rentabilidad YTD y 1M de temas de mercado.",
     "cuellos": "Escasez detectada en las fuentes y candidatos inferidos.",
-    "calendarioMacro": "FOMC, IPC y empleo, y resúmenes de tus 8\u2011K."
+    "calendarioMacro": "FOMC, IPC y empleo, y resúmenes de tus 8‑K."
   },
   "subroutes": {
     "terminalFinanciero": "Terminal financiero",

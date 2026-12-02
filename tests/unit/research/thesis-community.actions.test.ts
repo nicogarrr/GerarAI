@@ -14,8 +14,10 @@ import {
   createThesisComment,
   deleteThesisComment,
   editThesisComment,
+  getCommentReviewQueue,
   getThesisComments,
   getThesisVotes,
+  moderateThesisComment,
   removeThesisVote,
   reportThesisComment,
 } from '@/lib/actions/thesis-community.actions';
@@ -66,6 +68,19 @@ describe('thesis-community actions', () => {
     expect(await reportThesisComment(7, 'spam')).toEqual({ ok: true, data: { reported: true } });
     expect(request).toHaveBeenCalledWith('/api/thesis/comments/7/report', { method: 'POST', body: '{"reason":"spam"}' });
     expect(auth).toHaveBeenCalledTimes(1);
+  });
+
+  it('cola de moderación: lectura, forma inesperada y acciones', async () => {
+    const hidden = [{ id: 4, body: 'x', company_id: 1, hidden_reason: 'reports', reports: { spam: 3 } }];
+    request.mockResolvedValueOnce({ hidden });
+    expect(await getCommentReviewQueue()).toEqual({ ok: true, data: hidden });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/comments/review', { timeoutMs: 8000 });
+    request.mockResolvedValueOnce({ unexpected: true });
+    expect(await getCommentReviewQueue()).toEqual({ ok: true, data: [] });
+    request.mockResolvedValueOnce({ id: 4, status: 'visible' });
+    expect(await moderateThesisComment(4, 'restore')).toEqual({ ok: true, data: { id: 4, status: 'visible' } });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/comments/4/moderate', { method: 'POST', body: '{"action":"restore"}' });
+    expect(auth).toHaveBeenCalledTimes(3);
   });
 
   it('un AppError del backend llega con su estado y mensaje', async () => {

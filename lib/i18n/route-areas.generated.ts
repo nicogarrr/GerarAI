@@ -39,6 +39,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/macro-calendar": ["auth","brain","calendar","labels","researchShared","signals"],
   "/mercados": ["auth","brain","labels","markets","researchShared","signals"],
   "/metodologia": ["auth","brain","labels","researchShared","signals"],
+  "/moderacion": ["auth","brain","labels","researchShared","signals"],
   "/ownership": ["auth","brain","investors","labels","ownership","researchShared","signals"],
   "/paper-trading": ["auth","brain","labels","paperTrading","researchShared","signals"],
   "/plan": ["auth","brain","data","labels","plan","researchShared","signals"],
@@ -76,5 +77,6 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/taxes": ["auth","brain","data","labels","researchShared","signals","taxes"],
   "/temas": ["auth","bottlenecks","brain","labels","researchShared","signals","themes"],
   "/terminos": ["auth","brain","labels","researchShared","signals"],
+  "/track-record": ["auth","brain","labels","research","researchShared","signals"],
   "/watchlist": ["alerts","auth","brain","labels","portfolio","research","researchShared","signals","watchlist"],
 };
