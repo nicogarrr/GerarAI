@@ -2578,6 +2578,11 @@ class ThesisService:
             ]
         )
 
+    @staticmethod
+    def _moat_score(value) -> str:
+        """Puntuacion de moat legible: ausente = N/D, nunca 0 inventado."""
+        return "N/D" if value is None else f"{value:.2f}"
+
     def _moat_markdown(self, company: Company, valuation: dict) -> str:
         moat = valuation.get("moat") or empty_moat_framework(
             company.company_type, company.factor_tags or [], company.special_risks or []
@@ -2589,9 +2594,11 @@ class ThesisService:
             "| --- | ---: | --- | ---: | --- |",
         ]
         for item in moat.get("moats") or []:
+            # Ausente = N/D, nunca 0: un 0.00 seria un dato inventado y un
+            # None romperia el formato.
             lines.append(
-                f"| {item.get('type')} | {item.get('strength', 0):.2f} | {item.get('trend')} | "
-                f"{item.get('confidence', 0):.2f} | {item.get('status')} |"
+                f"| {item.get('type')} | {self._moat_score(item.get('strength'))} | {item.get('trend')} | "
+                f"{self._moat_score(item.get('confidence'))} | {item.get('status')} |"
             )
         return "\n".join(lines)
 
