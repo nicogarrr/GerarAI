@@ -44,4 +44,23 @@ describe('researchIdentityHeaders: correo firmado', () => {
         expect('X-CavaAI-Email' in headers).toBe(false);
         expect('X-CavaAI-Email-Signature' in headers).toBe(false);
     });
+
+    it('firma el username de la sesion ligado a la identidad y al nonce', async () => {
+        m.requireUser.mockResolvedValue({ id: 'user-1', email: null, name: 'N', username: 'inversor_1' });
+        const headers = await researchIdentityHeaders({ method: 'POST', path: '/api/thesis/PLTR/comment' });
+        expect(headers['X-CavaAI-Username']).toBe('inversor_1');
+        const expected = createHmac('sha256', SECRET)
+            .update(
+                `user-1:user-1:${headers['X-CavaAI-Timestamp']}:${headers['X-CavaAI-Nonce']}:username:inversor_1`,
+            )
+            .digest('hex');
+        expect(headers['X-CavaAI-Username-Signature']).toBe(expected);
+    });
+
+    it('sin username en la sesion (cuenta antigua) no envia las cabeceras', async () => {
+        m.requireUser.mockResolvedValue({ id: 'user-1', email: null, name: 'N', username: null });
+        const headers = await researchIdentityHeaders({ method: 'PUT', path: '/api/thesis/PLTR/vote' });
+        expect('X-CavaAI-Username' in headers).toBe(false);
+        expect('X-CavaAI-Username-Signature' in headers).toBe(false);
+    });
 });

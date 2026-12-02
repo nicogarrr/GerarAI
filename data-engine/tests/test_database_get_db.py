@@ -50,8 +50,10 @@ def entorno(monkeypatch):
         engine.dispose()
 
 
-def _principal(email=None):
-    return SimpleNamespace(tenant_external_id=EXT, user_id=USER, email=email)
+def _principal(email=None, username=None):
+    return SimpleNamespace(
+        tenant_external_id=EXT, user_id=USER, email=email, username=username
+    )
 
 
 def _request(method="GET", path="/api/cualquiera"):
@@ -182,6 +184,18 @@ def test_email_del_principal_dispara_sync_binding(entorno, monkeypatch):
     )
     assert llamadas == [(db.info["tenant_id"], USER, "nico@example.com")]
     assert db.info["user_email"] == "nico@example.com"
+
+
+def test_username_del_principal_llega_a_db_info(entorno):
+    db = _agota(
+        coredb.get_db(principal=_principal(username="inversor_1"), request=_request())
+    )
+    assert db.info["username"] == "inversor_1"
+
+
+def test_sin_username_no_se_propaga_a_db_info(entorno):
+    db = _agota(coredb.get_db(principal=_principal(), request=_request()))
+    assert "username" not in db.info
 
 
 def test_sin_email_no_llama_a_sync_binding(entorno, monkeypatch):

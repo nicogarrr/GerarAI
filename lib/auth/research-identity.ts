@@ -130,5 +130,16 @@ export async function researchIdentityHeaders(
       .digest('hex');
   }
 
+  // Nombre público de la sesión (fase 3), con firma propia ligada a la misma
+  // identidad y nonce: el motor lo exige para comentar en la comunidad y
+  // nunca acepta un nombre sin firmar del cliente.
+  const username = (user.username ?? '').trim().toLowerCase();
+  if (username) {
+    headers['X-CavaAI-Username'] = username;
+    headers['X-CavaAI-Username-Signature'] = createHmac('sha256', secret)
+      .update(`${tenantId}:${user.id}:${timestamp}:${nonce}:username:${username}`)
+      .digest('hex');
+  }
+
   return headers;
 }

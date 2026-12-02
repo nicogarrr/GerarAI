@@ -132,6 +132,11 @@ def _identity(db):
 
 def create_comment(db: Session, ticker: str, body: object) -> dict:
     tenant_id, user_id = _identity(db)
+    # Comentar exige nombre público (fase 3): llega firmado en la identidad.
+    # El frontend lo pide antes en el flujo guiado; aquí se cierra cualquier
+    # otra vía. El voto no lo exige, ni editar o borrar lo propio ya escrito.
+    if not db.info.get("username"):
+        raise CommentError(403, "Elige un nombre de usuario para comentar.")
     text = validate_body(body)
     thesis = votable_thesis(db, ticker)
     if thesis is None:
