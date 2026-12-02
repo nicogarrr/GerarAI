@@ -528,6 +528,7 @@ def _fetch_sync(symbol: str) -> dict[str, Any]:
 class AnalystHistoryService:
     def __init__(self) -> None:
         self._cache: dict[str, tuple[float, AnalystHistory]] = {}
+        self._inflight: dict[tuple[asyncio.AbstractEventLoop, str], asyncio.Task] = {}
 
     async def get(self, symbol: str, *, today: date | None = None) -> AnalystHistory:
         key = symbol.strip().upper()
@@ -536,9 +537,28 @@ class AnalystHistoryService:
         if hit is not None and now - hit[0] < CACHE_TTL_SECONDS:
             return hit[1]
         fetched_at = int(now)
+        flight_key = (asyncio.get_running_loop(), key)
+        task = self._inflight.get(flight_key)
+        if task is None:
+            async def fetch():
+                try:
+                    return await asyncio.to_thread(_fetch_sync, key)
+                except Exception:  # noqa: BLE001 - Yahoo puede fallar; nunca se cachea un fallo
+                    return None
+                finally:
+                    self._inflight.pop(flight_key, None)
+
+            task = asyncio.create_task(fetch())
+            self._inflight[flight_key] = task
         try:
-            data = await asyncio.wait_for(asyncio.to_thread(_fetch_sync, key), timeout=FETCH_TIMEOUT_SECONDS)
+            data = await asyncio.wait_for(
+                asyncio.shield(task), timeout=FETCH_TIMEOUT_SECONDS
+            )
+        except TimeoutError:
+            data = None
         except Exception:  # noqa: BLE001 - Yahoo puede fallar; nunca se cachea un fallo
+            data = None
+        if not isinstance(data, dict):
             return AnalystHistory(
                 symbol=key,
                 fetched_at=fetched_at,

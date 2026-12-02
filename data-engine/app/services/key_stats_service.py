@@ -240,6 +240,7 @@ def _own_data(db: Session, ticker: str, today: date) -> dict[str, Any]:
 class KeyStatsService:
     def __init__(self) -> None:
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._inflight: dict[tuple[asyncio.AbstractEventLoop, str], asyncio.Task] = {}
 
     def clear(self) -> None:
         self._cache.clear()
@@ -249,14 +250,31 @@ class KeyStatsService:
         hit = self._cache.get(symbol)
         if hit is not None and now - hit[0] < CACHE_TTL_SECONDS:
             return hit[1]
+        flight_key = (asyncio.get_running_loop(), symbol)
+        task = self._inflight.get(flight_key)
+        if task is None:
+            async def fetch():
+                try:
+                    info = await asyncio.wait_for(
+                        asyncio.to_thread(_fetch_yahoo_info, symbol), FETCH_TIMEOUT_SECONDS
+                    )
+                    data = normalize_yahoo_info(info, today)
+                    data["_fetched_at"] = int(time.time())
+                    self._cache[symbol] = (time.time(), data)
+                    return data
+                except Exception:  # noqa: BLE001 - Yahoo puede fallar; nunca se cachea un fallo
+                    return None
+                finally:
+                    self._inflight.pop(flight_key, None)
+
+            task = asyncio.create_task(fetch())
+            self._inflight[flight_key] = task
         try:
-            info = await asyncio.wait_for(asyncio.to_thread(_fetch_yahoo_info, symbol), FETCH_TIMEOUT_SECONDS)
-        except Exception:  # noqa: BLE001 - Yahoo puede fallar; nunca se cachea un fallo
+            return await asyncio.wait_for(
+                asyncio.shield(task), timeout=FETCH_TIMEOUT_SECONDS
+            )
+        except TimeoutError:
             return None
-        data = normalize_yahoo_info(info, today)
-        data["_fetched_at"] = int(time.time())
-        self._cache[symbol] = (now, data)
-        return data
 
     async def get(self, db: Session, ticker: str) -> KeyStats:
         today = datetime.now(UTC).date()
