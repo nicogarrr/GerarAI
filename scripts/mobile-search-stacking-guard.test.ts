@@ -15,7 +15,8 @@ const dialog = readFileSync('components/ui/dialog.tsx', 'utf8');
 // z-50 y quedaria enterrado si se subiera el dialog base).
 test('F356: la paleta de busqueda se apila por encima del drawer movil', () => {
     assert.match(mobileNav, /z-\[60\]/, 'el drawer movil sigue en z-[60]');
-    assert.match(searchCommand, /className="search-dialog z-\[70\]"/, 'contenido de la paleta a z-[70]');
+    // Estructural: #6278 añadió `surface-elevated` a la lista; lo que importa es que z-[70] siga en el className de .search-dialog.
+    assert.match(searchCommand, /className="search-dialog(?:\s+[\w-]+)*\s+z-\[70\]"/, 'contenido de la paleta a z-[70]');
     assert.match(searchCommand, /overlayClassName="z-\[70\]"/, 'overlay de la paleta a z-[70]');
 });
 
