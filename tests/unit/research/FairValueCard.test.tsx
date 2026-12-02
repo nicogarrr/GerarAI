@@ -78,4 +78,82 @@ describe('FairValueCard', () => {
         expect(card).toHaveTextContent('Publishable');
         expect(card).toHaveTextContent('current published thesis');
     });
+
+    it('una tesis antigua se marca como antigua', () => {
+        render(<FairValueCard reading={{ ...base, stale: true }} ticker="TEST" />);
+        expect(screen.getByTestId('fair-value-card')).toHaveTextContent('Antiguo');
+        expect(screen.getByTestId('fair-value-card')).not.toHaveTextContent('Publicable');
+    });
+
+    it('un valor no publicable pesa más que uno antiguo: sale orientativo', () => {
+        render(<FairValueCard reading={{ ...base, stale: true, publishable: false }} ticker="TEST" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).toHaveTextContent('Orientativo, no publicable');
+        expect(card).not.toHaveTextContent('Antiguo');
+    });
+
+    it('sin fecha lo dice, y sin precedencia usa la de respaldo', () => {
+        render(<FairValueCard reading={{ ...base, as_of: null, precedence: undefined }} ticker="TEST" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).toHaveTextContent('sin fecha registrada');
+        expect(card).toHaveTextContent('Precedencia: tesis publicada vigente > motor publicable > tesis antigua > motor orientativo');
+    });
+
+    it('en inglés ignora la precedencia en español del backend', () => {
+        render(<FairValueCard locale="en" reading={{ ...base, precedence: 'texto solo en español' }} ticker="TEST" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).not.toHaveTextContent('texto solo en español');
+        expect(card).toHaveTextContent('current published thesis > publishable engine');
+    });
+
+    it('lista los inputs estimados', () => {
+        render(<FairValueCard reading={{ ...base, estimated_inputs: ['tax_rate', ''] }} ticker="TEST" />);
+        expect(screen.getByTestId('fair-value-card')).toHaveTextContent('Con inputs estimados:');
+    });
+
+    it('una moneda inválida se pinta como número sin símbolo de moneda', () => {
+        render(<FairValueCard reading={{ ...base, currency: 'no-moneda' }} ticker="TEST" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).toHaveTextContent('171,22');
+        expect(card).not.toHaveTextContent('US$');
+    });
+
+    it('sin moneda tampoco inventa una', () => {
+        render(<FairValueCard reading={{ ...base, currency: null }} ticker="TEST" />);
+        expect(screen.getByTestId('fair-value-card')).not.toHaveTextContent('US$');
+    });
+
+    it('un valor cero o no finito cuenta como sin cifra', () => {
+        for (const value of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+            const { unmount } = render(<FairValueCard reading={{ ...base, value, publishable: false }} ticker="TEST" />);
+            expect(screen.getByTestId('fair-value-card')).toHaveTextContent('Sin valor justo publicable');
+            unmount();
+        }
+    });
+
+    it('el modo compacto usa el padding reducido y enlaza a la valoración', () => {
+        render(<FairValueCard compact reading={base} ticker="A B" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card.className).toContain('p-3');
+        expect(card.className).not.toContain('p-4');
+        expect(card.querySelector('a')).toHaveAttribute('href', '/research/A%20B?view=valoracion');
+    });
+
+    it('el modo normal usa el padding completo', () => {
+        render(<FairValueCard reading={base} ticker="TEST" />);
+        expect(screen.getByTestId('fair-value-card').className).toContain('p-4');
+    });
+
+    it('sin motivo ni inputs que faltan no pinta esas líneas', () => {
+        render(<FairValueCard reading={{ ...base, value: null, reason: null, missing_inputs: [] }} ticker="TEST" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).not.toHaveTextContent('Faltan:');
+    });
+
+    it('con cifra no muestra el motivo ni los inputs que faltan', () => {
+        render(<FairValueCard reading={{ ...base, reason: 'motivo interno', missing_inputs: ['wacc'] }} ticker="TEST" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).not.toHaveTextContent('motivo interno');
+        expect(card).not.toHaveTextContent('Faltan:');
+    });
 });
