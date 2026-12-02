@@ -1,0 +1,157 @@
+"""Huecos de rama de los constructores de markdown de ThesisService.
+
+Cubre los caminos que ningun test fijaba: tabla de moats, acciones de
+earnings/transcripcion en error, lista de noticias por materialidad,
+seccion Pendiente de fuentes y los detalles por tipo de fuente.
+"""
+
+from app.models import Company
+from app.services.thesis_service import ThesisService
+
+
+def _company() -> Company:
+    return Company(
+        ticker="T",
+        name="Test Co",
+        exchange="E",
+        currency="USD",
+        sector="Software",
+        industry="Application Software",
+        company_type="standard",
+        valuation_model="standard_dcf",
+        special_sources=[],
+        special_risks=[],
+        factor_tags=[],
+    )
+
+
+def test_moat_markdown_lists_each_moat_with_two_decimals():
+    md = ThesisService()._moat_markdown(
+        _company(),
+        {"moat": {"note": "nota", "moats": [
+            {"type": "red", "strength": 0.5, "trend": "up", "confidence": 0.75, "status": "activo"},
+            {"type": "marca", "strength": 0.1, "trend": "flat", "confidence": 0.1, "status": "dudoso"},
+        ]}},
+    )
+    assert "| red | 0.50 | up | 0.75 | activo |" in md
+    assert "marca" in md
+
+
+def test_earnings_markdown_ok_with_time_and_eps_and_transcript_ok():
+    md = ThesisService()._earnings_markdown({
+        "earnings": {"status": "ok", "next_date": "2026-07-01", "time": "after_market", "eps_forecast": 1.25},
+        "transcript": {"status": "ok", "title": "Call 1T26", "period": "1T26"},
+    })
+    assert "Próximos resultados: 2026-07-01" in md
+    assert "EPS estimado 1.25" in md
+    assert "Última transcripción: Call 1T26 (1T26)." in md
+
+
+def test_earnings_markdown_error_shows_detail_and_action():
+    md = ThesisService()._earnings_markdown({
+        "earnings": {"status": "error", "detail": "sin fecha de resultados", "action": "Configura Finnhub"},
+        "transcript": {"status": "error", "detail": "pendiente transcripción.", "action": "Sube la transcripción"},
+    })
+    assert "Próximos resultados: pendiente (sin fecha de resultados)." in md
+    assert "Acción: Configura Finnhub" in md
+    assert "Transcripción: pendiente transcripción." in md
+    assert "Acción: Sube la transcripción" in md
+
+
+def test_news_markdown_lists_material_items():
+    md = ThesisService()._news_markdown({
+        "news": {"items": [
+            {"date": "2026-06-01", "source": "SEC", "title": "8-K presentado", "materiality": 7},
+        ]},
+    })
+    assert "- 2026-06-01 [SEC] 8-K presentado (materialidad 7)" in md
+
+
+def test_news_markdown_without_items_is_honest_and_adds_action():
+    md = ThesisService()._news_markdown({"news": {"detail": "sin noticias ingeridas", "action": "Revisa el ingest"}})
+    assert "pendiente (sin noticias ingeridas). Acción: Revisa el ingest" in md
+    md = ThesisService()._news_markdown({"news": {}})
+    assert "pendiente (sin noticias ingeridas)." in md
+
+
+def test_sources_markdown_separates_conseguido_and_pendiente_with_action():
+    md = ThesisService()._sources_markdown({
+        "earnings": {"status": "ok", "next_date": "2026-07-01"},
+        "fundamentals": {"status": "error", "detail": "caído", "action": "Reintentar"},
+    })
+    assert "Conseguido:" in md and "Pendiente:" in md
+    assert "- Fundamentales: pendiente (caído) | Acción: Reintentar" in md
+    assert "- Fecha de resultados: conseguido (próximos 2026-07-01)" in md
+
+
+def test_source_ok_detail_market_lists_price_cap_and_name():
+    detail = ThesisService()._source_ok_detail(
+        "market", {"source": "yahoo", "price": 10.5, "market_cap": 2_500_000_000, "name": "Acme"}
+    )
+    assert "precio 10.5" in detail
+    assert "capitalización 2500000000" in detail
+    assert "nombre 'Acme'" in detail
+
+
+def test_source_ok_detail_fundamentals_variants():
+    svc = ThesisService()
+    with_date = svc._source_ok_detail(
+        "fundamentals", {"source": "seed", "detail": "12 hechos", "last_refreshed_at": "2026-06-01"}
+    )
+    assert with_date == "seed: 12 hechos Fecha: 2026-06-01."
+    unchanged = svc._source_ok_detail(
+        "fundamentals", {"source": "seed", "facts_imported": 0, "already_present": 5, "metrics": ["rev"]}
+    )
+    assert unchanged == "seed: 5 hechos ya importados, sin novedades. Métricas cubiertas: rev"
+    mixed = svc._source_ok_detail(
+        "fundamentals", {"source": "seed", "facts_imported": 3, "already_present": 2}
+    )
+    assert mixed == "seed, 3 hechos importados (2 ya presentes)"
+
+
+def test_source_ok_detail_remaining_source_kinds():
+    svc = ThesisService()
+    assert svc._source_ok_detail(
+        "filings", {"source": "SEC", "items": [{"form": "10-Q", "filing_date": "2026-05-01"}]}
+    ) == "SEC: 10-Q 2026-05-01"
+    assert svc._source_ok_detail("news", {"items": [{}, {}]}) == "2 eventos materiales"
+    assert svc._source_ok_detail("earnings", {"next_date": "2026-07-01"}) == "próximos 2026-07-01"
+    assert svc._source_ok_detail("transcript", {"title": "Call", "period": "1T26"}) == "Call (1T26)"
+    assert svc._source_ok_detail(
+        "ir", {"source": "web", "items": [{"title": "A"}, {"title": "B"}]}
+    ) == "web: 2 comunicados (A; B)"
+    assert svc._source_ok_detail("external_theses", {"items": [{}]}) == "1 tesis pegadas"
+    insider = svc._source_ok_detail(
+        "insider",
+        {"source": "SEC", "buys": {"trades": 2}, "sells": {"trades": 1}, "window_days": 90, "reading": "compras netas"},
+    )
+    assert insider == "SEC: 2 compras y 1 ventas en 90 días. compras netas"
+    holders = svc._source_ok_detail(
+        "holders", {"source": "SEC", "holders_count": 3, "managers_with_data": 10, "report_date": "2026-03-31"}
+    )
+    assert holders == "SEC: 3 de 10 gestores revisados lo declaran (periodo 2026-03-31)"
+    assert svc._source_ok_detail("desconocida", {"source": "x"}) == "x"
+
+
+def test_sources_markdown_without_pending_has_no_pendiente_section():
+    all_ok = {
+        "fundamentals": {"status": "ok", "facts_imported": 1, "source": "seed"},
+        "market": {"status": "ok", "source": "yahoo"},
+        "filings": {"status": "ok", "source": "SEC", "items": []},
+        "news": {"status": "ok", "items": []},
+        "earnings": {"status": "ok", "next_date": "2026-07-01"},
+        "transcript": {"status": "ok", "title": "Call", "period": "1T26"},
+        "ir": {"status": "ok", "source": "web", "items": []},
+        "external_theses": {"status": "ok", "items": []},
+        "insider": {"status": "ok", "source": "SEC", "buys": {}, "sells": {}, "window_days": 90, "reading": "-"},
+        "holders": {"status": "ok", "source": "SEC"},
+    }
+    md = ThesisService()._sources_markdown(all_ok)
+    assert "Pendiente:" not in md
+    assert "Conseguido:" in md
+
+
+def test_source_ok_detail_market_with_partial_data():
+    svc = ThesisService()
+    assert svc._source_ok_detail("market", {"source": "yahoo", "name": "Acme"}) == "yahoo: nombre 'Acme'"
+    assert svc._source_ok_detail("market", {"source": "yahoo"}) == "yahoo"
