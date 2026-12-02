@@ -206,3 +206,10 @@ def test_inputs_estimados_periodo_ausente_es_nd():
         "estimated_inputs": [{"metric": "net_debt", "status": "confirmed", "value": 1}]
     })
     assert "periodo N/D" in text
+
+
+def test_inputs_estimados_estado_desconocido_cae_en_estimado():
+    text = ts.estimated_inputs_markdown({
+        "estimated_inputs": [{"metric": "net_debt", "status": "inventado", "value": 1, "period": "FY2024"}]
+    })
+    assert "(estimado;" in text
