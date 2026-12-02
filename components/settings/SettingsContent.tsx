@@ -32,12 +32,12 @@ export default async function SettingsContent({ declarant, llm, llmUsage, curren
   const unavailable = <p className="text-sm text-gray-400">{t('settings.unavailable')}</p>;
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="text-3xl font-bold text-gray-100">{t('settings.title')}</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.title')}</h1>
       <nav aria-label={t('settings.navAria')} className="flex flex-wrap gap-2 text-sm">
         {[
           ['idioma', t('settings.sections.language')], ['usuario', t('settings.sections.username')], ['ibkr', t('settings.sections.ibkr')], ['divisa', t('settings.sections.currency')], ['telegram', t('settings.sections.telegram')], ['dca', t('settings.sections.dca')], ['llm', t('settings.sections.llm')], ['fiscal', t('settings.sections.tax')],
         ].map(([id, label]) => (
-          <a className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-gray-300 transition hover:border-teal-500 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400" href={`#${id}`} key={id}>
+          <a className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700/70 bg-surface-1/80 px-3.5 text-gray-300 transition-colors hover:border-teal-500/50 hover:bg-surface-2 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400" href={`#${id}`} key={id}>
             {label}
           </a>
         ))}

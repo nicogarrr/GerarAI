@@ -52,8 +52,8 @@ export default function EmailNotifications() {
     }
 
     return (
-        <section data-testid="email-notifications" id="alertas-email" className="rounded-lg border border-gray-700/60 bg-surface-1 p-4 space-y-3">
-            <h2 className="text-lg font-semibold text-white">{ti('alerts.email.title')}</h2>
+        <section data-testid="email-notifications" id="alertas-email" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
+            <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.email.title')}</h2>
             {!status && error ? (
                 <p role="alert" className="text-sm text-red-300" data-testid="email-load-error">
                     {error}
@@ -73,17 +73,17 @@ export default function EmailNotifications() {
                     <p className="text-sm text-gray-400" data-testid="email-bound-address">
                         {ti('alerts.email.intro')} <span className="text-gray-200">{status.email}</span>
                     </p>
-                    <fieldset className="space-y-2" disabled={busy}>
+                    <fieldset className="grid gap-2 sm:grid-cols-2" disabled={busy}>
                         <legend className="sr-only">{ti('alerts.email.legend')}</legend>
                         {status.preferences.map((pref) => (
-                            <label key={pref.event_type} className="flex min-h-11 items-center gap-3 text-sm text-gray-200">
+                            <label key={pref.event_type} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-gray-700/50 bg-surface-2/40 px-3 py-2 text-sm text-gray-200 transition-colors hover:border-gray-600/80">
                                 <input
                                     type="checkbox"
-                                    className="size-5 shrink-0"
+                                    className="size-4 shrink-0 accent-teal-400"
                                     checked={pref.enabled}
                                     onChange={(event) => void toggle(pref.event_type, event.target.checked)}
                                 />
-                                {ti(PUSH_TYPE_LABEL_KEYS[pref.event_type])}
+                                <span>{ti(PUSH_TYPE_LABEL_KEYS[pref.event_type])}</span>
                             </label>
                         ))}
                     </fieldset>

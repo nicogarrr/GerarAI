@@ -35,12 +35,12 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
     ? fmt.formatMarketDate(data.first_maturity_date, { day: '2-digit', month: '2-digit', year: 'numeric' })
     : null;
   return (
-    <section aria-labelledby="track-record-title" className="mt-6 rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="thesis-track-record">
+    <section aria-labelledby="track-record-title" className="surface-card mt-6 rounded-xl border border-gray-700/60 bg-surface-1 p-5" data-testid="thesis-track-record">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="track-record-title" className="text-sm font-semibold text-gray-100">{t('ui.thesisTrackRecord.title')}</h3>
+        <h3 id="track-record-title" className="text-sm font-semibold tracking-tight text-gray-100">{t('ui.thesisTrackRecord.title')}</h3>
         {data.scope === 'shared' ? (
           <span
-            className="rounded border border-teal-700/50 bg-teal-950/30 px-2 py-0.5 text-xs font-medium text-teal-200"
+            className="rounded-full border border-teal-500/40 bg-teal-500/10 px-2.5 py-0.5 text-xs font-medium text-teal-200"
             data-testid="thesis-track-record-shared"
           >
             {t('ui.thesisTrackRecord.sharedBadge')}
@@ -59,7 +59,7 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
               const stats: HorizonStats | undefined = data.horizons?.[h];
               const best = data.best_horizon === h;
               return (
-                <div key={h} className={best ? 'min-w-0 rounded-lg border border-teal-700/60 p-3' : 'min-w-0 rounded-lg border border-gray-800 p-3'} data-testid={`thesis-track-record-${h}`}>
+                <div key={h} className={best ? 'min-w-0 rounded-xl border border-teal-500/40 bg-surface-2/50 p-3.5' : 'min-w-0 rounded-xl border border-gray-700/50 bg-surface-2/30 p-3.5'} data-testid={`thesis-track-record-${h}`}>
                   <dt className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-gray-500">
                     <span>{horizonLabel(h)}</span>
                     {best ? <span className="font-medium text-teal-300">{t('ui.thesisTrackRecord.bestBadge')}</span> : null}

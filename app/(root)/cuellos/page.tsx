@@ -41,15 +41,15 @@ function parsePage(raw: string | string[] | undefined): number {
 function SignalCard({ signal, minSources, t, fmt }: { signal: Awaited<ReturnType<typeof getBottlenecks>>['signals'][number]; minSources: number; t: TranslateFn; fmt: Formatters }) {
   const detected = signal.status === 'detectado';
   return (
-    <li className="rounded-xl border border-gray-800 bg-gray-900/40 p-4">
+    <li className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 transition-colors hover:border-gray-600/80">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-sm font-semibold text-gray-100">{bottleneckThemeName(signal.theme, t)}</h2>
+        <h2 className="text-sm font-semibold tracking-tight text-gray-100">{bottleneckThemeName(signal.theme, t)}</h2>
         {detected ? (
-          <span className="rounded bg-teal-400/15 px-1.5 py-0.5 text-xs font-bold uppercase text-teal-300">
+          <span className="rounded-full border border-teal-500/40 bg-teal-400/15 px-2.5 py-0.5 text-xs font-semibold uppercase text-teal-300">
             {t('bottlenecks.page.detected')}
           </span>
         ) : (
-          <span className="rounded bg-gray-800 px-1.5 py-0.5 text-xs font-bold uppercase text-gray-500">
+          <span className="rounded-full border border-gray-700/60 bg-surface-2 px-2.5 py-0.5 text-xs font-semibold uppercase text-gray-500">
             {fmt.na}
           </span>
         )}
@@ -79,7 +79,7 @@ function SignalCard({ signal, minSources, t, fmt }: { signal: Awaited<ReturnType
         </details>
       ) : detected ? <p className="mt-2 text-xs text-gray-500">{t('bottlenecks.page.evidenceNotQueryable')}</p> : null}
       {BOTTLENECK_TO_THEMES[signal.theme]?.length ? (
-        <p className="mt-3 border-t border-gray-800 pt-2 text-xs text-gray-400">
+        <p className="mt-3 border-t border-gray-700/40 pt-2 text-xs text-gray-400">
           {t('bottlenecks.page.relatedThemes')}{' '}
           <Link className="inline-flex min-h-11 min-w-11 items-center text-teal-300 underline hover:text-teal-200" href="/temas">
             {BOTTLENECK_TO_THEMES[signal.theme].map((theme) => basketName(theme.id, theme.name, t)).join(' · ')}
@@ -98,7 +98,7 @@ const BACKEND_UNKNOWN_TICKER = 'N/D';
 function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: TranslateFn; fmt: Formatters; locale: Locale }) {
   const known = item.ticker !== BACKEND_UNKNOWN_TICKER;
   return (
-    <li className="rounded-xl border border-gray-800 bg-gray-900/40 p-4">
+    <li className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 transition-colors hover:border-gray-600/80">
       <div className="flex flex-wrap items-center gap-2">
         {known ? (
           <Link
@@ -137,7 +137,7 @@ function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: Trans
       </div>
       <p className="mt-2 text-sm leading-relaxed text-gray-300">{bottleneckReasoningText(item.reasoning, locale)}</p>
       {item.evidence.length > 0 ? (
-        <ul className="mt-3 space-y-1 border-t border-gray-800 pt-2">
+        <ul className="mt-3 space-y-1 border-t border-gray-700/40 pt-2">
           {item.evidence.map((evidence) => (
             <li className="flex items-center gap-1.5 text-xs" key={evidence.id}>
               {evidence.status === 'verificada' && evidence.url ? (
@@ -191,20 +191,20 @@ export default async function CuellosPage({ searchParams }: PageProps) {
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-6">
-      <header>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-3xl font-bold text-gray-100">{t('bottlenecks.page.title')}</h1>
+      <header className="border-b border-gray-700/50 pb-5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('bottlenecks.page.title')}</h1>
           {isShared ? (
             <Badge
               variant="outline"
-              className="border-teal-700/60 text-teal-200"
+              className="border-teal-500/40 bg-teal-500/10 text-teal-200"
               data-testid="bottlenecks-shared-badge"
             >
               {t('bottlenecks.page.sharedBadge')}
             </Badge>
           ) : null}
         </div>
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1.5 text-sm text-gray-400">
           {t('bottlenecks.page.summary', { detected: detectedCount, total: bottlenecks.signals.length })}
         </p>
         {isShared ? <p className="mt-1 text-xs text-teal-200/80">{t('bottlenecks.page.sharedHint')}</p> : null}
@@ -225,14 +225,14 @@ export default async function CuellosPage({ searchParams }: PageProps) {
           <p className="mt-2 text-sm text-gray-400">{t('bottlenecks.page.candidatesHint')}</p>
         </MutationForm>
         {discoveries.items.length === 0 && discoveries.total === 0 ? (
-          <div className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+          <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <p className="font-semibold text-gray-100">{t('bottlenecks.page.noCandidates')}</p>
             <p className="mt-1 text-sm text-gray-400">
               {t('bottlenecks.page.noCandidatesHint')}
             </p>
           </div>
         ) : discoveries.items.length === 0 ? (
-          <div className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+          <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <p className="font-semibold text-gray-100">{t('bottlenecks.page.outOfRange')}</p>
             <p className="mt-1 text-sm text-gray-400">
               {t('bottlenecks.page.outOfRangeHint', {
