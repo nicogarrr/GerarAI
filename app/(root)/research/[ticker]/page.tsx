@@ -1192,6 +1192,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                     <Badge variant="outline">{label(snapshot.latest_thesis.status, locale)}</Badge>
                   ) : null}
                 </div>
+                {snapshot.latest_thesis.status === 'final' && !snapshot.latest_thesis.shared ? (
+                  <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
+                    {t('research.fichaAuditedDraftNotice')}
+                  </p>
+                ) : null}
                 <ThesisSummary thesis={snapshot.latest_thesis} model={snapshot.model_summary} locale={locale} />
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {/*

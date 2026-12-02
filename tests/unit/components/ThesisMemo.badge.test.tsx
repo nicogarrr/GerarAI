@@ -34,7 +34,11 @@ describe('ThesisMemo badges de cabecera', () => {
         expect(screen.getByText('generada · pendiente de aprobación')).toBeInTheDocument();
         expect(screen.getByText(/Generación completada, pendiente de aprobación/)).toBeInTheDocument();
         expect(screen.queryByText('Borrador en revisión: texto sin auditar')).not.toBeInTheDocument();
-        expect(canShowThesisText(thesis({ status: 'final' }), { publishable: true })).toBe(false);
+        // La final auditada ya se puede leer con marca de agua; un modelo no
+        // publicable o un borrador sin auditar siguen retenidos.
+        expect(canShowThesisText(thesis({ status: 'final' }), { publishable: true })).toBe(true);
+        expect(canShowThesisText(thesis({ status: 'final' }), { publishable: false })).toBe(false);
+        expect(canShowThesisText(thesis({ status: 'draft' }), { publishable: true })).toBe(false);
     });
     it('a draft still carries the review warning', () => {
         render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'draft' })} />);

@@ -141,6 +141,7 @@
   "fichaHoldingLoadError": "No se pudo cargar tu posición en esta empresa.",
   "fichaLatestThesis": "Última tesis",
   "fichaSharedThesis": "Compartida",
+  "fichaAuditedDraftNotice": "Tesis auditada, pendiente de publicación. El texto no está aprobado y no es una recomendación publicada.",
   "fichaReadFullThesis": "Leer tesis completa",
   "fichaRegenerateThesis": "Regenerar tesis",
   "fichaGenerateFirstThesis": "Genera la primera tesis",

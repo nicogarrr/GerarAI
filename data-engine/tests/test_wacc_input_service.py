@@ -552,3 +552,36 @@ def test_refresh_shared_cache_reuses_fred_and_damodaran(db, monkeypatch):
     # Sin cache compartida, un tercer refresh vuelve a llamar a FRED.
     _run(service.refresh(db, apple))
     assert calls["fred"] == 2
+
+
+def test_ensure_traceable_wacc_only_refreshes_when_missing(db, monkeypatch):
+    """Antes de generar una tesis: calcula si no hay WACC servible y no pisa el que ya existe."""
+    from app.models import CalculatedMetric
+
+    company = _company(db)
+    calls: list[str] = []
+
+    async def _refresh(self, session, target, *, shared=None):
+        calls.append(target.ticker)
+        return {"status": "refreshed", "missing": []}
+
+    monkeypatch.setattr(WaccInputService, "refresh", _refresh)
+
+    first = wacc_input_service.ensure_traceable_wacc(db, company)
+    assert first is not None and first["status"] == "refreshed"
+    assert calls == ["AAPL"]
+
+    db.add(
+        CalculatedMetric(
+            company_id=company.id,
+            metric="wacc",
+            value=Decimal("0.10"),
+            period="2026-12-01",
+            status="ok",
+            formula="fixture",
+        )
+    )
+    db.commit()
+
+    assert wacc_input_service.ensure_traceable_wacc(db, company) is None
+    assert calls == ["AAPL"]

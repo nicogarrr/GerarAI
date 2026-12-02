@@ -139,6 +139,7 @@
   "fichaHoldingLoadError": "Your position in this company could not be loaded.",
   "fichaLatestThesis": "Latest thesis",
   "fichaSharedThesis": "Shared",
+  "fichaAuditedDraftNotice": "Audited thesis, pending publication. The text is not approved and is not a published recommendation.",
   "fichaReadFullThesis": "Read full thesis",
   "fichaRegenerateThesis": "Regenerate thesis",
   "fichaGenerateFirstThesis": "Generate the first thesis",
