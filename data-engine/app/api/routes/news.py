@@ -306,6 +306,7 @@ def news_events(
         if not tenant_has_rows:
             public_stmt = stmt.where(_public_news_predicate())
             rows, clusters, story_groups = _scan(
+                # nosemgrep: gerarai-tenant-include-all-in-api -- lectura compartida de solo lectura, cerrada por los tests de #6247
                 public_stmt.order_by(desc(NewsEvent.date), desc(NewsEvent.id)).execution_options(
                     include_all_tenants=True
                 )
