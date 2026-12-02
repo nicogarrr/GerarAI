@@ -42,7 +42,7 @@ test('F355: todo grid de FundamentalModelPanels tiene plantilla de columnas base
 test('F342: la tabla de escenarios cabe en la pista de laptop (min-w 540, no 640)', () => {
     // Medido en prod a 1366x768: la pista 1.2fr mide ~550px; con min-w-[640px]
     // la cabecera "Valor/acción" quedaba cortada hasta hacer scroll interno.
-    assert.match(modelPanels, /<table className="w-full min-w-\[540px\] text-left text-sm">/);
+    assert.match(modelPanels, /<table className="w-full min-w-\[540px\] text-left text-sm( tabular-nums)?">/);
     assert.doesNotMatch(modelPanels, /min-w-\[640px\]/);
 });
 

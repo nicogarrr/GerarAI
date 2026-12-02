@@ -62,8 +62,12 @@ describe('copy sin estados intermedios en las piezas degradadas', () => {
     const taxes = readFileSync('components/taxes/FilingSections.tsx', 'utf8');
     // Única aparición admitida: la clave del backend, en código.
     const occurrences = [...taxes.matchAll(/pendiente/gi)].map((match) => match.index ?? -1);
-    assert.equal(occurrences.length, 1, 'una sola mención a «pendiente», la clave del backend');
     assert.match(taxes, /dt\.status === 'pendiente_tme'/);
+    // Toda mención es la clave del backend 'pendiente_tme' (comparación y copyValue), nunca copy visible.
+    assert.ok(occurrences.length >= 1, 'debe existir la clave del backend');
+    for (const index of occurrences) {
+      assert.equal(taxes.slice(index - 1, index + 'pendiente_tme'.length + 1), "'pendiente_tme'", `«pendiente» fuera de la clave del backend en ${index}`);
+    }
   });
 
   it('las copias «no disponible» dicen qué haría falta', () => {

@@ -66,6 +66,6 @@ test('la ficha pasa locale a metricLabel, termLabel y financial* y termLabel lo 
   assert.match(page, /financialVersionLabel\(metric\.definition_version, locale\)/);
   assert.match(page, /financialFormula\(metric\.formula, locale\)/);
   assert.match(page, /termLabel\(valuation\.model_type, locale\)/);
-  assert.equal((page.match(/termLabel\(item, locale\)/g) ?? []).length, 2);
+  assert.equal((page.match(/termLabel\(item, locale\)/g) ?? []).length, 3);
   assert.doesNotMatch(page, /map\(termLabel\)/);
 });

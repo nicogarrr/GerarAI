@@ -42,6 +42,14 @@ describe('guard móvil: inputs sin zoom automático de iOS (text-base en móvil)
             'select de vínculo con selectClass y altura móvil',
         );
     });
+    it('FundamentalModelPanels: selectClass (text-base móvil) lo usan todos los select del diario', () => {
+        const src = readFileSync('components/research/FundamentalModelPanels.tsx', 'utf8');
+        const selects = src.match(/<select [^>]*className=\{[^}]*\}/g) ?? [];
+        assert.ok(selects.length >= 3, 'esperaba al menos 3 select en el diario');
+        for (const select of selects) {
+            assert.match(select, /selectClass/, `select sin selectClass: ${select.slice(0, 80)}`);
+        }
+    });
     it('Textarea: fuente de móvil >=16px, sin fijar padding ni anillo', () => {
         // Contrato discriminante (Auditor, 19-nov): #6020 unifico la receta de
         // Textarea (px-4, borde gray-600, foco teal) y el guard fijaba la vieja
