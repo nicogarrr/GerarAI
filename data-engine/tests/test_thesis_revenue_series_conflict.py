@@ -134,3 +134,16 @@ def test_conflicto_en_otro_periodo_no_afecta(db):
     (claim,) = _claims(db)
     assert claim.status == "supported"
     assert "series_conflict" not in claim.metadata_
+
+
+def test_guardia_payload_incompleto_no_hay_conflicto(db):
+    """Sin periodo comparable, con valor no numerico o con valor 0 no se puede medir
+    ratio: no se acusa conflicto (y con valor 0 la division ni siquiera es segura)."""
+    from app.services import thesis_service as ts
+
+    c = _company(db)
+    _revenue_fact(db, c, 300)  # hecho conflictivo presente: si la guardia cae, se nota
+    base = {"claim_id": "CPT:revenue:x", "subject": "CPT", "predicate": "revenue", "source_id": 1}
+    assert ts._revenue_series_conflict(db, c.id, {**base, "period": None, "object": 100}) is None
+    assert ts._revenue_series_conflict(db, c.id, {**base, "period": "2025-12-31:FY", "object": "cien"}) is None
+    assert ts._revenue_series_conflict(db, c.id, {**base, "period": "2025-12-31:FY", "object": 0}) is None

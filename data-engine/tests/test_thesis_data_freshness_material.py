@@ -127,3 +127,17 @@ def test_sin_as_of_omite_criterio_precios(db: Session):
 ])
 def test_ancla_ultima_sesion_cerrada(as_of, esperado):
     assert _last_official_close_date(as_of) == esperado
+
+
+def test_dato_mas_reciente_que_el_cierre_se_conserva(db: Session):
+    """Un hecho actualizado DESPUÉS de la barra de cierre manda: la barra no lo pisa
+    (stamp > latest_seen es falso y latest_seen se queda con el hecho)."""
+    company = _company(db)
+    marca_hecho = AS_OF_TRAS_CIERRE + timedelta(minutes=10)
+    db.add(FinancialFact(company_id=company.id, metric="revenue", value=200,
+                         period="FY2025", updated_at=marca_hecho))
+    db.add(MarketPrice(company_id=company.id, date=SESION, close=10, source="yfinance",
+                       updated_at=AS_OF_TRAS_CIERRE))
+    db.commit()
+    seen = ThesisService().data_freshness(db, company.id, as_of=AS_OF_SESION_ABIERTA)
+    assert seen is not None and seen.replace(tzinfo=UTC) == marca_hecho
