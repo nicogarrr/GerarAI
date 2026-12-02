@@ -37,11 +37,33 @@ def test_tse_with_toronto_suffix_uses_tsx_close():
     )
 
 
-def test_tse_with_tokyo_suffix_or_no_suffix_stays_unknown():
-    # Tokio (.T) no tiene calendario en el código: regla de días naturales.
-    assert session_close_at(THU, "TSE", "7203.T") is None
+def test_tse_without_suffix_stays_unknown():
+    # «TSE» sin sufijo es ambiguo (Tokio o Toronto): regla de días naturales.
     assert session_close_at(THU, "TSE", "RY") is None
-    assert close_is_stale(THU, "TSE", 1, now=FRI_MORNING, ticker="7203.T") is True
+    assert session_close_at(THU, "TSE", None) is None
+
+
+def test_tokyo_close_is_1530_jst_by_suffix_or_label():
+    # 15:30 JST (UTC+9, sin horario de verano) = 06:30 UTC.
+    closed = datetime(2026, 10, 29, 6, 30, tzinfo=UTC)
+    assert session_close_at(THU, "TSE", "7203.T") == closed
+    assert session_close_at(THU, "XTKS") == closed
+    # Vale hasta 24 h después del cierre: a las 00:30 UTC del viernes (09:30 JST,
+    # sesión nueva ya abierta) el cierre de ayer sigue siendo el último; los
+    # días naturales lo marcaban caducado desde las 00:00 UTC.
+    assert close_is_stale(THU, "TSE", 1, now=datetime(2026, 10, 30, 0, 30, tzinfo=UTC), ticker="7203.T") is False
+    assert close_is_stale(THU, "TSE", 1, now=datetime(2026, 10, 30, 6, 29, tzinfo=UTC), ticker="7203.T") is False
+    assert close_is_stale(THU, "TSE", 1, now=datetime(2026, 10, 30, 6, 30, tzinfo=UTC), ticker="7203.T") is True
+
+
+def test_hong_kong_close_is_1610_hkt_by_suffix_or_label():
+    # 16:10 HKT (UTC+8) = 08:10 UTC, el último cierre aleatorio posible de la CAS.
+    closed = datetime(2026, 10, 29, 8, 10, tzinfo=UTC)
+    assert session_close_at(THU, "SEHK", "0700.HK") == closed
+    assert session_close_at(THU, "UNKNOWN", "0700.HK") == closed
+    assert session_close_at(THU, "XHKG") == closed
+    assert close_is_stale(THU, "SEHK", 1, now=datetime(2026, 10, 30, 8, 9, tzinfo=UTC), ticker="0700.HK") is False
+    assert close_is_stale(THU, "SEHK", 1, now=datetime(2026, 10, 30, 8, 10, tzinfo=UTC), ticker="0700.HK") is True
 
 
 def test_suffix_covers_unknown_label():
