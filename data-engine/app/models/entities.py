@@ -3559,6 +3559,9 @@ class ThesisComment(TenantOwnedMixin, Base, TimestampMixin):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     user_id: Mapped[str] = mapped_column(String(160))
     body: Mapped[str] = mapped_column(String(280))
+    # Nombre publico congelado al crear (fase 3): NULL en comentarios antiguos,
+    # que siguen mostrando el seudonimo por empresa.
+    author_username: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="visible", index=True)  # visible|hidden|removed
     hidden_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

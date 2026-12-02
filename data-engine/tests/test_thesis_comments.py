@@ -210,6 +210,35 @@ def test_pseudonym_stable_per_company_and_unlinkable_across_companies(engine):
     assert tc.pseudonym(1, "a", 1).startswith("Inversor #")
 
 
+def test_new_comment_shows_frozen_public_username(engine):
+    _setup(engine, holders=(1, 2))
+    tc.create_comment(_s(engine, 1, "u1", username="inversor_1"), "PLTR", GOOD)
+    seen = tc.list_comments(_s(engine, 2), "PLTR")
+    assert seen["comments"][0]["author"] == "inversor_1"
+
+
+def test_comment_without_frozen_name_keeps_pseudonym(engine):
+    # Comentarios anteriores a la fase 3 (author_username NULL): seudónimo.
+    _setup(engine, holders=(1,))
+    thesis_id = tc.votable_thesis(_s(engine, 1), "PLTR").id
+    with Session(engine) as db:
+        db.info["tenant_id"] = 1
+        db.add(ThesisComment(thesis_version_id=thesis_id, company_id=1,
+                             user_id="viejo", body="comentario anterior al cambio"))
+        db.commit()
+    seen = tc.list_comments(_s(engine, 1), "PLTR")
+    assert seen["comments"][0]["author"] == tc.pseudonym(1, "viejo", 1)
+    assert seen["comments"][0]["author"].startswith("Inversor #")
+
+
+def test_username_is_frozen_at_creation_not_at_read(engine):
+    _setup(engine, holders=(1,))
+    tc.create_comment(_s(engine, 1, "u1", username="nombre_a"), "PLTR", GOOD)
+    # Tras renombrar, lo ya escrito conserva el nombre con que se publicó.
+    seen = tc.list_comments(_s(engine, 1, "u1", username="nombre_b"), "PLTR")
+    assert seen["comments"][0]["author"] == "nombre_a"
+
+
 def test_list_shows_comments_across_tenants_without_identities(engine):
     _setup(engine, holders=(1, 2))
     tc.create_comment(_s(engine, 1, "secret-user"), "PLTR", GOOD)
