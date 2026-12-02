@@ -58,7 +58,17 @@ PEER_BUSINESS_FACTORS = ("factor_tags",)
 # y el orden lo decidía el ticker.
 PEER_SIZE_SCORE_LOG10_SPAN = 3.0
 NO_SAME_INDUSTRY_PEERS_REASON = "sin comparables de la misma industria"
+MEGACAP_THRESHOLD_USD = Decimal("50000000000")
+MEGACAP_MIN_PEER_RATIO = Decimal("50")
+_PRE_REVENUE_TYPES = frozenset({"pre_revenue", "mining_pre_revenue", "biotech_pre_revenue"})
 _UNKNOWN_LABELS = frozenset({"", "unknown", "n/a", "na", "none", "other"})
+
+
+def _is_pre_revenue(company: Any) -> bool:
+    ctype = str(getattr(company, "company_type", "") or "").strip().lower()
+    vmodel = str(getattr(company, "valuation_model", "") or "").strip().lower()
+    tags = {str(tag).strip().lower() for tag in (getattr(company, "factor_tags", None) or [])}
+    return ctype in _PRE_REVENUE_TYPES or vmodel == "pre_revenue" or "pre_revenue" in tags
 
 
 def _label(value: str | None) -> str | None:
@@ -347,10 +357,13 @@ class PeerComparisonService:
         # el universo entero en el IN — maestro + stubs + importaciones IBKR).
         market_caps = self._latest_market_caps_usd(db, [company.id, *keep_ids])
         target_market_cap = market_caps.get(company.id)
+        target_pre_revenue = _is_pre_revenue(company)
         scored: list[tuple[float, Company, list[str], dict]] = []
         eligibility_by_id: dict[int, str] = {}
         for candidate in candidates:
             if candidate.id in selected_ids:
+                continue
+            if _is_pre_revenue(candidate) != target_pre_revenue:
                 continue
             eligibility = peer_eligibility(
                 company,
@@ -402,6 +415,15 @@ class PeerComparisonService:
             seen_issuers |= issuer
             unique_scored.append(item)
         scored = unique_scored
+        if target_market_cap is not None and target_market_cap >= MEGACAP_THRESHOLD_USD:
+            min_peer_cap = target_market_cap / MEGACAP_MIN_PEER_RATIO
+            large_scored = [
+                item
+                for item in scored
+                if (cap := market_caps.get(item[1].id)) is not None and cap >= min_peer_cap
+            ]
+            if len(large_scored) >= MIN_PEER_SAMPLE:
+                scored = large_scored
         selected.extend(
             candidate
             for _, candidate, _, _ in scored[: max(0, limit - len(selected))]

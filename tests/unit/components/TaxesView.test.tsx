@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const { push, refresh, regen, getReport, getHoldings, toastSuccess, showError } = vi.hoisted(() => ({
+const { push, refresh, regen, getReport, getHoldings, getAdvisorPack, toastSuccess, showError } = vi.hoisted(() => ({
     push: vi.fn(), refresh: vi.fn(), regen: vi.fn(), getReport: vi.fn(), getHoldings: vi.fn(),
-    toastSuccess: vi.fn(), showError: vi.fn(),
+    getAdvisorPack: vi.fn(), toastSuccess: vi.fn(), showError: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
 vi.mock('@/lib/actions/taxes.actions', () => ({
-    regenerateTaxReport: regen, getTaxReport: getReport, getTaxHoldings: getHoldings, previewTaxFiling: vi.fn(),
+    regenerateTaxReport: regen,
+    getTaxReport: getReport,
+    getTaxHoldings: getHoldings,
+    previewTaxFiling: vi.fn(),
+    getTaxAdvisorPack: getAdvisorPack,
 }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: showError }));
@@ -149,6 +153,30 @@ describe('TaxesView posiciones y exportacion', () => {
         expect(text).toContain('"-10"');
         expect(text).not.toContain(`"'-10"`);
         expect(toastSuccess).toHaveBeenCalledWith('Resumen fiscal 2025 exportado');
+    });
+
+    it('descarga el pack CSV para asesoría llamando a getTaxAdvisorPack', async () => {
+        let blob: Blob | null = null;
+        (URL as any).createObjectURL = vi.fn((b: Blob) => { blob = b; return 'blob:pack'; });
+        (URL as any).revokeObjectURL = vi.fn();
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        getAdvisorPack.mockResolvedValue({
+            available: true,
+            fiscal_year: 2025,
+            filename: 'pack-asesor-2025.csv',
+            encoding: 'utf-8-sig',
+            media_type: 'text/csv',
+            content: '\ufeffSECCION;CONCEPTO_O_TICKER\nCABECERA;ejercicio;2025\n',
+            casillas_verified: true,
+            casillas_basis: 'Orden HAC/277/2026 (Renta 2025)',
+            disclaimer: 'Orientativo',
+        });
+        view();
+        fireEvent.click(screen.getByRole('button', { name: /Descargar pack asesor/i }));
+        await waitFor(() => expect(getAdvisorPack).toHaveBeenCalledWith(2025));
+        const text = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsText(blob!); });
+        expect(text).toContain('CABECERA;ejercicio;2025');
+        expect(toastSuccess).toHaveBeenCalledWith('Pack asesor 2025 descargado');
     });
 });
 

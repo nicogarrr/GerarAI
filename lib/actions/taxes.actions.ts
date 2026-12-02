@@ -26,6 +26,27 @@ export async function regenerateTaxReport(fiscalYear: number): Promise<TaxRecord
     });
 }
 
+export type TaxAdvisorPack = {
+    available: boolean;
+    fiscal_year: number;
+    filename: string;
+    encoding: string;
+    media_type: string;
+    content: string;
+    casillas_verified: boolean;
+    casillas_basis: string | null;
+    disclaimer: string;
+};
+
+/** GET /api/taxes/report/{fiscal_year}/advisor-pack — descarga pack CSV para asesoría */
+export async function getTaxAdvisorPack(fiscalYear: number): Promise<TaxAdvisorPack> {
+    await requireAuthenticatedUser();
+    return researchRequest<TaxAdvisorPack>(
+        `/api/taxes/report/${assertYear(fiscalYear, 'fiscalYear')}/advisor-pack`,
+        { cache: 'no-store' },
+    );
+}
+
 /** GET /api/taxes/modelo720/{fiscal_year}/thresholds — umbrales 720 por categoría (tri-estado) */
 export async function getModelo720Thresholds(fiscalYear: number): Promise<TaxRecord> {
     await requireAuthenticatedUser();

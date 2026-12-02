@@ -1,6 +1,8 @@
 {
   "year": "Ejercicio",
   "regenerate": "Regenerar",
+  "advisorPack": "Descargar pack asesor (CSV)",
+  "toastAdvisorPackDownloaded": "Pack asesor {year} descargado",
   "noReport": "Sin informe fiscal disponible para este año. Pulsa «Regenerar» para generarlo.",
   "meta": {
     "title": "Impuestos",

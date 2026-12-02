@@ -12,6 +12,64 @@ import re
 _NAME_NOISE = {"inc", "corp", "corporation", "company", "co", "holdings", "holding", "group",
                "limited", "ltd", "plc", "the", "sa", "ag", "nv", "class", "common", "stock"}
 MIN_BODY_MENTIONS = 3
+PROMOTIONAL_NOISE_MAX_MATERIALITY = 2
+
+_PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "listicle_stocks_to_buy",
+        re.compile(
+            r"\b(?:top|best|\d{1,2})\s+(?:\w+\s+){0,2}(?:stocks|shares|etfs?|picks)\s+to\s+"
+            r"(?:buy|own|watch|hold|sell|avoid)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "better_buy_clickbait",
+        re.compile(r"\bbetter\s+buy\b|\bwhich\s+is\s+(?:the\s+)?better\s+stock\b", re.IGNORECASE),
+    ),
+    (
+        "forget_ticker_clickbait",
+        re.compile(r"\bforget\s+[A-Z]{1,5}\b|\bbuy\s+this\s+(?:stock\s+)?instead\b", re.IGNORECASE),
+    ),
+    (
+        "is_stock_a_buy_now",
+        re.compile(
+            r"\bis\s+.{1,40}\s+(?:stock\s+)?a\s+buy(?:\s+(?:right\s+now|now|today|in\s+20\d{2}))?\??",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "backtest_clickbait",
+        re.compile(r"\bif\s+you(?:'d|\s+had)?\s+invested\s+[\$€£]?\d", re.IGNORECASE),
+    ),
+    (
+        "millionaire_hype",
+        re.compile(r"\bmillionaire[- ]maker\b|\bretire\s+a\s+millionaire\b", re.IGNORECASE),
+    ),
+    (
+        "advertorial_or_sponsored",
+        re.compile(
+            r"\b(?:sponsored\s+content|paid\s+advertisement|advertorial|contenido\s+patrocinado|"
+            r"publicidad\s+pagada|mejores\s+acciones\s+para\s+comprar|motley\s+fool\s+stock\s+advisor|"
+            r"zacks\s+rank\s*#)\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def is_promotional_noise(
+    *, headline: str | None, text: str, source: str | None = None,
+) -> str | None:
+    """Detecta titulares promocionales, listicles o advertorials de bajo valor fundamental."""
+    lead = (headline or "").strip() or (text or "")[:300].strip()
+    haystack = f"{lead}\n{(source or '').strip()}".strip()
+    if not haystack:
+        return None
+    for reason, pattern in _PROMOTIONAL_PATTERNS:
+        if pattern.search(haystack):
+            return reason
+    return None
 
 
 def _company_terms(ticker: str | None, name: str | None) -> list[str]:

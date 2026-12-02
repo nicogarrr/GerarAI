@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.services import tax_declarant_service
+from app.services.tax_advisor_export import build_advisor_pack
 from app.services.tax_modelo720_file import Modelo720FileService
 from app.services.tax_modelo720_service import Modelo720Service
 from app.services.tax_report_service import TaxReportService, build_tax_summary_rows
@@ -34,6 +35,19 @@ def tax_report(
     _validate_year(fiscal_year)
     try:
         return TaxReportService().get_report(db, fiscal_year)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/report/{fiscal_year}/advisor-pack")
+def tax_advisor_pack(
+    fiscal_year: int,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Pack CSV orientativo para asesoría fiscal (IRPF + Modelo 720). Solo lectura."""
+    _validate_year(fiscal_year)
+    try:
+        return build_advisor_pack(db, fiscal_year)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
