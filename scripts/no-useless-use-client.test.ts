@@ -75,6 +75,10 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/research/ThesisCommunityCard.tsx':
+    'useState y handlers para votar, publicar, editar, borrar y reportar sin recargar la tesis; useT/useFormat leen el locale y los formatos del cliente.',
+  'components/research/ThesisModerationQueue.tsx':
+    'useState y handlers para restaurar/retirar con confirmación en la cola del propietario; useT lee el locale del cliente.',
   'components/portfolio/AutoSyncDividends.tsx':
     'useEffect lanza la ingesta automática una vez por sesión (sessionStorage), useState mantiene working/failed/done y useRouter refresca la pestaña al terminar.',
   'components/portfolio/CashBalanceDialog.tsx':

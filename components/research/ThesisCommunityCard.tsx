@@ -295,7 +295,7 @@ export function ThesisCommunityCard({
               rows={3}
               onChange={(event) => setDraft(event.target.value)}
               placeholder={t('ui.thesisCommunity.placeholder')}
-              className="w-full rounded-lg border border-gray-700 bg-transparent p-3 text-sm text-gray-100 placeholder:text-gray-600 focus:border-gray-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-700 bg-transparent p-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-gray-500 focus:outline-none sm:text-sm"
             />
             <div className="mt-1 flex items-center justify-between gap-3">
               <p className="text-xs text-gray-500">
