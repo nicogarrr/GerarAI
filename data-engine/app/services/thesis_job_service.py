@@ -938,10 +938,17 @@ def run_thesis_job(run_id: int) -> None:
                             payload["ticker"],
                             wacc_refresh.get("missing"),
                         )
+                    # Derivar de los hechos ya ingeridos todo lo que se pueda
+                    # calcular (ROIC, márgenes, FCF/acción, deuda neta...). El
+                    # LLM no debe hacer aritmética ni inventar lo que una
+                    # fórmula puede obtener de los datos oficiales.
+                    from app.services.metric_calculation_service import MetricCalculationService
+
+                    MetricCalculationService().calculate_all(db, _wacc_company, persist=True)
             except Exception as exc:  # noqa: BLE001 - nunca rompe la generación
                 db.rollback()
                 logger.warning(
-                    "thesis job %s: WACC automático omitido (%s)",
+                    "thesis job %s: WACC/métricas automáticos omitidos (%s)",
                     payload["ticker"],
                     type(exc).__name__,
                 )
