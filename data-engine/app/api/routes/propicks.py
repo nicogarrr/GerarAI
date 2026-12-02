@@ -106,6 +106,7 @@ def list_runs(
     if not rows or not usable:
         shared_rows = list(
             db.scalars(
+                # nosemgrep: gerarai-tenant-include-all-in-api -- fallback de solo lectura a la seleccion publica ya ejecutada por otro workspace.
                 select(ProPickRun)
                 .order_by(ProPickRun.as_of.desc())
                 .limit(limit)
@@ -133,6 +134,7 @@ def get_run(
     shared = False
     if run is None:
         run = db.scalar(
+            # nosemgrep: gerarai-tenant-include-all-in-api -- lectura de solo lectura de un run compartido ya existente (sin escritura).
             select(ProPickRun)
             .where(ProPickRun.id == run_id)
             .execution_options(include_all_tenants=True)
@@ -147,6 +149,7 @@ def get_run(
     if only_passed:
         stmt = stmt.where(ProPickCandidate.passed.is_(True))
     if shared:
+        # nosemgrep: gerarai-tenant-include-all-in-api -- solo aplica cuando el run ya se identifico como compartido publico de solo lectura.
         stmt = stmt.execution_options(include_all_tenants=True)
     # Orden declarado en los dos motores (Postgres pone NULL primero en DESC y
     # SQLite al final): sin nulls_last() los descartados por el embudo

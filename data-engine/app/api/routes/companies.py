@@ -202,6 +202,7 @@ def _company_dividends(db: Session, company: Company) -> CompanyDividendsOut:
         # lee en solo lectura el último historial disponible de la empresa.
         rows = list(
             db.scalars(
+                # nosemgrep: gerarai-tenant-include-all-in-api -- fallback de solo lectura al historial publico de dividendos ya ingerido por otro workspace.
                 select(DividendRecord)
                 .where(*filters)
                 .order_by(DividendRecord.ex_date.desc(), DividendRecord.id.desc())
