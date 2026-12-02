@@ -95,3 +95,46 @@ def test_evidence_gate_rejects_malformed_time_and_alternate_forms():
         assert gate(_case([{**base, "as_of": bad}]))["passed"] is False, bad
     for good in ("2026-09-01T10:30", "2026-09-01T10:30:00+02:00"):
         assert gate(_case([{**base, "as_of": good}]))["passed"] is True, good
+
+
+def _fresh_case(as_of, generated="2026-09-10", limit=400, claims=None):
+    return {
+        "artifact": {
+            "generated_at": generated,
+            "claims": claims or [{"text": "x", "material": True, "evidence_ids": ["ev-1"]}],
+            "evidence": [{"id": "ev-1", "as_of": as_of}],
+        },
+        "expected": {"max_evidence_age_days": limit},
+    }
+
+
+def test_freshness_gate_limits_and_future_dates():
+    from evals.gates import gate_evidence_fresh as gate
+
+    assert gate(_fresh_case("2026-09-10"))["passed"] is True
+    assert gate(_fresh_case("2025-08-06"))["passed"] is True  # exactamente 400 dias
+    assert gate(_fresh_case("2025-08-05"))["passed"] is False  # 401 dias
+    assert gate(_fresh_case("2026-09-11"))["passed"] is False  # posterior a la tesis
+    assert gate(_fresh_case("2026-09-10T08:00:00Z"))["passed"] is True
+    assert gate(_fresh_case("ayer"))["passed"] is False
+
+
+def test_freshness_gate_fails_when_case_is_underspecified():
+    from evals.gates import gate_evidence_fresh as gate
+
+    for bad in (_fresh_case("2026-09-10", generated=None), _fresh_case("2026-09-10", limit=None), _fresh_case("2026-09-10", limit=True), _fresh_case("2026-09-10", limit=-1)):
+        assert gate(bad)["passed"] is False
+
+
+def test_freshness_gate_ignores_uncited_and_nonmaterial_evidence():
+    from evals.gates import gate_evidence_fresh as gate
+
+    nonmaterial = [{"text": "x", "material": False, "evidence_ids": ["ev-1"]}]
+    assert gate(_fresh_case("2000-01-01", claims=nonmaterial))["passed"] is True
+
+
+def test_freshness_gate_rejects_negative_limit_even_without_cited_evidence():
+    from evals.gates import gate_evidence_fresh as gate
+
+    nonmaterial = [{"text": "x", "material": False, "evidence_ids": []}]
+    assert gate(_fresh_case("2026-09-10", limit=-1, claims=nonmaterial))["passed"] is False
