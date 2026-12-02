@@ -428,3 +428,19 @@ def test_stored_evidence_only_no_pide_aprobacion(db, monkeypatch):
                         lambda *a, **k: llamadas.append(a))
     service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
     assert llamadas == []
+
+
+def test_tesis_normal_si_pide_aprobacion(db, monkeypatch):
+    """Camino positivo: una tesis normal (no tracked) sí dispara la petición."""
+    import app.services.thesis_approval_service as approval_mod
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    monkeypatch.setattr(ThesisEvidenceService, "collect", lambda *a, **k: {})
+    llamadas = []
+    monkeypatch.setattr(approval_mod, "maybe_request_thesis_approval",
+                        lambda *a, **k: llamadas.append(a))
+    thesis = service._generate_atomic(db, "POOL", force_new_version=True)
+    assert len(llamadas) == 1
+    assert llamadas[0][1].id == thesis.id
+    assert llamadas[0][2] == "POOL"

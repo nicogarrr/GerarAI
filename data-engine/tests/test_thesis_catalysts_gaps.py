@@ -208,3 +208,49 @@ def test_con_fecha_en_evidence_no_se_consulta_la_tabla(db):
     ev = {"sources": {"earnings": {"status": "ok", "next_date": "2027-01-15"}}}
     cats = ThesisService()._catalysts(ev, db=db, company=company)
     assert [c["date"] for c in cats if c["source"] == "earnings_calendar"] == ["2027-01-15"]
+
+
+def test_nota_ir_con_fecha_a_mas_de_400_dias_no_entra(db):
+    company = _company(db)
+    lejos = date.today() + timedelta(days=401)
+    titulo = "KO Co announces results on " + lejos.strftime("%B") + f" {lejos.day}, {lejos.year}"
+    db.add(Document(company_id=company.id, title=titulo, source_type="IR",
+                    published_at=datetime.now(UTC)))
+    db.commit()
+    cats = ThesisService()._catalysts({}, db=db, company=company)
+    assert [c for c in cats if c["source"] == "ir_announcement"] == []
+
+
+def test_nota_ir_con_fecha_de_hoy_no_es_futura(db):
+    company = _company(db)
+    hoy = date.today()
+    titulo = "KO Co announces results on " + hoy.strftime("%B") + f" {hoy.day}, {hoy.year}"
+    db.add(Document(company_id=company.id, title=titulo, source_type="IR",
+                    published_at=datetime.now(UTC)))
+    db.commit()
+    cats = ThesisService()._catalysts({}, db=db, company=company)
+    assert [c for c in cats if c["source"] == "ir_announcement"] == []
+
+
+def test_nota_ir_no_se_ensalza_si_ya_hay_catalizadores_reales(db):
+    """El fallback IR solo corre cuando NO hay ninguna fecha real."""
+    company = _company(db)
+    futuro = date.today() + timedelta(days=30)
+    titulo = "KO Co announces results on " + futuro.strftime("%B") + f" {futuro.day}, {futuro.year}"
+    db.add(Document(company_id=company.id, title=titulo, source_type="IR",
+                    published_at=datetime.now(UTC)))
+    db.commit()
+    ev = {"sources": {"earnings": {"status": "ok", "next_date": "2027-01-15"}}}
+    cats = ThesisService()._catalysts(ev, db=db, company=company)
+    assert [c["source"] for c in cats] == ["earnings_calendar"]
+
+
+def test_documento_no_ir_no_alimenta_el_fallback(db):
+    company = _company(db)
+    futuro = date.today() + timedelta(days=30)
+    titulo = "KO Co announces results on " + futuro.strftime("%B") + f" {futuro.day}, {futuro.year}"
+    db.add(Document(company_id=company.id, title=titulo, source_type="press_release",
+                    published_at=datetime.now(UTC)))
+    db.commit()
+    cats = ThesisService()._catalysts({}, db=db, company=company)
+    assert [c for c in cats if c["source"] == "ir_announcement"] == []
