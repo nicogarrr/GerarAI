@@ -97,3 +97,29 @@ def test_freshness_market_price_stays_global(db: Session):
                        updated_at=datetime(2026, 9, 22, 21, 35, tzinfo=UTC)))
     db.commit()
     assert service.data_freshness(db, company2.id, as_of=datetime(2026, 9, 22, 18, 0, tzinfo=UTC)) is None
+
+
+def test_freshness_filtra_tenant_aunque_falle_el_listener(db: Session):
+    """Segunda capa (F317): aunque el listener ORM no esté, el filtro explícito
+    del propio data_freshness sigue excluyendo las filas del otro tenant."""
+    from sqlalchemy import event
+
+    from app.core.database import _scope_tenant_queries
+
+    company = _company(db)
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    db.info["tenant_id"] = "tenant-test"
+    db.add(FinancialFact(company_id=company.id, metric="revenue", value=100,
+                         period="FY2025", updated_at=base))
+    db.commit()
+    db.info["tenant_id"] = 999
+    db.add(FinancialFact(company_id=company.id, metric="revenue", value=200,
+                         period="FY2025", updated_at=base + timedelta(days=10)))
+    db.commit()
+    db.info["tenant_id"] = "tenant-test"
+    event.remove(Session, "do_orm_execute", _scope_tenant_queries)
+    try:
+        seen = ThesisService().data_freshness(db, company.id)
+        assert seen is not None and seen.replace(tzinfo=UTC) == base
+    finally:
+        event.listen(Session, "do_orm_execute", _scope_tenant_queries)

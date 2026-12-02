@@ -183,3 +183,194 @@ def test_force_new_version_creates_new_version_even_with_same_fingerprint(db, mo
     assert second.id != first.id
     assert second.version == first.version + 1
     assert _version_count(db) == 2
+
+
+# --- _generate_with_scope: guardia del savepoint y fases ---------------------
+
+def test_fallo_de_generacion_revierte_el_savepoint_y_relanza(db, monkeypatch):
+    """Con savepoint vivo el fallo lo revierte y el error ORIGINAL es el que sube."""
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+
+    def boom(*a, **k):
+        raise RuntimeError("modelo roto")
+
+    monkeypatch.setattr(module.LongTermModelService, "build", boom)
+    savepoints = []
+    real_begin_nested = db.begin_nested
+
+    def spy():
+        sp = real_begin_nested()
+        savepoints.append(sp)
+        return sp
+
+    monkeypatch.setattr(db, "begin_nested", spy)
+    with pytest.raises(RuntimeError, match="modelo roto"):
+        service.generate(db, "POOL", stored_evidence_only=True)
+    assert savepoints and not savepoints[0].is_active
+
+
+def test_savepoint_cerrado_no_se_revierte_dos_veces(db, monkeypatch):
+    """Si la fase ya confirmó y cerró el savepoint, el fallo no intenta revertirlo
+    (antes: ResourceClosedError enmascaraba el fallo real)."""
+    from unittest.mock import MagicMock
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+
+    def boom(*a, **k):
+        raise RuntimeError("modelo roto")
+
+    monkeypatch.setattr(module.LongTermModelService, "build", boom)
+    savepoint = MagicMock()
+    savepoint.is_active = False
+    monkeypatch.setattr(db, "begin_nested", lambda: savepoint)
+    with pytest.raises(RuntimeError, match="modelo roto"):
+        service.generate(db, "POOL", stored_evidence_only=True)
+    savepoint.rollback.assert_not_called()
+
+
+def test_savepoint_rollback_que_falla_no_enmascara_el_error(db, monkeypatch):
+    """Un rollback que revienta se registra y el error original sigue subiendo."""
+    from unittest.mock import MagicMock
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+
+    def boom(*a, **k):
+        raise RuntimeError("modelo roto")
+
+    monkeypatch.setattr(module.LongTermModelService, "build", boom)
+    savepoint = MagicMock()
+    savepoint.is_active = True
+    savepoint.rollback.side_effect = RuntimeError("ResourceClosedError")
+    monkeypatch.setattr(db, "begin_nested", lambda: savepoint)
+    with pytest.raises(RuntimeError, match="modelo roto"):
+        service.generate(db, "POOL", stored_evidence_only=True)
+    savepoint.rollback.assert_called_once_with()
+
+
+def test_phase_callback_recibe_las_fases_reales(db, monkeypatch):
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    fases = []
+    service._generate_atomic(
+        db, "POOL", force_new_version=True, phase_callback=fases.append,
+        stored_evidence_only=True,
+    )
+    assert fases[:3] == ["collect_evidence", "build_fundamental_model", "run_valuation"]
+
+
+def test_ticker_desconocido_lanza(db, monkeypatch):
+    service = _service(monkeypatch, VALUATION_OK)
+    with pytest.raises(ValueError, match="Unknown ticker"):
+        service._generate_atomic(db, "NOPE", stored_evidence_only=True)
+
+
+# --- _generate_atomic: evidencia y gates que no rompen la tesis --------------
+
+def test_sin_stored_usa_collect_y_si_falla_sigue_sin_evidencia(db, monkeypatch):
+    """No stored: la evidencia viene de collect; si collect cae, la tesis sale igual."""
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    llamadas = []
+    monkeypatch.setattr(
+        ThesisEvidenceService, "collect",
+        lambda self, db, company: llamadas.append(company.ticker) or {"sources": {}},
+    )
+    service._generate_atomic(db, "POOL", force_new_version=True)
+    assert llamadas == ["POOL"]
+
+    def boom(*a, **k):
+        raise RuntimeError("red caida")
+
+    monkeypatch.setattr(ThesisEvidenceService, "collect", boom)
+    service._generate_atomic(db, "POOL", force_new_version=True)
+    assert _version_count(db) == 2
+
+
+def test_evidencia_guardada_no_pisa_la_del_recibo(db, monkeypatch):
+    """Merge por setdefault: lo que ya venía en el recibo SEC manda sobre lo guardado."""
+    import app.services.tracked_evidence as tracked_mod
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    monkeypatch.setattr(
+        tracked_mod, "tracked_evidence",
+        lambda receipt: {"sources": {"news": {"items": [{"title": "recibo"}]}}},
+    )
+    monkeypatch.setattr(
+        ThesisEvidenceService, "collect_stored",
+        lambda *a: {"sources": {"news": {"items": [{"title": "guardado"}]}, "filings": {"items": [{"form": "10-K"}]}}},
+    )
+    capturado = {}
+
+    def huella(db, company, valuation, model, news_items, *, include_price=True):
+        capturado["news_items"] = list(news_items)
+        return "huella"
+
+    monkeypatch.setattr(service, "_input_fingerprint", huella)
+    service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert [i["title"] for i in capturado["news_items"]] == ["recibo"]
+
+
+def test_merge_de_evidencia_guardada_que_falla_no_rompe(db, monkeypatch):
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+
+    def boom(*a, **k):
+        raise RuntimeError("lectura rota")
+
+    monkeypatch.setattr(ThesisEvidenceService, "collect_stored", boom)
+    service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert _version_count(db) == 1
+
+
+def test_control_de_consenso_que_falla_se_registra_en_la_traza(db, monkeypatch):
+    import app.services.thesis_consensus_service as consensus_mod
+    import app.valuation.engines.base as engines_base
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+
+    def boom(*a, **k):
+        raise RuntimeError("fuente caida")
+
+    monkeypatch.setattr(consensus_mod, "apply_consensus_control", boom)
+    capturado = {}
+    monkeypatch.setattr(engines_base, "apply_publication_blockers",
+                        lambda v: capturado.setdefault("v", v))
+    service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert capturado["v"]["consensus_check"] == {"status": "error:RuntimeError"}
+
+
+def test_puerta_de_impulsores_que_falla_se_registra_en_la_traza(db, monkeypatch):
+    import app.services.value_driver_publication_service as drivers_mod
+    import app.valuation.engines.base as engines_base
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+
+    def boom(*a, **k):
+        raise RuntimeError("inventario roto")
+
+    monkeypatch.setattr(drivers_mod, "value_driver_gate", boom)
+    capturado = {}
+    monkeypatch.setattr(engines_base, "apply_publication_blockers",
+                        lambda v: capturado.setdefault("v", v))
+    service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert capturado["v"]["value_drivers"] == {"status": "error:RuntimeError"}
+
+
+def test_sincronizacion_de_blockers_que_falla_no_rompe_la_tesis(db, monkeypatch):
+    import app.valuation.engines.base as engines_base
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+
+    def boom(v):
+        raise RuntimeError("blockers rotos")
+
+    monkeypatch.setattr(engines_base, "apply_publication_blockers", boom)
+    service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert _version_count(db) == 1

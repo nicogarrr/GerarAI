@@ -147,3 +147,50 @@ def test_guardia_payload_incompleto_no_hay_conflicto(db):
     assert ts._revenue_series_conflict(db, c.id, {**base, "period": None, "object": 100}) is None
     assert ts._revenue_series_conflict(db, c.id, {**base, "period": "2025-12-31:FY", "object": "cien"}) is None
     assert ts._revenue_series_conflict(db, c.id, {**base, "period": "2025-12-31:FY", "object": 0}) is None
+
+
+def test_otro_hecho_a_cero_se_salta_sin_dividir(db):
+    """Un hecho reportado a 0 no puede medir ratio (division por cero): se salta."""
+    from app.services import thesis_service as ts
+
+    c = _company(db)
+    _revenue_fact(db, c, 0)
+    assert ts._revenue_series_conflict(db, c.id, _payload(c, 100, _doc(db, c))) is None
+
+
+def test_ratio_exactamente_2x_no_es_conflicto(db):
+    """La frontera es >2x, no >=: una divergencia de exactamente 2x no avisa."""
+    from app.services import thesis_service as ts
+
+    c = _company(db)
+    _revenue_fact(db, c, 200)
+    assert ts._revenue_series_conflict(db, c.id, _payload(c, 100, _doc(db, c))) is None
+
+
+def test_ratio_justo_por_encima_de_2x_si_es_conflicto(db):
+    from app.services import thesis_service as ts
+
+    c = _company(db)
+    _revenue_fact(db, c, 201)
+    out = ts._revenue_series_conflict(db, c.id, _payload(c, 100, _doc(db, c)))
+    assert out is not None and out["conflicting_value"] == 201.0
+
+
+def test_ratio_se_guarda_redondeado_a_3_decimales(db):
+    from app.services import thesis_service as ts
+
+    c = _company(db)
+    _revenue_fact(db, c, 1000)
+    out = ts._revenue_series_conflict(db, c.id, _payload(c, 300, _doc(db, c)))
+    assert out["ratio"] == 3.333
+
+
+def test_claim_sin_fuente_no_se_evalua(db):
+    """Sin source_id el claim no traza a un hecho concreto: no se le busca conflicto."""
+    from app.services import thesis_service as ts
+
+    c = _company(db)
+    _revenue_fact(db, c, 1000)
+    payload = _payload(c, 100, _doc(db, c))
+    payload["source_id"] = None
+    assert ts._revenue_series_conflict(db, c.id, payload) is None
