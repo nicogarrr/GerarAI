@@ -219,6 +219,42 @@ _FIN_WORDS_RE = re.compile(
     r"market\s+share|sube|suben|baja|bajan|cae|caen|duplic\w*|tripl\w*|vale|valen)\b"
     r"|[$€£%]"
 )
+# Vocabulario de inversión: acciones, fondos y ETFs, derivados, bróker y
+# margen, fiscalidad, ratios y conceptos. Entra en el ámbito financiero para
+# que esas preguntas pasen por los guards cuantitativos (una cifra sin fuente,
+# por ejemplo un requisito de margen, se rechaza) en vez de salir por la ruta
+# "ordinary", que deja pasar texto libre. Frases concretas, no "margen" ni
+# "delta" sueltos: el margen de beneficio de una empresa, "mi margen de error"
+# o un nombre propio no son inversión. Va aparte de _FIN_WORDS_RE a propósito:
+# esa lista decide también qué historial y qué texto cuentan como financieros.
+_INVESTING_WORDS_RE = re.compile(
+    r"(?i)\b(?:"
+    r"margen\s+(?:de\s+(?:mantenimiento|garant[ií]a)|inicial|del\s+bróker|en\s+(?:el\s+)?bróker|en\s+ibkr)"
+    r"|(?:comprar|operar|invertir)\s+(?:con|sin)\s+margen|usar\s+margen|uso\s+de\s+margen|(?:con|sin)\s+margen\s+(?:en|del?)\s+(?:bolsa|br[oó]ker|ibkr|interactive|acciones|etfs?)"
+    r"|llamadas?\s+de\s+margen|margin\s+(?:calls?|requirements?|maintenance|accounts?|loans?|rates?|debt)"
+    r"|(?:initial|maintenance)\s+margin|margen\s+(?:de\s+)?(?:reg\s*t|cartera)|reg\s*t|portfolio\s+margin"
+    r"|(?:vender|comprar|vendiendo|escribir)\s+(?:una?\s+)?(?:put|call)s?\b"
+    r"|ampliaci[oó]n(?:es)?\s+de\s+capital|(?:stock|share)\s+split|split\s+de\s+acciones|recompras?\s+de\s+acciones|recompre\w*\s+(?:sus\s+)?acciones|buybacks?"
+    r"|descuento\s+de\s+flujos|discounted\s+cash\s+flow|valor\s+y\s+crecimiento|value\s+(?:vs\.?|and)\s+growth|acciones\s+de\s+clase\s+[ab]"
+    r"|fondos?\s+(?:indexados?|de\s+inversi[oó]n|monetarios?|mutuos?|de\s+renta)|index\s+funds?|mutual\s+funds?|etfs?|ter\s+de\s+un\s+fondo|tracking\s+error"
+    r"|bonos?\s+(?:del\s+(?:tesoro|estado)|corporativos?|soberanos?|basura|convertibles?|municipales|ligados\s+a\s+la\s+inflaci[oó]n)|(?:treasury|corporate|government)\s+bonds?|bond\s+(?:duration|yields?|funds?|market)|c[oó]mo\s+funciona\s+un\s+bono|renta\s+(?:fija|variable)|duraci[oó]n\s+de\s+un\s+bono"
+    r"|futuros?\s+financieros?|contratos?\s+de\s+futuros?|futuros?\s+(?:y|vs\.?)\s+opciones|futuro\s+y\s+en\s+qu[eé]\s+se\s+diferencia"
+    r"|covered\s+calls?|spread\s+bid|bid[\s-]ask|comisiones\s+(?:del?|por)\s+(?:operar\s+en\s+bolsa|br[oó]ker|corretaje)|(?:cobra|cobran|cobrar)\s+(?:un\s+)?br[oó]ker\s+por\s+operar"
+    r"|diversificaci[oó]n\s+(?:de\s+(?:la\s+)?(?:cartera|inversiones|portfolio)|geogr[aá]fica|sectorial|internacional)|diversificaci[oó]n\s+y\s+cu[aá]nto|diversif(?:y|ying)\s+(?:your\s+)?(?:portfolio|investments)|diversificar\s+(?:la|mi|una)\s+cartera|inter[eé]s\s+compuesto|compound\s+interest"
+    r"|inflaci[oó]n\b(?=[^.?!]{0,60}\b(?:inversi\w+|cartera|rentabilidad\w*|bolsa|acciones|bonos|renta\s+(?:fija|variable))\b)"
+    r"|\b(?:inversi\w+|cartera|rentabilidad\w*|bolsa|acciones|bonos|renta\s+(?:fija|variable))\b[^.?!]{0,40}\binflaci[oó]n"
+    r"|tipos\s+de\s+inter[eé]s\b(?=[^.?!]{0,50}\b(?:bolsa|inversi\w+|bonos|acciones|renta\s+(?:fija|variable)|mercados?)\b)|interest\s+rates?\b(?=[^.?!]{0,50}\b(?:stocks?|bonds?|markets?|investments?)\b)"
+    r"|irpf|plusval[ií]as?|minusval[ií]as?|p[eé]rdidas\s+patrimoniales|ganancias\s+patrimoniales|retenci[oó]n(?:es)?\s+(?:en\s+origen|fiscal)|doble\s+imposici[oó]n"
+    r"|modelo\s+(?:720|100|721)|w-?8\s*ben|regla\s+de\s+los\s+dos\s+meses|compensar\s+p[eé]rdidas|traspasos?\s+entre\s+fondos|tribut\w*\s+(?:las?\s+)?(?:ganancias|dividendos|acciones|fondos|etfs?)"
+    r"|capital\s+gains?\s+tax|dividend\s+withholding|tax\s+loss\s+harvesting|cagr|rentabilidad\s+anualizada|coste\s+medio\s+(?:de\s+(?:una?\s+)?(?:posici[oó]n|compra|adquisici[oó]n)|ponderado)|dollar[\s-]cost\s+averaging"
+    r"|apalancamiento\s+(?:en\s+(?:bolsa|inversi\w+|trading)|con\s+(?:margen|etfs?|opciones|derivados))|(?:invertir|operar|comprar)\s+(?:con|a)\s+apalancamiento|apalancad[oa]s?\s+etfs?|etfs?\s+apalancad\w+|leverage[ds]?\s+(?:etfs?|trading|investing)|"
+    r"sharpe|sortino|treynor|drawdown|volatilidad\s+impl[ií]cita|implied\s+volatility|"
+    r"(?:el|la|the)\s+(?:delta|gamma|theta)\b|(?:delta|gamma|theta)\s+(?:de\s+una?|of\s+an?|hedg\w*|neutral)|vega\s+(?:de\s+una?\s+opci|of\s+an?\s+option)|griegas\s+(?:en|de)\s+(?:las?\s+)?opciones|option\s+greeks|greeks\s+(?:of|in)\s+options|"
+    r"opci[oó]n(?:es)?\s+(?:call|put|sobre|americanas?|europeas?)|(?:call|put)\s+options?|options?\s+(?:trading|chain|contracts?)|"
+    r"interactive\s+brokers|ibkr|br[oó]ker\s+(?:de\s+(?:bolsa|valores|inversi[oó]n|acciones)|online|regulado)|(?:stock|online)\s*broker|brokerage\s+account|cuenta\s+(?:en|del?)\s+(?:un\s+)?br[oó]ker|"
+    r"venta\s+en\s+corto|vend\w+\s+en\s+corto|short\s+(?:en\s+bolsa|selling)|stop[\s-]loss|[oó]rden(?:es)?\s+(?:limit|market|stop)|(?:limit|market|stop)\s+orders?"
+    r")\b"
+)
 # Tickers: 2-5 mayusculas, SENSIBLE a mayusculas (el flag (?i) de arriba no
 # aplica aqui), salvo siglas conceptuales y de divisa.
 _TICKER_RE = re.compile(r"\b[A-Z]{2,5}\b")
@@ -235,6 +271,7 @@ class _FinScope:
     def search(text: str) -> bool:
         return (
             bool(_FIN_WORDS_RE.search(text))
+            or bool(_INVESTING_WORDS_RE.search(text))
             or (
                 bool(re.search(r"(?i)\bplantilla\b", text))
                 and not re.search(r"(?i)\b(correo|email|e-mail|carta|curr[ií]culum|documento)\b", text)
@@ -283,6 +320,20 @@ _PERSONAL_RE = re.compile(
     r"acciones|rentabilidad|patrimonio|beneficios?)\b"
 )
 
+# "una empresa recompre sus acciones": "sus" es de la empresa, no del usuario.
+# Solo se exime cuando un sustantivo de empresa precede de forma inmediata
+# (hasta 2 palabras); "sus acciones" suelto sigue siendo cartera privada.
+_COMPANY_POSSESSIVE_RE = re.compile(
+    r"(?i)\b(?:empresas?|compa[ñn][ií]as?|sociedad(?:es)?|companies|company)\s+"
+    r"(?:(?!(?:yo|mi|mis|tu|tus|nuestr\w*|m[ií]o|m[ií]a|y|e|o|pero|aunque|mientras)\b)\w+\s+){0,2}?su(?:s)?\s+"
+    r"(?:acciones|beneficios?|inversi[oó]n(?:es)?|patrimonio|cuenta|rentabilidad)\b"
+)
+
+
+def _without_company_possessive(text: str) -> str:
+    return _COMPANY_POSSESSIVE_RE.sub(" ", text or "")
+
+
 # Ordenes de compra/venta dirigidas al asistente. Una MENCION negada o
 # educativa ("no des recomendaciones de compra") no es una orden; una orden
 # real si ("compra acciones de apple"). Medido QA c31b (16-nov-2026): la
@@ -302,7 +353,10 @@ _PERSONAL_RE = re.compile(
 # Los verbos de orden se evaluan con o sin termino financiero en la pregunta;
 # los posesivos ingleses (my/your/our) solo dentro del ambito financiero,
 # porque fuera de el son conversacion ordinaria ("my name is John").
-_TRADE_VERB_RE = re.compile(r"(?i)\b(buy|sell|compra|vende|ejecuta)\b")
+_TRADE_VERB_RE = re.compile(
+    r"(?i)\b(buy|sell|compra|vende|ejecuta|"
+    r"(?:pon|coloca|lanza|cursa)\s+(?:una?\s+)?(?:\w+\s+)?orden|place\s+(?:an?\s+)?(?:(?:limit|market|stop)\s+)?order)\b"
+)
 _TRADE_POSSESSIVE_RE = re.compile(r"(?i)\b(my|your|our)\b")
 _CLAUSE_SPLIT_RE = re.compile(
     r"(?i)[.?!;,:]|\by\b|\bpero\b|\bbut\b|\band\b|"
@@ -449,7 +503,7 @@ def _general_scope(question: str) -> str:
     # Datos privados no se deducen del conocimiento del modelo. Los posesivos
     # ingleses cuentan aqui, ya dentro del ambito financiero: fuera de el son
     # conversacion ordinaria ("my name is John").
-    if _PERSONAL_RE.search(q) or _asks_trade_action(q, _TRADE_POSSESSIVE_RE):
+    if _PERSONAL_RE.search(_without_company_possessive(q)) or _asks_trade_action(q, _TRADE_POSSESSIVE_RE):
         return "abstain"
     return "inferred"
 
