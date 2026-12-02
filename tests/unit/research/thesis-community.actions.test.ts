@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const request = vi.fn();
+const auth = vi.fn();
+vi.mock('@/lib/research/client', () => ({
+  researchRequest: (...a: unknown[]) => request(...a),
+  jsonBody: (v: unknown) => JSON.stringify(v),
+}));
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: () => auth() }));
+
+import { AppError } from '@/lib/types/errors';
+import {
+  castThesisVote,
+  createThesisComment,
+  deleteThesisComment,
+  editThesisComment,
+  getThesisComments,
+  getThesisVotes,
+  removeThesisVote,
+  reportThesisComment,
+} from '@/lib/actions/thesis-community.actions';
+
+const summary = { thesis_version_id: 1, version: 1, vote_count: 2, holder_vote_count: 1, my_vote: true, few_votes: true, label: 'x' };
+
+beforeEach(() => {
+  request.mockReset();
+  auth.mockReset();
+});
+
+describe('thesis-community actions', () => {
+  it('lecturas devuelven datos y null cuando el backend falla', async () => {
+    request.mockResolvedValueOnce(summary);
+    expect(await getThesisVotes('pltr')).toEqual(summary);
+    expect(request).toHaveBeenCalledWith('/api/thesis/PLTR/votes', { timeoutMs: 8000 });
+    request.mockRejectedValueOnce(new Error('offline'));
+    expect(await getThesisComments('PLTR')).toBeNull();
+    request.mockRejectedValueOnce(new Error('offline'));
+    expect(await getThesisVotes('PLTR')).toBeNull();
+    expect(auth).not.toHaveBeenCalled();
+  });
+
+  it('votar y quitar voto: autenticado, método y ruta', async () => {
+    request.mockResolvedValue(summary);
+    expect(await castThesisVote('pltr')).toEqual({ ok: true, data: summary });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/PLTR/vote', { method: 'PUT' });
+    expect(await removeThesisVote('PLTR')).toEqual({ ok: true, data: summary });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/PLTR/vote', { method: 'DELETE' });
+    expect(auth).toHaveBeenCalledTimes(2);
+  });
+
+  it('comentar, editar y borrar: cuerpo y método correctos', async () => {
+    const item = { id: 3 };
+    request.mockResolvedValue(item);
+    expect(await createThesisComment('PLTR', 'hola')).toEqual({ ok: true, data: item });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/PLTR/comment', { method: 'POST', body: '{"body":"hola"}' });
+    expect(await editThesisComment('PLTR', 'editado')).toEqual({ ok: true, data: item });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/PLTR/comment', { method: 'PATCH', body: '{"body":"editado"}' });
+    request.mockResolvedValue({ deleted: true });
+    expect(await deleteThesisComment('PLTR')).toEqual({ ok: true, data: { deleted: true } });
+    expect(request).toHaveBeenLastCalledWith('/api/thesis/PLTR/comment', { method: 'DELETE' });
+    expect(auth).toHaveBeenCalledTimes(3);
+  });
+
+  it('reportar usa la ruta plana con el id y el motivo', async () => {
+    request.mockResolvedValue({ reported: true });
+    expect(await reportThesisComment(7, 'spam')).toEqual({ ok: true, data: { reported: true } });
+    expect(request).toHaveBeenCalledWith('/api/thesis/comments/7/report', { method: 'POST', body: '{"reason":"spam"}' });
+    expect(auth).toHaveBeenCalledTimes(1);
+  });
+
+  it('un AppError del backend llega con su estado y mensaje', async () => {
+    request.mockRejectedValue(new AppError('Solo comentan quienes tienen posicion en esta empresa.', 'RESEARCH_API_ERROR', 403));
+    const result = await createThesisComment('PLTR', 'hola');
+    expect(result).toEqual({ ok: false, status: 403, message: 'Solo comentan quienes tienen posicion en esta empresa.' });
+  });
+
+  it('un 502 del motor no enseña ruta interna ni inglés: mensaje genérico', async () => {
+    request.mockRejectedValue(
+      new AppError('Research engine unavailable for /api/thesis/AAPL/vote (timeout de 8000 ms); reintenta en unos segundos.', 'EXTERNAL_API_ERROR', 502),
+    );
+    const result = await castThesisVote('AAPL');
+    expect(result).toEqual({ ok: false, status: 502, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+  });
+
+  it('un 5xx sin detail (500 Internal Server Error) también va al genérico', async () => {
+    request.mockRejectedValue(new AppError('500 Internal Server Error', 'RESEARCH_API_ERROR', 500));
+    const result = await reportThesisComment(1, 'spam');
+    expect(result).toEqual({ ok: false, status: 500, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+  });
+
+  it('un AppError sin mensaje cae en el genérico', async () => {
+    request.mockRejectedValue(new AppError('', 'RESEARCH_API_ERROR', 500));
+    const result = await removeThesisVote('PLTR');
+    expect(result).toEqual({ ok: false, status: 500, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+  });
+
+  it('un error desconocido devuelve mensaje genérico sin filtrar detalles', async () => {
+    request.mockRejectedValue(new Error('socket hang up'));
+    const result = await castThesisVote('PLTR');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBeNull();
+      expect(result.message).not.toContain('socket');
+    }
+  });
+});
