@@ -157,7 +157,9 @@
     "reasonOther": "Other",
     "reported": "Reported, thank you.",
     "hiddenMine": "Hidden by reports, under review.",
-    "signIn": "Sign in to take part."
+    "signIn": "Sign in to take part.",
+    "usernameNeeded": "Choose a username to comment.",
+    "saveAndPublish": "Save and publish"
   },
   "rateLimit": {
     "title": "Too many requests",

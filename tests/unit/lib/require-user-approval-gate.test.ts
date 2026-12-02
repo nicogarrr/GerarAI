@@ -17,6 +17,7 @@ async function loadGate() {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
     delete process.env.E2E_AUTH_BYPASS;
     getAuth.mockResolvedValue({ api: { getSession } });
 });
@@ -48,12 +49,42 @@ describe('requireAuthenticatedUser: gate central de aprobación', () => {
     it('cuenta approved pasa', async () => {
         getSession.mockResolvedValue({ user: { id: 'u1', email: 'a@e.co', accountStatus: 'approved' } });
         const requireAuthenticatedUser = await loadGate();
-        await expect(requireAuthenticatedUser()).resolves.toEqual({ id: 'u1', email: 'a@e.co', name: undefined });
+        await expect(requireAuthenticatedUser()).resolves.toEqual({ id: 'u1', email: 'a@e.co', name: undefined, username: null });
     });
 
     it('cuenta sin el campo (abuela, anterior a la función) pasa', async () => {
         getSession.mockResolvedValue({ user: { id: 'u1', email: 'abuela@e.co' } });
         const requireAuthenticatedUser = await loadGate();
-        await expect(requireAuthenticatedUser()).resolves.toEqual({ id: 'u1', email: 'abuela@e.co', name: undefined });
+        await expect(requireAuthenticatedUser()).resolves.toEqual({ id: 'u1', email: 'abuela@e.co', name: undefined, username: null });
+    });
+
+    it('bypass E2E con APP_ENV=test: identidad fija, también con username', async () => {
+        vi.stubEnv('E2E_AUTH_BYPASS', '1');
+        vi.stubEnv('APP_ENV', 'test');
+        const requireAuthenticatedUser = await loadGate();
+        await expect(requireAuthenticatedUser()).resolves.toEqual({
+            id: 'e2e-browser-user',
+            email: 'browser@gerarai.test',
+            name: 'Browser Analyst',
+            username: 'browser_analyst',
+        });
+        expect(getSession).not.toHaveBeenCalled();
+    });
+
+    it('bypass E2E sin APP_ENV=test no aplica: sigue la sesión', async () => {
+        vi.stubEnv('E2E_AUTH_BYPASS', '1');
+        vi.stubEnv('APP_ENV', 'production');
+        getSession.mockResolvedValue({ user: { id: 'u1', email: 'a@e.co' } });
+        const requireAuthenticatedUser = await loadGate();
+        await expect(requireAuthenticatedUser()).resolves.toMatchObject({ id: 'u1' });
+    });
+
+    it('el username viaja en la sesión (cadena vacía cuenta como ausente)', async () => {
+        getSession.mockResolvedValue({ user: { id: 'u1', email: 'c@e.co', username: 'inversor_1' } });
+        let requireAuthenticatedUser = await loadGate();
+        await expect(requireAuthenticatedUser()).resolves.toEqual({ id: 'u1', email: 'c@e.co', name: undefined, username: 'inversor_1' });
+        getSession.mockResolvedValue({ user: { id: 'u1', email: 'c@e.co', username: '' } });
+        requireAuthenticatedUser = await loadGate();
+        await expect(requireAuthenticatedUser()).resolves.toEqual({ id: 'u1', email: 'c@e.co', name: undefined, username: null });
     });
 });

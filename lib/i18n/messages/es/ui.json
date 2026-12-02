@@ -157,7 +157,9 @@
     "reasonOther": "Otro",
     "reported": "Reportado, gracias.",
     "hiddenMine": "Oculto por reportes, en revisión.",
-    "signIn": "Inicia sesión para participar."
+    "signIn": "Inicia sesión para participar.",
+    "usernameNeeded": "Elige un nombre de usuario para comentar.",
+    "saveAndPublish": "Guardar y publicar"
   },
   "rateLimit": {
     "title": "Demasiadas peticiones",
