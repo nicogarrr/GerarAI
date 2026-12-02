@@ -161,9 +161,9 @@ export function termLabel(raw: string, locale: 'es' | 'en' = 'es'): string {
 
 function ModelStat({ label, value, positive = false, hint }: { label: string; value: string; positive?: boolean; hint?: string }) {
   return (
-    <div className="rounded-lg border border-gray-800 bg-surface-1 p-4" title={hint}>
+    <div className="surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-4" title={hint}>
       <div className="text-xs font-semibold uppercase text-gray-500">{label}</div>
-      <div className={`mt-2 text-2xl font-semibold ${positive ? 'text-teal-300' : 'text-gray-100'}`}>{value}</div>
+      <div className={`mt-2 text-2xl font-semibold tabular-nums ${positive ? 'text-teal-300' : 'text-gray-100'}`}>{value}</div>
     </div>
   );
 }
@@ -235,7 +235,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
         </div>
       ) : null}
 
-      <div className="mb-4 rounded-md border border-gray-800 bg-black/10 p-3 text-xs leading-5 text-gray-400">
+      <div className="mb-4 rounded-md border border-gray-800 bg-surface-2/40 p-3 text-xs leading-5 text-gray-400">
         <span className="font-semibold text-gray-300">{ti('research.model.drivers')}</span> {model.framework.revenue_drivers.map(term).join(' · ')}
         <span aria-hidden="true" className="mx-2 text-gray-700">|</span>
         <span className="font-semibold text-gray-300">{ti('research.model.kpis')}</span> {model.framework.kpis.map(term).join(' · ')}
@@ -264,13 +264,13 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
             {Object.entries(model.scenarios).map(([name, scenario]) => {
               const point = scenario.terminal_year;
               return (
-                <div key={name} className="rounded-lg border border-gray-800 p-3">
+                <div key={name} className="rounded-lg border border-gray-800 bg-surface-2/40 p-3">
                   <div className="font-semibold capitalize text-gray-200">{translate(SCENARIO_LABELS, name, ti)}</div>
                   <dl className="mt-2 space-y-1.5 text-sm">
-                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.revenue')}</dt><dd className="text-gray-300">{num(point?.revenue)}</dd></div>
-                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcf')}</dt><dd className="text-gray-300">{fcfMarginSane(point?.fcf_margin) ? num(point?.free_cash_flow) : fmt.na}</dd></div>
-                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcfMargin')}</dt><dd className="text-gray-300">{fcfMarginDisplay(point?.fcf_margin, fmt)}</dd></div>
-                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.valuePerShare')}</dt><dd className="font-semibold text-teal-200">{num(scenario.valuation?.value_per_share)}</dd></div>
+                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.revenue')}</dt><dd className="tabular-nums text-gray-300">{num(point?.revenue)}</dd></div>
+                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcf')}</dt><dd className="tabular-nums text-gray-300">{fcfMarginSane(point?.fcf_margin) ? num(point?.free_cash_flow) : fmt.na}</dd></div>
+                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcfMargin')}</dt><dd className="tabular-nums text-gray-300">{fcfMarginDisplay(point?.fcf_margin, fmt)}</dd></div>
+                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.valuePerShare')}</dt><dd className="font-semibold tabular-nums text-teal-200">{num(scenario.valuation?.value_per_share)}</dd></div>
                     {scenario.valuation == null && scenarioValuationCause(scenario, ti) ? (
                       <p className="[overflow-wrap:anywhere] text-xs leading-5 text-gray-500">{scenarioValuationCause(scenario, ti)}</p>
                     ) : null}
@@ -280,7 +280,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
             })}
           </div>
           <div aria-label={ti('research.model.scenariosLabel')} className="hidden overflow-x-auto md:block" role="region" tabIndex={0}>
-            <table className="w-full min-w-[540px] text-left text-sm">
+            <table className="w-full min-w-[540px] text-left text-sm tabular-nums">
               <caption className="sr-only">{ti('research.model.scenariosCaption')}</caption>
               <thead className="text-xs uppercase text-gray-500">
                 <tr>
@@ -295,7 +295,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                 {Object.entries(model.scenarios).map(([name, scenario]) => {
                   const point = scenario.terminal_year;
                   return (
-                    <tr key={name} className="border-b border-gray-900 last:border-0">
+                    <tr key={name} className="border-b border-gray-900 transition-colors hover:bg-surface-2/40 last:border-0">
                       <th className="py-3 text-left text-sm font-semibold capitalize text-gray-200" scope="row">{translate(SCENARIO_LABELS, name, ti)}</th>
                       <td className="py-3 text-right text-gray-300">{num(point?.revenue)}</td>
                       <td className="py-3 text-right text-gray-300">{fcfMarginSane(point?.fcf_margin) ? num(point?.free_cash_flow) : fmt.na}</td>
@@ -320,9 +320,9 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
           <div className="rounded-md border border-gray-800 p-3">
             <div className="text-xs font-semibold uppercase text-gray-500">{ti('research.model.baseAssumptions')}</div>
             <div className="mt-2 grid gap-2 text-sm">
-              <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.revenueCagr')}</span><span className="text-gray-200">{pctv(growthAssumption?.value)}</span></div>
-              <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.normalizedFcfMargin')}</span><span className="text-gray-200">{fcfMarginDisplay(marginAssumption?.value, fmt)}</span></div>
-              <div className="flex justify-between gap-3"><span className="text-gray-400"><GlossaryTerm k="roic" icon={false}>ROIC</GlossaryTerm> / <GlossaryTerm k="wacc" icon={false}>WACC</GlossaryTerm></span><span className="text-gray-200">{pctv(terminal?.roic)} / {waccDisplay(model.assumptions.wacc, fmt)}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.revenueCagr')}</span><span className="tabular-nums text-gray-200">{pctv(growthAssumption?.value)}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.normalizedFcfMargin')}</span><span className="tabular-nums text-gray-200">{fcfMarginDisplay(marginAssumption?.value, fmt)}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-400"><GlossaryTerm k="roic" icon={false}>ROIC</GlossaryTerm> / <GlossaryTerm k="wacc" icon={false}>WACC</GlossaryTerm></span><span className="tabular-nums text-gray-200">{pctv(terminal?.roic)} / {waccDisplay(model.assumptions.wacc, fmt)}</span></div>
             </div>
             <p className="mt-3 text-xs leading-5 text-gray-500">
               {ti('research.model.revenueSources')} <AssumptionSources fuentes={growthAssumption?.fuentes} ti={ti} /> · {ti('research.model.fcfSources')} <AssumptionSources fuentes={marginAssumption?.fuentes} ti={ti} />
@@ -356,7 +356,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
         </div>
         <div className="rounded-md border border-gray-800 p-3 text-sm">
           <div className="text-xs font-semibold uppercase text-gray-500">{ti('research.model.ownerEarnings')}</div>
-          <div className="mt-2 text-xl font-semibold text-gray-200">{num(model.owner_earnings.value)}</div>
+          <div className="mt-2 text-xl font-semibold tabular-nums text-gray-200">{num(model.owner_earnings.value)}</div>
           <p className="mt-2 text-xs leading-5 text-gray-500">{model.owner_earnings.status === 'ok' ? ownerEarningsFormulaLabel(model.owner_earnings.formula, locale) : ti('research.model.insufficient', { items: (model.owner_earnings.missing_inputs ?? []).map(term).join(', ') })}</p>
         </div>
         <div className="rounded-md border border-gray-800 p-3 text-sm">
@@ -459,10 +459,10 @@ export function DecisionAndRealityPanel({
 }) {
   const fmt = locale === 'es' ? esFormat : createFormatters(locale);
   const trade = (item: JournalTrade) => describeTrade(item, ti, locale);
-  const selectClass = 'h-11 rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 sm:h-10 sm:text-sm';
+  const selectClass = 'h-11 rounded-md border border-gray-700/80 bg-surface-2 px-3 text-base text-gray-200 sm:h-10 sm:text-sm';
   return (
     <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <div className="scroll-mt-24 rounded-lg border border-gray-800 bg-surface-1 p-5" id="diario-decisiones">
+      <div className="surface-card scroll-mt-24 rounded-lg border border-gray-700/60 bg-surface-1 p-5" id="diario-decisiones">
         <div className="mb-4 flex items-center gap-2">
           <GitBranch aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{ti('research.journal.title')}</h2>
@@ -473,7 +473,7 @@ export function DecisionAndRealityPanel({
           resetOnSuccess
           successMessage={ti('research.journal.recorded')}
         >
-          <select aria-label={ti('research.journal.decision')} className="h-11 rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 sm:h-10 sm:text-sm" defaultValue="hold" name="decision">
+          <select aria-label={ti('research.journal.decision')} className={selectClass} defaultValue="hold" name="decision">
             {Object.entries(DECISION_LABELS).map(([value, key]) => <option key={value} value={value}>{ti(key)}</option>)}
           </select>
           <Textarea aria-label={ti('research.journal.rationale')} className="border-gray-700 bg-transparent text-gray-100" name="rationale" placeholder={ti('research.journal.rationalePh')} required />
@@ -556,7 +556,7 @@ export function DecisionAndRealityPanel({
         </div>
       </div>
 
-      <div className="rounded-lg border border-gray-800 bg-surface-1 p-5">
+      <div className="surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-5">
         <div className="mb-4 flex items-center gap-2">
           <BarChart3 aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{ti('research.expect.title')}</h2>

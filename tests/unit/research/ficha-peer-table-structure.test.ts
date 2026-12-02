@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { metricLabel } from '@/lib/research/metric-labels';
 import { formatPeerValue } from '@/lib/research/peer-format';
 
 // La página de la ficha (async RSC con ~40 lecturas) no es montable en vitest
@@ -37,5 +38,26 @@ describe('ficha: tabla de comparación de pares', () => {
     expect(formatPeerValue(null, 'roic')).toBe('Sin datos');
     expect(formatPeerValue(undefined, 'roic', 'en')).toBe('No data');
     expect(formatPeerValue(undefined, 'roic')).not.toContain('0');
+  });
+
+  it('traduce métricas de comparables e insufficient_data sin fugas snake_case', () => {
+    expect(peersBlock).toContain('metricLabel(metric, locale)');
+    expect(peersBlock).not.toContain('<div className="text-sm text-gray-200">{metric}</div>');
+    expect(peersBlock).toContain('termLabel(item, locale)');
+    expect(peersBlock).not.toContain("insufficient_data.join(', ')");
+    expect(metricLabel('revenue_growth_3y', 'es')).toBe('Crecimiento de ingresos (3 años)');
+    expect(metricLabel('revenue_growth_3y', 'en')).toBe('Revenue growth (3 years)');
+  });
+
+  it('?view=tesis prioriza #tesis-actual antes del historial plegado en <details>', () => {
+    const tesisBlock = page.slice(
+      page.indexOf('const buildThesisContent'),
+      page.indexOf('const buildMoatContent'),
+    );
+    const currentAt = tesisBlock.indexOf('id="tesis-actual"');
+    const historyAt = tesisBlock.indexOf('data-testid="thesis-version-history"');
+    expect(currentAt).toBeGreaterThan(-1);
+    expect(historyAt).toBeGreaterThan(currentAt);
+    expect(tesisBlock).toContain('<details className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5" data-testid="thesis-version-history">');
   });
 });

@@ -83,7 +83,7 @@ export default function WorkProductDialog() {
     };
 
     return (
-        <DialogContent className="border-gray-700 bg-gray-800 max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="surface-elevated border-gray-700/70 bg-surface-1 max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
                 <DialogTitle className="text-gray-100">{t('workProducts.title')}</DialogTitle>
                 <DialogDescription className="text-gray-400">
@@ -95,10 +95,10 @@ export default function WorkProductDialog() {
                 <div className="space-y-2">
                     <Label htmlFor="wp-type" className="text-gray-300">{t('workProducts.typeLabel')}</Label>
                     <Select value={productType} onValueChange={(value) => setProductType(value as WorkProductType)}>
-                        <SelectTrigger id="wp-type" className="bg-gray-900 border-gray-600 text-gray-100">
+                        <SelectTrigger id="wp-type" className="border-gray-700/80 bg-surface-2 text-gray-100">
                             <SelectValue />
                         </SelectTrigger>
-                        <SelectContent className="bg-gray-900 border-gray-600">
+                        <SelectContent className="border-gray-700/70 bg-surface-2">
                             {PRODUCT_TYPES.map((type) => (
                                 <SelectItem key={type.value} value={type.value} className="text-gray-200">
                                     {t(type.labelKey)}
@@ -118,7 +118,7 @@ export default function WorkProductDialog() {
                         onValueChange={setTicker}
                         onSelect={(stock) => setTicker(stock.symbol)}
                         placeholder="AAPL"
-                        className="bg-gray-900 border-gray-600 text-gray-100"
+                        className="border-gray-700/80 bg-surface-2 text-gray-100"
                     />
                 </div>
 
@@ -132,7 +132,7 @@ export default function WorkProductDialog() {
                         max={20}
                         value={years}
                         onChange={(event) => setYears(event.target.value)}
-                        className="bg-gray-900 border-gray-600 text-gray-100"
+                        className="border-gray-700/80 bg-surface-2 tabular-nums text-gray-100"
                     />
                 </div>
 
@@ -147,7 +147,7 @@ export default function WorkProductDialog() {
                 {result && (
                     <div>
                         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{t('workProducts.result')}</p>
-                        <div className="max-h-96 overflow-auto rounded-lg border border-gray-700/50 bg-gray-900/50 p-4 text-sm text-gray-300">
+                        <div className="max-h-96 overflow-auto rounded-lg border border-gray-700/60 bg-surface-2/50 p-4 text-sm text-gray-300">
                             {typeof result.markdown === 'string' && result.markdown.trim() ? (
                                 <ThesisMarkdown content={result.markdown} />
                             ) : (

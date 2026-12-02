@@ -51,7 +51,7 @@ function panelFormats(locale: Locale) {
 
 function Row({ label, plans, render }: { label: string; plans: DcaBacktestPlan[]; render: (p: DcaBacktestPlan) => string }) {
     return (
-        <tr className="border-t border-gray-700/60">
+        <tr className="border-t border-gray-700/60 transition-colors hover:bg-surface-2/40">
             <th scope="row" className="py-1.5 pr-3 text-left font-normal text-gray-400">
                 {label}
             </th>
@@ -149,18 +149,18 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                     <input
                         value={symbol}
                         onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                        className="mt-1 min-h-11 w-full rounded border border-gray-600 bg-gray-900 px-2 py-1.5 text-base text-gray-100 sm:min-h-0 sm:text-sm"
+                        className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm"
                         required
                         maxLength={24}
                     />
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.from')}
-                    <input type="month" value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 min-h-11 w-full rounded border border-gray-600 bg-gray-900 px-2 py-1.5 text-base text-gray-100 sm:min-h-0 sm:text-sm" />
+                    <input type="month" value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.to')}
-                    <input type="month" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} aria-invalid={rangeError !== null} aria-describedby={rangeError ? 'dca-range-error' : undefined} className="mt-1 min-h-11 w-full rounded border border-gray-600 bg-gray-900 px-2 py-1.5 text-base text-gray-100 sm:min-h-0 sm:text-sm" />
+                    <input type="month" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} aria-invalid={rangeError !== null} aria-describedby={rangeError ? 'dca-range-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
                     {rangeError && (
                         <span id="dca-range-error" role="alert" className="mt-1 block text-xs text-red-400">
                             {rangeError}
@@ -169,7 +169,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.base')}
-                    <input type="text" inputMode="decimal" value={base} onChange={(e) => setBase(e.target.value)} aria-invalid={baseError !== null} aria-describedby={baseError ? 'dca-base-error' : undefined} className="mt-1 min-h-11 w-full rounded border border-gray-600 bg-gray-900 px-2 py-1.5 text-base text-gray-100 sm:min-h-0 sm:text-sm" />
+                    <input type="text" inputMode="decimal" value={base} onChange={(e) => setBase(e.target.value)} aria-invalid={baseError !== null} aria-describedby={baseError ? 'dca-base-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
                     {baseError && (
                         <span id="dca-base-error" role="alert" className="mt-1 block text-xs text-red-400">
                             {baseError}
@@ -197,7 +197,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                         <table className="w-full min-w-[520px] text-sm">
                             <caption className="sr-only">{t('propicks.dcaBacktest.caption')}</caption>
                             <thead>
-                                <tr className="text-xs text-gray-400">
+                                <tr className="border-b border-gray-700/60 text-xs uppercase tracking-wide text-gray-500">
                                     <th scope="col" className="pb-2 text-left font-medium">{t('propicks.dcaBacktest.metric')}</th>
                                     {plans.map((p) => (
                                         <th key={p.key} scope="col" className="pb-2 pr-3 text-right font-medium">
@@ -217,7 +217,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                             </tbody>
                         </table>
                     </div>
-                    <ul className="space-y-1 text-xs text-gray-400">
+                    <ul className="space-y-1 text-xs tabular-nums text-gray-400">
                         {levels && (
                             <li>
                                 {t('propicks.dcaBacktest.levelsNote', { irr: pp(levels.irr_vs_plain), shares: pct(levels.shares_per_money_vs_plain, true) })}
@@ -232,7 +232,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                     {result.levels.length > 0 && (
                         <div className="flex flex-wrap gap-2 text-xs">
                             {result.levels.map((l) => (
-                                <span key={l.level} className="rounded border border-gray-700 px-2 py-1 text-gray-300">
+                                <span key={l.level} className="rounded border border-gray-700/70 bg-surface-2/60 px-2 py-1 tabular-nums text-gray-300">
                                     <span aria-hidden="true" className="mr-1 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
                                     {t('propicks.dcaBacktest.levelMonths', { label: dcaEngineText(l.label, t), months: l.months })}
                                 </span>

@@ -118,6 +118,7 @@
   "fichaVersionsCount": "{count} versions",
   "fichaClaimsCount": "{count} claims",
   "fichaVersionHistory": "Version and approval history",
+  "fichaLatestVersionTag": "latest v{version} · {status}",
   "fichaNoVersionHistory": "No version history yet.",
   "fichaSameSummaryVersions": "{count} consecutive versions with the same summary (v{from}–v{to})",
   "fichaFirstVersionNoDiff": "First recorded version or no persisted diff.",
@@ -2206,6 +2207,9 @@
     "chPage": "p. {page}",
     "chChecks": "Check: {why}",
     "chRejected": "Not used ({metric}, p. {page}): {reason}",
+    "noticesTitle": "Model status and notices",
+    "noticesCount": "{count} notices",
+    "noticesCountOne": "1 notice",
     "chMetric": {
       "revenue": "Revenue / premiums",
       "profitBeforeTax": "Profit before tax",

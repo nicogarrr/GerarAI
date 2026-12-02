@@ -28,7 +28,9 @@
   "stats": {
     "collections": "Colecciones",
     "documents": "Documentos",
-    "pendingApproval": "Pendientes de aprobación"
+    "pendingApproval": "Pendientes de aprobación",
+    "ownScopeCaption": "Propias",
+    "sharedScopeCaption": "Catálogo compartido"
   },
   "jobsTitle": "Extracción en segundo plano en curso",
   "jobsCheckStatus": "Consultar estado",
@@ -199,5 +201,20 @@
   "sharedBadge": "Compartido",
   "sharedLibraryBadge": "Biblioteca compartida",
   "sharedLibraryHint": "Cartas y documentos públicos con permiso explícito del catálogo compartido; tus notas y tesis privadas nunca se comparten.",
-  "sharedReadOnlyHint": "Documento público compartido en solo lectura."
+  "sharedReadOnlyHint": "Documento público compartido en solo lectura.",
+  "principlesSharedEmpty": "Los principios se extraen de tus propios documentos. Estás viendo el catálogo compartido de solo lectura; sube un PDF, carta o nota propia para extraer principios.",
+  "uploadDocumentCta": "Subir PDF o nota",
+  "filters": {
+    "typeAria": "Filtrar por tipo de documento",
+    "langAria": "Filtrar por idioma",
+    "allTypes": "Todas",
+    "letters": "Cartas",
+    "books": "Libros",
+    "theses": "Tesis",
+    "allLangs": "Todos los idiomas",
+    "langEs": "ES",
+    "langEn": "EN",
+    "emptyFiltered": "Ningún documento en esta página coincide con los filtros seleccionados.",
+    "clearFilters": "Quitar filtros"
+  }
 }

@@ -1219,7 +1219,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               <ThesisGenerateButton ticker={ticker} label={t('research.fichaGenerateFirstThesis')} emptyCopy={t('research.fichaNoThesisYet')} />
             )}
           <dl className="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
-            <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.fichaPerTtm')}</dt><dd className="font-semibold text-gray-100">{per.value !== null ? `${fmt.formatNumber(per.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x` : fmt.na}</dd></div>
+            <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.fichaPerTtm')}</dt><dd className="font-semibold tabular-nums text-gray-100">{per.value !== null ? `${fmt.formatNumber(per.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x` : fmt.na}</dd></div>
             {snapshot.model_summary ? <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.fichaModel')}</dt><dd className="font-semibold text-gray-100"><Link className="inline-flex min-h-11 min-w-11 items-center underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=valoracion#modelo`}>{snapshot.model_summary.publishable ? t('research.fichaModelPublishable') : t('research.fichaModelBlocked')}</Link></dd></div> : null}
           </dl>
           {per.note ? <p className="mt-1 text-xs text-gray-500">{per.note}</p> : null}
@@ -1477,61 +1477,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.history.length })}</Badge>
           <Badge variant="outline">{t('research.fichaClaimsCount', { count: data.claims.length })}</Badge>
         </div>
-        <Panel title={t('research.fichaVersionHistory')} collapsible="mobile">
-          {data.historyDetail.history.length === 0 ? (
-            <EmptyState title={t('research.fichaNoVersionHistory')} />
-          ) : (
-            <PagedList
-              className="space-y-3"
-              items={collapseVersionHistory(data.historyDetail.history).map((group) => {
-                const entry = group[0];
-                return {
-                  key: `history-${entry.id}`,
-                  node: (
-                    <div className="rounded-lg border border-gray-800 p-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">v{entry.version}</Badge>
-                        {group.length > 1 ? (
-                          <Badge variant="outline">{t('research.fichaSameSummaryVersions', { count: group.length, from: entry.version, to: group[group.length - 1].version })}</Badge>
-                        ) : null}
-                        {versionHistoryBadges(entry, label).map((badge) => (
-                          <Badge
-                            key={badge.key}
-                            variant={
-                              badge.key === 'rating-change'
-                                || (badge.key === 'status' && entry.status === 'published')
-                                ? 'default'
-                                : 'outline'
-                            }
-                          >
-                            {badge.text}
-                          </Badge>
-                        ))}
-                        <span className="ml-auto text-xs text-gray-500">
-                          {fmt.formatUserDateTime(entry.updated_at)}
-                        </span>
-                      </div>
-                      {entry.diff ? (
-                        <p className="mt-2 text-sm leading-6 text-gray-400">{entry.diff.change_summary}</p>
-                      ) : (
-                        <p className="mt-2 text-xs text-gray-500">{t('research.fichaFirstVersionNoDiff')}</p>
-                      )}
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                        <span>{t('research.fichaRedTeamScore', { score: entry.red_team_score })}</span>
-                        <span>{t('research.fichaDataConfidence', { score: entry.data_confidence_score })}</span>
-                      </div>
-                    </div>
-                  ),
-                };
-              })}
-              label={t('research.fichaVersionHistory')}
-              pageSize={10}
-            />
-          )}
-          <p className="mt-3 text-xs text-gray-500">
-            {t('research.fichaHistoryFootnote')}
-          </p>
-        </Panel>
         <ThesisAudioPlayer
           ticker={ticker}
           version={data.historyDetail.history.filter((entry) => entry.status === 'published').reduce<number | null>((a, entry) => (a === null ? entry.version : Math.max(a, entry.version)), null)}
@@ -1559,6 +1504,77 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
         </Panel>
         </div>
         <ThesisScenariosPanel adrRatio={data.thesis?.valuation_basis?.adr_ratio} currency={company.currency} data={data.scenarios} locale={locale} />
+        <details className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5" data-testid="thesis-version-history">
+          <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center justify-between gap-2 text-base font-semibold tracking-tight text-gray-100 sm:min-h-0">
+            <span>{t('research.fichaVersionHistory')}</span>
+            <span className="flex flex-wrap items-center gap-2 text-xs font-normal text-gray-400">
+              <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.historyDetail.history.length })}</Badge>
+              {data.historyDetail.history[0] ? (
+                <span className="tabular-nums">
+                  {t('research.fichaLatestVersionTag', {
+                    version: data.historyDetail.history[0].version,
+                    status: label(data.historyDetail.history[0].status, locale),
+                  })}
+                </span>
+              ) : null}
+            </span>
+          </summary>
+          <div className="mt-4">
+            {data.historyDetail.history.length === 0 ? (
+              <EmptyState title={t('research.fichaNoVersionHistory')} />
+            ) : (
+              <PagedList
+                className="space-y-3"
+                items={collapseVersionHistory(data.historyDetail.history).map((group) => {
+                  const entry = group[0];
+                  return {
+                    key: `history-${entry.id}`,
+                    node: (
+                      <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline">v{entry.version}</Badge>
+                          {group.length > 1 ? (
+                            <Badge variant="outline">{t('research.fichaSameSummaryVersions', { count: group.length, from: entry.version, to: group[group.length - 1].version })}</Badge>
+                          ) : null}
+                          {versionHistoryBadges(entry, label).map((badge) => (
+                            <Badge
+                              key={badge.key}
+                              variant={
+                                badge.key === 'rating-change'
+                                  || (badge.key === 'status' && entry.status === 'published')
+                                  ? 'default'
+                                  : 'outline'
+                              }
+                            >
+                              {badge.text}
+                            </Badge>
+                          ))}
+                          <span className="ml-auto text-xs tabular-nums text-gray-500">
+                            {fmt.formatUserDateTime(entry.updated_at)}
+                          </span>
+                        </div>
+                        {entry.diff ? (
+                          <p className="mt-2 text-sm leading-6 text-gray-400">{entry.diff.change_summary}</p>
+                        ) : (
+                          <p className="mt-2 text-xs text-gray-500">{t('research.fichaFirstVersionNoDiff')}</p>
+                        )}
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-gray-500">
+                          <span>{t('research.fichaRedTeamScore', { score: entry.red_team_score })}</span>
+                          <span>{t('research.fichaDataConfidence', { score: entry.data_confidence_score })}</span>
+                        </div>
+                      </div>
+                    ),
+                  };
+                })}
+                label={t('research.fichaVersionHistory')}
+                pageSize={10}
+              />
+            )}
+            <p className="mt-3 text-xs text-gray-500">
+              {t('research.fichaHistoryFootnote')}
+            </p>
+          </div>
+        </details>
         <Panel title={t('research.fichaClaimsEvidence')}>
           <ResearchClaimForm action={createResearchClaim.bind(null, ticker)} locale={locale} />
           <div className="space-y-3">
@@ -1662,7 +1678,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                   <li className="rounded-lg border border-gray-800 p-3 text-sm" key={holder.slug}>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <Link className="flex min-h-11 min-w-0 items-center font-medium text-teal-300 hover:text-teal-200" href={`/inversores/${holder.slug}`}><span className="truncate">{holder.name}</span></Link>
-                      <span className="text-gray-200">{holder.value_usd !== null ? fmt.formatMarketCapUsd(holder.value_usd) : fmt.na}</span>
+                      <span className="tabular-nums text-gray-200">{holder.value_usd !== null ? fmt.formatMarketCapUsd(holder.value_usd) : fmt.na}</span>
                     </div>
                     <p className="mt-1 text-xs text-gray-500">
                       {t('research.fichaPortfolioAt', { date: holder.report_date ? fmt.formatDate(holder.report_date) : t('research.fichaUnknownDate') })}
@@ -1850,7 +1866,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                         <span className="block max-w-40 truncate text-xs text-gray-500" title={peer.name}>{peer.name}</span>
                       </th>
                       {peerComparison.metrics.map((metric) => (
-                        <td className="whitespace-nowrap px-3 py-2 text-right text-gray-300" key={metric}>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300" key={metric}>
                           {formatPeerValue(peer.metrics[metric]?.value, metric, locale, t)}
                         </td>
                       ))}
@@ -1861,8 +1877,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
             </div>
           </Panel>
         ) : null}
-        <Panel collapsible="mobile" title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 p-3" key={metric}><div className="text-sm text-gray-200">{metric}</div><div className="mt-2 text-xs text-gray-500">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-xs text-amber-300/80">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
-        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? (PEERS_METHODOLOGY_KEYS[peers.analysis.methodology] ? t(PEERS_METHODOLOGY_KEYS[peers.analysis.methodology]) : peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p><p className="mt-3 text-xs text-amber-300">{peers.analysis?.insufficient_data.join(', ')}</p></Panel>
+        <Panel collapsible="mobile" title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3" key={metric}><div className="text-sm text-gray-200">{metricLabel(metric, locale)}</div><div className="mt-2 text-xs tabular-nums text-gray-500">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-xs tabular-nums text-amber-300/80">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
+        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? (PEERS_METHODOLOGY_KEYS[peers.analysis.methodology] ? t(PEERS_METHODOLOGY_KEYS[peers.analysis.methodology]) : peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p>{(peers.analysis?.insufficient_data ?? []).length > 0 ? <p className="mt-3 text-xs text-amber-300">{(peers.analysis?.insufficient_data ?? []).map((item) => termLabel(item, locale)).join(', ')}</p> : null}</Panel>
       </div>
     );
   };

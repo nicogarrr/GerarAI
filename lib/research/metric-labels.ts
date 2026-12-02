@@ -238,6 +238,8 @@ export function metricLabel(metric: string, locale: 'es' | 'en' = 'es'): string 
             return t('researchShared.missingMetricLabels.churn');
         case 'capex':
             return t('researchShared.missingMetricLabels.capex');
+        case 'revenue_growth_3y':
+            return t('researchShared.missingMetricLabels.revenueGrowth3y');
     }
     const table = locale === 'en' ? METRIC_LABELS_EN : METRIC_LABELS;
     const known = (Object.hasOwn(table, metric) ? table[metric] : null) ?? (Object.hasOwn(table, metric.toLowerCase()) ? table[metric.toLowerCase()] : null);

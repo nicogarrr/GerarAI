@@ -133,6 +133,17 @@ describe('SotpBreakdownView', () => {
     expect(screen.getByRole('button', { name: 'Generar con expertos' })).toBeTruthy();
   });
 
+  it('coloca las cifras principales arriba y pliega los avisos en «Estado y avisos del modelo»', () => {
+    render(<SotpBreakdownView data={data} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" />);
+    const total = screen.getByTestId('sotp-total');
+    const accordion = screen.getByTestId('sotp-notices-accordion');
+    expect(total.compareDocumentPosition(accordion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const toggle = within(accordion).getByRole('button', { name: /Estado y avisos del modelo/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('el borrado del modelo guardado exige confirmación antes de mutar', async () => {
    m.remove.mockResolvedValue({ ok: true });
    const saved = { ...data, origin: 'saved' } as SotpResponse;

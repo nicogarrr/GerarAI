@@ -19,7 +19,7 @@ function pct(v: number | null, formatPercent: Formatters['formatPercent']): stri
 function PctWithSpy({ value, spy }: { value: number | null; spy: number | null }) {
     const { formatPercent } = useFormat();
     return (
-        <div className="text-right">
+        <div className="text-right tabular-nums">
             <span className={value === null ? 'text-gray-500' : signedClass(value)}>{pct(value, formatPercent)}</span>
             <span className="block text-xs text-gray-500">SPY {pct(spy, formatPercent)}</span>
         </div>
@@ -31,12 +31,12 @@ function PickRow({ pick }: { pick: TrackRecordPick }) {
     const { formatMarketDate } = useFormat();
     const salio = pick.status === 'salio';
     return (
-        <tr className="border-b border-gray-800 text-sm text-gray-300">
+        <tr className="border-b border-gray-800/80 text-sm text-gray-300 transition-colors hover:bg-surface-2/40">
             <th scope="row" className="py-2 pr-3 text-left font-medium text-gray-100">
                 {pick.ticker}
                 <span className="block max-w-[10rem] truncate text-xs font-normal text-gray-500">{pick.name}</span>
             </th>
-            <td className="py-2 pr-3 text-left">
+            <td className="py-2 pr-3 text-left tabular-nums">
                 {pick.entry_month}
                 {pick.entry_price !== null && (
                     <span className="block text-xs text-gray-500">
@@ -44,7 +44,7 @@ function PickRow({ pick }: { pick: TrackRecordPick }) {
                     </span>
                 )}
             </td>
-            <td className="py-2 pr-3 text-left">
+            <td className="py-2 pr-3 text-left tabular-nums">
                 {salio ? (
                     <>
                         {pick.exit_month}
@@ -130,7 +130,7 @@ export default function TrackRecordView() {
             {error && <p className="mt-4 rounded-lg border border-red-700 bg-red-900/20 p-3 text-sm text-red-400">{error}</p>}
 
             {data && data.snapshots_count === 0 && !error && (
-                <div className="mt-4 rounded-lg border border-gray-700 bg-gray-900/40 p-6 text-center">
+                <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-6 text-center">
                     <p className="font-medium text-gray-300">{t('propicks.trackRecord.emptyTitle')}</p>
                     <p className="mt-2 text-sm text-gray-500">
                         {t('propicks.trackRecord.emptyBody')}
@@ -145,7 +145,7 @@ export default function TrackRecordView() {
                             {t('propicks.trackRecord.caption')}
                         </caption>
                         <thead>
-                            <tr className="border-b border-gray-700 text-xs uppercase tracking-wide text-gray-500">
+                            <tr className="border-b border-gray-700/60 text-xs uppercase tracking-wide text-gray-500">
                                 <th className="py-2 pr-3 text-left" scope="col">{t('propicks.trackRecord.colTicker')}</th>
                                 <th className="py-2 pr-3 text-left" scope="col">{t('propicks.trackRecord.colEntry')}</th>
                                 <th className="py-2 pr-3 text-left" scope="col">{t('propicks.trackRecord.colExit')}</th>

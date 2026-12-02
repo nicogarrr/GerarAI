@@ -9,7 +9,7 @@ const source = readFileSync('app/(root)/knowledge/page.tsx', 'utf8');
 // con etiquetas en español.
 describe('Biblioteca: formulario de nueva colección', () => {
     it('muestra la lista de colecciones antes que el formulario de alta', () => {
-        const list = source.indexOf("<h2 className=\"mb-3 font-semibold text-gray-100\">{t('knowledge.stats.collections')}</h2>");
+        const list = source.indexOf("{t('knowledge.stats.collections')}</h2>");
         const form = source.indexOf('action={createKnowledgeCollectionResult}');
         expect(list).toBeGreaterThan(-1);
         expect(form).toBeGreaterThan(list);

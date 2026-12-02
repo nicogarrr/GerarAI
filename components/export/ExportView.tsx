@@ -76,12 +76,12 @@ export default function ExportView() {
                     <div className="space-y-2">
                         <Label htmlFor="export-year" className="text-gray-300">{t('export.journal.yearLabel')}</Label>
                         <Select value={String(selectedYear)} onValueChange={(value) => setYear(Number(value))}>
-                            <SelectTrigger id="export-year" className="bg-gray-900 border-gray-600 text-gray-100">
+                            <SelectTrigger id="export-year" className="border-gray-700/80 bg-surface-2 tabular-nums text-gray-100">
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent className="bg-gray-900 border-gray-600">
+                            <SelectContent className="border-gray-700/70 bg-surface-2">
                                 {years.map((item) => (
-                                    <SelectItem key={item} value={String(item)} className="text-gray-200">
+                                    <SelectItem key={item} value={String(item)} className="tabular-nums text-gray-200">
                                         {item}
                                     </SelectItem>
                                 ))}
@@ -92,10 +92,10 @@ export default function ExportView() {
                     <div className="space-y-2">
                         <Label htmlFor="export-format" className="text-gray-300">{t('export.journal.formatLabel')}</Label>
                         <Select value={format} onValueChange={(value) => setFormat(value as ExportFormat)}>
-                            <SelectTrigger id="export-format" className="bg-gray-900 border-gray-600 text-gray-100">
+                            <SelectTrigger id="export-format" className="border-gray-700/80 bg-surface-2 text-gray-100">
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent className="bg-gray-900 border-gray-600">
+                            <SelectContent className="border-gray-700/70 bg-surface-2">
                                 <SelectItem value="csv" className="text-gray-200">{t('export.journal.formatCsv')}</SelectItem>
                                 <SelectItem value="json" className="text-gray-200">{t('export.journal.formatJson')}</SelectItem>
                             </SelectContent>
@@ -119,7 +119,7 @@ export default function ExportView() {
                 {preview !== null && (
                     <div className="mt-6">
                         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{t('export.journal.preview')}</p>
-                        <pre className="max-h-64 overflow-auto rounded-lg border border-gray-700/50 bg-gray-900/50 p-3 text-xs text-gray-400">
+                        <pre className="max-h-64 overflow-auto rounded-lg border border-gray-700/60 bg-surface-2/60 p-3 text-xs tabular-nums text-gray-400">
                             {preview}
                             {preview.length >= 2000 ? '\n…' : ''}
                         </pre>

@@ -146,7 +146,7 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
       {movers.universe === 0 ? (
         <p className="text-sm text-gray-500">{t('screener.noMovers')}</p>
       ) : (
-        <section className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-3 sm:p-5">
+        <section className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
           <MoversTable rows={rows} caption={caption} tickerSets={tickerSets} showVolume={vista === 'activas'} />
         </section>
       )}
@@ -230,7 +230,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
         {universeSize ? (
-          <span className="text-xs text-gray-500">{t('screener.largeCaps', { count: universeSize })}</span>
+          <span className="text-xs tabular-nums text-gray-500">{t('screener.largeCaps', { count: universeSize })}</span>
         ) : null}
       </div>
 
@@ -241,7 +241,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         </Button>
       </div>
 
-      <div aria-label={t('screener.filtersAria')} className="flex min-w-0 flex-col gap-2 rounded-lg border border-gray-800 bg-gray-900/30 p-2 xl:flex-row xl:items-center xl:justify-between">
+      <div aria-label={t('screener.filtersAria')} className="surface-card flex min-w-0 flex-col gap-2 rounded-lg border border-gray-700/60 bg-surface-1 p-2 xl:flex-row xl:items-center xl:justify-between">
         <VistaTabs vista={vista} />
         <SectorSelect
           options={SECTORES.map((s) => ({ value: s.en, label: sectorEs(s.en, locale) }))}
@@ -314,7 +314,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                 <table className="w-full text-sm">
                   <caption className="sr-only">{t('screener.tableCaption')}</caption>
                   <thead className="hidden md:table-header-group">
-                    <tr className="border-b border-gray-800 text-left text-gray-400">
+                    <tr className="border-b border-gray-700/60 text-left text-xs uppercase tracking-wide text-gray-500">
                       <th className="pb-3 pr-4" scope="col">Ticker</th>
                       <th className="pb-3 pr-4" scope="col">{t('screener.colName')}</th>
                       <th className="pb-3 pr-4 text-right" scope="col">{t('screener.colPrice')}</th>
@@ -325,7 +325,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   </thead>
                   <tbody className="block space-y-3 md:table-row-group md:space-y-0">
                     {rows.map((r) => (
-                      <tr key={r.symbol} className="block rounded-xl border border-gray-800 bg-gray-900/40 p-4 hover:bg-gray-800/30 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:last:border-0">
+                      <tr key={r.symbol} className="surface-card block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 transition-colors hover:bg-surface-2/70 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:shadow-none md:hover:bg-surface-2/40 md:last:border-0">
                         <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
                           <span className="text-xs text-gray-500 md:hidden">Ticker</span>
                           <Link
@@ -344,20 +344,20 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                         <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-xs text-gray-500 md:hidden">{t('screener.colPrice')}</span>
                           <div className="text-right">
-                            <span className="font-semibold text-gray-200">{screenerPrice(r.price, r.currency, locale)}</span>
+                            <span className="font-semibold tabular-nums text-gray-200">{screenerPrice(r.price, r.currency, locale)}</span>
                             {!isValidCurrencyCode(r.currency) ? <div className="text-xs text-gray-500">{t('screener.currencyMissing')}</div> : null}
                             <div className="text-xs text-gray-500">{r.priceDate ? t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) }) : quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
                           </div>
                         </td>
                         <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-xs text-gray-500 md:hidden">{t('screener.colChange')}</span>
-                          <span className={`font-mono ${changeToneClass(r.changePercent ?? null)}`}>
+                          <span className={`tabular-nums font-mono ${changeToneClass(r.changePercent ?? null)}`}>
                             {r.changePercent == null ? naFor(locale) : formatPercent(r.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, undefined, locale)}
                           </span>
                         </td>
                         <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-xs text-gray-500 md:hidden">{t('screener.colMarketCap')}</span>
-                          <span className="font-mono text-gray-300">
+                          <span className="tabular-nums font-mono text-gray-300">
                             {r.marketCap != null && r.marketCap > 0 ? screenerMarketCap(r.marketCap, locale) : naFor(locale)}
                           </span>
                         </td>
@@ -409,7 +409,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                     <div key={i.symbol} className="min-w-0 space-y-1 border-b border-gray-800 pb-3 last:border-0 last:pb-0">
                       <span className="block text-sm leading-5 text-gray-300">{marketIndexName(i, locale)}</span>
                       <div className="text-right">
-                        <span className="font-semibold text-gray-100">{formatIndexValue(i)}{i.unit === 'index' ? ` ${t('screener.indexPoints')}` : ''}</span>
+                        <span className="font-semibold tabular-nums text-gray-100">{formatIndexValue(i)}{i.unit === 'index' ? ` ${t('screener.indexPoints')}` : ''}</span>
                       </div>
                       <div className="text-right text-xs text-gray-500">{quoteObserved(i.priceAsOf, 'daily_candle_open', locale)}</div>
                     </div>

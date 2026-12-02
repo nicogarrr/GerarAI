@@ -28,7 +28,9 @@
   "stats": {
     "collections": "Collections",
     "documents": "Documents",
-    "pendingApproval": "Pending approval"
+    "pendingApproval": "Pending approval",
+    "ownScopeCaption": "Own",
+    "sharedScopeCaption": "Shared catalog"
   },
   "jobsTitle": "Background extraction in progress",
   "jobsCheckStatus": "Check status",
@@ -199,5 +201,20 @@
   "sharedBadge": "Shared",
   "sharedLibraryBadge": "Shared library",
   "sharedLibraryHint": "Public letters and documents with explicit permission from the shared catalog; your private notes and theses are never shared.",
-  "sharedReadOnlyHint": "Shared public read-only document."
+  "sharedReadOnlyHint": "Shared public read-only document.",
+  "principlesSharedEmpty": "Principles are extracted from your own documents. You are viewing the read-only shared catalog; upload your own PDF, letter or note to extract principles.",
+  "uploadDocumentCta": "Upload PDF or note",
+  "filters": {
+    "typeAria": "Filter by document type",
+    "langAria": "Filter by language",
+    "allTypes": "All",
+    "letters": "Letters",
+    "books": "Books",
+    "theses": "Theses",
+    "allLangs": "All languages",
+    "langEs": "ES",
+    "langEn": "EN",
+    "emptyFiltered": "No document on this page matches the selected filters.",
+    "clearFilters": "Clear filters"
+  }
 }
