@@ -49,7 +49,12 @@ export async function checkCompanyIdentity(ticker: string): Promise<CompanyIdent
     const path = `/api/companies/identity-verification?ticker=${encodeURIComponent(ticker.trim().toUpperCase())}`;
     const response = await signedFetch(path, { method: 'GET' });
     if (!response?.ok) return null;
-    return (await response.json()) as CompanyIdentityVerification;
+    try {
+        return (await response.json()) as CompanyIdentityVerification;
+    } catch {
+        // 200 con cuerpo no-JSON: igual que red caída o no-ok, no hay veredicto.
+        return null;
+    }
 }
 
 /**
