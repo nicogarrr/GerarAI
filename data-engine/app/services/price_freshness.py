@@ -76,7 +76,7 @@ SESSION_CLOSE: dict[str, tuple[ZoneInfo, time]] = {
         _TSX_CLOSE,
     ),
     **dict.fromkeys(("ASX", "AUSTRALIAN SECURITIES EXCHANGE", "XASX"), _ASX_CLOSE),
-    **dict.fromkeys(("OMX NORDIC COPENHAGEN", "NASDAQ COPENHAGEN", "XCSE", "CPH"), _COPENHAGEN_CLOSE),
+    **dict.fromkeys(("OMX NORDIC COPENHAGEN", "OMX NORDIC EXCHANGE COPENHAGEN A/S", "NASDAQ COPENHAGEN", "XCSE", "CPH"), _COPENHAGEN_CLOSE),
     **dict.fromkeys(("HKEX", "SEHK", "XHKG", "HKG", "HONG KONG EXCHANGES AND CLEARING"), _HKEX_CLOSE),
     **dict.fromkeys(("XTKS", "TYO", "TOKYO STOCK EXCHANGE", "JPX"), _TSE_JP_CLOSE),
 }
@@ -98,8 +98,15 @@ _SUFFIX_SESSION: dict[str, tuple[ZoneInfo, time]] = {
 }
 
 
+# Lista CERRADA de prefijos de etiquetas largas de EE. UU. Un prefijo genérico
+# («NASDAQ», «BATS», «CBOE») daría cierre de Nueva York a plazas que no lo son
+# (NASDAQ STOCKHOLM, NASDAQ HELSINKI, NASDAQ DUBAI, BATS EUROPE, CBOE EUROPE
+# EQUITIES): ante una etiqueta desconocida se prefiere días naturales a inventar
+# una hora de cierre.
 _US_LABEL_PREFIXES = (
-    "NASDAQ", "NYSE", "NEW YORK STOCK EXCHANGE", "AMEX", "AMERICAN STOCK EXCHANGE", "BATS", "CBOE",
+    "NASDAQ NMS", "NASDAQ GLOBAL", "NASDAQ CAPITAL", "NEW YORK STOCK EXCHANGE",
+    "NYSE MKT", "NYSE ARCA", "NYSE AMERICAN", "AMERICAN STOCK EXCHANGE",
+    "BATS EXCHANGE", "BATS BZX", "CBOE BZX",
 )
 
 
@@ -114,8 +121,7 @@ def _session_for(exchange: str | None, ticker: str | None) -> tuple[ZoneInfo, ti
         return exact
     # Etiquetas largas de EE. UU. tal como las guarda Finnhub en companies.exchange
     # («NASDAQ NMS - GLOBAL MARKET», «NYSE MKT LLC», «NEW YORK STOCK EXCHANGE, INC.»).
-    # Las de Euronext llevan «NYSE EURONEXT» y NO son de EE. UU.: se excluyen.
-    if "EURONEXT" not in label and label.startswith(_US_LABEL_PREFIXES):
+    if label.startswith(_US_LABEL_PREFIXES):
         return _US_CLOSE
     return None
 

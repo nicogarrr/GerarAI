@@ -104,6 +104,8 @@ _AMS = datetime(2026, 10, 29, 16, 30, tzinfo=UTC)
         ("Canadian National Stock Exchange", _NY),
         ("ASX", datetime(2026, 10, 29, 5, 11, tzinfo=UTC)),
         ("OMX Nordic Copenhagen", datetime(2026, 10, 29, 16, 0, tzinfo=UTC)),
+        ("OMX NORDIC EXCHANGE COPENHAGEN A/S", datetime(2026, 10, 29, 16, 0, tzinfo=UTC)),
+        ("BATS EXCHANGE", _NY),
         ("Hong Kong Exchanges and Clearing", datetime(2026, 10, 29, 8, 10, tzinfo=UTC)),
     ],
 )
@@ -111,7 +113,11 @@ def test_prod_exchange_labels_resolve(label, closed):
     assert session_close_at(THU, label) == closed
 
 
-@pytest.mark.parametrize("label", ["UNKNOWN", "OTC Pink", "OTC Markets", "NYSE EURONEXT - EURONEXT PARIS", "", None])
+@pytest.mark.parametrize("label", [
+        "UNKNOWN", "OTC Pink", "OTC Markets", "NYSE EURONEXT - EURONEXT PARIS", "", None,
+        # Sondas: parecen EE. UU. por prefijo pero son otras plazas.
+        "NASDAQ STOCKHOLM", "NASDAQ HELSINKI", "NASDAQ DUBAI", "CBOE EUROPE EQUITIES", "BATS EUROPE",
+    ])
 def test_labels_without_proof_keep_natural_days(label):
     assert session_close_at(THU, label) is None
 
