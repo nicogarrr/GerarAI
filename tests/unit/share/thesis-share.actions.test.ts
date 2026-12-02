@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// thesis-share.actions (#6282): crear/revocar enlaces públicos exige sesión,
+// el ticker viaja en mayúsculas, el fallo del backend es mensaje genérico
+// (nunca detalles internos), y el estado desconocido es null, no una tesis rota.
+const mocks = vi.hoisted(() => ({
+    researchRequest: vi.fn(),
+    requireAuthenticatedUser: vi.fn(),
+    revalidatePath: vi.fn(),
+}));
+vi.mock('@/lib/research/client', () => ({ researchRequest: mocks.researchRequest }));
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: mocks.requireAuthenticatedUser }));
+vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
+
+import { AppError } from '@/lib/types/errors';
+import {
+    createThesisShareLink,
+    getThesisShareState,
+    revokeThesisShareLinks,
+} from '@/lib/actions/thesis-share.actions';
+
+beforeEach(() => {
+    mocks.researchRequest.mockReset();
+    mocks.requireAuthenticatedUser.mockReset().mockResolvedValue({ id: 'u1' });
+    mocks.revalidatePath.mockReset();
+});
+
+describe('getThesisShareState', () => {
+    it('devuelve el estado cuando el backend responde', async () => {
+        const state = { active: true, created_at: '2026-11-01', last_used_at: null };
+        mocks.researchRequest.mockResolvedValue(state);
+        await expect(getThesisShareState('asts')).resolves.toEqual(state);
+        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/thesis/ASTS/share', { timeoutMs: 8_000 });
+    });
+
+    it('fallo del backend: null, el botón arranca sin enlace', async () => {
+        mocks.researchRequest.mockRejectedValue(new Error('backend caído'));
+        await expect(getThesisShareState('ASTS')).resolves.toBeNull();
+    });
+});
+
+describe('createThesisShareLink', () => {
+    it('crea el enlace: exige sesión, normaliza el ticker y revalida la tesis', async () => {
+        mocks.researchRequest.mockResolvedValue({ path: '/t/gts_nuevo' });
+        await expect(createThesisShareLink('asts')).resolves.toEqual({ ok: true, path: '/t/gts_nuevo' });
+        expect(mocks.requireAuthenticatedUser).toHaveBeenCalled();
+        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/thesis/ASTS/share', { method: 'POST' });
+        expect(mocks.revalidatePath).toHaveBeenCalledWith('/research/ASTS/tesis');
+    });
+
+    it('error 4xx de negocio: llega su mensaje; error interno: mensaje genérico', async () => {
+        mocks.researchRequest.mockRejectedValueOnce(new AppError('La tesis no está publicada', 'NOT_PUBLISHED', 409));
+        const business = await createThesisShareLink('ASTS');
+        expect(business).toEqual({ ok: false, message: 'La tesis no está publicada' });
+
+        mocks.researchRequest.mockRejectedValueOnce(new AppError('detalle interno del proveedor', 'EXTERNAL_API_ERROR', 400));
+        const external = await createThesisShareLink('ASTS');
+        expect(external).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+        expect(external.ok === false && external.message).not.toContain('detalle interno');
+
+        mocks.researchRequest.mockRejectedValueOnce(new AppError('boom', 'INTERNAL', 500));
+        const internal = await createThesisShareLink('ASTS');
+        expect(internal).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+        expect(internal.ok === false && internal.message).not.toContain('boom');
+
+        mocks.researchRequest.mockRejectedValueOnce(new Error('red'));
+        const generic = await createThesisShareLink('ASTS');
+        expect(generic).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+    });
+});
+
+describe('revokeThesisShareLinks', () => {
+    it('revoca: exige sesión, DELETE y revalida la tesis', async () => {
+        mocks.researchRequest.mockResolvedValue({ revoked: 2 });
+        await expect(revokeThesisShareLinks('asts')).resolves.toEqual({ ok: true, path: '' });
+        expect(mocks.requireAuthenticatedUser).toHaveBeenCalled();
+        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/thesis/ASTS/share', { method: 'DELETE' });
+        expect(mocks.revalidatePath).toHaveBeenCalledWith('/research/ASTS/tesis');
+    });
+
+    it('fallo del backend: mensaje genérico, sin estado inventado', async () => {
+        mocks.researchRequest.mockRejectedValue(new Error('backend caído'));
+        const result = await revokeThesisShareLinks('ASTS');
+        expect(result).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+    });
+});

@@ -69,4 +69,16 @@ describe('middleware de sesión', () => {
             assert.equal(requiresSession(priv), true, `${priv} debe quedar protegida`);
         }
     });
+
+    it('/t/ abre solo enlaces de tesis: casi-coincidencias siguen protegidas (#6282)', () => {
+        // El prefijo '/t/' es deliberado: el token de la URL es la única
+        // credencial. Pero cualquier parecido sin la barra o fuera del
+        // prefijo exacto NO es un enlace público y exige sesión.
+        for (const pub of ['/t/gts_abc', '/t/gts_' + 'a'.repeat(24)]) {
+            assert.equal(requiresSession(pub), false, `${pub} debe quedar pública`);
+        }
+        for (const priv of ['/t', '/track-record', '/taxes', '/tesis', '/research/AAPL/tesis']) {
+            assert.equal(requiresSession(priv), true, `${priv} no es un enlace /t/ y debe exigir sesión`);
+        }
+    });
 });
