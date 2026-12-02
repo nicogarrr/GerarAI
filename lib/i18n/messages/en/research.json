@@ -351,6 +351,17 @@
     "viewCanonical": "View the canonical fair value",
     "viewValuation": "View the valuation and its scenarios"
   },
+  "canonicalFairValue": {
+    "statusPublishable": "Publishable",
+    "statusIndicative": "Indicative",
+    "statusStale": "Stale",
+    "statusNoData": "No data",
+    "provOfficial": "OFFICIAL",
+    "provInferred": "INFERRED",
+    "provNoData": "NO_DATA",
+    "noDate": "No date",
+    "warningsCount": "{count} warning(s)"
+  },
   "dividends": {
     "title": "Dividends",
     "description": "Shareholder payout from the stored data: per-share amounts and each row's source.",

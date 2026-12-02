@@ -25,11 +25,14 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy import desc, inspect, select
+from sqlalchemy import desc, func, inspect, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
-from app.models import Company, ThesisVersion, ValuationModel, ValuationOutput
+from app.models import Company, MarketPrice, ThesisVersion, ValuationModel, ValuationOutput
+from app.services.fair_value_service import resolve_fair_values
+from app.services.price_units import price_in_currency
+from app.valuation.currency import listing_currency
 from app.valuation.margin_convention import MARGIN_OF_SAFETY_CONVENTION, margin_convention_known
 
 logger = logging.getLogger(__name__)
@@ -62,10 +65,99 @@ def _decimal(value: Any) -> Decimal | None:
 
 
 def _margin_of_safety(db: Session) -> dict[int, Any]:
+    """Margen de seguridad canónico ``(V - P) / V`` por empresa (O(1) consultas).
+
+    Usa el valor justo canónico de :func:`resolve_fair_values` (tesis publicada >
+    motor final > tesis antigua > motor orientativo, con fallback compartido
+    entre tenants y base ADR ``listed_share_values``) frente al último cierre
+    positivo en ``MarketPrice``, respetando divisa y subunidades (GBp/GBP).
+    Solo si no hay cierre en BD ni tesis ganadora, mantiene la lectura
+    verificada del último ``ValuationModel`` propio del tenant.
+    """
     Observation = _observation_cls()
+    companies = list(db.scalars(select(Company)).all())
+    if not companies:
+        return {}
+
+    readings = resolve_fair_values(db, companies)
+    company_ids = [int(company.id) for company in companies]
+    ranked_prices = (
+        select(
+            MarketPrice.company_id,
+            MarketPrice.close,
+            MarketPrice.quote_currency,
+            MarketPrice.date,
+            func.row_number()
+            .over(
+                partition_by=MarketPrice.company_id,
+                order_by=[desc(MarketPrice.date), desc(MarketPrice.id)],
+            )
+            .label("rn"),
+        )
+        .where(
+            MarketPrice.company_id.in_(company_ids),
+            MarketPrice.close.is_not(None),
+            MarketPrice.close > 0,
+        )
+        .subquery()
+    )
+    latest_prices = {
+        int(row.company_id): row
+        for row in db.execute(
+            select(
+                ranked_prices.c.company_id,
+                ranked_prices.c.close,
+                ranked_prices.c.quote_currency,
+                ranked_prices.c.date,
+            ).where(ranked_prices.c.rn == 1)
+        ).all()
+    }
+
+    result: dict[int, Any] = {}
+    fallback_company_ids: set[int] = set()
+    for company in companies:
+        company_id = int(company.id)
+        reading = readings.get(company_id) or {}
+        fair_val = _decimal(reading.get("value"))
+        mp = latest_prices.get(company_id)
+        if fair_val is not None and fair_val > 0 and mp is not None:
+            target_ccy = reading.get("currency") or listing_currency(
+                company.ticker, company.currency
+            )
+            price_major = price_in_currency(
+                Decimal(str(mp.close)),
+                quote_currency=mp.quote_currency,
+                target_currency=target_ccy,
+                company=company,
+            )
+            if price_major is None or price_major <= 0:
+                continue
+            mos = (fair_val - price_major) / fair_val
+            confidence = Decimal("0.70") if reading.get("publishable") else Decimal("0.50")
+            period = str(reading.get("as_of") or mp.date.isoformat())
+            label = str(reading.get("label") or "valor justo")
+            result[company_id] = Observation(
+                mos,
+                confidence,
+                None,
+                period,
+                f"{label} vs cierre {mp.date.isoformat()}",
+                [],
+            )
+        elif mp is None and reading.get("source") != "tesis":
+            fallback_company_ids.add(company_id)
+
+    if not fallback_company_ids:
+        return result
+
     latest: dict[int, ValuationModel] = {}
     for model in db.scalars(
-        select(ValuationModel).where(*tenant_filters(db, ValuationModel)).order_by(ValuationModel.company_id, desc(ValuationModel.version))
+        select(ValuationModel)
+        .where(
+            *tenant_filters(db, ValuationModel),
+            ValuationModel.company_id.in_(fallback_company_ids),
+        )
+        .order_by(ValuationModel.company_id, desc(ValuationModel.version))
     ).all():
         latest.setdefault(model.company_id, model)
     # Una sola consulta de outputs para todos los modelos: antes era una por
@@ -80,7 +172,7 @@ def _margin_of_safety(db: Session) -> dict[int, Any]:
         if model.status != "insufficient_data"
     }
     if not candidates:
-        return {}
+        return result
     outputs_by_model: dict[int, list[ValuationOutput]] = {}
     for output in db.scalars(
         select(ValuationOutput)
@@ -91,7 +183,6 @@ def _margin_of_safety(db: Session) -> dict[int, Any]:
         .order_by(ValuationOutput.valuation_model_id, ValuationOutput.id)
     ).all():
         outputs_by_model.setdefault(output.valuation_model_id, []).append(output)
-    result: dict[int, Any] = {}
     for company_id, model in candidates.items():
         outputs = outputs_by_model.get(model.id, [])
         # Desempate determinista (decision de Nico, 8-nov-2026): dos outputs
@@ -112,6 +203,8 @@ def _margin_of_safety(db: Session) -> dict[int, Any]:
         value = None
         for output in [*base_outputs, *others]:
             payload = output.output_payload or {}
+            if payload.get("adr_ratio") and not isinstance(payload.get("listed_share_values"), dict):
+                continue
             if not margin_convention_known(payload.get("trace")):
                 continue
             value = _decimal(payload.get("margin_of_safety"))

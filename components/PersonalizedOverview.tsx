@@ -13,8 +13,9 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowRight, BellRing, CheckCircle2, Circle, CircleDashed, Eye, Gem, Wallet } from 'lucide-react';
 import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBreakdown';
+import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import { DcaLevelChip, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
-import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
+import { fairValueGapPercent, fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { getPortfolioSummary, type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { readCachedPortfolio, writeCachedPortfolio } from '@/lib/home/portfolio-cache';
 import {
@@ -62,7 +63,7 @@ function HomeFairValueHint({ holding, signals }: { holding: PortfolioHolding; si
     if (!fair) return <span className="text-xs text-gray-500">{t('home.fair.none')}</span>;
     const gap = fairValueGapPercent(holding.currentPrice, holding.nativeCurrency, fair);
     return (
-        <span className="whitespace-nowrap text-xs text-gray-400" title={t('home.fair.title', { label: fair.label })}>
+        <span className="whitespace-nowrap text-xs text-gray-400 tabular-nums" title={t('home.fair.title', { label: fair.label })}>
             {t('home.fair.abbr')} {gap !== null ? formatPercent(gap, { fromRatio: false, digits: 0, signDisplay: 'always' }) : formatNumber(fair.value)}
             <span className="text-gray-500"> · {fair.source === 'tesis' ? t('home.fair.source.tesis') : fair.source === 'motor' ? t('home.fair.source.motor') : t('home.fair.source.orient')}</span>
         </span>
@@ -152,7 +153,7 @@ function OnboardingSteps({
     visited,
 }: OnboardingStepsProps) {
     const t = useT();
-    const stepClass = 'flex min-h-[44px] items-start gap-3 rounded-lg border border-gray-700/40 bg-gray-900/30 p-3';
+    const stepClass = 'flex min-h-[44px] items-start gap-3 rounded-lg border border-gray-700/40 bg-surface-2 p-3';
     const linkClass = 'inline-flex min-h-[44px] shrink-0 items-center text-sm text-teal-300 hover:text-teal-200';
     const secondaryLinkClass = 'inline-flex min-h-[44px] shrink-0 items-center text-xs text-gray-400 underline underline-offset-2 hover:text-teal-200';
 
@@ -355,7 +356,7 @@ function PortfolioCardSkeleton() {
         <div data-testid="portfolio-skeleton">
             <span className="sr-only" role="status">{t('common.states.loading')}</span>
             <div aria-hidden="true" className="space-y-5">
-                <div className="rounded-xl border border-gray-700/50 bg-gray-900/60 p-4">
+                <div className="surface-card rounded-xl border border-gray-700/50 bg-surface-1 p-4">
                     <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                         {Array.from({ length: 4 }).map((_, index) => (
                             <div key={index}>
@@ -885,7 +886,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                 const copy = alertCardCopy(item, t, locale);
                                 return (
                                 <article
-                                    className={`min-w-0 rounded-lg border p-3 ${destination ? 'relative border-gray-700/50 bg-gray-900/50 transition-colors hover:border-teal-700/60 hover:bg-gray-900' : 'border-gray-700/50 bg-gray-900/50'}`}
+                                    className={`min-w-0 rounded-lg border p-3 ${destination ? 'relative border-gray-700/50 bg-surface-2 transition-colors hover:border-teal-700/60 hover:bg-surface-1' : 'border-gray-700/50 bg-surface-2'}`}
                                     key={item.id}
                                 >
                                     <div className="flex flex-wrap items-center gap-2">
@@ -982,7 +983,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                     <IntentLink
                                         key={stock.symbol}
                                         href={`/research/${stock.symbol}`}
-                                        className="flex min-h-[44px] items-center justify-between gap-2 p-3 bg-gray-900/30 rounded-lg hover:bg-gray-800/80 transition-colors group"
+                                        className="flex min-h-[44px] items-center justify-between gap-2 p-3 bg-surface-2 rounded-lg hover:bg-gray-800/80 transition-colors group"
                                     >
                                         <div className="flex min-w-0 items-center gap-3">
                                             <div className="min-w-0">
@@ -1063,23 +1064,18 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 {visibleOpportunities.map((op) => {
-                                    // La ficha DCF muestra el precio en la divisa del
-                                    // listado y el valor justo SIN símbolo: el modelo
-                                    // (valor justo único, /api/valuation/{ticker}/fair-value)
-                                    // no garantiza la divisa del listado, así que se declara N/D
-                                    // en la etiqueta en vez de suponer dólares.
                                     const priceLabel = isValidCurrencyCode(op.currency) ? t('home.opportunities.price') : t('home.opportunities.priceUnknownCurrency', { na: NA });
                                     return (
-                                        <IntentLink key={op.symbol} href={`/research/${op.symbol}?view=valuation`}>
-                                            <div className="p-4 bg-gray-900/40 rounded-xl border border-gray-700/30 hover:border-purple-500/50 hover:bg-gray-800 transition-all group">
+                                        <IntentLink key={op.symbol} href={`/research/${op.symbol}?view=valoracion`}>
+                                            <div className="surface-card p-4 bg-surface-1 rounded-xl border border-gray-700/30 hover:border-purple-500/50 hover:bg-surface-2 transition-all group">
                                                 <div className="flex justify-between items-start mb-2">
                                                     <div>
                                                         <h3 className="font-bold text-white group-hover:text-purple-400 transition-colors">{op.symbol}</h3>
-                                                        <p className="text-xs text-gray-400">
+                                                        <p className="text-xs text-gray-400 tabular-nums">
                                                             {priceLabel}: {isValidCurrencyCode(op.currency) ? formatPrice(op.price, op.currency) : formatNumber(op.price)}
                                                         </p>
                                                     </div>
-                                                    <Badge className="border-good/30 bg-good/10 text-good">
+                                                    <Badge className="border-good/30 bg-good/10 text-good tabular-nums">
                                                         {t('home.opportunities.potential', { value: formatPercent(op.upside, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}
                                                     </Badge>
                                                 </div>
@@ -1089,15 +1085,21 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                         style={{ width: `${Math.min(op.upside, 100)}%` }}
                                                     />
                                                 </div>
-                                                <p className="text-xs text-gray-500 mt-2 text-right">{t('home.opportunities.fairUnknown', { na: NA, value: formatNumber(op.fairValue) })}</p>
-                                                {op.fairValueLabel ? (
-                                                    <p className="text-xs text-gray-500 mt-0.5 text-right">
-                                                        {t('home.opportunities.source', { label: op.fairValueLabel })}{op.fairValueAsOf ? ` · ${formatMarketDate(op.fairValueAsOf)}` : ''}
-                                                    </p>
-                                                ) : null}
-                                                {op.orientation ? (
-                                                    <p className="text-xs text-amber-500/90 mt-1 text-right">{t('home.opportunities.orientation')}</p>
-                                                ) : null}
+                                                <CanonicalFairValueInline
+                                                    align="right"
+                                                    asOf={op.fairValueAsOf ?? null}
+                                                    className="mt-2"
+                                                    compact
+                                                    currency={op.fairValueCurrency ?? null}
+                                                    label={op.fairValueLabel ? t('home.opportunities.source', { label: fairValueLabelText(op.fairValueLabel, locale) }) : null}
+                                                    locale={locale}
+                                                    publishable={op.publishable ?? !op.orientation}
+                                                    source={op.fairValueSource ?? null}
+                                                    stale={op.stale ?? false}
+                                                    unknownCurrencyText={t('home.opportunities.fairUnknown', { na: NA, value: formatNumber(op.fairValue) })}
+                                                    value={op.fairValue}
+                                                    warnings={op.fairValueWarnings}
+                                                />
                                             </div>
                                         </IntentLink>
                                     );

@@ -37,7 +37,7 @@ void test('la tarjeta estira exactamente un enlace y protege el secundario', () 
 
     // Tarjeta clickable: relative + affordance de hover solo cuando hay destino.
     assert.match(block, /alertCardDestination\(item\)/);
-    assert.match(block, /destination \? 'relative border-gray-700\/50 bg-gray-900\/50 transition-colors hover:border-teal-700\/60 hover:bg-gray-900'/);
+    assert.match(block, /destination \? 'relative border-gray-700\/50 bg-surface-2 transition-colors hover:border-teal-700\/60 hover:bg-surface-1'/);
 
     // El enlace de investigación (siempre interno) va estirado.
     const researchLink = block.slice(block.indexOf('home.alerts.reviewThesis') - 400, block.indexOf('home.alerts.reviewThesis'));

@@ -6,8 +6,9 @@ import { probeQuoteFromBackend, type ProbeQuote } from '@/lib/market/probe-quote
 import type { ProviderQuotePayload } from '@/lib/market/quote-freshness';
 import { researchRequest } from '@/lib/research/client';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
-import { getFairValueReading, getScreenerStocksReal } from '@/lib/actions/screener.actions';
+import { getFairValueReading, getScreenerStocksReal, type FairValueSource } from '@/lib/actions/screener.actions';
 import { DCF_MIN_UPSIDE_PCT } from '@/lib/overview/dcf-candidates';
+import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 
 /**
  * Lecturas agregadas del inicio.
@@ -155,12 +156,18 @@ export type HomeOpportunity = {
     price: number;
     currency: string | null;
     fairValue: number;
+    fairValueCurrency?: string | null;
     upside: number;
     /** true = el DCF no es publicable: orientacion del motor, no valoracion final. */
     orientation?: boolean;
+    publishable?: boolean;
+    stale?: boolean;
     /** Procedencia del valor justo único («Tesis publicada v3», «Motor de valoración»…). */
     fairValueLabel?: string;
     fairValueAsOf?: string | null;
+    fairValueSource?: FairValueSource;
+    fairValueMethod?: string | null;
+    fairValueWarnings?: string[];
 };
 
 export type HomeOpportunityProbe = {
@@ -218,7 +225,17 @@ export async function getHomeOpportunities(params: {
             ]);
             const currentPrice = listing.price ?? 0;
             if (reading && currentPrice > 0) {
-                const upside = ((reading.value - currentPrice) / currentPrice) * 100;
+                const upside = fairValueGapPercent(currentPrice, listing.currency, {
+                    value: reading.value,
+                    source: reading.source,
+                    label: reading.label,
+                    asOf: reading.asOf,
+                    currency: reading.currency,
+                    publishable: reading.publishable,
+                });
+                if (upside === null) {
+                    return { evaluated: false, opportunity: null };
+                }
                 return {
                     evaluated: true,
                     opportunity: upside > DCF_MIN_UPSIDE_PCT
@@ -228,12 +245,18 @@ export async function getHomeOpportunities(params: {
                             price: currentPrice,
                             currency: listing.currency,
                             fairValue: reading.value,
+                            fairValueCurrency: reading.currency,
                             upside,
                             // Sin publishable el valor es una orientacion del motor,
                             // nunca una valoracion final: la ficha lo declara.
                             orientation: !reading.publishable,
+                            publishable: reading.publishable,
+                            stale: reading.stale,
                             fairValueLabel: reading.label,
                             fairValueAsOf: reading.asOf,
+                            fairValueSource: reading.source,
+                            fairValueMethod: reading.method,
+                            ...(reading.warnings?.length ? { fairValueWarnings: reading.warnings } : {}),
                         }
                         : null,
                 };

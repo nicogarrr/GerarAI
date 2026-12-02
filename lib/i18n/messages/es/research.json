@@ -351,6 +351,17 @@
     "viewCanonical": "Ver el valor justo canónico",
     "viewValuation": "Ver la valoración y sus escenarios"
   },
+  "canonicalFairValue": {
+    "statusPublishable": "Publicable",
+    "statusIndicative": "Orientativo",
+    "statusStale": "Desactualizado",
+    "statusNoData": "Sin datos",
+    "provOfficial": "OFICIAL",
+    "provInferred": "INFERIDO",
+    "provNoData": "SIN_DATOS",
+    "noDate": "Fecha s/d",
+    "warningsCount": "{count} aviso(s)"
+  },
   "dividends": {
     "title": "Dividendos",
     "description": "Retribución al accionista con los datos guardados: importes por acción y fuente de cada fila.",

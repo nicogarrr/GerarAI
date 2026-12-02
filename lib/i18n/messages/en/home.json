@@ -165,7 +165,6 @@
     "potential": "{value} upside",
     "fairUnknown": "Fair value (currency {na}): {value}",
     "source": "Source: {label}",
-    "orientation": "Engine guidance, not a final valuation",
     "topN": "The {limit} with the most potential out of {total}; refine the rest in \"Refine with the Screener\"."
   },
   "dcf": {

@@ -1,0 +1,177 @@
+import { AlertTriangle } from 'lucide-react';
+
+import FairValueWarnings from '@/components/research/FairValueWarnings';
+import { Badge } from '@/components/ui/badge';
+import { createFormatters, isValidCurrencyCode } from '@/lib/format';
+import type { Locale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
+import { fairValueLabelText, type FairValueSource } from '@/lib/portfolio/holding-signals';
+import { fairValueWarnings } from '@/lib/research/fair-value-warnings';
+import { valuationSummaryText } from '@/lib/research/valuation-summary';
+import { cn } from '@/lib/utils';
+
+export type CanonicalProvenance = 'OFICIAL' | 'INFERIDO' | 'SIN_DATOS';
+
+export type CanonicalFairValueInlineProps = {
+  value: number | null | undefined;
+  currency?: string | null;
+  upsidePct?: number | null;
+  upsideContextLabel?: string;
+  source?: FairValueSource | null;
+  label?: string | null;
+  asOf?: string | null;
+  publishable?: boolean;
+  stale?: boolean;
+  warnings?: unknown;
+  provenance?: CanonicalProvenance;
+  emptyLabel?: string;
+  unknownCurrencyText?: string;
+  compact?: boolean;
+  align?: 'left' | 'right';
+  locale?: Locale;
+  className?: string;
+};
+
+/**
+ * Lectura compacta y unificada del valor justo canónico:
+ * cifra + divisa (tabular-nums), potencial %, etiqueta de procedencia
+ * (OFICIAL / INFERIDO / SIN_DATOS), fecha visible, insignia de estado
+ * (Publicable / Orientativo / Desactualizado) y avisos visibles del modelo.
+ */
+export function CanonicalFairValueInline({
+  value,
+  currency = null,
+  upsidePct = null,
+  upsideContextLabel,
+  source = null,
+  label = null,
+  asOf = null,
+  publishable = false,
+  stale = false,
+  warnings,
+  provenance,
+  emptyLabel,
+  unknownCurrencyText,
+  compact = false,
+  align = 'left',
+  locale = 'es',
+  className,
+}: CanonicalFairValueInlineProps) {
+  const t = createTranslator(locale);
+  const { formatMarketDate, formatNumber, formatPercent, formatPrice } = createFormatters(locale);
+
+  const hasValue = typeof value === 'number' && Number.isFinite(value) && value > 0;
+  const warningItems = fairValueWarnings(warnings);
+
+  const resolvedProvenance: CanonicalProvenance =
+    provenance ?? (!hasValue ? 'SIN_DATOS' : publishable && source !== 'motor_orientativo' ? 'OFICIAL' : 'INFERIDO');
+
+  const provenanceLabel =
+    resolvedProvenance === 'OFICIAL'
+      ? t('research.canonicalFairValue.provOfficial')
+      : resolvedProvenance === 'INFERIDO'
+        ? t('research.canonicalFairValue.provInferred')
+        : t('research.canonicalFairValue.provNoData');
+
+  const statusText = !hasValue
+    ? t('research.canonicalFairValue.statusNoData')
+    : !publishable
+      ? t('research.canonicalFairValue.statusIndicative')
+      : stale
+        ? t('research.canonicalFairValue.statusStale')
+        : t('research.canonicalFairValue.statusPublishable');
+
+  const badgeVariant: 'default' | 'outline' =
+    hasValue && publishable && !stale ? 'default' : 'outline';
+
+  const formattedValue = hasValue
+    ? currency && isValidCurrencyCode(currency)
+      ? formatPrice(value, currency)
+      : unknownCurrencyText ?? formatNumber(value, { maximumFractionDigits: 2 })
+    : emptyLabel ?? t('research.canonicalFairValue.statusNoData');
+
+  const hasUpside = typeof upsidePct === 'number' && Number.isFinite(upsidePct);
+  const formattedLabel = label ? valuationSummaryText(fairValueLabelText(label, locale), locale) : null;
+  const dateText = asOf ? formatMarketDate(asOf) : t('research.canonicalFairValue.noDate');
+
+  return (
+    <div
+      className={cn(
+        'min-w-0',
+        align === 'right' ? 'text-right' : 'text-left',
+        compact ? 'space-y-0.5 text-xs' : 'space-y-1 text-sm',
+        className,
+      )}
+      data-testid="canonical-fair-value-inline"
+    >
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-1.5',
+          align === 'right' ? 'justify-end' : 'justify-start',
+        )}
+      >
+        <span
+          className={cn(
+            'font-semibold tabular-nums',
+            hasValue ? 'text-gray-100' : 'text-gray-400',
+          )}
+        >
+          {formattedValue}
+        </span>
+
+        {hasUpside ? (
+          <span
+            className={cn(
+              'tabular-nums font-medium',
+              upsidePct >= 0 ? 'text-good' : 'text-bad',
+            )}
+          >
+            ({formatPercent(upsidePct, { fromRatio: false, digits: 1, signDisplay: 'always' })}
+            {upsideContextLabel ? (
+              <span className="text-gray-500"> {upsideContextLabel}</span>
+            ) : null}
+            )
+          </span>
+        ) : null}
+
+        <Badge variant={badgeVariant} className="text-xs leading-4">
+          {statusText}
+        </Badge>
+      </div>
+
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-gray-400',
+          align === 'right' ? 'justify-end' : 'justify-start',
+        )}
+      >
+        <span className="font-medium text-gray-300">{provenanceLabel}</span>
+        {formattedLabel ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>{formattedLabel}</span>
+          </>
+        ) : null}
+        <span aria-hidden="true">·</span>
+        <span className="tabular-nums text-gray-500">{dateText}</span>
+        {warningItems.length > 0 ? (
+          <span className="inline-flex items-center gap-1 text-amber-300">
+            <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
+            <span>
+              {t('research.canonicalFairValue.warningsCount', {
+                count: formatNumber(warningItems.length, { maximumFractionDigits: 0 }),
+              })}
+            </span>
+          </span>
+        ) : null}
+      </div>
+
+      {!compact && warningItems.length > 0 ? (
+        <FairValueWarnings
+          label={t('research.fairValueModelWarnings')}
+          warnings={warningItems}
+        />
+      ) : null}
+    </div>
+  );
+}

@@ -27,11 +27,22 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 from app.core.local_date import local_today
-from app.models.entities import Claim, Portfolio, Position, ThesisSection, ThesisVersion
+from app.models.entities import (
+    Claim,
+    ClaimEvidence,
+    Portfolio,
+    Position,
+    ThesisSection,
+    ThesisVersion,
+)
+from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_inputs
 from app.services.company_resolver import resolve_company
+from app.services.fair_value_service import resolve_fair_values
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
+from app.services.thesis_service import ThesisService
 from app.services.user_context import num_es
-from app.valuation.currency import normalize_currency
+from app.valuation.currency import listing_currency, normalize_currency
+from app.valuation.margin_convention import margin_convention_known
 
 
 @dataclass
@@ -73,6 +84,7 @@ class ThesisPdfData:
     sections: list[PdfSection] = field(default_factory=list)
     holdings: list[HoldingItem] = field(default_factory=list)
     citations: list[str] = field(default_factory=list)
+    decision_summary: list[str] = field(default_factory=list)
 
 
 def sanitize_pdf_filename(raw_name: str, fallback: str = "gerarai-tesis") -> str:
@@ -191,6 +203,15 @@ def build_thesis_pdf(data: ThesisPdfData) -> bytes:
         ax1.text(0.06, 0.69, wrapped_summary, fontsize=9.5, color="#334155", va="top", linespacing=1.4)
 
         current_y = 0.52
+        if data.decision_summary:
+            ax1.text(0.06, current_y, "Resumen de decisión", fontsize=12, weight="bold", color="#1e293b", va="top")
+            current_y -= 0.025
+            for item in data.decision_summary[:4]:
+                wrapped_item = textwrap.fill(f"• {item}", width=90)
+                ax1.text(0.06, current_y, wrapped_item, fontsize=9, color="#334155", va="top", linespacing=1.3)
+                current_y -= (len(wrapped_item.split("\n")) * 0.017 + 0.008)
+            current_y -= 0.015
+
         # Tabla de Cartera si existen activos
         if data.holdings:
             ax1.text(0.06, current_y, "Composición de la Cartera", fontsize=13, weight="bold", color="#1e293b", va="top")
@@ -237,11 +258,11 @@ def build_thesis_pdf(data: ThesisPdfData) -> bytes:
             current_y -= 0.02
 
         # Primera sección si hay espacio
-        if data.sections:
+        if data.sections and current_y > 0.14:
             sec0 = data.sections[0]
             ax1.text(0.06, current_y, sec0.title, fontsize=12, weight="bold", color="#1e293b", va="top")
             current_y -= 0.025
-            wrapped_sec = textwrap.fill(sec0.body[:500], width=88)
+            wrapped_sec = textwrap.fill(sec0.body[:420], width=88)
             ax1.text(0.06, current_y, wrapped_sec, fontsize=9, color="#334155", va="top", linespacing=1.35)
 
         # Pie de página
@@ -299,6 +320,60 @@ def build_thesis_pdf(data: ThesisPdfData) -> bytes:
     return buf.getvalue()
 
 
+def _summary_item_text(item: object) -> str:
+    if isinstance(item, dict):
+        for key in ("label", "title", "catalyst", "criterion", "summary", "text"):
+            val = item.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return str(item).strip() if item is not None else ""
+
+
+def _build_decision_summary(db: Session, company, thesis: ThesisVersion) -> list[str]:
+    """Bloque breve de decisión canónica (valor justo, método/procedencia, margen y señales)."""
+    summary: list[str] = []
+    reading = resolve_fair_values(db, [company]).get(int(company.id))
+    fv = reading.get("value") if isinstance(reading, dict) else None
+    if isinstance(fv, (int, float)) and fv > 0:
+        ccy = (
+            (reading.get("currency") if isinstance(reading, dict) else None)
+            or listing_currency(company.ticker, company.currency)
+            or ""
+        )
+        fv_line = f"Valor justo canónico: {num_es(float(fv))} {ccy}".strip()
+        prov_parts = [
+            str(part)
+            for part in (
+                reading.get("label") if isinstance(reading, dict) else None,
+                reading.get("method_label") if isinstance(reading, dict) else None,
+                reading.get("as_of") if isinstance(reading, dict) else None,
+            )
+            if part
+        ]
+        if prov_parts:
+            fv_line += f" ({' · '.join(prov_parts)})"
+        summary.append(fv_line)
+
+    if thesis.margin_of_safety is not None and margin_convention_known(thesis.valuation_basis):
+        mos_pct = float(thesis.margin_of_safety) * 100.0
+        summary.append(f"Margen de seguridad: {num_es(mos_pct)} %")
+    elif isinstance(fv, (int, float)) and fv > 0 and thesis.current_price and float(thesis.current_price) > 0:
+        upside_pct = (float(fv) / float(thesis.current_price) - 1.0) * 100.0
+        summary.append(f"Potencial frente a cotización de referencia: {num_es(upside_pct)} %")
+
+    catalysts = [_summary_item_text(c) for c in (thesis.catalysts or [])]
+    catalysts = [c for c in catalysts if c][:2]
+    if catalysts:
+        summary.append(f"Catalizadores clave: {'; '.join(catalysts)}")
+
+    invalidations = [_summary_item_text(c) for c in (thesis.invalidation_criteria or [])]
+    invalidations = [c for c in invalidations if c][:2]
+    if invalidations:
+        summary.append(f"Criterios de invalidación: {'; '.join(invalidations)}")
+
+    return summary
+
+
 def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
     """Genera el PDF para un ticker específico a partir de la última versión de su tesis."""
     company = resolve_company(db, ticker)
@@ -311,29 +386,59 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
         .order_by(desc(ThesisVersion.version))
         .limit(1)
     )
+    shared_thesis = False
+    if thesis is None or thesis.status != "published":
+        thesis_service = ThesisService()
+        if thesis_service.latest_published(db, ticker) is None:
+            shared = thesis_service.latest_shared_published(db, ticker)
+            if shared is not None:
+                thesis = shared
+                shared_thesis = True
     if not thesis:
         raise ValueError(f"No hay ninguna versión de tesis para {company.ticker}")
 
-    sections = db.scalars(
+    sections_stmt = (
         select(ThesisSection)
         .where(ThesisSection.thesis_version_id == thesis.id)
         .order_by(ThesisSection.order_index)
-    ).all()
+    )
+    claims_stmt = select(Claim).where(Claim.thesis_version_id == thesis.id)
+    if shared_thesis:
+        sections_stmt = sections_stmt.execution_options(include_all_tenants=True)
+        claims_stmt = claims_stmt.execution_options(include_all_tenants=True)
+    else:
+        claims_stmt = claims_stmt.options(selectinload(Claim.evidence))
 
-    claims = db.scalars(
-        select(Claim)
-        .options(selectinload(Claim.evidence))
-        .where(Claim.thesis_version_id == thesis.id)
-    ).all()
+    sections = db.scalars(sections_stmt).all()
+    claims = db.scalars(claims_stmt).all()
+    evidence_by_claim: dict[int, list[ClaimEvidence]] = {}
+    if shared_thesis and claims:
+        claim_ids = [int(c.id) for c in claims]
+        ev_rows = db.scalars(
+            select(ClaimEvidence)
+            .where(ClaimEvidence.claim_id.in_(claim_ids))
+            .execution_options(include_all_tenants=True)
+        ).all()
+        for ev in ev_rows:
+            evidence_by_claim.setdefault(int(ev.claim_id), []).append(ev)
 
-    reason = thesis_withheld_reason(db, thesis)
+    reason = (
+        (VALUATION_WITHHELD_REASON if valuation_uses_inferred_inputs(thesis.valuation_basis) else None)
+        if shared_thesis
+        else thesis_withheld_reason(db, thesis)
+    )
     pdf_sections = [] if reason else [PdfSection(title=s.title, body=s.body or "") for s in sections]
+    decision_summary = [] if reason else _build_decision_summary(db, company, thesis)
     citations: list[str] = []
     tiers: set[str] = set()
     has_evidence = False
     if not reason:
         for c in claims:
-            evidences = list(c.evidence or [])
+            evidences = (
+                evidence_by_claim.get(int(c.id), [])
+                if shared_thesis
+                else list(c.evidence or [])
+            )
             if evidences:
                 has_evidence = True
                 tiers.update((e.source_tier or "unknown") for e in evidences)
@@ -363,6 +468,7 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
         provenance=provenance,
         sections=pdf_sections,
         citations=citations,
+        decision_summary=decision_summary,
     )
 
     filename = f"gerarai-tesis-{sanitize_pdf_filename(company.ticker)}-v{thesis.version}.pdf"

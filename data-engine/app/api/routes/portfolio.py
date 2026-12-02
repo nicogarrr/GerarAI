@@ -23,7 +23,6 @@ from app.core.ui_errors import ui_error
 from app.models import (
     CashBalance,
     Company,
-    FundamentalModelVersion,
     FXRate,
     MarketPrice,
     Portfolio,
@@ -68,6 +67,10 @@ from app.services.company_resolver import resolve_company
 from app.services.connectors.ibkr import IBKRFlexClient
 from app.services.dividend_ingestion_service import DividendIngestionService
 from app.services.dividend_projection_service import DividendProjectionService
+from app.services.fair_value_service import (
+    publishable_models_with_shared_fallback,
+    published_theses_with_shared_fallback,
+)
 from app.services.fx_attribution import split_unrealized_pnl
 from app.services.holding_period import current_holding_starts
 from app.services.ibkr_import_service import IBKRImportError, IBKRImportService, IBKRPnlNotReadyError
@@ -2081,37 +2084,6 @@ _SCENARIO_KEYS = ("bear", "base", "bull")
 _DEFAULT_HORIZON_YEARS = 5
 
 
-def _published_thesis_by_company(db: Session, company_ids: list[int]) -> tuple[dict[int, ThesisVersion], set[int]]:
-    """Tesis vigente = ultima PUBLICADA por empresa. Un draft no es verdad vigente."""
-    rows = db.execute(
-        select(ThesisVersion)
-        .where(ThesisVersion.company_id.in_(company_ids))
-        .order_by(ThesisVersion.company_id, ThesisVersion.version.desc())
-    ).scalars().all()
-    published: dict[int, ThesisVersion] = {}
-    draft_only: set[int] = set()
-    for row in rows:
-        if row.status == "published":
-            published.setdefault(row.company_id, row)
-        elif row.company_id not in published:
-            draft_only.add(row.company_id)
-    return published, draft_only
-
-
-def _publishable_model_by_company(db: Session, company_ids: list[int]) -> dict[int, FundamentalModelVersion]:
-    """Modelo vigente = ultima version publicable; un no-publicable no fija horizonte."""
-    rows = db.execute(
-        select(FundamentalModelVersion)
-        .where(FundamentalModelVersion.company_id.in_(company_ids))
-        .order_by(FundamentalModelVersion.company_id, FundamentalModelVersion.version.desc())
-    ).scalars().all()
-    publishable: dict[int, FundamentalModelVersion] = {}
-    for row in rows:
-        if row.publishable:
-            publishable.setdefault(row.company_id, row)
-    return publishable
-
-
 def _validated_probabilities(raw: dict | None) -> tuple[dict[str, float] | None, float | None, bool]:
     """Probabilidades por escenario, validadas y SIN renormalizar huecos.
 
@@ -2286,8 +2258,8 @@ def portfolio_forecast(db: Session = Depends(get_db)) -> dict:
         return empty
 
     company_ids = [company.id for _, company, _ in valued]
-    theses, draft_only = _published_thesis_by_company(db, company_ids)
-    models = _publishable_model_by_company(db, company_ids)
+    theses, draft_only = published_theses_with_shared_fallback(db, company_ids)
+    models = publishable_models_with_shared_fallback(db, company_ids)
 
     positions_out: list[dict] = []
     excluded_out: list[dict] = list(fx_excluded)
