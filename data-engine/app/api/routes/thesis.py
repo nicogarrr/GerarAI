@@ -54,6 +54,9 @@ from app.services.thesis_service import (
 )
 
 router = APIRouter()
+# Enlace publico: se monta en main.py FUERA de private_dependencies. El token
+# de la URL es la unica identidad; el resto de /api/thesis exige firma.
+public_router = APIRouter()
 
 _logger = logging.getLogger(__name__)
 
@@ -329,6 +332,71 @@ def thesis_vote_put(ticker: str, db: Session = Depends(get_db)) -> dict:
 @router.delete("/{ticker}/vote")
 def thesis_vote_delete(ticker: str, db: Session = Depends(get_db)) -> dict:
     return _vote_call("remove_vote", db, ticker)
+
+
+@router.get("/{ticker}/share")
+def thesis_share_state(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Estado del enlace publico activo de la empresa (nunca devuelve el token)."""
+    from app.services import thesis_share_service
+
+    company = resolve_company(db, ticker)
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return thesis_share_service.link_state(db, company.id)
+
+
+@router.post("/{ticker}/share", status_code=201)
+def thesis_share_create(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Crea un enlace publico para la ultima tesis publicada de la empresa.
+
+    Solo admite tesis `published` que hoy pasen la puerta de publicacion. Al
+    crear uno nuevo se revocan los anteriores de la misma empresa: el token en
+    claro se muestra una unica vez.
+    """
+    from app.services import thesis_share_service
+
+    thesis = ThesisService().latest_published(db, ticker)
+    if thesis is None:
+        raise HTTPException(status_code=404, detail="No published thesis for ticker")
+    if thesis_withheld_reason(db, thesis):
+        raise HTTPException(status_code=409, detail="Thesis is not publishable")
+    token, link = thesis_share_service.create_link(db, thesis)
+    return {
+        "token": token,
+        "path": f"/t/{token}",
+        "created_at": link.created_at,
+    }
+
+
+@router.delete("/{ticker}/share")
+def thesis_share_revoke(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Revoca todos los enlaces publicos de la empresa (idempotente)."""
+    from app.services import thesis_share_service
+
+    company = resolve_company(db, ticker)
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return {"revoked": thesis_share_service.revoke_for_company(db, company.id)}
+
+
+@public_router.get("/share/{token}")
+def public_thesis_share(token: str) -> dict:
+    """Tesis publica por token: sin identidad firmada, con limite por IP.
+
+    Abre su propia sesion porque el token resuelve el tenant. Responde 404
+    identico para token desconocido, revocado o no publicable.
+    """
+    from app.core.database import SessionLocal
+    from app.services.thesis_share_service import public_payload
+
+    db = SessionLocal()
+    try:
+        payload = public_payload(db, token)
+    finally:
+        db.close()
+    if payload is None:
+        raise ui_error(404, "thesis_share_not_found")
+    return payload
 
 
 @router.get("/{ticker}/latest", response_model=ThesisOut)

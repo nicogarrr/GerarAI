@@ -33,6 +33,8 @@ PUBLIC = (
     # a propósito): expone idéntica lectura local de estado de fuentes.
     re.compile(r"^/api/data-sources$"),
     re.compile(r"^/api/calendar/feed/\{filename\}$"),
+    # Enlace publico de tesis: token portador en la URL, solo GET.
+    re.compile(r"^/api/thesis/share/\{token\}$"),
     re.compile(r"^/api/telegram/"),
     re.compile(r"^/(openapi\.json|docs|redoc)"),
 )

@@ -286,6 +286,25 @@ class CalendarFeedToken(TenantOwnedMixin, Base, TimestampMixin):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ThesisShareLink(TenantOwnedMixin, Base, TimestampMixin):
+    """Enlace publico revocable a una tesis publicada.
+
+    La URL es un secreto portador (256 bits) y solo se guarda su SHA-256. El
+    token en claro se devuelve una vez al crearlo. No incluye cartera,
+    watchlist, notas ni alertas: solo el documento publicado.
+    """
+
+    __tablename__ = "thesis_share_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    thesis_version_id: Mapped[int] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="CASCADE"), index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class FXRate(TenantOwnedMixin, Base, TimestampMixin):
     """Historical conversion where quote amount × rate = base amount."""
 
