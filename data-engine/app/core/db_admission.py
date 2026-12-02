@@ -1,21 +1,49 @@
-"""Bound request concurrency before synchronous DB dependencies reserve pool slots.
+"""Bound concurrent DB preflights before synchronous dependencies reserve pool slots.
 
 This is a process-local bounded admission queue, not a rate-limit replacement.
 For pool sizes >=4 a tenant cannot occupy every admission slot. For
 pool sizes 1/2/3 admission degrades to 1 global / 1 tenant, without a
 reserve or cross-tenant isolation guarantee. Health probes do not
 use get_db and remain outside the gate. Counters are released on cancellation.
+
+Read requests (GET/HEAD) release their slot inside get_db right after the
+preflight transaction, before the endpoint can wait on external I/O (NASDAQ,
+EDGAR, Yahoo, LLM). Mutations keep the slot until the response. The SQLAlchemy
+pool (pool_size + max_overflow) remains the hard bound on live connections;
+this gate bounds preflight setup and mutation bursts, not external calls.
 """
 import asyncio
 import logging
 import threading
 import time
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, HTTPException
 
 from app.core.auth import ResearchPrincipal, get_research_principal
 from app.core.config import get_settings
+
+
+class AdmissionLease:
+    """One acquired slot. ``release`` is idempotent and thread-safe."""
+
+    def __init__(self, gate: "AdmissionGate", tenant: str) -> None:
+        self._gate = gate
+        self._tenant = tenant
+        self._released = False
+
+    def release(self) -> None:
+        with self._gate._lock:
+            if self._released:
+                return
+            self._released = True
+            self._gate.active -= 1
+            left = self._gate.tenants.get(self._tenant, 0) - 1
+            if left > 0:
+                self._gate.tenants[self._tenant] = left
+            else:
+                self._gate.tenants.pop(self._tenant, None)
 
 
 class AdmissionGate:
@@ -55,6 +83,7 @@ class AdmissionGate:
         deadline = time.monotonic() + self.wait_seconds
         acquired = False
         queued = False
+        lease = AdmissionLease(self, tenant)
         try:
             while not acquired:
                 with self._lock:
@@ -81,18 +110,13 @@ class AdmissionGate:
                     # worker thread is held. Short polling also keeps this
                     # process-local gate safe across multiple event loops.
                     await asyncio.sleep(min(0.005, max(0.0, deadline - time.monotonic())))
-            yield
+            yield lease
         finally:
             with self._lock:
                 if queued:
                     self._waiting.remove((token, tenant))
-                if acquired:
-                    self.active -= 1
-                    left = self.tenants[tenant] - 1
-                    if left:
-                        self.tenants[tenant] = left
-                    else:
-                        del self.tenants[tenant]
+            if acquired:
+                lease.release()
 
 
 _GATE: AdmissionGate | None = None
@@ -119,9 +143,9 @@ def request_gate() -> AdmissionGate:
 
 async def admit_database_request(
     principal: ResearchPrincipal | None = Depends(get_research_principal),
-):
+) -> AsyncIterator[AdmissionLease]:
     # Anonymous test/dev requests share one bounded bucket. Production auth
     # remains fail-closed in get_research_principal/get_db.
     tenant = principal.tenant_external_id if principal is not None else "anonymous"
-    async with request_gate().slot(tenant):
-        yield
+    async with request_gate().slot(tenant) as lease:
+        yield lease

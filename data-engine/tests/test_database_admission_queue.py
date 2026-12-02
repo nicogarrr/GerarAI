@@ -180,8 +180,10 @@ def test_queued_request_never_constructs_db_session_and_health_stays_free(monkey
     app = FastAPI()
     app.dependency_overrides[get_research_principal] = lambda: None
     entered, release = asyncio.Event(), asyncio.Event()
-    @app.get('/read')
-    async def read(db=Depends(coredb.get_db)):
+    # Mutations keep the slot until the response; a second write queues without
+    # constructing SessionLocal.
+    @app.post('/write')
+    async def write(db=Depends(coredb.get_db)):
         entered.set()
         await release.wait()
         return {'ok': True}
@@ -190,9 +192,9 @@ def test_queued_request_never_constructs_db_session_and_health_stays_free(monkey
         return {'ok': True}
     async def scenario():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
-            first = asyncio.create_task(client.get('/read'))
+            first = asyncio.create_task(client.post('/write'))
             await entered.wait()
-            waiting = asyncio.create_task(client.get('/read'))
+            waiting = asyncio.create_task(client.post('/write'))
             async with asyncio.timeout(1):
                 while not gate.pending:
                     await asyncio.sleep(0.001)
@@ -204,7 +206,7 @@ def test_queued_request_never_constructs_db_session_and_health_stays_free(monkey
             assert len(created) == 1 and gate.pending == 0
             release.set()
             assert (await first).status_code == 200
-            assert (await client.get('/read')).status_code == 200
+            assert (await client.post('/write')).status_code == 200
             assert len(created) == 2 and all(s.closed for s in created)
         assert gate.active == gate.pending == 0
     asyncio.run(scenario())

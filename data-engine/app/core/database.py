@@ -8,7 +8,7 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker, with_loader_c
 
 from app.core.auth import MSG_IDENTITY_REQUIRED, ResearchPrincipal, get_research_principal
 from app.core.config import Settings, get_settings
-from app.core.db_admission import admit_database_request
+from app.core.db_admission import AdmissionLease, admit_database_request
 
 logger = logging.getLogger(__name__)
 
@@ -253,7 +253,7 @@ def _assign_tenant_to_new_rows(session: Session, _flush_context, _instances) -> 
 def get_db(
     principal: ResearchPrincipal | None = Depends(get_research_principal),
     request: Request = None,
-    _admission: None = Depends(admit_database_request),
+    _admission: AdmissionLease | None = Depends(admit_database_request),
 ) -> Generator[Session, None, None]:
     # Fail-closed: with research auth required there is never an anonymous
     # session. Writes without a tenant must be impossible, not just unscoped.
@@ -372,6 +372,16 @@ def get_db(
         # thread or waits on external I/O. Session.info survives rollback; the
         # endpoint lazily acquires a connection only when it actually uses DB.
         db.rollback()
+        # Read endpoints spend most of their budget on external I/O (NASDAQ,
+        # EDGAR, Yahoo, LLM), which must not consume admission capacity. Release
+        # the slot with the preflight connection; the SQLAlchemy pool
+        # (pool_size + max_overflow) stays the hard bound on live connections.
+        # Mutations keep the slot until the response so write bursts remain
+        # bounded by the same tenant/global caps.
+        if request is not None and request.method.upper() in {"GET", "HEAD"}:
+            release = getattr(_admission, "release", None)
+            if callable(release):
+                release()
         yield db
     finally:
         db.rollback()
