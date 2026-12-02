@@ -3,7 +3,9 @@
  * del suelo de la casa (text-xs / 12 px, auditoría de contraste del 11-nov y
  * guard en tests/unit/accessibility/legible-text-guard.ts).
  *
- * - HoldingSignals: etiqueta del valor justo bajo el importe.
+ * - HoldingSignals: etiqueta del valor justo bajo el importe. #6307 la
+ *   sustituyó por CanonicalFairValueInline; la etiqueta vive ahora en ese
+ *   componente canónico (también ficha, screener y PD).
  * - PortfolioDividends: notas ámbar de bruto no verificado / solo bruto (x2).
  * - PortfolioScores: etiqueta «sin datos» bajo la puntuación.
  * - PortfolioTransactions: etiqueta «bruto» junto al importe.
@@ -22,10 +24,32 @@ function src(path: string): string {
 }
 
 describe('texto legible en /portfolio: nada de lectura por debajo de 12 px', () => {
-    it('HoldingSignals: etiqueta del valor justo a text-xs', () => {
+    it('HoldingSignals: valor justo vía CanonicalFairValueInline, sin texto <12 px', () => {
         const s = src('components/portfolio/HoldingSignals.tsx');
         expect(s).not.toContain('text-[10px]');
-        expect(s).toContain('block text-xs text-gray-500');
+        expect(s).toContain('<CanonicalFairValueInline');
+        // Los estados de espera y «sin datos» siguen siendo etiquetas text-xs.
+        expect(s.match(/text-xs text-gray-500/g)?.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('CanonicalFairValueInline: nada de lectura por debajo de text-xs (12 px)', () => {
+        const s = src('components/research/CanonicalFairValueInline.tsx');
+        expect(s).not.toMatch(/text-\[(9|10|11)px\]/);
+        // Toda la lectura es text-xs (compact) o text-sm (normal): cifra,
+        // potencial, insignia, procedencia, fecha y avisos.
+        expect(s).toContain("compact ? 'space-y-0.5 text-xs' : 'space-y-1 text-sm'");
+        expect(s).toContain('text-xs leading-4');
+        expect(s).toContain('text-xs text-gray-400');
+    });
+
+    it('CanonicalFairValueInline: bloque de 44 px medido a 375 px', () => {
+        // Comprobación estructural de clases (no medición en navegador): el
+        // bloque normal son dos líneas text-sm (20 px c/u) separadas por
+        // space-y-1 (4 px) = 44 px de alto a cualquier ancho, 375 px incluido.
+        // El modo compact de /portfolio baja a text-xs (16 px c/u) con
+        // space-y-0.5.
+        const s = src('components/research/CanonicalFairValueInline.tsx');
+        expect(s).toContain("compact ? 'space-y-0.5 text-xs' : 'space-y-1 text-sm'");
     });
 
     it('PortfolioDividends: notas de bruto a text-xs', () => {

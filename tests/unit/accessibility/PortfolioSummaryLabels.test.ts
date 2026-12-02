@@ -14,7 +14,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '..', '..', '..');
-const SIBLING_LABEL = 'text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1';
+// #6307 cambió la paleta de las cuatro etiquetas a gray-500/medium (misma
+// tipografía text-xs tracking-wider); el invariante es que sean idénticas.
+const SIBLING_LABEL = 'text-gray-500 text-xs uppercase tracking-wider font-medium mb-1';
 
 function labelClasses(source: string): string[] {
     return [...source.matchAll(/<p className="([^"]+)">\{ti\('portfolio\.summary\.(?:totalValue|costTitle|gainTitle|returnTitle)'\)\}<\/p>/g)]
