@@ -117,10 +117,13 @@ def _wire(index, monkeypatch, fake):
 def test_search_signature_only_adds_optional_hybrid():
     params = inspect.signature(RAGIndex.search).parameters
     assert list(params)[:6] == ["self", "query", "ticker", "limit", "tenant_id", "hybrid"]
-    # Unico anadido posterior: filtro opcional por tipo, solo por keyword.
-    assert list(params)[6:] == ["entity_type"]
+    # Anadidos posteriores deliberados: filtro opcional por tipo (keyword) y
+    # corpus publico compartido de #6330 (keyword, default cerrado).
+    assert list(params)[6:] == ["entity_type", "include_public"]
     assert params["entity_type"].kind is inspect.Parameter.KEYWORD_ONLY
     assert params["entity_type"].default is None
+    assert params["include_public"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert params["include_public"].default is False
     assert params["hybrid"].default is None
     assert params["query"].default is inspect.Parameter.empty
     assert params["ticker"].default is None
@@ -433,10 +436,19 @@ def test_payload_indexes_created_only_for_missing_fields():
 
     client = _IndexClient(schema=["ticker"])
     RAGIndex()._ensure_collection(client)
-    assert sorted(client.indexes) == [("entity_type", "keyword"), ("tenant_id", "integer")]
+    # public_shared (bool) llego con el corpus publico compartido de #6330.
+    assert sorted(client.indexes) == [
+        ("entity_type", "keyword"),
+        ("public_shared", "bool"),
+        ("tenant_id", "integer"),
+    ]
+    # Una coleccion de antes de #6330 solo gana public_shared (backfill idempotente).
     again = _IndexClient(schema=["ticker", "tenant_id", "entity_type"])
     RAGIndex()._ensure_collection(again)
-    assert again.indexes == []
+    assert again.indexes == [("public_shared", "bool")]
+    full = _IndexClient(schema=["ticker", "tenant_id", "entity_type", "public_shared"])
+    RAGIndex()._ensure_collection(full)
+    assert full.indexes == []
 
 
 def test_payload_indexes_created_for_a_new_collection_and_failure_does_not_break():
@@ -444,5 +456,5 @@ def test_payload_indexes_created_for_a_new_collection_and_failure_does_not_break
 
     fresh = _IndexClient(schema=[], exists=False)
     RAGIndex()._ensure_collection(fresh)
-    assert fresh.created and len(fresh.indexes) == 3
+    assert fresh.created and len(fresh.indexes) == 4  # 3 + public_shared de #6330
     RAGIndex()._ensure_collection(_IndexClient(schema=[], fail=True))  # no raise
