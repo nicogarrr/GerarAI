@@ -11,6 +11,7 @@ import {
   CircleHelp,
   Download,
   FileSearch,
+  Flag,
   Filter,
   CalendarDays,
   Gauge,
@@ -166,6 +167,10 @@ export const ROUTE_CATALOG: NavSection[] = [
         subnavHideSelf: true,
         children: [{ href: '/knowledge-graph', labelKey: 'nav.items.grafo', icon: Share2, hub: '/knowledge' }],
       },
+      // Resultado real de las tesis publicadas a 6 y 12 meses (acierto, error
+      // mediano y muestra): la prueba de si Research acierta, por eso cuelga
+      // de ese hub.
+      { href: '/track-record', labelKey: 'research.trackRecordPage.link', icon: Target, hub: '/research' },
     ],
   },
   {
@@ -206,6 +211,9 @@ export const ROUTE_CATALOG: NavSection[] = [
     items: [
       { href: '/help', labelKey: 'nav.items.ayuda', icon: CircleHelp, hub: null },
       { href: '/export', labelKey: 'nav.items.export', icon: Download, hub: null },
+      // Cola de moderacion de comentarios: solo la abre el propietario por URL
+      // (el backend da 403 al resto), sin entrada en el menu lateral.
+      { href: '/moderacion', labelKey: 'nav.items.moderacion', icon: Flag, hub: null },
       { href: '/settings', labelKey: 'shell.user.settings', icon: Settings, hub: null },
       { href: '/security', labelKey: 'shell.user.security', icon: Shield, hub: null },
     ],

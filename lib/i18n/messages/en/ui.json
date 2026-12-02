@@ -162,5 +162,15 @@
     "title": "Too many requests",
     "message": "Wait for the countdown to finish before trying again. Your data has not changed.",
     "wait": "Retry in {seconds} s"
+  },
+  "thesisModeration": {
+    "title": "Comment moderation",
+    "description": "Comments hidden by reports. Restoring makes them visible and disarms the reports; removing deletes them for good.",
+    "empty": "No hidden comments.",
+    "company": "Company #{id}",
+    "restore": "Restore",
+    "remove": "Remove",
+    "removeConfirm": "Remove for good?",
+    "removeYes": "Yes, remove"
   }
 }

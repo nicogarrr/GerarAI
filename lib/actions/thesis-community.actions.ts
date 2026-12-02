@@ -145,6 +145,42 @@ export async function deleteThesisComment(ticker: string): Promise<CommunityWrit
 
 export type ThesisReportReason = 'spam' | 'abuso' | 'datos_falsos' | 'otro';
 
+/** Cola de moderación: solo la ve el propietario (GLOBAL_ALERT_OWNER_USER_ID);
+ * el backend responde 403 al resto y la página lo muestra tal cual. */
+export type ThesisModerationItem = {
+  id: number;
+  body: string;
+  company_id: number;
+  hidden_reason: string | null;
+  reports: Record<string, number>;
+};
+
+export async function getCommentReviewQueue(): Promise<CommunityWrite<ThesisModerationItem[]>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<{ hidden?: ThesisModerationItem[] }>('/api/thesis/comments/review', { timeoutMs: 8_000 });
+    return { ok: true, data: Array.isArray(data?.hidden) ? data.hidden : [] };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
+export async function moderateThesisComment(
+  commentId: number,
+  action: 'restore' | 'remove',
+): Promise<CommunityWrite<{ id: number; status: string }>> {
+  await requireAuthenticatedUser();
+  try {
+    const data = await researchRequest<{ id: number; status: string }>(
+      `/api/thesis/comments/${encodeURIComponent(String(commentId))}/moderate`,
+      { method: 'POST', body: jsonBody({ action }) },
+    );
+    return { ok: true, data };
+  } catch (error) {
+    return writeError(error);
+  }
+}
+
 export async function reportThesisComment(
   commentId: number,
   reason: ThesisReportReason,
