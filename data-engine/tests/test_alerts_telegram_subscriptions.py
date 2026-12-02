@@ -55,6 +55,14 @@ def test_listado_por_defecto_todo_apagado_y_sin_chat(db):
     assert all(row["enabled"] is False and row["chat_id"] is None for row in rows)
 
 
+def test_listado_refleja_chat_vinculado_antes_de_activar_suscripciones(db):
+    _bind(db)
+    rows = list_telegram_subscriptions(db)
+    assert all(row["enabled"] is False and row["chat_id"] == CHAT for row in rows)
+    out = set_telegram_subscription("price_alert", TelegramSubscriptionIn(enabled=True, chat_id=CHAT), db)
+    assert out == {"event_type": "price_alert", "enabled": True, "chat_id": CHAT}
+
+
 def test_activar_sin_chat_vinculado_es_403_y_no_escribe(db):
     with pytest.raises(HTTPException) as exc:
         set_telegram_subscription("insiders", TelegramSubscriptionIn(enabled=True, chat_id=CHAT), db)

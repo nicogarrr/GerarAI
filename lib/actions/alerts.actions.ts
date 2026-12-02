@@ -7,6 +7,9 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { AppError, isNextRedirectError, ValidationError } from '@/lib/types/errors';
 import { paginateAll } from '@/lib/paginate-all';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
+import type { components } from '@/lib/research/openapi.generated';
 
 export type AlertType = 'price_above' | 'price_below' | 'price_change' | 'news' | 'earnings';
 
@@ -331,11 +334,8 @@ type ResearchAlertRow = {
     created_at: string;
 };
 
-/** GET /api/alerts — ultimas alertas disparadas con su estado de entrega por canal. */
-export async function getRecentTriggeredAlerts(limit = 20): Promise<TriggeredAlertDelivery[]> {
-    const keys = await alertCacheKeys();
-    const rows = await cachedFetch(keys.recent(limit), () => researchRequest<ResearchAlertRow[]>(`/api/alerts?limit=${limit}`), 15);
-    return (rows ?? []).map((row) => ({
+function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
+    return {
         id: row.id,
         title: row.title,
         message: row.message,
@@ -355,5 +355,90 @@ export async function getRecentTriggeredAlerts(limit = 20): Promise<TriggeredAle
         eventForm: row.event_form ?? null,
         eventHeadline: row.event_headline ?? null,
         createdAt: row.created_at,
-    }));
+    };
+}
+
+/** GET /api/alerts — ultimas alertas disparadas con su estado de entrega por canal. */
+export async function getRecentTriggeredAlerts(limit = 20): Promise<TriggeredAlertDelivery[]> {
+    const keys = await alertCacheKeys();
+    const rows = await cachedFetch(keys.recent(limit), () => researchRequest<ResearchAlertRow[]>(`/api/alerts?limit=${limit}`), 15);
+    return (rows ?? []).map(toTriggeredAlert);
+}
+
+export type AlertTriageAction = components['schemas']['ResearchAlertAction']['action'];
+export type AlertAnalysisRead = components['schemas']['AlertAnalysisReadOut'];
+export type AlertAnalysisVersion = components['schemas']['AlertAnalysisVersionOut'];
+
+const ALERT_TRIAGE_ACTIONS: readonly AlertTriageAction[] = ['acknowledge', 'resolve', 'snooze', 'reopen'];
+
+function positiveAlertId(alertId: number): number {
+    if (!Number.isInteger(alertId) || alertId <= 0) {
+        throw new ValidationError('Alerta no válida', 'alertId');
+    }
+    return alertId;
+}
+
+/** POST /api/alerts/{alert_id}/action — reconoce, resuelve o silencia una alerta disparada. */
+export async function actOnTriggeredAlert(
+    alertId: number,
+    action: AlertTriageAction,
+    snoozedUntil?: string | null,
+): Promise<TriggeredAlertDelivery> {
+    await requireAuthenticatedUser();
+    const validId = positiveAlertId(alertId);
+    if (!ALERT_TRIAGE_ACTIONS.includes(action)) {
+        throw new ValidationError('Acción no válida', 'action');
+    }
+    const row = await researchRequest<ResearchAlertRow>(`/api/alerts/${validId}/action`, {
+        method: 'POST',
+        body: jsonBody({
+            action,
+            actor: 'user',
+            ...(snoozedUntil !== undefined ? { snoozed_until: snoozedUntil } : {}),
+        }),
+    });
+    await invalidateAlertCaches();
+    return toTriggeredAlert(row);
+}
+
+/** GET /api/alerts/{alert_id}/analysis — lee el análisis estructurado de la alerta. */
+export async function getAlertAnalysis(alertId: number): Promise<AlertAnalysisRead> {
+    await requireAuthenticatedUser();
+    const validId = positiveAlertId(alertId);
+    return researchRequest<AlertAnalysisRead>(`/api/alerts/${validId}/analysis`);
+}
+
+export interface AlertTickerQuote {
+    symbol: string;
+    price: number;
+    currency: string | null;
+    tradingDate: string | null;
+}
+
+/** Cotización actual y divisa de listado para ayudar a fijar umbrales de precio. */
+export async function getAlertTickerQuote(symbol: string): Promise<AlertTickerQuote | null> {
+    await requireAuthenticatedUser();
+    const clean = symbol.trim().toUpperCase();
+    if (!/^[A-Z0-9.\-]{1,20}$/.test(clean)) return null;
+    try {
+        const quote = await cachedFetch(
+            `alerts:quote:${clean}`,
+            () => researchRequest<ExtendedQuote>(`/api/companies/${encodeURIComponent(clean)}/extended-quote`),
+            30,
+        );
+        if (!quote || typeof quote.price !== 'number' || !Number.isFinite(quote.price) || quote.price <= 0) {
+            return null;
+        }
+        const unit = chartPriceUnit(quote.currency);
+        const divisor = unit?.divisor ?? 1;
+        const currency = unit?.currency ?? (quote.currency ? quote.currency.trim().toUpperCase() : null);
+        return {
+            symbol: clean,
+            price: quote.price / divisor,
+            currency,
+            tradingDate: quote.trading_date ?? quote.regular_close_date ?? null,
+        };
+    } catch {
+        return null;
+    }
 }

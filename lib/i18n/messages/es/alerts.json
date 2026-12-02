@@ -33,7 +33,11 @@
     "valuePrice": "Precio (divisa de la cotización)",
     "pricePlaceholder": "100,00",
     "percentPlaceholder": "5",
-    "thresholdNote": "La alerta guarda el umbral sin divisa: el motor lo compara con el último cierre del valor en la divisa de su bolsa."
+    "thresholdNote": "La alerta guarda el umbral sin divisa: el motor lo compara con el último cierre del valor en la divisa de su bolsa.",
+    "currentPriceLoading": "Consultando cotización…",
+    "currentPriceLabel": "Precio actual: {price}",
+    "currentPriceUnavailable": "Precio actual: N/D",
+    "offsetAria": "Fijar umbral {offset} respecto al precio actual"
   },
   "errors": {
     "invalidSymbol": "Introduce un símbolo válido (letras, números, punto o guion; máximo 20)",
@@ -113,7 +117,22 @@
     "openDocument": "Abrir documento",
     "noChannels": "sin canales",
     "noDeliveryRecord": "sin registro",
-    "channelTitle": "canal {channel}: {status}"
+    "channelTitle": "canal {channel}: {status}",
+    "acknowledge": "Reconocer",
+    "dismiss": "Descartar",
+    "viewAnalysis": "Ver análisis",
+    "statusAcknowledged": "Reconocida",
+    "statusResolved": "Descartada",
+    "statusSnoozed": "Silenciada",
+    "actionSuccessAcknowledge": "Alerta reconocida",
+    "actionSuccessResolve": "Alerta descartada",
+    "actionError": "No se pudo actualizar el estado de la alerta.",
+    "analysisTitle": "Análisis de la alerta",
+    "analysisLoading": "Cargando análisis…",
+    "analysisError": "No se pudo cargar el análisis de esta alerta.",
+    "analysisEmpty": "Todavía no hay análisis generado para esta alerta.",
+    "analysisCitations": "Fuentes verificadas",
+    "analysisMissingData": "Datos no comprobados"
   },
   "confirm": {
     "title": "Eliminar alerta",
@@ -210,5 +229,23 @@
     "stale": "último cierre {date}; se evaluará con el cierre de hoy",
     "staleNoDate": "el último cierre guardado es antiguo; se evaluará con el cierre de hoy",
     "sessionGap": "falta una sesión de cotización: no se compara hasta tener dos cierres seguidos"
+  },
+  "deliveryChannels": {
+    "title": "Canales de entrega",
+    "subtitle": "Configura dónde quieres recibir tus avisos: navegador, correo o Telegram.",
+    "presetButton": "Activar esenciales: Precio, Tesis rota y Resumen diario",
+    "presetApplying": "Activando esenciales…",
+    "presetDone": "Esenciales activados en tus canales disponibles.",
+    "presetNoneReady": "Conecta al menos un canal (correo, push o Telegram) antes de activar los esenciales.",
+    "presetError": "No se pudieron activar todos los esenciales. Revisa el estado de cada canal.",
+    "telegramTitle": "Avisos por Telegram",
+    "telegramLinked": "Chat vinculado y listo para recibir avisos.",
+    "telegramNotLinked": "Vincula tu chat privado en Ajustes para elegir qué avisos llegan a Telegram.",
+    "telegramConnectLink": "Conectar Telegram en Ajustes",
+    "telegramLegend": "Tipos de aviso por Telegram",
+    "telegramErrorLoad": "No se pudieron cargar las preferencias de Telegram.",
+    "telegramErrorSave": "No se pudo guardar la preferencia de Telegram.",
+    "statusReady": "Listo",
+    "statusOff": "Sin vincular"
   }
 }

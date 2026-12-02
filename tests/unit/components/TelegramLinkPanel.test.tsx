@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({
     startTelegramLink: vi.fn(),
     getTelegramLinkStatus: vi.fn(),
     confirmTelegramLink: vi.fn(),
+    getTelegramSubscriptions: vi.fn(),
+    setTelegramSubscription: vi.fn(),
 }));
 vi.mock('@/lib/actions/telegram.actions', () => api);
 
@@ -41,6 +43,12 @@ beforeEach(() => {
     api.confirmTelegramLink.mockResolvedValue({
         ok: true,
         link: { chat_id: '123456', verified: true },
+    });
+    api.getTelegramSubscriptions.mockResolvedValue([]);
+    api.setTelegramSubscription.mockResolvedValue({
+        event_type: 'price_alert',
+        enabled: true,
+        chat_id: '123456',
     });
 });
 
@@ -226,5 +234,24 @@ describe('TelegramLinkPanel', () => {
 
         const confirm = await screen.findByRole('button', { name: 'Confirmar enlace' });
         expect(confirm.className.split(/\s+/)).toContain('min-h-11');
+    });
+
+    it('al montar con chat ya vinculado muestra estado conectado y toggles sin activar nada por defecto', async () => {
+        api.getTelegramSubscriptions.mockResolvedValue([
+            { event_type: 'thesis_broken', enabled: false, chat_id: '123456' },
+            { event_type: 'price_alert', enabled: false, chat_id: '123456' },
+        ]);
+        render(<TelegramLinkPanel />);
+
+        expect(await screen.findByText(/Telegram vinculado/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Conectar Telegram' })).not.toBeInTheDocument();
+        const checkboxes = screen.getAllByRole('checkbox');
+        expect(checkboxes).toHaveLength(2);
+        expect(checkboxes.every((box) => !(box as HTMLInputElement).checked)).toBe(true);
+
+        fireEvent.click(checkboxes[1]);
+        await waitFor(() =>
+            expect(api.setTelegramSubscription).toHaveBeenCalledWith('price_alert', true, '123456'),
+        );
     });
 });

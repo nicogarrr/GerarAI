@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import AlertsManager from '@/components/alerts/AlertsManager';
-import EmailNotifications from '@/components/alerts/EmailNotifications';
-import PushNotifications from '@/components/alerts/PushNotifications';
+import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 import { PageHeader } from '@/components/ui/page-header';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -28,11 +27,9 @@ export default async function AlertsPage() {
                 }
             />
 
-            <PushNotifications />
-
-            <EmailNotifications />
-
             <AlertsManager />
+
+            <DeliveryChannelsPanel />
         </main>
     );
 }

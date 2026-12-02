@@ -31,7 +31,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import desc, or_, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -42,9 +42,12 @@ from app.models import (
     Company,
     FinancialFact,
     MarketPrice,
+    Position,
     ThesisVersion,
+    WatchItem,
 )
 from app.services.claim_scope import latest_thesis_version
+from app.services.company_resolver import resolve_company
 from app.services.fair_value_service import listed_value
 from app.services.price_freshness import close_is_stale
 from app.services.price_units import listing_price
@@ -219,31 +222,42 @@ def _rule_name(company: Company, rule: dict[str, Any]) -> str:
 
 
 def derive_rules_from_valuation(valuation: dict) -> list[dict[str, Any]]:
-    """Deriva solo precio/base, medible por el evaluador actual.
+    """Deriva reglas precio/base y precio/bear medibles por el evaluador actual.
 
     Reverse DCF y moat quedan en texto: no hay metrica persistida de
     crecimiento de ingresos ni una observacion numerica de deterioro.
     """
-    base_dec = _parse_threshold((valuation or {}).get("base_value"))
     price_dec = _parse_threshold((valuation or {}).get("current_price"))
-    if base_dec is None or price_dec is None or base_dec <= 0 or price_dec <= 0:
+    if price_dec is None or price_dec <= 0:
         return []
-    if not price_dec < base_dec:
-        # Con el precio ya por encima del valor base el criterio de texto es
-        # informativo ("sin margen a este precio"), no una invalidacion a
-        # vigilar: derivarla dispararia el aviso al instante.
-        return []
-    return [
-        {
-            "metric": PRICE,
-            "operator": ">",
-            "threshold": float(base_dec),
-            "description": (
-                f"{DERIVED_DESCRIPTION_PREFIX}: el precio supera el valor "
-                "base en el ultimo cierre disponible. No comprueba persistencia."
-            ),
-        }
-    ]
+    rules: list[dict[str, Any]] = []
+    base_dec = _parse_threshold((valuation or {}).get("base_value"))
+    if base_dec is not None and base_dec > 0 and price_dec < base_dec:
+        rules.append(
+            {
+                "metric": PRICE,
+                "operator": ">",
+                "threshold": float(base_dec),
+                "description": (
+                    f"{DERIVED_DESCRIPTION_PREFIX}: el precio supera el valor "
+                    "base en el ultimo cierre disponible. No comprueba persistencia."
+                ),
+            }
+        )
+    bear_dec = _parse_threshold((valuation or {}).get("bear_value"))
+    if bear_dec is not None and bear_dec > 0 and price_dec > bear_dec:
+        rules.append(
+            {
+                "metric": PRICE,
+                "operator": "<",
+                "threshold": float(bear_dec),
+                "description": (
+                    f"{DERIVED_DESCRIPTION_PREFIX}: el precio cae por debajo del valor "
+                    "bajista (bear) en el ultimo cierre disponible. No comprueba persistencia."
+                ),
+            }
+        )
+    return rules
 
 
 def rules_for_valuation(
@@ -265,6 +279,43 @@ def latest_thesis(db: Session, company_id: int) -> ThesisVersion | None:
     return latest_thesis_version(db, company_id)
 
 
+def _resolve_thesis_for_rules(db: Session, company_id: int) -> ThesisVersion | None:
+    """Tesis propia o, si no hay publicada propia, la última publicada compartida (solo lectura)."""
+    thesis = latest_thesis(db, company_id)
+    if thesis is not None:
+        if thesis.status == "published":
+            return thesis
+        origin = (thesis.valuation_basis or {}).get(RULES_ORIGIN_KEY)
+        if thesis.invalidation_rules or origin == "user":
+            return thesis
+        own_published = db.scalar(
+            select(ThesisVersion.id)
+            .where(
+                ThesisVersion.company_id == company_id,
+                ThesisVersion.status == "published",
+            )
+            .limit(1)
+        )
+        if own_published is not None:
+            return thesis
+    if db.info.get("tenant_id") is None:
+        return thesis
+    # Lectura compartida solo de versiones ``published`` entre tenants; nunca
+    # borradores ni finales ajenos. Las reglas AlertRule resultantes se crean
+    # siempre en el tenant de la sesion actual.
+    shared = db.scalar(
+        select(ThesisVersion)
+        .where(
+            ThesisVersion.company_id == company_id,
+            ThesisVersion.status == "published",
+        )
+        .order_by(desc(ThesisVersion.version), desc(ThesisVersion.created_at))
+        .limit(1)
+        .execution_options(include_all_tenants=True)
+    )
+    return shared if shared is not None else thesis
+
+
 def sync_thesis_rules(db: Session, company: Company) -> list[AlertRule]:
     """Refleja los criterios de la ultima tesis en AlertRule. No hace commit.
 
@@ -272,7 +323,7 @@ def sync_thesis_rules(db: Session, company: Company) -> list[AlertRule]:
     crea el usuario quedan intactas. Un criterio que desaparece de la tesis se
     desactiva (no se borra: conserva su historial de disparos).
     """
-    thesis = latest_thesis(db, company.id)
+    thesis = _resolve_thesis_for_rules(db, company.id)
     desired = _lenient_rules(thesis.invalidation_rules) if thesis is not None else []
     existing = {
         rule.name: rule
@@ -320,7 +371,7 @@ def sync_thesis_rules(db: Session, company: Company) -> list[AlertRule]:
 
 
 def sync_all_thesis_rules(db: Session) -> None:
-    """Sincroniza todas las empresas con tesis (o con reglas de tesis vivas)."""
+    """Sincroniza empresas con tesis, reglas vivas, posiciones activas o watchlist."""
     company_ids = set(db.scalars(select(ThesisVersion.company_id).distinct()).all())
     company_ids |= set(
         db.scalars(
@@ -329,6 +380,29 @@ def sync_all_thesis_rules(db: Session) -> None:
             )
         ).all()
     )
+    company_ids |= set(
+        db.scalars(
+            select(Position.company_id).where(Position.quantity != 0).distinct()
+        ).all()
+    )
+    watch_symbols = {
+        sym.strip().upper()
+        for sym in db.scalars(select(WatchItem.symbol).distinct()).all()
+        if isinstance(sym, str) and sym.strip()
+    }
+    if watch_symbols:
+        matched_tickers: set[str] = set()
+        for batch in sql_in_chunks(sorted(watch_symbols)):
+            for cid, ticker in db.execute(
+                select(Company.id, Company.ticker).where(func.upper(Company.ticker).in_(batch))
+            ).all():
+                company_ids.add(int(cid))
+                if isinstance(ticker, str):
+                    matched_tickers.add(ticker.strip().upper())
+        for sym in sorted(watch_symbols - matched_tickers):
+            company = resolve_company(db, sym)
+            if company is not None:
+                company_ids.add(int(company.id))
     # Un db.get por empresa era un N+1 en cada pasada global; INs acotados
     # (un IN unico sin cota aborta en SQLite con suficientes empresas).
     companies: dict[int, Company] = {}
@@ -414,9 +488,17 @@ def observe(db: Session, rule: AlertRule) -> tuple[Decimal | None, dict[str, Any
         value, info = _latest_price(db, rule.company_id)
         return value, {**base, **info}
     if metric in PERCENT_METRICS:
-        thesis = db.get(ThesisVersion, target.get("thesis_version_id")) if target.get(
-            "thesis_version_id"
-        ) else None
+        thesis_id = target.get("thesis_version_id")
+        thesis = db.get(ThesisVersion, thesis_id) if thesis_id else None
+        if thesis is None and thesis_id and db.info.get("tenant_id") is not None:
+            # Solo lectura de tesis publicadas compartidas entre tenants.
+            shared = db.get(
+                ThesisVersion,
+                thesis_id,
+                execution_options={"include_all_tenants": True},
+            )
+            if shared is not None and shared.status == "published":
+                thesis = shared
         if thesis is None:
             return None, {**base, "status": "missing", "missing": "tesis"}
         if metric == MARGIN_OF_SAFETY_PCT:

@@ -70,7 +70,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/screeners/[screenId]": ["auth","brain","labels","researchShared","settings","signals"],
   "/search": ["auth","brain","labels","researchShared","settings","signals"],
   "/security": ["auth","brain","labels","researchShared","security","settings","signals"],
-  "/settings": ["auth","brain","labels","researchShared","settings","signals"],
+  "/settings": ["alerts","auth","brain","labels","researchShared","settings","signals"],
   "/sign-in": ["auth","brain","labels","researchShared","settings","signals"],
   "/sign-up": ["auth","brain","labels","researchShared","settings","signals"],
   "/stocks/[symbol]": ["auth","brain","labels","researchShared","settings","signals"],

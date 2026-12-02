@@ -5,10 +5,15 @@ import {
     confirmTelegramLink,
     getTelegramLinkStatus,
     getTelegramStatus,
+    getTelegramSubscriptions,
+    setTelegramSubscription,
     startTelegramLink,
     type TelegramLinkStart,
     type TelegramStatus,
+    type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
+import type { PushEventType } from '@/lib/alerts/push-event-types';
+import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 import { useFormat, useT } from '@/lib/i18n/client';
 
 /** El reto caduca a los 10 minutos; sondeamos cada 3 s mientras espera. */
@@ -16,6 +21,15 @@ const POLL_MS = 3_000;
 const MAX_WAIT_MS = 10 * 60 * 1_000;
 
 type Phase = 'idle' | 'waiting' | 'ready' | 'confirmed' | 'expired';
+
+function optionalAction<T>(getter: () => T): T | undefined {
+    try {
+        const fn = getter();
+        return typeof fn === 'function' ? fn : undefined;
+    } catch {
+        return undefined;
+    }
+}
 
 export default function TelegramLinkPanel() {
     const t = useT();
@@ -31,11 +45,29 @@ export default function TelegramLinkPanel() {
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [pollError, setPollError] = useState<string | null>(null);
+    const [subscriptions, setSubscriptions] = useState<TelegramSubscription[] | null>(null);
+    const [subsError, setSubsError] = useState<string | null>(null);
+    const [togglingType, setTogglingType] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
-        getTelegramStatus()
-            .then((value) => { if (!cancelled) setStatus(value); })
+        const subsFn = optionalAction(() => getTelegramSubscriptions);
+        const loadSubs = subsFn ? subsFn().catch(() => null) : Promise.resolve(null);
+        Promise.all([getTelegramStatus(), loadSubs])
+            .then(([value, subs]) => {
+                if (cancelled) return;
+                setStatus(value);
+                if (Array.isArray(subs)) {
+                    setSubscriptions(subs);
+                    const linkedChat =
+                        subs.find((item) => typeof item.chat_id === 'string' && item.chat_id.length > 0)?.chat_id ??
+                        null;
+                    if (linkedChat) {
+                        setChatId(linkedChat);
+                        setPhase((prev) => (prev === 'waiting' || prev === 'ready' ? prev : 'confirmed'));
+                    }
+                }
+            })
             .catch(() => { if (!cancelled) setStatusError(true); });
         return () => { cancelled = true; };
     }, [reloadToken]);
@@ -140,6 +172,33 @@ export default function TelegramLinkPanel() {
         }
         setPollError(null);
         setPhase('confirmed');
+        const subsFn = optionalAction(() => getTelegramSubscriptions);
+        if (subsFn) {
+            subsFn()
+                .then((subs) => {
+                    if (Array.isArray(subs)) setSubscriptions(subs);
+                })
+                .catch(() => {
+                    setSubsError(t('settings.telegram.subscriptionsLoadError'));
+                });
+        }
+    }
+
+    async function toggleSubscription(eventType: PushEventType, enabled: boolean) {
+        const setFn = optionalAction(() => setTelegramSubscription);
+        if (!chatId || !setFn) return;
+        setTogglingType(eventType);
+        setSubsError(null);
+        try {
+            const updated = await setFn(eventType, enabled, chatId);
+            setSubscriptions((prev) =>
+                prev ? prev.map((item) => (item.event_type === eventType ? updated : item)) : prev,
+            );
+        } catch {
+            setSubsError(t('settings.telegram.subscriptionsSaveError'));
+        } finally {
+            setTogglingType(null);
+        }
     }
 
     if (!status && !statusError) {
@@ -245,11 +304,57 @@ export default function TelegramLinkPanel() {
             ) : null}
 
             {phase === 'confirmed' ? (
-                <p className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-3 text-sm text-teal-200" role="status">
-                    {status.configured
-                        ? t('settings.telegram.confirmed')
-                        : t('settings.telegram.confirmedServerOff')}
-                </p>
+                <div className="space-y-4">
+                    <p className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-3 text-sm text-teal-200" role="status">
+                        {status.configured
+                            ? t('settings.telegram.confirmed')
+                            : t('settings.telegram.confirmedServerOff')}
+                    </p>
+                    {chatId && subscriptions ? (
+                        <div className="space-y-3 rounded-lg border border-gray-700/60 bg-surface-2 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-sm font-medium text-gray-200">
+                                    {t('settings.telegram.subscriptionsTitle')}
+                                </h3>
+                                <button
+                                    aria-busy={starting}
+                                    className="min-h-11 rounded border border-gray-600 px-3 text-xs text-gray-300 hover:text-white disabled:opacity-50"
+                                    disabled={starting}
+                                    onClick={() => void start()}
+                                    type="button"
+                                >
+                                    {starting ? t('settings.telegram.starting') : t('settings.telegram.reconnect')}
+                                </button>
+                            </div>
+                            <fieldset className="space-y-1.5" disabled={togglingType !== null}>
+                                <legend className="sr-only">{t('settings.telegram.subscriptionsLegend')}</legend>
+                                {subscriptions.map((sub) => {
+                                    const key = sub.event_type as PushEventType;
+                                    const labelKey = PUSH_TYPE_LABEL_KEYS[key];
+                                    return (
+                                        <label
+                                            key={sub.event_type}
+                                            className="flex min-h-11 items-center gap-3 text-sm text-gray-200"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                className="size-5 shrink-0"
+                                                checked={sub.enabled}
+                                                onChange={(event) =>
+                                                    void toggleSubscription(key, event.target.checked)
+                                                }
+                                            />
+                                            {labelKey ? t(labelKey) : sub.event_type}
+                                        </label>
+                                    );
+                                })}
+                            </fieldset>
+                        </div>
+                    ) : null}
+                    {subsError ? (
+                        <p className="text-sm text-amber-300" role="alert">{subsError}</p>
+                    ) : null}
+                </div>
             ) : null}
 
             {pollError ? <p className="text-sm text-amber-300" role="alert">{pollError}</p> : null}

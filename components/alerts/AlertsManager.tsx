@@ -6,13 +6,13 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Bell, BellOff, BellRing, History, Pencil, Plus, RefreshCcw, Send, Trash2 } from 'lucide-react';
+import { Bell, BellOff, BellRing, Check, EyeOff, FileSearch, History, Pencil, Plus, RefreshCcw, Send, Trash2 } from 'lucide-react';
 // Espejo de la validación de createAlert (lib/actions/alerts.actions.ts).
 const ALERT_SYMBOL_PATTERN = /^[A-Z0-9.\-]{1,20}$/;
 
-import { createAlertResult, deleteAlert, getRecentTriggeredAlerts, getUserAlertsResult, setAlertSnooze, updateAlert, type Alert, type AlertsLoadCause, type CreateAlertInput, type AlertType, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, getAlertTickerQuote, getRecentTriggeredAlerts, getUserAlertsResult, setAlertSnooze, updateAlert, type Alert, type AlertAnalysisRead, type AlertsLoadCause, type AlertTickerQuote, type AlertType, type CreateAlertInput, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { getTelegramStatus, type TelegramStatus } from '@/lib/actions/telegram.actions';
-import { parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
+import { isEnglishLocale, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
     Dialog,
@@ -45,6 +45,15 @@ import { alertSkipNote } from '@/lib/alerts/skip-note';
 
 const isAlertType = (value: string | null | undefined): value is AlertType =>
     value === 'price_above' || value === 'price_below' || value === 'price_change' || value === 'news' || value === 'earnings';
+
+function optionalAction<T>(getter: () => T): T | undefined {
+    try {
+        const fn = getter();
+        return typeof fn === 'function' ? fn : undefined;
+    } catch {
+        return undefined;
+    }
+}
 
 /** Fecha local YYYY-MM-DD `days` días después de hoy (valor de `<input type="date">`). */
 function localDateAfter(days: number): string {
@@ -115,6 +124,45 @@ function AlertFormFields({
     onChange: (next: CreateAlertInput) => void;
 }) {
     const ti = useT();
+    const locale = useLocale();
+    const f = useFormat();
+    const [quoteState, setQuoteState] = useState<{
+        symbol: string;
+        loading: boolean;
+        quote: AlertTickerQuote | null;
+    }>({ symbol: '', loading: false, quote: null });
+
+    const cleanSymbol = value.symbol.trim().toUpperCase();
+    const validSymbol = ALERT_SYMBOL_PATTERN.test(cleanSymbol);
+
+    useEffect(() => {
+        const fetchQuote = optionalAction(() => getAlertTickerQuote);
+        if (!validSymbol || !fetchQuote) {
+            return;
+        }
+        let cancelled = false;
+        const timer = setTimeout(() => {
+            setQuoteState({ symbol: cleanSymbol, loading: true, quote: null });
+            Promise.resolve(fetchQuote(cleanSymbol))
+                .then((result) => {
+                    if (cancelled) return;
+                    setQuoteState({ symbol: cleanSymbol, loading: false, quote: result ?? null });
+                })
+                .catch(() => {
+                    if (cancelled) return;
+                    setQuoteState({ symbol: cleanSymbol, loading: false, quote: null });
+                });
+        }, 180);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [cleanSymbol, validSymbol]);
+
+    const currentQuote = validSymbol && quoteState.symbol === cleanSymbol ? quoteState.quote : null;
+    const quoteLoading = validSymbol && quoteState.symbol === cleanSymbol && quoteState.loading;
+    const quoteChecked = validSymbol && quoteState.symbol === cleanSymbol && !quoteState.loading;
+
     const alertTypeLabels: Record<AlertType, string> = {
         price_above: ti('alerts.types.priceAbove'),
         price_below: ti('alerts.types.priceBelow'),
@@ -133,8 +181,21 @@ function AlertFormFields({
                     onSelect={(stock) => onChange({ ...value, symbol: stock.symbol.toUpperCase() })}
                     placeholder="AAPL"
                     ariaLabel={ti('alerts.form.symbol')}
-                    className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm w-full"
+                    className="bg-surface-2 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm w-full"
                 />
+                {validSymbol && (value.type === 'price_above' || value.type === 'price_below' || value.type === 'price_change') ? (
+                    quoteLoading ? (
+                        <p className="mt-1.5 text-xs text-gray-400">{ti('alerts.form.currentPriceLoading')}</p>
+                    ) : currentQuote ? (
+                        <p className="mt-1.5 text-xs text-gray-300 tabular-nums">
+                            {ti('alerts.form.currentPriceLabel', {
+                                price: f.formatNumber(currentQuote.price, { maximumFractionDigits: 4 }) + (currentQuote.currency ? ` ${currentQuote.currency}` : ''),
+                            })}
+                        </p>
+                    ) : quoteChecked ? (
+                        <p className="mt-1.5 text-xs text-gray-500">{ti('alerts.form.currentPriceUnavailable')}</p>
+                    ) : null
+                ) : null}
             </div>
             <div>
                 <Label htmlFor={ids.type} className="text-gray-300">{ti('alerts.form.type')}</Label>
@@ -161,10 +222,10 @@ function AlertFormFields({
                         })
                     }
                 >
-                    <SelectTrigger id={ids.type} className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
+                    <SelectTrigger id={ids.type} className="bg-surface-2 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
                         <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="bg-gray-900 border-gray-600">
+                    <SelectContent className="bg-surface-2 border-gray-600">
                         {Object.entries(alertTypeLabels).map(([option, label]) => (
                             <SelectItem key={option} value={option}>{label}</SelectItem>
                         ))}
@@ -182,10 +243,10 @@ function AlertFormFields({
                                     onChange({ ...value, condition: { ...value.condition, operator } })
                                 }
                             >
-                                <SelectTrigger id={ids.operator} className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
+                                <SelectTrigger id={ids.operator} className="bg-surface-2 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
                                     <SelectValue />
                                 </SelectTrigger>
-                                <SelectContent className="bg-gray-900 border-gray-600">
+                                <SelectContent className="bg-surface-2 border-gray-600">
                                     {/* Solo las dos direcciones que la etiqueta sabe pintar
                                         («mayor/menor a X%»): '>=', '<=' y '==' se disparaban
                                         bien pero se anunciaban como «menor». */}
@@ -212,8 +273,37 @@ function AlertFormFields({
                                 onChange({ ...value, condition: { ...value.condition, value: event.target.value } })
                             }
                             placeholder={value.type === 'price_change' ? ti('alerts.form.percentPlaceholder') : ti('alerts.form.pricePlaceholder')}
-                            className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm"
+                            className="bg-surface-2 border-gray-600 text-gray-100 tabular-nums h-11 text-base sm:h-9 sm:text-sm"
                         />
+                        {(value.type === 'price_above' || value.type === 'price_below') && currentQuote ? (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                                {([-10, -5, 5, 10] as const).map((pct) => {
+                                    const label = (pct > 0 ? '+' : '') + String(pct) + '%';
+                                    const computed = currentQuote.price * (1 + pct / 100);
+                                    const formatted = isEnglishLocale(locale)
+                                        ? computed.toFixed(2)
+                                        : computed.toFixed(2).replace('.', ',');
+                                    return (
+                                        <Button
+                                            key={pct}
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            aria-label={ti('alerts.form.offsetAria', { offset: label })}
+                                            onClick={() =>
+                                                onChange({
+                                                    ...value,
+                                                    condition: { ...value.condition, value: formatted },
+                                                })
+                                            }
+                                            className="min-h-[44px] px-3 text-xs tabular-nums sm:min-h-9"
+                                        >
+                                            {label}
+                                        </Button>
+                                    );
+                                })}
+                            </div>
+                        ) : null}
                         {value.type !== 'price_change' ? (
                             <p className="mt-1 text-xs text-gray-500">
                                 {ti('alerts.form.thresholdNote')}
@@ -288,6 +378,13 @@ function AlertsManager() {
     const [snoozeDate, setSnoozeDate] = useState(() => localDateAfter(7));
     /** Regla con un PATCH de silencio/reactivacion en curso. */
     const [snoozing, setSnoozing] = useState<string | null>(null);
+    /** Alerta disparada con accion de triaje en curso. */
+    const [triaging, setTriaging] = useState<number | null>(null);
+    /** Modal de analisis de una alerta disparada. */
+    const [analysisTarget, setAnalysisTarget] = useState<TriggeredAlertDelivery | null>(null);
+    const [analysisLoading, setAnalysisLoading] = useState(false);
+    const [analysisData, setAnalysisData] = useState<AlertAnalysisRead | null>(null);
+    const [analysisError, setAnalysisError] = useState<string | null>(null);
 
     const loadAlerts = async () => {
         setLoading(true);
@@ -547,6 +644,49 @@ function AlertsManager() {
         }
     };
 
+    const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
+        const actFn = optionalAction(() => actOnTriggeredAlert);
+        if (triaging !== null || !actFn) return;
+        setTriaging(item.id);
+        try {
+            const updated = await actFn(item.id, action);
+            setTriggered((prev) =>
+                prev.map((row) => (row.id === item.id ? { ...row, status: updated.status } : row)),
+            );
+            toast.success(
+                action === 'acknowledge'
+                    ? ti('alerts.triggered.actionSuccessAcknowledge')
+                    : ti('alerts.triggered.actionSuccessResolve'),
+            );
+        } catch (error) {
+            if (isNextRedirectError(error)) throw error;
+            toast.error(ti('alerts.triggered.actionError'));
+        } finally {
+            setTriaging(null);
+        }
+    };
+
+    const handleViewAnalysis = async (item: TriggeredAlertDelivery) => {
+        setAnalysisTarget(item);
+        setAnalysisData(null);
+        setAnalysisError(null);
+        const analysisFn = optionalAction(() => getAlertAnalysis);
+        if (!analysisFn) {
+            setAnalysisLoading(false);
+            return;
+        }
+        setAnalysisLoading(true);
+        try {
+            const data = await analysisFn(item.id);
+            setAnalysisData(data);
+        } catch (error) {
+            if (isNextRedirectError(error)) throw error;
+            setAnalysisError(ti('alerts.triggered.analysisError'));
+        } finally {
+            setAnalysisLoading(false);
+        }
+    };
+
     const getAlertLabel = (alert: Alert) => {
         const symbol = alert.symbol;
         const type = alert.type;
@@ -588,7 +728,7 @@ function AlertsManager() {
                             {ti('alerts.new')}
                         </Button>
                     </DialogTrigger>
-                    <DialogContent className="bg-gray-800 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md">
+                    <DialogContent className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md">
                         <DialogHeader>
                             <DialogTitle className="text-gray-100">{ti('alerts.create')}</DialogTitle>
                             <DialogDescription className="text-gray-400">
@@ -636,7 +776,7 @@ function AlertsManager() {
                             setEditError(null);
                         }
                     }}>
-                    <DialogContent className="bg-gray-800 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md">
+                    <DialogContent className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md">
                         <DialogHeader>
                             <DialogTitle className="text-gray-100">{ti('alerts.edit.title')}</DialogTitle>
                             <DialogDescription className="text-gray-400">
@@ -687,7 +827,7 @@ function AlertsManager() {
                 <Dialog open={snoozeTarget !== null} onOpenChange={(next) => {
                         if (!next) setSnoozeTarget(null);
                     }}>
-                    <DialogContent className="bg-gray-800 border-gray-700 w-[calc(100vw-2rem)] sm:max-w-md">
+                    <DialogContent className="surface-card bg-surface-1 border-gray-700 w-[calc(100vw-2rem)] sm:max-w-md">
                         <DialogHeader>
                             <DialogTitle className="text-gray-100">{ti('alerts.snooze.title')}</DialogTitle>
                             <DialogDescription className="text-gray-400">
@@ -703,7 +843,7 @@ function AlertsManager() {
                                     min={localDateAfter(0)}
                                     value={snoozeDate}
                                     onChange={(event) => setSnoozeDate(event.target.value)}
-                                    className="bg-gray-900 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm"
+                                    className="bg-surface-2 border-gray-600 text-gray-100 tabular-nums h-11 text-base sm:h-9 sm:text-sm"
                                 />
                                 <p className="mt-1 text-xs text-gray-500">{ti('alerts.snooze.note')}</p>
                             </div>
@@ -783,21 +923,21 @@ function AlertsManager() {
                         return (
                         <div
                             key={alert._id}
-                            className="flex flex-col gap-3 p-4 bg-gray-900/50 rounded-lg border border-gray-700/50 sm:flex-row sm:items-center sm:justify-between"
+                            className="surface-card flex flex-col gap-3 p-4 bg-surface-2 rounded-lg border border-gray-700/50 sm:flex-row sm:items-center sm:justify-between"
                         >
                             <div className="flex-1 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <p className="text-sm font-medium text-gray-200 break-words">
+                                    <p className="text-sm font-medium text-gray-200 break-words tabular-nums">
                                         {getAlertLabel(alert)}
                                     </p>
                                     {snoozeUntil !== null ? (
-                                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-800 px-2 py-0.5 text-xs text-amber-300">
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-800 px-2 py-0.5 text-xs text-amber-300 tabular-nums">
                                             <BellOff aria-hidden="true" className="h-3.5 w-3.5" />
                                             {ti('alerts.list.snoozedUntil', { date: f.formatUserDate(alert.snoozedUntil) })}
                                         </span>
                                     ) : null}
                                 </div>
-                                <p className="mt-1 text-xs text-gray-400">
+                                <p className="mt-1 text-xs text-gray-400 tabular-nums">
                                     {ti('alerts.list.priceCurrent')}:{' '}
                                     {priceView ? f.formatNumber(priceView.price, { maximumFractionDigits: 4 }) : cardT('common.na')}
                                     {alert.lastCloseDate
@@ -933,12 +1073,27 @@ function AlertsManager() {
                         {triggered.map((item) => (
                             <div
                                 key={item.id}
-                                className="rounded-lg border border-gray-700/50 bg-gray-900/50 p-3"
+                                className="surface-card rounded-lg border border-gray-700/50 bg-surface-2 p-3"
                             >
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <p className="text-sm font-medium text-gray-200">{alertCardCopy(item, cardT, cardLocale).heading}</p>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <p className="text-sm font-medium text-gray-200">{alertCardCopy(item, cardT, cardLocale).heading}</p>
+                                        {item.status === 'acknowledged' ? (
+                                            <span className="inline-flex items-center rounded-full border border-teal-800 px-2 py-0.5 text-xs text-teal-300">
+                                                {ti('alerts.triggered.statusAcknowledged')}
+                                            </span>
+                                        ) : item.status === 'resolved' ? (
+                                            <span className="inline-flex items-center rounded-full border border-gray-700 px-2 py-0.5 text-xs text-gray-400">
+                                                {ti('alerts.triggered.statusResolved')}
+                                            </span>
+                                        ) : item.status === 'snoozed' ? (
+                                            <span className="inline-flex items-center rounded-full border border-amber-800 px-2 py-0.5 text-xs text-amber-300">
+                                                {ti('alerts.triggered.statusSnoozed')}
+                                            </span>
+                                        ) : null}
+                                    </div>
                                     <time
-                                        className="text-xs text-gray-500"
+                                        className="text-xs text-gray-500 tabular-nums"
                                         dateTime={item.triggeredAt ?? item.createdAt}
                                         suppressHydrationWarning
                                     >
@@ -1000,11 +1155,128 @@ function AlertsManager() {
                                         })
                                     )}
                                 </div>
+                                <div className="mt-3 flex flex-wrap items-center gap-2">
+                                    {item.status !== 'acknowledged' && item.status !== 'resolved' ? (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => void handleTriage(item, 'acknowledge')}
+                                            disabled={triaging === item.id}
+                                            aria-busy={triaging === item.id}
+                                            className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                        >
+                                            <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                                            {ti('alerts.triggered.acknowledge')}
+                                        </Button>
+                                    ) : null}
+                                    {item.status !== 'resolved' ? (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => void handleTriage(item, 'resolve')}
+                                            disabled={triaging === item.id}
+                                            aria-busy={triaging === item.id}
+                                            className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                        >
+                                            <EyeOff aria-hidden="true" className="h-3.5 w-3.5" />
+                                            {ti('alerts.triggered.dismiss')}
+                                        </Button>
+                                    ) : null}
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => void handleViewAnalysis(item)}
+                                        className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                    >
+                                        <FileSearch aria-hidden="true" className="h-3.5 w-3.5" />
+                                        {ti('alerts.triggered.viewAnalysis')}
+                                    </Button>
+                                </div>
                             </div>
                         ))}
                     </div>
                 </div>
             ) : null}
+            <Dialog open={analysisTarget !== null} onOpenChange={(next) => {
+                if (!next) {
+                    setAnalysisTarget(null);
+                    setAnalysisData(null);
+                    setAnalysisError(null);
+                }
+            }}>
+                <DialogContent className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="text-gray-100">{ti('alerts.triggered.analysisTitle')}</DialogTitle>
+                        <DialogDescription className="text-gray-400">
+                            {analysisTarget ? alertCardCopy(analysisTarget, cardT, cardLocale).heading : ''}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 mt-2">
+                        {analysisLoading ? (
+                            <p className="text-sm text-gray-400">{ti('alerts.triggered.analysisLoading')}</p>
+                        ) : analysisError ? (
+                            <p role="alert" className="text-sm text-amber-300">{analysisError}</p>
+                        ) : !analysisData || analysisData.versions.length === 0 ? (
+                            <p className="text-sm text-gray-400">{ti('alerts.triggered.analysisEmpty')}</p>
+                        ) : (
+                            <div className="space-y-4">
+                                {analysisData.versions.map((version) => (
+                                    <div key={version.id} className="space-y-3 rounded-lg border border-gray-700/60 bg-surface-2 p-3">
+                                        {version.sections.map((section, idx) => (
+                                            <div key={`${version.id}-${section.key}-${idx}`} className="space-y-1">
+                                                <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+                                                    {section.key}
+                                                </p>
+                                                <p className="text-sm text-gray-200 whitespace-pre-wrap">{section.body}</p>
+                                            </div>
+                                        ))}
+                                        {version.citations.length > 0 ? (
+                                            <div className="space-y-1.5 border-t border-gray-700/60 pt-2">
+                                                <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+                                                    {ti('alerts.triggered.analysisCitations')}
+                                                </p>
+                                                {version.citations.map((citation) => (
+                                                    <div key={citation.id} className="text-xs text-gray-300 space-y-0.5">
+                                                        <p className="font-medium text-teal-300">
+                                                            {citation.source} · {citation.as_of}
+                                                        </p>
+                                                        <p className="text-gray-400">{citation.excerpt}</p>
+                                                        {/^https?:\/\//i.test(citation.url) ? (
+                                                            <a
+                                                                href={citation.url}
+                                                                rel="noopener noreferrer"
+                                                                target="_blank"
+                                                                className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0"
+                                                            >
+                                                                {ti('alerts.triggered.openDocument')}
+                                                            </a>
+                                                        ) : null}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : null}
+                                        {version.missing_data.length > 0 ? (
+                                            <div className="space-y-1 border-t border-gray-700/60 pt-2">
+                                                <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+                                                    {ti('alerts.triggered.analysisMissingData')}
+                                                </p>
+                                                <ul className="list-disc pl-4 text-xs text-gray-400 space-y-0.5">
+                                                    {version.missing_data.map((entry, idx) => (
+                                                        <li key={idx}>{entry}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
             <ConfirmDialog
                 open={confirmAlert !== null}
                 onOpenChange={(next) => { if (!next) setConfirmAlert(null); }}
