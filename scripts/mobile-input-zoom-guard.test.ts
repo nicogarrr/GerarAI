@@ -81,4 +81,12 @@ describe('guard móvil: inputs sin zoom automático de iOS (text-base en móvil)
         }
         assert.deepEqual(offenders, [], 'controles con font <16px en móvil (zoom iOS)');
     });
+    it('ThesisShareButton: el Input del enlace público tiene 44px táctiles en móvil y 16px de fuente', () => {
+        const src = readFileSync('components/research/ThesisShareButton.tsx', 'utf8');
+        const m = src.match(/<Input[^>]*?className="([^"]*)"/s);
+        assert.ok(m, 'Input con className');
+        const tokens = m[1].split(/\s+/);
+        for (const t of ['min-h-11', 'text-base', 'sm:min-h-0', 'sm:h-9', 'sm:text-xs']) assert.ok(tokens.includes(t), `falta ${t}`);
+        assert.ok(!tokens.some((t) => /^(h-9|min-h-9|text-xs|text-sm)$/.test(t)), 'sin h/min-h/texto pequeño sin prefijo sm:');
+    });
 });
