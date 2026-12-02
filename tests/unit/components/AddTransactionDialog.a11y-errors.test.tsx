@@ -50,6 +50,27 @@ describe('Nueva inversión: errores accesibles', () => {
         expect(price).toHaveFocus();
     });
 
+    it('con cantidad y precio inválidos a la vez el foco va a cantidad', async () => {
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        submitWithSymbol('0', 'abc');
+        const quantity = screen.getByLabelText('Cantidad');
+        await waitFor(() => expect(quantity).toHaveAttribute('aria-invalid', 'true'));
+        expect(screen.getByLabelText('Precio (EUR)')).toHaveAttribute('aria-invalid', 'true');
+        expect(quantity).toHaveFocus();
+    });
+
+    it('sin símbolo no se mueve el foco ni se marcan campos válidos', async () => {
+        addTransaction.mockReset();
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '0' } });
+        fireEvent.change(screen.getByLabelText('Precio (USD)'), { target: { value: '10' } });
+        fireEvent.submit(screen.getByLabelText('Cantidad').closest('form')!);
+        await screen.findByText('Busca y selecciona una acción de la lista.');
+        expect(screen.getByLabelText('Cantidad')).not.toHaveFocus();
+        expect(screen.getByLabelText('Precio (USD)')).not.toHaveAttribute('aria-invalid');
+        expect(addTransaction).not.toHaveBeenCalled();
+    });
+
     it('la etiqueta «Tipo de operación» apunta a un control real', () => {
         render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
         expect(screen.getByLabelText('Tipo de operación')).toBeInTheDocument();
