@@ -19,7 +19,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 
 from app.core.auth import ResearchPrincipal, get_research_principal
 from app.core.config import get_settings
@@ -143,7 +143,15 @@ def request_gate() -> AdmissionGate:
 
 async def admit_database_request(
     principal: ResearchPrincipal | None = Depends(get_research_principal),
-) -> AsyncIterator[AdmissionLease]:
+    request: Request = None,
+) -> AsyncIterator[AdmissionLease | None]:
+    # Las lecturas no pasan por la cola de admisión: el pool de SQLAlchemy es
+    # el límite duro de conexiones y el rate limit sigue acotando el abuso.
+    # Mantener el slot en GET era lo que convertía una navegación normal de
+    # varias pestañas en «Demasiadas peticiones».
+    if request is not None and request.method.upper() in {"GET", "HEAD"}:
+        yield None
+        return
     # Anonymous test/dev requests share one bounded bucket. Production auth
     # remains fail-closed in get_research_principal/get_db.
     tenant = principal.tenant_external_id if principal is not None else "anonymous"
