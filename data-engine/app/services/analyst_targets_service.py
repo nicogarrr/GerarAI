@@ -368,6 +368,9 @@ def merge_press_rows(
 class AnalystTargetsService:
     def __init__(self) -> None:
         self._cache: dict[str, tuple[float, AnalystTargets]] = {}
+        # Lote Yahoo crudo compartido entre la variante sin prensa (SSR) y la
+        # de prensa (panel): antes cada una repetía las mismas 4 peticiones.
+        self._raw_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._yahoo_inflight: dict[tuple[asyncio.AbstractEventLoop, str], asyncio.Task] = {}
 
     async def _yahoo(self, symbol: str, remaining: float) -> dict[str, Any] | None:
@@ -376,6 +379,9 @@ class AnalystTargetsService:
         # de cuatro peticiones. Cada consumidor conserva su propio presupuesto.
         if remaining <= 0:
             return None
+        raw = self._raw_cache.get(symbol)
+        if raw is not None and time.time() - raw[0] < CACHE_TTL_SECONDS:
+            return raw[1]
         # Un Task pertenece a su event loop. Los consumidores síncronos que
         # usan run_from_any_context pueden tener otro loop en otro hilo:
         # nunca deben esperar el Task de ese otro loop.
@@ -384,7 +390,10 @@ class AnalystTargetsService:
         if task is None:
             async def fetch():
                 try:
-                    return await asyncio.to_thread(_fetch_sync, symbol)
+                    data = await asyncio.to_thread(_fetch_sync, symbol)
+                    if isinstance(data, dict):
+                        self._raw_cache[symbol] = (time.time(), data)
+                    return data
                 except Exception:  # noqa: BLE001 - fuente externa: fallo declarado, nunca cacheado
                     return None
                 finally:

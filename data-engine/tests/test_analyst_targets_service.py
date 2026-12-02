@@ -107,6 +107,31 @@ def test_service_caches_successful_result_and_exposes_consensus(monkeypatch) -> 
     assert a.source_url.endswith("/RKLB/analysis/")
 
 
+def test_raw_yahoo_batch_is_shared_between_press_and_no_press(monkeypatch) -> None:
+    calls = []
+
+    def fetch(symbol):
+        calls.append(symbol)
+        return {
+            "records": [rec("TD Cowen", "2026-10-15 13:48:00", 90.0)],
+            "consensus": {"current": 50.84, "mean": 70.0},
+            "currency": "USD",
+        }
+
+    async def no_press(*_args, **_kwargs):
+        return []
+
+    monkeypatch.setattr(svc, "_fetch_sync", fetch)
+    import app.services.analyst_targets_press as press
+
+    monkeypatch.setattr(press, "fetch_press_targets", no_press)
+    service = svc.AnalystTargetsService()
+    first = asyncio.run(service.get("RKLB"))
+    second = asyncio.run(service.get("RKLB", press=True))
+    assert first.status == "available" and second.status == "available"
+    assert calls == ["RKLB"]
+
+
 def test_service_declares_currency_from_source(monkeypatch) -> None:
     monkeypatch.setattr(
         svc,
