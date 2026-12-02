@@ -810,13 +810,14 @@ def test_insider_filings_and_feed_totals_are_tenant_scoped(two):
     assert feed_b["totals"]["filings_with_transactions"] == 1
 
 
-def test_insider_filings_empty_for_tenant_without_rows(two):
-    """A ingiere, B no ve nada: lista vacia, count 0, total 0 y FPI label None.
+def test_insider_filings_shared_public_but_fpi_label_stays_private(two):
+    """A ingiere, B ve el Form 4 publico compartido, pero NUNCA el FPI de A.
 
-    Cubre las tres lecturas de /api/insider/filings de golpe: la lista
-    (entity load), el total (count con tenant_filters) y _foreign_issuer
-    (column select sobre Document.metadata). Sin aislamiento, B veria el
-    filing de A y el estatus FPI derivado de los documentos SEC de A.
+    Desde #6242 los Form 4/4-A son datos publicos de la SEC compartidos en
+    solo lectura: un workspace sin copia propia ve la primera pagina
+    compartida (frontera fijada por los tests de #6247). Lo que sigue
+    aislado es el estatus FPI: se deriva de los Documents SEC del tenant A,
+    dato privado de su workspace, y para B debe ser None.
     """
     db, tenant_a, tenant_b, _, _ = two
     today = date.today().isoformat()
@@ -848,9 +849,9 @@ def test_insider_filings_empty_for_tenant_without_rows(two):
     _as(db, tenant_b)
     resp_b = insider_filings(ticker="FPIA", limit=20, db=db)
     assert resp_b["status"] == "ok"
-    assert resp_b["filings"] == []
-    assert resp_b["count"] == 0
-    assert resp_b["total"] == 0
+    assert [f["accession_number"] for f in resp_b["filings"]] == ["0000000000-26-000101"]
+    assert resp_b["count"] == 1
+    assert resp_b["total"] == 1
     assert resp_b["foreign_issuer"] is None
 
     _as(db, tenant_a)
