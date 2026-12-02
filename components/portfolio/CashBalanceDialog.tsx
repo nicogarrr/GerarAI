@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Wallet } from 'lucide-react';
 import { toast } from 'sonner';
@@ -50,6 +50,11 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
     const [loading, setLoading] = useState(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // El importe inválido se marca en su campo; el fallo de carga ofrece reintento.
+    const [amountInvalid, setAmountInvalid] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
+    const amountRef = useRef<HTMLInputElement>(null);
 
     const currencies = Array.from(new Set([baseCurrency, ...balances.map((row) => row.currency), ...CURRENCIES]))
         .filter((code): code is string => Boolean(code && /^[A-Za-z]{3}$/.test(code)))
@@ -65,6 +70,7 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
         let active = true;
         setLoading(true);
         setError(null);
+        setLoadFailed(false);
         getPortfolioCashBalances()
             .then((rows) => {
                 if (!active) return;
@@ -75,20 +81,23 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
                 setAsOf(row?.as_of ?? todayLocal());
             })
             .catch(() => {
-                if (active) setError(t('portfolio.cashBalance.loadError'));
+                if (active) { setError(t('portfolio.cashBalance.loadError')); setLoadFailed(true); }
             })
             .finally(() => {
                 if (active) setLoading(false);
             });
         return () => { active = false; };
-    }, [open, currency, f, t]);
+    }, [open, currency, f, t, reloadKey]);
 
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setError(null);
+        setAmountInvalid(false);
         const balance = parseLocalizedNumber(amount, locale);
         if (balance === null) {
             setError(t('portfolio.cashBalance.errorAmount'));
+            setAmountInvalid(true);
+            amountRef.current?.focus();
             return;
         }
         const target = mode === 'add' ? currentBalance + balance : balance;
@@ -166,9 +175,12 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
                         </Label>
                         <Input
                             id="cash-amount"
+                            ref={amountRef}
+                            aria-invalid={amountInvalid || undefined}
+                            aria-describedby={amountInvalid ? 'cash-error' : undefined}
                             inputMode="decimal"
                             value={amount}
-                            onChange={(event) => setAmount(event.target.value)}
+                            onChange={(event) => { setAmount(event.target.value); setAmountInvalid(false); }}
                             placeholder="0,00"
                             className="border-gray-700 bg-gray-800 text-gray-100"
                             required
@@ -191,7 +203,16 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
                         />
                     </div>
                     <p className="text-xs leading-5 text-gray-500">{t('portfolio.cashBalance.hint')}</p>
-                    {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
+                    {error ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <p id="cash-error" role="alert" className="text-sm text-red-300">{error}</p>
+                            {loadFailed ? (
+                                <Button type="button" variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}>
+                                    {t('common.actions.retry')}
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : null}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
                             {t('common.actions.cancel')}
