@@ -213,3 +213,18 @@ def test_persist_claims_salta_no_materiales_vacios_y_sin_fuente_sin_evidencia(db
     assert [cl.metadata_["generated_claim_id"] for cl in claims] == ["CPT:x:3", ok["claim_id"]]
     evidencias = db.scalars(select(ClaimEvidence)).all()
     assert len(evidencias) == 1  # solo la del claim con fuente
+
+
+def test_claim_sin_fuente_sale_no_verificado_y_confianza_por_defecto(db):
+    """Veracidad: un claim sin fuente NUNCA sale «supported», y sin confidence se
+    persiste 0.5 (ni optimista ni cero)."""
+    c = _company(db)
+    thesis = _thesis(db, c)
+    payload = _payload(c, 100, _doc(db, c))
+    payload["source_id"] = None
+    payload["source_document_id"] = None
+    del payload["confidence"]
+    ThesisService()._persist_claims(db, c, thesis, [payload])
+    (claim,) = _claims(db)
+    assert claim.status == "unverified"
+    assert float(claim.confidence) == 0.5

@@ -415,3 +415,16 @@ def test_aprobacion_que_falla_no_rompe_la_generacion(db, monkeypatch):
     monkeypatch.setattr(approval_mod, "maybe_request_thesis_approval", boom)
     service._generate_atomic(db, "POOL", force_new_version=True)
     assert _version_count(db) == 1
+
+
+def test_stored_evidence_only_no_pide_aprobacion(db, monkeypatch):
+    """Las tesis tracked (stored_evidence_only) no disparan la petición de aprobación."""
+    import app.services.thesis_approval_service as approval_mod
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    llamadas = []
+    monkeypatch.setattr(approval_mod, "maybe_request_thesis_approval",
+                        lambda *a, **k: llamadas.append(a))
+    service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert llamadas == []
