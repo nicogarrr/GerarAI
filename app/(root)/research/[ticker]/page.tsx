@@ -38,6 +38,7 @@ import { DecisionLessonsSection } from '@/components/research/sections/DecisionL
 import { SectionLoadError } from '@/components/research/sections/SectionLoadError';
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
+import { DividendSnapshotWithKeyStats } from '@/components/research/DividendSnapshotWithKeyStats';
 import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
@@ -1262,11 +1263,13 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               retira del overview; motor, datos y vista Modelo intactos. */}
           <CompanyPositionPanel context={holdingContext} locale={locale} />
         </div>
-        <DividendSnapshotPanel
-          currency={company.currency}
-          dividends={glanceDividends}
-          keyStats={null}
-        />
+        <Suspense fallback={<div className="h-48 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
+          <DividendSnapshotWithKeyStats
+            currency={company.currency}
+            dividends={glanceDividends}
+            keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
+          />
+        </Suspense>
         <Panel collapsible="mobile"
           actions={
             <Link
