@@ -7824,6 +7824,17 @@
             "type": "boolean"
           },
           "event_type": {
+            "enum": [
+              "thesis_broken",
+              "new_filing",
+              "insiders",
+              "shorts_rising",
+              "daily_digest",
+              "dca_levels",
+              "macro_event",
+              "earnings",
+              "price_alert"
+            ],
             "title": "Event Type",
             "type": "string"
           }
@@ -19160,7 +19171,8 @@
               "daily_digest",
               "dca_levels",
               "macro_event",
-              "earnings"
+              "earnings",
+              "price_alert"
             ],
             "title": "Event Type",
             "type": "string"
@@ -23283,7 +23295,8 @@
               "daily_digest",
               "dca_levels",
               "macro_event",
-              "earnings"
+              "earnings",
+              "price_alert"
             ],
             "title": "Event Type",
             "type": "string"
@@ -27707,7 +27720,8 @@
                 "daily_digest",
                 "dca_levels",
                 "macro_event",
-                "earnings"
+                "earnings",
+                "price_alert"
               ],
               "title": "Event Type",
               "type": "string"
@@ -28122,7 +28136,8 @@
                 "daily_digest",
                 "dca_levels",
                 "macro_event",
-                "earnings"
+                "earnings",
+                "price_alert"
               ],
               "title": "Event Type",
               "type": "string"
@@ -30805,7 +30820,8 @@
                 "daily_digest",
                 "dca_levels",
                 "macro_event",
-                "earnings"
+                "earnings",
+                "price_alert"
               ],
               "title": "Event Type",
               "type": "string"

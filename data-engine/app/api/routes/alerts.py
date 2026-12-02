@@ -608,13 +608,26 @@ def update_alert_channels(
     return alert
 
 
+OutboundEventType = Literal[
+    "thesis_broken",
+    "new_filing",
+    "insiders",
+    "shorts_rising",
+    "daily_digest",
+    "dca_levels",
+    "macro_event",
+    "earnings",
+    "price_alert",
+]
+
+
 class TelegramSubscriptionIn(BaseModel):
     enabled: bool = False
     chat_id: str = Field(pattern=r"^[1-9][0-9]{0,19}$", description="Chat privado previamente vinculado mediante prueba del bot y confirmación del propietario")
 
 
 class TelegramSubscriptionOut(BaseModel):
-    event_type: Literal["thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "macro_event", "earnings"]
+    event_type: OutboundEventType
     enabled: bool
     chat_id: str | None = None
 
@@ -636,7 +649,7 @@ def list_telegram_subscriptions(db: Session = Depends(get_db)) -> list[dict]:
 
 @router.put("/telegram-subscriptions/{event_type}", response_model=TelegramSubscriptionOut)
 def set_telegram_subscription(
-    event_type: Literal["thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "macro_event", "earnings"],
+    event_type: OutboundEventType,
     payload: TelegramSubscriptionIn,
     db: Session = Depends(get_db),
 ) -> dict:
@@ -669,8 +682,7 @@ def set_telegram_subscription(
 
 # --- Correo por usuario -----------------------------------------------------
 
-EmailEventType = Literal["thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest",
-                         "dca_levels", "macro_event", "earnings"]
+EmailEventType = OutboundEventType
 
 
 class EmailPreferenceIn(BaseModel):
@@ -678,7 +690,7 @@ class EmailPreferenceIn(BaseModel):
 
 
 class EmailPreferenceOut(BaseModel):
-    event_type: str
+    event_type: OutboundEventType
     enabled: bool
 
 
@@ -753,8 +765,7 @@ def set_email_preference(
 
 # --- Web Push (PWA) -------------------------------------------------------
 
-PushEventType = Literal["thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest",
-                        "dca_levels", "macro_event", "earnings"]
+PushEventType = OutboundEventType
 
 
 class PushConfigOut(BaseModel):
