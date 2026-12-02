@@ -8047,6 +8047,12 @@ export interface components {
              * @default 2
              */
             min_sources: number;
+            /**
+             * Scope
+             * @default tenant
+             * @enum {string}
+             */
+            scope: "tenant" | "shared";
             /** Signals */
             signals: components["schemas"]["BottleneckSignalOut"][];
         };
@@ -8673,6 +8679,12 @@ export interface components {
             last_computed_at?: string | null;
             /** Min Samples Best Horizon */
             min_samples_best_horizon: number;
+            /**
+             * Scope
+             * @default tenant
+             * @enum {string}
+             */
+            scope: "tenant" | "shared";
             /**
              * Status
              * @enum {string}
@@ -13444,6 +13456,11 @@ export interface components {
             };
             /** Passed Count */
             passed_count: number;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
             /** Status */
             status: string;
             /** Top N */
@@ -13470,6 +13487,11 @@ export interface components {
             };
             /** Passed Count */
             passed_count: number;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
             /** Status */
             status: string;
             /** Top N */
@@ -14904,6 +14926,12 @@ export interface components {
             last_computed_at?: string | null;
             /** Min Samples Best Horizon */
             min_samples_best_horizon: number;
+            /**
+             * Scope
+             * @default tenant
+             * @enum {string}
+             */
+            scope: "tenant" | "shared";
             /**
              * Status
              * @enum {string}
