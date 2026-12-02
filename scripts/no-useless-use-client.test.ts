@@ -75,6 +75,8 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/GuidedTour.tsx':
+    'useState mantiene el paso actual del tour, useRef/useEffect enfocan la acción principal por paso, usePathname/useRouter/useSearchParams navegan entre pestañas y onClick avanza o cierra (#6328)',
   'components/research/ThesisCommunityCard.tsx':
     'useState y handlers para votar, publicar, editar, borrar y reportar sin recargar la tesis; useT/useFormat leen el locale y los formatos del cliente.',
   'components/research/ThesisModerationQueue.tsx':
