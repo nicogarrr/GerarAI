@@ -116,6 +116,7 @@
   },
   "thesisTrackRecord": {
     "title": "Our track record",
+    "sharedBadge": "Shared sample",
     "description": "We compare each thesis fair value with the actual price 6 and 12 months later.",
     "firstResult": "First result on {date}.",
     "noMatured": "No horizon has matured yet.",

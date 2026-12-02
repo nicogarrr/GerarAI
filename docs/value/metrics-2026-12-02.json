@@ -1,0 +1,72 @@
+{
+  "as_of": "2026-12-02",
+  "notes": "Medición real en Postgres de producción (13:15 CET) tras activar lectura compartida de tesis publicadas (160 filas / 157 empresas), valores razonables compartidos, señales de cuellos de botella compartidas y página /track-record. 155 de las 157 empresas publicadas tienen valor esperado e invalidación, y 16 incluyen además catalizadores estructurados (`companies_with_decision_fields`). En track record, 156 tesis publicadas tienen fila registrada en `thesis_realized_returns`, todas en estado `pending` (0 maduradas a 6M aún).",
+  "universe": {
+    "companies": 2138,
+    "companies_with_visible_thesis": 157,
+    "companies_with_decision_fields": 16,
+    "companies_with_visible_thesis_global": 157,
+    "companies_with_final_thesis_pending": 152,
+    "companies_with_final_valuation": 222,
+    "published_theses": 160,
+    "final_theses_pending": 745
+  },
+  "tenant": {
+    "new_user_published_theses": 0,
+    "new_user_final_theses": 0,
+    "owner_final_theses": 363,
+    "owner_published_theses": 157,
+    "first_thesis_generation_seconds": 161,
+    "owner": {
+      "holdings_total": 7,
+      "holdings_with_published_thesis": 1
+    }
+  },
+  "trust": {
+    "claims": 74754,
+    "claims_with_source": 74754,
+    "stale_layers_declared": true,
+    "contradictions_open": 0
+  },
+  "action": {
+    "alerts_delivered_30d": 25039,
+    "open_positions": 28,
+    "watch_items": 121,
+    "export_available": true,
+    "share_available": false
+  },
+  "learning": {
+    "published_theses": 160,
+    "published_theses_with_track_record": 156
+  },
+  "experience": {
+    "p95_load_ms": 2500,
+    "error_rate_pct": 1.0,
+    "mobile_ok_pct": 95
+  },
+  "commercial": {
+    "pricing_page": false,
+    "paywall": false,
+    "price_eur_month": 0,
+    "perceived_value_eur_month": 8.0,
+    "willingness_to_pay_eur_month": 5.0,
+    "willingness_to_pay_score": 4,
+    "email_default_on": false,
+    "push_enabled": false,
+    "telegram_enabled": false,
+    "empty_modules": ["biblioteca"]
+  },
+  "economics": {
+    "capital_eur": 10000,
+    "excess_return_pp": 1.0,
+    "attribution_pct": 20,
+    "hours_saved_month": 2,
+    "hourly_value_eur": 25,
+    "sessions_month": 8,
+    "subscription_eur_month": 15,
+    "capital_at_risk_pct": 10,
+    "annual_loss_probability_pct": 5,
+    "loss_size_pct": 20,
+    "alert_lift_pct": 30
+  }
+}

@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import { isValidCurrencyCode, createFormatters, marginOfSafetyDisplay } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -98,9 +100,19 @@ export function ThesisDecisionCard({
           </ul>
         </div>
       ) : null}
-      {reviewed ? (
-        <p className="mt-3 text-xs text-gray-500">{t('research.thesisDecision.reviewed', { date: reviewed })}</p>
-      ) : null}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        {reviewed ? (
+          <p className="text-gray-500">{t('research.thesisDecision.reviewed', { date: reviewed })}</p>
+        ) : (
+          <span />
+        )}
+        <Link
+          className="inline-flex min-h-11 items-center font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
+          href="/track-record"
+        >
+          {t('research.trackRecordPage.link')} →
+        </Link>
+      </div>
     </section>
   );
 }

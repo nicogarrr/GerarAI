@@ -620,7 +620,7 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
         </div>
         <p className="mt-3 text-sm text-gray-300">{opportunity.verdict.conclusion}</p>
       </Panel>
-      <Panel title={t('research.ficha.bottomUpTitle')}>
+      <Panel collapsible="mobile" title={t('research.ficha.bottomUpTitle')}>
         <div className="space-y-3">
           {opportunity.bottom_up.formulas.map((formula) => (
             <div className="rounded-lg border border-gray-800 p-3" key={formula.label}>
@@ -1165,9 +1165,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
       overviewKeyStatsPromise ?? Promise.resolve(null),
       overviewDividendsPromise ?? Promise.resolve(null),
     ]);
+    const mobileDecisionFirst = Boolean(snapshot.latest_thesis);
     return (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
-        <div className="min-w-0 xl:order-2">
+        <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>
           <QuickGlancePanel
             analysts={glanceAnalysts}
             credibility={glanceCredibility}
@@ -1180,7 +1181,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
             ticker={ticker}
           />
         </div>
-        <div className="min-w-0 space-y-6 xl:order-1">
+        <div className={`min-w-0 space-y-6 ${mobileDecisionFirst ? 'order-1' : 'order-2'} xl:order-1`}>
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <Panel density="compact" title={t('research.fichaLatestThesis')}>
             {snapshot.latest_thesis ? (
@@ -1763,8 +1764,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           dividends={dividends}
           keyStats={keyStats}
         />
-        <Panel title={t('research.fichaTraceableMetrics')}><MetricsGrid metrics={data.calculatedMetrics} /></Panel>
-        <Panel title={t('research.fichaCanonicalFacts')}><FactTable ticker={ticker} locale={locale} facts={data.facts} refreshLabel={
+        <Panel collapsible="mobile" title={t('research.fichaTraceableMetrics')}><MetricsGrid metrics={data.calculatedMetrics} /></Panel>
+        <Panel collapsible="mobile" title={t('research.fichaCanonicalFacts')}><FactTable ticker={ticker} locale={locale} facts={data.facts} refreshLabel={
             fmpCovers(ticker, company.exchange)
               ? t('research.fichaRefreshFinancialsFmp')
               : isEsefIssuerProfile(ticker, company.exchange)
@@ -1830,7 +1831,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
       <div className="space-y-6">
         <Panel title={t('research.fichaPeerSet')}><p className="text-sm text-gray-300">{peers.comparison?.basis ? (PEERS_BASIS_KEYS[peers.comparison.basis] ? t(PEERS_BASIS_KEYS[peers.comparison.basis]) : peers.comparison.basis) : t('research.fichaNoPeerSet')} · {t('research.fichaPeersWithData', { count: peers.comparison?.peer_count ?? 0 })}{(peers.comparison?.peers_without_data ?? []).length > 0 ? t('research.fichaPeersWithoutDataSuffix', { list: (peers.comparison?.peers_without_data ?? []).join(', ') }) : ''}</p><div className="mt-4 flex flex-wrap gap-2">{peers.comparison?.companies.map((peer) => <Badge variant={peer.is_target ? 'default' : 'outline'} key={peer.ticker}>{peer.ticker}</Badge>)}</div></Panel>
         {peerComparison && peerComparison.metrics.length > 0 && peerComparison.companies.length > 1 ? (
-          <Panel title={t('research.fichaPeerTableTitle')} description={t('research.fichaPeerTableDescription')}>
+          <Panel collapsible="mobile" title={t('research.fichaPeerTableTitle')} description={t('research.fichaPeerTableDescription')}>
             <div className="overflow-x-auto" role="region" aria-label={t('research.fichaPeerTableTitle')} tabIndex={0}>
               <table className="w-full min-w-[720px] text-left text-sm">
                 <thead>
@@ -1860,8 +1861,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
             </div>
           </Panel>
         ) : null}
-        <Panel title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 p-3" key={metric}><div className="text-sm text-gray-200">{metric}</div><div className="mt-2 text-xs text-gray-500">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-xs text-amber-300/80">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
-        <Panel title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? (PEERS_METHODOLOGY_KEYS[peers.analysis.methodology] ? t(PEERS_METHODOLOGY_KEYS[peers.analysis.methodology]) : peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p><p className="mt-3 text-xs text-amber-300">{peers.analysis?.insufficient_data.join(', ')}</p></Panel>
+        <Panel collapsible="mobile" title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 p-3" key={metric}><div className="text-sm text-gray-200">{metric}</div><div className="mt-2 text-xs text-gray-500">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-xs text-amber-300/80">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
+        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? (PEERS_METHODOLOGY_KEYS[peers.analysis.methodology] ? t(PEERS_METHODOLOGY_KEYS[peers.analysis.methodology]) : peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p><p className="mt-3 text-xs text-amber-300">{peers.analysis?.insufficient_data.join(', ')}</p></Panel>
       </div>
     );
   };

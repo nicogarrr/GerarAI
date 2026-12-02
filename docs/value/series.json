@@ -19,6 +19,38 @@
         "owner": null
       },
       "delta": null
+    },
+    {
+      "as_of": "2026-12-02",
+      "score": 51.5,
+      "dimensions": {
+        "cobertura": 7.3,
+        "decisión": 0.7,
+        "confianza": 100,
+        "acción": 80,
+        "aprendizaje": 97.5,
+        "experiencia": 81.3
+      },
+      "cents_session": 7.3,
+      "gross_eur_month": 0.59,
+      "first_thesis_generation_seconds": 161,
+      "user_coverage_pct": {
+        "new_user": null,
+        "owner": 14.3
+      },
+      "delta": {
+        "vs": "2026-12-01",
+        "score": 6.4,
+        "cents_session": 4.8,
+        "dimensions": {
+          "cobertura": 7.3,
+          "decisión": 0.7,
+          "confianza": 0,
+          "acción": 0,
+          "aprendizaje": 47.5,
+          "experiencia": 0
+        }
+      }
     }
   ]
 }

@@ -116,6 +116,7 @@
   },
   "thesisTrackRecord": {
     "title": "Nuestro acierto",
+    "sharedBadge": "Muestra compartida",
     "description": "Comparamos cada valor razonable de la tesis con el precio real a 6 y 12 meses.",
     "firstResult": "Primer resultado el {date}.",
     "noMatured": "Aún no ha vencido ningún horizonte.",

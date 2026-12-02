@@ -3,6 +3,8 @@
     "metaTitle": "Cuellos de botella",
     "metaDescription": "Escasez detectada en las fuentes guardadas y candidatos de empresas inferidos por el modelo, siempre etiquetados.",
     "title": "Cuellos de botella",
+    "sharedBadge": "Señales compartidas",
+    "sharedHint": "Señales públicas del catálogo compartido mientras tu espacio acumula fuentes propias.",
     "detected": "Detectado",
     "sourcesDetected": "{n} fuentes independientes · última señal {date}",
     "sourcesShort": "{n} de {min} fuentes independientes · sin evidencia suficiente",

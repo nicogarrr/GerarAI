@@ -3,6 +3,8 @@
     "metaTitle": "Bottlenecks",
     "metaDescription": "Shortages detected in saved sources and company candidates inferred by the model, always labelled.",
     "title": "Bottlenecks",
+    "sharedBadge": "Shared signals",
+    "sharedHint": "Public signals from the shared catalog while your workspace gathers its own sources.",
     "detected": "Detected",
     "sourcesDetected": "{n} independent sources · last signal {date}",
     "sourcesShort": "{n} of {min} independent sources · not enough evidence",
