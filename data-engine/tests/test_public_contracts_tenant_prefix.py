@@ -91,3 +91,9 @@ def test_prefijo_dos_palabras_extra_casa():
 
 def test_prefijo_tres_palabras_extra_no_casa():
     assert company_match_basis("Acme Robotics Inc", "Acme Robotics Deutschland GmbH Berlin") is None
+
+
+def test_prefijo_exige_mismo_comienzo():
+    # Longitud +0/+2 pero otro comienzo: no casa nunca (reserva del auditor).
+    assert company_match_basis("Acme Robotics Inc", "Xacme Robotics") is None
+    assert company_match_basis("Acme Robotics Inc", "Xacme Robotics Deutschland GmbH") is None
