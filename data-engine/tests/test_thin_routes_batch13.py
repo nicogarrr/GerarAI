@@ -50,6 +50,10 @@ class DbFalsa:
 
     def __init__(self, chunks):
         self._chunks = list(chunks)
+        # Contrato de Session: news.py lee db.info.get("tenant_id") en el
+        # fallback de noticias compartidas (#6242). Vacío = sin tenant, así el
+        # fallback se salta y estos tests siguen midiendo filtros/paginación.
+        self.info: dict = {}
 
     def execute(self, stmt):
         chunk = self._chunks.pop(0) if self._chunks else []
