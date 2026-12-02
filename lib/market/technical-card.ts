@@ -17,6 +17,8 @@ export type TechnicalBalance = 'bullish' | 'bearish' | 'even' | 'none';
 export type TechnicalCardPeriodView = {
     period: TechnicalCardPeriod;
     summary: TechnicalEventsSummary;
+    /** Velas cerradas realmente usadas en la ventana: min(ventana nominal, velas cerradas disponibles). */
+    windowUsed: number;
     /** 'no-data': pocas velas cerradas para calcular (se muestra N/D, nunca 0 señales). */
     state: 'ok' | 'no-data';
     /** Hay señales de otros indicadores pero el MACD aún no puede emitir. */
@@ -38,6 +40,7 @@ function periodView(period: TechnicalCardPeriod, bars: readonly TechnicalBar[], 
     return {
         period,
         summary,
+        windowUsed: Math.min(summary.windowBars, summary.confirmedBars),
         state: noData ? 'no-data' : 'ok',
         shortHistory: !noData && summary.confirmedBars < MACD_BARS_NEEDED,
         balance: noData ? 'none' : balanceOf(summary),
