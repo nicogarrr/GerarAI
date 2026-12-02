@@ -98,3 +98,179 @@ export function fibonacci(bars: readonly TechnicalBar[]) {
     if (high <= low) return [];
     return [0.236, 0.382, 0.5, 0.618, 0.786].map((ratio) => ({ ratio, price: high - (high - low) * ratio }));
 }
+
+/* ------------------------------------------------------------------ *
+ * Oscillators and weekly aggregation (event-detection building blocks).
+ *
+ * Every series is aligned with the input bars: index i answers "value at
+ * bar i using only bars ≤ i", and holds `null` where the window is short.
+ * Nothing is invented: insufficient history is null, never 0.
+ *
+ * Conventions (each one documented so an event is reproducible):
+ * - EMA seeded at the first value, alpha = 2/(period+1) (pandas
+ *   ewm(span, adjust=False); matches the `ta` npm/pip libraries exactly).
+ * - RSI: Wilder's original (1978): seed = SMA of the first `period`
+ *   changes, then Wilder smoothing.
+ * - Fast stochastic: %K over 14 bars (flat range HH==LL → 50, neutral),
+ *   %D = SMA3 of %K.
+ * - Momentum: close − close 10 bars ago (not a rate of change).
+ * - KST "short-term" (Pring/StockCharts parameters): ROC 10/15/20/30 in
+ *   percent, smoothed with SMA 10/10/10/15, weights 1/2/3/4, signal SMA9.
+ * - CCI: typical price, SMA20, mean absolute deviation, constant 0.015.
+ * ------------------------------------------------------------------ */
+
+/** EMA over the whole series, seeded at the first value. */
+export function emaSeries(values: readonly number[], period: number): number[] {
+    if (!Number.isInteger(period) || period <= 0 || values.length === 0) return [];
+    const alpha = 2 / (period + 1);
+    const out: number[] = [values[0]];
+    for (let i = 1; i < values.length; i++) out.push(alpha * values[i] + (1 - alpha) * out[i - 1]);
+    return out;
+}
+
+export type MacdSeries = { macd: number[]; signal: number[]; histogram: number[] };
+
+/** MACD 12/26/9 over closes (full-length: EMAs are seeded at the first close). */
+export function macdSeries(closes: readonly number[], fast = 12, slow = 26, signalPeriod = 9): MacdSeries {
+    if (closes.length === 0) return { macd: [], signal: [], histogram: [] };
+    const emaFast = emaSeries(closes, fast);
+    const emaSlow = emaSeries(closes, slow);
+    const macd = emaFast.map((value, i) => value - emaSlow[i]);
+    const signal = emaSeries(macd, signalPeriod);
+    return { macd, signal, histogram: macd.map((value, i) => value - signal[i]) };
+}
+
+/** RSI de Wilder (semilla SMA + suavizado de Wilder); null antes de `period`. */
+export function rsiSeries(closes: readonly number[], period = 14): (number | null)[] {
+    const out: (number | null)[] = new Array(closes.length).fill(null);
+    if (!Number.isInteger(period) || period <= 0 || closes.length <= period) return out;
+    let avgGain = 0, avgLoss = 0;
+    for (let i = 1; i <= period; i++) {
+        const change = closes[i] - closes[i - 1];
+        if (change > 0) avgGain += change; else avgLoss -= change;
+    }
+    avgGain /= period; avgLoss /= period;
+    out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    for (let i = period + 1; i < closes.length; i++) {
+        const change = closes[i] - closes[i - 1];
+        avgGain = (avgGain * (period - 1) + Math.max(change, 0)) / period;
+        avgLoss = (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
+        out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    }
+    return out;
+}
+
+export type StochasticSeries = { k: (number | null)[]; d: (number | null)[] };
+
+/** Estocástico rápido: %K 14 barras (rango plano → 50), %D = SMA3 de %K. */
+export function stochasticSeries(bars: readonly TechnicalBar[], kPeriod = 14, dPeriod = 3): StochasticSeries {
+    const k: (number | null)[] = new Array(bars.length).fill(null);
+    const d: (number | null)[] = new Array(bars.length).fill(null);
+    if (bars.some((bar) => !hasOHLC(bar))) return { k, d };
+    for (let i = kPeriod - 1; i < bars.length; i++) {
+        let hh = -Infinity, ll = Infinity;
+        for (let j = i - kPeriod + 1; j <= i; j++) { hh = Math.max(hh, bars[j].high!); ll = Math.min(ll, bars[j].low!); }
+        k[i] = hh === ll ? 50 : (100 * (bars[i].close - ll)) / (hh - ll);
+    }
+    for (let i = dPeriod - 1; i < bars.length; i++) {
+        const window = k.slice(i - dPeriod + 1, i + 1);
+        if (window.every((value) => value !== null)) d[i] = (window as number[]).reduce((sum, value) => sum + value, 0) / dPeriod;
+    }
+    return { k, d };
+}
+
+/** Momentum: cierre − cierre de hace `period` barras; null antes. */
+export function momentumSeries(closes: readonly number[], period = 10): (number | null)[] {
+    const out: (number | null)[] = new Array(closes.length).fill(null);
+    if (!Number.isInteger(period) || period <= 0) return out;
+    for (let i = period; i < closes.length; i++) out[i] = closes[i] - closes[i - period];
+    return out;
+}
+
+export type KstSeries = { kst: (number | null)[]; signal: (number | null)[] };
+
+function smaWindow(values: readonly (number | null)[], end: number, period: number): number | null {
+    if (end < period - 1) return null;
+    let sum = 0;
+    for (let i = end - period + 1; i <= end; i++) {
+        const value = values[i];
+        if (value === null) return null;
+        sum += value;
+    }
+    return sum / period;
+}
+
+/** KST corto (Pring/StockCharts): ROC% 10/15/20/30, SMA 10/10/10/15, pesos 1-4, señal SMA9. */
+export function kstSeries(
+    closes: readonly number[],
+    rocPeriods: readonly [number, number, number, number] = [10, 15, 20, 30],
+    smaPeriods: readonly [number, number, number, number] = [10, 10, 10, 15],
+    signalPeriod = 9,
+): KstSeries {
+    const n = closes.length;
+    const kst: (number | null)[] = new Array(n).fill(null);
+    const signal: (number | null)[] = new Array(n).fill(null);
+    const smoothed = rocPeriods.map((rocPeriod, idx) => {
+        const roc: (number | null)[] = new Array(n).fill(null);
+        for (let i = rocPeriod; i < n; i++) roc[i] = 100 * (closes[i] / closes[i - rocPeriod] - 1);
+        const out: (number | null)[] = new Array(n).fill(null);
+        for (let i = 0; i < n; i++) out[i] = smaWindow(roc, i, smaPeriods[idx]);
+        return out;
+    });
+    for (let i = 0; i < n; i++) {
+        const parts = smoothed.map((series) => series[i]);
+        if (parts.every((value) => value !== null)) kst[i] = parts.reduce((sum, value, idx) => sum + (idx + 1) * (value as number), 0);
+    }
+    for (let i = 0; i < n; i++) signal[i] = smaWindow(kst, i, signalPeriod);
+    return { kst, signal };
+}
+
+/** CCI 20: precio típico, SMA, desviación media absoluta, constante 0.015. */
+export function cciSeries(bars: readonly TechnicalBar[], period = 20, constant = 0.015): (number | null)[] {
+    const out: (number | null)[] = new Array(bars.length).fill(null);
+    if (bars.some((bar) => !hasOHLC(bar))) return out;
+    const typical = bars.map((bar) => (bar.high! + bar.low! + bar.close) / 3);
+    for (let i = period - 1; i < bars.length; i++) {
+        const window = typical.slice(i - period + 1, i + 1);
+        const mean = window.reduce((sum, value) => sum + value, 0) / period;
+        const meanDeviation = window.reduce((sum, value) => sum + Math.abs(value - mean), 0) / period;
+        out[i] = meanDeviation === 0 ? 0 : (typical[i] - mean) / (constant * meanDeviation);
+    }
+    return out;
+}
+
+/**
+ * Agrega barras diarias en semanas ISO (lunes-domingo). La fecha de la barra
+ * semanal es la de la última sesión de esa semana presente en la serie;
+ * open = apertura de la primera sesión, close = cierre de la última,
+ * high/low = extremos de las sesiones con OHLC, volumen = suma de los
+ * volúmenes conocidos (null solo si ninguno lo es). Sin OHLC no se fabrica.
+ */
+export function aggregateWeekly(bars: readonly TechnicalBar[]): TechnicalBar[] {
+    const weeks = new Map<string, TechnicalBar[]>();
+    for (const bar of [...bars].sort((a, b) => a.date.localeCompare(b.date))) {
+        const day = new Date(`${bar.date}T00:00:00Z`);
+        if (!Number.isFinite(day.getTime())) continue;
+        const monday = new Date(day);
+        monday.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+        const key = monday.toISOString().slice(0, 10);
+        const group = weeks.get(key) ?? [];
+        group.push(bar);
+        weeks.set(key, group);
+    }
+    return [...weeks.values()].map((group) => {
+        const known = (pick: (bar: TechnicalBar) => number | null | undefined) =>
+            group.map(pick).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+        const highs = known((bar) => bar.high);
+        const lows = known((bar) => bar.low);
+        const volumes = known((bar) => bar.volume);
+        return {
+            date: group[group.length - 1].date,
+            open: group[0].open ?? null,
+            high: highs.length ? Math.max(...highs) : null,
+            low: lows.length ? Math.min(...lows) : null,
+            close: group[group.length - 1].close,
+            volume: volumes.length ? volumes.reduce((sum, value) => sum + value, 0) : null,
+        };
+    }).sort((a, b) => a.date.localeCompare(b.date));
+}
