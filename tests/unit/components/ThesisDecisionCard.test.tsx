@@ -46,4 +46,11 @@ describe('ThesisDecisionCard', () => {
         );
         expect(withheld).toBeEmptyDOMElement();
     });
+
+    it('el enlace a /track-record mide 44px en móvil (min-h-11 como token exacto)', () => {
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
+        const link = screen.getByRole('link', { name: /Cómo acertamos/ });
+        expect(link.className.split(/\s+/)).toContain('min-h-11');
+        expect(link.className.split(/\s+/)).toContain('sm:min-h-0');
+    });
 });
