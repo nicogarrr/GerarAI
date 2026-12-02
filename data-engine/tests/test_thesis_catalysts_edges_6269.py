@@ -323,12 +323,24 @@ def test_backfill_ticker_filter_and_tenant_scope(env, bulk):
     assert [u["ticker"] for u in bulk._backfill_catalysts(env.db, env.tenant_id, None, confirm=False)["updated"]] == ["CATA"]
 
 
-def test_backfill_fills_only_the_newest_published_or_final_version(env, bulk):
+def test_backfill_fills_newest_published_and_newest_final_even_if_final_is_newer(env, bulk):
+    """#6301: la publicada que se muestra se rellena aunque haya una final mas nueva."""
     env.earnings(10)
     old = _thesis(env, env.company, 1, "published")
     new = _thesis(env, env.company, 2, "final")
     result = bulk._backfill_catalysts(env.db, env.tenant_id, None, confirm=True)
-    assert result["updated"] == ["CATA"]
+    assert result["updated"] == ["CATA", "CATA"]
     env.db.refresh(old)
     env.db.refresh(new)
-    assert new.catalysts and not old.catalysts
+    assert new.catalysts and old.catalysts
+
+
+def test_backfill_skips_older_versions_of_the_same_status(env, bulk):
+    env.earnings(10)
+    stale = _thesis(env, env.company, 1, "published")
+    newest = _thesis(env, env.company, 2, "published")
+    result = bulk._backfill_catalysts(env.db, env.tenant_id, None, confirm=True)
+    assert result["updated"] == ["CATA"]
+    env.db.refresh(stale)
+    env.db.refresh(newest)
+    assert newest.catalysts and not stale.catalysts
