@@ -4,15 +4,19 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { cleanThesisText } from '@/lib/research/thesis-text';
 import { thesisIsPublic } from '@/lib/research/thesis-publication';
 
-export type ThesisTextVersion = { status: string; version: number; created_at?: string | null; executive_summary?: string | null };
+export type ThesisTextVersion = { status: string; version: number; created_at?: string | null; executive_summary?: string | null; shared?: boolean };
 
 /** Publication alone does not establish that persisted valuation prose is usable.
  * Uses the shared published-only rule, matching the research page. */
 export function canShowThesisText(thesis: ThesisTextVersion, model: { publishable: boolean } | null | undefined): boolean {
-  // Publicada: puede venir de la capa compartida y el tenant actual no tiene
-  // por qué conservar su modelo. Solo se retiene si un modelo presente dice
-  // no publicable.
-  if (thesisIsPublic(thesis.status)) return model == null || model.publishable !== false;
+  if (thesisIsPublic(thesis.status)) {
+    // Una tesis publicada por otro tenant ya pasó la puerta con SU modelo; el
+    // workspace actual no tiene por qué conservar una copia. Solo se retiene
+    // si un modelo presente dice explícitamente que no es publicable.
+    if (thesis.shared === true) return model == null || model.publishable !== false;
+    // Publicada local: sigue exigiendo el modelo publicable (fail-closed).
+    return model?.publishable === true;
+  }
   // `final` ya pasó la auditoría de generación. Se muestra con marca de agua
   // («auditada, pendiente de publicación») para no esconder el análisis; un
   // modelo explícitamente no publicable sigue reteniéndola.
