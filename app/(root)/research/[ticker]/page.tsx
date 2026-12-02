@@ -38,7 +38,7 @@ import { DecisionLessonsSection } from '@/components/research/sections/DecisionL
 import { SectionLoadError } from '@/components/research/sections/SectionLoadError';
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
-import { getAnalystTargets } from '@/lib/research/analyst-targets';
+import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { researchValuability, researchValuabilityLabel, visibleThesisRating } from '@/lib/research/coverage-state';
@@ -1035,7 +1035,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
   const overviewHoldingPromise = activeView === 'overview' && snapshot.in_portfolio
     ? getCompanyHolding(ticker).catch(() => ({ status: 'error' as const, message: t('research.fichaHoldingLoadError') })) : undefined;
   const overviewAnalystsPromise = activeView === 'overview'
-    ? getAnalystTargets(quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker).catch(() => null) : undefined;
+    ? getAnalystConsensus(quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker).catch(() => null) : undefined;
   const overviewKeyStatsPromise = activeView === 'overview' ? getKeyStats(ticker).catch(() => null) : undefined;
   // Historial de dividendos: solo se pide en las pestañas que lo pintan.
   const overviewDividendsPromise = activeView === 'overview' ? getCompanyDividends(ticker) : undefined;
@@ -2137,7 +2137,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               FichaHeaderAnalystBlocks + showAnalystBlocks (testeables). */}
           <FichaHeaderAnalystBlocks
             activeView={activeView}
-            analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets initial={overviewAnalystsPromise} symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} /></MobileCollapse></div>}
+            analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} /></MobileCollapse></div>}
             analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} /></MobileCollapse></div>}
             dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
           />
@@ -2167,3 +2167,4 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
     </main>
   );
 }
+

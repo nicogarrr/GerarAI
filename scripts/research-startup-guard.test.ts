@@ -16,6 +16,8 @@ test('overview and optional sections stream, while DCA mounting stays untouched'
     assert.doesNotMatch(page, /node: await buildOverviewContent/);
     assert.match(page, /node: <DeferredResearchSection build=\{build\} onError=\{onError\}/);
     assert.match(page, /MobileCollapse deferMount[^\n]+DeferredAnalystHistory/);
-    assert.match(page, /MobileCollapse deferMount[^\n]+DeferredAnalystTargets initial=\{overviewAnalystsPromise\}/);
+    assert.match(page, /MobileCollapse deferMount[^\n]+DeferredAnalystTargets symbol=/);
+    assert.doesNotMatch(page, /DeferredAnalystTargets initial=\{overviewAnalystsPromise\}/);
+    assert.match(page, /getAnalystConsensus\(quoteSymbolFor/);
     assert.match(page, /<MobileCollapse title=\{t\('research.fichaDcaSignalsTitle'\)\}><Suspense fallback=\{null\}><DcaHitRatesSection ticker=\{ticker\} \/><\/Suspense><\/MobileCollapse>/);
 });
