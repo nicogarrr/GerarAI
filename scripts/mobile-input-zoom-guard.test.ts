@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 const FIXED = [
     ['app/(root)/research/sources/page.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 5],
     ['components/portfolio/PortfolioTransactions.tsx', 'px-2 text-base text-gray-100 sm:text-sm', 2],
-    ['components/research/FundamentalModelPanels.tsx', 'text-base text-gray-200 sm:h-10 sm:text-sm', 2],
+    ['components/research/FundamentalModelPanels.tsx', 'text-base text-gray-200 sm:h-10 sm:text-sm', 1],
     ['app/(root)/screeners/page.tsx', 'font-mono text-base sm:text-xs', 1],
     ['app/(root)/screeners/page.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 1],
     ['components/screeners/FilterFields.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 1],
@@ -30,6 +30,14 @@ describe('guard móvil: inputs sin zoom automático de iOS (text-base en móvil)
             const src = readFileSync(file, 'utf8');
             const n = src.split(needle).length - 1;
             assert.equal(n, count, `${file} debe tener ${count} controles con "${needle}"`);
+        }
+    });
+    it('FundamentalModelPanels: selectClass (text-base móvil) lo usan todos los select del diario', () => {
+        const src = readFileSync('components/research/FundamentalModelPanels.tsx', 'utf8');
+        const selects = src.match(/<select [^>]*className=\{[^}]*\}/g) ?? [];
+        assert.ok(selects.length >= 3, 'esperaba al menos 3 select en el diario');
+        for (const select of selects) {
+            assert.match(select, /selectClass/, `select sin selectClass: ${select.slice(0, 80)}`);
         }
     });
     it('Textarea: fuente de móvil >=16px, sin fijar padding ni anillo', () => {

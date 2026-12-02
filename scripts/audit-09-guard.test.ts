@@ -14,7 +14,7 @@ test('el bloqueo del 720 por datos del declarante enlaza a /settings', () => {
     // El texto visible vive en el diccionario i18n (carril C); el componente
     // lo referencia por clave. El guard verifica ambos extremos.
     const esTaxes = JSON.parse(readFileSync('lib/i18n/messages/es/taxes.json', 'utf8'));
-    assert.match(src, /href="\/settings"/);
+    assert.match(src, /href="\/settings(#fiscal)?"/);
     assert.match(src, /taxes\.modelo720\.completeData/);
     assert.equal(esTaxes.modelo720.completeData, 'Completar datos fiscales');
 });
