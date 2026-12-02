@@ -11,7 +11,7 @@ from tests.test_fair_value_service import _company, db  # noqa: F401
 
 @pytest.mark.parametrize(('status', 'value', 'tenant'), [
     (None, None, 2), ('draft', 150, 2), ('published', None, 2),
-    ('published', 150, 5),
+    ('draft', 150, 5),
 ])
 def test_no_visible_thesis_skips_generation_imports(db, monkeypatch, status, value, tenant):
     company = _company(db, 'COLD')

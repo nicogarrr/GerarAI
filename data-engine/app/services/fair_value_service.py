@@ -39,13 +39,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.i18n import current_language
 from app.core.local_date import as_date as _as_date
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import Company, ThesisVersion, ValuationModel
+from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_inputs
 from app.services.date_format import readable_date
 from app.services.thesis_publication_gate import thesis_withheld_reasons
 
@@ -420,27 +421,64 @@ def thesis_candidates(
     ids = list(company_ids)
     if not ids:
         return {}
-    ranked = select(
-        ThesisVersion.id,
-        func.row_number().over(
-            partition_by=ThesisVersion.company_id, order_by=ThesisVersion.version.desc()
-        ).label("rank"),
-    ).where(
-        ThesisVersion.company_id.in_(ids),
-        ThesisVersion.status == "published",
-        ThesisVersion.expected_value.isnot(None),
-        *tenant_filters(db, ThesisVersion),
-    ).subquery()
-    rows = db.scalars(
-        select(ThesisVersion)
-        .join(ranked, ThesisVersion.id == ranked.c.id)
-        .where(ranked.c.rank == 1)
-    ).all()
+    own_tenant = session_tenant_id(db)
+    if own_tenant is None:
+        ranked = select(
+            ThesisVersion.id,
+            func.row_number().over(
+                partition_by=ThesisVersion.company_id, order_by=ThesisVersion.version.desc()
+            ).label("rank"),
+        ).where(
+            ThesisVersion.company_id.in_(ids),
+            ThesisVersion.status == "published",
+            ThesisVersion.expected_value.isnot(None),
+            *tenant_filters(db, ThesisVersion),
+        ).subquery()
+        own_rows = list(
+            db.scalars(
+                select(ThesisVersion)
+                .join(ranked, ThesisVersion.id == ranked.c.id)
+                .where(ranked.c.rank == 1)
+            ).all()
+        )
+        shared_rows: list[ThesisVersion] = []
+    else:
+        # Consulta unica para propia + fallback compartido publico de solo lectura:
+        # conserva 1 round-trip en frio sin tesis visibles y respeta que una
+        # tesis publicada propia del tenant siempre prevalece sobre la compartida.
+        all_published = db.scalars(
+            select(ThesisVersion)
+            .where(
+                ThesisVersion.company_id.in_(ids),
+                ThesisVersion.status == "published",
+                ThesisVersion.expected_value.isnot(None),
+            )
+            .order_by(
+                ThesisVersion.company_id,
+                desc(ThesisVersion.version),
+                desc(ThesisVersion.updated_at),
+                desc(ThesisVersion.id),
+            )
+            .execution_options(include_all_tenants=True)
+        ).all()
+        own_by_company: dict[int, ThesisVersion] = {}
+        shared_by_company: dict[int, ThesisVersion] = {}
+        for row in all_published:
+            cid = int(row.company_id)
+            if row.tenant_id == own_tenant:
+                own_by_company.setdefault(cid, row)
+            else:
+                shared_by_company.setdefault(cid, row)
+        own_rows = list(own_by_company.values())
+        shared_rows = [r for cid, r in shared_by_company.items() if cid not in own_by_company]
+    rows = own_rows + shared_rows
     # Empty latest-thesis set needs neither publication checks nor generation
     # dependencies. Keep cold read paths away from thesis_service imports.
     if not rows:
         return {}
-    reasons = thesis_withheld_reasons(db, list(rows))
+    reasons = thesis_withheld_reasons(db, own_rows)
+    for row in shared_rows:
+        reasons[row.id] = VALUATION_WITHHELD_REASON if valuation_uses_inferred_inputs(row.valuation_basis) else None
     from app.services.thesis_service import engine_stale
 
     freshness = _thesis_input_freshness(db, list(rows))
@@ -624,28 +662,62 @@ def persisted_engine_readings(
         ValuationModel.status.in_(("final", "draft", "insufficient_data")),
         *tenant_filters(db, ValuationModel),
     ).subquery()
-    models = db.scalars(
-        select(ValuationModel)
-        .join(ranked, ValuationModel.id == ranked.c.id)
-        .where(ranked.c.rank == 1)
-    ).all()
+    own_models = list(
+        db.scalars(
+            select(ValuationModel)
+            .join(ranked, ValuationModel.id == ranked.c.id)
+            .where(ranked.c.rank == 1)
+        ).all()
+    )
+    own_cids = {int(model.company_id) for model in own_models}
+    missing_cids = [cid for cid in ids if cid not in own_cids]
+    shared_models: list[ValuationModel] = []
+    if missing_cids and session_tenant_id(db) is not None:
+        # Solo modelos ``final`` publicados por el motor son compartibles entre
+        # tenants; nunca borradores (``draft``) ni ``insufficient_data`` ajenos.
+        shared_candidates = db.scalars(
+            select(ValuationModel)
+            .where(
+                ValuationModel.company_id.in_(missing_cids),
+                ValuationModel.status == "final",
+            )
+            .order_by(
+                ValuationModel.company_id,
+                desc(ValuationModel.created_at),
+                desc(ValuationModel.id),
+            )
+            .execution_options(include_all_tenants=True)
+        ).all()
+        shared_by_company: dict[int, ValuationModel] = {}
+        for model in shared_candidates:
+            shared_by_company.setdefault(int(model.company_id), model)
+        shared_models = list(shared_by_company.values())
+    models = own_models + shared_models
     if not models:
         if gaps is not None:
             gaps.update({int(company_id): EngineGap(kind=ENGINE_GAP_NO_RUN) for company_id in ids})
         return {}, {}
     blocks = {
         int(model.company_id): _engine_block(model)
-        for model in models
+        for model in own_models
         if model.status == "insufficient_data"
     }
-    by_model = {model.id: model for model in models if model.status != "insufficient_data"}
+    own_by_model = {model.id: model for model in own_models if model.status != "insufficient_data"}
+    shared_by_model = {model.id: model for model in shared_models}
+    by_model = {**own_by_model, **shared_by_model}
     from app.services.fair_value_projection import output_reading_statement, reading_payload
 
-    outputs = (
-        db.execute(output_reading_statement(db, list(by_model))).all()
-        if by_model
-        else []
-    )
+    outputs = []
+    if own_by_model:
+        outputs.extend(db.execute(output_reading_statement(db, list(own_by_model))).all())
+    if shared_by_model:
+        outputs.extend(
+            db.execute(
+                output_reading_statement(db, list(shared_by_model)).execution_options(
+                    include_all_tenants=True
+                )
+            ).all()
+        )
     out: dict[int, Candidate] = {}
     payload_gaps: dict[int, str] = {}
     for output in outputs:

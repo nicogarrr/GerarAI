@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -48,17 +48,42 @@ class BottlenecksOut(BaseModel):
     min_sources: int = DETECTION_MIN_SOURCES
     method: str = "Extracción determinista de documentos y titulares almacenados"
     limitation: str = "Se requieren al menos dos autores o editores independientes; no implica una recomendación de inversión"
+    scope: Literal["tenant", "shared"] = "tenant"
 
 
 @router.get("", response_model=BottlenecksOut, summary="Listar señales de cuellos de botella")
 def list_bottlenecks(db: Session = Depends(get_db)) -> BottlenecksOut:
     tenant = db.info.get("tenant_id")
-    rows = {} if not isinstance(tenant, int) else {
+    scope: Literal["tenant", "shared"] = "tenant"
+    rows: dict[str, BottleneckSignal] = {} if not isinstance(tenant, int) else {
         row.theme: row for row in db.scalars(select(BottleneckSignal).where(
             BottleneckSignal.tenant_id == tenant
         ))
     }
-    resolved = resolve_evidence(db, [ident for row in rows.values() for ident in row.evidence_ids or []])
+    if isinstance(tenant, int) and not any(
+        row.n_sources >= DETECTION_MIN_SOURCES for row in rows.values()
+    ):
+        shared_candidates = db.scalars(
+            select(BottleneckSignal)
+            .where(BottleneckSignal.n_sources >= DETECTION_MIN_SOURCES)
+            .order_by(
+                desc(BottleneckSignal.n_sources),
+                desc(BottleneckSignal.last_seen),
+                desc(BottleneckSignal.id),
+            )
+            .execution_options(include_all_tenants=True)
+        ).all()
+        if shared_candidates:
+            shared_rows: dict[str, BottleneckSignal] = {}
+            for item in shared_candidates:
+                shared_rows.setdefault(item.theme, item)
+            rows = shared_rows
+            scope = "shared"
+    resolved = resolve_evidence(
+        db,
+        [ident for row in rows.values() for ident in row.evidence_ids or []],
+        allow_shared_public=(scope == "shared"),
+    )
     signals = []
     for theme in THEMES:
         row = rows.get(theme)
@@ -79,7 +104,7 @@ def list_bottlenecks(db: Session = Depends(get_db)) -> BottlenecksOut:
             n_sources=row.n_sources if row else 0,
             status="detectado" if row and row.n_sources >= DETECTION_MIN_SOURCES else "N/D",
         ))
-    return BottlenecksOut(signals=signals)
+    return BottlenecksOut(signals=signals, scope=scope)
 
 
 class DiscoveryOut(BaseModel):

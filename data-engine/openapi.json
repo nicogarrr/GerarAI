@@ -1937,6 +1937,15 @@
             "title": "Min Sources",
             "type": "integer"
           },
+          "scope": {
+            "default": "tenant",
+            "enum": [
+              "tenant",
+              "shared"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
           "signals": {
             "items": {
               "$ref": "#/components/schemas/BottleneckSignalOut"
@@ -3742,6 +3751,15 @@
           "min_samples_best_horizon": {
             "title": "Min Samples Best Horizon",
             "type": "integer"
+          },
+          "scope": {
+            "default": "tenant",
+            "enum": [
+              "tenant",
+              "shared"
+            ],
+            "title": "Scope",
+            "type": "string"
           },
           "status": {
             "enum": [
@@ -18696,6 +18714,11 @@
             "title": "Passed Count",
             "type": "integer"
           },
+          "shared": {
+            "default": false,
+            "title": "Shared",
+            "type": "boolean"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -18751,6 +18774,11 @@
           "passed_count": {
             "title": "Passed Count",
             "type": "integer"
+          },
+          "shared": {
+            "default": false,
+            "title": "Shared",
+            "type": "boolean"
           },
           "status": {
             "title": "Status",
@@ -23330,6 +23358,15 @@
           "min_samples_best_horizon": {
             "title": "Min Samples Best Horizon",
             "type": "integer"
+          },
+          "scope": {
+            "default": "tenant",
+            "enum": [
+              "tenant",
+              "shared"
+            ],
+            "title": "Scope",
+            "type": "string"
           },
           "status": {
             "enum": [

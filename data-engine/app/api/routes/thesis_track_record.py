@@ -41,6 +41,7 @@ class TrackRecordBase(BaseModel):
     last_computed_at: datetime | None = None
     # Retorno real por cubo de potencial declarado, por horizonte (n visible).
     calibration: dict[str, list[dict[str, Any]]] = {}
+    scope: Literal["tenant", "shared"] = "tenant"
 
 
 class CompanyTrackRecordOut(TrackRecordBase):

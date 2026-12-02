@@ -233,12 +233,19 @@ def test_empty_missing_context_and_tenant_isolation(db):
     refresh_signals(db)
     db.commit()
     db.info["tenant_id"] = 2
-    assert all(s.status == "N/D" and s.evidence_ids == [] for s in list_bottlenecks(db).signals)
+    shared = list_bottlenecks(db)
+    assert shared.scope == "shared"
+    assert shared.signals[0].status == "detectado" and shared.signals[0].n_sources >= 2
+    # Las escrituras siguen estrictamente aisladas por tenant: el tenant 2 no
+    # tiene fuentes propias, asi que refresh_signals guarda 0 para el tenant 2.
     refresh_signals(db)
     db.commit()
-    assert all(s.n_sources == 0 for s in list_bottlenecks(db).signals)
+    own_row = db.scalar(select(BottleneckSignal).where(BottleneckSignal.tenant_id == 2))
+    assert own_row is None or own_row.n_sources == 0
     db.info.clear()
-    assert all(s.evidence_ids == [] for s in list_bottlenecks(db).signals)
+    empty = list_bottlenecks(db)
+    assert empty.scope == "tenant"
+    assert all(s.evidence_ids == [] for s in empty.signals)
     with pytest.raises(ValueError):
         refresh_signals(db)
 

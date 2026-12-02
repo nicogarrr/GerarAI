@@ -520,10 +520,19 @@ def _daily_samples(rows: list[ThesisRealizedReturn]) -> dict[str, list[dict[str,
     return out
 
 
-def _first_maturity_date(db: Session, company_id: int | None = None) -> date | None:
-    stmt = select(ThesisVersion).where(
-        ThesisVersion.status.not_in(EXCLUDED_STATUSES), *tenant_filters(db, ThesisVersion)
-    )
+def _first_maturity_date(
+    db: Session, company_id: int | None = None, *, include_all_published: bool = False
+) -> date | None:
+    if include_all_published:
+        stmt = (
+            select(ThesisVersion)
+            .where(ThesisVersion.status == "published")
+            .execution_options(include_all_tenants=True)
+        )
+    else:
+        stmt = select(ThesisVersion).where(
+            ThesisVersion.status.not_in(EXCLUDED_STATUSES), *tenant_filters(db, ThesisVersion)
+        )
     if company_id is not None:
         stmt = stmt.where(ThesisVersion.company_id == company_id)
     first: date | None = None
@@ -534,7 +543,13 @@ def _first_maturity_date(db: Session, company_id: int | None = None) -> date | N
     return first
 
 
-def _payload(summaries: dict[str, dict[str, Any]], first: date | None, has_versions: bool) -> dict[str, Any]:
+def _payload(
+    summaries: dict[str, dict[str, Any]],
+    first: date | None,
+    has_versions: bool,
+    *,
+    scope: str = "tenant",
+) -> dict[str, Any]:
     matured = sum(s["samples"] for s in summaries.values())
     best, reason = best_horizon(summaries)
     if matured:
@@ -550,19 +565,22 @@ def _payload(summaries: dict[str, dict[str, Any]], first: date | None, has_versi
         "best_horizon": best,
         "best_horizon_reason": reason,
         "min_samples_best_horizon": MIN_SAMPLES_BEST_HORIZON,
+        "scope": scope,
     }
 
 
-def company_track_record(db: Session, company: Company) -> dict[str, Any]:
-    rows = list(db.scalars(
-        select(ThesisRealizedReturn).where(
-            ThesisRealizedReturn.company_id == company.id, *tenant_filters(db, ThesisRealizedReturn)
-        )
-    ).all())
+def _build_company_track_record(
+    db: Session,
+    company: Company,
+    rows: list[ThesisRealizedReturn],
+    *,
+    include_all_published: bool,
+    scope: str,
+) -> dict[str, Any]:
     samples = _daily_samples(rows)
     summaries = {label: _summary(samples[label]) for label in HORIZON_LABELS}
-    first = _first_maturity_date(db, company.id)
-    payload = _payload(summaries, first, has_versions=first is not None)
+    first = _first_maturity_date(db, company.id, include_all_published=include_all_published)
+    payload = _payload(summaries, first, has_versions=first is not None, scope=scope)
     payload["calibration"] = {label: calibration_buckets(samples[label]) for label in HORIZON_LABELS}
     payload["ticker"] = company.ticker
     payload["versions_tracked"] = len(rows)
@@ -570,12 +588,17 @@ def company_track_record(db: Session, company: Company) -> dict[str, Any]:
     return payload
 
 
-def tenant_track_record(db: Session) -> dict[str, Any]:
-    rows = list(db.scalars(select(ThesisRealizedReturn).where(*tenant_filters(db, ThesisRealizedReturn))).all())
+def _build_tenant_track_record(
+    db: Session,
+    rows: list[ThesisRealizedReturn],
+    *,
+    include_all_published: bool,
+    scope: str,
+) -> dict[str, Any]:
     samples = _daily_samples(rows)
     summaries = {label: _summary(samples[label]) for label in HORIZON_LABELS}
-    first = _first_maturity_date(db)
-    payload = _payload(summaries, first, has_versions=first is not None)
+    first = _first_maturity_date(db, include_all_published=include_all_published)
+    payload = _payload(summaries, first, has_versions=first is not None, scope=scope)
     payload["calibration"] = {label: calibration_buckets(samples[label]) for label in HORIZON_LABELS}
     per_company: dict[int, list[ThesisRealizedReturn]] = defaultdict(list)
     for row in rows:
@@ -593,4 +616,49 @@ def tenant_track_record(db: Session) -> dict[str, Any]:
     payload["tickers"] = tickers
     payload["versions_tracked"] = len(rows)
     payload["last_computed_at"] = max((r.computed_at for r in rows), default=None)
+    return payload
+
+
+def company_track_record(db: Session, company: Company) -> dict[str, Any]:
+    rows = list(db.scalars(
+        select(ThesisRealizedReturn).where(
+            ThesisRealizedReturn.company_id == company.id, *tenant_filters(db, ThesisRealizedReturn)
+        )
+    ).all())
+    payload = _build_company_track_record(db, company, rows, include_all_published=False, scope="tenant")
+    if payload["status"] != "ready" and session_tenant_id(db) is not None:
+        shared_rows = list(
+            db.scalars(
+                select(ThesisRealizedReturn)
+                .where(
+                    ThesisRealizedReturn.company_id == company.id,
+                    ThesisRealizedReturn.thesis_status == "published",
+                )
+                .execution_options(include_all_tenants=True)
+            ).all()
+        )
+        shared_payload = _build_company_track_record(
+            db, company, shared_rows, include_all_published=True, scope="shared"
+        )
+        if shared_payload["status"] == "ready" or (payload["status"] == "no_data" and shared_rows):
+            return shared_payload
+    return payload
+
+
+def tenant_track_record(db: Session) -> dict[str, Any]:
+    rows = list(db.scalars(select(ThesisRealizedReturn).where(*tenant_filters(db, ThesisRealizedReturn))).all())
+    payload = _build_tenant_track_record(db, rows, include_all_published=False, scope="tenant")
+    if payload["status"] != "ready" and session_tenant_id(db) is not None:
+        shared_rows = list(
+            db.scalars(
+                select(ThesisRealizedReturn)
+                .where(ThesisRealizedReturn.thesis_status == "published")
+                .execution_options(include_all_tenants=True)
+            ).all()
+        )
+        shared_payload = _build_tenant_track_record(
+            db, shared_rows, include_all_published=True, scope="shared"
+        )
+        if shared_payload["status"] == "ready" or (payload["status"] == "no_data" and shared_rows):
+            return shared_payload
     return payload

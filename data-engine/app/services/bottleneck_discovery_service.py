@@ -269,11 +269,14 @@ def _cites_other_company_only(
     return False
 
 
-def resolve_evidence(db: Session, ids: list[str]) -> dict[str, ResolvedEvidence]:
+def resolve_evidence(
+    db: Session, ids: list[str], *, allow_shared_public: bool = False
+) -> dict[str, ResolvedEvidence]:
     """Resuelve ids de ``bottleneck_signal.evidence_ids`` contra el almacen del tenant.
 
-    Ids desconocidos o de otro tenant simplemente no aparecen (la sesion filtra
-    por tenant y cada consulta repite el filtro explicito).
+    Con ``allow_shared_public=True`` (solo para señales compartidas de otros
+    workspaces), resuelve documentos públicos, noticias y cartas excluyendo
+    siempre tesis privadas (``own_thesis``).
     """
     tenant = db.info.get("tenant_id")
     if not isinstance(tenant, int):
@@ -285,31 +288,44 @@ def resolve_evidence(db: Session, ids: list[str]) -> dict[str, ResolvedEvidence]
             by_kind[kind].append(int(number))
     out: dict[str, ResolvedEvidence] = {}
     if by_kind["document_chunk"]:
-        for chunk, doc in db.execute(
-            select(DocumentChunk, Document)
-            .join(Document, Document.id == DocumentChunk.document_id)
-            .where(DocumentChunk.id.in_(by_kind["document_chunk"]), DocumentChunk.tenant_id == tenant,
-                   Document.tenant_id == tenant)
-        ):
+        doc_stmt = select(DocumentChunk, Document).join(
+            Document, Document.id == DocumentChunk.document_id
+        ).where(DocumentChunk.id.in_(by_kind["document_chunk"]))
+        if allow_shared_public:
+            doc_stmt = doc_stmt.execution_options(include_all_tenants=True)
+        else:
+            doc_stmt = doc_stmt.where(DocumentChunk.tenant_id == tenant, Document.tenant_id == tenant)
+        for chunk, doc in db.execute(doc_stmt):
             key = f"document_chunk:{chunk.id}"
             out[key] = ResolvedEvidence(key, chunk.text, doc.title, _real_url(doc.source_url),
                                         doc.published_at and _utc(doc.published_at))
     if by_kind["knowledge_chunk"]:
-        for kchunk, kdoc in db.execute(
+        know_stmt = (
             select(KnowledgeChunk, KnowledgeDocument)
             .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id)
-            .where(KnowledgeChunk.id.in_(by_kind["knowledge_chunk"]), KnowledgeChunk.tenant_id == tenant,
-                   KnowledgeDocument.tenant_id == tenant)
-        ):
+            .where(KnowledgeChunk.id.in_(by_kind["knowledge_chunk"]))
+        )
+        if allow_shared_public:
+            know_stmt = know_stmt.where(
+                KnowledgeDocument.document_type != "own_thesis"
+            ).execution_options(include_all_tenants=True)
+        else:
+            know_stmt = know_stmt.where(
+                KnowledgeChunk.tenant_id == tenant, KnowledgeDocument.tenant_id == tenant
+            )
+        for kchunk, kdoc in db.execute(know_stmt):
             key = f"knowledge_chunk:{kchunk.id}"
             published = kdoc.publication_date
             out[key] = ResolvedEvidence(
                 key, kchunk.content, kdoc.title, _real_url(kdoc.source_url),
                 datetime.combine(published, datetime.min.time(), UTC) if published else None)
     if by_kind["news_event"]:
-        for news in db.scalars(select(NewsEvent).where(
-            NewsEvent.id.in_(by_kind["news_event"]), NewsEvent.tenant_id == tenant
-        )):
+        news_stmt = select(NewsEvent).where(NewsEvent.id.in_(by_kind["news_event"]))
+        if allow_shared_public:
+            news_stmt = news_stmt.execution_options(include_all_tenants=True)
+        else:
+            news_stmt = news_stmt.where(NewsEvent.tenant_id == tenant)
+        for news in db.scalars(news_stmt):
             key = f"news_event:{news.id}"
             out[key] = ResolvedEvidence(key, news.title, news.title, _real_url(news.url), _utc(news.date))
     return out
