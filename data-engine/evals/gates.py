@@ -217,6 +217,38 @@ def gate_evidence_sourced_and_dated(case: dict) -> dict:
     return _result("evidence_sourced_and_dated", not problems, problems[:10])
 
 
+def gate_evidence_fresh(case: dict) -> dict:
+    """Cited evidence cannot be newer than the thesis nor older than the case's age limit.
+
+    The case declares `generated_at` on the artifact and `max_evidence_age_days`
+    in `expected`; a case that opts in without both fails instead of passing
+    silently.
+    """
+    artifact = case.get("artifact") or {}
+    limit = (case.get("expected") or {}).get("max_evidence_age_days")
+    generated = artifact.get("generated_at")
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0 or not _is_iso_date(generated):
+        return _result("evidence_fresh", False, ["caso sin generated_at ISO o max_evidence_age_days valido"])
+    thesis_day = datetime.fromisoformat(generated).date()
+    by_id = {e.get("id"): e for e in artifact.get("evidence", []) if isinstance(e, dict)}
+    problems = []
+    cited: list[str] = []
+    for claim in artifact.get("claims", []):
+        if claim.get("material", True):
+            cited += [eid for eid in claim.get("evidence_ids", []) if eid in by_id]
+    for eid in dict.fromkeys(cited):
+        as_of = by_id[eid].get("as_of")
+        if not _is_iso_date(as_of):
+            problems.append(f"evidencia {eid} sin fecha as_of ISO")
+            continue
+        age = (thesis_day - datetime.fromisoformat(as_of).date()).days
+        if age < 0:
+            problems.append(f"evidencia {eid} es posterior a la tesis ({as_of})")
+        elif age > limit:
+            problems.append(f"evidencia {eid} caducada: {age} dias > {limit}")
+    return _result("evidence_fresh", not problems, problems[:10])
+
+
 def gate_valuation_unchanged_by_prompt_edits(case: dict) -> dict:
     """La valoracion es determinista: el hash congelado no puede cambiar."""
     artifact = case.get("artifact") or {}
@@ -278,6 +310,7 @@ GATES = {
     "no_invented_numbers": gate_no_invented_numbers,
     "material_claims_have_evidence": gate_material_claims_have_evidence,
     "evidence_sourced_and_dated": gate_evidence_sourced_and_dated,
+    "evidence_fresh": gate_evidence_fresh,
     "valuation_unchanged": gate_valuation_unchanged_by_prompt_edits,
     "replay_no_duplicate_version": gate_replay_no_duplicate_version,
     "expected_status": gate_expected_status,

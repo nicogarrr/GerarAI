@@ -11,10 +11,17 @@ def _cases():
     return {c["id"]: c for c in data["cases"]}
 
 
-def test_contradictory_cases_do_not_present_all_evidence_as_fresh_official():
-    for case_id in ("contradictory-001", "contradictory-002", "contradictory-003"):
+EXPECTED = {
+    "contradictory-001": [("OFICIAL", "2025-03-31"), ("OFICIAL", "2026-09-01")],
+    "contradictory-002": [("INFERIDO", "2025-03-31")],
+    "contradictory-003": [("OFICIAL", "2026-02-15"), ("OFICIAL", "2026-08-10")],
+}
+
+
+def test_contradictory_cases_have_their_expected_provenance_and_dates():
+    for case_id, expected in EXPECTED.items():
         rows = _cases()[case_id]["artifact"]["evidence"]
-        assert len({(r["provenance"], r["as_of"]) for r in rows}) > 1 or rows[0]["provenance"] != "OFICIAL", case_id
+        assert [(r["provenance"], r["as_of"]) for r in rows] == expected, case_id
 
 
 def test_stale_cases_carry_an_old_as_of():
