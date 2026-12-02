@@ -49,9 +49,11 @@ interface ProPicksTabsProps {
     generatedAt?: string;
     passedCount?: number | null;
     initialFollowedSymbols?: string[];
+    /** Selección publicada por otro tenant: se muestra con aviso. */
+    shared?: boolean;
 }
 
-export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, initialTab = 'picks', initialFollowedSymbols = [] }: ProPicksTabsProps) {
+export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, initialTab = 'picks', initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
     const locale = useLocale();
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
@@ -158,6 +160,11 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
 
     return (
         <Tabs value={activeTab} onValueChange={handleTabChange} className="mt-6 w-full min-w-0">
+            {shared ? (
+                <p role="status" className="mb-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
+                    {t('propicks.page.sharedSelection')}
+                </p>
+            ) : null}
             {/* En movil las pestañas envuelven a dos filas: antes se cortaban a
                 media palabra («Estrategia y rebalanc…») y el resto solo se
                 alcanzaba por scroll horizontal sin affordance. Todos los

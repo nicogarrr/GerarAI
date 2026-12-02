@@ -72,7 +72,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
             </div>
 
             {/* Picks IA + Backtesting por estrategia */}
-            <ProPicksTabs initialTab={tab === 'paper' ? 'paper' : 'picks'} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} initialFollowedSymbols={initialFollowedSymbols} />
+            <ProPicksTabs initialTab={tab === 'paper' ? 'paper' : 'picks'} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared} />
         </main>
     );
 }
