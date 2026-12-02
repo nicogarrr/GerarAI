@@ -43,3 +43,35 @@ def test_negative_controls_actually_fail_their_gate():
     for case in negatives:
         gate = GATES[case["expect_gate_failure"]]
         assert gate(case)["passed"] is False, case["id"]
+
+
+def _case(evidence, claim_ids=("ev-1",)):
+    return {
+        "artifact": {
+            "claims": [{"text": "Revenue 100", "material": True, "evidence_ids": list(claim_ids)}],
+            "evidence": evidence,
+        }
+    }
+
+
+def test_evidence_gate_requires_source_provenance_and_date():
+    from evals.gates import gate_evidence_sourced_and_dated as gate
+
+    ok = {"id": "ev-1", "source": "sec://10-K", "provenance": "OFICIAL", "as_of": "2026-09-01"}
+    assert gate(_case([ok]))["passed"] is True
+    for field in ("source", "provenance", "as_of"):
+        broken = {k: v for k, v in ok.items() if k != field}
+        assert gate(_case([broken]))["passed"] is False, field
+    assert gate(_case([{**ok, "source": "  "}]))["passed"] is False
+    assert gate(_case([{**ok, "provenance": "inventado"}]))["passed"] is False
+    assert gate(_case([{**ok, "as_of": "ayer"}]))["passed"] is False
+
+
+def test_evidence_gate_ignores_uncited_and_nonmaterial_rows():
+    from evals.gates import gate_evidence_sourced_and_dated as gate
+
+    bare = {"id": "ev-2"}
+    good = {"id": "ev-1", "source": "s", "provenance": "INFERIDO", "as_of": "2026-01-02"}
+    assert gate(_case([good, bare]))["passed"] is True
+    nonmaterial = {"artifact": {"claims": [{"text": "x", "material": False, "evidence_ids": ["ev-2"]}], "evidence": [bare]}}
+    assert gate(nonmaterial)["passed"] is True
