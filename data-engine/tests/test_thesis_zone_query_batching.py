@@ -152,9 +152,10 @@ def test_sync_all_thesis_rules_loads_companies_in_one_query(db_counter, monkeypa
 
     counter["n"] = 0
     rules.sync_all_thesis_rules(db)
-    # 3 consultas fijas (ids con tesis + ids con reglas vivas + empresas IN),
+    # 5 consultas fijas (ids con tesis + ids con reglas vivas + posiciones activas
+    # + simbolos de watchlist + empresas IN),
     # independientes del numero de empresas; antes era 2 + N gets.
-    assert counter["n"] == 3, f"sync_all uso {counter['n']} queries (!=3)"
+    assert counter["n"] == 5, f"sync_all uso {counter['n']} queries (!=5)"
     assert synced == sorted(company.id for company in companies)
 
 
@@ -244,9 +245,9 @@ def test_sync_all_thesis_rules_chunks_company_load(db_counter, monkeypatch):
 
     counter["n"] = 0
     rules.sync_all_thesis_rules(db)
-    # 2 (ids) + 3 lotes de empresas (2+2+1); un IN unico sin cota aborta en
-    # SQLite con suficientes empresas.
-    assert counter["n"] == 5, f"sync_all uso {counter['n']} queries (!=5)"
+    # 4 (tesis, reglas, posiciones, watchlist) + 3 lotes de empresas (2+2+1); un IN unico
+    # sin cota aborta en SQLite con suficientes empresas.
+    assert counter["n"] == 7, f"sync_all uso {counter['n']} queries (!=7)"
     assert synced == sorted(company.id for company in companies)
 
 

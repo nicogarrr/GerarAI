@@ -172,7 +172,12 @@ def test_insider_signal_reads_only_the_session_tenant(db):
 
     _insider(_as(db, T2), "UBER", "OTHER", "S", 9999)
     _as(db, T1)
-    assert insider_signal(db, "UBER", as_of=date(2026, 10, 1))["status"] == "sin_datos"
+    # Form 4 son datos publicos de la SEC: sin copia propia se lee, SOLO LECTURA, la de otro tenant (#6242).
+    shared = insider_signal(db, "UBER", as_of=date(2026, 10, 1))
+    assert shared["status"] != "sin_datos"
+    assert shared["sells"]["trades"] == 1
+    assert shared["buys"]["trades"] == 0
+    # Con copia propia manda la propia: la ajena deja de contar.
     _insider(db, "UBER", "MINE", "P", 100)
     signal = insider_signal(db, "UBER", as_of=date(2026, 10, 1))
     assert signal["buys"]["trades"] == 1
