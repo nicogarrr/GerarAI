@@ -56,6 +56,11 @@ PRIVATE_DOCUMENT_SOURCE_TYPES: frozenset[str] = frozenset(
         "own_thesis",
         "personal_note",
         "external_thesis",
+        "seed",
+        "test",
+        "dummy",
+        "placeholder",
+        "inferred",
         "user",
         "chat",
     }
@@ -99,9 +104,12 @@ def public_financial_fact_filter() -> Any:
 
 
 def public_financial_statement_filter() -> Any:
-    """Predicado SQL de estados financieros publicos compartibles."""
-    return or_(
-        FinancialStatement.source_id.is_(None),
+    """Predicado SQL de estados financieros publicos compartibles.
+
+    Un estado sin documento de origen (``source_id`` NULL) es manual/sin procedencia: es privado.
+    """
+    return and_(
+        FinancialStatement.source_id.is_not(None),
         ~FinancialStatement.source_id.in_(_private_document_ids_subquery()),
     )
 
