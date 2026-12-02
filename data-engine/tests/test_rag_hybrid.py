@@ -456,5 +456,12 @@ def test_payload_indexes_created_for_a_new_collection_and_failure_does_not_break
 
     fresh = _IndexClient(schema=[], exists=False)
     RAGIndex()._ensure_collection(fresh)
-    assert fresh.created and len(fresh.indexes) == 4  # 3 + public_shared de #6330
+    # Pin completo: campo y tipo de cada indice, en el orden de _PAYLOAD_INDEXES.
+    assert fresh.created
+    assert fresh.indexes == [
+        ("tenant_id", "integer"),
+        ("ticker", "keyword"),
+        ("entity_type", "keyword"),
+        ("public_shared", "bool"),
+    ]
     RAGIndex()._ensure_collection(_IndexClient(schema=[], fail=True))  # no raise
