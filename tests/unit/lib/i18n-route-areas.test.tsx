@@ -61,6 +61,19 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     expect(inicio).not.toContain('landing');
     expect(ROUTE_AREAS['/']).toContain('landing');
   });
+
+  it('las etiquetas del catálogo de navegación usan solo áreas básicas (si no, toda ruta descarga esa área)', () => {
+    // El shell importa lib/constants.ts en todas las rutas: un labelKey de un
+    // área no básica arrastra esa área a CADA página (caso real: la entrada de
+    // /track-record con 'research.trackRecordPage.link' hacía que /inicio
+    // descargara research.json, 27 KB gzip, contra el diseño researchShared).
+    const catalog = readFileSync(path.join(root, 'lib/constants.ts'), 'utf8');
+    const core = new Set([...SCRIPT_CORE]);
+    const offenders = [...catalog.matchAll(/labelKey: '([a-zA-Z]+)\./g)]
+      .map((m) => m[1])
+      .filter((area) => !core.has(area));
+    expect(offenders).toEqual([]);
+  });
 });
 
 describe('spanishAreasForPath', () => {

@@ -42,7 +42,8 @@
     "plan": "Plan",
     "ayuda": "Ayuda",
     "export": "Exportación",
-    "moderacion": "Moderación"
+    "moderacion": "Moderación",
+    "trackRecord": "Cómo acertamos"
   },
   "descriptions": {
     "screener": "Explora empresas por sector y mira subidas, bajadas y más activas.",

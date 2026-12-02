@@ -42,7 +42,8 @@
     "plan": "Plan",
     "ayuda": "Help",
     "export": "Export",
-    "moderacion": "Moderation"
+    "moderacion": "Moderation",
+    "trackRecord": "How we did"
   },
   "descriptions": {
     "screener": "Explore companies by sector and see gainers, losers and most active.",

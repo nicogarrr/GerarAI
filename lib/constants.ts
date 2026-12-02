@@ -170,7 +170,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       // Resultado real de las tesis publicadas a 6 y 12 meses (acierto, error
       // mediano y muestra): la prueba de si Research acierta, por eso cuelga
       // de ese hub.
-      { href: '/track-record', labelKey: 'research.trackRecordPage.link', icon: Target, hub: '/research' },
+      { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: Target, hub: '/research' },
     ],
   },
   {
