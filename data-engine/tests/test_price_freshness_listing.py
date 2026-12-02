@@ -70,3 +70,13 @@ def test_suffix_covers_unknown_label():
     assert session_close_at(THU, "UNKNOWN", "ITX.MC") == datetime(2026, 10, 29, 16, 30, tzinfo=UTC)
     # Clase de acción US (BRK.B) no es un sufijo de bolsa: manda la etiqueta.
     assert session_close_at(THU, "NYSE", "BRK.B") == datetime(2026, 10, 29, 20, 0, tzinfo=UTC)
+
+
+def test_asia_labels_alone_resolve_without_suffix():
+    # Etiquetas sin sufijo de ticker: cada una debe dar su cierre.
+    hk = datetime(2026, 10, 29, 8, 10, tzinfo=UTC)
+    jp = datetime(2026, 10, 29, 6, 30, tzinfo=UTC)
+    for label in ("HKEX", "SEHK", "XHKG", "HKG"):
+        assert session_close_at(THU, label) == hk
+    for label in ("XTKS", "TYO", "TOKYO STOCK EXCHANGE", "JPX"):
+        assert session_close_at(THU, label) == jp
