@@ -1,6 +1,6 @@
 """Indice del feed de noticias por empresa y fecha.
 
-Revision ID: 0146_news_tenant_company_date_idx
+Revision ID: 0146_news_company_date_idx
 Revises: 0145_thesis_share_links
 
 La ficha y /api/news filtran por tenant + company y ordenan por
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0146_news_tenant_company_date_idx"
+revision = "0146_news_company_date_idx"
 down_revision = "0145_thesis_share_links"
 branch_labels = None
 depends_on = None
@@ -74,3 +74,4 @@ def downgrade() -> None:
             )
         return
     op.drop_index(INDEX, table_name=TABLE, if_exists=True)
+
