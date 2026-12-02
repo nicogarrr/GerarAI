@@ -23,6 +23,10 @@ from app.models import (
 from app.schemas import CompanySnapshotOut
 from app.services.document_visibility import without_archive_duplicates
 from app.services.news_headline_translation import display_translation, original_headline
+from app.services.shared_public_fundamentals import (
+    public_financial_fact_filter,
+    resolved_snapshot_counts,
+)
 from app.services.thesis_change_identity import ChangeItem, group_change_items
 from app.services.thesis_publication_gate import model_withheld_reason, withhold_thesis_payload
 from app.valuation.margin_convention import known_margin_status, margin_convention_known
@@ -407,8 +411,18 @@ class CompanySnapshotService:
                 stmt = stmt.where(entity.tenant_id == tenant_id)
             return {int(cid): int(n) for cid, n in db.execute(stmt).all()}
 
-        facts = grouped(FinancialFact)
-        calculated_metrics = grouped(CalculatedMetric)
+        facts = resolved_snapshot_counts(
+            db,
+            FinancialFact,
+            company_ids,
+            public_where=(public_financial_fact_filter(),),
+        )
+        calculated_metrics = resolved_snapshot_counts(
+            db,
+            CalculatedMetric,
+            company_ids,
+            ok_column=CalculatedMetric.status,
+        )
         # F304: el contador debe contar lo que la ficha deja VER. La lista de
         # documentos colapsa las re-ingestas del mismo filing de archivo
         # (without_archive_duplicates); contar filas crudas declaraba el
@@ -651,9 +665,26 @@ class CompanySnapshotService:
                 ).label("open_alerts"),
             )
         ).one()
+        facts_count = int(row.facts or 0)
+        calculated_metrics_count = int(row.calculated_metrics or 0)
+        if tenant_id is not None:
+            if facts_count == 0:
+                facts_count = resolved_snapshot_counts(
+                    db,
+                    FinancialFact,
+                    [company_id],
+                    public_where=(public_financial_fact_filter(),),
+                ).get(company_id, 0)
+            if calculated_metrics_count == 0:
+                calculated_metrics_count = resolved_snapshot_counts(
+                    db,
+                    CalculatedMetric,
+                    [company_id],
+                    ok_column=CalculatedMetric.status,
+                ).get(company_id, 0)
         return {
-            "facts": int(row.facts or 0),
-            "calculated_metrics": int(row.calculated_metrics or 0),
+            "facts": facts_count,
+            "calculated_metrics": calculated_metrics_count,
             "documents": int(row.documents or 0),
             "claims": int(row.claims or 0),
             "thesis_versions": int(row.thesis_versions or 0),

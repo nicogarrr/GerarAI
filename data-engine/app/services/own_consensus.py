@@ -718,10 +718,15 @@ def _revenue_in_usd(db: Any, company: Any) -> bool:
     from sqlalchemy import select
 
     from app.models import FinancialFact
+    from app.services.shared_public_fundamentals import shared_public_facts
 
+    if db is None:
+        return False
     try:
         units = set(db.scalars(select(FinancialFact.unit).where(
             FinancialFact.company_id == company.id, FinancialFact.metric == FACT_METRIC["revenue"])).all())
+        if not units:
+            units = {row.unit for row in shared_public_facts(db, company.id, metric=FACT_METRIC["revenue"])}
     except Exception:  # noqa: BLE001 - sin lectura no hay comprobación
         return False
     return bool(units) and all(str(u or "").upper().startswith("USD") for u in units)
@@ -741,10 +746,13 @@ def _revenue_size_fx(db: Any, company: Any, rev_actuals: Mapping[str, Actual], t
         from sqlalchemy import select
 
         from app.models import FinancialFact
+        from app.services.shared_public_fundamentals import shared_public_facts
         from app.valuation.currency import reporting_currencies
 
-        units = db.scalars(select(FinancialFact.unit).where(
-            FinancialFact.company_id == company.id, FinancialFact.metric == FACT_METRIC["revenue"])).all()
+        units = list(db.scalars(select(FinancialFact.unit).where(
+            FinancialFact.company_id == company.id, FinancialFact.metric == FACT_METRIC["revenue"])).all())
+        if not units:
+            units = [row.unit for row in shared_public_facts(db, company.id, metric=FACT_METRIC["revenue"])]
         currencies = sorted(reporting_currencies(units))
     except Exception:  # noqa: BLE001 - sin lectura no hay tramo
         return SizeFx("?", None, reason=nd)
@@ -782,14 +790,17 @@ def _read_facts(db: Any, company: Any, fact_metric: str) -> list[tuple[str, floa
 
     from app.core.source_urls import sec_filing_url
     from app.models import FinancialFact
+    from app.services.shared_public_fundamentals import shared_public_facts
 
     # source_url lee la relación source. selectinload la carga en UNA consulta
     # más (IN de los documentos distintos), sin N+1. No joinedload: el JOIN
     # repetía el documento entero (con su ``metadata`` JSON, 72 KB en QCOM) en
     # cada fila de hecho y el JSON se decodificaba una vez por hecho (medido
     # 11-nov-2026: 61 % del tiempo de /own-consensus).
-    rows = db.scalars(select(FinancialFact).options(selectinload(FinancialFact.source)).where(
-        FinancialFact.company_id == company.id, FinancialFact.metric == fact_metric)).all()
+    rows = list(db.scalars(select(FinancialFact).options(selectinload(FinancialFact.source)).where(
+        FinancialFact.company_id == company.id, FinancialFact.metric == fact_metric)).all())
+    if not rows:
+        rows = shared_public_facts(db, company.id, metric=fact_metric, load_source=True)
     cik = getattr(company, "cik", None)
     out: list[Any] = []  # (period, valor, filed, url, fiscal_year): la etiqueta del ejercicio va al final
     for r in rows:
@@ -804,17 +815,12 @@ def _read_facts(db: Any, company: Any, fact_metric: str) -> list[tuple[str, floa
 
 
 def _guidance_rows(db: Any, company: Any, tenant_id: int, *, current_only: bool) -> list[GuidanceRow]:
-    from sqlalchemy import select
+    from app.services.company_guidance import read_company_guidance_rows
 
-    from app.models.declared_input_value import DeclaredInputValue
-
-    stmt = select(DeclaredInputValue).where(
-        DeclaredInputValue.tenant_id == tenant_id, DeclaredInputValue.company_id == company.id,
-        DeclaredInputValue.input_key.like("guidance.%"))
-    if current_only:
-        stmt = stmt.where(DeclaredInputValue.superseded_at.is_(None))
+    if db is None:
+        return []
     out: list[GuidanceRow] = []
-    for row in db.scalars(stmt.order_by(DeclaredInputValue.id)).all():
+    for row in read_company_guidance_rows(db, company.id, tenant_id=tenant_id, current_only=current_only):
         parts = row.input_key.split(".")
         if len(parts) != 3 or row.base is None or row.as_of is None:
             continue

@@ -6,13 +6,21 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import and_, desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
 from app.models import CalculatedMetric, Company, Document, FinancialFact
 from app.services.financial_ingestion_service import SOURCE_PRIORITY, _is_bank_like
 from app.services.metric_calculation_service import METRIC_DEFINITIONS
+from app.services.shared_public_fundamentals import (
+    PRIVATE_DOCUMENT_SOURCE_TYPES,
+    _filter_private_calculated_metrics,
+    _select_donor_tenant,
+    public_financial_fact_filter,
+    select_donor_tenant_for_facts,
+    tenant_has_company_rows,
+)
 
 DEFAULT_TERMINAL_METRICS = (
     "revenue",
@@ -78,65 +86,106 @@ class FinancialTerminalService:
         # agregados baratos fijan el ultimo año y cada lectura grande trae
         # solo su ventana (las filas con fiscal_year NULL pasan, igual que
         # con el filtro en Python de abajo).
+        tenant_id = db.info.get("tenant_id")
+        fact_donor = None
+        if tenant_id is not None and not tenant_has_company_rows(db, FinancialFact, company.id):
+            fact_donor = select_donor_tenant_for_facts(
+                db, company.id, current_tenant_id=tenant_id
+            )
+        calc_donor = None
+        if tenant_id is not None and not tenant_has_company_rows(db, CalculatedMetric, company.id):
+            calc_donor = _select_donor_tenant(
+                db, CalculatedMetric, company.id, current_tenant_id=tenant_id
+            )
+
+        fact_max_stmt = select(func.max(FinancialFact.fiscal_year)).where(
+            FinancialFact.company_id == company.id,
+            FinancialFact.metric.in_(requested),
+        )
+        if fact_donor is not None:
+            fact_max_stmt = fact_max_stmt.where(
+                FinancialFact.tenant_id == fact_donor,
+                public_financial_fact_filter(),
+            ).execution_options(include_all_tenants=True)
+
+        calc_max_stmt = select(func.max(CalculatedMetric.fiscal_year)).where(
+            CalculatedMetric.company_id == company.id,
+            CalculatedMetric.metric.in_(requested),
+        )
+        if calc_donor is not None:
+            calc_max_stmt = calc_max_stmt.where(
+                CalculatedMetric.tenant_id == calc_donor,
+            ).execution_options(include_all_tenants=True)
+
         latest_year = max(
-            db.scalar(
-                select(func.max(FinancialFact.fiscal_year)).where(
-                    FinancialFact.company_id == company.id,
-                    FinancialFact.metric.in_(requested),
-                )
-            )
-            or 0,
-            db.scalar(
-                select(func.max(CalculatedMetric.fiscal_year)).where(
-                    CalculatedMetric.company_id == company.id,
-                    CalculatedMetric.metric.in_(requested),
-                )
-            )
-            or 0,
+            db.scalar(fact_max_stmt) or 0,
+            db.scalar(calc_max_stmt) or 0,
         ) or date.today().year
         earliest_year = latest_year - years + 1
-        facts = list(
-            db.scalars(
-                select(FinancialFact)
-                .where(
-                    FinancialFact.company_id == company.id,
-                    FinancialFact.metric.in_(requested),
-                    _year_window(FinancialFact.fiscal_year, earliest_year),
-                )
-                .order_by(
-                    FinancialFact.metric,
-                    desc(FinancialFact.fiscal_year),
-                    desc(FinancialFact.created_at),
-                )
-            ).all()
-        )
-        calculated = list(
-            db.scalars(
-                select(CalculatedMetric)
-                .where(
-                    CalculatedMetric.company_id == company.id,
-                    CalculatedMetric.metric.in_(requested),
-                    _year_window(CalculatedMetric.fiscal_year, earliest_year),
-                )
-                .order_by(
-                    CalculatedMetric.metric,
-                    desc(CalculatedMetric.fiscal_year),
-                    desc(CalculatedMetric.created_at),
-                )
-            ).all()
-        )
-        document_ids = {fact.source_id for fact in facts if fact.source_id}
-        documents = {
-            row.id: row
-            for row in db.execute(
-                select(
-                    Document.id,
-                    Document.title,
-                    Document.source_url,
-                    Document.metadata_["segment"].label("segment"),
-                ).where(Document.id.in_(document_ids), *tenant_filters(db, Document))
+
+        facts_stmt = (
+            select(FinancialFact)
+            .where(
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric.in_(requested),
+                _year_window(FinancialFact.fiscal_year, earliest_year),
             )
-        } if document_ids else {}
+            .order_by(
+                FinancialFact.metric,
+                desc(FinancialFact.fiscal_year),
+                desc(FinancialFact.created_at),
+            )
+        )
+        if fact_donor is not None:
+            facts_stmt = facts_stmt.where(
+                FinancialFact.tenant_id == fact_donor,
+                public_financial_fact_filter(),
+            ).execution_options(include_all_tenants=True)
+        facts = list(db.scalars(facts_stmt).all())
+
+        calc_stmt = (
+            select(CalculatedMetric)
+            .where(
+                CalculatedMetric.company_id == company.id,
+                CalculatedMetric.metric.in_(requested),
+                _year_window(CalculatedMetric.fiscal_year, earliest_year),
+            )
+            .order_by(
+                CalculatedMetric.metric,
+                desc(CalculatedMetric.fiscal_year),
+                desc(CalculatedMetric.created_at),
+            )
+        )
+        if calc_donor is not None:
+            calc_stmt = calc_stmt.where(
+                CalculatedMetric.tenant_id == calc_donor,
+            ).execution_options(include_all_tenants=True)
+        calculated = list(db.scalars(calc_stmt).all())
+        if calc_donor is not None:
+            calculated = _filter_private_calculated_metrics(db, calculated)
+
+        document_ids = {fact.source_id for fact in facts if fact.source_id}
+        if document_ids:
+            doc_stmt = select(
+                Document.id,
+                Document.title,
+                Document.source_url,
+                Document.metadata_["segment"].label("segment"),
+            ).where(Document.id.in_(document_ids))
+            if fact_donor is not None:
+                doc_stmt = doc_stmt.where(
+                    Document.tenant_id == fact_donor,
+                    Document.retention_tombstoned_at.is_(None),
+                    ~and_(
+                        Document.source_type.is_not(None),
+                        func.lower(Document.source_type).in_(PRIVATE_DOCUMENT_SOURCE_TYPES),
+                    ),
+                ).execution_options(include_all_tenants=True)
+            else:
+                doc_stmt = doc_stmt.where(*tenant_filters(db, Document))
+            documents = {row.id: row for row in db.execute(doc_stmt)}
+        else:
+            documents = {}
         series: dict[str, list[dict[str, Any]]] = defaultdict(list)
         # Deduplicacion con criterio explicito: un (metrica, periodo, segmento)
         # tenia DOS filas cuando convivian el dato del filing (reported) y la
@@ -231,17 +280,18 @@ class FinancialTerminalService:
         # haya pedido esa serie: consulta minima, solo cuando falta el FCF.
         ocf_available = False
         if "free_cash_flow" in requested and not series.get("free_cash_flow"):
-            ocf_available = bool(
-                db.scalar(
-                    select(FinancialFact.id)
-                    .where(
-                        FinancialFact.company_id == company.id,
-                        FinancialFact.metric == "operating_cash_flow",
-                        *tenant_filters(db, FinancialFact),
-                    )
-                    .limit(1)
-                )
+            ocf_stmt = select(FinancialFact.id).where(
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric == "operating_cash_flow",
             )
+            if fact_donor is not None:
+                ocf_stmt = ocf_stmt.where(
+                    FinancialFact.tenant_id == fact_donor,
+                    public_financial_fact_filter(),
+                ).execution_options(include_all_tenants=True)
+            else:
+                ocf_stmt = ocf_stmt.where(*tenant_filters(db, FinancialFact))
+            ocf_available = bool(db.scalar(ocf_stmt.limit(1)))
         available_metrics = {
             metric for metric in requested if series.get(metric)
         }

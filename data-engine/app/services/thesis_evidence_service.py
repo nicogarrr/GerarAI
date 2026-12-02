@@ -287,6 +287,7 @@ def select_filings(filings: list[dict[str, Any]], limit: int = MAX_FILING_DOCUME
 def annual_report_has_text(db: Session, company_id: int, url: str) -> bool:
     """True si el documento de esa URL ya tiene texto troceado (chunks)."""
     from app.models.entities import DocumentChunk
+    from app.services.shared_public_fundamentals import shared_public_filing_has_text
 
     doc_ids = db.scalars(
         select(Document.id).where(
@@ -295,9 +296,12 @@ def annual_report_has_text(db: Session, company_id: int, url: str) -> bool:
             *tenant_filters(db, Document),
         )
     ).all()
-    if not doc_ids:
-        return False
-    return db.scalar(select(DocumentChunk.id).where(DocumentChunk.document_id.in_(doc_ids)).limit(1)) is not None
+    if doc_ids and (
+        db.scalar(select(DocumentChunk.id).where(DocumentChunk.document_id.in_(doc_ids)).limit(1))
+        is not None
+    ):
+        return True
+    return shared_public_filing_has_text(db, company_id, url)
 
 
 def _filing_published_at(filed: object):
@@ -548,8 +552,24 @@ class ThesisEvidenceService:
         """SEC primero; sin CIK o sin us-gaap, el orden de fundamentals_fallback
         (oficial guardado > Yahoo revisado, no oficial)."""
         from app.services.fundamentals_fallback import fill_bridge_gaps, ingest_with_fallback
+        from app.services.shared_public_fundamentals import shared_public_facts
 
         block = ingest_with_fallback(db, company, self._ingest_fundamentals(db, company, cik))
+        if block.get("status") != "ok":
+            shared_facts = shared_public_facts(db, company.id)
+            if shared_facts:
+                block = {
+                    "status": "ok",
+                    "source": "shared_public_fundamentals",
+                    "shared": True,
+                    "official": any(
+                        fact.source_type in {"SEC", "ESEF", "CNMV"} for fact in shared_facts
+                    ),
+                    "facts_imported": 0,
+                    "already_present": len(shared_facts),
+                    "metrics": sorted({fact.metric for fact in shared_facts}),
+                    "fallback_chain": block.get("fallback_chain", []),
+                }
         # Deuda neta / acciones que siguen faltando (ESEF sin deuda mapeada,
         # SEC sin tag de deuda reciente): Yahoo en modo huecos, no oficial.
         block["bridge_gaps"] = fill_bridge_gaps(db, company)
@@ -1053,11 +1073,36 @@ class ThesisEvidenceService:
             result.setdefault("detail", "Sin precio ni perfil (sin FINNHUB_API_KEY o red).")
         return result
 
+    def _shared_sec_filings(self, db: Session, company: Company) -> dict[str, Any] | None:
+        from app.services.shared_public_fundamentals import shared_public_sec_documents
+
+        docs = shared_public_sec_documents(db, company.id, limit=MAX_FILING_DOCUMENTS)
+        if not docs:
+            return None
+        items = [
+            {
+                "form": (doc.metadata_ or {}).get("form"),
+                "filing_date": (doc.metadata_ or {}).get("filing_date"),
+                "url": doc.source_url,
+            }
+            for doc in docs
+        ]
+        return {
+            "status": "ok",
+            "source": "SEC EDGAR submissions (shared)",
+            "shared": True,
+            "items": items,
+            "documents_created": 0,
+        }
+
     # -- 3. filings como documentos -------------------------------------------
     def _ingest_filings(
         self, db: Session, company: Company, cik: str | None
     ) -> dict[str, Any]:
         if not cik:
+            shared = self._shared_sec_filings(db, company)
+            if shared is not None:
+                return shared
             pending = _pending("SEC EDGAR submissions", "Sin CIK no hay filings.")
             # Emisor sin SEC (Canadá, Reino Unido…): sus informes del registro
             # oficial del mercado o de su web, por la ingesta normal de documentos.
@@ -1066,6 +1111,9 @@ class ThesisEvidenceService:
             filings = self._fetch_filings(cik) or []
         except Exception as exc:  # noqa: BLE001 - best-effort
             _log_source_failure("SEC EDGAR submissions", company.ticker, exc)
+            shared = self._shared_sec_filings(db, company)
+            if shared is not None:
+                return shared
             return _pending("SEC EDGAR submissions", "Filings de SEC EDGAR inaccesibles ahora mismo.")
         created = 0
         items: list[dict[str, Any]] = []
@@ -1102,6 +1150,9 @@ class ThesisEvidenceService:
             created += 1
         db.flush()
         if not items:
+            shared = self._shared_sec_filings(db, company)
+            if shared is not None:
+                return shared
             return _pending("SEC EDGAR submissions", "Sin informe anual, trimestral ni 8-K recientes.")
         return {
             "status": "ok",
