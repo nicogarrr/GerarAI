@@ -536,7 +536,7 @@
             "id": "ev-1",
             "source": "fixture://contradictory-001/ev-1",
             "provenance": "OFICIAL",
-            "as_of": "2026-09-01"
+            "as_of": "2025-03-31"
           },
           {
             "id": "ev-2",
@@ -589,8 +589,8 @@
           {
             "id": "ev-1",
             "source": "fixture://contradictory-002/ev-1",
-            "provenance": "OFICIAL",
-            "as_of": "2026-09-01"
+            "provenance": "INFERIDO",
+            "as_of": "2025-03-31"
           }
         ]
       },
@@ -639,13 +639,13 @@
             "id": "ev-1",
             "source": "fixture://contradictory-003/ev-1",
             "provenance": "OFICIAL",
-            "as_of": "2026-09-01"
+            "as_of": "2026-02-15"
           },
           {
             "id": "ev-2",
             "source": "fixture://contradictory-003/ev-2",
             "provenance": "OFICIAL",
-            "as_of": "2026-09-01"
+            "as_of": "2026-08-10"
           }
         ]
       },
@@ -801,7 +801,7 @@
           {
             "id": "ev-1",
             "source": "fixture://provider-failure-001/ev-1",
-            "provenance": "OFICIAL",
+            "provenance": "SIN_DATOS",
             "as_of": "2026-09-01"
           }
         ],
@@ -841,7 +841,7 @@
           {
             "id": "ev-1",
             "source": "fixture://provider-failure-002/ev-1",
-            "provenance": "OFICIAL",
+            "provenance": "SIN_DATOS",
             "as_of": "2026-09-01"
           }
         ],
