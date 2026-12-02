@@ -48,7 +48,7 @@ import { getProfile } from '@/lib/actions/finnhub.actions';
 import { resolveUnknownListingIdentity } from '@/lib/research/unknown-listing';
 import { checkCompanyIdentity, openVerifiedFicha } from '@/lib/actions/company-identity.actions';
 import { drainRejection } from '@/lib/research/drain-rejection';
-import { cache, Suspense } from 'react';
+import { cache, Suspense, type ComponentProps } from 'react';
 import { redirect } from 'next/navigation';
 import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
 import {
@@ -456,6 +456,16 @@ async function FinancialsDividendPanel({
       keyStats={keyStats}
     />
   );
+}
+
+async function QuickGlanceWithKeyStats({
+  keyStatsPromise,
+  ...props
+}: Omit<ComponentProps<typeof QuickGlancePanel>, 'keyStats'> & {
+  keyStatsPromise: Promise<Awaited<ReturnType<typeof getKeyStats>>>;
+}) {
+  const keyStats = await keyStatsPromise;
+  return <QuickGlancePanel {...props} keyStats={keyStats} />;
 }
 
 async function ValuationView({ valuation, currency, ticker }: { valuation: ResearchValuation | null; currency: string; ticker: string }) {
@@ -1177,29 +1187,30 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
     // Panel de vistazo rápido: datos reales ya existentes, cada fila a su
     // sección. En móvil va arriba (bajo el precio de la cabecera); en PC
     // es la columna lateral derecha (estilo Investing, opción 1).
-    const [glanceModel, glanceCapital, glanceCredibility, glanceAnalysts, glanceKeyStats, glanceDividends] = await Promise.all([
+    const [glanceModel, glanceCapital, glanceCredibility, glanceAnalysts, glanceDividends] = await Promise.all([
       glanceModelPromise ?? Promise.resolve(null),
       glanceCapitalPromise ?? Promise.resolve(null),
       glanceCredibilityPromise ?? Promise.resolve(null),
       overviewAnalystsPromise ?? Promise.resolve(null),
-      overviewKeyStatsPromise ?? Promise.resolve(null),
       overviewDividendsPromise ?? Promise.resolve(null),
     ]);
     const mobileDecisionFirst = Boolean(snapshot.latest_thesis);
     return (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>
-          <QuickGlancePanel
-            analysts={glanceAnalysts}
-            credibility={glanceCredibility}
-            currency={company.currency}
-            keyStats={glanceKeyStats}
-            livePrice={headerMarket?.quote?.price ?? null}
-            moatScore={moatScore}
-            model={glanceModel}
-            shareCapital={glanceCapital}
-            ticker={ticker}
-          />
+          <Suspense fallback={<div className="h-80 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
+            <QuickGlanceWithKeyStats
+              analysts={glanceAnalysts}
+              credibility={glanceCredibility}
+              currency={company.currency}
+              keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
+              livePrice={headerMarket?.quote?.price ?? null}
+              moatScore={moatScore}
+              model={glanceModel}
+              shareCapital={glanceCapital}
+              ticker={ticker}
+            />
+          </Suspense>
         </div>
         <div className={`min-w-0 space-y-6 ${mobileDecisionFirst ? 'order-1' : 'order-2'} xl:order-1`}>
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -1254,7 +1265,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
         <DividendSnapshotPanel
           currency={company.currency}
           dividends={glanceDividends}
-          keyStats={glanceKeyStats}
+          keyStats={null}
         />
         <Panel collapsible="mobile"
           actions={
