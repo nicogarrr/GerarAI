@@ -1590,3 +1590,69 @@ def test_weight_claim_measurement_failure_never_breaks_the_answer(db, caplog, mo
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_pesos_fallo" in msgs
+
+
+def test_criteria_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import criteria_mismatch as cm
+
+    pack = ("- POOL v2: estado publicada, rating compra; valor esperado 400,00 USD; "
+            "se invalida si: El margen bruto baja del 28 % dos trimestres seguidos.\n"
+            "- ASTS v2: estado publicada, rating compra; valor esperado 60,00 USD; "
+            "se invalida si: Retraso de más de 12 meses en el despliegue.\n"
+            "- KKR v1: estado en revisión, rating mantener; sin criterios de invalidación escritos.")
+    # Atribución falsa: el 28 % es el criterio de POOL; el de ASTS es 12 meses.
+    assert cm("Tu tesis de ASTS se invalida si el margen bruto baja del 28 % dos trimestres seguidos.", pack) == ["ASTS"]
+    # Atribuciones correctas anclan.
+    assert cm("Tu tesis de POOL se invalida si el margen bruto baja del 28 % dos trimestres seguidos.", pack) == []
+    assert cm("ASTS se invalida si el retraso supera los 12 meses.", pack) == []
+    # La misma cifra con decimales equivale: 28,0 ≡ 28.
+    assert cm("POOL se invalida si el margen bruto baja del 28,0 %.", pack) == []
+    # Cifra que no es la del ticker: se mide.
+    assert cm("POOL se invalida si el margen bruto baja del 30 %.", pack) == ["POOL"]
+    # Clausula sin cifras: no se juzga aquí.
+    assert cm("ASTS se invalida si se retrasa el despliegue.", pack) == []
+    # Ticker sin criterios con cifras en el pack: no ancla, no se juzga aquí.
+    assert cm("KKR se invalida si las comisiones caen del 60 %.", pack) == []
+    # Pack sin líneas de tesis con criterios: no ancla.
+    assert cm("POOL se invalida si baja del 28 %.", "sin tesis aquí") == []
+    # Variantes fuera del patrón estrecho: no se miden.
+    assert cm("El margen bruto baja del 28 % dos trimestres seguidos.", pack) == []
+
+
+def test_criteria_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Tu tesis de ASTS se invalida si el margen bruto baja del 28 % dos trimestres seguidos (tesis).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿cuándo se invalidan mis tesis?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "criterio_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: criterio_no_anclado n=1 modelo=echo-model"]
+
+
+def test_criteria_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="Tu tesis de ASTS se invalida si el margen bruto baja del 28 % dos trimestres seguidos (tesis).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿cuándo se invalidan mis tesis?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "criterio_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: criterio_no_anclado n=1 modelo=llm"]
+
+
+def test_criteria_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "criteria_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_criterios_fallo" in msgs
