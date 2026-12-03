@@ -147,6 +147,19 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).toContain("className=\"inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200\" href=\"/privacidad\"");
     });
 
+    it('el ticker del calendario de dividendos cruza el mínimo WCAG de 24 px de ancho (17 px medidos en prod, 3-dic-2026)', () => {
+        // Auditoría 375px (3-dic-2026, prod /calendar/dividendos): los tickers
+        // de 2 letras (ZM, GM, XP) medían 17x44 px — min-h-11 sin suelo de
+        // ancho. elementFromPoint a ±4 px horizontal del enlace caía en el LI
+        // o el DIV vecino (zona muerta no interactiva). Mismo síntoma y mismo
+        // arreglo que los tickers 13F de la watchlist: -mx-1.5 px-1.5 suma
+        // 12 px de zona táctil dentro del gap-x-3 (12 px) sin mover el texto
+        // (29 px efectivos >= 24 px WCAG 2.5.8). El alto ya era 44 px.
+        const s = src('components/calendar/DividendCalendarEvents.tsx');
+        expect(s).toContain('className="inline-flex min-h-11 items-center -mx-1.5 px-1.5 font-mono font-semibold text-teal-300 hover:text-teal-200 sm:min-h-0"');
+        expect(s).not.toContain('className="inline-flex min-h-11 items-center font-mono font-semibold text-teal-300 hover:text-teal-200 sm:min-h-0"');
+    });
+
     it('los enlaces del consentimiento de «Pedir acceso» son cajas atómicas de 44 px, como los del alta', () => {
         // Auditoría 375px (3-dic-2026, prod /precios): «Términos de uso»
         // 105,95x19 y «Política de privacidad» 136x19 dentro del label del
