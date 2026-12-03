@@ -307,14 +307,14 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                         {holdingsCapped ? (
                             <p className="mt-3 text-sm text-gray-400">
                                 {t('ownership.page.holdingsCappedNote', { shown: fmt.formatNumber(visibleHoldingsRows.length, { maximumFractionDigits: 0 }), total: fmt.formatNumber(holdings.holdings.length, { maximumFractionDigits: 0 }) })}{' '}
-                                <Link className="text-teal-300 hover:text-teal-200" href={`/ownership?cik=${encodeURIComponent(activeCik)}&filas=todas`}>
+                                <Link className="text-teal-300 hover:text-teal-200" href={`/ownership?cik=${encodeURIComponent(activeCik)}&filas=todas${cambios === 'todos' ? '&cambios=todos' : ''}`}>
                                     {t('ownership.page.showAllHoldings', { total: fmt.formatNumber(holdings.holdings.length, { maximumFractionDigits: 0 }) })}
                                 </Link>
                             </p>
                         ) : null}
                         {!holdingsCapped && holdings.holdings.length > HOLDINGS_INITIAL_CAP ? (
                             <p className="mt-3 text-sm text-gray-400">
-                                <Link className="text-teal-300 hover:text-teal-200" href={`/ownership?cik=${encodeURIComponent(activeCik)}`}>
+                                <Link className="text-teal-300 hover:text-teal-200" href={`/ownership?cik=${encodeURIComponent(activeCik)}${cambios === 'todos' ? '&cambios=todos' : ''}`}>
                                     {t('ownership.page.showCappedHoldings', { cap: fmt.formatNumber(HOLDINGS_INITIAL_CAP, { maximumFractionDigits: 0 }) })}
                                 </Link>
                             </p>

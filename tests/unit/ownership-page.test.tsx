@@ -319,3 +319,58 @@ describe('página de participaciones: orden y nulos del cap de movimientos (mezc
         ]);
     });
 });
+
+/** Signos y filtro: 98 de relleno (delta 5) y, AL FINAL del filing, un alta con
+    previous nulo (7000), una salida con latest nulo (6000) y una reducción
+    (5900), que DEBEN entrar en el corte; más una fila «unchanged» enorme que
+    nunca debe aparecer. */
+const changesSigns = (): ManagerChanges => {
+    const rows: ManagerChanges['changes'] = Array.from({ length: 98 }, (_, i) => ({
+        ...changeRow(i + 1),
+        name_of_issuer: `F-${String(i + 1).padStart(3, '0')}`,
+        value_usd_thousands_latest: 5,
+        value_usd_thousands_previous: 0,
+    }));
+    rows.push({ ...changeRow(200), name_of_issuer: 'UNCH', change: 'unchanged', value_usd_thousands_latest: 99999, value_usd_thousands_previous: 0 });
+    rows.push({ ...changeRow(201), name_of_issuer: 'ALTA', value_usd_thousands_latest: 7000, value_usd_thousands_previous: null });
+    rows.push({ ...changeRow(202), name_of_issuer: 'SALIDA', change: 'decreased', value_usd_thousands_latest: null, value_usd_thousands_previous: 6000 });
+    rows.push({ ...changeRow(203), name_of_issuer: 'REDUCE', change: 'decreased', value_usd_thousands_latest: 3000, value_usd_thousands_previous: 8900 });
+    return { ...changesMixed(), changes: rows };
+};
+
+describe('página de participaciones: signo, lado nulo y filtro del cap de movimientos', () => {
+    it('altas, salidas y reducciones grandes entran en el corte por |variación|; unchanged nunca aparece', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(null);
+        getManagerChanges.mockResolvedValue(changesSigns());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694' }) }));
+        expect(rowNames()).toEqual([
+            'ALTA', 'SALIDA', 'REDUCE', // 7000, 6000, 5900 (un lado nulo cuenta 0)
+            ...Array.from({ length: 97 }, (_, i) => `F-${String(i + 1).padStart(3, '0')}`),
+        ]);
+        expect(screen.queryByText('UNCH')).not.toBeInTheDocument();
+    });
+});
+
+describe('página de participaciones: enlaces simétricos entre las dos tablas', () => {
+    const managers = { managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] };
+
+    it('con cambios=todos, los enlaces de posiciones conservan cambios=todos (expandir y volver al cap)', async () => {
+        getOwnershipManagers.mockResolvedValue(managers);
+        getManagerHoldings.mockResolvedValue(holdings150());
+        getManagerChanges.mockResolvedValue(changes150());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694', cambios: 'todos' }) }));
+        expect(screen.getByRole('link', { name: /Mostrar las 150 posiciones/ })).toHaveAttribute('href', '/ownership?cik=0001350694&filas=todas&cambios=todos');
+    });
+
+    it('con filas=todas y cambios=todos, «mostrar solo las 100 mayores» de posiciones conserva cambios=todos y el de movimientos conserva filas=todas', async () => {
+        getOwnershipManagers.mockResolvedValue(managers);
+        getManagerHoldings.mockResolvedValue(holdings150());
+        getManagerChanges.mockResolvedValue(changes150());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694', filas: 'todas', cambios: 'todos' }) }));
+        expect(screen.getByRole('link', { name: /Mostrar solo las 100 mayores/ , exact: false })).toBeInTheDocument();
+        const links = screen.getAllByRole('link', { name: /Mostrar solo/ }).map((l) => l.getAttribute('href'));
+        expect(links).toContain('/ownership?cik=0001350694&cambios=todos');
+        expect(links).toContain('/ownership?cik=0001350694&filas=todas');
+    });
+});
