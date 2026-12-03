@@ -60,3 +60,42 @@ describe('/knowledge: las claves de nombre accesible existen en es y en', () => 
         expect(en.defaultsFormAria).toBe('Install default collections');
     });
 });
+
+describe('/knowledge: los forms por principio (aprobar/rechazar/fusionar/corregir) llevan nombre con el texto visible', () => {
+    // Se montan por cada principio propuesto (aprobar + rechazar siempre,
+    // fusionar si hay duplicado semántico, corregir en <details>) y varios
+    // principios conviven en la lista: el nombre interpola lo que la
+    // tarjeta muestra (el propio principio, su <h3>), patrón {name} de
+    // /screeners. Pines contiguos: etiqueta + aria-label + action en la
+    // misma línea (la fila condicional es una única línea física).
+    it('aprobar', () => {
+        const lines = lineWith("<MutationForm aria-label={t('knowledge.principleApproveFormAria', { principle: principle.principle })} action={decideKnowledgePrinciple.bind(null, principle.id, 'approve')}");
+        expect(lines).toHaveLength(1);
+    });
+
+    it('rechazar', () => {
+        const lines = lineWith("<MutationForm aria-label={t('knowledge.principleRejectFormAria', { principle: principle.principle })} action={decideKnowledgePrinciple.bind(null, principle.id, 'reject')}");
+        expect(lines).toHaveLength(1);
+    });
+
+    it('fusionar duplicado', () => {
+        const lines = lineWith("<MutationForm aria-label={t('knowledge.principleMergeFormAria', { principle: principle.principle })} action={mergeKnowledgePrinciple.bind(null, principle.id, principle.semantic_duplicate_of_id)}");
+        expect(lines).toHaveLength(1);
+    });
+
+    it('corregir como nueva versión', () => {
+        const lines = lineWith("<MutationForm aria-label={t('knowledge.principleReviseFormAria', { principle: principle.principle })} action={reviseKnowledgePrincipleResult.bind(null, principle.id)}");
+        expect(lines).toHaveLength(1);
+    });
+
+    it('los nombres visibles para lector de pantalla son los esperados (es y en)', () => {
+        expect(es.principleApproveFormAria).toBe('Aprobar el principio: {principle}');
+        expect(es.principleRejectFormAria).toBe('Rechazar el principio: {principle}');
+        expect(es.principleMergeFormAria).toBe('Fusionar el principio duplicado: {principle}');
+        expect(es.principleReviseFormAria).toBe('Corregir como nueva versión el principio: {principle}');
+        expect(en.principleApproveFormAria).toBe('Approve principle: {principle}');
+        expect(en.principleRejectFormAria).toBe('Reject principle: {principle}');
+        expect(en.principleMergeFormAria).toBe('Merge duplicate principle: {principle}');
+        expect(en.principleReviseFormAria).toBe('Revise as new version: {principle}');
+    });
+});
