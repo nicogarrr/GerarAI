@@ -242,6 +242,47 @@ def test_un_fallo_en_una_empresa_no_tira_el_lote_y_se_informa(monkeypatch):
     assert again["errors_count"] == 0
 
 
+def test_savepoint_por_empresa_no_deja_estado_a_medias_con_dos_versiones(monkeypatch):
+    """Mutante a (sin begin_nested): la v1 de la empresa rota se persistia y la v2 no.
+
+    La empresa rota va PRIMERA (menor company_id): su v1 queda pendiente en la sesion cuando la
+    empresa sana hace commit; sin savepoint ese commit la escribiria.
+    """
+    init_db()
+    with SessionLocal() as db:
+        tenant_id = _tenant(db, "tr-savepoint")
+        bad = _company(db, f"SB{uuid4().hex[:4].upper()}")
+        good = _company(db, f"SG{uuid4().hex[:4].upper()}")
+        for c in (bad, good):
+            _prices(db, c.id, ISSUE, 220, lambda i: 100 + i * 0.1)
+        db.add_all([
+            _version(bad.id, tenant_id, ISSUE, "130", 1),
+            _version(bad.id, tenant_id, ISSUE + timedelta(days=7), "777", 2),  # esta lanza
+            _version(good.id, tenant_id, ISSUE, "130", 1),
+        ])
+        db.commit()
+        bad_id, good_id = bad.id, good.id
+    assert bad_id < good_id
+
+    real = svc.score_version
+
+    def flaky(**kwargs):
+        if kwargs["fair_value"] == 777.0:
+            raise RuntimeError("version rota")
+        return real(**kwargs)
+
+    monkeypatch.setattr(svc, "score_version", flaky)
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        out = svc.refresh_track_record(db, today=date(2026, 7, 20))
+    assert out["status"] == "partial" and out["errors_count"] == 1 and out["created"] == 1
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        rows = db.scalars(select(ThesisRealizedReturn).where(ThesisRealizedReturn.tenant_id == tenant_id)).all()
+        # Ni la v1 de la empresa rota: todo o nada por empresa.
+        assert [r.company_id for r in rows] == [good_id]
+
+
 # ------------------------------------------------------------------ API
 
 
