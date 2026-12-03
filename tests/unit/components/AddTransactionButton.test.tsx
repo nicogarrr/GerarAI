@@ -108,6 +108,27 @@ describe('AddTransactionButton (Nueva inversión)', () => {
         expect(within(dialog).queryAllByRole('alert')).toHaveLength(0);
     });
 
+    it('un rechazo del ledger no reaparece al cancelar y reabrir', async () => {
+        addTransaction.mockResolvedValueOnce({ success: false, error: 'No puedes vender más de lo que tienes.' });
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok',
+            stocks: [{ symbol: 'SAN.MC', name: 'Banco Santander SA', exchange: 'BME', type: 'Common Stock', isInWatchlist: false }],
+        });
+        let dialog = await openDialog();
+        await pickTicker(dialog, 'santander', 'SAN.MC');
+        fireEvent.change(within(dialog).getByLabelText('Cantidad'), { target: { value: '1' } });
+        fireEvent.change(within(dialog).getByLabelText(/^Precio/), { target: { value: '4' } });
+        fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar inversión' }).closest('form')!);
+        await flush();
+        expect(within(dialog).getByText('No puedes vender más de lo que tienes.')).toBeInTheDocument();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+        await flush(300);
+        fireEvent.click(screen.getByRole('button', { name: /Añadir inversión/ }));
+        await flush();
+        dialog = screen.getAllByRole('dialog').find((d) => d.querySelector('form'))!;
+        expect(within(dialog).queryByText('No puedes vender más de lo que tienes.')).toBeNull();
+    });
+
     it('cerrar con Esc tras un error tampoco deja los avisos al reabrir', async () => {
         let dialog = await openDialog();
         fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar inversión' }).closest('form')!);

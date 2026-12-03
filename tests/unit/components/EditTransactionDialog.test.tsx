@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { toast } from 'sonner';
 import EditTransactionDialog from '@/components/portfolio/EditTransactionDialog';
 
 const base = {
@@ -73,6 +74,49 @@ describe('EditTransactionDialog símbolo inválido con otro #symbol en la págin
         } finally {
             decoy.remove();
         }
+    });
+});
+
+describe('EditTransactionDialog rechazo del ledger', () => {
+    beforeEach(() => updateTransaction.mockReset());
+
+    it('un rechazo conocido se queda como alerta en el diálogo, no se pierde en un toast', async () => {
+        updateTransaction.mockResolvedValueOnce({ success: false, error: 'No puedes vender más de lo que tienes.' });
+        const dialog = await open({ ...base });
+        await act(async () => {
+            fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar cambios' }).closest('form')!);
+        });
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('No puedes vender más de lo que tienes.');
+        expect(toast.error).not.toHaveBeenCalled();
+        expect(dialog).toBeInTheDocument();
+    });
+
+    it('mientras se reintenta el aviso anterior desaparece', async () => {
+        let finish!: (value: unknown) => void;
+        updateTransaction.mockResolvedValueOnce({ success: false, error: 'Rechazado por el ledger.' }).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+        const dialog = await open({ ...base });
+        const submit = async () => act(async () => { fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar cambios' }).closest('form')!); });
+        await submit();
+        await within(dialog).findByRole('alert');
+        await submit();
+        expect(within(dialog).queryByRole('alert')).toBeNull();
+        await act(async () => { finish(undefined); });
+    });
+
+    it('el aviso se limpia al reintentar y al reabrir', async () => {
+        updateTransaction.mockResolvedValueOnce({ success: false, error: 'Rechazado por el ledger.' }).mockResolvedValueOnce({ success: false, error: 'Otro motivo.' });
+        let dialog = await open({ ...base });
+        const submit = async () => act(async () => { fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar cambios' }).closest('form')!); });
+        await submit();
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Rechazado por el ledger.');
+        await submit();
+        expect(within(dialog).getAllByRole('alert')).toHaveLength(1);
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('Otro motivo.');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        fireEvent.click(screen.getByRole('button', { name: /Editar transacción/ }));
+        dialog = await screen.findByRole('dialog');
+        expect(within(dialog).queryByRole('alert')).toBeNull();
     });
 });
 
