@@ -145,9 +145,9 @@ describe('/screeners/[screenId]: cobertura de ramas', () => {
   it('criterio sin dato o no evaluable dice SIN DATO, no NO CUMPLE; el incumplimiento real sigue diciendo NO CUMPLE', async () => {
     mocks.runSavedScreen.mockResolvedValueOnce(resultOf({
       company_count: 1,
-      match_count: 0,
+      match_count: 1,
       results: [
-        rowOf({ matched: false, criteria: [
+        rowOf({ matched: true, criteria: [
           { left: 'net_debt_to_ebitda', operator: '<=', right: '2', passed: false, missing_fields: ['net_debt'] },
           { left: 'fcf_margin', operator: '>', right: '0.1', passed: false, status: 'unevaluable' },
           { left: 'pe', operator: '<', right: '15', passed: false, left_value: '30', right_value: '15' },
