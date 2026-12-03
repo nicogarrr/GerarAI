@@ -302,7 +302,7 @@ def test_plan_question_reads_plan_and_underweight_targets(db):
     assert "BBB: 0,00 % actual frente a 20,00 % objetivo, hueco de $20.00" in response.answer
     assert "Tech:" not in response.answer
     assert response.sources == [{"type": "investment_plan", "id": "plan", "title": "Plan de inversión", "url": "/plan"}]
-    assert "Valor de la cartera usado: $100.00" in response.answer
+    assert "caja incluida ($100.00)" in response.answer
     assert "no una orden" in response.answer
     assert response.llm_trace["provider_calls"] == 0
 
@@ -314,6 +314,37 @@ def test_plan_question_empty_portfolio_shows_no_zero_gap(db):
     response = asyncio.run(ChatService().answer(db, "Tengo 500 € este mes. Según mi plan, ¿qué compro?", "portfolio", None))
     assert "BBB: 0,00 % actual frente a 100,00 % objetivo." in response.answer
     assert "hueco de $0.00" not in response.answer
+def test_plan_question_translates_sector_and_states_denominator(db):
+    """QA: el chat escribia «Financials: 36,6 %» en inglés y sin denominador."""
+    a = company(db, "AAA")
+    a.sector = "Financials"
+    b = company(db, "BBB")
+    b.sector = "Tech"
+    _plan_setup(db, [
+        {"kind": "sector", "label": "Financials", "target_pct": 100, "band_pct": 5},
+        {"kind": "asset_class", "label": "Cash", "target_pct": 40, "band_pct": 5},
+    ])
+    for c in (a, b):
+        db.add(Position(tenant_id=1, company_id=c.id, quantity=Decimal("1"), average_cost=Decimal("100"), currency="USD", base_currency="USD", as_of=date.today(), market_value=Decimal("100"), market_value_base=Decimal("100")))
+    db.commit()
+    response = asyncio.run(ChatService().answer(db, "Tengo 500 € este mes. Según mi plan, ¿qué compro?", "portfolio", None))
+    assert "Financials:" not in response.answer
+    assert "Servicios financieros: 50,00 % actual frente a 100,00 % objetivo" in response.answer
+    assert "Caja: 0,00 % actual frente a 40,00 % objetivo" in response.answer
+    assert "caja incluida ($200.00)" in response.answer
+    assert "reparte solo entre posiciones" in response.answer
+
+
+def test_plan_question_other_asset_classes_are_not_renamed_cash(db):
+    """Mutante A1 (#6785): sin la guarda label == "Cash", «Renta fija» saldria como «Caja»."""
+    a = company(db, "AAA")
+    a.sector = "Tech"
+    _plan_setup(db, [{"kind": "asset_class", "label": "Renta fija", "target_pct": 50, "band_pct": 5}])
+    db.add(Position(tenant_id=1, company_id=a.id, quantity=Decimal("1"), average_cost=Decimal("100"), currency="USD", base_currency="USD", as_of=date.today(), market_value=Decimal("100"), market_value_base=Decimal("100")))
+    db.commit()
+    response = asyncio.run(ChatService().answer(db, "Tengo 500 € este mes. Según mi plan, ¿qué compro?", "portfolio", None))
+    assert "Renta fija: 0,00 % actual frente a 50,00 % objetivo" in response.answer
+    assert "Caja:" not in response.answer
 
 
 def test_plan_question_without_plan_is_honest(db):
