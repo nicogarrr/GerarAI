@@ -11,6 +11,7 @@ import { getParticipationFilings } from '@/lib/actions/research.actions';
 import { ParticipationFilingsPanel } from '@/components/research/ParticipationFilingsPanel';
 import { FactTable } from '@/components/research/FactsPanels';
 import BlockedValuation from '@/components/research/BlockedValuation';
+import { DecisionDefensibilityPanel, type DefensibilityThesis } from '@/components/research/DecisionDefensibilityPanel';
 import { ThesisSummary } from '@/components/research/ThesisSummary';
 import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
 import { CompanyNavigation } from '@/components/research/CompanyNavigation';
@@ -1515,6 +1516,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           ticker={ticker}
           version={data.historyDetail.history.filter((entry) => entry.status === 'published').reduce<number | null>((a, entry) => (a === null ? entry.version : Math.max(a, entry.version)), null)}
         />
+        {data.thesis ? (
+          <DecisionDefensibilityPanel
+            claimsCount={data.claims.length}
+            currency={company.currency}
+            modelPublishable={snapshot?.model_summary?.publishable}
+            ratingLabel={data.thesis.rating ? label(data.thesis.rating, locale) : t('research.notAvailable')}
+            statusLabel={data.thesis.status ? label(data.thesis.status, locale) : t('research.notAvailable')}
+            thesis={data.thesis as unknown as DefensibilityThesis}
+          />
+        ) : null}
         <div id="tesis-actual" style={{ scrollMarginTop: '5rem' }}>
         <Panel title={t('research.fichaCurrentThesis')}>
           {data.thesis ? (

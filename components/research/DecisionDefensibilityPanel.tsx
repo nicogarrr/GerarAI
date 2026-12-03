@@ -1,0 +1,212 @@
+import { Badge } from '@/components/ui/badge';
+import { Panel } from '@/components/ui/panel';
+import { getFormat, getT } from '@/lib/i18n/server';
+import {
+    isInferredCatalyst,
+    summarizeDefensibility,
+    type DefensibilityCatalyst,
+} from '@/lib/research/defensibility';
+
+type Catalyst = DefensibilityCatalyst;
+
+export type DefensibilityThesis = {
+    version?: number | null;
+    status?: string | null;
+    rating?: string | null;
+    expected_value?: number | string | null;
+    margin_of_safety?: number | string | null;
+    current_price?: number | string | null;
+    source_coverage_score?: number | null;
+    created_at?: string | null;
+    missing_inputs?: string[] | null;
+    catalysts?: unknown[] | null;
+    invalidation_rules?: unknown[] | null;
+    valuation_basis?: {
+        valuation_publishable?: boolean | null;
+        insufficient_signature?: { missing_inputs?: string[] | null } | null;
+        value_currency?: string | null;
+    } | null;
+};
+
+function asCatalysts(raw: unknown[] | null | undefined): Catalyst[] {
+    return (raw ?? []).filter((item): item is Catalyst => Boolean(item) && typeof item === 'object');
+}
+
+function invalidationText(rule: unknown): string | null {
+    if (typeof rule === 'string') return rule;
+    if (!rule || typeof rule !== 'object') return null;
+    const item = rule as Record<string, unknown>;
+    const description = item.description ?? item.descripcion ?? item.detail;
+    if (typeof description === 'string' && description.trim()) return description;
+    const metric = item.metric ?? item.metric_key;
+    const operator = item.operator ?? item.condition;
+    const threshold = item.threshold ?? item.value;
+    const parts = [metric, operator, threshold].filter((part) => part !== null && part !== undefined);
+    return parts.length ? parts.map(String).join(' ') : null;
+}
+
+function numeric(value: number | string | null | undefined): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * «¿Por qué esta decisión es defendible?»: une veredicto, valoración,
+ * catalizadores (real vs inferido), reglas de invalidación, evidencia y datos
+ * que faltan. Cada catalizador muestra fuente y fecha; lo inferido se marca.
+ */
+export async function DecisionDefensibilityPanel({
+    thesis,
+    claimsCount,
+    currency,
+    ratingLabel,
+    statusLabel,
+    modelPublishable,
+}: {
+    thesis: DefensibilityThesis;
+    claimsCount: number;
+    currency: string;
+    ratingLabel: string;
+    statusLabel: string;
+    modelPublishable?: boolean | null;
+}) {
+    const [t, f] = await Promise.all([getT(), getFormat()]);
+    const catalysts = asCatalysts(thesis.catalysts);
+    const publishable = thesis.valuation_basis?.valuation_publishable ?? modelPublishable ?? null;
+    const { real, inferred, verdict } = summarizeDefensibility(catalysts, publishable);
+    const rules = (thesis.invalidation_rules ?? [])
+        .map(invalidationText)
+        .filter((item): item is string => Boolean(item));
+    const missing =
+        thesis.missing_inputs ??
+        thesis.valuation_basis?.insufficient_signature?.missing_inputs ??
+        [];
+    const expected = numeric(thesis.expected_value);
+    const margin = numeric(thesis.margin_of_safety);
+    const coverage = numeric(thesis.source_coverage_score);
+    const verdictTone =
+        verdict === 'strong'
+            ? 'border-teal-700/70 bg-teal-950/20 text-teal-200'
+            : verdict === 'partial'
+              ? 'border-amber-800/70 bg-amber-950/20 text-amber-200'
+              : 'border-red-900/70 bg-red-950/20 text-red-200';
+
+    const catalystRow = (item: Catalyst, index: number) => {
+        const inferredItem = isInferredCatalyst(item);
+        const date = item.date ? f.formatDate(item.date) : t('research.defensibility.noneDeclared');
+        return (
+            <li key={`${item.label}-${item.date}-${index}`} className="flex flex-col gap-1 border-t border-gray-800/70 py-2 first:border-t-0 first:pt-0">
+                <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={inferredItem ? 'neutral' : 'outline'} className={inferredItem ? '' : 'border-teal-800/70 text-teal-200'}>
+                        {t(inferredItem ? 'research.defensibility.inferred' : 'research.defensibility.official')}
+                    </Badge>
+                    <span className="min-w-0 flex-1 text-sm text-gray-200">{item.label ?? '—'}</span>
+                </div>
+                <p className="text-xs text-gray-400">
+                    {t('research.defensibility.date')}: <span className="tabular-nums text-gray-300">{date}</span>
+                    {' · '}
+                    {t('research.defensibility.source')}: <span className="text-gray-300">{item.source ?? '—'}</span>
+                    {!inferredItem && item.confirmed === true ? ' · confirmada' : ''}
+                </p>
+            </li>
+        );
+    };
+
+    return (
+        <Panel
+            className="scroll-mt-24"
+            data-testid="decision-defensibility"
+            description={t('research.defensibility.subtitle')}
+            title={t('research.defensibility.title')}
+        >
+            <div className={`rounded-xl border p-4 ${verdictTone}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline" className="border-current text-current">
+                        {t(`research.defensibility.${verdict}`)}
+                    </Badge>
+                    <span className="text-sm">
+                        {t(`research.defensibility.${verdict}Detail`)}
+                    </span>
+                </div>
+            </div>
+
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3">
+                    <dt className="text-xs uppercase tracking-wide text-gray-500">{t('research.defensibility.decision')}</dt>
+                    <dd className="mt-1 text-sm text-gray-200">
+                        {ratingLabel}
+                        {expected !== null ? ` · ${f.formatPrice(expected, currency)}` : ''}
+                        {margin !== null ? ` · ${f.formatPercent(margin)}` : ''}
+                    </dd>
+                </div>
+                <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3">
+                    <dt className="text-xs uppercase tracking-wide text-gray-500">{t('research.defensibility.evidence')}</dt>
+                    <dd className="mt-1 text-sm text-gray-200">
+                        {t('research.defensibility.claims', { count: claimsCount })}
+                        {coverage !== null ? ` · ${t('research.defensibility.coverage', { score: f.formatNumber(coverage, { maximumFractionDigits: 0 }) })}` : ''}
+                    </dd>
+                    <dd className="mt-1 text-xs text-gray-400">
+                        {t('research.defensibility.lastVersion', {
+                            version: thesis.version ?? '—',
+                            status: statusLabel,
+                            date: thesis.created_at ? f.formatDate(thesis.created_at) : '—',
+                        })}
+                    </dd>
+                </div>
+            </dl>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <section aria-label={t('research.defensibility.catalystsReal')}>
+                    <h3 className="text-sm font-semibold text-gray-100">
+                        {t('research.defensibility.catalystsReal')} <span className="text-gray-400">({real.length})</span>
+                    </h3>
+                    {real.length ? (
+                        <ul className="mt-2">{real.slice(0, 4).map(catalystRow)}</ul>
+                    ) : (
+                        <p className="mt-2 text-sm text-gray-400">{t('research.defensibility.noCatalysts')}</p>
+                    )}
+                </section>
+                <section aria-label={t('research.defensibility.catalystsInferred')}>
+                    <h3 className="text-sm font-semibold text-gray-100">
+                        {t('research.defensibility.catalystsInferred')} <span className="text-gray-400">({inferred.length})</span>
+                    </h3>
+                    {inferred.length ? (
+                        <ul className="mt-2">{inferred.slice(0, 3).map(catalystRow)}</ul>
+                    ) : (
+                        <p className="mt-2 text-sm text-gray-400">{t('research.defensibility.noCatalysts')}</p>
+                    )}
+                </section>
+            </div>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <section>
+                    <h3 className="text-sm font-semibold text-gray-100">
+                        {t('research.defensibility.invalidationRules')} <span className="text-gray-400">({rules.length})</span>
+                    </h3>
+                    {rules.length ? (
+                        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-300">
+                            {rules.slice(0, 3).map((rule, index) => <li key={`${rule}-${index}`}>{rule}</li>)}
+                        </ul>
+                    ) : (
+                        <p className="mt-2 text-sm text-gray-400">{t('research.defensibility.noRules')}</p>
+                    )}
+                </section>
+                <section>
+                    <h3 className="text-sm font-semibold text-gray-100">{t('research.defensibility.missingData')}</h3>
+                    {missing.length ? (
+                        <ul className="mt-2 flex flex-wrap gap-2">
+                            {missing.map((item) => <li key={item}><Badge variant="neutral">{item}</Badge></li>)}
+                        </ul>
+                    ) : (
+                        <p className="mt-2 text-sm text-gray-400">{t('research.defensibility.noneDeclared')}</p>
+                    )}
+                </section>
+            </div>
+
+            <p className="mt-4 border-t border-gray-800 pt-3 text-xs leading-5 text-gray-500">
+                {t('research.defensibility.note')}
+            </p>
+        </Panel>
+    );
+}
