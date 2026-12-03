@@ -13,7 +13,6 @@ import AccessRequestForm from "@/components/forms/AccessRequestForm";
 import AccountStatusNotice from "@/components/auth/AccountStatusNotice";
 import {afterSignUpRoute, cuentaPendienteHref, type PendingAccountState} from "@/lib/auth/pending-account";
 import {useRouter} from "next/navigation";
-import {toast} from "sonner";
 import React from "react";
 
 /**
@@ -34,6 +33,10 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
     // form declara method="post" como segunda barrera.
     const [hydrated, setHydrated] = React.useState(false);
     React.useEffect(() => { setHydrated(true); }, []);
+    // El fallo se queda en pantalla como alerta (un toast desaparece antes de poder leerlo) y recibe el foco.
+    const [formError, setFormError] = React.useState<{ title: string; description: string } | null>(null);
+    const errorRef = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => { if (formError) errorRef.current?.focus(); }, [formError]);
     const {
         register,
         handleSubmit,
@@ -52,6 +55,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
     }, );
 
     const onSubmit = async (data: SignUpFormData) => {
+        setFormError(null);
         try {
             const result = await signUpWithEmail(data);
             if (result.success) {
@@ -73,13 +77,9 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 window.history.replaceState(null, '', cuentaPendienteHref(route));
                 return;
             }
-            toast.error(t('auth.signUp.failedTitle'), {
-                description: result.error ?? t('auth.signUp.failedFallback'),
-            });
+            setFormError({ title: t('auth.signUp.failedTitle'), description: result.error ?? t('auth.signUp.failedFallback') });
         } catch (e) {
-            toast.error(t('auth.signUp.failedTitle'), {
-                description: e instanceof Error ? e.message : t('auth.signUp.unexpectedError')
-            })
+            setFormError({ title: t('auth.signUp.failedTitle'), description: e instanceof Error ? e.message : t('auth.signUp.unexpectedError') });
         }
     }
 
@@ -238,6 +238,13 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         <p id="acceptTerms-error" className="mt-2 text-sm text-red-400" role="alert">{errors.acceptTerms.message}</p>
                     ) : null}
                 </div>
+
+                {formError ? (
+                    <div ref={errorRef} tabIndex={-1} id="sign-up-error" role="alert" className="mt-5 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200 outline-none">
+                        <p className="font-medium">{formError.title}</p>
+                        <p className="mt-1">{formError.description}</p>
+                    </div>
+                ) : null}
 
                 <Button type="submit" disabled={!hydrated || isSubmitting || !signUpOpen} className="brand-btn w-full mt-5">
                     {isSubmitting ? t('auth.signUp.submitting') : signUpOpen ? t('auth.signUp.submitOpen') : t('auth.signUp.submitClosed')}

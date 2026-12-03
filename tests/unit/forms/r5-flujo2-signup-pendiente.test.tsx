@@ -52,7 +52,10 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
     it('error del servidor: toast con el motivo y sin pantalla de estado', async () => {
         signUpWithEmail.mockResolvedValue({ success: false, error: 'Email ya registrado' });
         await submitValidForm();
-        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: 'Email ya registrado' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Email ya registrado');
+        expect(alert).toHaveFocus();
+        expect(toastError).not.toHaveBeenCalled();
         expect(replaceState).not.toHaveBeenCalled();
         expect(push).not.toHaveBeenCalled();
     });
@@ -60,19 +63,45 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
     it('error del servidor sin motivo: descripción genérica', async () => {
         signUpWithEmail.mockResolvedValue({ success: false });
         await submitValidForm();
-        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: expect.any(String) }));
+        const alert = await screen.findByRole('alert');
+        expect((alert.textContent ?? '').length).toBeGreaterThan(10);
+        expect(alert).toHaveFocus();
     });
 
     it('la acción lanza Error: el toast muestra su mensaje', async () => {
         signUpWithEmail.mockRejectedValue(new Error('boom de red'));
         await submitValidForm();
-        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: 'boom de red' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('boom de red');
+        expect(alert).toHaveFocus();
     });
 
     it('la acción lanza algo que no es Error: mensaje inesperado genérico', async () => {
         signUpWithEmail.mockRejectedValue('fallo opaco');
         await submitValidForm();
-        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: expect.any(String) }));
+        const alert = await screen.findByRole('alert');
+        expect((alert.textContent ?? '').length).toBeGreaterThan(10);
+        expect(alert).toHaveFocus();
+    });
+
+    it('un reintento correcto quita la alerta del fallo anterior', async () => {
+        signUpWithEmail.mockResolvedValueOnce({ success: false, error: 'Email ya registrado' });
+        await submitValidForm();
+        await screen.findByRole('alert');
+        signUpWithEmail.mockResolvedValueOnce({ success: true, accountStatus: 'pending' });
+        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        await screen.findByRole('heading', { name: 'Cuenta creada. Pendiente de aprobación' });
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('el progreso de un reintento tras un fallo no deja la alerta vieja', async () => {
+        signUpWithEmail.mockResolvedValueOnce({ success: false, error: 'Email ya registrado' });
+        await submitValidForm();
+        await screen.findByRole('alert');
+        signUpWithEmail.mockReturnValueOnce(new Promise(() => {}));
+        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        await waitFor(() => expect(signUpWithEmail).toHaveBeenCalledTimes(2));
+        expect(screen.queryByText('Email ya registrado')).toBeNull();
     });
 
     it('aprobada: entra directo a /inicio sin tocar la URL a mano', async () => {
