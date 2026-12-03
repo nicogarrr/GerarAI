@@ -370,7 +370,8 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
 
             {testResult ? (
                 <p
-                    aria-live="polite"
+                    // Un fallo se anuncia como alerta; el éxito, como estado cortés.
+                    {...(testResult.ok ? { role: 'status', 'aria-live': 'polite' as const } : { role: 'alert' })}
                     className={testResult.ok ? 'text-sm text-teal-300' : 'text-sm text-amber-300'}
                 >
                     {testResult.message}
