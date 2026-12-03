@@ -105,3 +105,35 @@ suite-chunk-103 :: 174 passed, 1 warning in 6.50s
 suite-chunk-104 :: 89 passed, 1 warning in 8.96s
 suite-chunk-105 :: 90 passed, 1 warning in 8.02s
 suite-chunk-106 :: 88 passed, 1 warning in 7.43s
+suite-chunk-107 :: 80 passed, 1 warning in 6.74s
+suite-chunk-108 :: 44 passed, 1 warning in 5.88s
+suite-chunk-109 :: 41 passed, 2 warnings in 11.97s
+suite-chunk-110 :: 93 passed, 1 warning in 12.24s
+suite-chunk-111 :: 80 passed, 1 warning in 5.33s
+suite-chunk-112 :: 71 passed, 2 warnings in 11.46s
+suite-chunk-113 :: 107 passed, 1 warning in 7.89s
+suite-chunk-114 :: 86 passed, 1 warning in 8.20s
+suite-chunk-115 :: 117 passed, 2 warnings in 7.18s
+suite-chunk-116 :: 33 passed, 1 warning in 4.91s
+suite-chunk-117 :: 65 passed, 1 warning in 9.26s
+suite-chunk-118 :: 97 passed, 2 warnings in 20.90s
+suite-chunk-119 :: 79 passed, 5 warnings in 8.30s
+suite-chunk-120 :: 75 passed, 2 warnings in 14.77s
+suite-chunk-121 :: 78 passed, 1 warning in 8.14s
+suite-chunk-122 :: 53 passed, 2 warnings in 9.03s
+suite-chunk-123 :: 94 passed, 1 warning in 5.35s
+suite-chunk-124 :: 1069 passed, 1 warning in 6.78s
+suite-chunk-125 :: 65 passed, 2 warnings in 13.62s
+suite-chunk-126 :: 37 passed, 2 warnings in 9.96s
+suite-chunk-127 :: 211 passed, 4 warnings in 13.52s
+suite-chunk-128 :: 83 passed, 3 skipped, 2 warnings in 11.43s
+suite-chunk-129 :: 88 passed, 1 warning in 14.71s
+suite-chunk-130 :: 37 passed, 1 warning in 6.91s
+suite-chunk-131 :: 40 passed, 1 warning in 5.60s
+suite-chunk-132 :: 88 passed, 1 warning in 14.26s
+suite-chunk-133 :: 97 passed, 1 warning in 9.51s
+suite-chunk-134 :: 81 passed, 1 warning in 15.15s
+suite-chunk-135 :: 86 passed, 1 skipped, 1 warning in 8.68s
+suite-chunk-136 :: 87 passed, 2 warnings in 28.02s
+suite-chunk-137 :: 136 passed, 4 warnings in 25.83s
+suite-chunk-138 :: 158 passed, 1 warning in 109.73s (0:01:49)
