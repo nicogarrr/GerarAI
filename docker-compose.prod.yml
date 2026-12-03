@@ -69,6 +69,9 @@ x-app-env: &app-env
   CHAT_TELEMETRY_RETENTION_DAYS: ${CHAT_TELEMETRY_RETENTION_DAYS:-90}
   ERROR_TRACKING_DSN: ${ERROR_TRACKING_DSN:-}
   ERROR_TRACKING_ENVIRONMENT: ${ERROR_TRACKING_ENVIRONMENT:-production}
+  # URL publica para el CTA de los correos (resumen diario). Vacia = el correo
+  # sale sin boton; nunca se inventa un enlace.
+  APP_URL: ${APP_URL:-}
 
 # Pool de BD de los workers: 4 conexiones + 2 de overflow por proceso (el
 # carril default sube a 8+2 por sus 4 hilos). Con 9 workers + scheduler son
