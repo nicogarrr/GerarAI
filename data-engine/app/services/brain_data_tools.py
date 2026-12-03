@@ -25,7 +25,7 @@ from app.models import (
     ThesisVersion,
 )
 from app.schemas import ChatResponse
-from app.services.investment_plan_service import InvestmentPlanService
+from app.services.investment_plan_service import InvestmentPlanService, sector_label_es
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.screener_fundamentals import load_screener_ratios
 from app.valuation.margin_convention import historical_margin_note
@@ -441,13 +441,31 @@ def _plan_answer(db: Session) -> ChatResponse:
         for d in sorted(below, key=lambda d: d["deviation_pct"]):
             amount = by_label.get(d["label"], {}).get("gap_base")
             extra = f", hueco de {_money(amount, cur)} para llegar al objetivo" if amount is not None else ""
-            lines.append(f"- {d['label']}: {_number(d['current_pct'])} % actual frente a {_number(d['target_pct'])} % objetivo{extra}.")
+            lines.append(f"- {_plan_target_label(d)}: {_number(d['current_pct'])} % actual frente a {_number(d['target_pct'])} % objetivo{extra}.")
     elif drift["deviations"]:
         lines.append("Ningún objetivo del plan está por debajo de su banda.")
     else:
         lines.append("El plan no tiene objetivos de asignación guardados.")
-    lines.append(f"Valor de la cartera usado: {_money(drift['portfolio_value_base'], cur)}. Son las cifras de tu plan, no una orden ni una recomendación nueva.")
+    lines.append(
+        f"Porcentajes sobre el valor total de la cartera, caja incluida "
+        f"({_money(drift['portfolio_value_base'], cur)}); el gráfico de cartera reparte solo entre posiciones. "
+        "Son las cifras de tu plan, no una orden ni una recomendación nueva."
+    )
     return _response(lines, sources, "investment_plan")
+
+
+def _plan_target_label(deviation: dict) -> str:
+    """Etiqueta del objetivo tal y como la ve el usuario en /plan.
+
+    Los sectores llegan en inglés del maestro («Financials») y la caja como
+    «Cash»: el chat los escribe como la web («Servicios financieros», «Caja»).
+    """
+    label = str(deviation["label"])
+    if deviation.get("kind") == "sector":
+        return sector_label_es(label)
+    if deviation.get("kind") == "asset_class" and label == "Cash":
+        return "Caja"
+    return label
 
 
 def _pct(value) -> str:

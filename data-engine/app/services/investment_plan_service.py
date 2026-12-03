@@ -80,6 +80,11 @@ _SECTOR_DISPLAY_ES = {
 _ASSET_CLASS_ALIASES = {"Cash": ("Caja", "Efectivo", "Liquidez")}
 
 
+def sector_label_es(label: str) -> str:
+    """Sector como lo muestra la web (misma correspondencia que lib/labels.ts)."""
+    return _SECTOR_DISPLAY_ES.get(label, label)
+
+
 def _plain_label(value: str) -> str:
     """Etiqueta comparable: sin tildes, sin mayusculas ni espacios extra."""
     decomposed = unicodedata.normalize("NFKD", value)
