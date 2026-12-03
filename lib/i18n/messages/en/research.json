@@ -1345,6 +1345,9 @@
     "statusRejected": "rejected",
     "meta": "Lesson #{id} · decision #{decision} · review #{review}",
     "noLink": "not linked",
+    "updateFormAria": "Edit the lesson {lesson}",
+    "approveFormAria": "Approve the lesson {lesson}",
+    "rejectFormAria": "Reject the lesson {lesson}",
     "taxonomy": {
       "overestimatingTam": "Overestimating the TAM",
       "underestimatingDilution": "Underestimating dilution",
@@ -1434,7 +1437,8 @@
     "promisedExpected": "promised {date} · expected {period}",
     "actual": "actual {value}",
     "pending": "pending",
-    "methodNote": "Method: {method}. Results depend on how metrics map to canonical ones and on the reported facts available."
+    "methodNote": "Method: {method}. Results depend on how metrics map to canonical ones and on the reported facts available.",
+    "explanationFormAria": "Save the explanation of the promise {promise}"
   },
   "terminalSection": {
     "coverage": "Coverage",

@@ -1345,6 +1345,9 @@
     "statusRejected": "rechazada",
     "meta": "Lección #{id} · decisión #{decision} · revisión #{review}",
     "noLink": "sin vínculo",
+    "updateFormAria": "Editar la lección {lesson}",
+    "approveFormAria": "Aprobar la lección {lesson}",
+    "rejectFormAria": "Rechazar la lección {lesson}",
     "taxonomy": {
       "overestimatingTam": "Sobrestimar el mercado potencial (TAM)",
       "underestimatingDilution": "Infravalorar la dilución",
@@ -1434,7 +1437,8 @@
     "promisedExpected": "prometida {date} · esperada {period}",
     "actual": "real {value}",
     "pending": "pendiente",
-    "methodNote": "Método: {method}. Los resultados dependen del mapeo de métricas canónicas y de los hechos reportados disponibles."
+    "methodNote": "Método: {method}. Los resultados dependen del mapeo de métricas canónicas y de los hechos reportados disponibles.",
+    "explanationFormAria": "Guardar la explicación de la promesa {promise}"
   },
   "terminalSection": {
     "coverage": "Cobertura",
