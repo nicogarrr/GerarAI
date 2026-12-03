@@ -87,7 +87,8 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
     const sector = (name: string): string => (locale === 'en' ? name : etiquetaSector(name));
     const cashLabel = t('plan.kind.cash');
     const tickerPrefix = `${t('plan.kind.ticker')}: `;
-    const cashKey = `asset_class:${cashLabel}`;
+    const assetClassPrefix = `${t('plan.kind.assetClass')}: `;
+    const cashKey = `${assetClassPrefix}${cashLabel}`;
 
     /** Etiquetas de las claves que devuelve GET /api/plan
      *  (investment_plan_service.plan_metrics). Sin ellas la tarjeta pintaba la
@@ -175,7 +176,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 : key === 'amount_base' ? (currency ? f.formatMoney(item as number, currency) : t('common.na'))
                 : key === 'kind' ? PLAN_KIND[String(item)] ?? DRIFT_KIND[String(item)] ?? String(item)
                 : key === 'as_of' ? f.formatDate(item as string | null) : planValue(item, currency);
-            return `${FIELD_LABELS[key] ?? sector(key.replace(/^ticker:/, tickerPrefix).replace(/^asset_class:Cash$/, cashKey).replaceAll('_', ' '))}: ${text}`;
+            return `${FIELD_LABELS[key] ?? sector(key.replace(/^ticker:/, tickerPrefix).replace(/^asset_class:Cash$/, cashKey).replace(/^asset_class:/, assetClassPrefix).replaceAll('_', ' '))}: ${text}`;
         });
             return [heading, ...lines].filter(Boolean).join('\n');
         }
@@ -193,7 +194,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
         // Detalle de la sugerencia (investment_plan_service): el backend lo manda en castellano.
         const drift = locale === 'en' ? /^([\s\S]+) está (\S+) puntos por (debajo|encima) del objetivo$/.exec(cleanText) : null;
         if (drift) return t(drift[3] === 'debajo' ? 'plan.values.belowTarget' : 'plan.values.aboveTarget', { label: drift[1], points: drift[2] });
-        return statusLabels[text] ?? sector(cleanText.replace(/^ticker:/, tickerPrefix).replace(/^asset_class:Cash$/, cashKey));
+        return statusLabels[text] ?? sector(cleanText.replace(/^ticker:/, tickerPrefix).replace(/^asset_class:Cash$/, cashKey).replace(/^asset_class:/, assetClassPrefix));
     }
     const planMoney = (value: unknown, record: DataRecord) =>
         typeof record.base_currency === 'string' ? f.formatMoney(value as number | string | null, record.base_currency) : t('common.na');

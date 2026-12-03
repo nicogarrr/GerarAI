@@ -55,4 +55,10 @@ describe('PlanView: missing_fx y Cash en es-ES', () => {
         expect(text).toContain('Clase de activo: Caja');
         expect(text).not.toContain('Cash');
     });
+    it('la clave asset_class:Cash de los pesos se lee «Clase de activo: Caja», sin «asset class»', () => {
+        const text = render({ ...drift, current_weights: { 'ticker:AAPL': 40, 'asset_class:Cash': 10 } });
+        expect(text).toContain('Clase de activo: Caja');
+        expect(text).not.toContain('asset class');
+        expect(text).not.toContain('asset_class');
+    });
 });
