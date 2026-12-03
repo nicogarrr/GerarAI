@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LocaleProvider } from '@/lib/i18n/client';
+import { createTranslator } from '@/lib/i18n/translate';
 import type { LlmSettings } from '@/lib/actions/llm-settings.actions';
 
 // Cobertura de interacciones de LlmSettingsForm (puerta 85/85 por archivo,
@@ -88,6 +90,39 @@ describe('interacciones del formulario LLM', () => {
         fireEvent.submit(container.querySelector('form')!);
         await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
         expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('cliente desfasado: el aviso ofrece Recargar y lo ejecuta', async () => {
+        const reload = vi.fn();
+        const original = window.location;
+        Object.defineProperty(window, 'location', { configurable: true, value: { ...original, reload } });
+        try {
+            mocks.saveLlmSettings.mockRejectedValueOnce(new Error('Failed to find Server Action'));
+            const { container } = render(<LlmSettingsForm initial={base} />);
+            fireEvent.submit(container.querySelector('form')!);
+            await screen.findByRole('alert');
+            fireEvent.click(screen.getByRole('button', { name: createTranslator('es')('errors.friendly.reload') }));
+            expect(reload).toHaveBeenCalledTimes(1);
+        } finally {
+            Object.defineProperty(window, 'location', { configurable: true, value: original });
+        }
+    });
+
+    it('un fallo que no es de cliente desfasado no ofrece Recargar', async () => {
+        mocks.saveLlmSettings.mockRejectedValueOnce(new Error('fallo'));
+        const { container } = render(<LlmSettingsForm initial={base} />);
+        fireEvent.submit(container.querySelector('form')!);
+        await screen.findByRole('alert');
+        expect(screen.queryByRole('button', { name: createTranslator('es')('errors.friendly.reload') })).toBeNull();
+    });
+
+    it('en inglés el aviso de fallo está en inglés', async () => {
+        mocks.saveLlmSettings.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        const { container } = render(<LocaleProvider locale="en"><LlmSettingsForm initial={base} /></LocaleProvider>);
+        fireEvent.submit(container.querySelector('form')!);
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(createTranslator('en')('errors.friendly.offline'));
+        expect(alert).not.toHaveTextContent(createTranslator('es')('errors.friendly.offline'));
     });
 
     it('un fallo de red se explica con el mensaje de conexión, no con el texto técnico', async () => {

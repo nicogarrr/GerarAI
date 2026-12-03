@@ -20,7 +20,7 @@ import {
 import { useLocale, useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
-import { getFriendlyErrorMessage } from '@/lib/types/errors';
+import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
 
 /** Español por defecto (tests y llamadas sin hook). */
 const esT: TranslateFn = createTranslator('es');
@@ -123,7 +123,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState<LlmTestResult | null>(null);
     // Un fallo al guardar se queda en pantalla: un toast desaparece antes de poder leerlo y reintentar.
-    const [saveError, setSaveError] = useState<string | null>(null);
+    const [saveError, setSaveError] = useState<{ message: string; stale: boolean } | null>(null);
 
     const spec = status.providers.find((entry) => entry.id === provider);
     const isCustom = spec?.requires_custom_url === true;
@@ -169,7 +169,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
             setTestResult(null);
             toast.success(t('settings.llm.saved'));
         } catch (cause) {
-            setSaveError(getFriendlyErrorMessage(cause, { locale }));
+            setSaveError({ message: getFriendlyErrorMessage(cause, { locale }), stale: classifyError(cause) === 'stale' });
         } finally {
             setBusy(false);
         }
@@ -388,7 +388,15 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
                 {hasTestKey ? t('settings.llm.testHelpReady') : t('settings.llm.testHelpNoKey')}
             </p>
             {saveError ? (
-                <p role="alert" className="text-sm text-red-300">{saveError}</p>
+                <div className="flex flex-wrap items-center gap-3">
+                    <p role="alert" className="text-sm text-red-300">{saveError.message}</p>
+                    {/* Cliente desfasado tras un despliegue: reintentar no sirve hasta recargar (el toast antiguo ya ofrecía este botón). */}
+                    {saveError.stale ? (
+                        <Button className="min-h-11" onClick={() => window.location.reload()} type="button" variant="outline">
+                            {t('errors.friendly.reload')}
+                        </Button>
+                    ) : null}
+                </div>
             ) : null}
             <div className="flex flex-wrap gap-2">
                 <Button disabled={!hydrated || busy || !model.trim()} type="submit">
