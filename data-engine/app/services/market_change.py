@@ -15,6 +15,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.models.entities import Company, MarketPrice
+from app.services import movers_cache
 from app.services.price_units import listing_price
 from app.valuation.currency import listing_currency
 
@@ -24,7 +25,24 @@ from app.valuation.currency import listing_currency
 OFFICIAL_CLOSE_SOURCES = ("yfinance",)
 
 
+# Las sesiones comunes solo cambian al escribir cierres oficiales (invalidacion
+# de movers_cache) o al cambiar el dia: la clave lleva la fecha de hoy porque el
+# filtro `date <= hoy` depende de ella. TTL mayor que el de Movers: el dato es
+# dos fechas, y prod 2026-12-03 midio 2,1 s en frio / 40 ms en caliente.
+COMMON_SESSIONS_TTL_SECONDS = 300.0
+
+
 def common_sessions(db: Session) -> tuple:
+    """common_sessions cacheada (misma invalidacion que Movers + TTL propio)."""
+    return movers_cache.get_or_compute_keyed(
+        f"common_sessions:{date.today().isoformat()}",
+        lambda: _compute_common_sessions(db),
+        ttl=COMMON_SESSIONS_TTL_SECONDS,
+        nested=True,
+    )
+
+
+def _compute_common_sessions(db: Session) -> tuple:
     """(ultima sesion comun, sesion anterior) de market_prices.
 
     Una fecha cuenta como sesion si es laborable y tiene cierres de al menos la
