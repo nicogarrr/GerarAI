@@ -115,6 +115,10 @@ async def lifespan(_: FastAPI):
     with SessionLocal() as db:
         configure_model_aliases(db)
     validate_llm_configuration(settings)
+    from app.core import memdiag
+
+    if memdiag.gate_open(settings):
+        memdiag.start()
     if settings.app_env.lower() != "production":
         ensure_company_master()
     else:
@@ -461,6 +465,15 @@ app.include_router(
     prefix="/api/thesis",
     tags=["thesis"],
     dependencies=[Depends(enforce_public_ip_rate_limit)],
+)
+
+# Diagnostico de memoria: fuera de la firma Research OS (lo invoca el operador
+# dentro del contenedor) pero con flag apagada = 404, token propio y limite por IP.
+from app.api.routes.memory_diagnostics import router as memory_diagnostics_router  # noqa: E402
+
+app.include_router(
+    memory_diagnostics_router,
+    prefix="/api",
 )
 
 app.include_router(

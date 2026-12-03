@@ -304,6 +304,22 @@ def public_client_ip(request: Request, settings) -> str:
 async def enforce_public_ip_rate_limit(request: Request) -> None:
     """Limite por IP para rutas publicas sin identidad (feed ICS).
 
+    Cubo "public-feed", PUBLIC_FEED_LIMIT_PER_MINUTE.
+    """
+    await _enforce_ip_bucket(request, "public-feed", PUBLIC_FEED_LIMIT_PER_MINUTE)
+
+
+DIAGNOSTICS_LIMIT_PER_MINUTE = 10
+
+
+async def enforce_diagnostics_rate_limit(request: Request) -> None:
+    """Cubo propio por IP para el diagnostico de memoria: no agota el del ICS."""
+    await _enforce_ip_bucket(request, "memory-diagnostics", DIAGNOSTICS_LIMIT_PER_MINUTE)
+
+
+async def _enforce_ip_bucket(request: Request, bucket: str, limit: int) -> None:
+    """Limite por IP con cubo nombrado.
+
     La IP sale de public_client_ip (peer del socket; XFF solo de un proxy
     de la allowlist forwarded_allow_ips). En produccion falla cerrado (503)
     si Redis no responde, como el limite principal.
@@ -312,7 +328,7 @@ async def enforce_public_ip_rate_limit(request: Request) -> None:
     if not settings.rate_limit_enabled:
         return
     client_ip = public_client_ip(request, settings)
-    digest = hashlib.sha256(f"public-feed:{client_ip}".encode()).hexdigest()
+    digest = hashlib.sha256(f"{bucket}:{client_ip}".encode()).hexdigest()
     try:
         count, retry_after = await _record_hit(
             f"cavaai:rate:{digest}",
@@ -330,7 +346,7 @@ async def enforce_public_ip_rate_limit(request: Request) -> None:
             exc_summary(exc),
         )
         raise HTTPException(status_code=503, detail="Rate limit backend unavailable") from exc
-    if count > PUBLIC_FEED_LIMIT_PER_MINUTE:
+    if count > limit:
         raise HTTPException(
             status_code=429,
             detail="Rate limit exceeded",

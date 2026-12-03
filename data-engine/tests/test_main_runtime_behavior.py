@@ -30,13 +30,22 @@ def pools(monkeypatch):
     assert all(not pool._shutdown for pool in originals)
 
 
-@pytest.mark.parametrize("env,workers", [("production", True), ("development", False), ("test", False)])
-def test_lifespan_runs_only_environment_appropriate_steps(monkeypatch, pools, env, workers):
+@pytest.mark.parametrize("env,workers,diag", [
+    ("production", True, "off"), ("development", False, "off"), ("test", False, "off"),
+    ("production", True, "on"), ("production", True, "flag_sin_token"), ("production", True, "token_sin_flag"),
+])
+def test_lifespan_runs_only_environment_appropriate_steps(monkeypatch, pools, env, workers, diag):
     from app.api.routes import market
-    from app.core import gc_tuning, pool_probe, route_warmup, slow_query
+    from app.core import gc_tuning, memdiag, pool_probe, route_warmup, slow_query
     from app.workers import scheduler
 
-    settings = SimpleNamespace(app_env=env, model_fields_set={"app_env"}, workers_enabled=workers)
+    settings = SimpleNamespace(
+        app_env=env, model_fields_set={"app_env"}, workers_enabled=workers,
+        memory_diagnostics_enabled=diag in ("on", "flag_sin_token"),
+        memory_diagnostics_token="t" * 40 if diag in ("on", "token_sin_flag") else None,
+    )
+    diag_start = Mock()
+    monkeypatch.setattr(memdiag, "start", diag_start)
     monkeypatch.setattr(main, "get_settings", lambda: settings)
     db = SimpleNamespace(commit=Mock())
     monkeypatch.setattr(main, "SessionLocal", lambda: nullcontext(db))
@@ -63,6 +72,7 @@ def test_lifespan_runs_only_environment_appropriate_steps(monkeypatch, pools, en
             observed["validate_llm_configuration"].assert_called_once_with(settings)
     asyncio.run(run())
     assert all(pool._shutdown for pool in pools)
+    assert diag_start.call_count == (diag == "on")
     close.assert_called_once()
     assert themes_warmup.call_count == (env == "production")
     assert observed["init_db"].call_count == (env == "test")
