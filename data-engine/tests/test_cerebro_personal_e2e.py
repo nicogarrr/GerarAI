@@ -1325,3 +1325,70 @@ def test_extreme_pnl_pack_accepts_any_consistent_base_currency():
     # «¿divisa?» (sin código) no casa: el ticker no se juzga.
     unknown = "- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 ¿divisa?, P&L +1.500,00 ¿divisa? (+60,0 %)."
     assert epm("Tu peor posición es ASTS.", unknown) == []
+
+
+def test_thesis_rating_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import thesis_rating_mismatch as trm
+
+    pack = ("- POOL v2: estado publicada, rating compra; valor esperado 400,00 USD; hipótesis: Tesis de POOL.\n"
+            "- ASTS v2: estado publicada, rating compra; valor esperado 60,00 USD.\n"
+            "- KKR v1: estado borrador, rating mantener; sin criterios de invalidación escritos.")
+    # Atribuciones falsas: POOL y ASTS están en compra, KKR en mantener.
+    assert trm("Tu tesis de POOL tiene rating venta.", pack) == ["POOL"]
+    assert trm("KKR tiene rating venta.", pack) == ["KKR"]
+    # Atribuciones correctas anclan, con y sin «de».
+    assert trm("POOL tiene rating compra.", pack) == []
+    assert trm("KKR tiene rating de mantener.", pack) == []
+    # Ticker sin tesis en el pack: no se juzga aquí.
+    assert trm("GOOG tiene rating venta.", pack) == []
+    # Etiqueta fuera del vocabulario canónico: no se juzga aquí.
+    assert trm("POOL tiene rating especulativo.", pack) == []
+    # Pack sin líneas de tesis: no ancla.
+    assert trm("POOL tiene rating venta.", "sin tesis aquí") == []
+    # Una afirmación mala no frena el escaneo del resto.
+    assert trm("POOL tiene rating venta y ASTS tiene rating venta.", pack) == ["POOL", "ASTS"]
+    # Un ticker no juzgable NO frena el resto.
+    assert trm("GOOG tiene rating venta y POOL tiene rating venta.", pack) == ["POOL"]
+    # Variantes fuera del patrón estrecho: no se miden.
+    assert trm("El rating de POOL es venta.", pack) == []
+    assert trm("POOL tiene rating VENTA.", pack) == []
+    assert trm("ASTS mantiene rating compra tras la revisión.", pack) == []
+
+
+def test_thesis_rating_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Tu tesis de POOL tiene rating venta y valor esperado 400,00 USD (tesis).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿cuándo se invalidan mis tesis?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "rating_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: rating_no_anclado n=1 modelo=echo-model"]
+
+
+def test_thesis_rating_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="Tu tesis de POOL tiene rating venta y valor esperado 400,00 USD (tesis).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿cuándo se invalidan mis tesis?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "rating_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: rating_no_anclado n=1 modelo=llm"]
+
+
+def test_thesis_rating_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "thesis_rating_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_ratings_fallo" in msgs
