@@ -243,3 +243,145 @@ def test_liquidity_lateral_orders_by_unique_index_pathkey():
     sql = " ".join(quality._LIQUIDITY_LATERAL_PG.split())
     assert "ORDER BY company_id DESC, date DESC LIMIT :sessions" in sql
     assert "company_id = v.cid" in sql
+
+
+def test_latest_pb_lateral_sql_shape_and_tenant_scope(db):
+    from sqlalchemy.dialects import postgresql
+
+    captured = {}
+
+    class Result:
+        def all(self):
+            return []
+
+    class FakeDb:
+        info = {"tenant_id": 7}
+
+        def scalars(self, stmt):
+            captured["sql"] = str(stmt.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": False}))
+            captured["params"] = stmt.compile(dialect=postgresql.dialect()).params
+            return Result()
+
+    assert adapter._latest_pb_lateral(FakeDb(), [1, 2]) == {}
+    sql = " ".join(captured["sql"].split())
+    assert "JOIN LATERAL" in sql and "ORDER BY calculated_metrics.period DESC LIMIT" in sql
+    assert "calculated_metrics.tenant_id =" in sql
+    assert "calculated_metrics.id DESC" not in sql      # con tenant no hay desempate por id
+    params = captured["params"]
+    assert 7 in params.values()
+    assert "price_to_book" in params.values() and "valuation-v1" in params.values()
+    assert "calculated_metrics.metric =" in sql and "calculated_metrics.definition_version =" in sql
+    import re
+
+    limit_name = re.search(r"LIMIT %\((\w+)\)s", captured["sql"]).group(1)
+    assert params[limit_name] == 1
+
+
+def test_latest_pb_lateral_without_tenant_keeps_id_tiebreak():
+    from sqlalchemy.dialects import postgresql
+
+    seen = {}
+
+    class Result:
+        def all(self):
+            return []
+
+    class FakeDb:
+        info = {}
+
+        def scalars(self, stmt):
+            seen["sql"] = " ".join(str(stmt.compile(dialect=postgresql.dialect())).split())
+            return Result()
+
+    adapter._latest_pb_lateral(FakeDb(), [1])
+    assert "calculated_metrics.period DESC, calculated_metrics.id DESC" in seen["sql"]
+
+
+def test_latest_pb_lateral_returns_rows_by_company():
+    rows = [SimpleNamespace(company_id=1, id=10), SimpleNamespace(company_id=2, id=20)]
+    calls = []
+
+    class Result:
+        def __init__(self, data):
+            self.data = data
+
+        def all(self):
+            return self.data
+
+    class FakeDb:
+        info = {"tenant_id": 1}
+
+        def scalars(self, stmt):
+            calls.append(stmt)
+            return Result([10, 20] if len(calls) == 1 else rows)
+
+    got = adapter._latest_pb_lateral(FakeDb(), [1, 2])
+    assert set(got) == {1, 2}
+    from sqlalchemy.dialects import postgresql
+
+    final = calls[1].compile(dialect=postgresql.dialect())
+    final_sql = " ".join(str(final).split())
+    assert "calculated_metrics.id IN" in final_sql
+    assert "calculated_metrics.tenant_id =" in final_sql      # la lectura final por id tambien va acotada al tenant
+    assert 1 in final.params.values()
+
+
+def _first_call_pg(db, monkeypatch):
+    real = db.get_bind
+    state = {"first": True}
+
+    def get_bind(*a, **kw):
+        if state.pop("first", False):
+            return _FakeBind()
+        return real(*a, **kw)
+
+    monkeypatch.setattr(db, "get_bind", get_bind)
+
+
+def test_latest_pb_postgres_branch_falls_back_to_window(db, monkeypatch):
+    for cid in (1, 2):
+        _co(db, cid)
+        for d in range(5):
+            db.add(CalculatedMetric(
+                tenant_id=1, company_id=cid, metric=METRIC_PB, value=float(d), period=(AS_OF - timedelta(days=d)).isoformat(),
+                formula="t", definition_version=METRIC_VERSION, status="ok", unit="decimal", fiscal_year=2026))
+    db.commit()
+    _first_call_pg(db, monkeypatch)
+    # SQLite no entiende LATERAL/unnest: cae a la ventana generica con el mismo resultado.
+    got = adapter._latest_pb(db, [1, 2])
+    assert {k: v.value for k, v in got.items()} == {1: 0.0, 2: 0.0}
+
+
+def test_latest_pb_postgres_branch_returns_lateral_result(db, monkeypatch):
+    _first_call_pg(db, monkeypatch)
+    monkeypatch.setattr(adapter, "_latest_pb_lateral", lambda d, ids: {99: "x"})
+    assert adapter._latest_pb(db, [1]) == {99: "x"}
+
+
+def test_latest_prices_postgres_branch(monkeypatch):
+    seen = []
+
+    class Result:
+        def __init__(self, data):
+            self.data = data
+
+        def all(self):
+            return self.data
+
+    rows = [SimpleNamespace(company_id=1, id=5)]
+
+    class FakeDb:
+        def get_bind(self):
+            return _FakeBind()
+
+        def scalars(self, stmt, params=None):
+            seen.append(params)
+            return Result([5] if params else rows)
+
+    assert adapter._latest_prices(FakeDb(), [1]) == {1: rows[0]}
+
+    class EmptyDb(FakeDb):
+        def scalars(self, stmt, params=None):
+            return Result([])
+
+    assert adapter._latest_prices(EmptyDb(), [1]) == {}
