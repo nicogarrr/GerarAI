@@ -33,7 +33,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.schemas import ChatResponse
-from app.services.user_context import UserContext, _pct_en, build_user_context, pct_es
+from app.services.user_context import _THESIS_RATING_ES, UserContext, _pct_en, build_user_context, pct_es
 
 logger = logging.getLogger(__name__)
 
@@ -626,6 +626,50 @@ def dca_level_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(ticker)
     return loose
 
+# Atribucion de rating de tesis: «TICKER tiene rating venta». Las guardas
+# anclan cifras y siglas, pero el RATING es texto libre: «tu tesis de POOL
+# tiene rating venta y valor esperado 400,00 USD» pasa con un pack donde POOL
+# esta en compra (la cifra ancla; «venta» no la mide nadie). Estrecho a
+# proposito: la sigla va primero y el rating tras la palabra «rating»; otros
+# ordenes no se miden. Solo se juzgan las etiquetas canonicas del producto
+# (las de _THESIS_RATING_ES): una palabra inventada no se mide.
+_THESIS_CLAIM_RE = re.compile(
+    r"\b([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?)\b[^.\n]{0,40}?\brating (?:de )?([a-záéíóúñ]+)"
+)
+# Lineas de tesis del pack: «- POOL v2: estado publicada, rating compra;
+# valor esperado 400,00 USD; ...». La version ancla la linea a una tesis.
+_PACK_RATING_RE = re.compile(
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) v\d+: estado [^,;]+, rating ([^;.]+)"
+)
+_KNOWN_RATINGS = frozenset(_THESIS_RATING_ES.values())
+
+
+def thesis_rating_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos a un rating de tesis que el pack les niega.
+
+    Mismo hueco de atribucion que ``superlative_weight_mismatch`` pero sobre
+    el rating de la tesis, texto libre para las guardas: «tu tesis de POOL
+    tiene rating venta» pasa con un pack donde POOL esta en compra. Cada par
+    «TICKER ... rating ETIQUETA» se contrasta con las lineas de tesis del
+    pack: la etiqueta solo se juzga si es canonica (``_KNOWN_RATINGS``) y el
+    ticker tiene tesis en el pack con un rating distinto. COTA SUPERIOR:
+    patron estrecho (orden rating-delante, mayusculas y plurales no se
+    miden: se mide de menos), etiquetas fuera del vocabulario canonico no se
+    juzgan y un pack sin lineas de tesis no ancla. Solo MIDE: devuelve
+    siglas, nunca texto.
+    """
+    ratings: dict[str, str] = {}
+    for match in _PACK_RATING_RE.finditer(context_text or ""):
+        ratings[match.group(1)] = match.group(2).strip()
+    if not ratings:
+        return []
+    loose = []
+    for match in _THESIS_CLAIM_RE.finditer(answer or ""):
+        ticker, label = match.group(1), match.group(2)
+        if ticker in ratings and label in _KNOWN_RATINGS and ratings[ticker] != label:
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -1154,6 +1198,15 @@ async def answer_personal_question(
                            len(wrong_dca), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_niveles_dca_fallo")
+    try:
+        wrong_rating = thesis_rating_mismatch(text, context_text)
+        if wrong_rating:
+            # Cota superior (patron estrecho, pack sin tesis no ancla):
+            # grep «rating_no_anclado».
+            logger.warning("cerebro personal: rating_no_anclado n=%s modelo=%s",
+                           len(wrong_rating), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_ratings_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
