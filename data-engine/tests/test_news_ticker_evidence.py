@@ -68,6 +68,46 @@ def test_long_ticker_matches_with_case_sensitivity():
     assert not _ticker_evidence("AAPL", "Apple Inc", "the snappiest pineapple")
 
 
+def test_common_word_ticker_shouty_headline_does_not_link():
+    """QA movil prod 3-dic-2026: «DISA URANIUM TO REPURPOSE LISBON VALLEY MILL
+    SITE ...» vinculada a SITE (SiteOne) en 18 tenants por la palabra «site».
+    Un titular en mayusculas convierte cualquier palabra comun en «ticker»;
+    sin proximidad financiera ni nombre no hay evidencia."""
+    assert not _ticker_evidence(
+        "SITE", "SiteOne Landscape Supply, Inc.",
+        "DISA URANIUM TO REPURPOSE LISBON VALLEY MILL SITE FOR FIRST NEW U.S. CONVENTIONAL URANIUM MILL")
+    assert not _ticker_evidence(
+        "SNOW", "Snowflake Inc.",
+        "HEAVY SNOW EXPECTED ACROSS THE MIDWEST THIS WEEKEND")
+    assert not _ticker_evidence(
+        "PARA", "Paramount Global",
+        "PARA QUE SIRVE LA NUEVA NORMATIVA EUROPEA")
+
+
+def test_common_word_ticker_with_financial_proximity_still_links():
+    """La sigla suelta de un ticker-palabra vincula con contexto financiero
+    cercano, igual que un ticker corto."""
+    assert _ticker_evidence("SITE", "SiteOne Landscape Supply, Inc.", "SITE stock rises after upgrade")
+    assert _ticker_evidence("SNOW", "Snowflake Inc.", "SNOW beats earnings estimates")
+    assert _ticker_evidence("SNOW", "Snowflake Inc.", "Shares of SNOW fell on guidance")
+
+
+def test_common_word_ticker_with_strong_or_name_evidence_still_links():
+    """Cashtag, bolsa y nombre de empresa siguen vinculando sin proximidad."""
+    assert _ticker_evidence("SITE", "SiteOne Landscape Supply, Inc.", "$SITE rallies")
+    assert _ticker_evidence("SITE", "SiteOne Landscape Supply, Inc.", "SITE (NYSE: SITE) declares dividend")
+    assert _ticker_evidence(
+        "SITE", "SiteOne Landscape Supply, Inc.",
+        "SiteOne Landscape Supply (SITE) reports third quarter results")
+
+
+def test_non_word_long_ticker_keeps_context_exemption():
+    """Los tickers de 4+ letras que NO son palabra comun conservan la
+    exencion de contexto (AAPL no es una palabra del diccionario)."""
+    assert _ticker_evidence("MSFT", "Microsoft Corporation", "MSFT beats expectations")
+    assert _ticker_evidence("ASML", "ASML Holding NV", "ASML order book grows")
+
+
 def test_detect_ticker_uses_evidence(db):
     _company(db, "AAP", "Advance Auto Parts Inc")
     service = NewsService()

@@ -88,6 +88,27 @@ _AMBIGUOUS_TICKERS = {
     "NEW", "OLD", "TOP", "LOW", "HIGH", "FAST", "GOOD", "BEST", "CASH", "FUN", "PLAY", "SEE", "CAN",
 }
 
+# Tickers del catalogo real (1.096 tickers de 4+ letras, 3-dic-2026) que son
+# palabras comunes del diccionario (cruce con el top-10k del ingles por
+# frecuencia; presentes tambien palabras corrientes del espanol: ALTO, PARA,
+# ECHO). Para estas, la sigla suelta en mayusculas NO basta: un titular en
+# mayusculas convierte cualquier palabra en «ticker» («... MILL SITE FOR ..."
+# vinculado a SiteOne; «HEAVY SNOW ..." a Snowflake). Se exige proximidad
+# financiera (_near_finance_word), igual que a los tickers de 2-3 letras.
+# Excluidas del cruce por NO ser palabra de diccionario (marca o jerga; el
+# name-token ya las cubre): ALOT, CDNA, CNET, COMM, DELL, EBAY, GOOGLE, META,
+# MRNA. Y por estar ya en _AMBIGUOUS_TICKERS (mas estrictas: siempre exigen
+# cashtag/bolsa/nombre): CASH, FAST, LOVE, PLAY, WELL.
+_COMMON_WORD_TICKERS = {
+    "ACRE", "ALEX", "ALTO", "APPS", "BALL", "BILL", "BLUE", "BOOM", "CAKE", "CALM",
+    "CART", "CENT", "CHEF", "COIN", "COLD", "COST", "CUBE", "DASH", "DECK", "DOCS",
+    "ECHO", "EXPO", "FARM", "FIVE", "FLEX", "FLUX", "FORM", "FOUR", "GOLF", "GRAB",
+    "HALO", "HOME", "HOOD", "JACK", "JAZZ", "KEYS", "KIDS", "LINE", "LITE", "LOAN",
+    "MIND", "NEON", "ONTO", "PARA", "PATH", "PAYS", "PENN", "PINS", "PLUG", "PLUS",
+    "POOL", "POST", "QUAD", "RAIL", "RICK", "ROCK", "RYAN", "SAFE", "SAIL", "SHOP",
+    "SITE", "SNOW", "TEAM", "TECH", "TILE", "TREE", "TRIP", "UNIT", "WASH", "WING",
+}
+
 _FINANCE_WORDS = re.compile(
     r"^(stocks?|shares?|equity|earnings|dividends?|guidance|ipo|trading|trades?|traded|halted|"
     r"buybacks?|repurchase|upgrade[sd]?|downgrade[sd]?|analysts?|revenue|quarterly|eps|"
@@ -168,6 +189,15 @@ def _ticker_evidence_level(ticker: str, name: str | None, text: str) -> int:
     if ticker.upper() in _AMBIGUOUS_TICKERS or len(ticker) == 1:
         return 0
     if len(ticker) >= 4:
+        # Ticker que ES una palabra comun del diccionario: en un titular en
+        # mayusculas la palabra casa como «ticker» y la exencion 4+ vinculaba
+        # sin mas. Repro prod 3-dic-2026: «DISA URANIUM TO REPURPOSE LISBON
+        # VALLEY MILL SITE ...» vinculada a SITE (SiteOne) en 18 tenants por
+        # la palabra «site». Misma regla que a los tickers cortos: proximidad
+        # financiera o nada (cashtag, «NYSE: X» y nombre de empresa ya
+        # vincularon arriba).
+        if ticker.upper() in _COMMON_WORD_TICKERS:
+            return EVIDENCE_CONTEXT if _near_finance_word(ticker, text) else 0
         return EVIDENCE_CONTEXT
     return EVIDENCE_CONTEXT if _near_finance_word(ticker, text) else 0
 
