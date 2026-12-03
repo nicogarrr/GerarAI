@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import Base, CashBalance, Transaction
@@ -95,17 +95,39 @@ def test_cash_delta_with_window_transaction_does_not_block(db):
     assert snapshot.daily_return is not None
 
 
-def test_delta_within_tolerance_does_not_block(db):
+def test_subcent_delta_rounded_by_storage_does_not_block(db):
+    """CashBalance.balance es Numeric(20, 2): un cambio de 0,004 se redondea a
+    0,00 al persistir, asi que nunca llega a la comparacion. La tolerancia de
+    0,005 solo absorbe polvo por debajo de la precision almacenable: con
+    cuantizacion de 0,01 en ambos lados, cualquier delta almacenable (>= 0,01)
+    supera la tolerancia y bloquea. Este test fija esa lectura honesta."""
     cash = _cash(db, 1000, YESTERDAY)
     PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
 
     cash.balance = Decimal("1000.004")
     cash.as_of = TODAY
     db.commit()
+    db.expire_all()
+    assert db.scalar(select(CashBalance)).balance == Decimal("1000.00")
     snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
 
     assert snapshot.metadata_["unexplained_cash_delta"] is False
     assert snapshot.daily_return is not None
+
+
+def test_one_cent_delta_is_representable_and_blocks(db):
+    """El delta minimo almacenable (0,01) ya supera la tolerancia: sin
+    operaciones en la ventana, bloquea."""
+    cash = _cash(db, 1000, YESTERDAY)
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+
+    cash.balance = Decimal("1000.01")
+    cash.as_of = TODAY
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.metadata_["unexplained_cash_delta"] is True
+    assert snapshot.daily_return is None
 
 
 def test_new_currency_cash_is_unexplained_delta(db):
