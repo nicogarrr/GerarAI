@@ -166,6 +166,10 @@
     "link": "Cómo acertamos"
   },
   "thesisDecision": {
+    "priceAtThesis": "Precio al {date}",
+    "priceThesis": "Precio de la tesis",
+    "marginAtThesis": "Margen al {date}",
+    "snapshotNote": "Al generar la tesis ({date}): precio {price}, margen {margin}.",
     "title": "Resumen de decisión",
     "expected": "Valor esperado",
     "price": "Precio actual",

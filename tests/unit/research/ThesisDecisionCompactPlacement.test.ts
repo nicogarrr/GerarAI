@@ -6,9 +6,14 @@ const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 describe('#6260 guarda estructural: decisión compacta en la primera pantalla móvil', () => {
   it('solo en vista overview con tesis, oculta desde xl, y con compact y ticker', () => {
     expect(page).toMatch(
-      /\{activeView === 'overview' && snapshot\.latest_thesis \? \(\s*<div className="mt-4 xl:hidden">\s*<ThesisDecisionCard\s+compact\s+currency=\{company\.currency\}\s+locale=\{locale\}\s+model=\{snapshot\.model_summary\}\s+thesis=\{snapshot\.latest_thesis\}\s+ticker=\{ticker\}\s*\/>\s*<\/div>\s*\) : null\}/,
+      /\{activeView === 'overview' && snapshot\.latest_thesis \? \(\s*<div className="mt-4 xl:hidden">\s*<Suspense fallback=\{<ThesisDecisionCard compact [^\n]*\/>\}>\s*<LiveThesisDecisionCard\s+compact\s+currency=\{company\.currency\}\s+locale=\{locale\}\s+model=\{snapshot\.model_summary\}\s+quote=\{headerQuotePromise\}\s+thesis=\{snapshot\.latest_thesis\}\s+ticker=\{ticker\}\s*\/>\s*<\/Suspense>\s*<\/div>\s*\) : null\}/,
     );
     // una sola instancia compacta: la completa vive en su panel
-    expect((page.match(/<ThesisDecisionCard\s+compact/g) || []).length).toBe(1);
+    expect((page.match(/<LiveThesisDecisionCard\s+compact/g) || []).length).toBe(1);
+  });
+
+  it('ambas tarjetas leen la misma cotización que la cabecera (headerQuotePromise): un solo precio actual por ficha', () => {
+    expect((page.match(/<LiveThesisDecisionCard[^>]*quote=\{headerQuotePromise\}|<LiveThesisDecisionCard\s+(?:compact\s+)?(?:[^>]*\s)?quote=\{headerQuotePromise\}/g) || []).length).toBe(2);
+    expect(page).toMatch(/<CompanyHeaderQuote[^>]*initialQuote=\{headerQuotePromise\}/);
   });
 });

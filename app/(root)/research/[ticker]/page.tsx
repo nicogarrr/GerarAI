@@ -14,6 +14,7 @@ import BlockedValuation from '@/components/research/BlockedValuation';
 import { DecisionDefensibilityPanel, type DefensibilityThesis } from '@/components/research/DecisionDefensibilityPanel';
 import { ThesisSummary } from '@/components/research/ThesisSummary';
 import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
+import { LiveThesisDecisionCard } from '@/components/research/LiveThesisDecisionCard';
 import { CompanyNavigation } from '@/components/research/CompanyNavigation';
 import BrainAskForm from '@/components/research/BrainAskForm';
 import LegacyChatRedirect from '@/components/research/LegacyChatRedirect';
@@ -1233,7 +1234,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
                   </p>
                 ) : null}
                 <ThesisSummary thesis={snapshot.latest_thesis} model={snapshot.model_summary} locale={locale} />
-                <ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
+                <Suspense fallback={<ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
+                  <LiveThesisDecisionCard quote={headerQuotePromise} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
+                </Suspense>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {/*
                       Leer la tesis es la acción principal de una ficha (por eso
@@ -2179,14 +2182,17 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               La tarjeta completa sigue en su panel de Resumen. */}
           {activeView === 'overview' && snapshot.latest_thesis ? (
             <div className="mt-4 xl:hidden">
-              <ThesisDecisionCard
-                compact
-                currency={company.currency}
-                locale={locale}
-                model={snapshot.model_summary}
-                thesis={snapshot.latest_thesis}
-                ticker={ticker}
-              />
+              <Suspense fallback={<ThesisDecisionCard compact currency={company.currency} locale={locale} model={snapshot.model_summary} thesis={snapshot.latest_thesis} ticker={ticker} />}>
+                <LiveThesisDecisionCard
+                  compact
+                  currency={company.currency}
+                  locale={locale}
+                  model={snapshot.model_summary}
+                  quote={headerQuotePromise}
+                  thesis={snapshot.latest_thesis}
+                  ticker={ticker}
+                />
+              </Suspense>
             </div>
           ) : null}
           {headerMarket ? <div id="grafico" className="scroll-mt-6"><Suspense fallback={<CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} />}><CompanyHeaderQuote compact={activeView !== 'overview'} snapshot={headerMarket} initialQuote={headerQuotePromise} /></Suspense></div> : null}
