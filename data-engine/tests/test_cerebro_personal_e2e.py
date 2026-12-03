@@ -1250,6 +1250,9 @@ def test_dca_level_mismatch_flags_false_attribution_only():
     # Variantes fuera del patrón estrecho: no se miden.
     assert dlm("UBER no tiene nivel DCA evaluado.", pack) == []
     assert dlm("El 4X DCA de POOL es reciente.", pack) == []
+    assert dlm("UBER sigue en 4X DCA.", pack) == []
+    # El caso «sigue en» usa una etiqueta INCORRECTA a propósito: si el
+    # patrón se ensancha a «sigue en», el mutante muere aquí.
     assert dlm("UBER sigue en 1X DCA.", pack) == []
 
 
