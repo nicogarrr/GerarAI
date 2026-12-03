@@ -511,7 +511,7 @@ def test_inactive_status_and_malformed_nct_do_not_enter():
 class _FakeOwnedClient:
     """Sustituto de httpx.Client para las rutas que crean y cierran el cliente."""
 
-    instances: list["_FakeOwnedClient"] = []
+    instances: list[_FakeOwnedClient] = []
 
     def __init__(self, handler, **kwargs):
         self.handler = handler

@@ -136,7 +136,8 @@ def test_short_token_lado_inverso_no_rechaza_q6():
     dentro del nombre largo de la ficha no es objeción («IBM Corp» casa con
     la ficha «IBM International Holdings»); y «IBM»/«IBM Corp» relacionados."""
     from app.services.company_identity_verification import (
-        sec_identity_mismatch, sec_name_related_to_card,
+        sec_identity_mismatch,
+        sec_name_related_to_card,
     )
     assert sec_identity_mismatch(
         company_name="IBM International Holdings", exchange="BME", sec_entity_name="IBM Corp"

@@ -161,6 +161,7 @@ def test_common_sessions_inside_a_cached_compute_does_not_deadlock(db):
     no pueden compartir un Lock no reentrante."""
     import threading
     import time
+
     from app.services import movers_cache
     _seed_two_sessions(db)
     movers_cache._compute_lock.acquire()  # como dentro de get_or_compute*
