@@ -1205,3 +1205,16 @@ def test_watchlist_cheapest_measurement_failure_never_breaks_the_answer(db, capl
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_barato_fallo" in msgs
+
+
+def test_extreme_pnl_variants_stay_outside_the_narrow_pattern():
+    from app.services.personal_answer import extreme_pnl_mismatch as epm
+
+    pack = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR, P&L +1.500,00 EUR (+60,0 %).\n"
+            "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 EUR, P&L -200,00 EUR (-33,3 %).")
+    # El patrón es estrecho por construcción («peor/mejor posición»): las
+    # variantes con «pérdida» u otros sustantivos quedan fuera y NO se miden.
+    assert epm("Tu peor pérdida es ASTS con un -33,3 %.", pack) == []
+    assert epm("Tu mayor pérdida es ASTS.", pack) == []
+    assert epm("Tu peor inversión es ASTS.", pack) == []
+    assert epm("ONDAS es tu peor posición.", pack) == []
