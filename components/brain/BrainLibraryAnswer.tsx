@@ -13,7 +13,9 @@ import { libraryText } from '@/lib/knowledge/library-text';
 type Citation = LibraryAnswer['answers'][number]['citation'];
 
 function citationLine(t: ReturnType<typeof useT>, cite: Citation) {
-  const parts = [cite.author ?? t('brain.library.unregisteredAuthor'), cite.title];
+  // Un autor vacío o solo espacios es una fuente sin autor declarado: se dice,
+  // nunca se pinta un hueco con el separador colgado (" · Carta 1984 · ...").
+  const parts = [cite.author?.trim() ? cite.author : t('brain.library.unregisteredAuthor'), cite.title];
   if (cite.page_number !== null) parts.push(t('brain.library.pageN', { n: cite.page_number }));
   parts.push(t('brain.library.chunkN', { n: cite.chunk_index + 1 }));
   if (cite.publication_date) parts.push(cite.publication_date);
