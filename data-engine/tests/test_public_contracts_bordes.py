@@ -246,12 +246,22 @@ def test_usaspending_stops_without_page_metadata_and_on_bad_inputs():
     assert len(out) == 1 and calls == [1]
     # max_pages < 1 o termino vacio: ni siquiera se hace la peticion.
     assert pc.fetch_usaspending("Acme Robotics Inc", today=TODAY, max_pages=0) == []
-    assert pc.fetch_usaspending("", today=TODAY) == []
+    calls.clear()
+    assert pc.fetch_usaspending("", today=TODAY, client=_client_with(handler)) == []
+    assert calls == []
 
 
-def test_fetch_ted_empty_term_returns_nothing(monkeypatch):
+def test_fetch_ted_empty_term_makes_no_request(monkeypatch):
     monkeypatch.setattr(pc, "ted_enabled", lambda: True)
-    assert pc.fetch_ted("", today=TODAY) == []
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(200, json={"notices": []})
+
+    assert pc.fetch_ted("", today=TODAY, client=_client_with(handler)) == []
+    # Termino vacio: ni una llamada, y nunca a la red real.
+    assert calls == []
 
 
 def test_fetch_contracts_dispatches_and_rejects_unknown_source(monkeypatch):
@@ -380,7 +390,14 @@ def test_fetch_contracts_finder_hits_api_and_empty_term_short_circuits():
     assert criteria["keyword"] == "acme robotics"
     assert criteria["statuses"] == ["Awarded"]
     assert captured["body"]["size"] == 100
-    assert pc.fetch_contracts_finder("", today=TODAY) == []
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(200, json={"noticeList": []})
+
+    assert pc.fetch_contracts_finder("", today=TODAY, client=_client_with(handler)) == []
+    assert calls == []
 
 
 def test_as_catalyst_appends_counterparty_when_not_in_title():
@@ -480,3 +497,9 @@ def test_ted_first_matching_winner_wins():
     # El primer ganador que casa es el que cuenta, aunque uno posterior case mejor.
     assert item.matched_name == "ACME Robotics EU"
     assert item.match_basis == "prefix"
+
+
+def test_flatten_text_accepts_tuples_and_sets():
+    assert pc._flatten_text(("a", "b")) == ["a", "b"]
+    assert sorted(pc._flatten_text({"x", "y"})) == ["x", "y"]
+    assert pc._flatten_text(("uno", ("dos", ["tres"]))) == ["uno", "dos", "tres"]
