@@ -57,7 +57,7 @@ export async function DividendCalendarEvents({ calendar }: { calendar: DividendC
                     <CompanyLogo className="size-10 shrink-0 rounded-lg" name={event.company ?? event.symbol} ticker={event.symbol} />
                     <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
                       <Link
-                        className="inline-flex min-h-11 items-center font-mono font-semibold text-teal-300 hover:text-teal-200 sm:min-h-0"
+                        className="inline-flex min-h-11 items-center -mx-1.5 px-1.5 font-mono font-semibold text-teal-300 hover:text-teal-200 sm:min-h-0"
                         href={`/research/${encodeURIComponent(event.symbol)}`}
                       >
                         {event.symbol}
