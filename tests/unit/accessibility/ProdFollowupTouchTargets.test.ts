@@ -56,8 +56,9 @@ describe('production mobile follow-up touch controls', () => {
         // 14+16+16 = 46px efectivos, sin partir. Enlaces largos («SEC Form
         // N-PORT Data Sets», dataset 13F, «Ver todos los politicos»): linea
         // propia con flex min-h-11 w-fit items-center (caja atomica 44px).
-        // Nombres: ancla bloque flex min-h-11 min-w-0 + <span truncate>
-        // (patron #6063).
+        // Nombres: ancla bloque flex min-h-11 min-w-0 + <span break-words>
+        // (patron #6063; break-words desde el 3-dic-2026: truncate cortaba
+        // «VANGUARD TOTAL STOCK MARKET INDEX FUND» ~95px a 375px en prod).
         const SHORT = /relative whitespace-nowrap text-teal-300 underline [^"]*before:absolute before:-inset-x-2 before:-inset-y-4 before:content-\[''\]/g;
         const shortExpected: Array<[string, number]> = [
             ['components/research/InsidersSection.tsx', 2],
@@ -76,7 +77,7 @@ describe('production mobile follow-up touch controls', () => {
         for (const [path, count] of longExpected) {
             expect(src(path).match(LONG) ?? []).toHaveLength(count);
         }
-        const NAME = /<a className="flex min-h-11 min-w-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"[^>]*><span className="truncate">\{(fund|holder)\.name\}<\/span><\/a>/;
+        const NAME = /<a className="flex min-h-11 min-w-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"[^>]*>\{\/\* break-words[\s\S]*?<span className="break-words">\{(fund|holder)\.name\}<\/span><\/a>/;
         expect(src('components/research/FundHoldersPanel.tsx')).toMatch(NAME);
         expect(src('components/research/InstitutionalHoldersPanel.tsx')).toMatch(NAME);
     });
