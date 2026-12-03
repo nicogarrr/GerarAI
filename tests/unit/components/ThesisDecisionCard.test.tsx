@@ -38,8 +38,9 @@ describe('ThesisDecisionCard', () => {
         const dl = document.querySelector('#thesis-decision-card dl, [data-testid=thesis-decision-card] dl');
         expect(dl).not.toBeNull();
         expect(dl!.className).not.toContain('sm:grid-cols-3');
-        expect(dl!.className).toContain('auto-fit');
-        expect(dl!.className).toContain('minmax(8rem,1fr)');
+        // Token exacto con prefijo sm:: sin él, el mutante «quitar sm:» pasaba
+        // y móvil quedaría con vías estrechas en el teléfono.
+        expect(dl!.className.split(/\s+/)).toContain('sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))]');
     });
 
     it('catalizadores e invalidación se apilan cuando la tarjeta es estrecha (grid auto-fit)', () => {
@@ -50,8 +51,9 @@ describe('ThesisDecisionCard', () => {
         const sublists = document.querySelector('[data-testid=thesis-decision-card] .border-t.grid');
         expect(sublists).not.toBeNull();
         expect(sublists!.className).not.toContain('md:grid-cols-2');
-        expect(sublists!.className).toContain('auto-fit');
-        expect(sublists!.className).toContain('minmax(14rem,1fr)');
+        // Token exacto con prefijo md:: sin él, el mutante «quitar md:» pasaba
+        // y entre ~480 y 767px saldrían 2 columnas de ~224px en vez de 1.
+        expect(sublists!.className.split(/\s+/)).toContain('md:[grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]');
     });
 
     it('muestra el enlace a /track-record localizado en inglés', () => {
