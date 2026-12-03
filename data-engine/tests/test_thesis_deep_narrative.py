@@ -1179,3 +1179,64 @@ def test_requested_model_is_none_not_empty_string_when_router_fails(context):
     result = _call(context, provider)
     assert result is not None
     assert result["requested_model"] is None
+
+
+def _cur(paragraph, facts=None):
+    facts = facts or _facts()
+    parsed = {"secciones": [{"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": [paragraph]}]}
+    return svc.sections_with_currency_mismatched_figures(parsed, facts)
+
+
+def test_currency_mismatch_flagged_and_anchored():
+    facts = [{"id": "fH", "texto": "META cotiza a 733.12 USD.", "fuente": "s"}]
+    # El valor ancla pero solo con OTRA divisa: se marca.
+    assert _cur("El precio de 733.12 EUR registrado en esta tesis provisional.", facts) == ["como_se_construye"]
+    # Misma divisa ancla; el simbolo equivale al codigo.
+    assert _cur("El precio de 733.12 USD registrado en esta tesis provisional.", facts) == []
+    assert _cur("El precio de 733.12 $ registrado en esta tesis provisional.", facts) == []
+    assert _cur("El precio de 733.12 dólares registrado en esta tesis provisional.", facts) == []
+    facts_eur = [{"id": "fH", "texto": "El valor esperado es 810.00 EUR.", "fuente": "s"}]
+    assert _cur("El valor esperado de 810.00 € registrado en esta tesis provisional.", facts_eur) == []
+    assert _cur("El valor esperado de 810.00 euros registrado en esta tesis provisional.", facts_eur) == []
+    # GBP y GBX son divisas distintas.
+    facts_gbp = [{"id": "fH", "texto": "Valor justo 42.55 GBP.", "fuente": "s"}]
+    assert _cur("El valor justo de 42.55 GBX registrado en esta tesis provisional.", facts_gbp) == ["como_se_construye"]
+    assert _cur("El valor justo de 42.55 GBP registrado en esta tesis provisional.", facts_gbp) == []
+    # Ancla tambien por la fuente del hecho.
+    in_fuente = [{"id": "fH", "texto": "Sin cifras con divisa.", "fuente": "Precio 733.12 USD"}]
+    assert _cur("El precio de 733.12 USD registrado en esta tesis provisional.", in_fuente) == []
+    assert _cur("El precio de 733.12 EUR registrado en esta tesis provisional.", in_fuente) == ["como_se_construye"]
+
+
+def test_currency_mismatch_value_without_currency_anchor_is_not_repeated():
+    facts = [{"id": "fH", "texto": "META cotiza a 733.12 USD.", "fuente": "s"}]
+    # El valor no esta en el paquete con ninguna divisa: ya lo cuentan las
+    # series de cifras, aqui no se repite.
+    assert _cur("El precio de 999.99 EUR registrado en esta tesis provisional.", facts) == []
+    # Cota superior: un valor del paquete SIN divisa no ancla para esta serie.
+    facts_plain = [{"id": "fH", "texto": "El rango llega a 950.00 en el modelo.", "fuente": "s"}]
+    assert _cur("El tope de 950.00 EUR registrado en esta tesis provisional.", facts_plain) == []
+    # Sin divisa explicita en la salida no se mide esta serie.
+    assert _cur("El precio de 733.12 a secas registrado en esta tesis provisional.", facts) == []
+
+
+def test_currency_mismatch_reports_each_section_once_and_strips_markup():
+    facts = [{"id": "fH", "texto": "META cotiza a 733.12 USD.", "fuente": "s"}]
+    assert _cur("Cruce de <b>733.12 EUR</b> segun el registro de esta tesis provisional.", facts) == ["como_se_construye"]
+    parsed = {"secciones": [
+        {"id": "que_sabemos", "fact_ids": ["fH"], "parrafos": ["733.12 EUR segun el registro.", "733.12 GBP segun el registro."]},
+        {"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": ["733.12 USD segun el registro de la tesis."]},
+    ]}
+    assert svc.sections_with_currency_mismatched_figures(parsed, facts) == ["que_sabemos"]
+
+
+def test_currency_mismatch_log_does_not_change_acceptance_and_has_no_content(context, caplog):
+    import logging
+
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][1]["parrafos"] = ["Con los supuestos de este modelo, el precio de 733.12 EUR registrado ilustra la exigencia de crecimiento, interpretada en el marco Advertising / attention platform del motor interno de valoracion."]
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=out)) is not None
+    msgs = [r.getMessage() for r in caplog.records if "divisa_no_anclada" in r.getMessage()]
+    assert msgs == ["narrativa extensa: divisa_no_anclada secciones=['como_se_construye'] modelo=deepseek-v4.1-flash"]
