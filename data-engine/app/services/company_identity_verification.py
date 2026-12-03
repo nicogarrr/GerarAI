@@ -26,6 +26,17 @@ from dataclasses import dataclass, field
 _US_EXCHANGE_MARKERS = ("NASDAQ", "NYSE", "NEW YORK STOCK", "NYSE AMERICAN", "NYSE ARCA", "BATS", "CBOE", "IEX")
 
 # Coletillas societarias sin valor distintivo, en varios idiomas.
+# Coletillas societarias que NO aportan su inicial a una sigla. A
+# diferencia de ``_LEGAL_SUFFIXES`` (que también descarta «group» o
+# «international» como tokens distintivos), aquí «Group» e «International»
+# SÍ son contenido: son la G y la I de IAG.
+_ACRONYM_SUFFIXES = {
+    "inc", "corp", "corporation", "co", "company", "ltd", "llc", "lp", "llp",
+    "plc", "sa", "saa", "sab", "sapi", "cv", "se", "nv", "ag", "spa", "srl",
+    "bv", "gmbh", "sas", "sarl", "sl", "ab", "asa", "oyj", "pcl", "ltda",
+}
+
+
 _LEGAL_SUFFIXES = {
     "inc", "corp", "corporation", "co", "company", "ltd", "llc", "lp", "plc",
     "sa", "saa", "sab", "sapi", "cv", "se", "nv", "ag", "spa", "srl", "bv",
@@ -72,6 +83,80 @@ def names_compatible(sec_name: str, provider_name: str) -> bool:
     if shorter and shorter <= longer:
         return True
     return bool(overlap) and len(overlap) >= 2 and len(overlap) >= (2 * min(len(a), len(b)) + 2) // 3
+
+
+def name_carries_identity(name: str | None, ticker: str | None) -> bool:
+    """El nombre de la ficha aporta evidencia DISTINTA del ticker.
+
+    Con name == ticker (altas masivas sin nombre: 50 de las 208 fichas
+    UNKNOWN de prod, 3-dic-2026) la comparación de nombres no puede probar
+    que un dato es de OTRO emisor, y rechazar legítimos es peor que no
+    contrastar: sin identidad en el nombre no hay contraste que hacer.
+    Misma política que ``card_name_carries_identity`` (refresh financiero).
+    """
+    text = (name or "").strip().upper()
+    return bool(text) and text != (ticker or "").strip().upper()
+
+
+def _acronym_of(short: str, long_name: str) -> bool:
+    """``short`` es la sigla EXACTA del nombre largo: sus letras son las
+    iniciales de TODOS los tokens con contenido del largo (las coletillas
+    societarias no aportan; «International»/«Group» sí: son la I y la G de
+    IAG).
+
+    «BBVA» lo es de «Banco Bilbao Vizcaya Argentaria, S.A.». Reglas
+    anti-falso-aceptado (un falso aceptado es peor que un falso rechazo):
+
+    - mínimo 3 letras («IT» no puede ser sigla de «Illinois Tool Works»:
+      sobra la W);
+    - la sigla no puede ser un token del nombre («ai» es un token de
+      «C3.ai», no su sigla: una ficha «AI»/«AI» NO es C3.ai);
+    - sin saltos: si sobra o falta una inicial de contenido, no es sigla.
+    """
+    letters = _norm_text(short).replace(" ", "")
+    if len(letters) < 3 or not letters.isalpha():
+        return False
+    tokens = _norm_text(long_name).split()
+    if letters in tokens:
+        return False
+    initials = "".join(
+        t[0] for t in tokens if len(t) > 1 and t not in _ACRONYM_SUFFIXES
+    )
+    return letters == initials
+
+
+def sec_name_related_to_card(sec_name: str, card_name: str | None) -> bool:
+    """La razón social de la SEC puede ser el emisor de la ficha aunque el
+    nombre de la ficha esté acortado: compatible por tokens
+    (``names_compatible``) o sigla de los tokens del otro lado
+    («BBVA»/«IAG»). Cualquier otra cosa («PRIM» vs «Perimeter Solutions») es
+    una razón social COMPLETAMENTE DISTINTA: no hay atajo que valga.
+    """
+    card = (card_name or "").strip()
+    if not (sec_name or "").strip() or not card:
+        return False
+    # Un nombre de UNA palabra corta que es un token de la otra razón social
+    # no prueba identidad: «AI» es una palabra de «C3.ai, Inc.», no su sigla,
+    # y «IT» no es «Illinois Tool Works». Solo se rechaza cuando el otro lado
+    # aporta más contenido («IBM»/«IBM Corp» sigue valiendo).
+    if _short_token_inside(card, sec_name) or _short_token_inside(sec_name, card):
+        return False
+    if names_compatible(sec_name, card):
+        return True
+    return _acronym_of(card, sec_name) or _acronym_of(sec_name, card)
+
+
+def _short_token_inside(short: str, long_name: str) -> bool:
+    """``short`` es una sola palabra de <=4 letras que aparece como token de
+    contenido de ``long_name``, que aporta más tokens de contenido."""
+    token = _norm_text(short)
+    if not token or " " in token or len(token) > 4:
+        return False
+    content = [
+        t for t in _norm_text(long_name).split()
+        if len(t) > 1 and t not in _LEGAL_SUFFIXES
+    ]
+    return token in content and len(content) > 1
 
 
 def is_us_exchange(exchange: str | None) -> bool:

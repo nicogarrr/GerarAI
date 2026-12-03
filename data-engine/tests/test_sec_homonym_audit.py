@@ -66,7 +66,7 @@ def _facts(db, company, source_type):
 
 def _fake(monkeypatch, entity, *, cik="0000000077", calls=None):
     class _Fake:
-        async def cik_for_ticker(self, ticker, entity_name=None):
+        async def cik_for_ticker(self, ticker, entity_name=None, exchange=None):
             if calls is not None:
                 calls.append(ticker)
             if isinstance(cik, Exception):

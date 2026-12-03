@@ -7,7 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
-from app.services.company_identity_verification import is_foreign_listing, sec_identity_mismatch
+from app.services.company_identity_verification import (
+    is_foreign_listing,
+    name_carries_identity,
+    sec_identity_mismatch,
+)
 from app.services.connectors.sec import SECClient
 from app.services.financial_ingestion_service import FinancialIngestionService
 
@@ -80,8 +84,9 @@ def card_name_carries_identity(company: Company) -> bool:
     probar que unos hechos son de OTRO emisor, y retirar legitimos es peor que
     no limpiar: la auditoria no toca esas fichas hasta que alguien las nombre.
     """
-    name = (getattr(company, "name", "") or "").strip().upper()
-    return bool(name) and name != (getattr(company, "ticker", "") or "").strip().upper()
+    return name_carries_identity(
+        getattr(company, "name", None), getattr(company, "ticker", None)
+    )
 
 
 def needs_sec_identity_audit(db: Session, company: Company) -> bool:
@@ -107,7 +112,11 @@ async def retire_sec_homonym_facts(db: Session, company: Company) -> bool:
     ticker = company.ticker.upper()
     try:
         sec = SECClient()
-        cik = await sec.cik_for_ticker(ticker, entity_name=str(company.name or ""))
+        cik = await sec.cik_for_ticker(
+            ticker,
+            entity_name=str(company.name or ""),
+            exchange=str(company.exchange or ""),
+        )
         if not cik:
             return False
         facts = await sec.company_facts(cik)

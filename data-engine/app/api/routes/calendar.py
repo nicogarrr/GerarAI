@@ -192,6 +192,9 @@ async def catalysts_calendar(
             "errors": [],
         }
     if held_us or watch_us:
+        filing_listings = await run_in_threadpool(
+            catalyst_service.company_listings_by_ticker, db, held_us
+        )
         earnings, dividends, filings = await asyncio.gather(
             calendar_connector.fetch_earnings_range(start, end),
             # Dividendos y plazos 10-Q/10-K siguen siendo solo de cartera:
@@ -202,7 +205,8 @@ async def catalysts_calendar(
             # caida retenia la respuesta 20 s y el cliente (15 s) la cortaba:
             # la pagina perdia tambien lo que si habia (acciones, dividendos).
             catalyst_service.fetch_filing_deadlines(
-                held_us, start, end, budget_seconds=calendar_connector.RANGE_DEADLINE_S
+                held_us, start, end, budget_seconds=calendar_connector.RANGE_DEADLINE_S,
+                listings=filing_listings,
             )
             if held_us
             else _empty_connector(),

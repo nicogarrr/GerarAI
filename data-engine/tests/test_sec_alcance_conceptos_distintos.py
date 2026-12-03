@@ -95,7 +95,7 @@ def _instant(fy: int, val: float, accn: str, filed: str) -> dict:
 
 def _fake(concepts: dict[str, list[dict]]):
     class _Fake:
-        async def cik_for_ticker(self, ticker, entity_name=None):
+        async def cik_for_ticker(self, ticker, entity_name=None, exchange=None):
             return "0000000001"
 
         async def company_facts(self, cik):

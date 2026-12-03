@@ -79,7 +79,7 @@ CALENDAR_FUTURE_DAYS = 120
 CalendarFetcher = Callable[[str, str], Awaitable[dict[str, Any] | None]]
 EpsHistoryFetcher = Callable[[str], Awaitable[list[dict[str, Any]] | None]]
 SubmissionsFetcher = Callable[[str], Awaitable[dict[str, Any] | None]]
-CikFetcher = Callable[[str], Awaitable[str | None]]
+CikFetcher = Callable[[str, str | None, str | None], Awaitable[str | None]]
 
 
 def _utcnow() -> datetime:
@@ -149,8 +149,12 @@ class CompanyEventsService:
             return None
         return payload if isinstance(payload, dict) else None
 
-    async def _fetch_cik(self, ticker: str) -> str | None:
+    async def _fetch_cik(
+        self, ticker: str, entity_name: str | None = None, exchange: str | None = None
+    ) -> str | None:
         try:
+            if entity_name:
+                return await self._sec.cik_for_ticker(ticker, entity_name=entity_name, exchange=exchange)
             return await self._sec.cik_for_ticker(ticker)
         except Exception as exc:
             logger.warning("EDGAR cik_for_ticker %s falló: %s", ticker, redact_secrets(str(exc)))
@@ -346,7 +350,8 @@ class CompanyEventsService:
         if not cik:
             try:
                 cik = await asyncio.wait_for(
-                    self._cik_fetcher(company.ticker), max(0.0, deadline - loop.time())
+                    self._cik_fetcher(company.ticker, company.name, company.exchange),
+                    max(0.0, deadline - loop.time()),
                 )
             except TimeoutError:
                 timed_out = True

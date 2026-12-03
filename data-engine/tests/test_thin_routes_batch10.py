@@ -31,7 +31,7 @@ def test_signals_pasa_ticker_cik_y_tenant(monkeypatch):
     """GET /insider/signals: el servicio recibe ticker, cik, limite y tenant."""
     visto = {}
 
-    def servicio(ticker, cik, limit, db, tenant_id):
+    def servicio(ticker, cik, entity_name=None, exchange=None, limit=20, db=None, tenant_id=None):
         visto.update(ticker=ticker, cik=cik, limit=limit, tenant_id=tenant_id)
         return {"ticker": ticker, "signals": []}
 
@@ -48,7 +48,7 @@ def test_signals_con_notify_engancha_la_notificacion(monkeypatch):
     monkeypatch.setattr(
         insider_route.insider_service,
         "get_signals_for_ticker",
-        lambda ticker, cik, limit, db, tenant_id: {"ticker": ticker, "signals": [{}]},
+        lambda ticker, cik, entity_name=None, exchange=None, limit=20, db=None, tenant_id=None: {"ticker": ticker, "signals": [{}]},
     )
     monkeypatch.setattr(
         insider_route.insider_service,

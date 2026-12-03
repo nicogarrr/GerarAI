@@ -162,7 +162,7 @@ def test_filings_maps_forms_and_links(db):
 def test_filings_no_cik_honest_state(db):
     company = _company(db, cik=None)
 
-    async def _no_cik(ticker):
+    async def _no_cik(ticker, entity_name=None, exchange=None):
         return None
 
     service = CompanyEventsService(db, cik_fetcher=_no_cik)

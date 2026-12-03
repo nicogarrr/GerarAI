@@ -407,6 +407,7 @@ def followed_calendar(
             events.append({
                 "ticker": ticker,
                 "company": company.name,
+                "exchange": company.exchange,
                 "origin": followed[ticker]["origin"],
                 "date": chosen.event_date.isoformat(),
                 "session": chosen.session,

@@ -331,7 +331,7 @@ def test_fetch_filing_deadlines_exceptions_degrade_to_unavailable():
 def test_route_includes_filing_deadlines_sorted_and_status(engine, db, monkeypatch):
     _company(db, "AAPL", 5)
 
-    async def cik(_ticker):
+    async def cik(_ticker, **_kwargs):
         return "0000320193"
 
     async def subs(_cik):

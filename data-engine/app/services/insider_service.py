@@ -386,6 +386,8 @@ def get_signals_for_ticker(
     ticker: str,
     *,
     cik: str | None = None,
+    entity_name: str | None = None,
+    exchange: str | None = None,
     limit: int = 20,
     client=None,
     fetcher: Callable[..., list[dict]] | None = None,
@@ -400,7 +402,13 @@ def get_signals_for_ticker(
     wanted = ticker.strip().upper()
     try:
         _release_session_connection(db)
-        resolved_cik = cik or _cik_for_ticker(wanted, client)
+        if not cik:
+            resolved_cik = (
+                _cik_for_ticker(wanted, client, entity_name=entity_name, exchange=exchange)
+                if entity_name else _cik_for_ticker(wanted, client)
+            )
+        else:
+            resolved_cik = cik
         if not resolved_cik:
             return {"ticker": wanted, "status": "unavailable",
                     "reason": "not a US SEC filer", "signals": []}
@@ -666,15 +674,36 @@ def _load_cik_map(client=None) -> dict[str, str]:
     return mapping
 
 
-def _cik_for_ticker(ticker: str, client=None) -> str | None:
+def _cik_for_ticker(
+    ticker: str, client=None, entity_name: str | None = None, exchange: str | None = None
+) -> str | None:
     """Resuelve el CIK via company_tickers.json (inyectable en tests).
 
     Exacto primero; si no, comparación sin separadores de clase con match
     único (BRK.B del master == BRK-B de EDGAR), nunca un CIK ambiguo.
+    Misma política que SECClient.cik_for_ticker: el contraste de razón social
+    solo aplica a fichas NO-US cuyo nombre aporta identidad distinta del
+    ticker (PRM de PRIM -> Perimeter devuelve None); una ficha US, o sin
+    identidad en el nombre, resuelve como antes. Fail closed.
     """
     from app.services.sec_ticker import match_cik
 
-    return match_cik(_load_cik_map(client=client).items(), ticker)
+    cik = match_cik(_load_cik_map(client=client).items(), ticker)
+    name = (entity_name or "").strip()
+    if cik is None or not name:
+        return cik
+    from app.services.company_identity_verification import (
+        is_foreign_listing,
+        name_carries_identity,
+        sec_name_related_to_card,
+    )
+
+    if not is_foreign_listing(exchange) or not name_carries_identity(name, ticker):
+        return cik
+    title = _CIK_TITLE_CACHE.get(cik, "")
+    if not title:
+        return None
+    return cik if sec_name_related_to_card(title, name) else None
 
 
 def _cik_for_ticker_named(ticker: str, name: str, client=None) -> str | None:

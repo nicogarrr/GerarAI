@@ -36,7 +36,7 @@ import asyncio
 import calendar
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, timedelta
 from typing import Any
 
@@ -251,6 +251,7 @@ async def fetch_filing_deadlines(
     submissions_fetcher: Callable[[str], Awaitable[dict[str, Any] | None]] | None = None,
     concurrency: int = 4,
     budget_seconds: float = DEADLINE_BUDGET_SECONDS,
+    listings: Mapping[str, tuple[str | None, str | None]] | None = None,
 ) -> dict[str, Any]:
     """(events, status, errors) de plazos 10-Q/10-K para tickers US con posicion.
 
@@ -259,9 +260,20 @@ async def fetch_filing_deadlines(
     if not tickers:
         return {"status": "ok", "events": [], "errors": []}
     default_cik, default_subs = _default_sec_fetchers()  # solo construye el cliente, sin red
-    get_cik: Callable[[str], Awaitable[str | None]] = (
-        cik_fetcher if cik_fetcher is not None else default_cik
-    )
+    if cik_fetcher is not None:
+        get_cik: Callable[[str], Awaitable[str | None]] = cik_fetcher
+    else:
+        # Con nombre y bolsa de la ficha (``listings``) el CIK de una ficha
+        # NO-US se contrasta por razón social: un homónimo US del ticker
+        # nunca aporta sus plazos. Una ficha US resuelve como siempre.
+        card_listings = listings or {}
+
+        async def get_cik(ticker: str) -> str | None:
+            name, exchange = card_listings.get(ticker.upper(), (None, None))
+            if name:
+                return await default_cik(ticker, entity_name=name, exchange=exchange)
+            return await default_cik(ticker)
+
     get_submissions: Callable[[str], Awaitable[dict[str, Any] | None]] = (
         submissions_fetcher if submissions_fetcher is not None else default_subs
     )
@@ -333,6 +345,27 @@ async def fetch_filing_deadlines(
 def _es_number(value: float, decimals: int) -> str:
     """Numero con coma decimal y signo menos explicito (es-ES)."""
     return f"{value:.{decimals}f}".replace(".", ",")
+
+
+def company_listings_by_ticker(db: Session, tickers: set[str]) -> dict[str, tuple[str | None, str | None]]:
+    """(nombre, bolsa) de la ficha por ticker (en MAYÚS), para el contraste SEC.
+
+    Empate de ticker duplicado: gana el id menor, como en resolve_ciks."""
+    if not tickers:
+        return {}
+    rows = db.scalars(
+        select(Company)
+        .where(Company.ticker.in_(sorted({str(t).upper() for t in tickers})))
+        .order_by(Company.id)
+    ).all()
+    listings: dict[str, tuple[str | None, str | None]] = {}
+    for c in rows:
+        if c.ticker:
+            listings.setdefault(
+                str(c.ticker).upper(),
+                (str(c.name) if c.name else None, str(c.exchange) if c.exchange else None),
+            )
+    return listings
 
 
 def watchlist_us_tickers(db: Session, held_us: set[str]) -> set[str]:

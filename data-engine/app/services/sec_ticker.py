@@ -55,6 +55,30 @@ class CikIndex:
         matches = self._normalized.get(normalize_sec_ticker(wanted_upper), set())
         return next(iter(matches)) if len(matches) == 1 else None
 
+    def lookup_named(self, wanted: str, entity_name: str | None) -> str | None:
+        """lookup + contraste de identidad con la razón social SEC del índice.
+
+        El match (exacto o normalizado único) solo se devuelve si la razón
+        social SEC del CIK es el mismo emisor que la ficha, aunque esté
+        acortada o en sigla (``sec_name_related_to_card``: «BBVA»/«IAG» sí).
+        Fail closed en cada paso: sin nombre que contrastar, sin razón
+        social en el índice o razón social completamente distinta («PRIM» vs
+        «Perimeter Solutions») devuelven None. Solo lo llaman rutas con
+        evidencia de que la ficha es NO-US y con identidad en el nombre.
+        """
+        name = (entity_name or "").strip()
+        if not name:
+            return None
+        cik = self.lookup(wanted)
+        if cik is None:
+            return None
+        title = self._titles.get(cik, "")
+        if not title:
+            return None
+        from app.services.company_identity_verification import sec_name_related_to_card
+
+        return cik if sec_name_related_to_card(title, name) else None
+
     def lookup_foreign_base(self, wanted: str, entity_name: str | None) -> str | None:
         """CIK de la línea US de un listado local con sufijo de mercado.
 
