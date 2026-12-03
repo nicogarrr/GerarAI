@@ -112,6 +112,30 @@ def report(top: int = 20) -> dict[str, Any]:
     return result
 
 
+MIN_TOKEN_LEN = 32
+_TRUE = {"1", "true", "yes", "on"}
+
+
+def gate_open(settings: Any) -> bool:
+    """Flag verdadera Y token de >=32 chars. Cualquier otra cosa (vacio, basura)
+    cierra el gate: una variable de diagnostico mal escrita no tumba Settings."""
+    flag = getattr(settings, "memory_diagnostics_enabled", None)
+    if isinstance(flag, bool):
+        on = flag
+    else:
+        on = isinstance(flag, str) and flag.strip().lower() in _TRUE
+    token = getattr(settings, "memory_diagnostics_token", None)
+    return on and isinstance(token, str) and len(token) >= MIN_TOKEN_LEN
+
+
+def parse_top(raw: Any, default: int = 20) -> int:
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(value, MAX_TOP))
+
+
 def token_ok(expected: str | None, given: str | None) -> bool:
     import hmac
 
@@ -120,4 +144,4 @@ def token_ok(expected: str | None, given: str | None) -> bool:
     return hmac.compare_digest(expected.encode(), given.encode())
 
 
-__all__ = ["MAX_TOP", "report", "start", "token_ok"]
+__all__ = ["MAX_TOP", "gate_open", "parse_top", "report", "start", "token_ok"]

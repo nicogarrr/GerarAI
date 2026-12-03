@@ -547,8 +547,10 @@ class Settings(BaseSettings):
     cache_global_invalidation_enabled: bool | None = None
     # Diagnostico de heap (tracemalloc): apagado por defecto. Activarlo es
     # decision de despliegue; exige ademas un token (>=32 chars).
-    memory_diagnostics_enabled: bool = False
-    memory_diagnostics_token: str | None = Field(default=None, repr=False, min_length=32)
+    # Sin validacion aqui a proposito: una variable vacia o corta no puede tumbar
+    # la API. El gate (app/core/memdiag.py: gate_open) falla cerrado.
+    memory_diagnostics_enabled: str | None = None
+    memory_diagnostics_token: str | None = Field(default=None, repr=False)
     langfuse_public_key: str | None = Field(default=None, repr=False)
     langfuse_secret_key: str | None = Field(default=None, repr=False)
     langfuse_host: str = "https://cloud.langfuse.com"

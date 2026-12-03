@@ -60,10 +60,57 @@ def test_403_no_llama_a_report(monkeypatch):
     assert called == []
 
 
-def test_top_fuera_de_rango_es_422(monkeypatch):
+def test_top_invalido_con_gate_abierto_se_acota_sin_422(monkeypatch):
+    memdiag.start()
     c = _client(monkeypatch)
-    assert c.get("/api/admin/memory-diagnostics?top=0", headers=H).status_code == 422
-    assert c.get("/api/admin/memory-diagnostics?top=51", headers=H).status_code == 422
+    for q in ("top=0", "top=51", "top=abc", "top=999", "top=-4", "top="):
+        r = c.get(f"/api/admin/memory-diagnostics?{q}", headers=H)
+        assert r.status_code == 200, q
+        assert len(r.json()["top_lines"]) <= memdiag.MAX_TOP
+
+
+def test_404_indistinguible_de_ruta_inexistente_con_cualquier_top(monkeypatch):
+    c = _client(monkeypatch, enabled=False)
+    ref = c.get("/api/no-existe-esta-ruta")
+    assert ref.status_code == 404
+    for q in ("", "?top=0", "?top=abc", "?top=999", "?top=51"):
+        r = c.get("/api/admin/memory-diagnostics" + q)
+        assert r.status_code == 404, q
+        assert r.json() == ref.json() == {"detail": "Not Found"}
+        r2 = c.get("/api/admin/memory-diagnostics" + q, headers=H)
+        assert r2.status_code == 404 and r2.json() == ref.json()
+
+
+@pytest.mark.parametrize("flag", ["0", "false", "False", "no", "", "  ", "basura", None, 0])
+def test_flag_no_verdadera_es_404(monkeypatch, flag):
+    r = _client(monkeypatch, enabled=flag).get("/api/admin/memory-diagnostics", headers=H)
+    assert r.status_code == 404
+
+
+@pytest.mark.parametrize("flag", ["1", "true", "True", " YES ", "on", True])
+def test_flag_verdadera_abre_el_gate(monkeypatch, flag):
+    r = _client(monkeypatch, enabled=flag).get("/api/admin/memory-diagnostics", headers=H)
+    assert r.status_code == 200
+
+
+def test_token_corto_o_vacio_cierra_el_gate(monkeypatch):
+    for tok in ("corto", "t" * 31, "", None, 12345):
+        r = _client(monkeypatch, token=tok).get("/api/admin/memory-diagnostics", headers={"X-Memory-Diagnostics-Token": str(tok)})
+        assert r.status_code == 404
+    assert _client(monkeypatch, token="t" * 32).get(
+        "/api/admin/memory-diagnostics", headers={"X-Memory-Diagnostics-Token": "t" * 32}
+    ).status_code == 200
+
+
+def test_parse_top():
+    assert memdiag.parse_top(None) == 20
+    assert memdiag.parse_top("abc") == 20
+    assert memdiag.parse_top("") == 20
+    assert memdiag.parse_top("0") == 1
+    assert memdiag.parse_top("-5") == 1
+    assert memdiag.parse_top(" 7 ") == 7
+    assert memdiag.parse_top("999") == memdiag.MAX_TOP
+    assert memdiag.parse_top("50") == 50
 
 
 def test_sin_tracemalloc_devuelve_solo_contadores(monkeypatch):
@@ -170,15 +217,57 @@ def test_proc_status_solo_claves_numericas(monkeypatch, tmp_path):
     assert memdiag.proc_status_kb() == {}
 
 
-def test_settings_por_defecto_apagado():
+def test_variables_de_diagnostico_vacias_o_cortas_no_tumban_settings():
     from app.core.config import Settings
 
-    s = Settings.model_construct()
-    assert Settings.model_fields["memory_diagnostics_enabled"].default is False
+    assert Settings.model_fields["memory_diagnostics_enabled"].default is None
     assert Settings.model_fields["memory_diagnostics_token"].default is None
-    assert s is not None
-    with pytest.raises(Exception):
-        Settings(memory_diagnostics_token="corto")
+    for enabled, token in (("", ""), ("basura", "corto"), ("true", "x" * 5), (None, None)):
+        s = Settings(memory_diagnostics_enabled=enabled, memory_diagnostics_token=token)
+        assert memdiag.gate_open(s) is False
+    assert memdiag.gate_open(Settings(memory_diagnostics_enabled="true", memory_diagnostics_token="t" * 32)) is True
+
+
+def test_rate_limit_cubo_propio(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace as NS
+
+    from app.core import rate_limit as rl
+
+    cfg = rl.get_settings()
+    monkeypatch.setattr(rl, "get_settings", lambda: NS(
+        rate_limit_enabled=True, is_local_environment=True, is_production=False,
+        redis_url=None, forwarded_allow_ips=getattr(cfg, "forwarded_allow_ips", ""),
+    ))
+    monkeypatch.setattr(rl, "public_client_ip", lambda request, settings: "1.2.3.4")
+    seen = []
+
+    async def fake_hit(key, **kw):
+        seen.append(key)
+        return 1, 1
+
+    monkeypatch.setattr(rl, "_record_hit", fake_hit)
+    req = NS(headers={}, client=NS(host="1.2.3.4"), method="GET", url=NS(path="/x"))
+    asyncio.run(rl.enforce_public_ip_rate_limit(req))
+    asyncio.run(rl.enforce_diagnostics_rate_limit(req))
+    assert len(seen) == 2 and seen[0] != seen[1]
+    assert rl.DIAGNOSTICS_LIMIT_PER_MINUTE <= 10
+
+    async def over(key, **kw):
+        return rl.DIAGNOSTICS_LIMIT_PER_MINUTE + 1, 7
+
+    monkeypatch.setattr(rl, "_record_hit", over)
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(rl.enforce_diagnostics_rate_limit(req))
+    assert e.value.status_code == 429
+    # el cubo del ICS sigue con su propio limite
+    async def feed_ok(key, **kw):
+        return rl.DIAGNOSTICS_LIMIT_PER_MINUTE + 1, 7
+
+    monkeypatch.setattr(rl, "_record_hit", feed_ok)
+    asyncio.run(rl.enforce_public_ip_rate_limit(req))
 
 
 def test_main_monta_la_ruta_fuera_de_la_firma_y_con_gate(monkeypatch):
@@ -186,7 +275,7 @@ def test_main_monta_la_ruta_fuera_de_la_firma_y_con_gate(monkeypatch):
 
     c = TestClient(m.app)
     r = c.get("/api/admin/memory-diagnostics", headers=H)
-    assert r.status_code == 404 and r.json() == {"detail": "Not found"}
+    assert r.status_code == 404 and r.json() == {"detail": "Not Found"}
     monkeypatch.setattr(
         route, "get_settings",
         lambda: SimpleNamespace(memory_diagnostics_enabled=True, memory_diagnostics_token=TOKEN),
@@ -204,3 +293,18 @@ def test_report_limita_top_aunque_se_llame_directo(monkeypatch):
     assert len(out["top_lines"]) == 2
     assert len(memdiag.report(0)["top_lines"]) == 1
     assert len(keep) == 300
+
+
+def test_start_usa_un_solo_frame():
+    memdiag.start()
+    assert tracemalloc.get_traceback_limit() == 1
+
+
+def test_token_ok_usa_comparacion_en_tiempo_constante(monkeypatch):
+    import hmac
+
+    calls = []
+    real = hmac.compare_digest
+    monkeypatch.setattr(hmac, "compare_digest", lambda a, b: calls.append((type(a), type(b))) or real(a, b))
+    assert memdiag.token_ok("a" * 40, "a" * 40) is True
+    assert calls == [(bytes, bytes)]
