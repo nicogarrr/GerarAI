@@ -349,6 +349,7 @@ services:
       SMTP_SSL: ${SMTP_SSL:-false}
       SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       DCA_ALERTS_ENABLED: ${DCA_ALERTS_ENABLED:-true}
       DCA_ALERT_MIN_LEVEL: ${DCA_ALERT_MIN_LEVEL:-2}
       DCA_ALERT_TRIMS: ${DCA_ALERT_TRIMS:-false}
@@ -476,6 +477,7 @@ services:
       SMTP_SSL: ${SMTP_SSL:-false}
       SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       DCA_ALERTS_ENABLED: ${DCA_ALERTS_ENABLED:-true}
       DCA_ALERT_MIN_LEVEL: ${DCA_ALERT_MIN_LEVEL:-2}
       DCA_ALERT_TRIMS: ${DCA_ALERT_TRIMS:-false}
@@ -756,6 +758,7 @@ services:
     # cuando la ingesta por lotes ocupaba los threads (7476 mensajes).
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "2", "-Q", "thesis"]
     environment:
+      GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       <<: [*app-env, *worker-db-env, *llm-env]
       # Ready reservations match threads; delayed retries stay in Redis.
       dramatiq_queue_prefetch: "2"
@@ -838,6 +841,7 @@ services:
       SMTP_SSL: ${SMTP_SSL:-false}
       SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       DCA_ALERTS_ENABLED: ${DCA_ALERTS_ENABLED:-true}
       DCA_ALERT_MIN_LEVEL: ${DCA_ALERT_MIN_LEVEL:-2}
       DCA_ALERT_TRIMS: ${DCA_ALERT_TRIMS:-false}
@@ -921,6 +925,7 @@ services:
       SMTP_SSL: ${SMTP_SSL:-false}
       SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       DCA_ALERTS_ENABLED: ${DCA_ALERTS_ENABLED:-true}
       DCA_ALERT_MIN_LEVEL: ${DCA_ALERT_MIN_LEVEL:-2}
       DCA_ALERT_TRIMS: ${DCA_ALERT_TRIMS:-false}
@@ -980,6 +985,7 @@ services:
       SMTP_SSL: ${SMTP_SSL:-false}
       SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       DCA_ALERTS_ENABLED: ${DCA_ALERTS_ENABLED:-true}
       DCA_ALERT_MIN_LEVEL: ${DCA_ALERT_MIN_LEVEL:-2}
       DCA_ALERT_TRIMS: ${DCA_ALERT_TRIMS:-false}
@@ -1127,6 +1133,7 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "app.workers.scheduler"]
     environment:
+      GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       <<: [*app-env, *worker-db-env]
       EIA_API_KEY: ${EIA_API_KEY:-}
       IBKR_FLEX_TOKEN: ${IBKR_FLEX_TOKEN:-}
