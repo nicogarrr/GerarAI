@@ -235,3 +235,11 @@ def test_dca_inputs_scopes_the_snapshot_read_to_the_run_companies(db, monkeypatc
     assert seen["as_of"] == AS_OF
     assert set(seen["company_ids"]) == {5, 6}
     assert list(out) == [5]
+
+
+def test_liquidity_lateral_orders_by_unique_index_pathkey():
+    # Guarda del texto SQL: el orden por (company_id, date) permite al planner usar
+    # uq_market_price_company_date hacia atras sin sort (plan real: lo mide el piloto).
+    sql = " ".join(quality._LIQUIDITY_LATERAL_PG.split())
+    assert "ORDER BY company_id DESC, date DESC LIMIT :sessions" in sql
+    assert "company_id = v.cid" in sql
