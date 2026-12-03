@@ -165,12 +165,16 @@ def test_mixed_quarters_not_paired_as_fiscal_years(db):
     assert "fcf_not_positive_and_growing" in verdict["reasons"]
 
 
-def test_liquidity_dedupes_same_session_rows():
+def test_liquidity_dedupes_same_session_rows(monkeypatch):
     """Dos filas de la MISMA sesion cuentan UNA. La restriccion
     UNIQUE(company_id, date) de market_prices (0001) ya impide duplicados
     en BD hoy; el dedupe es defensa explicita: si una fuente futura o un
     esquema distinto trajera 2 filas por fecha, el contador no se infla."""
+    from app.services import propicks_radar_quality as radar_quality
     from app.services.propicks_radar_quality import _liquidity
+
+    # Los ids de sesion los resuelve la BD; aqui solo se prueba el dedupe en Python.
+    monkeypatch.setattr(radar_quality, "_liquidity_row_ids", lambda *a: [1])
 
     class _Result:
         def __init__(self, rows):

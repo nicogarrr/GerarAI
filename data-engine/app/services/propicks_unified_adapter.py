@@ -87,20 +87,32 @@ def _latest_prices(db: Session, company_ids: list[int]) -> dict[int, MarketPrice
 
 
 def _latest_pb(db: Session, company_ids: list[int]) -> dict[int, CalculatedMetric]:
-    rows = db.scalars(
-        select(CalculatedMetric)
+    # Hay una fila por dia y empresa (period = as_of): solo la ultima por empresa,
+    # no todo el historico.
+    if not company_ids:
+        return {}
+    ranked = (
+        select(
+            CalculatedMetric.id.label("id"),
+            func.row_number()
+            .over(
+                partition_by=CalculatedMetric.company_id,
+                order_by=(CalculatedMetric.period.desc(), CalculatedMetric.id.desc()),
+            )
+            .label("rn"),
+        )
         .where(
             CalculatedMetric.company_id.in_(company_ids),
             CalculatedMetric.metric == METRIC_PB,
             CalculatedMetric.definition_version == METRIC_VERSION,
             *tenant_filters(db, CalculatedMetric),
         )
-        .order_by(CalculatedMetric.period.desc())
+        .subquery("unified_latest_pb")
+    )
+    rows = db.scalars(
+        select(CalculatedMetric).join(ranked, ranked.c.id == CalculatedMetric.id).where(ranked.c.rn == 1)
     ).all()
-    out: dict[int, CalculatedMetric] = {}
-    for row in rows:
-        out.setdefault(row.company_id, row)
-    return out
+    return {r.company_id: r for r in rows}
 
 
 def _parse_day(value: str | None) -> date | None:
@@ -111,7 +123,7 @@ def _parse_day(value: str | None) -> date | None:
 
 
 def _dca_inputs(db: Session, company_ids: set[int], as_of: date) -> dict[int, dict]:
-    signals = latest_public_signals(db, as_of=as_of)
+    signals = latest_public_signals(db, as_of=as_of, company_ids=company_ids)
     return {s["company_id"]: s for s in signals if s["company_id"] in company_ids}
 
 
