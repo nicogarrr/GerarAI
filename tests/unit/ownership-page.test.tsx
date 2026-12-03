@@ -182,6 +182,9 @@ describe('página de participaciones: orden y nulos del cap (mezcla)', () => {
             ...Array.from({ length: 45 }, (_, i) => `F-${String(i + 51).padStart(3, '0')}`),
             'ZERO-A', 'ZERO-B', 'NULL-A', 'NULL-B',
         ]);
+    });
+});
+
 const changeRow = (n: number): ManagerChanges['changes'][number] => ({
     change: 'increased',
     name_of_issuer: `MOV-${String(n).padStart(3, '0')}`,
