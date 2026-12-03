@@ -10,6 +10,8 @@ import { useT } from '@/lib/i18n/client';
  * Formulario "Pedir acceso" (registro cerrado). El campo `honeypot` va oculto a
  * las personas: si un bot lo rellena, el servidor responde bien y no guarda nada.
  */
+const FIELD_IDS: Record<string, string> = { name: 'ar-name', email: 'ar-email', note: 'ar-note' };
+
 type AccessRequestFormProps = {
     /** En /precios el visitante elige plan; el texto viaja dentro de la nota. */
     showPlanSelect?: boolean;
@@ -22,12 +24,10 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
     const [done, setDone] = useState<string | null>(null);
     const [error, setError] = useState<{ message: string; field?: string } | null>(null);
     const [accepted, setAccepted] = useState(false);
-    const FIELD_IDS: Record<string, string> = { name: 'ar-name', email: 'ar-email', note: 'ar-note' };
     // Un error de campo lleva el foco al campo (el aviso queda enlazado con aria-describedby).
     useEffect(() => {
         const id = error?.field ? FIELD_IDS[error.field] : undefined;
         if (id) document.getElementById(id)?.focus();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [error]);
 
     async function onSubmit(event: React.FormEvent<HTMLFormElement>) {

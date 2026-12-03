@@ -44,6 +44,17 @@ describe('AccessRequestForm: errores de campo accesibles', () => {
         expect(screen.getByLabelText('Email')).not.toHaveAttribute('aria-describedby');
     });
 
+    it('un error de la nota marca la nota y le da el foco', async () => {
+        requestAccess.mockResolvedValue({ ok: false, field: 'note', message: 'Nota demasiado larga' });
+        submit();
+        const alert = await screen.findByRole('alert');
+        const note = screen.getByLabelText(/Nota/);
+        expect(note).toHaveAttribute('aria-invalid', 'true');
+        expect(note.getAttribute('aria-describedby')).toBe(alert.id);
+        await waitFor(() => expect(note).toHaveFocus());
+        expect(screen.getByLabelText('Email')).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
     it('un error sin campo (red) es alerta y no roba el foco', async () => {
         requestAccess.mockRejectedValueOnce(new Error('x'));
         submit();
