@@ -164,7 +164,25 @@ describe('SotpBreakdownView', () => {
    expect(m.remove).not.toHaveBeenCalled();
    fireEvent.click(screen.getByRole('button', { name: 'Borrar mi desglose' }));
    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
-   await waitFor(() => expect(m.remove).toHaveBeenCalledWith('ASTS', expect.any(FormData)));
+   await waitFor(() => expect(m.remove).toHaveBeenCalledWith('ASTS'));
+  });
+
+  it('un borrado rechazado sale en línea con role=alert y no celebra', async () => {
+   m.remove.mockResolvedValue({ ok: false, cause: 'validation', message: 'No se pudo borrar el desglose' });
+   const saved = { ...data, origin: 'saved' } as SotpResponse;
+   render(<SotpBreakdownView data={saved} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" />);
+   fireEvent.click(screen.getByRole('button', { name: 'Borrar mi desglose' }));
+   fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No se pudo borrar el desglose'));
+  });
+
+  it('un borrado que lanza sale en línea con role=alert', async () => {
+   m.remove.mockRejectedValue(new Error('backend caído'));
+   const saved = { ...data, origin: 'saved' } as SotpResponse;
+   render(<SotpBreakdownView data={saved} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" />);
+   fireEvent.click(screen.getByRole('button', { name: 'Borrar mi desglose' }));
+   fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+   await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
   });
 });
 
