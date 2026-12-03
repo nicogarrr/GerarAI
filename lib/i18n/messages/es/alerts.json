@@ -259,7 +259,6 @@
     "groupTitle": "{symbol} · {count} alertas",
     "groupOpenAria": "Ver las {count} alertas de {symbol}",
     "statusFired": "Disparada",
-    "statusSnoozed": "Silenciada",
     "statusActive": "Activa",
     "rowOpenAria": "Ver detalle de {label}",
     "menuAria": "Acciones de {label}",
@@ -268,8 +267,11 @@
     "clearFilters": "Quitar filtros",
     "paginationLabel": "Lista de alertas",
     "showing": "Filas {from}-{to} de {total}",
-    "channelsOnce": "Canales de aviso (valen para todas las alertas)",
     "invalidationThreshold": "Umbral de invalidación: {threshold}",
+    "groupFiredOne": "{count} disparada",
+    "groupFiredMany": "{count} disparadas",
+    "groupSnoozedOne": "{count} silenciada",
+    "groupSnoozedMany": "{count} silenciadas",
     "filterThesis": "Invalidación de tesis"
   }
 }

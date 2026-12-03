@@ -47,6 +47,11 @@ const CHIP =
 const CHIP_ON = 'border-teal-500 bg-teal-500/10 text-teal-200';
 const CHIP_OFF = 'border-gray-700 text-gray-300 hover:border-gray-500';
 
+function groupCount(n: number, one: string, many: (n: number) => string): string {
+    if (n === 0) return '';
+    return n === 1 ? one : many(n);
+}
+
 function RowMenu({
     alert,
     label,
@@ -331,7 +336,13 @@ export function AlertsList(props: Props) {
                                         className="flex min-h-[72px] w-full items-center justify-between gap-2 px-3 py-2 text-left"
                                     >
                                         <span className="text-sm font-semibold text-gray-100">
-                                            {ti('alerts.view.groupTitle', { symbol: entry.symbol, count: entry.alerts.length })}
+                                            {[
+                                                ti('alerts.view.groupTitle', { symbol: entry.symbol, count: entry.alerts.length }),
+                                                groupCount(entry.alerts.filter(isFiredAlert).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
+                                                groupCount(entry.alerts.filter(isSnoozed).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
                                         </span>
                                         <ChevronDown
                                             aria-hidden="true"

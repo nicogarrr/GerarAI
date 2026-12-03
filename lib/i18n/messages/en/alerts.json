@@ -259,7 +259,6 @@
     "groupTitle": "{symbol} · {count} alerts",
     "groupOpenAria": "Show the {count} alerts for {symbol}",
     "statusFired": "Triggered",
-    "statusSnoozed": "Snoozed",
     "statusActive": "Active",
     "rowOpenAria": "Show details of {label}",
     "menuAria": "Actions for {label}",
@@ -268,8 +267,11 @@
     "clearFilters": "Clear filters",
     "paginationLabel": "Alert list",
     "showing": "Rows {from}-{to} of {total}",
-    "channelsOnce": "Delivery channels (apply to every alert)",
     "invalidationThreshold": "Invalidation threshold: {threshold}",
+    "groupFiredOne": "{count} triggered",
+    "groupFiredMany": "{count} triggered",
+    "groupSnoozedOne": "{count} snoozed",
+    "groupSnoozedMany": "{count} snoozed",
     "filterThesis": "Thesis invalidation"
   }
 }

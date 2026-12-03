@@ -60,6 +60,13 @@ describe('lista compacta de alertas', () => {
         expect(first).toHaveTextContent('T17 · 3 alertas');
     });
 
+    it('la cabecera del grupo colapsado muestra cuántas están disparadas y silenciadas', async () => {
+        await load();
+        expect(screen.getAllByTestId('alert-group')[0]).toHaveTextContent('T17 · 3 alertas · 1 disparada');
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T05' } });
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas · 1 silenciada');
+    });
+
     it('paginación: siguiente página enseña otras 10 y Anterior vuelve', async () => {
         await load();
         fireEvent.click(screen.getByRole('button', { name: 'Página siguiente: Lista de alertas' }));
