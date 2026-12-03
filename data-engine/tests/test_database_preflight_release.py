@@ -78,3 +78,46 @@ def test_preflight_commits_real_email_binding_and_keeps_tenant_query_scope(tmp_p
     finally:
         generator.close()
         engine.dispose()
+
+
+def _release_count_after_preflight(tmp_path, monkeypatch, method, path):
+    """Cuantas veces get_db libera el slot de admision tras el preflight."""
+    engine = create_engine(f"sqlite:///{tmp_path / f'release-{method}-{abs(hash(path))}.db'}", poolclass=QueuePool,
+                           pool_size=2, max_overflow=0, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as session:
+        session.add(Tenant(external_id="rel-tenant", name="Rel", metadata_={"language": "en"}))
+        session.commit()
+    monkeypatch.setattr(coredb, "SessionLocal", factory)
+    monkeypatch.setattr(coredb, "settings", SimpleNamespace(research_auth_required=True, is_production=False))
+    import app.core.i18n as i18n
+    monkeypatch.setattr(i18n, "get_settings", lambda: SimpleNamespace(i18n_generation_enabled=True))
+    principal = SimpleNamespace(tenant_external_id="rel-tenant", user_id="rel-user", email=None)
+    released = []
+    lease = SimpleNamespace(release=lambda: released.append(1))
+    request = SimpleNamespace(method=method, url=SimpleNamespace(path=path))
+    request.state = SimpleNamespace()
+    generator = coredb.get_db(principal=principal, request=request, _admission=lease)
+    try:
+        next(generator)
+        return len(released)
+    finally:
+        generator.close()
+        engine.dispose()
+
+
+def test_get_db_releases_slot_after_preflight_for_reads_and_whitelisted_posts(tmp_path, monkeypatch):
+    for method, path in (("GET", "/api/x"), ("POST", "/api/search"), ("POST", "/api/screeners/run")):
+        assert _release_count_after_preflight(tmp_path, monkeypatch, method, path) == 1, (method, path)
+
+
+def test_get_db_keeps_slot_for_mutations_and_other_verbs_on_whitelisted_paths(tmp_path, monkeypatch):
+    for method, path in (
+        ("POST", "/api/portfolio/trades"),
+        ("POST", "/api/screeners/screens/3/run"),
+        ("PUT", "/api/search"),
+        ("DELETE", "/api/screeners/run"),
+        ("PATCH", "/api/search"),
+    ):
+        assert _release_count_after_preflight(tmp_path, monkeypatch, method, path) == 0, (method, path)

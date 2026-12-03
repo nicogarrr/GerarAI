@@ -8,7 +8,7 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker, with_loader_c
 
 from app.core.auth import MSG_IDENTITY_REQUIRED, ResearchPrincipal, get_research_principal
 from app.core.config import Settings, get_settings
-from app.core.db_admission import AdmissionLease, admit_database_request
+from app.core.db_admission import AdmissionLease, admit_database_request, is_read_request
 
 logger = logging.getLogger(__name__)
 
@@ -384,7 +384,7 @@ def get_db(
         # (pool_size + max_overflow) stays the hard bound on live connections.
         # Mutations keep the slot until the response so write bursts remain
         # bounded by the same tenant/global caps.
-        if request is not None and request.method.upper() in {"GET", "HEAD"}:
+        if is_read_request(request):
             release = getattr(_admission, "release", None)
             if callable(release):
                 release()
