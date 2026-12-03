@@ -1297,43 +1297,59 @@ def widest_in_same_filing(
 
 def _compose_total_debt(
     by_concept: dict[str, dict[str, dict[str, Any]]],
+    zero_notes: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """total_debt por cierre segun la definicion explicita (ver TOTAL_DEBT_*)."""
+    """total_debt por cierre segun la definicion explicita (ver TOTAL_DEBT_*).
+
+    Regla B de veracidad (3-dic-2026, aprobado por Nico): un 0 declarado con
+    evidencia de deuda en el MISMO cierre NUNCA se persiste. Cadena de
+    fallback, en este orden: (1) otras etiquetas XBRL plausibles de deuda
+    (los tags en 0 se descartan y la cadena habitual elige entre las
+    positivas); (2) una cifra documentada con fuente real fuera de
+    companyfacts no cabe en este paso: queda la interfaz (``zero_notes``
+    declara el cierre y la evidencia) para que una fuente gratuita
+    adicional la cubra; (3) hueco: el cierre no emite total_debt y el
+    motivo queda en ``zero_notes``. Un 0 SIN evidencia contraria (empresa
+    sin deuda) se persiste tal cual, sin marca.
+    """
     ends: set[str] = set()
     for entries in by_concept.values():
         ends.update(entries)
 
     def pick(
-        choices: tuple[tuple[str, tuple[str, ...]], ...], end: str
+        source: dict[str, dict[str, dict[str, Any]]],
+        choices: tuple[tuple[str, tuple[str, ...]], ...],
+        end: str,
     ) -> list[tuple[str, dict[str, Any]]]:
         for tag, extras in choices:
-            entry = by_concept.get(tag, {}).get(end)
+            entry = source.get(tag, {}).get(end)
             if entry is None or _decimal(entry.get("val")) is None:
                 continue
             parts = [(tag, entry)]
             for extra in extras:
-                other = by_concept.get(extra, {}).get(end)
+                other = source.get(extra, {}).get(end)
                 if other is not None and _decimal(other.get("val")) is not None:
                     parts.append((extra, other))
             return parts
         return []
 
-    out: dict[str, dict[str, Any]] = {}
-    for end in ends:
+    def select_parts(
+        source: dict[str, dict[str, dict[str, Any]]], end: str
+    ) -> list[tuple[str, dict[str, Any]]]:
         parts: list[tuple[str, dict[str, Any]]] = []
-        aggregate = by_concept.get(TOTAL_DEBT_AGGREGATE, {}).get(end)
+        aggregate = source.get(TOTAL_DEBT_AGGREGATE, {}).get(end)
         if aggregate is not None and _decimal(aggregate.get("val")) is not None:
             parts = [(TOTAL_DEBT_AGGREGATE, aggregate)]
         else:
             term: list[tuple[str, dict[str, Any]]] = []
             leases_in = False
             for tag, extras, includes_leases in TOTAL_DEBT_TERM_CHOICES:
-                term = pick(((tag, extras),), end)
+                term = pick(source, ((tag, extras),), end)
                 if term:
                     leases_in = includes_leases
                     break
             if term:
-                current_total = by_concept.get(TOTAL_DEBT_CURRENT_TOTAL, {}).get(end)
+                current_total = source.get(TOTAL_DEBT_CURRENT_TOTAL, {}).get(end)
                 if (
                     len(term) == 1
                     and term[0][0] in TOTAL_DEBT_NONCURRENT_TERM_TAGS
@@ -1342,15 +1358,15 @@ def _compose_total_debt(
                 ):
                     parts = term + [(TOTAL_DEBT_CURRENT_TOTAL, current_total)]
                 else:
-                    parts = term + pick(TOTAL_DEBT_SHORT_CHOICES, end)
+                    parts = term + pick(source, TOTAL_DEBT_SHORT_CHOICES, end)
                 if not leases_in:
-                    parts += pick(TOTAL_DEBT_LEASE_CHOICES, end)
+                    parts += pick(source, TOTAL_DEBT_LEASE_CHOICES, end)
             else:
                 for group in TOTAL_DEBT_LOOSE_GROUPS:
                     if group == (("LongTermDebtCurrent", ()),) and any(
                             tag in TOTAL_DEBT_INCLUDES_CURRENT for tag, _ in parts):
                         continue
-                    parts += pick(group, end)
+                    parts += pick(source, group, end)
                 # Un arrendamiento financiero solo NO es la deuda de la
                 # empresa (p.ej. F: 0,9 mil M frente a la deuda real de
                 # Ford Credit): sin ninguna partida de deuda financiera no
@@ -1359,18 +1375,69 @@ def _compose_total_debt(
                     x for _, extra in TOTAL_DEBT_LEASE_CHOICES for x in extra
                 }
                 if not any(tag not in lease_tags for tag, _ in parts):
-                    parts = pick(((TOTAL_DEBT_LAST_RESORT, ()),), end)
+                    parts = pick(source, ((TOTAL_DEBT_LAST_RESORT, ()),), end)
+        return parts
+
+    def positive_debt_evidence(end: str) -> dict[str, str]:
+        """Tags de deuda con valor > 0 en el cierre: contradicen un 0 declarado."""
+        found: dict[str, str] = {}
+        for tag in TOTAL_DEBT_CONCEPTS:
+            entry = by_concept.get(tag, {}).get(end)
+            value = entry is not None and _decimal(entry.get("val"))
+            if value is not None and value > 0:
+                found[tag] = str(value)
+        return found
+
+    out: dict[str, dict[str, Any]] = {}
+    for end in ends:
+        parts = select_parts(by_concept, end)
         if not parts:
             continue
         total = sum((cast(Decimal, _decimal(e["val"])) for _, e in parts), Decimal("0"))
+        zero_ignored: list[str] = []
+        if total == 0:
+            evidence = positive_debt_evidence(end)
+            if evidence:
+                # Regla B: el 0 declarado es falso (hay deuda etiquetada en
+                # el mismo cierre). (1) Descartar los tags en 0 y elegir
+                # entre las etiquetas plausibles positivas; (3) si ni asi
+                # hay cifra, hueco con motivo (zero_notes), nunca el 0.
+                without_zeros: dict[str, dict[str, dict[str, Any]]] = {}
+                for tag, entries in by_concept.items():
+                    kept = dict(entries)
+                    entry = kept.get(end)
+                    value = entry is not None and _decimal(entry.get("val"))
+                    if value is not None and value == 0:
+                        zero_ignored.append(tag)
+                        del kept[end]
+                    without_zeros[tag] = kept
+                parts = select_parts(without_zeros, end)
+                if not parts:
+                    if zero_notes is not None:
+                        zero_notes[end] = {
+                            "reason": "declared_zero_contradicted_but_no_positive_total",
+                            "dropped_zero_tags": sorted(zero_ignored),
+                            "positive_debt_evidence": evidence,
+                        }
+                    continue
+                total = sum((cast(Decimal, _decimal(e["val"])) for _, e in parts), Decimal("0"))
+                if zero_notes is not None:
+                    zero_notes[end] = {
+                        "reason": "declared_zero_contradicted_alternative_xbrl_used",
+                        "dropped_zero_tags": sorted(zero_ignored),
+                        "positive_debt_evidence": evidence,
+                    }
         latest = max((e for _, e in parts), key=lambda e: str(e.get("filed") or ""))
         components = {tag: str(_decimal(e["val"])) for tag, e in parts}
-        out[end] = {
+        entry_out = {
             **latest,
             "val": float(total),
             "_concept": "+".join(sorted(components)),
             "_components": components,
         }
+        if zero_ignored:
+            entry_out["_declared_zero_ignored"] = sorted(zero_ignored)
+        out[end] = entry_out
     return out
 
 
@@ -1383,7 +1450,9 @@ SEC_CASH_FLOW_SIGN_FLIPPED_METRICS: frozenset[str] = frozenset({"change_in_worki
 
 
 def _merge_for_metric(
-    by_concept: dict[str, dict[str, dict[str, Any]]], metric: str
+    by_concept: dict[str, dict[str, dict[str, Any]]],
+    metric: str,
+    zero_notes: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Merge concepts per period: summed when they are parts, else one winner."""
     if metric in SEC_CASH_FLOW_SIGN_FLIPPED_METRICS:
@@ -1396,7 +1465,7 @@ def _merge_for_metric(
     if metric == "total_debt" and by_concept and set(by_concept) <= set(SEC_IFRS_DEBT_CONCEPTS):
         return _collapse_aliases(by_concept)  # IFRS: «Borrowings» ya es el total (corriente + no corriente)
     if metric == "total_debt":
-        return _compose_total_debt(by_concept)
+        return _compose_total_debt(by_concept, zero_notes)
     if metric == "revenue":
         return _revenue_with_lessor_income(by_concept)
     if metric in NESTED_SCOPE_METRICS:

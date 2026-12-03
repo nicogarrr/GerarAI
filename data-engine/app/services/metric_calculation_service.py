@@ -271,6 +271,25 @@ def _beta_is_plausible(beta: Decimal) -> bool:
 # 4-nov-2026) y corta lo claramente obsoleto (CHTR: FY2013 sobre FY2025).
 MAX_INTEREST_DEBT_YEAR_GAP = 2
 
+# Regla A de veracidad del WACC (3-dic-2026, aprobado por Nico): el coste
+# IMPLICITO de deuda (gasto financiero / deuda) fuera de [0,5 %, 25 %] y la
+# tasa fiscal de un informe de mas de 3 anos se MARCAN en el trace sin
+# cambiar valores. El limite exacto no marca (banda cerrada).
+COST_OF_DEBT_IMPLIED_PLAUSIBLE_BAND = (Decimal("0.005"), Decimal("0.25"))
+MAX_TAX_RATE_REPORT_AGE_YEARS = 3
+
+
+def _wacc_input_warning(name: str, code: str, detail: str, *, value: Decimal) -> dict:
+    """Input sospechoso que entra en el WACC con su valor intacto (regla A):
+    la marca es auditable en el trace; NUNCA cambia el calculo."""
+    return {
+        "input": name,
+        "code": code,
+        "value": str(value),
+        "resolution": "kept_value_marked",
+        "detail": detail,
+    }
+
 
 def _fact_year(fact: FinancialFact) -> int | None:
     if fact.fiscal_year is not None:
@@ -1583,6 +1602,34 @@ class MetricCalculationService:
             assert country_risk_rate is not None
             assert tax_rate is not None
             assert cost_of_debt is not None
+            # Regla A (veracidad): marcar inputs sospechosos SIN cambiarlos.
+            input_warnings: list[dict] = []
+            if cost_of_debt_source == "interest_expense_over_debt" and not (
+                COST_OF_DEBT_IMPLIED_PLAUSIBLE_BAND[0]
+                <= cost_of_debt
+                <= COST_OF_DEBT_IMPLIED_PLAUSIBLE_BAND[1]
+            ):
+                input_warnings.append(_wacc_input_warning(
+                    "cost_of_debt",
+                    "implied_cost_of_debt_outside_plausible_band",
+                    "coste implicito de deuda (gasto financiero / deuda) "
+                    f"fuera de [{COST_OF_DEBT_IMPLIED_PLAUSIBLE_BAND[0]}, "
+                    f"{COST_OF_DEBT_IMPLIED_PLAUSIBLE_BAND[1]}]: plausible "
+                    "solo como situacion excepcional; el valor se conserva",
+                    value=cost_of_debt,
+                ))
+            tax_fact = tax_facts.get("effective_tax_rate") or tax_facts.get("income_tax_expense")
+            tax_gap = _fiscal_year_gap(tax_fact, anchor) if tax_fact is not None else None
+            if tax_gap is not None and tax_gap > MAX_TAX_RATE_REPORT_AGE_YEARS:
+                input_warnings.append(_wacc_input_warning(
+                    "tax_rate",
+                    "tax_rate_report_older_than_3_years",
+                    f"tasa fiscal del informe {tax_fact.period} frente a "
+                    f"{anchor.period} ({tax_gap} ejercicios; maximo "
+                    f"{MAX_TAX_RATE_REPORT_AGE_YEARS}): la fiscalidad pudo "
+                    "cambiar; el valor se conserva",
+                    value=tax_rate,
+                ))
             cost_of_equity = (
                 risk_free_rate
                 + beta * equity_risk_premium
@@ -1620,6 +1667,7 @@ class MetricCalculationService:
                 "debt_weight": str(debt_weight),
                 "currency": company.currency,
                 "as_of_period": anchor.period,
+                "input_warnings": input_warnings,
                 "input_period_alignment": (
                     "same_period"
                     if len({fact.period for fact in facts.values()}) == 1

@@ -120,3 +120,50 @@ def test_short_debt_one_tag_priority():
     assert row["val"] == 105
     row = _debt(LongTermDebt=100, CommercialPaper=7, LinesOfCreditCurrent=9)
     assert row["val"] == 107
+
+
+# --- Regla B (3-dic-2026, aprobado por Nico): el 0 declarado con evidencia ---
+# de deuda en el mismo cierre NUNCA se persiste; cadena XBRL alternativo ->
+# hueco con motivo; el 0 real (sin evidencia contraria) se queda como esta.
+
+def _debt_with_notes(**tags):
+    us_gaap = {k: {"units": {"USD": [_fact(v)]}} for k, v in tags.items()}
+    concepts = next(c for m, c, _ in SEC_METRIC_MAP if m == "total_debt")
+    notes: dict = {}
+    merged = _merge_for_metric(
+        _collect_by_concept(
+            us_gaap, concepts, "USD", forms={"10-K"}, periods={"FY"},
+            min_span=None, max_span=None,
+        ),
+        "total_debt",
+        zero_notes=notes,
+    )
+    return merged.get(END), notes
+
+
+def test_cero_declarado_con_tag_alternativo_positivo_usa_el_alternativo():
+    row, notes = _debt_with_notes(
+        DebtLongtermAndShorttermCombinedAmount=0, LongTermDebt=700,
+    )
+    assert row["val"] == 700
+    assert row["_concept"] == "LongTermDebt"
+    assert row["_declared_zero_ignored"] == ["DebtLongtermAndShorttermCombinedAmount"]
+    assert notes[END]["reason"] == "declared_zero_contradicted_alternative_xbrl_used"
+
+
+def test_cero_declarado_sin_cifra_en_ninguna_etiqueta_es_hueco_con_motivo():
+    # Un arrendamiento financiero SOLO no es deuda (regla ya fijada): sin
+    # otra partida positiva no hay total_debt y el motivo queda registrado.
+    row, notes = _debt_with_notes(
+        DebtLongtermAndShorttermCombinedAmount=0, FinanceLeaseLiability=100,
+    )
+    assert row is None
+    assert notes[END]["reason"] == "declared_zero_contradicted_but_no_positive_total"
+    assert notes[END]["positive_debt_evidence"] == {"FinanceLeaseLiability": "100"}
+
+
+def test_cero_declarado_real_sin_evidencia_contraria_se_conserva_sin_marca():
+    row, notes = _debt_with_notes(DebtLongtermAndShorttermCombinedAmount=0)
+    assert row["val"] == 0
+    assert "_declared_zero_ignored" not in row
+    assert notes == {}
