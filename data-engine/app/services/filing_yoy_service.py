@@ -144,14 +144,28 @@ SEC_DOWNLOAD_UNAVAILABLE = (
 
 
 def _missing_official_reason(db: Session, company_id: int, form: str) -> str:
-    """Motivo de la ausencia: generico, y con la causa de descarga cuando la
-    empresa reporta a la SEC (tiene CIK). Para emisores sin SEC un 10-K/10-Q
-    no existe como documento descargable, asi que no se declara esa causa."""
+    """Motivo de la ausencia: generico, y con la causa de descarga solo cuando
+    la empresa reporta a la SEC (tiene CIK) y no tiene NINGUN documento con
+    formulario guardado. Con un 20-F/40-F/6-K propio la ausencia del 10-K es
+    estructural (un emisor extranjero nunca lo presenta), no de descarga; y un
+    documento del mismo formulario descartado (no oficial o periodo futuro)
+    tampoco es un problema de descarga. En ambos casos declararla seria falso."""
     reason = f"Sin {form} oficial de la SEC guardado para esta empresa."
     cik = db.scalar(select(Company.cik).where(Company.id == company_id))
-    if cik:
-        reason += SEC_DOWNLOAD_UNAVAILABLE
-    return reason
+    if not cik:
+        return reason
+    any_form_document = db.scalar(
+        select(Document.id)
+        .where(
+            Document.tenant_id == db.info.get("tenant_id"),
+            Document.company_id == company_id,
+            Document.metadata_["form"].as_string().is_not(None),
+        )
+        .limit(1)
+    )
+    if any_form_document is not None:
+        return reason
+    return reason + SEC_DOWNLOAD_UNAVAILABLE
 
 
 def comparison(db: Session, company_id: int, form: str, page: int) -> dict[str, Any]:
