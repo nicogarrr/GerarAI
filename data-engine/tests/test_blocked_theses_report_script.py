@@ -47,8 +47,8 @@ def world(script, explicit_scope_only):
     )
     Base.metadata.create_all(engine)
     with Session(engine) as setup:
-        tenant = Tenant(id=2, external_id="t2", name="t2")
-        setup.add(tenant)
+        setup.add(Tenant(id=2, external_id="t2", name="t2"))
+        setup.add(Tenant(id=3, external_id="t3", name="t3"))
         companies = {}
         for ticker in ("BANK", "FCF", "AUDIT", "DONE", "CONS", "UNK"):
             company = Company(
@@ -73,11 +73,11 @@ def world(script, explicit_scope_only):
     engine.dispose()
 
 
-def _add(engine, ids, ticker, version, status, rating, basis):
+def _add(engine, ids, ticker, version, status, rating, basis, tenant_id=2):
     with Session(engine) as db:
         db.add(
             ThesisVersion(
-                tenant_id=2,
+                tenant_id=tenant_id,
                 company_id=ids[ticker],
                 version=version,
                 status=status,
@@ -169,3 +169,48 @@ def test_ticker_and_limit_filters(world):
         limited = script.build_report(db, tenant_id=2, limit=1)
     assert [row["ticker"] for row in report["items"]] == ["BANK", "FCF"]
     assert len(limited["items"]) == 1
+
+
+def test_regenerated_and_published_company_is_not_reported_as_blocked(world):
+    script, engine, ids = world
+    _add(engine, ids, "BANK", 1, "draft", "blocked", {"valuation_status": "partial"})
+    _add(engine, ids, "BANK", 2, "published", "attractive", {})
+    with Session(engine) as db:
+        report = script.build_report(db, tenant_id=2)
+    assert [row["ticker"] for row in report["items"]] == []
+    assert report["total"] == 0
+
+
+def test_latest_version_wins_in_both_directions(world):
+    script, engine, ids = world
+    _add(engine, ids, "FCF", 1, "published", "attractive", {})
+    _add(engine, ids, "FCF", 2, "draft", "blocked", {})
+    with Session(engine) as db:
+        report = script.build_report(db, tenant_id=2)
+    assert [(row["ticker"], row["version"], row["status"]) for row in report["items"]] == [
+        ("FCF", 2, "draft")
+    ]
+
+
+def test_status_filter_applies_after_picking_latest(world):
+    script, engine, ids = world
+    _add(engine, ids, "UNK", 1, "draft", "neutral", {})
+    _add(engine, ids, "UNK", 2, "insufficient_data", "insufficient_data", {})
+    with Session(engine) as db:
+        only_draft = script.build_report(db, tenant_id=2, statuses=("draft",))
+        only_insufficient = script.build_report(db, tenant_id=2, statuses=("insufficient_data",))
+    assert only_draft["items"] == []
+    assert [row["version"] for row in only_insufficient["items"]] == [2]
+
+
+def test_other_tenant_versions_never_leak_into_report(world):
+    script, engine, ids = world
+    _add(engine, ids, "BANK", 1, "draft", "blocked", {}, tenant_id=2)
+    # El tenant 3 tiene una v2 publicada de la misma empresa: no debe tapar la v1 del tenant 2.
+    _add(engine, ids, "BANK", 2, "published", "attractive", {}, tenant_id=3)
+    _add(engine, ids, "FCF", 5, "draft", "blocked", {}, tenant_id=3)
+    with Session(engine) as db:
+        report2 = script.build_report(db, tenant_id=2)
+        report3 = script.build_report(db, tenant_id=3)
+    assert [(row["ticker"], row["version"]) for row in report2["items"]] == [("BANK", 1)]
+    assert [(row["ticker"], row["version"]) for row in report3["items"]] == [("FCF", 5)]
