@@ -3,7 +3,22 @@ export type NarrativeSegment =
   | { kind: 'link'; href: string; label: string };
 
 /** Puntuación que cierra la frase, no forma parte de la URL. */
-const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/;
+const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
+
+/** Recorta puntuación final; un «)» o «]» solo si está desbalanceado (URL tipo /Foo_(bar)). */
+function splitTrailing(url: string): { href: string; trailing: string } {
+  let end = url.length;
+  for (;;) {
+    const head = url.slice(0, end);
+    const punct = TRAILING_PUNCTUATION.exec(head)?.[0];
+    if (punct) { end -= punct.length; continue; }
+    const last = head.at(-1);
+    const open = last === ')' ? '(' : last === ']' ? '[' : null;
+    if (open && head.split(last as string).length > head.split(open).length) { end -= 1; continue; }
+    break;
+  }
+  return { href: url.slice(0, end), trailing: url.slice(end) };
+}
 
 function hostLabel(href: string, fallback: string): string {
   try {
@@ -25,8 +40,7 @@ export function splitNarrativeLinks(text: string, fallbackLabel: string): Narrat
   let previous = '';
   for (const part of text.split(/(https?:\/\/[^\s<>]+)/g)) {
     if (/^https?:\/\//.test(part)) {
-      const trailing = TRAILING_PUNCTUATION.exec(part)?.[0] ?? '';
-      const href = trailing ? part.slice(0, -trailing.length) : part;
+      const { href, trailing } = splitTrailing(part);
       const label = /(?:^|\s)(?:fuente|source):\s*$/i.test(previous) ? hostLabel(href, fallbackLabel) : fallbackLabel;
       out.push({ kind: 'link', href, label });
       if (trailing) out.push({ kind: 'text', value: trailing });
