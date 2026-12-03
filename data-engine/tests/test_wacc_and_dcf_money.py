@@ -55,14 +55,14 @@ def _wacc_facts(db, company, market_cap_source="test_wacc_units", total_debt_sou
     db.flush()
 
 
-def _fact(company, metric, value, period, fiscal_year, fiscal_quarter, source_type="test_wacc_units"):
+def _fact(company, metric, value, period, fiscal_year, fiscal_quarter, source_type="test_wacc_units", unit="USD"):
     from app.models import FinancialFact
 
     return FinancialFact(
         company_id=company.id,
         metric=metric,
         value=Decimal(value),
-        unit="USD",
+        unit=unit,
         period=period,
         fiscal_year=fiscal_year,
         fiscal_quarter=fiscal_quarter,
@@ -230,11 +230,6 @@ def _scale_fact(value, source_type, unit="USD"):
         # (el caso original: cap absoluto + debt escalado).
         ("200000000", "300", "yfinance", "ESEF", True),
         ("200000000", "30000000", "yfinance", "ESEF", True),
-        # Market cap derivado (precio x acciones, absoluto) + deuda SEC:
-        # el caso dominante de prod (988/1054 medido 3-dic-2026, co 1670:
-        # mc 57,8M derived, deuda 72,6M SEC, ambos USD). Falso rechazo por
-        # etiqueta: ambas magnitudes son absolutas.
-        ("57800000", "72600000", "derived", "SEC", False),
         # El cap derivado NO rescata ESEF: su escala sigue sin persistirse.
         ("200000000", "30000000", "derived", "ESEF", True),
     ],
@@ -245,6 +240,29 @@ def test_capital_scale_guard(equity, debt, equity_src, debt_src, expected):
             _scale_fact(equity, equity_src), _scale_fact(debt, debt_src)
         )
         is expected
+    )
+
+
+def test_derived_cap_sec_debt_comparable_solo_con_base_verificada():
+    """Market cap derivado + deuda SEC: el caso dominante de prod
+    (988/1054 medido 3-dic-2026, co 1670: mc 57,8M derived, deuda 72,6M
+    SEC, ambos USD). Comparable SOLO si el llamador verifico que la base
+    de acciones es absoluta (derived_equity_is_absolute=True, decidido por
+    _derived_cap_has_absolute_basis); sin verificar, fail-closed."""
+    assert (
+        _capital_scale_conflict(
+            _scale_fact("57800000", "derived"),
+            _scale_fact("72600000", "SEC"),
+            derived_equity_is_absolute=True,
+        )
+        is False
+    )
+    assert (
+        _capital_scale_conflict(
+            _scale_fact("57800000", "derived"),
+            _scale_fact("72600000", "SEC"),
+        )
+        is True
     )
 
 
@@ -267,6 +285,7 @@ def test_capital_scale_guard_fails_closed_on_currency_mismatch():
         _capital_scale_conflict(
             _scale_fact("10000", "derived", unit="USD"),
             _scale_fact("3000", "SEC", unit="CNY"),
+            derived_equity_is_absolute=True,
         )
         is True
     )
@@ -319,6 +338,79 @@ def test_wacc_unavailable_when_capital_amounts_have_different_scales(company_fac
     assert "capital_amounts_scale_mismatch" in " ".join(
         result.calculation_trace.get("missing_inputs", [])
     )
+
+
+def test_wacc_derived_cap_con_acciones_reportadas_pasa(company_factory):
+    """El caso de los 988/1054 (prod 3-dic-2026): cap derivado apoyado en
+    shares_outstanding REPORTADAS + deuda SEC, ambos USD absolutos. La base
+    es verificable: el WACC se calcula."""
+    db, company = company_factory
+    _wacc_facts(
+        db,
+        company,
+        market_cap_source="derived",
+        total_debt_source="SEC",
+        market_cap="57800000",
+        total_debt="72600000",
+    )
+    db.add(_fact(company, "shares_outstanding", "5780000", PERIOD, 2025, None, source_type="SEC"))
+    db.commit()
+
+    result = MetricCalculationService().calculate(db, company, "wacc", persist=False)
+
+    assert result.status == "ok"
+
+
+def test_wacc_derived_cap_de_ni_eps_esef_rechaza(company_factory):
+    """Sonda del auditor 1 (3-dic-2026): empresa EUR, precio 10, net_income
+    ESEF guardado 1.000.000 (real ~1e9, escala ix:nonFraction perdida), EPS
+    1,0 -> acciones derivadas 1e6 en escala erronea, cap derivado 1e7;
+    deuda FMP 5e9 EUR. El cap hereda la escala rota: el WACC debe RECHAZAR
+    (v1 lo aceptaba: peso de equity ~0,2 % y status ok)."""
+    db, company = company_factory
+    _wacc_facts(
+        db,
+        company,
+        market_cap_source="derived",
+        total_debt_source="FMP",
+        market_cap=None,
+        total_debt=None,
+        interest_expense="200000000",
+    )
+    # Misma unidad (EUR): el rechazo debe venir de la ESCALA, no de la divisa.
+    db.add(_fact(company, "market_cap", "10000000", PERIOD, 2025, None, source_type="derived", unit="EUR"))
+    db.add(_fact(company, "total_debt", "5000000000", PERIOD, 2025, None, source_type="FMP", unit="EUR"))
+    db.add(_fact(company, "net_income", "1000000", PERIOD, 2025, None, source_type="ESEF", unit="EUR"))
+    db.add(_fact(company, "eps_diluted", "1.0", PERIOD, 2025, None, source_type="ESEF", unit="EUR"))
+    db.commit()
+
+    result = MetricCalculationService().calculate(db, company, "wacc", persist=False)
+
+    assert result.status == "unavailable"
+    assert "capital_amounts_scale_mismatch" in " ".join(
+        result.calculation_trace.get("missing_inputs", [])
+    )
+
+
+def test_wacc_derived_cap_de_ni_eps_sec_pasa(company_factory):
+    """El cruce net_income/eps_diluted SI conserva la escala cuando ambos
+    hechos son de fuentes absolutas (SEC): el cap derivado es comparable."""
+    db, company = company_factory
+    _wacc_facts(
+        db,
+        company,
+        market_cap_source="derived",
+        total_debt_source="SEC",
+        market_cap="57800000",
+        total_debt="72600000",
+    )
+    db.add(_fact(company, "net_income", "5780000", PERIOD, 2025, None, source_type="SEC"))
+    db.add(_fact(company, "eps_diluted", "1.0", PERIOD, 2025, None, source_type="SEC"))
+    db.commit()
+
+    result = MetricCalculationService().calculate(db, company, "wacc", persist=False)
+
+    assert result.status == "ok"
 
 
 # --------------------------------------------------------------------------
