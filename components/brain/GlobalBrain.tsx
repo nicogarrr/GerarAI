@@ -6,7 +6,7 @@ import { useT } from '@/lib/i18n/client';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
-import { brainStorageKey, restoreConversation, serializeConversation } from '@/lib/brain/conversation';
+import { brainStorageKey, restoreConversation, serializeConversation, type StoredBrainMessage } from '@/lib/brain/conversation';
 import { BRAIN_LIBRARY_CONTEXT_ID, markBrainReady, OPEN_BRAIN_PENDING_KEY, type OpenBrainDetail, knowledgeHandoff, readLibraryContext, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
 import type { BrainMessage } from './GlobalBrainPanel';
 
@@ -136,16 +136,18 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
     }, [pathname]);
 
     useEffect(() => {
+        let stored: StoredBrainMessage[] | null = null;
         try {
-            const stored = restoreConversation(window.sessionStorage.getItem(brainStorageKey(userId)));
-            // Restauración desde sessionStorage tras montar: setState
-            // diferido, no síncrono dentro del efecto.
-            if (stored) queueMicrotask(() => setMessages(stored as BrainMessage[]));
+            stored = restoreConversation(window.sessionStorage.getItem(brainStorageKey(userId)));
         } catch {
             // sessionStorage no disponible: el panel funciona sin persistencia.
-        } finally {
-            restoredRef.current = true;
         }
+        // Restauración desde sessionStorage tras montar: setState diferido,
+        // no síncrono dentro del efecto. Y la persistencia NO se habilita
+        // hasta aplicar lo restaurado: si no, la primera escritura (el saludo
+        // inicial) pisa el historial guardado antes de leerlo.
+        if (stored) queueMicrotask(() => { setMessages(stored as BrainMessage[]); restoredRef.current = true; });
+        else restoredRef.current = true;
     }, [userId]);
 
     useEffect(() => {
