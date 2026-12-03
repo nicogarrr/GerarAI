@@ -368,7 +368,7 @@ describe('página de participaciones: enlaces simétricos entre las dos tablas',
         getManagerHoldings.mockResolvedValue(holdings150());
         getManagerChanges.mockResolvedValue(changes150());
         render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694', filas: 'todas', cambios: 'todos' }) }));
-        expect(screen.getByRole('link', { name: /Mostrar solo las 100 mayores/ , exact: false })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Mostrar solo las 100 mayores/ })).toBeInTheDocument();
         const links = screen.getAllByRole('link', { name: /Mostrar solo/ }).map((l) => l.getAttribute('href'));
         expect(links).toContain('/ownership?cik=0001350694&cambios=todos');
         expect(links).toContain('/ownership?cik=0001350694&filas=todas');

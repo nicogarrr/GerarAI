@@ -84,7 +84,7 @@ describe('ExportView (diario de decisiones)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
         await waitFor(() => expect(mockShowError).toHaveBeenCalledTimes(1));
         await pickOption('Año', String(YEAR - 1));
-        const retry = mockShowError.mock.calls[0][1].onRetry as () => Promise<void>;
+        const retry = mockShowError.mock.calls[0]![1]!.onRetry as () => Promise<void>;
         await retry();
         await waitFor(() => expect(mockExport).toHaveBeenCalledTimes(2));
         expect(mockExport.mock.calls[1]).toEqual([YEAR - 1, 'csv']);
@@ -98,7 +98,7 @@ describe('ExportView (diario de decisiones)', () => {
         await waitFor(() => expect(mockShowError).toHaveBeenCalledTimes(1));
         fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
         await waitFor(() => expect(mockExport).toHaveBeenCalledTimes(2));
-        const retry = mockShowError.mock.calls[0][1].onRetry as () => Promise<void>;
+        const retry = mockShowError.mock.calls[0]![1]!.onRetry as () => Promise<void>;
         await retry();
         expect(mockExport).toHaveBeenCalledTimes(2);
     });
