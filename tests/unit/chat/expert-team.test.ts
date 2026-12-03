@@ -61,4 +61,23 @@ describe('resumen compacto por experto', () => {
             ] } },
         })).toEqual([{ expert: 'news', stance: 'neutral', cited: 2, total: 2, confidence: null }]);
     });
+
+    it('dropped desconocido no ensucia el total: cuenta solo lo citado', () => {
+        expect(expertTeamSummaryFromResponse({
+            model: 'expert_team',
+            llm_trace: { expert_team: { experts: [
+                { expert: 'fundamental', stance: 'positive', cited: 2, dropped: '¿?', confidence: 'high' },
+            ] } },
+        })).toEqual([{ expert: 'fundamental', stance: 'positive', cited: 2, total: 2, confidence: 'high' }]);
+    });
+
+    it('si ningún experto contestó con fuente, no hay resumen (null, no lista vacía)', () => {
+        expect(expertTeamSummaryFromResponse({
+            model: 'expert_team',
+            llm_trace: { expert_team: { experts: [
+                { expert: 'fundamental', stance: 'positive', cited: 0, dropped: 3, confidence: 'high' },
+                { expert: 'risk', stance: 'negative', cited: 0, dropped: 1, confidence: 'low' },
+            ] } },
+        })).toBeNull();
+    });
 });
