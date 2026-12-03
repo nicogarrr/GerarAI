@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Puerta de deploy rapida del backend (< ~10 min frente a los 60-80 min de la
-# suite completa en la VM). Solo corre los tests con mordida demostrada:
+# Puerta de deploy rapida del backend (~9 min en la VM con host compartido,
+# frente a los 60-80 min de la suite completa. Medida del piloto: 11 min 28 s
+# sobre a6752f18, 3240 passed; se excluyeron despues los 3 tests lentos de
+# ingest_evals_gates, ~141 s, ya cubiertos por la fase 4/4 de evals).
+# Solo corre los tests con mordida demostrada:
 #
 #   1. RAG activation contra Qdrant vivo (fail-closed, como ci.yml).
 #   2. Contratos de cuota con Redis real (fail-closed, como ci.yml).
@@ -96,8 +99,15 @@ if grep -Eq "[0-9]+ skipped" /tmp/gate_quota_redis.log; then
 fi
 
 phase "3/4 Subconjunto core que muerde (pytest -n 2 --dist worksteal)"
+# Los 3 tests lentos de ingest_evals_gates (70,5 + 36,4 + 34,4 s en la VM con
+# host compartido, durations del piloto) los cubre la fase 4/4 (run_ingest_evals):
+# fuera del subconjunto. Se queda test_corpus_is_declared_synthetic (rapido).
 # shellcheck disable=SC2086
-python -m pytest -n 2 --dist worksteal $GATE_FILES --durations=20
+python -m pytest -n 2 --dist worksteal $GATE_FILES \
+    --deselect tests/test_ingest_evals_gates.py::test_metrics_measure_something \
+    --deselect tests/test_ingest_evals_gates.py::test_runner_is_deterministic \
+    --deselect tests/test_ingest_evals_gates.py::test_runner_fails_when_a_threshold_is_unreachable \
+    --durations=20
 
 if [ "$SKIP_EVALS" = "0" ]; then
     phase "4/4 Evals deterministas (fail-closed)"
