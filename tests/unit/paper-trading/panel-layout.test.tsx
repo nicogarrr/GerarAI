@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/lib/i18n/client';
 import { ManualDemoPanel, type ManualDemoPanelProps } from '@/components/paper-trading/ManualDemoPanel';
 import type { DemoPositionView, DemoStateView } from '@/components/paper-trading/submit';
 import type { DemoValuation } from '@/lib/market/demo-valuation';
+import { createFormatters } from '@/lib/format';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Search" /> }));
@@ -43,7 +44,11 @@ describe('ManualDemoPanel: la degradación sin cuenta no finge que el ticket fun
     it('con cuenta no hay aviso y el resumen pinta los saldos reales', () => {
         setup();
         expect(screen.queryByText(NOT_WIRED)).toBeNull();
-        expect(screen.getByRole('region', { name: 'Demo account balance' })).toBeTruthy();
+        const region = screen.getByRole('region', { name: 'Demo account balance' });
+        // Las cifras reales, no solo la región: 1000 EUR y 500 USD de la cuenta.
+        const fmt = createFormatters('en');
+        expect(within(region).getByText(fmt.formatMoney(1000, 'EUR'))).toBeTruthy();
+        expect(within(region).getByText(fmt.formatMoney(500, 'USD'))).toBeTruthy();
     });
 });
 
