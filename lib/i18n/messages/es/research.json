@@ -2575,6 +2575,12 @@
   "defensibility": {
     "title": "¿Por qué esta decisión es defendible?",
     "subtitle": "Qué la sostiene, con fuente y fecha, y qué falta para publicarla.",
+    "strong": "Defendible",
+    "partial": "Parcial",
+    "weak": "Débil",
+    "strongDetail": "Valoración publicable y al menos un catalizador con fecha y fuente reales.",
+    "partialDetail": "La valoración es publicable, pero los catalizadores son inferidos o faltan.",
+    "weakDetail": "La valoración no es publicable o no hay catalizadores verificables.",
     "decision": "Decisión",
     "catalystsReal": "Catalizadores reales",
     "catalystsInferred": "Catalizadores inferidos",

@@ -2575,6 +2575,12 @@
   "defensibility": {
     "title": "Why is this decision defensible?",
     "subtitle": "What supports it, with source and date, and what is missing to publish it.",
+    "strong": "Defensible",
+    "partial": "Partial",
+    "weak": "Weak",
+    "strongDetail": "Publishable valuation and at least one catalyst with a real date and source.",
+    "partialDetail": "The valuation is publishable, but the catalysts are inferred or missing.",
+    "weakDetail": "The valuation is not publishable or there are no verifiable catalysts.",
     "decision": "Decision",
     "catalystsReal": "Real catalysts",
     "catalystsInferred": "Inferred catalysts",
