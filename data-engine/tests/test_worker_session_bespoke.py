@@ -81,7 +81,7 @@ def test_sync_ibkr_flex_sesion_estructurada(env, monkeypatch):
         def configured(self):
             return True
 
-        def fetch_latest_xml(self):
+        def fetch_latest_xml(self, from_date=None, to_date=None):
             return "xml"
 
     monkeypatch.setattr(ibkr_module, "IBKRFlexClient", Client)

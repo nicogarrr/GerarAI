@@ -32,8 +32,8 @@ def env(monkeypatch):
     db.info["tenant_id"] = 1
     monkeypatch.setattr(worker, "_session", lambda tenant, user: db)
     e = SimpleNamespace(db=db, failures=[], import_result={"status": "ok"},
-                        download_error=None, busy=False, exhausted=False,
-                        credentials_ok=True)
+                        download_error=None, download_args=None, busy=False,
+                        exhausted=False, credentials_ok=True)
 
     @contextmanager
     def fake_lease(db_):
@@ -46,7 +46,8 @@ def env(monkeypatch):
                         lambda db_, settings: ("tok", "q1", "acc", 7))
     monkeypatch.setattr(ibkr, "start_receipt", lambda db_, revision, origin=None: 42)
 
-    async def fake_download(token, query_id):
+    async def fake_download(token, query_id, from_date=None, to_date=None):
+        e.download_args = (from_date, to_date)
         if e.download_error is not None:
             raise e.download_error
         return "<xml/>"
@@ -121,6 +122,31 @@ def _connection(db, tenant_id, enabled=True):
     db.add(IBKRConnection(tenant_id=tenant_id, query_id="q", account_id="a",
                           enabled=enabled))
     db.commit()
+
+
+def test_actor_pide_rango_cuando_hay_hueco(env, monkeypatch):
+    from datetime import date as date_cls
+
+    monkeypatch.setattr(ibkr, "connection",
+                        lambda db_: SimpleNamespace(statement_date=date_cls(2026, 11, 20)))
+    out = worker.sync_one_tenant_ibkr.fn(tenant_id=1, user_id="u")
+    assert out == {"status": "ok"}
+    assert env.download_args[0] == "20261121"
+    assert env.download_args[1] == ibkr.last_closed_business_day().strftime("%Y%m%d")
+
+
+def test_actor_sobre_capped_no_pide_fechas_y_lo_anota(env, monkeypatch):
+    from datetime import date as date_cls
+
+    notes = []
+    monkeypatch.setattr(ibkr, "connection",
+                        lambda db_: SimpleNamespace(statement_date=date_cls(2020, 1, 1)))
+    monkeypatch.setattr(ibkr, "note_receipt",
+                        lambda db_, receipt_id, key, value: notes.append((receipt_id, key, value)))
+    out = worker.sync_one_tenant_ibkr.fn(tenant_id=1, user_id="u")
+    assert out == {"status": "ok"}
+    assert env.download_args == (None, None)
+    assert notes == [(42, "gap_request_capped", True)]
 
 
 def test_dispatch_solo_tenants_con_conexion_habilitada(dispatch_env):

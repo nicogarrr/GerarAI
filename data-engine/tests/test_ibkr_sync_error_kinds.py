@@ -17,7 +17,7 @@ def _download_kind(monkeypatch, raised):
         def __init__(self, token: str, query_id: str) -> None:
             pass
 
-        async def fetch_latest_xml(self) -> str:
+        async def fetch_latest_xml(self, from_date=None, to_date=None) -> str:
             raise raised
 
     monkeypatch.setattr(service, "IBKRFlexClient", _Client)

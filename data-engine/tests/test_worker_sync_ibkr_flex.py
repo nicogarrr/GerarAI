@@ -41,6 +41,7 @@ class _Env:
         self.fetch_error = None
         self.import_error = None
         self.import_kwargs = None
+        self.fetch_args = None
         self.db = MagicMock()
         engine = create_engine("sqlite:///:memory:", poolclass=StaticPool, connect_args={"check_same_thread": False})
         Base.metadata.create_all(engine)
@@ -53,7 +54,8 @@ class _Env:
             def configured(self):
                 return env.configured
 
-            def fetch_latest_xml(self):
+            def fetch_latest_xml(self, from_date=None, to_date=None):
+                env.fetch_args = (from_date, to_date)
                 return "xml"
 
         monkeypatch.setattr(ibkr_module, "IBKRFlexClient", Client)
@@ -113,6 +115,33 @@ def test_existing_tenant_connector_blocks_global_credentials(env):
     out = _call()
     assert out == {"actor": "sync_ibkr_flex", "status": "skipped", "reason": "tenant_connector"}
     assert env.import_kwargs is None
+
+
+def test_gap_anchor_requests_range_from_last_raw_row(env):
+    from datetime import date, timedelta
+
+    from app.models import IbkrRawRow
+    from app.services.ibkr_connection_service import last_closed_business_day
+
+    anchor = date.today() - timedelta(days=5)
+    with env.admin_factory() as s:
+        s.add(IbkrRawRow(
+            tenant_id=7, section="Trades", path="/FlexStatement/Trades/Trade",
+            row_hash="h1", payload={}, report_date=anchor,
+        ))
+        s.commit()
+    out = _call()
+    assert out["status"] == "ok"
+    assert env.fetch_args == (
+        (anchor + timedelta(days=1)).strftime("%Y%m%d"),
+        last_closed_business_day().strftime("%Y%m%d"),
+    )
+
+
+def test_without_anchor_keeps_default_period(env):
+    out = _call()
+    assert out["status"] == "ok"
+    assert env.fetch_args == (None, None)
 
 
 def test_success_imports_for_the_owner_account_and_summarises(env):

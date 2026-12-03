@@ -43,8 +43,9 @@ def _drive(monkeypatch, download_exc=None, busy=False):
         monkeypatch.setattr(service, "sync_lease", free_lease)
         monkeypatch.setattr(service, "credentials",
                             lambda db, settings: ("token", "query", "U123456", 1))
+        monkeypatch.setattr(service, "connection", lambda db: None)
         monkeypatch.setattr(service, "start_receipt", lambda db, **kw: 1)
-        async def failing_download(token, query_id):
+        async def failing_download(token, query_id, from_date=None, to_date=None):
             raise download_exc
         monkeypatch.setattr(service, "download", failing_download)
     record_failure = MagicMock()

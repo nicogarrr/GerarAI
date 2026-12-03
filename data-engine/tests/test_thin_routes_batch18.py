@@ -1464,7 +1464,7 @@ def _dobles_import_ibkr(monkeypatch, *, configurado=True, error=None):
     async def _hilo_falso(fn, *args, **kwargs):
         return fn(*args, **kwargs)
 
-    async def _xml():
+    async def _xml(from_date=None, to_date=None):
         return "<xml/>"
 
     monkeypatch.setattr(p, "run_in_threadpool", _hilo_falso)
