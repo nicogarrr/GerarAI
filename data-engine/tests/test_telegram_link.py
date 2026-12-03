@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.api.routes import telegram_link as routes
 from app.api.routes.alerts import TelegramSubscriptionIn, set_telegram_subscription
-from app.models.entities import TelegramChatBinding, TelegramLinkChallenge
+from app.models.entities import AlertSubscription, TelegramChatBinding, TelegramLinkChallenge
 from app.services import notification_service
 from app.services.telegram_link import confirm_link, receive_bot_link, start_link, verify_relay
 from tests.test_outbound_alerts import alert, db  # noqa: F401
@@ -222,3 +222,113 @@ def test_confirm_chat_bound_to_other_identity_is_409(db):
         confirm_link(db, start["challenge_id"], "999")
     assert exc.value.status_code == 409
     assert "otra identidad" in exc.value.detail
+
+
+@pytest.fixture
+def db_file(tmp_path):
+    """SQLite en fichero: la segunda sesion solo ve lo realmente commiteado."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.core.database import Base
+    from app.models.entities import Tenant
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'telegram.sqlite'}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add(Tenant(id=1, external_id="owner"))
+        session.commit()
+        session.info.update(tenant_id=1, user_id="owner")
+        yield session, engine
+    engine.dispose()
+
+
+def test_confirm_conflict_detail_is_exact_and_leaks_nothing(db):
+    db.add(TelegramChatBinding(tenant_id=1, user_id="otra-persona", chat_id="999"))
+    db.commit()
+    start = start_link(db)
+    receive_bot_link(db, token_of(start), chat_id="999")
+    with pytest.raises(HTTPException) as exc:
+        confirm_link(db, start["challenge_id"], "999")
+    assert exc.value.status_code == 409
+    # Igualdad exacta: anadir el IntegrityError al detalle filtraria tabla/columna.
+    assert exc.value.detail == "Chat vinculado a otra identidad"
+
+
+def test_confirm_conflict_rolls_back_in_a_fresh_session(db_file):
+    db, engine = db_file
+    db.add(TelegramChatBinding(tenant_id=1, user_id="otra-persona", chat_id="999"))
+    db.add(AlertSubscription(
+        tenant_id=1, user_id="owner", event_type="thesis_broken", enabled=True, chat_id="999"))
+    db.commit()
+    start = start_link(db)
+    receive_bot_link(db, token_of(start), chat_id="999")
+    with pytest.raises(HTTPException):
+        confirm_link(db, start["challenge_id"], "999")
+    from sqlalchemy.orm import Session
+
+    fresh = Session(engine)
+    challenge = fresh.get(TelegramLinkChallenge, start["challenge_id"])
+    assert challenge.confirmed is False
+    assert fresh.scalar(select(TelegramChatBinding).where(
+        TelegramChatBinding.tenant_id == 1, TelegramChatBinding.user_id == "owner")) is None
+    foreign = fresh.scalar(select(TelegramChatBinding).where(
+        TelegramChatBinding.user_id == "otra-persona"))
+    assert foreign is not None and foreign.chat_id == "999"
+    # El apagado de suscripciones tambien se revierte: el consentimiento no cambia.
+    subscription = fresh.scalar(select(AlertSubscription).where(
+        AlertSubscription.tenant_id == 1, AlertSubscription.user_id == "owner"))
+    assert subscription.enabled is True
+    fresh.close()
+
+
+def test_confirm_race_leaves_no_binding_and_no_confirmation(db_file, monkeypatch):
+    db, engine = db_file
+    start = start_link(db)
+    receive_bot_link(db, token_of(start), chat_id="777")
+
+    real_execute = db.execute
+
+    class _NoneResult:
+        def scalar_one_or_none(self):
+            return None
+
+    def fake_execute(stmt, *args, **kwargs):
+        if "confirmed" in str(stmt):
+            return _NoneResult()
+        return real_execute(stmt, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", fake_execute)
+    with pytest.raises(HTTPException) as exc:
+        confirm_link(db, start["challenge_id"], "777")
+    assert exc.value.status_code == 409
+    # Si el rollback faltara, la vinculacion seguiria adelante tras el 409.
+    from sqlalchemy.orm import Session
+
+    fresh = Session(engine)
+    assert fresh.get(TelegramLinkChallenge, start["challenge_id"]).confirmed is False
+    assert fresh.scalar(select(TelegramChatBinding).where(
+        TelegramChatBinding.tenant_id == 1, TelegramChatBinding.user_id == "owner")) is None
+    fresh.close()
+
+
+def test_successful_confirm_persists_in_a_fresh_session(db_file):
+    db, engine = db_file
+    db.add(AlertSubscription(
+        tenant_id=1, user_id="owner", event_type="thesis_broken", enabled=True, chat_id="12345"))
+    db.commit()
+    start = start_link(db)
+    receive_bot_link(db, token_of(start), chat_id="555")
+    result = confirm_link(db, start["challenge_id"], "555")
+    assert result == {"chat_id": "555", "verified": True}
+    from sqlalchemy.orm import Session
+
+    fresh = Session(engine)
+    assert fresh.get(TelegramLinkChallenge, start["challenge_id"]).confirmed is True
+    binding = fresh.scalar(select(TelegramChatBinding).where(
+        TelegramChatBinding.tenant_id == 1, TelegramChatBinding.user_id == "owner"))
+    assert binding is not None and binding.chat_id == "555"
+    subscription = fresh.scalar(select(AlertSubscription).where(
+        AlertSubscription.tenant_id == 1, AlertSubscription.user_id == "owner"))
+    assert subscription.enabled is False
+    fresh.close()
