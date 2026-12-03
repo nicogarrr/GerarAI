@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Document, FinancialFact
+from app.models import Company, Document, FinancialFact
 from app.services.filing_changes import comparable, reported_period
 from app.services.filing_intelligence import KEY, official_document
 
@@ -130,6 +130,44 @@ def _citation(document: Document) -> dict[str, Any]:
             "label": LABEL_OFFICIAL}
 
 
+# Causa real de la ausencia para emisores SEC: el texto del filing solo
+# entra descargandolo de sec.gov y esa descarga no siempre esta disponible
+# en este despliegue (la SEC ha bloqueado IPs de datacenter, F359; la
+# emision de jobs de documento estuvo desactivada). Causa por empresa no
+# determinable: frase general y veraz. La traduce el frontend
+# (lib/research/filings-yoy-text.ts): si cambia, cambiar alla tambien.
+SEC_DOWNLOAD_UNAVAILABLE = (
+    " Este despliegue obtiene el texto de los filings de sec.gov y esa descarga"
+    " no siempre esta disponible (p. ej., si la SEC bloquea el acceso),"
+    " asi que el documento oficial puede no haberse guardado aun."
+)
+
+
+def _missing_official_reason(db: Session, company_id: int, form: str) -> str:
+    """Motivo de la ausencia: generico, y con la causa de descarga solo cuando
+    la empresa reporta a la SEC (tiene CIK) y no tiene NINGUN documento con
+    formulario guardado. Con un 20-F/40-F/6-K propio la ausencia del 10-K es
+    estructural (un emisor extranjero nunca lo presenta), no de descarga; y un
+    documento del mismo formulario descartado (no oficial o periodo futuro)
+    tampoco es un problema de descarga. En ambos casos declararla seria falso."""
+    reason = f"Sin {form} oficial de la SEC guardado para esta empresa."
+    cik = db.scalar(select(Company.cik).where(Company.id == company_id))
+    if not cik:
+        return reason
+    any_form_document = db.scalar(
+        select(Document.id)
+        .where(
+            Document.tenant_id == db.info.get("tenant_id"),
+            Document.company_id == company_id,
+            Document.metadata_["form"].as_string().is_not(None),
+        )
+        .limit(1)
+    )
+    if any_form_document is not None:
+        return reason
+    return reason + SEC_DOWNLOAD_UNAVAILABLE
+
+
 def comparison(db: Session, company_id: int, form: str, page: int) -> dict[str, Any]:
     """Comparacion de la pagina ``page`` (1 = informe mas reciente) para ``form``."""
     if form not in FORMS:
@@ -164,8 +202,11 @@ def comparison(db: Session, company_id: int, form: str, page: int) -> dict[str, 
     documents.sort(key=lambda d: (reported_period(d.metadata_ or {}), d.id), reverse=True)
     base: dict[str, Any] = {"form": form, "page": page, "total": len(documents)}
     if not documents or page > len(documents):
-        return {**base, "status": "insufficient_data", "items": [],
-                "reason": f"Sin {form} oficial de la SEC guardado para esta empresa."}
+        # Pagina fuera de rango con documentos guardados: la empresa SI tiene
+        # el formulario; declarar la causa de descarga seria falso ahi.
+        reason = (_missing_official_reason(db, company_id, form) if not documents
+                  else f"Sin {form} oficial de la SEC guardado para esta empresa.")
+        return {**base, "status": "insufficient_data", "items": [], "reason": reason}
     document = documents[page - 1]
     meta = document.metadata_ or {}
     current_end = reported_period(meta)

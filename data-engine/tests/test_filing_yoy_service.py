@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models.entities import Base, Company, Document, FinancialFact, Tenant
 from app.services.filing_intelligence import KEY
-from app.services.filing_yoy_service import comparison
+from app.services.filing_yoy_service import SEC_DOWNLOAD_UNAVAILABLE, comparison
 
 
 @pytest.fixture
@@ -48,6 +48,71 @@ def fact(db, metric, value, period, source=None, **kw):
 
 def test_no_documents_is_insufficient(db):
     assert comparison(db, db.info["company_id"], "10-K", 1)["status"] == "insufficient_data"
+
+
+def test_missing_reason_declares_sec_download_cause_for_sec_filer(db):
+    company = db.get(Company, db.info["company_id"])
+    company.cik = "0000320193"
+    db.flush()
+    result = comparison(db, db.info["company_id"], "10-K", 1)
+    assert result["reason"] == (
+        "Sin 10-K oficial de la SEC guardado para esta empresa." + SEC_DOWNLOAD_UNAVAILABLE
+    )
+
+
+def test_missing_reason_stays_generic_without_cik(db):
+    # Sin CIK no es emisor SEC: un 10-K/10-Q no existe como documento
+    # descargable de sec.gov y no se declara la causa de despliegue.
+    result = comparison(db, db.info["company_id"], "10-Q", 1)
+    assert result["reason"] == "Sin 10-Q oficial de la SEC guardado para esta empresa."
+
+
+def test_sec_filer_with_other_form_document_gets_no_cause(db):
+    """Emisor extranjero con CIK y 20-F guardado (BABA, NVO): nunca presenta
+    10-K, la ausencia es estructural y no se declara la causa de descarga."""
+    company = db.get(Company, db.info["company_id"])
+    company.cik = "0001577552"
+    doc(db, "2026-03-31", form="20-F", n=7)
+    db.flush()
+    result = comparison(db, db.info["company_id"], "10-K", 1)
+    assert result["reason"] == "Sin 10-K oficial de la SEC guardado para esta empresa."
+
+
+def test_sec_filer_with_discarded_same_form_document_gets_no_cause(db):
+    """Un 10-K guardado pero descartado (URL no oficial) ya es un documento
+    del formulario: la ausencia no es de descarga."""
+    company = db.get(Company, db.info["company_id"])
+    company.cik = "0000320193"
+    doc(db, "2026-09-30", form="10-K", n=8, url="https://example.com/r.htm")
+    db.flush()
+    result = comparison(db, db.info["company_id"], "10-K", 1)
+    assert result["status"] == "insufficient_data"
+    assert result["reason"] == "Sin 10-K oficial de la SEC guardado para esta empresa."
+
+
+def test_sec_filer_with_formless_document_still_gets_cause(db):
+    """Un documento sin metadata de formulario (p. ej. subida manual) no
+    prueba que la descarga de filings funcione: la causa se mantiene."""
+    company = db.get(Company, db.info["company_id"])
+    company.cik = "0000320193"
+    db.add(Document(tenant_id=db.info["tenant_id"], company_id=company.id, title="pdf",
+                    source_type="manual", source_url="https://example.com/x.pdf",
+                    checksum="formless", published_at=None, metadata_={}))
+    db.flush()
+    result = comparison(db, db.info["company_id"], "10-K", 1)
+    assert result["reason"] == (
+        "Sin 10-K oficial de la SEC guardado para esta empresa." + SEC_DOWNLOAD_UNAVAILABLE
+    )
+
+
+def test_page_out_of_range_with_documents_keeps_generic_reason(db):
+    doc(db, "2026-09-30", form="10-Q", n=1)
+    company = db.get(Company, db.info["company_id"])
+    company.cik = "0000320193"
+    db.flush()
+    result = comparison(db, db.info["company_id"], "10-Q", 5)
+    assert result["status"] == "insufficient_data"
+    assert result["reason"] == "Sin 10-Q oficial de la SEC guardado para esta empresa."
 
 
 def test_pairs_annual_figures_with_source_and_derived_change(db):

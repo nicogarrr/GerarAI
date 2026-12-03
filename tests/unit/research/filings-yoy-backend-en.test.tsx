@@ -25,6 +25,11 @@ const BACKEND: Array<[string, string]> = [
 ];
 const SPANISH = /[áéíóúñ]|\b(sin|del|para|informe|año|sección|partes|factores)\b/i;
 
+// filing_yoy_service.py: SEC_DOWNLOAD_UNAVAILABLE (causa de despliegue cuando
+// el emisor tiene CIK y no hay documento oficial guardado).
+const SEC_CAUSE = ' Este despliegue obtiene el texto de los filings de sec.gov y esa descarga no siempre esta disponible (p. ej., si la SEC bloquea el acceso), asi que el documento oficial puede no haberse guardado aun.';
+const SEC_CAUSE_EN = ' This deployment obtains filing text from sec.gov and that download is not always available (e.g. if the SEC blocks access), so the official document may not have been stored yet.';
+
 const side = (value: string) => ({ value, period: '2024', unit: 'USD', source: { url: 'https://www.sec.gov/x', published_at: null } });
 const page = async () => render(await FilingsYoyPage({ params: Promise.resolve({ ticker: 'aapl' }), searchParams: Promise.resolve({}) }));
 
@@ -41,6 +46,10 @@ describe('report vs. prior year: backend texts in English', () => {
     }
     expect(readFileSync('data-engine/app/services/filing_yoy_service.py', 'utf8')).toContain('f"Sin {form} oficial de la SEC guardado para esta empresa."');
     expect(filingsYoyText('Sin 10-Q oficial de la SEC guardado para esta empresa.', 'en')).toBe('No official SEC 10-Q stored for this company.');
+    expect(readFileSync('data-engine/app/services/filing_yoy_service.py', 'utf8')).toContain('SEC_DOWNLOAD_UNAVAILABLE');
+    expect(filingsYoyText('Sin 10-K oficial de la SEC guardado para esta empresa.' + SEC_CAUSE, 'en')).toBe('No official SEC 10-K stored for this company.' + SEC_CAUSE_EN);
+    expect(filingsYoyText('Sin 10-K oficial de la SEC guardado para esta empresa.' + SEC_CAUSE, 'es')).toBe('Sin 10-K oficial de la SEC guardado para esta empresa.' + SEC_CAUSE);
+    expect(filingsYoyText('Sin 10-K oficial de la SEC guardado para esta empresa. Sufijo no reconocido.', 'en')).toBe('Sin 10-K oficial de la SEC guardado para esta empresa. Sufijo no reconocido.');
     expect(filingsYoyText('Texto nuevo.', 'en')).toBe('Texto nuevo.');
     expect(filingsYoyText(undefined, 'en')).toBeUndefined();
   });
@@ -49,6 +58,12 @@ describe('report vs. prior year: backend texts in English', () => {
     researchRequest.mockResolvedValueOnce({ form: '10-K', page: 1, total: 0, status: 'insufficient_data', items: [], reason: 'Sin 10-K oficial de la SEC guardado para esta empresa.' });
     await page();
     expect(screen.getByRole('status')).toHaveTextContent('No official SEC 10-K stored for this company.');
+  });
+
+  it('no stored report with the SEC download cause: the reason is in English', async () => {
+    researchRequest.mockResolvedValueOnce({ form: '10-K', page: 1, total: 0, status: 'insufficient_data', items: [], reason: 'Sin 10-K oficial de la SEC guardado para esta empresa.' + SEC_CAUSE });
+    await page();
+    expect(screen.getByRole('status')).toHaveTextContent('No official SEC 10-K stored for this company.' + SEC_CAUSE_EN);
   });
 
   it('a real backend payload shows section names, reasons, label and missing figures in English', async () => {
