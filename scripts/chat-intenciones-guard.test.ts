@@ -34,7 +34,7 @@ describe('chat de la ficha: asistente por intención', () => {
     });
     it('la ficha monta atajos y formulario que abren el Cerebro; no queda formulario GET ni llamada al motor', () => {
         assert.match(page, /<ChatIntentLinks ticker=\{ticker\} \/>/);
-        assert.match(page, /<BrainAskForm ticker=\{ticker\} \/>/);
+        assert.match(page, /<BrainAskForm [^>]*ticker=\{ticker\} \/>/);
         assert.match(form, /openBrain\(\{ ticker, question: text \}\)/);
         assert.doesNotMatch(form, /next\/form/);
         assert.doesNotMatch(page, /CompanyChatForm|askResearchCompanyChat|chatPromise/);
