@@ -6,7 +6,6 @@ from app.core.tenancy import tenant_filters
 from app.models import Company, NewsEvent, Position, ResearchReview, ThesisChange, WatchItem
 from app.services.news_headline_translation import display_translation, original_headline
 
-
 SEVERITY_CRITICAL_MIN = 9
 SEVERITY_HIGH_MIN = 8
 # Tope de filas leidas antes de agrupar por empresa (el LIMIT del SQL ya no
