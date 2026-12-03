@@ -256,7 +256,8 @@ def test_library_doctrine_kept_for_doctrine_questions(db, monkeypatch):
 
     calls = []
 
-    def fake_retrieve(db_, q, limit=3, vector=None):
+    def fake_retrieve(db_, q, limit=3, **kwargs):
+        assert kwargs.get("lexical_fallback") is True
         calls.append(q)
         return []
 
