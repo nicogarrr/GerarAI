@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
     createAlertResult: vi.fn(), deleteAlert: vi.fn(), getUserAlertsResult: vi.fn(),
     getTelegramStatus: vi.fn(), getRecentTriggeredAlerts: vi.fn(),
-    updateAlert: vi.fn(), setAlertSnooze: vi.fn(),
+    updateAlert: vi.fn(), setAlertSnooze: vi.fn(), getAlertTickerQuote: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
@@ -64,6 +64,20 @@ describe('editar una regla', () => {
         }));
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Alerta actualizada'));
         expect(api.getUserAlertsResult.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('el atajo -5% al editar una alerta «por encima de» la guarda como «por debajo de»', async () => {
+        api.getAlertTickerQuote.mockResolvedValue({ symbol: 'AAPL', price: 200, currency: 'USD' });
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: /^Editar alerta:/ }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(await within(dialog).findByRole('button', { name: 'Fijar umbral -5% respecto al precio actual' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        await waitFor(() => expect(api.updateAlert).toHaveBeenCalledWith('42', {
+            symbol: 'AAPL',
+            type: 'price_below',
+            condition: { operator: '<', value: 190 },
+        }));
     });
 
     it('no guarda un umbral inválido y avisa dentro del diálogo', async () => {

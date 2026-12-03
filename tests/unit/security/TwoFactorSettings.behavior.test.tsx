@@ -161,6 +161,14 @@ describe('two-factor settings behaviour', () => {
         expect(alert).not.toHaveTextContent('synthetic-test-input');
     });
 
+    it('never echoes the password in a failed disable message', async () => {
+        disable.mockResolvedValueOnce({ success: false, error: 'synthetic wrong password' });
+        render(<TwoFactorSettings initiallyEnabled />);
+        await submitPassword('security.twoFactor.disable');
+        const alert = await screen.findByRole('alert');
+        expect(alert).not.toHaveTextContent('synthetic-test-input');
+    });
+
     it('can cancel setup without activating 2FA', async () => {
         await beginSetup();
         fireEvent.click(screen.getByRole('button', { name: 'security.twoFactor.cancel' }));
