@@ -92,7 +92,12 @@ export function ThesisDecisionCard({
           </span>
         ) : null}
       </div>
-      <dl className="mt-3 grid gap-2.5 text-sm sm:grid-cols-3">
+      {/* auto-fit+minmax(8rem) (patrón de PortfolioSummary): con sm:grid-cols-3
+          fijo, la tarjeta gemela a xl (~297px) daba vías de ~70px y «164,69 US$"
+          (99px, con NBSP no parte) se montaba sobre la celda vecina — medido en
+          prod a 1280px, 3 dic 2026. Ahora la tarjeta apila las celdas cuando no
+          caben 3 columnas de 128px. */}
+      <dl className="mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))]">
         <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
           <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{t('research.thesisDecision.expected')}</dt>
           <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{expected}</dd>

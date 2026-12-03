@@ -30,6 +30,18 @@ describe('ThesisDecisionCard', () => {
         expect(link).toHaveAttribute('href', '/track-record');
     });
 
+    it('las cifras no se solapan en tarjetas estrechas: grid auto-fit en vez de 3 columnas fijas', () => {
+        // A xl la tarjeta gemela queda a ~297px y sm:grid-cols-3 daba vías de ~70px:
+        // «164,69 US$» (99px, NBSP no parte) se montaba sobre la celda vecina
+        // (medido en prod a 1280px, 3 dic 2026).
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
+        const dl = document.querySelector('#thesis-decision-card dl, [data-testid=thesis-decision-card] dl');
+        expect(dl).not.toBeNull();
+        expect(dl!.className).not.toContain('sm:grid-cols-3');
+        expect(dl!.className).toContain('auto-fit');
+        expect(dl!.className).toContain('minmax(8rem,1fr)');
+    });
+
     it('muestra el enlace a /track-record localizado en inglés', () => {
         render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="en" />);
         const link = screen.getByRole('link', { name: /How we did/ });
