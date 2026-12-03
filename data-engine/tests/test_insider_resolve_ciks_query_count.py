@@ -167,3 +167,48 @@ def test_load_cik_map_rellena_titulos_y_resuelve_con_nombre(monkeypatch):
     assert insider_service._cik_for_ticker_named("AAPL", "Apple Inc.", client=_Client()) == "0000320193"
     assert insider_service._CIK_TITLE_CACHE.get("0000320193") == "Apple Inc."
     assert insider_service._cik_for_ticker_named("PRM", "PRIM, S.A.", client=_Client()) is None
+
+
+def test_resolve_ciks_pasa_el_nombre_de_la_ficha(monkeypatch):
+    """Reserva auditor 2 (#6446): la resolución con nombre recibe company.name;
+    pasar "" u otro valor debe romper este test."""
+    engine, db = _session(0)
+    db.add(
+        Company(
+            ticker="PRM", name="PRIM, S.A.", exchange="", currency="EUR", cik=None,
+            sector="T", industry="T", company_type="standard", valuation_model="standard_dcf",
+        )
+    )
+    db.commit()
+    seen: dict[str, str] = {}
+
+    def _named(ticker, name, client=None):
+        seen[ticker] = name
+        return None
+
+    monkeypatch.setattr(insider_monitor, "_cik_for_ticker_named", _named)
+    resolved = insider_monitor.resolve_ciks(db, ["PRM"], client=None)
+    assert resolved == {}
+    assert seen == {"PRM": "PRIM, S.A."}
+    db.close()
+
+
+def test_resolve_ciks_bolsa_en_blanco_cuenta_como_vacia(monkeypatch):
+    """Reserva auditor 2 (#6446): exchange «   » (solo espacios) cuenta como
+    bolsa vacía: resolución con nombre, nunca por ticker pelado."""
+    engine, db = _session(0)
+    db.add(
+        Company(
+            ticker="PRM", name="PRIM, S.A.", exchange="   ", currency="EUR", cik=None,
+            sector="T", industry="T", company_type="standard", valuation_model="standard_dcf",
+        )
+    )
+    db.commit()
+    monkeypatch.setattr(insider_monitor, "_cik_for_ticker_named", lambda t, n, client=None: None)
+    monkeypatch.setattr(
+        insider_monitor, "_cik_for_ticker", lambda ticker, client=None: "0001880319"
+    )
+    resolved = insider_monitor.resolve_ciks(db, ["PRM"], client=None)
+    assert resolved == {}
+    assert db.query(Company).filter_by(ticker="PRM").one().cik is None
+    db.close()
