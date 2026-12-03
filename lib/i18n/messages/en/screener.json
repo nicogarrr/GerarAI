@@ -138,6 +138,7 @@
   "criterionPass": "PASS",
   "criterionFail": "FAIL",
   "criterionNoData": "NO DATA",
+  "extraordinaryValue": "extraordinary value",
   "notFoundError": "Error 404",
   "notFoundTitle": "Screener not found",
   "notFoundBody": "This screener does not exist or has been deleted. Explore the available screeners or go back home.",

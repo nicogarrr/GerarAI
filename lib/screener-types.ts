@@ -29,6 +29,9 @@ export type ScreenResultRow = EngineScreenRow & {
     passed: boolean;
     missing_fields?: string[];
     status?: string;
+    /** Valor mas alla de lo plausible para su metrica (metric_plausibility.py):
+     *  sigue cumpliendo y visible; la UI lo etiqueta «valor extraordinario». */
+    extraordinary?: boolean;
   }>;
 };
 
