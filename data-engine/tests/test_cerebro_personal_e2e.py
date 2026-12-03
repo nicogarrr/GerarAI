@@ -864,3 +864,61 @@ def test_currency_class_canonical_codes():
     assert code("40 puntos") is None
     assert code("40 millones") is None
     assert code("40 ") is None
+
+
+def test_unanchored_years_flags_only_years_the_context_lacks():
+    from app.services.personal_answer import unanchored_years as uy
+
+    # El mes ancla pero el año no: el hueco que mide esta serie.
+    assert uy("En octubre 2027 subió.", "En octubre 2026 subió un 8 %.") == [2027]
+    # Año anclado en el contexto (cabecera del pack, fechas de cierre...).
+    assert uy("En 2026 todo cuadra.", "Datos a 2026-12-03.") == []
+    assert uy("El ejercicio 2025 cierra bien.", "Informe fiscal 2025 listo.") == []
+    # Varios años: ordenados y sin duplicados.
+    assert uy("En 2029 y 2027, otra vez 2029.", "solo 2028 aquí.") == [2027, 2029]
+    # Fuera de siglo 19xx/20xx no se mide (se mide de menos, nunca de más).
+    assert uy("En 1899 y en 2101.", "sin años.") == []
+    # Un año 19xx SÍ se mide (pin anti-colisión con la regex fiscal 20\d{2}).
+    assert uy("Desde 1998 no pasaba.", "Datos a 2026-12-03.") == [1998]
+    # Sin año de 4 cifras en la respuesta no hay nada que medir.
+    assert uy("Este año va bien.", "Datos a 2026-12-03.") == []
+    assert uy("", None) == []
+
+
+def test_unanchored_years_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera) y entre 2026 y 2027 recortaré.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "anyo_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: anyo_no_anclado n=1 modelo=echo-model"]
+
+
+def test_unanchored_years_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="ASTS pesa 40,0 % (cartera) y entre 2026 y 2027 recortaré.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "anyo_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: anyo_no_anclado n=1 modelo=llm"]
+
+
+def test_unanchored_years_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "unanchored_years", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_anyos_fallo" in msgs
