@@ -378,6 +378,7 @@ def currency_mismatched_numbers(answer: str, context_text: str) -> list[float]:
             loose.append(value)
     return loose
 
+
 def unanchored_months(answer: str, context_text: str) -> list[int]:
     """Meses de la respuesta que el contexto no menciona.
 

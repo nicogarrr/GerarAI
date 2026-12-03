@@ -816,3 +816,51 @@ def test_currency_mismatch_measurement_failure_never_breaks_the_answer(db, caplo
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_divisas_fallo" in msgs
+
+
+def test_currency_mismatch_auditor_survivors():
+    from app.services import personal_answer as pa
+
+    cm = pa.currency_mismatched_numbers
+    # (1) GBP no es EUR: _currency_class debe distinguir cada divisa.
+    assert cm("ASTS vale 40 EUR.", "ASTS vale 40 GBP.") == [40.0]
+    assert cm("ASTS vale 40 GBP.", "ASTS vale 40 EUR.") == [40.0]
+    assert cm("ASTS vale 40 GBP.", "ASTS vale 40 GBP.") == []
+    # (2) El contexto ancla en absoluto: -40 $ ancla 40 EUR (y la divisa
+    # distinta lo marca). Sin abs(value) en anchored esto se perderia.
+    assert cm("ASTS vale 40 EUR.", "ASTS vale -40 $.") == [40.0]
+    assert cm("ASTS vale 40 EUR.", "ASTS vale -40 EUR.") == []
+    # (3) value is None no se puede tragar: con _parse_number devolviendo None
+    # y divisa presente, la funcion NO debe lanzar (el try/except de
+    # answer_personal_question perderia toda la medida en silencio).
+    original = pa._parse_number
+    pa._parse_number = lambda _raw: None
+    try:
+        assert cm("ASTS vale 40 EUR.", "ASTS vale 40 EUR.") == []
+    finally:
+        pa._parse_number = original
+
+
+def test_currency_class_canonical_codes():
+    from app.services.personal_answer import _NUMBER_RE
+    from app.services.personal_answer import _currency_class as cc
+
+    def code(text):
+        return cc(text, _NUMBER_RE.search(text).end())
+
+    assert code("40 €") == "EUR"
+    assert code("40 eur") == "EUR"
+    assert code("40 euro") == "EUR"
+    assert code("40 euros") == "EUR"
+    assert code("40 $") == "USD"
+    assert code("40 usd") == "USD"
+    assert code("40 dólar") == "USD"
+    assert code("40 dolares") == "USD"
+    assert code("40 dólares") == "USD"
+    assert code("40 gbp") == "GBP"
+    assert code("40 GBX") == "GBX"
+    # No es divisa: otra unidad o nada.
+    assert code("40 %") is None
+    assert code("40 puntos") is None
+    assert code("40 millones") is None
+    assert code("40 ") is None
