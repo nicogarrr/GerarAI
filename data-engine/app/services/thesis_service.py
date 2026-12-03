@@ -48,6 +48,7 @@ from app.services.text_clip import clip_words
 from app.services.thesis_context import retrieve_thesis_context
 from app.services.thesis_deep_narrative import is_sin_datos, maybe_deep_narrative
 from app.services.thesis_invalidation_rules import (
+    RULES_ALERT_STATUSES,
     RULES_ORIGIN_KEY,
     rules_for_valuation,
 )
@@ -1360,7 +1361,12 @@ class ThesisService:
         hypothesis = self._hypothesis(company, valuation, excluded_present=snapshot.excluded_present)
         catalysts = self._catalysts(evidence, db=db, company=company)
         invalidation = self._invalidation_criteria(company, valuation)
-        invalidation_rules, rules_origin = rules_for_valuation(valuation, previous)
+        # Las reglas derivadas solo nacen de versiones finales/publicadas:
+        # una version no publicable (borrador o auditoria no superada) guarda
+        # lista vacia y el sync desactiva las alertas que vinieran de ella.
+        invalidation_rules, rules_origin = rules_for_valuation(
+            valuation, previous, derive=status in RULES_ALERT_STATUSES,
+        )
         scenario_probabilities = self._scenario_probabilities(long_term_model)
 
         summary = self._card_summary(company, valuation, hypothesis, news_items, long_term_model)

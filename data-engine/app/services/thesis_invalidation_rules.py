@@ -68,6 +68,15 @@ MAX_RULES = 20
 DERIVED_DESCRIPTION_PREFIX = "Derivada del criterio en texto"
 RULES_ORIGIN_KEY = "invalidation_rules_origin"
 
+# Una alerta derivada solo nace de una version de tesis final o publicada:
+# hereda el valor base/bear, asi que hereda tambien sus blockers. Un
+# borrador (draft) o una version que no paso la auditoria
+# (draft_failed_audit) nunca crea ni mantiene reglas derivadas; observado en
+# prod (dic-2026): reglas activas con umbrales de versiones no publicables
+# (p.ej. bear 12x por debajo del precio). Las reglas con procedencia de
+# usuario se conservan en cualquier estado.
+RULES_ALERT_STATUSES = frozenset({"final", "published"})
+
 # Un criterio de invalidacion se mueve despacio: como mucho un aviso al dia
 # mientras siga cumpliendose (el cooldown del evaluador existente).
 COOLDOWN_SECONDS = 86_400
@@ -261,17 +270,22 @@ def derive_rules_from_valuation(valuation: dict) -> list[dict[str, Any]]:
 
 
 def rules_for_valuation(
-    valuation: dict, previous: ThesisVersion | None,
+    valuation: dict, previous: ThesisVersion | None, *, derive: bool = True,
 ) -> tuple[list[dict[str, Any]], str]:
     """Conserva ediciones manuales, incluida la desactivacion explicita.
 
     Reglas anteriores sin procedencia son del usuario por compatibilidad.
     Una descripcion que parezca derivada no altera esta decision.
+
+    ``derive=False`` (version no publicable: borrador o auditoria no
+    superada) apaga la derivacion sin tocar las reglas del usuario.
     """
     if previous is not None:
         origin = (previous.valuation_basis or {}).get(RULES_ORIGIN_KEY)
         if origin == "user" or (origin != "derived" and previous.invalidation_rules):
             return list(previous.invalidation_rules or []), "user"
+    if not derive:
+        return [], "derived"
     return derive_rules_from_valuation(valuation), "derived"
 
 
@@ -286,7 +300,11 @@ def _resolve_thesis_for_rules(db: Session, company_id: int) -> ThesisVersion | N
         if thesis.status == "published":
             return thesis
         origin = (thesis.valuation_basis or {}).get(RULES_ORIGIN_KEY)
-        if thesis.invalidation_rules or origin == "user":
+        # Las reglas guardadas solo cuentan si la version es final/publicada;
+        # un borrador con reglas derivadas guardadas no las reactiva.
+        if origin == "user" or (
+            thesis.invalidation_rules and thesis.status in RULES_ALERT_STATUSES
+        ):
             return thesis
         own_published = db.scalar(
             select(ThesisVersion.id)
@@ -316,6 +334,22 @@ def _resolve_thesis_for_rules(db: Session, company_id: int) -> ThesisVersion | N
     return shared if shared is not None else thesis
 
 
+def syncable_thesis_rules(thesis: ThesisVersion | None) -> list[dict[str, Any]]:
+    """Reglas de una version que sync puede crear o mantener activas.
+
+    Solo las versiones finales/publicadas alimentan alertas derivadas; un
+    borrador o una version que no paso la auditoria devuelve lista vacia, y
+    el sync desactiva (no borra) las reglas derivadas que vinieran de ella.
+    Las reglas con procedencia de usuario se conservan en cualquier estado.
+    """
+    if thesis is None:
+        return []
+    origin = (thesis.valuation_basis or {}).get(RULES_ORIGIN_KEY)
+    if origin != "user" and thesis.status not in RULES_ALERT_STATUSES:
+        return []
+    return _lenient_rules(thesis.invalidation_rules)
+
+
 def sync_thesis_rules(db: Session, company: Company) -> list[AlertRule]:
     """Refleja los criterios de la ultima tesis en AlertRule. No hace commit.
 
@@ -324,7 +358,7 @@ def sync_thesis_rules(db: Session, company: Company) -> list[AlertRule]:
     desactiva (no se borra: conserva su historial de disparos).
     """
     thesis = _resolve_thesis_for_rules(db, company.id)
-    desired = _lenient_rules(thesis.invalidation_rules) if thesis is not None else []
+    desired = syncable_thesis_rules(thesis)
     existing = {
         rule.name: rule
         for rule in db.scalars(

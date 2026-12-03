@@ -763,3 +763,193 @@ def test_sync_all_thesis_rules_syncs_shared_published_for_position_and_watchlist
         assert db_a.scalars(select(ResearchAlert)).all() == []
 
     engine.dispose()
+
+
+# --- veracidad: reglas solo de versiones finales/publicadas -----------------
+
+def test_sync_retires_rules_when_thesis_leaves_final_state(db):
+    company = _company(db)
+    thesis = _thesis(db, company, rules=[{"metric": "precio", "operator": "<", "threshold": 250}])
+    active = sync_thesis_rules(db, company)
+    db.commit()
+    assert len(active) == 1
+
+    # La version pasa a borrador fallido: sus reglas derivadas se desactivan
+    # (no se borran) en la siguiente pasada del sync.
+    thesis.status = "draft_failed_audit"
+    db.commit()
+    assert sync_thesis_rules(db, company) == []
+    db.commit()
+    stored = db.scalars(select(AlertRule).where(AlertRule.rule_type == RULE_TYPE)).one()
+    assert stored.active is False
+
+
+def test_sync_creates_no_rules_from_draft_thesis(db):
+    company = _company(db)
+    thesis = _thesis(db, company, rules=[{"metric": "precio", "operator": "<", "threshold": 250}])
+    thesis.status = "draft"
+    db.commit()
+    assert sync_thesis_rules(db, company) == []
+    db.commit()
+    assert db.scalars(select(AlertRule).where(AlertRule.rule_type == RULE_TYPE)).all() == []
+
+
+def test_sync_keeps_user_origin_rules_on_draft_thesis(db):
+    from app.services.thesis_invalidation_rules import RULES_ORIGIN_KEY
+
+    company = _company(db)
+    thesis = _thesis(db, company, rules=[{"metric": "precio", "operator": "<", "threshold": 250}])
+    thesis.status = "draft"
+    thesis.valuation_basis = {RULES_ORIGIN_KEY: "user"}
+    db.commit()
+    rules = sync_thesis_rules(db, company)
+    db.commit()
+    assert len(rules) == 1 and rules[0].active
+
+
+def test_rules_for_valuation_without_derivation_keeps_only_user_rules(db):
+    from app.services.thesis_invalidation_rules import RULES_ORIGIN_KEY, rules_for_valuation
+
+    valuation = {"base_value": 100, "current_price": 80}
+    assert rules_for_valuation(valuation, None, derive=False) == ([], "derived")
+    company = _company(db)
+    thesis = _thesis(db, company, rules=[{"metric": "precio", "operator": "<", "threshold": 90}])
+    thesis.valuation_basis = {RULES_ORIGIN_KEY: "derived"}
+    db.commit()
+    # Las reglas derivadas de la version anterior no se arrastran.
+    assert rules_for_valuation(valuation, thesis, derive=False) == ([], "derived")
+    # Las del usuario si se conservan aunque la version no sea publicable.
+    thesis.valuation_basis = {RULES_ORIGIN_KEY: "user"}
+    db.commit()
+    kept, origin = rules_for_valuation(valuation, thesis, derive=False)
+    assert origin == "user" and kept[0]["threshold"] == 90
+    # El comportamiento por defecto (derive=True) no cambia.
+    assert rules_for_valuation(valuation, thesis) == (kept, "user")
+
+
+def test_generation_skips_derivation_when_version_not_final(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.api.routes.thesis import InvalidationRulesRequest, set_invalidation_rules
+    from app.services import thesis_service as module
+    from app.services.red_team_service import RedTeamService
+    from app.services.thesis_evidence_service import ThesisEvidenceService
+    from app.services.thesis_graph_service import ThesisGraphService
+    from app.services.thesis_invalidation_rules import RULES_ORIGIN_KEY
+
+    _company(db)
+    service = module.ThesisService()
+    valuation = {'status': 'ok', 'publishable': False, 'current_price': 80,
+                 'base_value': 100, 'expected_value': 110, 'margin_of_safety': .2,
+                 'trace': {}}
+    monkeypatch.setattr(ThesisEvidenceService, 'collect_stored', lambda *a: {})
+    monkeypatch.setattr(module, '_prepare_thesis_experts', lambda *a, **k: None)
+    monkeypatch.setattr(module.LongTermModelService, 'build', lambda *a, **k: {})
+    monkeypatch.setattr(service.valuation_service, 'value_company', lambda *a: dict(valuation))
+    monkeypatch.setattr(service.valuation_service, 'persist_output', lambda *a, **k: None)
+    monkeypatch.setattr(module.FinancialSnapshotBuilder, 'build', lambda *a: SimpleNamespace(
+        facts={}, excluded_present=[]))
+    audit = SimpleNamespace(passed=True, source_coverage_score=100, unsupported_claims=[],
+                            weak_claims=[], data_conflicts=[], required_fixes=[], as_dict=lambda: {})
+    monkeypatch.setattr(service.auditor, 'audit', lambda **k: audit)
+    monkeypatch.setattr(service, '_build_claims', lambda *a: [])
+    monkeypatch.setattr(service, '_render_markdown', lambda *a, **k: '# Fixture')
+    monkeypatch.setattr(service, '_valuation_basis', lambda *a: {'existing': 'retained'})
+    monkeypatch.setattr(module, 'retrieve_thesis_context', lambda *a: [])
+    monkeypatch.setattr(module, 'maybe_deep_narrative', lambda *a, **k: None)
+    monkeypatch.setattr(ThesisGraphService, 'build', lambda *a, **k: None)
+    monkeypatch.setattr(RedTeamService, 'run', lambda *a, **k: None)
+    # publishable=False aunque la auditoria pase: borrador sin reglas.
+    first = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
+    assert first.status == "draft"
+    assert first.invalidation_rules is None
+    assert first.valuation_basis[RULES_ORIGIN_KEY] == 'derived'
+    # Auditoria no superada: tampoco deriva.
+    audit.passed = False
+    valuation['publishable'] = True
+    second = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
+    assert second.status == "draft_failed_audit"
+    assert second.invalidation_rules is None
+    # Las reglas del usuario sobreviven a una regeneracion no publicable.
+    set_invalidation_rules('POOL', InvalidationRulesRequest.model_validate({'rules': [
+        {"metric": "precio", "operator": "<", "threshold": 150, "description": "Del usuario"},
+    ]}), db)
+    third = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
+    assert third.status == "draft_failed_audit"
+    assert third.invalidation_rules[0]["threshold"] == 150
+    assert third.valuation_basis[RULES_ORIGIN_KEY] == 'user'
+
+
+def test_shared_published_rules_apply_only_when_own_thesis_not_final():
+    from sqlalchemy.pool import StaticPool
+
+    from app.models.entities import Tenant
+    from app.services.thesis_invalidation_rules import RULES_ORIGIN_KEY, sync_all_thesis_rules
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as setup:
+        ta = Tenant(external_id="ta", name="Owner")
+        tb = Tenant(external_id="tb", name="Follower")
+        setup.add_all([ta, tb])
+        companies = []
+        for ticker in ("SHRA", "SHRB"):
+            companies.append(Company(
+                ticker=ticker, name=ticker, exchange="NASDAQ", currency="USD",
+                sector="T", industry="T", company_type="holding",
+                valuation_model="dcf", special_sources=[], special_risks=[], factor_tags=[],
+            ))
+        setup.add_all(companies)
+        setup.commit()
+        ta_id, tb_id = ta.id, tb.id
+        c_a, c_b = companies[0].id, companies[1].id
+
+    with Session(engine) as db_a:
+        db_a.info["tenant_id"] = ta_id
+        for cid, thr in ((c_a, 75), (c_b, 60)):
+            db_a.add(ThesisVersion(
+                company_id=cid, version=1, status="published",
+                thesis_markdown="# A", executive_summary="Pub",
+                current_price=Decimal("100"), expected_value=Decimal("140"),
+                invalidation_rules=[
+                    {"metric": "precio", "operator": "<", "threshold": thr, "description": "Bear"},
+                ],
+            ))
+        db_a.commit()
+
+    with Session(engine) as db_b:
+        db_b.info["tenant_id"] = tb_id
+        # Borrador propio con reglas derivadas guardadas: no las usa, y como no
+        # hay publicada propia SI hereda las reglas de la publicada compartida.
+        db_b.add(ThesisVersion(
+            company_id=c_a, version=1, status="draft_failed_audit",
+            thesis_markdown="# B", executive_summary="Draft A",
+            invalidation_rules=[
+                {"metric": "precio", "operator": "<", "threshold": 13, "description": "Rota"},
+            ],
+            valuation_basis={RULES_ORIGIN_KEY: "derived"},
+        ))
+        # Borrador propio con silencio explicito del usuario: ni reglas propias
+        # ni heredadas de la compartida.
+        db_b.add(ThesisVersion(
+            company_id=c_b, version=1, status="draft",
+            thesis_markdown="# B", executive_summary="Draft B",
+            valuation_basis={RULES_ORIGIN_KEY: "user"},
+        ))
+        db_b.commit()
+
+        sync_all_thesis_rules(db_b)
+        db_b.commit()
+
+        rules_b = db_b.scalars(
+            select(AlertRule).where(AlertRule.rule_type == RULE_TYPE)
+        ).all()
+        assert [r.company_id for r in rules_b] == [c_a]
+        assert rules_b[0].condition["value"] == 75
+        assert rules_b[0].tenant_id == tb_id
+
+    engine.dispose()
