@@ -17,8 +17,16 @@ _SPEC = importlib.util.spec_from_file_location(
 audit_mod = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(audit_mod)
 
-S = date(2026, 10, 27)  # martes
-PREV = date(2026, 10, 26)  # lunes
+def _last_weekday(day: date) -> date:
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+# Fechas dinamicas: el script filtra por date.today() y ventanas recientes;
+# unas fechas fijas de octubre acabarian fuera de cualquier ventana futura.
+S = _last_weekday(date.today())  # ultima sesion laborable <= hoy
+PREV = _last_weekday(S - timedelta(days=1))  # sesion laborable anterior
 
 
 @pytest.fixture
@@ -120,8 +128,15 @@ def test_covered_without_declared_unit_is_flagged(db):
     assert report["categories"]["cubierta"] == {"con_cierre": 3, "con_cierre_sin_unidad_declarada": 1}
 
 
-def test_default_session_is_last_common_session_and_empty_db_is_honest(db):
+def test_empty_db_is_honest(db):
     assert audit_mod.audit(db)["session"] is None
+
+
+def test_default_session_is_last_common_session(db):
+    # Test aparte: la primera llamada con BD vacia cachea (None, None) en
+    # movers_cache (proceso, TTL 300 s) y _world no pasa por
+    # mark_prices_written, asi que en un solo test la segunda llamada leeria
+    # la cache stale. El autouse _reset_movers_cache limpia entre tests.
     _world(db)
     assert audit_mod.audit(db)["session"] in {S.isoformat(), PREV.isoformat()}
 
