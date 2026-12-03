@@ -3855,6 +3855,26 @@ def dispatch_tracked_news_alerts(tenant_id: int | None = None, user_id: str | No
         db.close()
 
 
+# Cache Redis por consulta de empresa, compartida entre tenants. La consulta
+# GDELT de una empresa no depende del tenant; sin cache, cada uno de los 18
+# tenants repite las mismas peticiones (pacer global de 5 s por peticion: un
+# barrido de universo por tenant son horas de pacer, y 18 tenants x 1.678
+# empresas no caben en el ciclo de 6 h). TTL por debajo de la cadencia de cada
+# alcance (tracked 30 min, universo 6 h). Fail-open: sin Redis, como antes.
+_GDELT_COMPANY_CACHE_TTL = {"tracked": 20 * 60, "all": 5 * 3600}
+
+
+def _gdelt_company_cache_key(scope: str, query: str, max_records: int) -> str:
+    import hashlib
+
+    digest = hashlib.sha1(f"{query}|{max_records}".encode()).hexdigest()
+    return f"gdelt:company:{scope}:{digest}"
+
+
+def _gdelt_company_cache_ttl(scope: str) -> int:
+    return _GDELT_COMPANY_CACHE_TTL.get(scope, _GDELT_COMPANY_CACHE_TTL["tracked"])
+
+
 def _gdelt_company_query(company) -> str:
     """Consulta GDELT por empresa.
 
@@ -3943,13 +3963,24 @@ def refresh_news(
                         break
                     try:
                         query = _gdelt_company_query(company)
-                        result = _run(
-                            service.poll_gdelt(
-                                query,
-                                ticker=company.ticker,
-                                max_records=max_records,
-                            )
+                        # Un refresco explicito de un ticker nunca lee cache.
+                        cache_key = (
+                            None if ticker else _gdelt_company_cache_key(scope, query, max_records)
                         )
+                        result = _gdelt_cache_get(gdelt_client, cache_key) if cache_key else None
+                        from_cache = result is not None
+                        if result is None:
+                            result = _run(
+                                service.poll_gdelt(
+                                    query,
+                                    ticker=company.ticker,
+                                    max_records=max_records,
+                                )
+                            )
+                            if cache_key and result.status != "error" and not result.errors:
+                                _gdelt_cache_set(
+                                    gdelt_client, cache_key, result, _gdelt_company_cache_ttl(scope)
+                                )
                         if result.errors:
                             errors.extend(
                                 {"ticker": company.ticker, "source": "gdelt", "message": error}
@@ -3962,7 +3993,8 @@ def refresh_news(
                         )
                         if result.status != "error":
                             processed += 1
-                            _gdelt_success_recorded(gdelt_client)
+                            if not from_cache:
+                                _gdelt_success_recorded(gdelt_client)
                     except Exception as exc:
                         _rollback(db)
                         from app.services.connectors.gdelt import GdeltRateLimited
@@ -4580,10 +4612,18 @@ def _gdelt_macro_cache_key(theme: str) -> str:
 
 def _gdelt_macro_cache_get(client, theme: str):
     """Lote cacheado de un tema, o None (sin Redis, miss o payload corrupto)."""
+    result = _gdelt_cache_get(client, _gdelt_macro_cache_key(theme))
+    if result is not None:
+        result.metadata["macro_cache"] = "hit"
+    return result
+
+
+def _gdelt_cache_get(client, key: str):
+    """Lote cacheado bajo ``key``, o None (sin Redis, miss o payload corrupto)."""
     if client is None:
         return None
     try:
-        raw = client.get(_gdelt_macro_cache_key(theme))
+        raw = client.get(key)
     except Exception:  # noqa: BLE001 — cache fail-open
         return None
     if not raw:
@@ -4615,7 +4655,7 @@ def _gdelt_macro_cache_get(client, theme: str):
             source=payload.get("source", "gdelt"),
             items=items,
             errors=list(payload.get("errors", [])),
-            metadata={**(payload.get("metadata") or {}), "macro_cache": "hit"},
+            metadata={**(payload.get("metadata") or {}), "gdelt_cache": "hit"},
         )
     except Exception:  # noqa: BLE001 — payload corrupto: como un miss
         return None
@@ -4623,6 +4663,10 @@ def _gdelt_macro_cache_get(client, theme: str):
 
 def _gdelt_macro_cache_set(client, theme: str, result) -> None:
     """Cachea el lote (también vacío: una respuesta fresca sin items)."""
+    _gdelt_cache_set(client, _gdelt_macro_cache_key(theme), result, _GDELT_MACRO_CACHE_TTL_SECONDS)
+
+
+def _gdelt_cache_set(client, key: str, result, ttl_seconds: int) -> None:
     if client is None:
         return
     try:
@@ -4637,11 +4681,7 @@ def _gdelt_macro_cache_set(client, theme: str, result) -> None:
             ],
         }
         # redis-py depreco setex (DeprecationWarning desde 2.6.12): set con ex=ttl
-        client.set(
-            _gdelt_macro_cache_key(theme),
-            _json.dumps(payload, ensure_ascii=False),
-            ex=_GDELT_MACRO_CACHE_TTL_SECONDS,
-        )
+        client.set(key, _json.dumps(payload, ensure_ascii=False), ex=ttl_seconds)
     except Exception:  # noqa: BLE001 — cache fail-open
         return
 
