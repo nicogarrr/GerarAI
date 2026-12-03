@@ -114,7 +114,8 @@ void test('la página usa el helper y declara el contador honesto de lo visible'
 
 void test('el buscador es un formulario GET accesible y las coincidencias vacías son honestas', () => {
     const page = readSource(PAGE);
-    assert.match(page, /<form action="\/research"[^>]*method="get">/, 'filtro por GET: la URL cuenta el estado');
+    assert.match(page, /<form action="\/research"[^>]*method="get"[^>]*>/, 'filtro por GET: la URL cuenta el estado');
+    assert.match(page, /<form action="\/research"[^>]*role="search"/, 'el filtro se expone como landmark de búsqueda');
     assert.match(page, /htmlFor="research-index-q"/, 'label asociado al input');
     assert.match(page, /title=\{t\('research\.noMatchTitle', \{ query \}\)\}/, 'filtro sin resultados lo dice, no pinta un índice fantasma');
     const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));

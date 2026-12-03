@@ -659,7 +659,7 @@ async function ResearchIndexSection({
                     {scopeTabs.some((tab) => tab.partial) ? (
                         <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p>
                     ) : null}
-                    <form action="/research" className="mb-3 flex flex-wrap items-center gap-2" method="get">
+                    <form action="/research" className="mb-3 flex flex-wrap items-center gap-2" method="get" role="search" aria-label={t('research.filterLabel')}>
                         <label className="sr-only" htmlFor="research-index-q">
                             {t('research.filterLabel')}
                         </label>
