@@ -299,3 +299,19 @@ def test_collect_with_card_cik_keeps_filings_when_companyfacts_fails(db, monkeyp
     service.collect(db, company)
 
     assert filings_seen == ["0000842180"]
+
+
+def test_companyfacts_doc_title_uses_uppercase_ticker(db, monkeypatch):
+    """Reserva auditor 3 (#6472): el modelo no normaliza el ticker; el
+    documento del camino tesis se titula con el ticker en MAYÚSCULAS para que
+    la retirada lo encuentre siempre."""
+    company = _company(db, "acme", "Acme Corp", exchange="NASDAQ NMS", currency="USD")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda _cik: _gaap_payload(777, "ACME CORP"))
+
+    block = service._ingest_fundamentals(db, company, "0000000777")
+
+    assert block["status"] == "ok"
+    doc = db.scalar(select(Document).where(
+        Document.company_id == company.id, Document.source_type == "SEC"))
+    assert doc.title == "SEC XBRL companyfacts - ACME"

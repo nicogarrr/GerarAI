@@ -34,9 +34,9 @@ def db():
         yield session
 
 
-def _company(db, *, cik=FOREIGN_CIK):
+def _company(db, *, cik=FOREIGN_CIK, ticker="XYZ"):
     row = Company(
-        ticker="XYZ", name="Alfa Industrias, S.A.", exchange="BME", currency="EUR",
+        ticker=ticker, name="Alfa Industrias, S.A.", exchange="BME", currency="EUR",
         sector="S", industry="I", company_type="general", valuation_model="unassigned",
         special_sources=[], special_risks=[], factor_tags=[], cik=cik,
     )
@@ -101,3 +101,62 @@ def test_retire_sin_cik_de_homonimo_no_toca_el_cik(db):
     _retire(db, company)
     assert company.cik == "0000000001"
     assert _facts(db, company, "SEC") == []
+
+
+def test_retire_con_ticker_en_minuscula(db):
+    """Reserva auditor 3 (#6472): el modelo no normaliza el ticker; una ficha
+    «xyz» tiene su documento titulado en minúscula y la retirada (que recibe
+    el ticker en mayúsculas) debe alcanzarlo igualmente."""
+    row = Company(
+        ticker="xyz", name="Alfa Industrias, S.A.", exchange="BME", currency="EUR",
+        sector="S", industry="I", company_type="general", valuation_model="unassigned",
+        special_sources=[], special_risks=[], factor_tags=[], cik=FOREIGN_CIK,
+    )
+    db.add(row)
+    db.commit()
+    _doc_with_facts(db, row, "SEC XBRL companyfacts - xyz")
+    FinancialIngestionService()._retire_foreign_sec_data(db, row, "XYZ", FOREIGN_CIK)
+    assert _facts(db, row, "SEC") == []
+
+
+def test_retire_no_toca_hechos_de_otra_compania_con_el_mismo_titulo(db):
+    """Sin company_id en select/delete, la retirada de una ficha barrería los
+    hechos de OTRA ficha con un documento del mismo título."""
+    company = _company(db)
+    otra = _company(db, ticker="XYZ2")
+    _doc_with_facts(db, company, "SEC XBRL companyfacts - XYZ")
+    _doc_with_facts(db, otra, "SEC XBRL companyfacts - XYZ")
+    _retire(db, company)
+    assert _facts(db, company, "SEC") == []
+    assert len(_facts(db, otra, "SEC")) == 1
+
+
+def test_retire_no_toca_hechos_de_otro_tenant(db):
+    """Sin tenant_condition, la retirada barrería los hechos del mismo
+    documento en OTROS tenants."""
+    from sqlalchemy.orm import sessionmaker
+
+    company = _company(db)
+    doc = _doc_with_facts(db, company, "SEC XBRL companyfacts - XYZ")
+    otro = sessionmaker(bind=db.get_bind(), autoflush=False, autocommit=False, expire_on_commit=False)()
+    otro.info["tenant_id"] = 999999
+    otro.add(FinancialFact(
+        company_id=company.id, source_id=doc.id, metric="m_otro", period="2025:FY",
+        value=Decimal("2"), unit="USD", source_type="SEC",
+    ))
+    otro.commit()
+    _retire(db, company)
+    assert _facts(db, company, "SEC") == []
+    sobrevive = otro.scalar(select(FinancialFact).where(
+        FinancialFact.source_id == doc.id, FinancialFact.tenant_id == 999999))
+    assert sobrevive is not None
+    otro.close()
+
+
+def test_retire_exige_source_type_sec(db):
+    """Sin el filtro source_type=='SEC', un documento manual con el mismo
+    título perdería sus hechos."""
+    company = _company(db)
+    _doc_with_facts(db, company, "SEC XBRL companyfacts - XYZ", source_type="manual")
+    _retire(db, company)
+    assert len(_facts(db, company, "manual")) == 1
