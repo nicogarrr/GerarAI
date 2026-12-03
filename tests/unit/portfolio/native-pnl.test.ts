@@ -34,6 +34,15 @@ describe('nativePnlIfContradicts', () => {
         expect(nativePnlIfContradicts({ ...base, baseCurrency: '' })).toBeNull();
     });
 
+    it('lo que se pinta 0,00 no contradice: la comparación usa el importe redondeado a céntimos', () => {
+        // gain 0,004 se pinta «0,00 €»: sin contradicción visible, no hay aviso.
+        expect(nativePnlIfContradicts({ ...base, gain: 0.004 })).toBeNull();
+        expect(nativePnlIfContradicts({ ...base, gain: -0.004, nativeGain: 10 })).toBeNull();
+        expect(nativePnlIfContradicts({ ...base, nativeGain: -0.004 })).toBeNull();
+        // 0,006 se redondea a 0,01: eso SÍ se ve distinto de cero y el aviso aplica.
+        expect(nativePnlIfContradicts({ ...base, gain: 0.006 })).toEqual({ amount: -10, percent: -10, currency: 'USD' });
+    });
+
     it('cero en cualquiera de las dos no es contradicción', () => {
         expect(nativePnlIfContradicts({ ...base, gain: 0 })).toBeNull();
         expect(nativePnlIfContradicts({ ...base, nativeGain: 0 })).toBeNull();
@@ -43,5 +52,6 @@ describe('nativePnlIfContradicts', () => {
         expect(nativePnlIfContradicts({ ...base, nativeCost: null })).toEqual({ amount: -10, percent: null, currency: 'USD' });
         expect(nativePnlIfContradicts({ ...base, nativeCost: 0 })).toEqual({ amount: -10, percent: null, currency: 'USD' });
         expect(nativePnlIfContradicts({ ...base, nativeCost: -30 })).toEqual({ amount: -10, percent: null, currency: 'USD' });
+        expect(nativePnlIfContradicts({ ...base, nativeCost: Number.POSITIVE_INFINITY })).toEqual({ amount: -10, percent: null, currency: 'USD' });
     });
 });
