@@ -27,9 +27,29 @@ export default function SavingsProjection() {
     const [rate, setRate] = useState(.05);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    // Campo al que apunta el error de validación: se marca, se enlaza al aviso y recibe el foco.
+    const [errorField, setErrorField] = useState<'currency' | 'monthly' | 'dividend' | 'inflation' | null>(null);
+    const [assumptionsOpen, setAssumptionsOpen] = useState(false);
+    // Cuenta cada fallo de validación: el foco se pide también si el mensaje y el campo no cambian.
+    const [focusTick, setFocusTick] = useState(0);
     const [dirty, setDirty] = useState(false);
     const inputVersion = useRef(0);
     const [planVersion, setPlanVersion] = useState(0);
+
+    useEffect(() => {
+        if (!errorField) return;
+        document.getElementById(`savings-${errorField}`)?.focus();
+    }, [focusTick, errorField]);
+
+    const fieldA11y = (field: NonNullable<typeof errorField>) => (error && errorField === field
+        ? { 'aria-invalid': true as const, 'aria-describedby': 'savings-error' }
+        : {});
+    const failField = (message: string, field: NonNullable<typeof errorField>) => {
+        if (field === 'dividend' || field === 'inflation') setAssumptionsOpen(true);
+        setError(message);
+        setErrorField(field);
+        setFocusTick((tick) => tick + 1);
+    };
 
     useEffect(() => {
         let active = true;
@@ -55,22 +75,27 @@ export default function SavingsProjection() {
 
     async function simulate(event: React.FormEvent) {
         event.preventDefault();
+        setErrorField(null);
         if (!currency) {
-            setError(ti('portfolio.savings.errCurrency'));
+            failField(ti('portfolio.savings.errCurrency'), 'currency');
             return;
         }
-        if ([monthly, dividendYield, inflation].some((value) => {
+        const ambiguous = ([['monthly', monthly], ['dividend', dividendYield], ['inflation', inflation]] as const).find(([, value]) => {
             const parsed = parseLocalizedNumberDetailed(value, locale);
             return !parsed.ok && parsed.error === 'ambiguous';
-        })) {
-            setError(ti('portfolio.transactionForm.errAmbiguous'));
+        });
+        if (ambiguous) {
+            failField(ti('portfolio.transactionForm.errAmbiguous'), ambiguous[0]);
             return;
         }
         const amount = parseLocalizedNumber(monthly, locale);
         const yieldPct = parseLocalizedNumber(dividendYield, locale);
         const inflationPct = parseLocalizedNumber(inflation, locale);
         if (amount === null || amount < 0 || amount > 1_000_000 || yieldPct === null || yieldPct < 0 || yieldPct > 50 || inflationPct === null || inflationPct <= -99 || inflationPct > 100) {
-            setError(ti('portfolio.savings.errRange'));
+            const badField = amount === null || amount < 0 || amount > 1_000_000
+                ? 'monthly'
+                : yieldPct === null || yieldPct < 0 || yieldPct > 50 ? 'dividend' : 'inflation';
+            failField(ti('portfolio.savings.errRange'), badField);
             return;
         }
         const submittedVersion = inputVersion.current;
@@ -95,18 +120,18 @@ export default function SavingsProjection() {
             <form onSubmit={simulate} className={`${panel} grid gap-4`}>
                 <p className="text-sm text-teal-300">{plan ? ti('portfolio.savings.connectedPlan') : ti('portfolio.savings.exampleUnsaved')}</p>
                 <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="grid gap-1 text-sm">{ti('portfolio.savings.monthlyLabel')}<input className={control} inputMode="decimal" value={monthly} onChange={(e) => { setMonthly(e.target.value); edit(); }} /></label>
-                    <label className="grid gap-1 text-sm">{ti('portfolio.savings.currencyLabel')}<select className={control} value={currency} onChange={(e) => { setCurrency(e.target.value); edit(); }}><option value="">{ti('portfolio.savings.currencyPlaceholder')}</option>{(currency && !CURRENCY_OPTIONS.includes(currency) ? [currency, ...CURRENCY_OPTIONS] : CURRENCY_OPTIONS).map((c) => <option key={c}>{c}</option>)}</select></label>
+                    <label className="grid gap-1 text-sm">{ti('portfolio.savings.monthlyLabel')}<input id="savings-monthly" {...fieldA11y('monthly')} className={control} inputMode="decimal" value={monthly} onChange={(e) => { setMonthly(e.target.value); edit(); }} /></label>
+                    <label className="grid gap-1 text-sm">{ti('portfolio.savings.currencyLabel')}<select id="savings-currency" {...fieldA11y('currency')} className={control} value={currency} onChange={(e) => { setCurrency(e.target.value); edit(); }}><option value="">{ti('portfolio.savings.currencyPlaceholder')}</option>{(currency && !CURRENCY_OPTIONS.includes(currency) ? [currency, ...CURRENCY_OPTIONS] : CURRENCY_OPTIONS).map((c) => <option key={c}>{c}</option>)}</select></label>
                 </div>
                 <fieldset><legend className="mb-2 text-sm">{ti('portfolio.savings.horizonLegend')}</legend><div className="grid grid-cols-4 gap-2">{Array.from(new Set([5, 10, 20, 30, years])).sort((a, b) => a - b).map((y) => <button key={y} type="button" disabled={loading} aria-pressed={years === y} className={`min-h-[44px] rounded-lg border px-2 text-sm ${years === y ? 'border-teal-500 bg-teal-950 text-teal-200' : 'border-gray-700'}`} onClick={() => { setYears(y); edit(); }}>{ti('portfolio.savings.yearsLabel', { n: y })}</button>)}</div></fieldset>
-                <details><summary className="min-h-[44px] cursor-pointer py-2 text-sm text-teal-300">{ti('portfolio.savings.assumptionsSummary')}</summary><div className="grid gap-3 sm:grid-cols-2">
-                    <label className="grid gap-1 text-sm">{ti('portfolio.savings.dividendLabel')}<input className={control} inputMode="decimal" value={dividendYield} onChange={(e) => { setDividendYield(e.target.value); edit(); }} /></label>
-                    <label className="grid gap-1 text-sm">{ti('portfolio.savings.inflationLabel')}<input className={control} inputMode="decimal" value={inflation} onChange={(e) => { setInflation(e.target.value); edit(); }} /></label>
+                <details open={assumptionsOpen} onToggle={(e) => setAssumptionsOpen(e.currentTarget.open)}><summary className="min-h-[44px] cursor-pointer py-2 text-sm text-teal-300">{ti('portfolio.savings.assumptionsSummary')}</summary><div className="grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1 text-sm">{ti('portfolio.savings.dividendLabel')}<input id="savings-dividend" {...fieldA11y('dividend')} className={control} inputMode="decimal" value={dividendYield} onChange={(e) => { setDividendYield(e.target.value); edit(); }} /></label>
+                    <label className="grid gap-1 text-sm">{ti('portfolio.savings.inflationLabel')}<input id="savings-inflation" {...fieldA11y('inflation')} className={control} inputMode="decimal" value={inflation} onChange={(e) => { setInflation(e.target.value); edit(); }} /></label>
                 </div></details>
                 <p className="rounded-lg bg-gray-800/60 p-3 text-sm text-gray-300">{ti('portfolio.savings.assumptionsNote')}</p>
                 <button disabled={loading} className="min-h-[44px] rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{loading ? ti('portfolio.savings.calculating') : ti('portfolio.savings.simulateCta')}</button>
             </form>
-            {error ? <p role="alert" className="rounded-lg border border-amber-700 p-3 text-sm text-amber-200">{error}</p> : null}
+            {error ? <p id="savings-error" role="alert" className="rounded-lg border border-amber-700 p-3 text-sm text-amber-200">{error}</p> : null}
             {dirty ? <p role="status" className="text-sm text-amber-200">{ti('portfolio.savings.dirtyNotice')}</p> : null}
             {projection?.status === 'currency_missing' ? <p role="status" className="text-sm text-amber-200">{ti('portfolio.savings.currencyMissing')}</p> : null}
             {selected && unit ? <div className={`${panel} grid gap-3`}>
