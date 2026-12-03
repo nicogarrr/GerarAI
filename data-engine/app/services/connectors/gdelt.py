@@ -250,12 +250,11 @@ class GDELTClient:
                 # La ventana la gestiona el circuito 429 por IP de mas abajo.
                 raw_retry_after = self._raw_retry_after(response)
                 logger.warning(
-                    "GDELT 429: Retry-After crudo=%r interpretado=%s intento_inline=%s/%s consulta=%.60s",
+                    "GDELT 429: Retry-After crudo=%r interpretado=%s intento_inline=%s/%s",
                     response.headers.get("Retry-After"),
                     raw_retry_after,
                     attempt,
                     self.max_429_retries,
-                    query,
                 )
                 # El 429 es POR IP: la ventana la respetan TODOS los jobs del
                 # carril, no solo este mensaje.
