@@ -82,7 +82,6 @@
     "confirmLabel": "Repeat the new password",
     "submit": "Change password",
     "submitting": "Changing…",
-    "errorTitle": "Password not changed",
     "successTitle": "Password changed",
     "sessionUnavailable": "Your session isn't available. Please sign in again.",
     "resetRequested": "If that email has an account, you'll get a link to reset your password. Check your spam folder too.",
