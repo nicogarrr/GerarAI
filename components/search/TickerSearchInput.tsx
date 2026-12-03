@@ -30,6 +30,9 @@ interface TickerSearchInputProps {
     onEnterWithoutResults?: (text: string) => void;
     placeholder?: string;
     id?: string;
+    /** Error de validación del formulario que lo aloja: marca el campo y lo enlaza con el mensaje. */
+    invalid?: boolean;
+    describedBy?: string;
     className?: string;
     maxLength?: number;
     ariaLabel?: string;
@@ -59,7 +62,7 @@ interface TickerSearchInputProps {
  *  al contenido sin quedar recortado por el scroll de un diálogo. */
 import { useLocale, useT } from '@/lib/i18n/client';
 
-export function TickerSearchInput({ value: controlledValue, defaultValue = '', name, required, options, disabled = false, disabledSymbols = [], onValueChange, onSelect, onEnterWithoutResults, onBlur, placeholder, id, className = 'h-11 w-full bg-gray-900 text-base text-gray-100', maxLength, ariaLabel, dropdownSide, initialSelectedValue }: TickerSearchInputProps) {
+export function TickerSearchInput({ value: controlledValue, defaultValue = '', name, required, options, disabled = false, disabledSymbols = [], onValueChange, onSelect, onEnterWithoutResults, onBlur, placeholder, id, className = 'h-11 w-full bg-gray-900 text-base text-gray-100', maxLength, ariaLabel, dropdownSide, initialSelectedValue, invalid, describedBy }: TickerSearchInputProps) {
     const ti = useT();
     const locale = useLocale();
     const resolvedPlaceholder = placeholder ?? ti('search.tickerPlaceholder');
@@ -214,6 +217,8 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
         }}>
             <Input
                 id={id}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? describedBy : undefined}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}

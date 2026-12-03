@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation';
 import { instrumentKey, type Currency, type OptionContract } from '@/lib/paper-trading/types';
 import { expirationState, isRealDate } from '@/lib/paper-trading/options';
 import { clientOrderIdAfter, parseEsNumber } from './submit';
-import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid } from './ticket-feedback';
+import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid, type TicketField } from './ticket-feedback';
 import type { DemoStateView, FillSubmit, SubmitFill } from './submit';
 import type { DemoOptionChainOk, DemoOptionChainResult } from '@/lib/paper-trading/option-chain-view';
 
@@ -196,6 +196,11 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
 
     const fieldKey = JSON.stringify([kind, symbol, name, side, quantity, price, currency, callPut, strike, expiry, executedAtLocal]);
     const validationError = invalidMessage(invalid, fieldKey);
+    // El campo con error se marca y se enlaza con el mensaje mientras el error siga vigente.
+    const invalidField = validationError ? (invalid?.field ?? null) : null;
+    const fieldA11y = (field: TicketField) => (invalidField === field
+        ? { 'aria-invalid': true as const, 'aria-describedby': `${uid}-error` }
+        : {});
 
     const parsedQuantity = parseEsNumber(quantity);
     const parsedPrice = parseEsNumber(price);
@@ -216,20 +221,20 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
         return parsedQuantity * parsedPrice * multiplier;
     }, [kind, parsedQuantity, parsedPrice]);
 
-    function validate(): string | null {
-        if (!symbol.trim()) return ti('paperTrading.ticket.errors.symbolRequired');
-        if (!name.trim()) return ti('paperTrading.ticket.errors.nameRequired');
-        if (!Number.isFinite(parsedQuantity)) return ti('paperTrading.ticket.errors.quantityInvalid', { hint: numInputHint });
-        if (!Number.isInteger(parsedQuantity) || parsedQuantity <= 0) return ti('paperTrading.ticket.errors.quantityInteger');
-        if (!Number.isFinite(parsedPrice)) return ti('paperTrading.ticket.errors.priceInvalid', { hint: numInputHint });
-        if (parsedPrice <= 0) return ti('paperTrading.ticket.errors.pricePositive');
+    function validate(): { message: string; field: TicketField } | null {
+        if (!symbol.trim()) return { message: ti('paperTrading.ticket.errors.symbolRequired'), field: 'symbol' };
+        if (!name.trim()) return { message: ti('paperTrading.ticket.errors.nameRequired'), field: 'name' };
+        if (!Number.isFinite(parsedQuantity)) return { message: ti('paperTrading.ticket.errors.quantityInvalid', { hint: numInputHint }), field: 'quantity' };
+        if (!Number.isInteger(parsedQuantity) || parsedQuantity <= 0) return { message: ti('paperTrading.ticket.errors.quantityInteger'), field: 'quantity' };
+        if (!Number.isFinite(parsedPrice)) return { message: ti('paperTrading.ticket.errors.priceInvalid', { hint: numInputHint }), field: 'price' };
+        if (parsedPrice <= 0) return { message: ti('paperTrading.ticket.errors.pricePositive'), field: 'price' };
         const executedAt = new Date(executedAtLocal).getTime();
-        if (!Number.isFinite(executedAt)) return ti('paperTrading.ticket.errors.executedRequired');
-        if (executedAt > Date.now()) return ti('paperTrading.ticket.errors.executedFuture');
+        if (!Number.isFinite(executedAt)) return { message: ti('paperTrading.ticket.errors.executedRequired'), field: 'executed' };
+        if (executedAt > Date.now()) return { message: ti('paperTrading.ticket.errors.executedFuture'), field: 'executed' };
         if (kind === 'opcion') {
-            if (!Number.isFinite(parsedStrike)) return ti('paperTrading.ticket.errors.strikeInvalid', { hint: numInputHint });
-            if (parsedStrike <= 0) return ti('paperTrading.ticket.errors.strikePositive');
-            if (!EXPIRY_RE.test(expiry) || !isRealDate(expiry)) return ti('paperTrading.ticket.errors.expiryInvalid');
+            if (!Number.isFinite(parsedStrike)) return { message: ti('paperTrading.ticket.errors.strikeInvalid', { hint: numInputHint }), field: 'strike' };
+            if (parsedStrike <= 0) return { message: ti('paperTrading.ticket.errors.strikePositive'), field: 'strike' };
+            if (!EXPIRY_RE.test(expiry) || !isRealDate(expiry)) return { message: ti('paperTrading.ticket.errors.expiryInvalid'), field: 'expiry' };
             // Misma regla que el servidor (buildOptionFill): una opción no se
             // puede ejecutar después de su vencimiento (fecha civil en Nueva
             // York, la del vencimiento OCC). El día del vencimiento SÍ se
@@ -241,7 +246,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                     executedAt,
                 ).status === 'vencido'
             ) {
-                return ti('paperTrading.ticket.errors.expiredContract');
+                return { message: ti('paperTrading.ticket.errors.expiredContract'), field: 'expiry' };
             }
         }
         return null;
@@ -253,7 +258,8 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
         setDuplicate(null);
         const validation = validate();
         if (validation) {
-            setInvalid({ key: fieldKey, message: validation });
+            setInvalid({ key: fieldKey, message: validation.message, field: validation.field });
+            document.getElementById(`${uid}-${validation.field}`)?.focus();
             return;
         }
         setInvalid(null);
@@ -375,6 +381,8 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                     <Label htmlFor={`${uid}-symbol`}>{kind === 'accion' ? ti('paperTrading.ticket.symbolStock') : ti('paperTrading.ticket.symbolOption')}</Label>
                     <TickerSearchInput
                         id={`${uid}-symbol`}
+invalid={invalidField === 'symbol'}
+                        describedBy={`${uid}-error`}
                         value={symbol}
                         onValueChange={onSymbolFieldChange}
                         onSelect={onSelectInstrument}
@@ -392,6 +400,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                         style={{ minHeight: 44 }}
                         className="placeholder:text-gray-500"
                         id={`${uid}-name`}
+                            {...fieldA11y('name')}
                         value={name}
                         onChange={(event) => setName(event.target.value)}
                         placeholder={ti('paperTrading.ticket.namePh')}
@@ -427,6 +436,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                         style={{ minHeight: 44 }}
                         className="placeholder:text-gray-500"
                             id={`${uid}-strike`}
+                            {...fieldA11y('strike')}
                             value={strike}
                             onChange={(event) => setStrike(event.target.value)}
                             inputMode="decimal"
@@ -440,6 +450,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                         style={{ minHeight: 44 }}
                             className="w-full min-w-0 max-w-full px-3 placeholder:text-gray-500"
                             id={`${uid}-expiry`}
+                            {...fieldA11y('expiry')}
                             type="date"
                             value={expiry}
                             onChange={(event) => setExpiry(event.target.value)}
@@ -552,7 +563,8 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                         style={{ minHeight: 44 }}
                             className="pr-20 placeholder:text-gray-500"
                             id={`${uid}-quantity`}
-                            aria-describedby={`${uid}-quantity-unit`}
+                            aria-describedby={invalidField === 'quantity' ? `${uid}-quantity-unit ${uid}-error` : `${uid}-quantity-unit`}
+                            aria-invalid={invalidField === 'quantity' || undefined}
                             value={quantity}
                             onChange={(event) => setQuantity(event.target.value)}
                             inputMode="numeric"
@@ -568,6 +580,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                         style={{ minHeight: 44 }}
                         className="placeholder:text-gray-500"
                         id={`${uid}-price`}
+                            {...fieldA11y('price')}
                         value={price}
                         onChange={(event) => setPrice(event.target.value)}
                         inputMode="decimal"
@@ -625,6 +638,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                         style={{ minHeight: 44 }}
                         className="w-full min-w-0 max-w-full px-3"
                         id={`${uid}-executed`}
+                            {...fieldA11y('executed')}
                         type="datetime-local"
                         value={executedAtLocal}
                         onChange={(event) => setExecutedAtLocal(event.target.value)}
@@ -659,6 +673,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
             ) : null}
 
             <TicketFeedbackMessages
+                errorId={`${uid}-error`}
                 validationError={validationError}
                 submitError={submitError}
                 notice={notice}
