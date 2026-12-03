@@ -19,13 +19,14 @@ Fórmulas (todas con el mismo periodo que el ancla de balance):
   tangible book medio; la media solo usa el año anterior si las bases
   coinciden, si no, el tangible actual declarado en la fórmula.
 
-Beneficio trimestral: Q1 es trimestre suelto por definición. En Q2-Q4 se
-verifica si la serie del ejercicio acumula (YTD) comparando con los
-trimestres anteriores del mismo año: firma YTD = valores positivos,
-estrictamente crecientes y acumulado >= Q1 × (1 + 0,5 por trimestre extra);
-si acumula, el trimestre suelto es la diferencia contra el YTD anterior y se
-anualiza ×4. Si no hay trimestres anteriores para verificar, se anualiza ×4
-declarándolo en la fórmula (`ni_x4_sin_verificar_ytd`).
+Beneficio trimestral: los trimestres de `net_income` en facts ya son
+SUELTOS por construcción de la ingesta (verificado en código 3-dic-2026):
+SEC solo guarda flujos de 70-110 días y desacumula YTD con start/end reales
+(`financial_ingestion_service._quarters_from_ytd` +
+`ttm_fundamentals.derive_quarters_from_ytd`, filas derivadas con
+`is_reported=False`), FMP sirve trimestres sueltos y Yahoo/ESEF solo
+anuales. Se usa el trimestre tal cual viene y se anualiza ×4, estimación
+declarada en la fórmula (reserva menor aceptada por el auditor 1).
 
 Uso (dry-run por defecto):
 
@@ -130,61 +131,17 @@ def _dec(value: float) -> Decimal:
     return Decimal(str(round(value, 6)))
 
 
-def _prior_quarter_facts(
-    db: Session, company_id: int, metric: str, year: int, upto: int
-) -> dict[str, FinancialFact]:
-    """Hechos del mismo año para Q1..Q(upto-1), la versión usable más reciente."""
-    rows = db.scalars(
-        select(FinancialFact)
-        .where(FinancialFact.company_id == company_id, FinancialFact.metric == metric)
-        .order_by(FinancialFact.filed.desc().nullslast(), FinancialFact.id.desc())
-        .limit(200)
-    ).all()
-    out: dict[str, FinancialFact] = {}
-    for row in rows:
-        quarter = (row.fiscal_quarter or "").upper()
-        if (
-            usable_fact(row)
-            and _year(row) == year
-            and QUARTER_ORDER.get(quarter, 99) < upto
-            and quarter not in out
-        ):
-            out[quarter] = row
-    return out
+def _annualized_income(income: FinancialFact) -> tuple[float, str]:
+    """Beneficio anualizado y su fórmula.
 
-
-def _annualized_income(db: Session, company_id: int, income: FinancialFact) -> tuple[float, str]:
-    """Beneficio anualizado y su fórmula, verificando YTD vs trimestre suelto.
-
-    Q1 es trimestre suelto por definición (YTD Q1 == Q1). En Q2-Q4 la firma
-    YTD es una serie positiva y estrictamente creciente con el acumulado >=
-    Q1 × (1 + 0,5 por trimestre extra): un acumulado de n trimestres vale al
-    menos eso si ningún trimestre es menor que la mitad del primero. Confirma-
-    da la acumulación, el trimestre suelto es la diferencia contra el YTD
-    anterior. Sin trimestres anteriores no se puede verificar: se anualiza ×4
-    y queda declarado en la fórmula.
+    El trimestre se usa TAL CUAL viene de facts: ya es suelto por
+    construcción de la ingesta (ver docstring del módulo). Anualizar ×4 un
+    solo trimestre es una estimación y queda declarada en la fórmula.
     """
     value = float(income.value)
     quarter = (income.fiscal_quarter or "").upper()
     if quarter not in QUARTER_ORDER:
         return value, "ni"
-    if quarter == "Q1":
-        return value * 4, "ni_x4"
-    n = QUARTER_ORDER[quarter]
-    year = _year(income)
-    priors = (
-        _prior_quarter_facts(db, company_id, income.metric, year, n) if year is not None else {}
-    )
-    if len(priors) < n - 1:
-        return value * 4, "ni_x4_sin_verificar_ytd"
-    series = [float(priors[f"Q{i}"].value) for i in range(1, n)] + [value]
-    if (
-        all(item > 0 for item in series)
-        and all(series[i] > series[i - 1] for i in range(1, n))
-        and series[-1] >= series[0] * (1 + 0.5 * (n - 1))
-    ):
-        standalone = series[-1] - series[-2]
-        return standalone * 4, f"ni_q=(ytd{quarter[1]}-ytd{n - 1})x4"
     return value * 4, "ni_x4"
 
 
@@ -323,7 +280,7 @@ def derive_company(db: Session, company: Company, tenant_id: int) -> dict:
         result["skipped_book_value_growth"] = "sin tangible book del ejercicio anterior"
 
     if income is not None and _same_period(equity, income):
-        annualized, income_formula = _annualized_income(db, company.id, income)
+        annualized, income_formula = _annualized_income(income)
         average = (
             (tangible + prior_tangible) / 2
             if prior_tangible is not None and prior_tangible > 0 and same_base
