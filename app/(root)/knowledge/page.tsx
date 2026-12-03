@@ -288,7 +288,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               ) : null}
             </p>
           ) : (
-            <MutationForm action={setKnowledgeDocumentTicker.bind(null, selectedDocument.id)} className="mb-4 flex flex-wrap items-end gap-2" successMessage={t('knowledge.tickerSaved')}>
+            <MutationForm aria-label={t('knowledge.tickerFormAria')} action={setKnowledgeDocumentTicker.bind(null, selectedDocument.id)} className="mb-4 flex flex-wrap items-end gap-2" successMessage={t('knowledge.tickerSaved')}>
               <div className="min-w-[12rem] flex-1 sm:flex-none">
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-doc-ticker">{t('knowledge.tickerLabel')}</label>
                 <Input autoCapitalize="characters" className="h-11 w-full uppercase" defaultValue={selectedDocument.ticker ?? ''} id="kw-doc-ticker" maxLength={32} name="ticker" placeholder={t('knowledge.tickerPlaceholder')} />
@@ -413,7 +413,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   <td className="py-3 pr-4 text-gray-400">{documentTypeLabel(document.document_type, t)}</td>
                   <td className="py-3 pr-4 text-gray-500">{parserLabel(document.metadata.parser, t)}</td>
                   <td className="py-3 pr-4"><Badge className={statusTone(document.status)} variant="outline">{label(document.status, t)}</Badge></td>
-                  <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery)}>{t('knowledge.fragments')}</Link></Button>{!document.shared ? <><MutationForm action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><DeleteDocumentButton documentId={document.id} title={document.title} /></> : null}</div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}</td>
+                  <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery)}>{t('knowledge.fragments')}</Link></Button>{!document.shared ? <><MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><DeleteDocumentButton documentId={document.id} title={document.title} /></> : null}</div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}</td>
                 </tr>
               ),
               mobileCard: (
@@ -432,7 +432,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                     <Button asChild className="h-11 w-full" size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery)}>{t('knowledge.fragments')}</Link></Button>
                     {!document.shared ? (
                       <>
-                        <MutationForm action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}>
+                        <MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}>
                           <Button className="h-11 w-full" disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button>
                         </MutationForm>
                         <DeleteDocumentButton className="h-11 w-full" documentId={document.id} title={document.title} />
@@ -492,7 +492,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
 
         {activeTab === TABS.subir ? (
         <TabsContent className="mt-2" value={TABS.subir}>
-          <MutationForm id="upload-knowledge" action={uploadKnowledgeDocumentResult} className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 sm:p-6" resetOnSuccess successMessage={t('knowledge.uploadSuccess')}>
+          <MutationForm aria-label={t('knowledge.uploadFormAria')} id="upload-knowledge" action={uploadKnowledgeDocumentResult} className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 sm:p-6" resetOnSuccess successMessage={t('knowledge.uploadSuccess')}>
             <div className="mb-4 flex items-center gap-2"><UploadCloud aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="font-semibold text-gray-100">{t('knowledge.upload')}</h2></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {/* F142: etiquetas visibles - antes solo había placeholders/valores
@@ -570,7 +570,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             </div>
           </MutationForm>
           <section className="mt-6 grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
-            <MutationForm action={createKnowledgeCollectionResult} className="rounded-xl border border-gray-800 bg-surface-1 p-5" resetOnSuccess successMessage={t('knowledge.collectionCreated')}>
+            <MutationForm aria-label={t('knowledge.collectionFormAria')} action={createKnowledgeCollectionResult} className="rounded-xl border border-gray-800 bg-surface-1 p-5" resetOnSuccess successMessage={t('knowledge.collectionCreated')}>
               <div className="mb-4 flex items-center gap-2"><Library aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="font-semibold text-gray-100">{t('knowledge.newCollection')}</h2></div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('knowledge.collectionNameLabel')}</span><Input className="h-11 w-full" name="name" placeholder={t('knowledge.qualityCompounders')} required /></label>
@@ -582,7 +582,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
 
             <div className="rounded-xl border border-gray-800 bg-surface-1 p-5">
               <div className="mb-4 flex items-center gap-2"><Library aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="font-semibold text-gray-100">{t('knowledge.defaultsTitle')}</h2></div>
-              {hasDefaultCollections(collections) ? <p className="text-sm text-gray-400">{t('knowledge.defaultsInstalled')}</p> : <MutationForm action={installKnowledgeDefaults} successMessage={t('knowledge.defaultsSuccess')}>
+              {hasDefaultCollections(collections) ? <p className="text-sm text-gray-400">{t('knowledge.defaultsInstalled')}</p> : <MutationForm aria-label={t('knowledge.defaultsFormAria')} action={installKnowledgeDefaults} successMessage={t('knowledge.defaultsSuccess')}>
                 <Button className="h-11 w-full sm:w-fit" type="submit"><Library aria-hidden="true" className="h-4 w-4" />{t('knowledge.defaultsInstall')}</Button>
               </MutationForm>}
             </div>
