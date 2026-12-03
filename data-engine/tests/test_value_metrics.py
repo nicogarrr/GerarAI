@@ -285,9 +285,15 @@ def test_universe_claims_with_evidence_counts_distinct_claims(engine):
         db.add(ClaimEvidence(tenant_id=1, claim_id=c1.id, summary="e1", source_url="https://sec.gov/1"))
         db.add(ClaimEvidence(tenant_id=1, claim_id=c1.id, summary="e2", source_url="https://sec.gov/2"))
         db.flush()
+        # Evidencia en OTRO tenant: el universo es GLOBAL, tambien cuenta
+        c3 = Claim(tenant_id=2, company_id=2, statement="c")
+        db.add(c3)
+        db.flush()
+        db.add(ClaimEvidence(tenant_id=2, claim_id=c3.id, summary="e3", source_url="https://sec.gov/3"))
+        db.flush()
         u = vm.universe_metrics(db)
-        assert u.claims == 2
-        assert u.claims_with_evidence == 1
+        assert u.claims == 3
+        assert u.claims_with_evidence == 2
 
 
 def test_universe_alerts_delivered_in_window_only(engine):
