@@ -30,6 +30,21 @@ describe('BrainLibraryAnswer: estado vacío', () => {
         expect(screen.getByText('La deuda es peligrosa.')).toBeInTheDocument();
     });
 
+    it('con análisis (aunque no haya mensaje ni fragmentos) no pinta el aviso de vacío junto al análisis', () => {
+        const cite = withQuote.answers[0].citation;
+        const point = { nombre: '', text: 'Punto del análisis.', citation: cite };
+        const result = {
+            ...emptyResult,
+            analysis: {
+                tesis: [point], error: point, escenarios: [], modelos: [], no_se: [],
+                probabilidades: 'Las probabilidades son orientativas.', aviso: 'No es consejo financiero.',
+            },
+        } as unknown as LibraryAnswer;
+        render(<BrainLibraryAnswer result={result} />);
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(screen.getAllByText('Punto del análisis.').length).toBeGreaterThan(0);
+    });
+
     it('con mensaje de la acción no pinta el aviso de vacío', () => {
         render(<BrainLibraryAnswer result={{ ...emptyResult, message: 'demo_limit' } as LibraryAnswer} />);
         expect(screen.queryByRole('status')).toBeNull();
