@@ -191,6 +191,17 @@ describe('GlobalBrainPanel: errores del modo biblioteca', () => {
         expect(await screen.findByText('Tu sesión no llegó al servidor de la biblioteca')).toBeInTheDocument();
     });
 
+    it('respuesta ok con mensaje pero sin fragmentos: el mensaje es el contenido del mensaje del asistente', async () => {
+        askKnowledgeResult.mockResolvedValue({ ok: true, answer: { status: 'ok', retrieval: 'solo_texto', message: 'Solo hay cartas anuales, no trimestrales.', answers: [] } });
+        await openLibrary();
+        await send('¿Qué dice Buffett de las deudas?');
+        expect(await screen.findByTestId('library-answer')).toBeInTheDocument();
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.assign(navigator, { clipboard: { writeText } });
+        fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('Solo hay cartas anuales, no trimestrales.'));
+    });
+
     it('respuesta ok sin texto ni mensaje: el resultado va a BrainLibraryAnswer y el aviso de reserva queda en el contenido', async () => {
         askKnowledgeResult.mockResolvedValue({ ok: true, answer: { status: 'sin_datos', retrieval: 'solo_texto', message: null, answers: [] } });
         await openLibrary();
