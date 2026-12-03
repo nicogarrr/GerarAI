@@ -289,6 +289,9 @@ _BRAND_PROBE_TRUE = [
     ("SNOW", "Snowflake Inc.", "Snowflake patterns on windows"),
     # Frontera len>=4: marcas de 4 letras tambien citan («Ikea»).
     ("IKEA", "IKEA Group AB", "Ikea launches new furniture line"),
+    # «verizon» esta en el top-10k por la propia marca (sin otro significado
+    # real): excepcion aprobada como follow-up del FAV de #6793.
+    ("VZ", "Verizon Communications Inc.", "Verizon outage hits users"),
 ]
 
 
@@ -316,5 +319,5 @@ def test_brand_exceptions_are_minimal_and_frequent():
     la excepcion sobra) y ser exactamente las documentadas."""
     from app.services.ticker_news_lane import _BRAND_NAME_WORDS
 
-    assert {"amazon", "apple", "expedia", "microsoft", "nvidia", "paypal"} == _BRAND_NAME_WORDS
+    assert {"amazon", "apple", "expedia", "microsoft", "nvidia", "paypal", "verizon"} == _BRAND_NAME_WORDS
     assert all(word in FREQUENT_ENGLISH_WORDS for word in _BRAND_NAME_WORDS)
