@@ -1059,3 +1059,73 @@ def test_extreme_pnl_measurement_failure_never_breaks_the_answer(db, caplog, mon
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_extremos_fallo" in msgs
+
+
+def test_sector_claim_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import sector_claim_mismatch as scm
+
+    pack = ("- Peso por sector: Communication Services 40,0 %; Industrials 28,0 %; "
+            "Financials 25,0 %; Information Technology 4,0 %.")
+    # Atribución falsa: Financials no es el mayor sector.
+    assert scm("Tu mayor sector es Financials con un 40,0 %.", pack) == ["Financials"]
+    # Atribución correcta ancla, con nombre de varias palabras.
+    assert scm("Tu mayor sector es Communication Services con un 40,0 %.", pack) == []
+    # Sector que el pack no nombra: no se juzga aquí.
+    assert scm("Tu mayor sector es Utilities con un 40,0 %.", pack) == []
+    # Pack sin línea de sectores: no ancla.
+    assert scm("Tu mayor sector es Financials.", "sin sectores aquí") == []
+    # Empate: cualquiera de los dos es el mayor.
+    tied = "- Peso por sector: Communication Services 40,0 %; Financials 40,0 %."
+    assert scm("Tu mayor sector es Financials.", tied) == []
+    # Borde exacto de la tolerancia (0,5 % de 100 = 0,5): > marca, = no.
+    edge = "- Peso por sector: Communication Services 100,0 %; Financials 99,5 %."
+    assert scm("Tu mayor sector es Financials.", edge) == []
+    over = "- Peso por sector: Communication Services 100,0 %; Financials 99,4 %."
+    assert scm("Tu mayor sector es Financials.", over) == ["Financials"]
+    # Una afirmación mala no frena el escaneo del resto.
+    assert scm("Tu mayor sector es Financials y tu mayor sector es Industrials.", pack) == ["Financials", "Industrials"]
+    # Un sector que el pack no nombra NO frena el resto.
+    assert scm("Tu mayor sector es Utilities y tu mayor sector es Financials.", pack) == ["Financials"]
+    # Variantes fuera del patrón estrecho: no se miden.
+    assert scm("Tu menor sector es Financials.", pack) == []
+    assert scm("Tu mayor posición es Financials.", pack) == []
+    assert scm("El sector más grande es Financials.", pack) == []
+
+
+def test_sector_claim_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Tu mayor sector es Financials con un 40,0 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "sector_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: sector_no_anclado n=1 modelo=echo-model"]
+
+
+def test_sector_claim_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="Tu mayor sector es Financials con un 40,0 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "sector_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: sector_no_anclado n=1 modelo=llm"]
+
+
+def test_sector_claim_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "sector_claim_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_sectores_fallo" in msgs

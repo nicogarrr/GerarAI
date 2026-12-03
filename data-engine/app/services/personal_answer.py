@@ -480,6 +480,55 @@ def extreme_pnl_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(ticker)
     return loose
 
+# Atribucion superlativa de sector: «tu mayor sector es NOMBRE». Las guardas
+# anclan cifras y siglas, pero el NOMBRE del sector es texto libre: «tu mayor
+# sector es Financials con un 40,0 %» pasa con un pack donde el 40,0 % es de
+# Communication Services. Estrecho a proposito (solo «mayor sector»): la
+# primera frase nominal en mayusculas tras la marca es el sector atribuido.
+_SECTOR_CLAIM_RE = re.compile(
+    r"\bmayor sector\b[^.\n]{0,40}?\b([A-Z][A-Za-z&]*(?: [A-Z][A-Za-z&]*){0,3})"
+)
+# Linea de sectores del pack: «- Peso por sector: Communication Services
+# 40,0 %; Industrials 28,0 %.». Cada entrada es «Nombre pct %».
+_PACK_SECTOR_RE = re.compile(r"(?m)^- Peso por sector: (.+?)\.?$")
+_PACK_SECTOR_ITEM_RE = re.compile(r"^(.+?) ([\d.,]+) %$")
+
+
+def sector_claim_mismatch(answer: str, context_text: str) -> list[str]:
+    """Sectores atribuidos como «mayor sector» sin serlo en el contexto.
+
+    Mismo hueco de atribucion que ``superlative_weight_mismatch`` pero sobre
+    los nombres de sector, que son texto libre para las guardas: «tu mayor
+    sector es Financials con un 40,0 %» pasa las guardas con un pack donde el
+    40,0 % es de Communication Services y Financials pesa 25,0 %. Cada
+    afirmacion «mayor sector ... NOMBRE» se contrasta con la linea «Peso por
+    sector» del pack: el nombre atribuido debe tener el peso maximo (con la
+    tolerancia de redondeo de siempre, que cubre empates). Un sector
+    atribuido que el pack no nombra no se juzga aqui. COTA SUPERIOR: el
+    patron es estrecho (otros ordenes de frase, nombres de mas de 4 palabras
+    o con minusculas no se miden: se mide de menos), la comparacion de
+    nombres es exacta y un pack sin linea de sectores no ancla. Solo MIDE:
+    devuelve nombres del pack, nunca texto de la respuesta.
+    """
+    weights: dict[str, float] = {}
+    line = _PACK_SECTOR_RE.search(context_text or "")
+    if line:
+        for part in line.group(1).split(";"):
+            item = _PACK_SECTOR_ITEM_RE.match(part.strip())
+            if item:
+                value = _parse_number(item.group(2))
+                if value is not None:
+                    weights[item.group(1)] = value
+    if not weights:
+        return []
+    top = max(weights.values())
+    loose = []
+    for match in _SECTOR_CLAIM_RE.finditer(answer or ""):
+        name = match.group(1)
+        if name in weights and top - weights[name] > max(0.011, 0.005 * top):
+            loose.append(name)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -981,6 +1030,15 @@ async def answer_personal_question(
                            len(wrong_extreme), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_extremos_fallo")
+    try:
+        wrong_sector = sector_claim_mismatch(text, context_text)
+        if wrong_sector:
+            # Cota superior (patron estrecho, pack sin sectores no ancla):
+            # grep «sector_no_anclado».
+            logger.warning("cerebro personal: sector_no_anclado n=%s modelo=%s",
+                           len(wrong_sector), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_sectores_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
