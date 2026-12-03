@@ -87,3 +87,14 @@ test('concurrencia inválida es error; mayor que los lotes no crea hilos de más
     assert.deepEqual(result, ['A', 'B']);
     assert.equal(calls, 2);
 });
+
+test('getResearchCompanySnapshots no reintenta el timeout del lote pesado', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(new URL('../lib/actions/research.actions.ts', import.meta.url), 'utf8');
+    const start = source.indexOf('export async function getResearchCompanySnapshots');
+    const end = source.indexOf('type CalculatedMetricsResponse', start);
+    assert.ok(start > 0 && end > start);
+    const body = source.slice(start, end);
+    assert.match(body, /\/api\/companies\/snapshots\?tickers=/);
+    assert.match(body, /retryOnTimeout:\s*false/);
+});

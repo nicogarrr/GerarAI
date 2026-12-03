@@ -803,7 +803,9 @@ export async function getResearchCompanySnapshots(
   const query = encodeURIComponent(normalized.join(','));
   return researchRequest<ResearchCompanySnapshotsBatch>(
     `/api/companies/snapshots?tickers=${query}`,
-    { fast: true, cache: 'no-store' },
+    // Sin reintento de timeout: reenviar el lote pesado duplica trabajo en un backend ya saturado
+    // (15 s + 1 s + 8 s = 24 s por oleada). El indice degrada la tarjeta a "no legible", sin datos fingidos.
+    { fast: true, cache: 'no-store', retryOnTimeout: false },
   );
 }
 
