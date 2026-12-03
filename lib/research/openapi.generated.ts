@@ -53,6 +53,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/memory-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Memory Diagnostics */
+        get: operations["memory_diagnostics_api_admin_memory_diagnostics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts": {
         parameters: {
             query?: never;
@@ -6232,6 +6249,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/thesis/comments/{comment_id}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thesis Comment Follow */
+        post: operations["thesis_comment_follow_api_thesis_comments__comment_id__follow_post"];
+        /** Thesis Comment Unfollow */
+        delete: operations["thesis_comment_unfollow_api_thesis_comments__comment_id__follow_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/thesis/comments/{comment_id}/moderate": {
         parameters: {
             query?: never;
@@ -7290,6 +7325,26 @@ export interface paths {
          *     de siempre.
          */
         get: operations["news_preparing_api_watchlist_news_preparing__symbol__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/watchlist/thesis-coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Watchlist Thesis Coverage
+         * @description Cobertura de tesis de los valores seguidos: la metrica visible al entrar.
+         */
+        get: operations["watchlist_thesis_coverage_api_watchlist_thesis_coverage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15114,6 +15169,28 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * ThesisCoverageOut
+         * @description Cobertura agregada de tesis de los valores seguidos (visible al entrar).
+         */
+        ThesisCoverageOut: {
+            /** Coverage Pct */
+            coverage_pct: number;
+            /** Covered */
+            covered: number;
+            /** Evaluated */
+            evaluated: number;
+            /** Followed */
+            followed: number;
+            /** Generating */
+            generating: number;
+            /** Insufficient Data */
+            insufficient_data: number;
+            /** Paused */
+            paused: number;
+            /** Pending */
+            pending: number;
+        };
         /** ThesisEdgeOut */
         ThesisEdgeOut: {
             /** Edge Type */
@@ -16158,6 +16235,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16186,6 +16265,28 @@ export interface operations {
             };
         };
     };
+    memory_diagnostics_api_admin_memory_diagnostics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     list_alerts_api_alerts_get: {
         parameters: {
             query?: {
@@ -16205,6 +16306,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16245,6 +16348,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16289,6 +16394,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16329,6 +16436,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
@@ -16375,6 +16484,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16415,6 +16526,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
@@ -16461,6 +16574,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16501,6 +16616,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16547,6 +16664,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16598,6 +16717,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16638,6 +16759,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16680,6 +16803,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 rule_id: number;
@@ -16722,6 +16847,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 rule_id: number;
@@ -16768,6 +16895,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16808,6 +16937,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 challenge_id: number;
@@ -16850,6 +16981,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 challenge_id: number;
@@ -16896,6 +17029,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16936,6 +17071,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16976,6 +17113,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
@@ -17022,6 +17161,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 alert_id: number;
@@ -17068,6 +17209,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 alert_id: number;
@@ -17110,6 +17253,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 alert_id: number;
@@ -17156,6 +17301,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 alert_id: number;
@@ -17205,6 +17352,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17245,6 +17394,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17288,6 +17439,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17328,6 +17481,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17370,6 +17525,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17412,6 +17569,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17454,6 +17613,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17496,6 +17657,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17538,6 +17701,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17580,6 +17745,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17625,6 +17792,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17670,6 +17839,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17715,6 +17886,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17757,6 +17930,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17799,6 +17974,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17845,6 +18022,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17921,6 +18100,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -17963,6 +18144,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18005,6 +18188,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18050,6 +18235,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18092,6 +18279,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18139,6 +18328,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18181,6 +18372,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18221,6 +18414,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18267,6 +18462,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18310,6 +18507,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18352,6 +18551,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18392,6 +18593,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18432,6 +18635,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -18476,6 +18681,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18518,6 +18725,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18563,6 +18772,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18605,6 +18816,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18651,6 +18864,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18696,6 +18911,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18740,6 +18957,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18784,6 +19003,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18832,6 +19053,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18876,6 +19099,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18925,6 +19150,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -18969,6 +19196,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19013,6 +19242,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19057,6 +19288,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19106,6 +19339,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19155,6 +19390,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19200,6 +19437,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19246,6 +19485,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19294,6 +19535,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19339,6 +19582,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19381,6 +19626,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19425,6 +19672,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19469,6 +19718,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19514,6 +19765,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19561,6 +19814,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19606,6 +19861,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19650,6 +19907,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19696,6 +19955,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19740,6 +20001,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19784,6 +20047,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19832,6 +20097,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19880,6 +20147,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19922,6 +20191,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -19964,6 +20235,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20006,6 +20279,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20052,6 +20327,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20096,6 +20373,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20140,6 +20419,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20184,6 +20465,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20228,6 +20511,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20276,6 +20561,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20325,6 +20612,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20371,6 +20660,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20413,6 +20704,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20455,6 +20748,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20499,6 +20794,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20543,6 +20840,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20589,6 +20888,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20636,6 +20937,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20683,6 +20986,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20727,6 +21032,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20771,6 +21078,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20815,6 +21124,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20857,6 +21168,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20899,6 +21212,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20941,6 +21256,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -20985,6 +21302,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21027,6 +21346,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21071,6 +21392,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21115,6 +21438,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21159,6 +21484,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21201,6 +21528,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21245,6 +21574,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21289,6 +21620,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21333,6 +21666,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21377,6 +21712,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21419,6 +21756,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21463,6 +21802,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -21505,6 +21846,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -21551,6 +21894,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -21593,6 +21938,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -21635,6 +21982,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 action_id: number;
@@ -21675,6 +22024,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 action_id: number;
@@ -21741,6 +22092,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -21783,6 +22136,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21827,6 +22182,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21893,6 +22250,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21941,6 +22300,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -21985,6 +22346,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 year: number;
@@ -22076,6 +22439,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22122,6 +22487,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22166,6 +22533,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22210,6 +22579,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22257,6 +22628,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22301,6 +22674,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22343,6 +22718,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22383,6 +22760,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -22427,6 +22806,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22467,6 +22848,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22507,6 +22890,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 slug: string;
@@ -22549,6 +22934,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 slug: string;
@@ -22595,6 +22982,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22639,6 +23028,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 node_id: number;
@@ -22683,6 +23074,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22725,6 +23118,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22771,6 +23166,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22813,6 +23210,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22859,6 +23258,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 source_id: number;
@@ -22903,6 +23304,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22945,6 +23348,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22991,6 +23396,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23033,6 +23440,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23079,6 +23488,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23121,6 +23532,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 collection_id: number;
@@ -23161,6 +23574,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23210,6 +23625,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23255,6 +23672,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23301,6 +23720,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23343,6 +23764,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23389,6 +23812,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 document_id: number;
@@ -23433,6 +23858,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 document_id: number;
@@ -23473,6 +23900,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 document_id: number;
@@ -23524,6 +23953,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 document_id: number;
@@ -23568,6 +23999,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 document_id: number;
@@ -23615,6 +24048,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23657,6 +24092,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 job_id: number;
@@ -23705,6 +24142,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23751,6 +24190,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23793,6 +24234,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 principle_id: number;
@@ -23841,6 +24284,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 principle_id: number;
@@ -23892,6 +24337,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23939,6 +24386,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -23985,6 +24434,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -24031,6 +24482,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24073,6 +24526,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24113,6 +24568,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 theme_id: string;
@@ -24155,6 +24612,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24199,6 +24658,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24241,6 +24702,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -24285,6 +24748,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24331,6 +24796,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24373,6 +24840,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24420,6 +24889,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24460,6 +24931,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24504,6 +24977,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 claim_id: number;
@@ -24546,6 +25021,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 claim_id: number;
@@ -24596,6 +25073,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24636,6 +25115,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24684,6 +25165,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24724,6 +25207,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24768,6 +25253,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24814,6 +25301,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -24856,6 +25345,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -24898,6 +25389,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -24951,6 +25444,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -24993,6 +25488,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25037,6 +25534,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25081,6 +25580,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25129,6 +25630,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 event_id: number;
@@ -25173,6 +25676,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 event_id: number;
@@ -25217,6 +25722,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 event_id: number;
@@ -25261,6 +25768,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25301,6 +25810,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -25345,6 +25856,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -25393,6 +25906,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -25437,6 +25952,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25479,6 +25996,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25521,6 +26040,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25563,6 +26084,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 cik: string;
@@ -25605,6 +26128,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 cik: string;
@@ -25649,6 +26174,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25691,6 +26218,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25733,6 +26262,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25775,6 +26306,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25825,6 +26358,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25867,6 +26402,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25913,6 +26450,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 proposal_id: number;
@@ -25957,6 +26496,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -25999,6 +26540,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26041,6 +26584,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26083,6 +26628,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26129,6 +26676,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26173,6 +26722,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26215,6 +26766,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26261,6 +26814,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 contribution_id: number;
@@ -26301,6 +26856,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26350,6 +26907,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26397,6 +26956,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26439,6 +27000,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 member_key: string;
@@ -26483,6 +27046,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -26527,6 +27092,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26567,6 +27134,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26611,6 +27180,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26651,6 +27222,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26695,6 +27268,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26739,6 +27314,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26779,6 +27356,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26823,6 +27402,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26863,6 +27444,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26907,6 +27490,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26947,6 +27532,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -26989,6 +27576,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27029,6 +27618,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27069,6 +27660,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27114,6 +27707,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27154,6 +27749,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27198,6 +27795,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -27238,6 +27837,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27286,6 +27887,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27328,6 +27931,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27374,6 +27979,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27420,6 +28027,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27464,6 +28073,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27508,6 +28119,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27548,6 +28161,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27592,6 +28207,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27636,6 +28253,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27682,6 +28301,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27722,6 +28343,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27769,6 +28392,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27809,6 +28434,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27855,6 +28482,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27895,6 +28524,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27937,6 +28568,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -27983,6 +28616,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28025,6 +28660,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28065,6 +28702,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28105,6 +28744,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28151,6 +28792,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28191,6 +28834,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28235,6 +28880,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28284,6 +28931,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28324,6 +28973,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 transaction_id: number;
@@ -28370,6 +29021,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 transaction_id: number;
@@ -28410,6 +29063,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 portfolio_id: number;
@@ -28452,6 +29107,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28514,6 +29171,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28567,6 +29226,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28613,6 +29274,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28655,6 +29318,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28695,6 +29360,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28743,6 +29410,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28785,6 +29454,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28829,6 +29500,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28871,6 +29544,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28915,6 +29590,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28957,6 +29634,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -28999,6 +29678,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 run_id: number;
@@ -29041,6 +29722,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29083,6 +29766,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29125,6 +29810,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29169,6 +29856,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29209,6 +29898,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29255,6 +29946,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29299,6 +29992,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29339,6 +30034,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29385,6 +30082,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 review_id: number;
@@ -29431,6 +30130,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29475,6 +30176,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29517,6 +30220,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29557,6 +30262,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29603,6 +30310,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29647,6 +30356,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29687,6 +30398,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29733,6 +30446,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29773,6 +30488,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -29819,6 +30536,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 screen_id: number;
@@ -29867,6 +30586,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 screen_id: number;
@@ -29911,6 +30632,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 screen_id: number;
@@ -29955,6 +30678,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30001,6 +30726,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30043,6 +30770,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30083,6 +30812,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30127,6 +30858,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30169,6 +30902,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30215,6 +30950,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30257,6 +30994,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30299,6 +31038,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30339,6 +31080,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30383,6 +31126,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30423,6 +31168,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30469,6 +31216,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30511,6 +31260,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30555,6 +31306,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30599,6 +31352,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30651,6 +31406,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30698,6 +31455,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30740,6 +31499,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30782,6 +31543,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30828,6 +31591,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -30874,6 +31639,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 document_id: number;
@@ -30922,6 +31689,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 document_id: number;
@@ -30966,6 +31735,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 document_id: number;
@@ -31013,6 +31784,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31053,6 +31826,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 candidate_id: number;
@@ -31099,6 +31874,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31145,6 +31922,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31187,6 +31966,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31233,6 +32014,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31275,6 +32058,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 fiscal_year: number;
@@ -31319,6 +32104,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 fiscal_year: number;
@@ -31363,6 +32150,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 fiscal_year: number;
@@ -31407,6 +32196,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 fiscal_year: number;
@@ -31451,6 +32242,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 fiscal_year: number;
@@ -31502,6 +32295,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 fiscal_year: number;
@@ -31582,6 +32377,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31622,8 +32419,102 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thesis_comment_follow_api_thesis_comments__comment_id__follow_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thesis_comment_unfollow_api_thesis_comments__comment_id__follow_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                comment_id: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -31664,6 +32555,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 comment_id: number;
@@ -31712,6 +32605,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 comment_id: number;
@@ -31760,6 +32655,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31804,6 +32701,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31852,6 +32751,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -31892,6 +32793,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 run_id: number;
@@ -31967,6 +32870,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32017,6 +32922,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32061,6 +32968,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32107,6 +33016,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32149,6 +33060,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32197,6 +33110,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32241,6 +33156,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32289,6 +33206,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32333,6 +33252,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32377,6 +33298,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32421,6 +33344,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32463,6 +33388,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32505,6 +33432,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32547,6 +33476,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32589,6 +33520,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32637,6 +33570,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32685,6 +33620,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32730,6 +33667,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32772,6 +33711,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32814,6 +33755,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32856,6 +33799,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32900,6 +33845,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32944,6 +33891,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -32991,6 +33940,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33033,6 +33984,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33077,6 +34030,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33121,6 +34076,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33168,6 +34125,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -33213,6 +34172,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -33255,6 +34216,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33297,6 +34260,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33343,6 +34308,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33389,6 +34356,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33433,6 +34402,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33481,6 +34452,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33521,6 +34494,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33565,6 +34540,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33609,6 +34586,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 ticker: string;
@@ -33651,6 +34630,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -33691,6 +34672,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -33737,6 +34720,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -33777,6 +34762,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -33817,6 +34804,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -33857,6 +34846,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 run_id: number;
@@ -33906,6 +34897,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -33948,6 +34941,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -33992,6 +34987,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -34034,6 +35031,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -34079,6 +35078,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -34119,6 +35120,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -34159,6 +35162,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -34187,6 +35192,48 @@ export interface operations {
             };
         };
     };
+    watchlist_thesis_coverage_api_watchlist_thesis_coverage_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThesisCoverageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_watch_item_api_watchlist__symbol__delete: {
         parameters: {
             query?: never;
@@ -34201,6 +35248,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -34241,6 +35290,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 symbol: string;
@@ -34287,6 +35338,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -34333,6 +35386,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -34375,6 +35430,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 name: string;
@@ -34420,6 +35477,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 name: string;
@@ -34469,6 +35528,8 @@ export interface operations {
                 "x-cavaai-body-hash"?: string | null;
                 "x-cavaai-email"?: string | null;
                 "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
             };
             path: {
                 name: string;
