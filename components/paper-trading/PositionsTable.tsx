@@ -4,6 +4,7 @@ import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { valuationRowKey, type DemoValuation, type ValuedPosition } from '@/lib/market/demo-valuation';
+import { premiumTotal } from '@/lib/paper-trading/options';
 import type { DemoPositionView } from './submit';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
@@ -82,7 +83,10 @@ export function PositionsTable({ positions, valuation }: { positions: DemoPositi
                                 {valuation ? <MobileValuation row={valued.get(valuationRowKey(position)) ?? null} currency={position.currency} ti={ti} f={f} /> : null}
                             </TableCell>
                             <TableCell className="block text-left md:table-cell md:text-right"><span className="block text-xs text-gray-400 md:hidden">{ti('paperTrading.positions.colQuantity')}</span>{f.formatNumber(position.quantity, { maximumFractionDigits: 0 })}</TableCell>
-                            <TableCell className="block text-left md:table-cell md:text-right"><span className="block text-xs text-gray-400 md:hidden">{ti('paperTrading.positions.colAvgCost')}</span>{f.formatMoney(position.avgCost, position.currency)}</TableCell>
+                            <TableCell className="block text-left md:table-cell md:text-right"><span className="block text-xs text-gray-400 md:hidden">{ti('paperTrading.positions.colAvgCost')}</span>{f.formatMoney(position.avgCost, position.currency)}
+                                {/* La prima es POR ACCIÓN; el efectivo se mueve por contrato (×100). */}
+                                {position.kind === 'opcion' ? <span className="block text-xs text-gray-500">{ti('paperTrading.positions.optionPerContract', { total: f.formatMoney(premiumTotal(position.avgCost, 1), position.currency) })}</span> : null}
+                            </TableCell>
                             {valuation ? <ValuationCells row={valued.get(valuationRowKey(position)) ?? null} currency={position.currency} ti={ti} f={f} /> : null}
                             <TableCell
                                 className={`block text-left md:table-cell md:text-right ${

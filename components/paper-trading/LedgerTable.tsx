@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useLocale, useT, useFormat } from '@/lib/i18n/client';
+import { premiumTotal } from '@/lib/paper-trading/options';
 import { paperTradingMessage } from '@/lib/paper-trading/messages-en';
 import type { HistoryRow } from './submit';
 
@@ -70,7 +71,11 @@ export function LedgerTable({ entries }: { entries: HistoryRow[] }) {
                                 ) : row.kind === 'fx' ? (
                                     f.formatMoney(row.quantity, row.currency)
                                 ) : (
-                                    f.formatMoney(row.fillPrice, row.currency)
+                                    <>
+                                        {f.formatMoney(row.fillPrice, row.currency)}
+                                        {/* La prima es POR ACCIÓN; el efectivo se mueve por contrato (×100). */}
+                                        {row.kind === 'opcion' ? <span className="block text-xs text-gray-500">{ti('paperTrading.ledger.optionPremiumTotal', { total: f.formatMoney(premiumTotal(row.fillPrice, row.quantity), row.currency) })}</span> : null}
+                                    </>
                                 )}
                             </TableCell>
                             <TableCell className="block md:table-cell"><span className="block text-xs text-gray-400 md:hidden">{ti('paperTrading.ledger.colStatus')}</span>

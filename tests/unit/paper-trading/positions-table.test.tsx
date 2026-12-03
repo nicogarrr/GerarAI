@@ -168,4 +168,21 @@ describe('PositionsTable: estados que no son la fila feliz', () => {
         expect(screen.queryByText(/Vence hoy/)).toBeNull();
         expect(screen.getByText('AST SpaceMobile')).toBeTruthy();
     });
+
+    it('opción: coste medio por acción con su total por contrato (x100); acción sin leyenda', () => {
+        view('es', [position({ kind: 'opcion', instrumentKey: 'O:ASTS:2026-12-18:call:10:100', quantity: 1, avgCost: 0.5 })]);
+        expect(screen.getByText(/Prima por acción · .*50,00.* por contrato \(×100\)/)).toBeTruthy();
+    });
+
+    it('opción con varios contratos: la leyenda sigue siendo el total de UN contrato', () => {
+        // Mutante del auditor: premiumTotal(avgCost, quantity) pintaria 150,00.
+        view('es', [position({ kind: 'opcion', instrumentKey: 'O:ASTS:2026-12-18:call:10:100', quantity: 3, avgCost: 0.5 })]);
+        expect(screen.getByText(/Prima por acción · .*50,00.* por contrato \(×100\)/)).toBeTruthy();
+        expect(screen.queryByText(/150,00/)).toBeNull();
+    });
+
+    it('acción: sin leyenda de multiplicador', () => {
+        view('es', [position()]);
+        expect(screen.queryByText(/por contrato/)).toBeNull();
+    });
 });

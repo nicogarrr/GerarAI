@@ -108,4 +108,14 @@ describe('LedgerTable: filas más allá del split', () => {
         view('es', [row({ kind: 'split', splitNew: undefined, splitOld: 1, quantity: 4 })]);
         expect(screen.getByText('split 4:1 (sin movimiento de efectivo)')).toBeTruthy();
     });
+
+    it('compra de opción: precio por acción y prima total x100 (0,50 x 100 x 2 = 100)', () => {
+        view('es', [row({ kind: 'opcion', symbol: 'O:ASTS:2026-12-18:call:10:100', quantity: 2, fillPrice: 0.5, currency: 'USD' })]);
+        expect(screen.getByText(/Prima por acción · total .*100,00.* \(×100\)/)).toBeTruthy();
+    });
+
+    it('compra de acción: sin leyenda de prima', () => {
+        view('es', [row()]);
+        expect(screen.queryByText(/Prima por acción/)).toBeNull();
+    });
 });
