@@ -36,8 +36,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models.entities import Company
-from app.services.company_alias_sources import AliasRecord, load_cached
+from app.services.company_alias_sources import AliasRecord, AliasTerm, load_cached
 from app.services.company_catalog import all_companies
+from app.services.news_story_cluster import _WIRE_BURST_SOURCES, _normalized_source
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "company_aliases.json"
 
@@ -327,11 +328,15 @@ class _Matcher:
             if ticker not in self.by_ticker:
                 continue
             for alias in record.aliases:
+                if _is_distributor_filial(alias):
+                    continue
                 owners.setdefault(alias.termino.casefold(), set()).add(ticker)
         for ticker, record in records.items():
             if ticker not in self.by_ticker:
                 continue
             for alias in record.aliases:
+                if _is_distributor_filial(alias):
+                    continue
                 key = alias.termino.casefold()
                 if key in about_terms or len(owners.get(key, ())) > 1:
                     continue
@@ -401,6 +406,21 @@ def _matcher(db: Session, *, relations: bool) -> _Matcher:
     matcher = _Matcher(companies, data, relations=relations, data_records=records)
     db.info[cache_key] = (companies, data, records, matcher)
     return matcher
+
+
+def _is_distributor_filial(alias: AliasTerm) -> bool:
+    """Una agencia de distribución de notas de prensa nunca es la empresa DE
+    la noticia por ser filial de un holding: su nombre va en el pie de cada
+    nota que distribuye. Medido en prod (3-dic-2026): 1.005 de 1.283 filas
+    Business Wire del tenant 5 (78%) atribuidas a BRK.B por la vía
+    «filial:Business Wire (wikidata Q636192)» — Business Wire es filial de
+    Berkshire, pero las notas (GumGum, Airalo, Kinsta...) son de otras
+    empresas. La lista de agencias es la de la ráfaga mismo-minuto
+    (_WIRE_BURST_SOURCES, #6800), comparada normalizada."""
+    return (
+        alias.tipo == "filial"
+        and _normalized_source(alias.termino) in _WIRE_BURST_SOURCES
+    )
 
 
 def _pick(links: list[CompanyLink]) -> CompanyLink | None:
