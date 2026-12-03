@@ -1,4 +1,5 @@
 """Persist public-price snapshots, scoped private overlays are applied elsewhere."""
+from collections.abc import Iterable
 from datetime import date, datetime
 
 from sqlalchemy import func, select
@@ -65,12 +66,18 @@ def scan_cursor(db: Session, scan_date: date) -> tuple[int, int]:
     return (int(after_id), int(saved))
 
 
-def latest_public_signals(db: Session, *, as_of: date, company_limit: int = 1000) -> list[dict]:
-    """Read at most two snapshots per company; never fetch full price histories."""
+def latest_public_signals(
+    db: Session, *, as_of: date, company_limit: int = 1000, company_ids: Iterable[int] | None = None,
+) -> list[dict]:
+    """Read at most two snapshots per company; never fetch full price histories.
+
+    ``company_ids`` restringe la lectura a esas empresas (la vista unificada
+    solo necesita las ~200 de su run, no 1000 x 2 payloads)."""
+    scope = [] if company_ids is None else [ProPicksRadarSnapshot.company_id.in_(list(company_ids))]
     ids = db.scalars(
         select(ProPicksRadarSnapshot.company_id)
         .where(ProPicksRadarSnapshot.scan_date <= as_of,
-               ProPicksRadarSnapshot.formula_version == FORMULA_VERSION)
+               ProPicksRadarSnapshot.formula_version == FORMULA_VERSION, *scope)
         .group_by(ProPicksRadarSnapshot.company_id)
         .order_by(ProPicksRadarSnapshot.company_id)
         .limit(min(company_limit, 1000))
