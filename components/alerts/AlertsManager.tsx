@@ -291,8 +291,12 @@ function AlertFormFields({
                                             size="sm"
                                             aria-label={ti('alerts.form.offsetAria', { offset: label })}
                                             onClick={() =>
+                                                // El atajo fija el umbral respecto al precio actual: su signo
+                                                // decide la dirección. Sin ajustar el tipo, «-10%» con
+                                                // «por encima de» creaba una alerta que ya se cumplía.
                                                 onChange({
                                                     ...value,
+                                                    type: pct < 0 ? 'price_below' : 'price_above',
                                                     condition: { ...value.condition, value: formatted },
                                                 })
                                             }
