@@ -235,3 +235,54 @@ async def test_yfinance_sin_fila_total_debt_devuelve_vacio(monkeypatch):
     from app.services.financial_ingestion_service import _yfinance_total_debt_by_end
 
     assert await _yfinance_total_debt_by_end("XYZ") == {}
+
+
+# --- Mutante M3: quitar el filtro value <= 0 de la rama FMP SOBREVIVIA. ---
+# FMP alimentado con 0 o negativo NUNCA recupera: la cadena sigue a las
+# siguientes fuentes o el hueco se queda con su motivo.
+
+
+@pytest.mark.anyio
+async def test_fmp_total_debt_cero_no_recupera_y_cae_a_yfinance(monkeypatch):
+    notes = _gap_notes(END)
+    monkeypatch.setattr(
+        fis, "FMPClient", lambda: _FakeFMP([{"date": END, "totalDebt": 0}])
+    )
+    monkeypatch.setattr(
+        fis, "_yfinance_total_debt_by_end",
+        lambda ticker: _async_return({END: 777}),
+    )
+    recovered = await _recover_total_debt_gaps(
+        _FakeSEC({}), "0000000000", "XYZ", notes, xbrl_unit_key="USD"
+    )
+    assert recovered[END]["_recovered_from"]["source"] == "yfinance_balance_sheet"
+    assert recovered[END]["val"] == 777
+
+
+@pytest.mark.anyio
+async def test_fmp_total_debt_negativo_no_recupera(monkeypatch):
+    notes = _gap_notes(END)
+    monkeypatch.setattr(
+        fis, "FMPClient", lambda: _FakeFMP([{"date": END, "totalDebt": -250}])
+    )
+    monkeypatch.setattr(fis, "_yfinance_total_debt_by_end", lambda ticker: _async_return({}))
+    recovered = await _recover_total_debt_gaps(
+        _FakeSEC({}), "0000000000", "XYZ", notes, xbrl_unit_key="USD"
+    )
+    assert recovered == {}
+    assert "recovered_via" not in notes[END]
+
+
+@pytest.mark.anyio
+async def test_fmp_fila_de_otro_cierre_no_recupera_este(monkeypatch):
+    notes = _gap_notes(END)
+    monkeypatch.setattr(
+        fis, "FMPClient",
+        lambda: _FakeFMP([{"date": "2023-12-31", "totalDebt": 5_000}]),
+    )
+    monkeypatch.setattr(fis, "_yfinance_total_debt_by_end", lambda ticker: _async_return({}))
+    recovered = await _recover_total_debt_gaps(
+        _FakeSEC({}), "0000000000", "XYZ", notes, xbrl_unit_key="USD"
+    )
+    assert recovered == {}
+    assert "recovered_via" not in notes[END]
