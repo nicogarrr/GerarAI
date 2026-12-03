@@ -89,4 +89,61 @@ describe('IBKR: errores accesibles', () => {
         await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sincronizado'));
         expect(screen.queryByRole('alert')).toBeNull();
     });
+
+    it('no roba el foco al montar el formulario', () => {
+        render(<IBKRConnectionForm initial={empty} />);
+        expect(screen.getByLabelText('Token Flex')).not.toHaveFocus();
+    });
+
+    it('el foco al token se pide una sola vez por fallo, no tras cada ciclo', async () => {
+        connect.mockResolvedValueOnce({ ok: false, message: 'Cuenta incorrecta' });
+        fillAndConnect();
+        await waitFor(() => expect(screen.getByLabelText('Token Flex')).toHaveFocus());
+        const queryField = screen.getByLabelText('Query ID');
+        queryField.focus();
+        connect.mockResolvedValueOnce({ ok: true, connection: empty });
+        sync.mockResolvedValue({ ok: true, connection: empty });
+        fireEvent.change(screen.getByLabelText('Token Flex'), { target: { value: '1234567890' } });
+        queryField.focus();
+        fireEvent.submit(screen.getByRole('form', { name: 'Conectar IBKR' }));
+        await waitFor(() => expect(sync).toHaveBeenCalledOnce());
+        await waitFor(() => expect(screen.getByLabelText('Token Flex')).not.toBeDisabled());
+        expect(screen.getByLabelText('Token Flex')).not.toHaveFocus();
+    });
+
+    it('el progreso de un reintento de sincronizar tras un fallo no es alerta', async () => {
+        sync.mockResolvedValueOnce({ ok: false, message: 'IBKR no responde' });
+        render(<IBKRConnectionForm initial={active} />);
+        fireEvent.click(screen.getByRole('button', { name: /sincronizar/i }));
+        await screen.findByRole('alert');
+        sync.mockReturnValueOnce(new Promise(() => {}));
+        fireEvent.click(screen.getByRole('button', { name: /sincronizar/i }));
+        await waitFor(() => expect(sync).toHaveBeenCalledTimes(2));
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByRole('status')).toBeInTheDocument();
+    });
+
+    it('el progreso de un reintento de conectar tras un fallo no es alerta', async () => {
+        connect.mockResolvedValueOnce({ ok: false, message: 'Cuenta incorrecta' });
+        fillAndConnect();
+        await screen.findByRole('alert');
+        connect.mockReturnValueOnce(new Promise(() => {}));
+        fireEvent.change(screen.getByLabelText('Token Flex'), { target: { value: '1234567890' } });
+        fireEvent.submit(screen.getByRole('form', { name: 'Conectar IBKR' }));
+        await waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByRole('status')).toBeInTheDocument();
+    });
+
+    it('sincronización fallida y luego desconexión correcta: el éxito no sale como alerta', async () => {
+        sync.mockResolvedValueOnce({ ok: false, message: 'IBKR no responde' });
+        disconnect.mockResolvedValueOnce({ ok: true, connection: { ...empty, message: 'Desconectado' } });
+        render(<IBKRConnectionForm initial={active} />);
+        fireEvent.click(screen.getByRole('button', { name: /sincronizar/i }));
+        await screen.findByRole('alert');
+        fireEvent.click(screen.getByRole('button', { name: 'Desconectar' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar desconexión' }));
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Desconectado'));
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
 });
