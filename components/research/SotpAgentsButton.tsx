@@ -23,16 +23,24 @@ export default function SotpAgentsButton({ ticker, hasProposal }: { ticker: stri
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useEffect(() => {
     if (!active) return;
-    timer.current = setTimeout(async () => {
+    let stopped = false;
+    const poll = async () => {
       try {
         const next = await getLatestSotpAgentsJob(ticker);
+        if (stopped) return;
+        setError(false);
         setJob(next);
         if (next?.status === 'succeeded') router.refresh();
       } catch {
-        setError(true);
+        // Un fallo de red en UN sondeo no mata la vigilancia: el trabajo
+        // sigue en el servidor y la UI no puede quedarse «generando» para
+        // siempre por un bache transitorio. Se reintenta en el próximo tick.
+        if (!stopped) setError(true);
       }
-    }, POLL_MS);
-    return () => { if (timer.current) clearTimeout(timer.current); };
+      if (!stopped) timer.current = setTimeout(poll, POLL_MS);
+    };
+    timer.current = setTimeout(poll, POLL_MS);
+    return () => { stopped = true; if (timer.current) clearTimeout(timer.current); };
   }, [active, job, ticker, router]);
 
   const start = () => startTransition(async () => {
