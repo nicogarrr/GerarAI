@@ -22,6 +22,7 @@ vi.mock('@/lib/i18n/server', () => ({
 }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({
   getWatchlistState: async () => ({ items: [{ symbol: 'ZZZZ', addedAt: new Date(0), analysis: null }], unavailable: false }),
+  getWatchlistThesisCoverage: async () => ({ coverage: null, unavailable: true }),
   getWatchlistEntryData: async (symbol: string) => ({ symbol, name: symbol, exchange: '', currency: null, price: null, change: null, changePercent: null, marketCap: null, peRatio: null, priceKind: null, priceAsOf: null, quoteSymbol: null }),
   getWatchlistMonitor: async () => ({ items: {}, earningsStatus: 'ok' }),
 }));

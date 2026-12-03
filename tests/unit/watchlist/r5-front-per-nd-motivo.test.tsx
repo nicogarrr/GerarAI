@@ -23,6 +23,7 @@ vi.mock('@/lib/i18n/server', () => ({
 }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({
   getWatchlistState: m.state,
+  getWatchlistThesisCoverage: async () => ({ coverage: null, unavailable: true }),
   getWatchlistEntryData: m.entry,
   getWatchlistMonitor: m.monitor,
 }));
