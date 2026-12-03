@@ -13,7 +13,8 @@ const MAX_LIMIT = 24;
 /** Sección Watchlist del inicio: vista previa cotizada con batch + presupuesto. */
 async function getHandler(request: NextRequest) {
     const timer = createServerTimer();
-    await timer.measure('auth', requireAuthenticatedUser);
+    await requireAuthenticatedUser();
+    timer.lap('auth');
     const parsed = Number(request.nextUrl.searchParams.get('limit') ?? '');
     const limit = Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= MAX_LIMIT ? parsed : DEFAULT_LIMIT;
     return sectionResponse(

@@ -23,6 +23,18 @@ describe('createServerTimer', () => {
         expect(timer.header()).toBe('data;dur=4.0, total;dur=20.0');
     });
 
+    it('lap anota el tiempo desde la creacion y luego desde la marca anterior', () => {
+        // start=0, lap auth a 30, lap x a 50, header a 80
+        const timer = createServerTimer(fakeClock(0, 30, 50, 80));
+        timer.lap('auth');
+        timer.lap('x');
+        expect(timer.header()).toBe('auth;dur=30.0, x;dur=20.0, total;dur=80.0');
+    });
+
+    it('lap rechaza nombres invalidos', () => {
+        expect(() => createServerTimer(fakeClock(0)).lap('a b')).toThrow(/invalid Server-Timing/);
+    });
+
     it('sin tramos solo devuelve el total', () => {
         expect(createServerTimer(fakeClock(0, 3)).header()).toBe('total;dur=3.0');
     });
