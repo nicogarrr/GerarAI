@@ -58,12 +58,12 @@ describe('BrainLibraryAnswer: línea de citación y enlaces', () => {
         expect(a.getAttribute('rel')).toBe('noreferrer');
     });
 
-    it('autor cadena vacía: comportamiento actual fijado (?? no la declara no registrada)', () => {
-        // Fija el comportamiento actual: solo null/undefined caen al autor no registrado.
-        // Si se decide que "" también lo sea, este test debe cambiar con esa decisión.
+    it('autor cadena vacía o solo espacios se declara no registrado, nunca un hueco en la cita', () => {
+        // Cambiado a propósito respecto a #6488, que fijaba el comportamiento viejo (hueco vacío).
         render(<BrainLibraryAnswer result={result(cite({ author: '' }))} />);
-        expect(screen.queryByText(/Autor no registrado/)).toBeNull();
-        expect(screen.getByText(/· Carta 1984/)).toBeTruthy();
+        expect(screen.getByText(/Autor no registrado · Carta 1984/)).toBeTruthy();
+        render(<BrainLibraryAnswer result={result(cite({ author: '   ' }))} />);
+        expect(screen.getAllByText(/Autor no registrado · Carta 1984/)).toHaveLength(2);
     });
 
     it('sin source_url válido no hay enlace original; el fragmento siempre enlaza al lector', () => {
