@@ -193,3 +193,38 @@ describe('valuation summary tap targets (mobile ≥44 px)', () => {
     for (const el of targets) expect(el.className).toMatch(/min-h-\[44px\]/);
   });
 });
+
+describe('ValuationSummaryGrid: carga y error visibles con reintento', () => {
+  it('mientras carga pinta spinner con role=status; un fallo ofrece Reintentar y vuelve a pedir', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const mocked = vi.mocked(getValuationSummaries);
+    mocked.mockReset();
+    mocked.mockRejectedValueOnce(new Error('boom')).mockImplementationOnce(() => new Promise(() => {}));
+    const { container } = render(<ValuationSummaryGrid quotes={[quote]} />);
+    expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
+    expect(container.querySelector('svg.animate-spin')).not.toBeNull();
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(retry.className).toContain('min-h-11');
+    fireEvent.click(retry);
+    expect(screen.getByRole('status')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    expect(mocked).toHaveBeenCalledTimes(2);
+  });
+
+  it('una petición que no responde pasa a error tras el tiempo máximo, no se queda cargando', async () => {
+    vi.useFakeTimers();
+    try {
+      const { act } = await import('@testing-library/react');
+      const mocked = vi.mocked(getValuationSummaries);
+      mocked.mockReset();
+      mocked.mockImplementation(() => new Promise(() => {}));
+      render(<ValuationSummaryGrid quotes={[quote]} />);
+      expect(screen.getByRole('status')).toBeVisible();
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

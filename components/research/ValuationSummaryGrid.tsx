@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import { isUnofficialSource } from '@/lib/research/source-quality';
 import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { getValuationSummaries } from '@/lib/actions/valuation-summary.actions';
 import { baseRateReach, baseRateText, reverseBaseRateMissing, healthMissingLabel, piotroskiSignalText, safetyMargin, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
@@ -111,24 +112,29 @@ export function orderedSummaries(items: Record<string, ValuationSummary>, quotes
 }
 
 /** Same compact reading in portfolio, watchlist and discovery. One batch, no new model. */
+/** Sin respuesta en este tiempo la carga se da por fallida y se ofrece reintentar. */
+export const VALUATION_SUMMARY_TIMEOUT_MS = 30_000;
+
 export default function ValuationSummaryGrid({ quotes }: { quotes: SummaryQuote[] }) {
   const t = useT();
   const key = [...new Set(quotes.map(q => q.symbol.toUpperCase()))].sort().slice(0, 60).join(',');
-  const [loaded, setLoaded] = useState<{ key: string; items: Record<string, ValuationSummary>; failed: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; attempt: number; items: Record<string, ValuationSummary>; failed: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!key) return;
     let active = true;
-    getValuationSummaries(key.split(',')).then(items => { if (active) setLoaded({ key, items, failed: false }); })
-      .catch(() => { if (active) setLoaded({ key, items: {}, failed: true }); });
-    return () => { active = false; };
-  }, [key]);
+    const timer = setTimeout(() => { if (active) setLoaded({ key, attempt, items: {}, failed: true }); }, VALUATION_SUMMARY_TIMEOUT_MS);
+    getValuationSummaries(key.split(',')).then(items => { if (active) { clearTimeout(timer); setLoaded({ key, attempt, items, failed: false }); } })
+      .catch(() => { if (active) { clearTimeout(timer); setLoaded({ key, attempt, items: {}, failed: true }); } });
+    return () => { active = false; clearTimeout(timer); };
+  }, [key, attempt]);
   if (!key) return null;
-  const current = loaded?.key === key ? loaded : null;
+  const current = loaded?.key === key && loaded.attempt === attempt ? loaded : null;
   return <section aria-label={t('researchShared.valuationSummary.title')} className="min-w-0 space-y-3">
     <h2 className="text-lg font-semibold text-gray-100">{t('researchShared.valuationSummary.title')}</h2>
     {/* La formula del margen se explica una vez por seccion: antes iba en cada
         tarjeta y se repetia tantas veces como empresas (6+ en cartera). */}
     <p className="text-xs text-gray-500">{t('researchShared.valuationSummary.marginHelp')}</p>
-    {!current ? <p role="status" className="text-sm text-gray-400">{t('researchShared.valuationSummary.loading')}</p> : current.failed ? <p className="text-sm text-gray-400">{t('researchShared.valuationSummary.failed')}</p> : <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">{orderedSummaries(current.items, quotes).map(item => <ValuationSummaryCard key={item.ticker} item={item} quote={quotes.find(q => q.symbol.toUpperCase() === item.ticker) ?? { symbol: item.ticker, price: null, currency: null }} />)}{Object.keys(current.items).length === 0 ? <p className="text-sm text-gray-400">{t('researchShared.valuationSummary.empty')}</p> : null}</div>}
+    {!current ? <p role="status" aria-busy="true" className="flex items-center gap-2 text-sm text-gray-400"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />{t('researchShared.valuationSummary.loading')}</p> : current.failed ? <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-gray-400">{t('researchShared.valuationSummary.failed')}</p><button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 text-sm font-medium text-teal-300 hover:border-teal-700 hover:text-teal-200" onClick={() => setAttempt(n => n + 1)} type="button">{t('researchShared.valuationSummary.retry')}</button></div> : <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">{orderedSummaries(current.items, quotes).map(item => <ValuationSummaryCard key={item.ticker} item={item} quote={quotes.find(q => q.symbol.toUpperCase() === item.ticker) ?? { symbol: item.ticker, price: null, currency: null }} />)}{Object.keys(current.items).length === 0 ? <p className="text-sm text-gray-400">{t('researchShared.valuationSummary.empty')}</p> : null}</div>}
   </section>;
 }
