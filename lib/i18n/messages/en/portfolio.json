@@ -786,7 +786,8 @@
       "insufficientCashflows": "cash flows are missing from the transaction record",
       "noRoot": "it does not converge with the recorded cash flows",
       "default": "not enough cash flows in the transaction record"
-    }
+    },
+    "correlationsCapNote": "Showing the {shown} largest positions by weight out of {total}: a matrix larger than 25×25 is unreadable and the cost of drawing it grows with the square. Same positions in rows and columns."
   },
   "ledgerRejection": {
     "deleteInsufficient": "It can't be deleted: a later sale would be left without shares. Delete or fix that sale first.",
