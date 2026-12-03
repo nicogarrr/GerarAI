@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { requestAccess } from '@/lib/actions/access-request.actions';
 import { ACCESS_REQUEST_LIMITS } from '@/lib/access-request';
@@ -22,6 +22,13 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
     const [done, setDone] = useState<string | null>(null);
     const [error, setError] = useState<{ message: string; field?: string } | null>(null);
     const [accepted, setAccepted] = useState(false);
+    const FIELD_IDS: Record<string, string> = { name: 'ar-name', email: 'ar-email', note: 'ar-note' };
+    // Un error de campo lleva el foco al campo (el aviso queda enlazado con aria-describedby).
+    useEffect(() => {
+        const id = error?.field ? FIELD_IDS[error.field] : undefined;
+        if (id) document.getElementById(id)?.focus();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [error]);
 
     async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -77,11 +84,11 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
         <form onSubmit={onSubmit} className="space-y-5" aria-label={t('auth.accessRequest.ariaLabel')} noValidate>
             <div>
                 <label htmlFor="ar-name" className="form-label mb-2 block">{t('auth.accessRequest.nameLabel')}</label>
-                <input id="ar-name" name="name" required maxLength={ACCESS_REQUEST_LIMITS.nameMax} autoComplete="name" className="form-input block w-full" aria-invalid={error?.field === 'name'} />
+                <input id="ar-name" name="name" required maxLength={ACCESS_REQUEST_LIMITS.nameMax} autoComplete="name" className="form-input block w-full" aria-invalid={error?.field === 'name'} aria-describedby={error?.field === 'name' ? 'ar-error' : undefined} />
             </div>
             <div>
                 <label htmlFor="ar-email" className="form-label mb-2 block">{t('auth.accessRequest.emailLabel')}</label>
-                <input id="ar-email" name="email" type="email" required maxLength={ACCESS_REQUEST_LIMITS.emailMax} autoComplete="email" className="form-input block w-full" aria-invalid={error?.field === 'email'} />
+                <input id="ar-email" name="email" type="email" required maxLength={ACCESS_REQUEST_LIMITS.emailMax} autoComplete="email" className="form-input block w-full" aria-invalid={error?.field === 'email'} aria-describedby={error?.field === 'email' ? 'ar-error' : undefined} />
             </div>
             {showPlanSelect ? (
                 <div>
@@ -95,14 +102,14 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
             ) : null}
             <div>
                 <label htmlFor="ar-note" className="form-label mb-2 block">{t('auth.accessRequest.noteLabel')}</label>
-                <textarea id="ar-note" name="note" rows={5} maxLength={ACCESS_REQUEST_LIMITS.noteMax} placeholder={t('auth.accessRequest.notePlaceholder')} className="form-input block min-h-36 overflow-y-auto w-full resize-y" aria-invalid={error?.field === 'note'} />
+                <textarea id="ar-note" name="note" rows={5} maxLength={ACCESS_REQUEST_LIMITS.noteMax} placeholder={t('auth.accessRequest.notePlaceholder')} className="form-input block min-h-36 overflow-y-auto w-full resize-y" aria-invalid={error?.field === 'note'} aria-describedby={error?.field === 'note' ? 'ar-error' : undefined} />
             </div>
             {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
             <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
                 <label htmlFor="ar-website">{t('auth.accessRequest.honeypotLabel')}</label>
                 <input id="ar-website" name="website" tabIndex={-1} autoComplete="off" />
             </div>
-            {error ? <p role="alert" className="text-sm text-red-400">{error.message}</p> : null}
+            {error ? <p id="ar-error" role="alert" className="text-sm text-red-400">{error.message}</p> : null}
             <label className="flex items-start gap-2 text-sm leading-6 text-gray-300" htmlFor="ar-accept-terms">
                 <input
                     id="ar-accept-terms"
