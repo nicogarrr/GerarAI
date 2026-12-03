@@ -82,7 +82,12 @@ def report(top: int = 20) -> dict[str, Any]:
     result["traced_peak_bytes"] = peak
     result["tracemalloc_overhead_bytes"] = tracemalloc.get_tracemalloc_memory()
     headroom = result["cgroup_headroom_bytes"]
-    if headroom is not None and headroom < MIN_HEADROOM_BYTES:
+    if headroom is None:
+        # Sin limite legible (memory.max = "max", cgroup v1 o sin /sys/fs/cgroup):
+        # no se puede garantizar margen, asi que no se hace snapshot (falla cerrado).
+        result["snapshot_skipped"] = "headroom_unknown"
+        return result
+    if headroom < MIN_HEADROOM_BYTES:
         result["snapshot_skipped"] = "low_headroom"
         return result
     with _lock:

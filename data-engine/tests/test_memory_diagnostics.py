@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.api.routes import memory_diagnostics as route
 from app.core import memdiag
 
+_REAL_HEADROOM = memdiag.cgroup_headroom_bytes
 TOKEN = "t" * 40
 H = {"X-Memory-Diagnostics-Token": TOKEN}
 
@@ -29,6 +30,11 @@ def _client(monkeypatch, *, enabled=True, token=TOKEN, limiter=True):
     app = FastAPI()
     app.include_router(route.router, prefix="/api")
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _headroom_ok(monkeypatch):
+    monkeypatch.setattr(memdiag, "cgroup_headroom_bytes", lambda: 10**12)
 
 
 @pytest.fixture(autouse=True)
@@ -197,6 +203,7 @@ def test_clean_path_recorta_site_packages_y_rutas_largas():
 def test_cgroup_headroom(monkeypatch, tmp_path):
     vals = {"/sys/fs/cgroup/memory.max": 1000, "/sys/fs/cgroup/memory.current": 400}
     monkeypatch.setattr(memdiag, "_read_int", lambda p: vals.get(p))
+    monkeypatch.setattr(memdiag, "cgroup_headroom_bytes", _REAL_HEADROOM)
     assert memdiag.cgroup_headroom_bytes() == 600
     vals["/sys/fs/cgroup/memory.current"] = 1500
     assert memdiag.cgroup_headroom_bytes() == 0
@@ -373,3 +380,40 @@ def test_app_real_gate_cerrado_14_peticiones_siempre_404(monkeypatch):
     ref = [c.get("/api/no-existe-esta-ruta").status_code for _ in range(14)]
     assert codes == ref == [404] * 14
     assert rl.DIAGNOSTICS_LIMIT_PER_MINUTE < 14
+
+
+def test_sin_limite_legible_no_hace_snapshot(monkeypatch):
+    memdiag.start()
+    monkeypatch.setattr(memdiag, "cgroup_headroom_bytes", lambda: None)
+    taken = []
+    monkeypatch.setattr(tracemalloc, "take_snapshot", lambda: taken.append(1))
+    out = memdiag.report(5)
+    assert out["snapshot_skipped"] == "headroom_unknown"
+    assert taken == [] and "top_lines" not in out and "top_files" not in out
+    assert out["tracemalloc_enabled"] is True and "traced_current_bytes" in out
+
+
+@pytest.mark.parametrize("max_content", ["max", "", "abc", None])
+def test_memory_max_ilegible_o_max_da_headroom_none(monkeypatch, tmp_path, max_content):
+    cur = tmp_path / "current"
+    cur.write_text("100\n")
+    mx = tmp_path / "max"
+    if max_content is not None:
+        mx.write_text(max_content + "\n")
+    files = {"/sys/fs/cgroup/memory.max": mx, "/sys/fs/cgroup/memory.current": cur}
+    real = memdiag.Path
+    monkeypatch.setattr(memdiag, "Path", lambda p: real(files[p]) if p in files else real(p))
+    monkeypatch.setattr(memdiag, "cgroup_headroom_bytes", _REAL_HEADROOM)
+    assert memdiag.cgroup_headroom_bytes() is None
+
+
+def test_memory_max_numerico_da_margen_real(monkeypatch, tmp_path):
+    cur = tmp_path / "current"
+    cur.write_text("100\n")
+    mx = tmp_path / "max"
+    mx.write_text("1000\n")
+    files = {"/sys/fs/cgroup/memory.max": mx, "/sys/fs/cgroup/memory.current": cur}
+    real = memdiag.Path
+    monkeypatch.setattr(memdiag, "Path", lambda p: real(files[p]) if p in files else real(p))
+    monkeypatch.setattr(memdiag, "cgroup_headroom_bytes", _REAL_HEADROOM)
+    assert memdiag.cgroup_headroom_bytes() == 900
