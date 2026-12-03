@@ -58,7 +58,7 @@ void test('la página declara el subconjunto filtrado y pagina con enlaces', () 
     const page = readFileSync(PAGE, 'utf8');
     assert.match(page, /searchParams\?: Promise<\{[\s\S]*ticker\?: string \| string\[\];[\s\S]*page\?: string \| string\[\];[\s\S]*scope\?: string \| string\[\];[\s\S]*source_type\?: string \| string\[\];[\s\S]*q\?: string \| string\[\];/, 'searchParams tipado con arrays y filtros');
     assert.match(page, /firstSearchParam\(params\.ticker\)/, 'ticker normalizado');
-    assert.match(page, /<form action="\/research\/sources"[^>]*method="get">/, 'filtro por GET');
+    assert.match(page, /<form [^>]*action="\/research\/sources"[^>]*method="get">/, 'filtro por GET');
     assert.match(page, /htmlFor="sources-ticker"/, 'label accesible');
     assert.match(page, /t\('research\.sourcesPage\.docsOfTicker', \{[\s\S]{0,120}?ticker \}\)/, 'el contador nombra el filtro');
     assert.match(ES_SOURCES.docsOfTicker, /documentos de \{ticker\}/, 'el contador nombra el filtro (es)');
