@@ -342,6 +342,10 @@ BUDGETS: dict[str, int] = {
     "/api/memory/thesis/{lead}/changes?limit=100": 5,
     "/api/alerts?ticker={lead}&include_snoozed=true": 5,
     "/api/reviews?ticker={lead}": 5,
+    # /taxes: las posiciones sin snapshot a cierre cargaban su Company con un
+    # db.get cada una (+1 query por posicion); ahora un IN.
+    "/api/taxes/modelo720/2025/thresholds": 13,
+    "/api/taxes/report/2025/advisor-pack": 51,
 }
 
 # Construcción del contexto del chat (ChatService.answer con proveedor stub):
