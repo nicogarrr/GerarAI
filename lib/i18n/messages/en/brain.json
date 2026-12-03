@@ -91,7 +91,8 @@
       "citationsRejected": "Passages found. The model answered, but its answers did not pass the citation check. The cited passages are verbatim and still valid.",
       "providerDown": "Passages found. Synthesis not available right now: the model provider did not respond. The cited passages are verbatim and still valid.",
       "noFragments": "There are no library passages for this question."
-    }
+    },
+    "noData": "The library has no data on that."
   },
   "panel": {
     "title": "GerarAI Brain",

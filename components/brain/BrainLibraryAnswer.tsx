@@ -57,7 +57,12 @@ function Analysis({ result }: { result: LibraryAnswer }) {
 
 export function BrainLibraryAnswer({ result }: { result: LibraryAnswer }) {
   const t = useT();
+  // Respuesta sin datos: sin mensaje, análisis ni fragmentos. Sin un copy
+  // propio el panel solo pintaba la nota «solo texto» y el usuario no sabía
+  // que la biblioteca no tenía nada sobre su pregunta.
+  const empty = !result.message && !result.analysis && result.answers.length === 0;
   return <div className="flex flex-col gap-4">
+    {empty && <p role="status" className="text-sm text-gray-400">{t('brain.library.noData')}</p>}
     {result.message && <p className="text-sm text-gray-400">{libraryText(result.message, t)}</p>}
     {result.retrieval === 'solo_texto' && <p className="text-xs text-gray-500">{t('brain.library.textOnlyNote')}</p>}
     <Analysis result={result} />

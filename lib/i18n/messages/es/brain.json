@@ -91,7 +91,8 @@
       "citationsRejected": "Fragmentos encontrados. El modelo respondio pero sus respuestas no superaron la verificacion de citas. Los fragmentos citados son literales y siguen siendo validos.",
       "providerDown": "Fragmentos encontrados. Sintesis no disponible ahora mismo: el proveedor del modelo no respondio. Los fragmentos citados son literales y siguen siendo validos.",
       "noFragments": "No hay fragmentos de la biblioteca para esta pregunta."
-    }
+    },
+    "noData": "La biblioteca no tiene datos sobre eso."
   },
   "panel": {
     "title": "Cerebro GerarAI",
