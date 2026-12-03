@@ -66,7 +66,7 @@ function reportLabel(value: string | null | undefined, fmt: Formatters): string 
 }
 
 type PageProps = {
-    searchParams: Promise<{ cik?: string; vista?: string; pagina?: string; compras?: string; filas?: string }>;
+    searchParams: Promise<{ cik?: string; vista?: string; pagina?: string; compras?: string; filas?: string; cambios?: string }>;
 };
 
 // Vistas de Movimientos 13F: el mismo dataset (SEC 13F, EDGAR) en tres cortes.
@@ -87,8 +87,20 @@ type View = (typeof VIEWS)[number][0];
  */
 const HOLDINGS_INITIAL_CAP = 100;
 
+/** Mismo criterio para la tabla de movimientos: un trimestre activo de un
+    13F gigante puede traer cientos de cambios. Parámetro independiente
+    (`?cambios=todos`): expandir una tabla no debe expandir la otra. */
+const CHANGES_INITIAL_CAP = 100;
+
+/** Variación absoluta de valor declarado de un movimiento 13F; los nulos
+    cuentan 0 para que queden al final al ordenar. */
+function changeValueDelta(row: ManagerChanges['changes'][number]): number {
+    return Math.abs((row.value_usd_thousands_latest ?? 0) - (row.value_usd_thousands_previous ?? 0));
+}
+
+
 export default async function OwnershipPage({ searchParams }: PageProps) {
-    const { cik: selectedCik, vista, pagina, compras, filas } = await searchParams;
+    const { cik: selectedCik, vista, pagina, compras, filas, cambios } = await searchParams;
     const t = await getT();
     const fmt = await getFormat();
     const NA = fmt.na;
@@ -122,6 +134,8 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
     let changes: ManagerChanges | null = null;
     let holdingsCapped = false;
     let visibleHoldingsRows: ManagerHoldings['holdings'] = [];
+    let changesCapped = false;
+    let visibleChangeRows: ManagerChanges['changes'] = [];
     if (view === 'gestor' && activeCik) {
         const [holdingsRead, changesRead] = await Promise.all([
             getManagerHoldings(activeCik).then(
@@ -146,6 +160,17 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                       .sort((a, b) => (b.value_usd_thousands ?? -1) - (a.value_usd_thousands ?? -1))
                       .slice(0, HOLDINGS_INITIAL_CAP)
                 : allRows;
+        }
+        if (changesRead.value) {
+            // La tabla ya excluye «sin cambio»; el cap ordena por variación
+            // absoluta de valor declarado (nulas al final, estables).
+            const moves = changesRead.value.changes.filter((c) => c.change !== 'unchanged');
+            changesCapped = cambios !== 'todos' && moves.length > CHANGES_INITIAL_CAP;
+            visibleChangeRows = changesCapped
+                ? [...moves]
+                      .sort((a, b) => changeValueDelta(b) - changeValueDelta(a))
+                      .slice(0, CHANGES_INITIAL_CAP)
+                : moves;
         }
         // Mismo backend para las tres lecturas: si alguna cae, el 13F entero no
         // es fiable y se dice, en vez de pintar tablas a medias como vacías.
@@ -338,7 +363,7 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                                     </tr>
                                 </thead>
                                 <tbody className="block space-y-3 md:table-row-group md:space-y-0">
-                                    {changes.changes.filter((row) => row.change !== 'unchanged').map((row) => (
+                                    {visibleChangeRows.map((row) => (
                                         <tr aria-label={row.name_of_issuer ?? NA} className="block rounded-lg border border-gray-800 p-3 [overflow-wrap:anywhere] md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-900 md:p-0" key={`${row.cusip}-${row.title_of_class}-${row.put_call ?? ''}`}>
                                             <th className="block py-0 text-left text-sm font-normal text-gray-200 md:table-cell md:py-3" scope="row">{row.name_of_issuer ?? NA}</th>
                                             <td className="block whitespace-nowrap font-mono text-xs text-gray-400 md:table-cell md:py-3"><span className="block text-xs text-gray-400 md:hidden">CUSIP</span>{row.cusip ?? NA}</td>
@@ -356,6 +381,21 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                                 </tbody>
                             </table>
                         </OverflowScrollRegion>
+                        {changesCapped ? (
+                            <p className="mt-3 text-sm text-gray-400">
+                                {t('ownership.page.changesCappedNote', { shown: fmt.formatNumber(visibleChangeRows.length, { maximumFractionDigits: 0 }), total: fmt.formatNumber(changes.changes.filter((c) => c.change !== 'unchanged').length, { maximumFractionDigits: 0 }) })}{' '}
+                                <Link className="text-teal-300 hover:text-teal-200" href={`/ownership?cik=${encodeURIComponent(activeCik)}${filas === 'todas' ? '&filas=todas' : ''}&cambios=todos`}>
+                                    {t('ownership.page.showAllChanges', { total: fmt.formatNumber(changes.changes.filter((c) => c.change !== 'unchanged').length, { maximumFractionDigits: 0 }) })}
+                                </Link>
+                            </p>
+                        ) : null}
+                        {!changesCapped && changes.changes.filter((c) => c.change !== 'unchanged').length > CHANGES_INITIAL_CAP ? (
+                            <p className="mt-3 text-sm text-gray-400">
+                                <Link className="text-teal-300 hover:text-teal-200" href={`/ownership?cik=${encodeURIComponent(activeCik)}${filas === 'todas' ? '&filas=todas' : ''}`}>
+                                    {t('ownership.page.showCappedChanges', { cap: fmt.formatNumber(CHANGES_INITIAL_CAP, { maximumFractionDigits: 0 }) })}
+                                </Link>
+                            </p>
+                        ) : null}
                         {changes.changes.every((c) => c.change === 'unchanged') ? (
                             <p className="mt-3 text-sm text-gray-400">{t('ownership.page.noMoves')}</p>
                         ) : null}

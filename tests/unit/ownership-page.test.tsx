@@ -4,7 +4,7 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined })
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ManagerHoldings } from '@/lib/actions/ownership.actions';
+import type { ManagerChanges, ManagerHoldings } from '@/lib/actions/ownership.actions';
 
 /**
  * /ownership: la proveniencia puede llegar con fetched_at nulo (el backend
@@ -182,5 +182,77 @@ describe('página de participaciones: orden y nulos del cap (mezcla)', () => {
             ...Array.from({ length: 45 }, (_, i) => `F-${String(i + 51).padStart(3, '0')}`),
             'ZERO-A', 'ZERO-B', 'NULL-A', 'NULL-B',
         ]);
+const changeRow = (n: number): ManagerChanges['changes'][number] => ({
+    change: 'increased',
+    name_of_issuer: `MOV-${String(n).padStart(3, '0')}`,
+    title_of_class: 'COM',
+    cusip: `C${String(n).padStart(8, '0')}`,
+    put_call: null,
+    shares_latest: n * 2,
+    shares_previous: n,
+    value_usd_thousands_latest: n * 10,
+    value_usd_thousands_previous: 0,
+});
+
+/** 150 movimientos: el de mayor variación (MOV-150) va el ÚLTIMO, para que un
+    cap por orden de llegada lo deje fuera. */
+const changes150 = (): ManagerChanges => ({
+    cik: '0001350694',
+    manager: 'Bridgewater Associates',
+    status: 'ok',
+    latest_report: '2026-09-30',
+    previous_report: '2026-06-30',
+    compared_accessions: null,
+    changes: Array.from({ length: 150 }, (_, i) => changeRow(i + 1)),
+});
+
+describe('página de participaciones: cap inicial de movimientos del gestor', () => {
+    it('con más de 100 movimientos muestra los 100 de mayor variación de valor, con nota y enlace a todos', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(null);
+        getManagerChanges.mockResolvedValue(changes150());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694' }) }));
+        expect(screen.getByText('MOV-150')).toBeInTheDocument();
+        expect(screen.queryByText('MOV-001')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('row')).toHaveLength(100 + 1);
+        expect(screen.getByText(/100 movimientos de mayor variación de valor declarado de 150/)).toBeInTheDocument();
+        const link = screen.getByRole('link', { name: /Mostrar los 150 movimientos/ });
+        expect(link).toHaveAttribute('href', '/ownership?cik=0001350694&cambios=todos');
+    });
+
+    it('con cambios=todos muestra todos y enlace para volver al cap', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(null);
+        getManagerChanges.mockResolvedValue(changes150());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694', cambios: 'todos' }) }));
+        expect(screen.getByText('MOV-001')).toBeInTheDocument();
+        expect(screen.getAllByRole('row')).toHaveLength(150 + 1);
+        const link = screen.getByRole('link', { name: /Mostrar solo los 100 mayores/ });
+        expect(link).toHaveAttribute('href', '/ownership?cik=0001350694');
+    });
+
+    it('los caps son independientes: filas=todas no expande los movimientos y cambios=todos lo conserva en el enlace', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(holdings150());
+        getManagerChanges.mockResolvedValue(changes150());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694', filas: 'todas' }) }));
+        // Posiciones expandidas (150), movimientos todavía con cap (100).
+        expect(screen.getByText('POS-001')).toBeInTheDocument();
+        expect(screen.queryByText('MOV-001')).not.toBeInTheDocument();
+        expect(screen.getByText('MOV-150')).toBeInTheDocument();
+        const link = screen.getByRole('link', { name: /Mostrar los 150 movimientos/ });
+        expect(link).toHaveAttribute('href', '/ownership?cik=0001350694&filas=todas&cambios=todos');
+    });
+
+    it('con 100 movimientos o menos no hay cap, nota ni enlaces', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(null);
+        const c = changes150();
+        c.changes = c.changes.slice(0, 100);
+        getManagerChanges.mockResolvedValue(c);
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694' }) }));
+        expect(screen.getAllByRole('row')).toHaveLength(100 + 1);
+        expect(screen.queryByText(/mayor variación de valor declarado/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Mostrar los/ })).not.toBeInTheDocument();
     });
 });
