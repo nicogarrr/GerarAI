@@ -37,7 +37,7 @@ describe('WaccRefreshButton', () => {
         m.refresh.mockImplementation(() => Promise.reject(failure));
         render(<WaccRefreshButton ticker="AAPL" />);
         fireEvent.click(screen.getByRole('button'));
-        await waitFor(() => expect(m.error).toHaveBeenCalledWith(failure));
+        await waitFor(() => expect(m.error).toHaveBeenCalledWith(failure, expect.objectContaining({ onRetry: expect.any(Function) })));
         expect(m.success).not.toHaveBeenCalled();
         expect(m.warning).not.toHaveBeenCalled();
         expect(m.routerRefresh).not.toHaveBeenCalled();
