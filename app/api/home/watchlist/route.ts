@@ -2,6 +2,7 @@ import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getHomeWatchlistPreview, type HomeWatchlistItem } from '@/lib/actions/home-overview.actions';
 import { sectionResponse } from '@/lib/home/section-response';
+import { createServerTimer } from '@/lib/home/server-timing';
 import type { NextRequest } from 'next/server';
 
 // Mismo tope que la tarjeta del inicio (WATCHLIST_PREVIEW_LIMIT): el resto
@@ -11,7 +12,8 @@ const MAX_LIMIT = 24;
 
 /** Sección Watchlist del inicio: vista previa cotizada con batch + presupuesto. */
 async function getHandler(request: NextRequest) {
-    await requireAuthenticatedUser();
+    const timer = createServerTimer();
+    await timer.measure('auth', requireAuthenticatedUser);
     const parsed = Number(request.nextUrl.searchParams.get('limit') ?? '');
     const limit = Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= MAX_LIMIT ? parsed : DEFAULT_LIMIT;
     return sectionResponse(
@@ -21,6 +23,7 @@ async function getHandler(request: NextRequest) {
             return preview;
         }),
         { unavailable: false, total: 0, items: [] as HomeWatchlistItem[] },
+        timer,
     );
 }
 

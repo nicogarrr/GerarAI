@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { sectionErrorKey } from '@/lib/section-error';
+import type { ServerTimer } from '@/lib/home/server-timing';
 
 /**
  * Respuesta JSON {data, error} de una sección del inicio.
@@ -13,11 +14,22 @@ import { sectionErrorKey } from '@/lib/section-error';
  * clave genérica por categoría que antes; el texto lo resuelve el cliente
  * con t()).
  */
-export async function sectionResponse<T>(read: () => Promise<T>, fallback: T): Promise<NextResponse> {
-    const headers = { 'Cache-Control': 'no-store' };
+export async function sectionResponse<T>(
+    read: () => Promise<T>,
+    fallback: T,
+    timer?: ServerTimer,
+): Promise<NextResponse> {
+    // Con `timer` la lectura se mide como `data` y la cabecera Server-Timing se
+    // añade al final (solo observabilidad: cuerpo y estado no cambian).
+    const timed = timer ? () => timer.measure('data', read) : read;
+    const build = (body: { data: T; error: string | null }) => {
+        const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
+        if (timer) headers['Server-Timing'] = timer.header();
+        return NextResponse.json(body, { headers });
+    };
     try {
-        return NextResponse.json({ data: await read(), error: null }, { headers });
+        return build({ data: await timed(), error: null });
     } catch (error) {
-        return NextResponse.json({ data: fallback, error: sectionErrorKey(error) }, { headers });
+        return build({ data: fallback, error: sectionErrorKey(error) });
     }
 }

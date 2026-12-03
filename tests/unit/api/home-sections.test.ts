@@ -137,3 +137,46 @@ describe('autenticación', () => {
         }
     });
 });
+
+describe('Server-Timing de las secciones del inicio (solo observabilidad)', () => {
+    const ROUTES: Array<[string, () => Promise<Response>]> = [
+        ['portfolio', () => portfolioGET()],
+        ['alerts', () => alertsGET()],
+        ['thesis', () => thesisGET()],
+        ['watchlist', () => watchlistGET(req('/api/home/watchlist?limit=3'))],
+    ];
+
+    beforeEach(() => {
+        h.getPortfolioSummary.mockResolvedValue(null);
+        h.getUserAlerts.mockResolvedValue([]);
+        h.getRecentTriggeredAlerts.mockResolvedValue([]);
+        h.getResearchThesisTickers.mockResolvedValue(['AAPL']);
+        h.getHomeWatchlistPreview.mockResolvedValue({ unavailable: false, total: 0, items: [] });
+    });
+
+    it.each(ROUTES)('%s: añade auth, data y total sin tocar estado ni Cache-Control', async (_name, call) => {
+        const res = await call();
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Cache-Control')).toBe('no-store');
+        const timing = res.headers.get('Server-Timing') ?? '';
+        expect(timing).toMatch(/^auth;dur=\d+\.\d, data;dur=\d+\.\d, total;dur=\d+\.\d$/);
+    });
+
+    it.each(ROUTES)('%s: con la lectura caída sigue midiendo y devuelve la misma clave de error', async (name, call) => {
+        h.getPortfolioSummary.mockRejectedValue(new Error('500 del backend'));
+        h.getUserAlerts.mockRejectedValue(new Error('500 del backend'));
+        h.getResearchThesisTickers.mockRejectedValue(new Error('500 del backend'));
+        h.getHomeWatchlistPreview.mockRejectedValue(new Error('500 del backend'));
+        const res = await call();
+        expect(res.status).toBe(200);
+        expect((await res.json()).error).not.toBeNull();
+        expect(res.headers.get('Server-Timing'), name).toMatch(/data;dur=\d+\.\d/);
+    });
+
+    it('sin sesión no hay cabecera Server-Timing ni se llama a la lectura', async () => {
+        h.requireAuthenticatedUser.mockRejectedValue(new AuthenticationError('no session'));
+        const res = await portfolioGET();
+        expect(res.headers.get('Server-Timing')).toBeNull();
+        expect(h.getPortfolioSummary).not.toHaveBeenCalled();
+    });
+});
