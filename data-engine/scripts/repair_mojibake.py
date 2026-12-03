@@ -20,6 +20,13 @@ Reglas:
   los nacidos del mojibake): cambia contenido, es benigno y queda en el backup.
 - ``--restore BACKUP [--apply]`` deshace un apply (celdas y filas borradas).
 - Solo el tenant indicado. No se regenera ninguna tesis ni se llama a ningun proveedor.
+
+``--dedupe-estimated``: ademas, en ``ThesisVersion.catalysts`` quita la copia SIN
+la clave ``estimated`` cuando dos catalizadores del mismo (label, date) solo
+difieren en esa clave (gana la copia CON la clave, que declara si la fecha es
+estimada). Cualquier otra forma de duplicado (mas de 2 items, ambos con o sin
+la clave, o diferencias en otro campo) es un CONFLICTO: se reporta en
+``estimated_conflicts`` y no se toca. Mismo dry-run, backup y restore.
 """
 
 from __future__ import annotations
@@ -126,6 +133,54 @@ def repair_json(value: Any) -> tuple[Any, int]:
     return value, 0
 
 
+def dedupe_estimated_catalysts(value: Any) -> tuple[Any, list[dict]]:
+    """Quita la copia SIN la clave ``estimated`` cuando dos catalizadores del mismo
+    (label, date) solo difieren en esa clave.
+
+    Gana la copia CON la clave (la que declara si la fecha es estimada) y se
+    conserva el orden. Cualquier otra forma de duplicado (mas de 2 items, ambos
+    con o sin la clave, o diferencias en otro campo) es un conflicto: se reporta
+    y no se toca. Devuelve (nueva lista, conflictos).
+    """
+    if not isinstance(value, list):
+        return value, []
+    groups: dict[tuple[str, str | None], list[int]] = {}
+    for i, item in enumerate(value):
+        if isinstance(item, dict):
+            day = item.get("date")
+            key = (str(item.get("label") or ""), str(day) if day is not None else None)
+            groups.setdefault(key, []).append(i)
+    drop: set[int] = set()
+    conflicts: list[dict] = []
+    for (label, day), idxs in groups.items():
+        if len(idxs) < 2:
+            continue
+        stripped = []
+        for i in idxs:
+            item = dict(value[i])
+            has_key = "estimated" in item
+            item.pop("estimated", None)
+            stripped.append((i, has_key, json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)))
+        identical_ignoring_key = len({body for _, _, body in stripped}) == 1
+        with_key = [i for i, has_key, _ in stripped if has_key]
+        without_key = [i for i, has_key, _ in stripped if not has_key]
+        if len(idxs) == 2 and identical_ignoring_key and len(with_key) == 1:
+            drop.add(without_key[0])
+        else:
+            conflicts.append(
+                {
+                    "label": label,
+                    "date": day,
+                    "items": len(idxs),
+                    "with_estimated_key": len(with_key),
+                    "identical_ignoring_estimated": identical_ignoring_key,
+                }
+            )
+    if not drop:
+        return value, conflicts
+    return [item for i, item in enumerate(value) if i not in drop], conflicts
+
+
 # (modelo, columnas de texto, columnas JSON)
 TARGETS = (
     (
@@ -146,14 +201,19 @@ def _snippet(text: str, width: int = 36) -> str:
     return text[max(match.start() - 12, 0) : match.start() + width]
 
 
-def scan(db, tenant: int, models: dict) -> dict:
-    """Plan de cambios sin escribir: celdas a reparar y filas catalysts a borrar."""
+def scan(db, tenant: int, models: dict, *, dedupe_estimated: bool = False) -> dict:
+    """Plan de cambios sin escribir: celdas a reparar y filas catalysts a borrar.
+
+    Con ``dedupe_estimated`` ademas planifica la retirada de la copia sin clave
+    ``estimated`` en ThesisVersion.catalysts y reporta los conflictos intactos.
+    """
     from sqlalchemy import select
 
     from app.models.entities import Company
 
     tickers = dict(db.execute(select(Company.id, Company.ticker)).all())
     cells: list[dict] = []
+    estimated_conflicts: list[dict] = []
     for model_name, text_cols, json_cols in TARGETS:
         model = models[model_name]
         for row in db.scalars(select(model).where(model.tenant_id == tenant)).all():
@@ -174,19 +234,38 @@ def scan(db, tenant: int, models: dict) -> dict:
             for col in json_cols:
                 value = getattr(row, col, None)
                 new, count = repair_json(value) if value is not None else (None, 0)
-                if count:
-                    cells.append(
-                        {
-                            "table": model.__tablename__,
-                            "pk": row.id,
-                            "column": col,
-                            "old": value,
-                            "new": new,
-                            "ticker": tickers.get(getattr(row, "company_id", None)),
-                            "sample": _snippet(json.dumps(value, ensure_ascii=False)),
-                            "strings": count,
-                        }
-                    )
+                deduped = False
+                if (
+                    dedupe_estimated
+                    and model_name == "ThesisVersion"
+                    and col == "catalysts"
+                    and new is not None
+                ):
+                    newer, col_conflicts = dedupe_estimated_catalysts(new)
+                    deduped = newer != new
+                    new = newer
+                    for conflict in col_conflicts:
+                        estimated_conflicts.append(
+                            {
+                                "pk": row.id,
+                                "ticker": tickers.get(getattr(row, "company_id", None)),
+                                **conflict,
+                            }
+                        )
+                if count or deduped:
+                    cell = {
+                        "table": model.__tablename__,
+                        "pk": row.id,
+                        "column": col,
+                        "old": value,
+                        "new": new,
+                        "ticker": tickers.get(getattr(row, "company_id", None)),
+                        "sample": _snippet(json.dumps(value, ensure_ascii=False)),
+                        "strings": count,
+                    }
+                    if deduped:
+                        cell["dedupe_estimated"] = True
+                    cells.append(cell)
     catalyst = models["Catalyst"]
     rows = db.scalars(select(catalyst).where(catalyst.tenant_id == tenant)).all()
 
@@ -219,7 +298,7 @@ def scan(db, tenant: int, models: dict) -> dict:
                 }
             )
         seen_new.add(k)
-    return {"cells": cells, "deletions": deletions}
+    return {"cells": cells, "deletions": deletions, "estimated_conflicts": estimated_conflicts}
 
 
 def summarize(plan: dict) -> dict:
@@ -227,6 +306,8 @@ def summarize(plan: dict) -> dict:
     by_ticker = Counter(str(c["ticker"]) for c in plan["cells"])
     return {
         "cells_to_repair": len(plan["cells"]),
+        "estimated_dedupes": sum(1 for c in plan["cells"] if c.get("dedupe_estimated")),
+        "estimated_conflicts": plan["estimated_conflicts"],
         "catalyst_rows_to_delete_as_duplicates": len(plan["deletions"]),
         "by_column": dict(by_col),
         "by_ticker": dict(by_ticker),
@@ -301,6 +382,12 @@ def main() -> None:
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--backup-file", default="")
     parser.add_argument("--restore", default="", help="Deshace un apply desde su backup (con --apply)")
+    parser.add_argument(
+        "--dedupe-estimated",
+        action="store_true",
+        help="Quita de ThesisVersion.catalysts la copia sin clave 'estimated' de cada duplicado "
+        "que solo difiere en esa clave; los conflictos se reportan sin tocar",
+    )
     args = parser.parse_args()
     if args.apply and not args.backup_file and not args.restore:
         parser.error("--apply exige --backup-file")
@@ -328,12 +415,12 @@ def main() -> None:
                 return
             print(json.dumps(restore_backup(db, backup, models, args.tenant), indent=1))
             return
-        plan = scan(db, args.tenant, models)
+        plan = scan(db, args.tenant, models, dedupe_estimated=args.dedupe_estimated)
         out = {"dry_run": not args.apply, "tenant": args.tenant, **summarize(plan)}
         failed = False
         if args.apply and (plan["cells"] or plan["deletions"]):
             apply_plan(db, plan, models, Path(args.backup_file))
-            after = scan(db, args.tenant, models)
+            after = scan(db, args.tenant, models, dedupe_estimated=args.dedupe_estimated)
             out["remaining_cells"] = len(after["cells"])
             failed = bool(after["cells"])
         print(json.dumps(out, ensure_ascii=False, indent=1, default=str))
