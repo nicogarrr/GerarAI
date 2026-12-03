@@ -1508,3 +1508,30 @@ def test_deriva_de_etiqueta_del_builder_dejaria_ciega_la_sonda_de_tesis():
     assert svc.sections_with_field_mismatched_figures(parsed, pack) == ["s"]  # hoy mide
     drifted = [{**f, "texto": f["texto"].replace("Escenario base", "Caso central")} for f in pack]
     assert svc.sections_with_field_mismatched_figures(parsed, drifted) == []  # con deriva, ciega
+
+
+# ------------------------------------- pin de diseño: etiquetas largas y cortas
+
+
+def test_etiquetas_campo_cifra_ninguna_es_prefijo_de_otra():
+    """Premisa del orden largo-primero en _FIELD_LABEL_RE: ninguna etiqueta es
+    prefijo de otra, así que dos etiquetas no compiten por el mismo inicio y el
+    orden de la alternancia no cambia el resultado. Si alguien añade una
+    etiqueta que sea prefijo de otra («ingresos netos» vs «ingresos»), este test
+    falla y obliga a decidir el orden a propósito."""
+    labels = svc._FIELD_LABELS
+    for a in labels:
+        for b in labels:
+            if a != b:
+                assert not b.startswith(a + " "), (a, b)
+                assert not b.startswith(a), (a, b)
+
+
+def test_etiqueta_larga_consume_a_la_corta_en_su_propio_tramo():
+    # «crecimiento de ingresos» no ancla (3 cifras en el pack real) y consume
+    # «ingresos»: una cifra de nivel de ingresos tras ella no se juzga contra el
+    # nivel de ingresos (clase pct y moneda, y tramo ya consumido).
+    assert _real_field("El crecimiento de ingresos fue de 54,07 mil M USD.") == []
+    # Par NO anclado: la etiqueta corta suelta sí mide su cifra cruzada.
+    assert _real_field("Los ingresos fueron de 54,07 mil M USD.") == ["s"]
+    assert _real_field("Los ingresos fueron de 164,5 mil M USD.") == []
