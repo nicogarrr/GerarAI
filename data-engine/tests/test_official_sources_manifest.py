@@ -98,3 +98,6 @@ def test_investor_gov_entries_cite_sec_evidence_and_attribution():
         assert s["author"] == "SEC OIEA", s["id"]
         assert any("SEC" in c and "OIEA" in c for c in s["conditions"]), s["id"]
         assert "inferencia" in s["license_basis_note"].lower(), s["id"]
+        note = s["license_basis_note"].lower()
+        assert "asistente (instinct) de nico" in note and "no por una decision directa de nico" in note, s["id"]
+        assert "responsable del proyecto" not in note, s["id"]
