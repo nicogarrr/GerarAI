@@ -227,25 +227,6 @@ _FEED_TICKER_TRUSTED_CONNECTORS = frozenset({"sec", "ir"})
 _TRACKED_SNAPSHOT_KEY = "news_tracked_snapshot"
 
 
-def _feed_ticker_needs_evidence(ticker: str) -> bool:
-    """Siglas que son palabras o abreviaturas corrientes: el ticker que trae
-    el feed no basta para vincular; el texto debe citar a la empresa.
-
-    GDELT busca por empresa con «("C3.ai, Inc." OR AI)» y «AI» casa con
-    cualquier articulo del sector IA: «Profitmind Launches Awase, Bringing
-    Competitive Intelligence to Every Product a Retailer Sells» (news ids
-    411767/411828) quedo vinculada a C3.ai por el ticker del feed sin que el
-    texto la citara. Misma regla que detect_ticker: sigla ambigua, de una
-    letra o con patron de nombre estricto (CPT visado, AENA).
-    """
-    text_ticker = (ticker or "").strip().upper()
-    return (
-        len(text_ticker) == 1
-        or text_ticker in _AMBIGUOUS_TICKERS
-        or text_ticker in STRICT_TICKERS
-    )
-
-
 class _LLMBudgetSkipped(Exception):
     """Salta el bloque de enriquecimiento Jev/LLM al agotarse el presupuesto."""
 
@@ -323,19 +304,34 @@ class NewsService:
         ticker: str | None = None,
         *,
         feed_ticker_trusted: bool = True,
+        citation_text: str | None = None,
     ) -> tuple[CompanyLink | None, list[CompanyLink]]:
+        # citation_text: titular+cuerpo SIN el ticker que la ingesta antepone
+        # a `text` como contexto para el analisis; si no se pasa, se usa text.
+        evidence_text = citation_text if citation_text is not None else text
         if ticker:
             company = resolve_company(db, ticker)
-            # Sigla ambigua con ticker NO autoritativo (busqueda GDELT/RSS):
-            # el vinculo directo colaba noticias del sector (Profitmind/Awase
-            # bajo AI). Se exige que el texto cite a la empresa; sin cita,
-            # cae a la deteccion por evidencia como cualquier otro texto.
+            # Ticker de feed NO autoritativo (busqueda GDELT/RSS por consulta):
+            # el vinculo directo colaba noticias ajenas para CUALQUIER ticker,
+            # no solo siglas ambiguas — QA movil prod 3-dic-2026: 27 de las 30
+            # ultimas filas bajo BRK.B eran RSS ajenas (Business Wire: Jazz,
+            # Infobip, Megaport; KTVB/KETV locales) vinculadas a Berkshire por
+            # el ticker del feed. El feed por consulta acierta palabras
+            # sueltas: sin cita explicita de la empresa en el titular/cuerpo
+            # reales no hay vinculo; cae a la deteccion por evidencia sobre el
+            # texto sin el ticker inyectado (el prefijo artificial convertia
+            # cualquier titular en «cita» y colaba por el fallback).
+            # Los carriles autoritativos (SEC por CIK, IR propio, envio
+            # manual) conservan el vinculo directo; Yahoo/Google ya filtran
+            # por cita en el titular antes de llegar aqui, asi que no pierden
+            # nada.
             if company and (
                 feed_ticker_trusted
-                or not _feed_ticker_needs_evidence(ticker)
-                or company_mentioned(company, text, _ticker_evidence_level)
+                or company_mentioned(company, evidence_text, _ticker_evidence_level)
             ):
                 return find_links(db, text, CompanyLink(company, LINK_ABOUT, "feed"))
+            if not feed_ticker_trusted:
+                return self.detect_company_links(db, evidence_text)
         return self.detect_company_links(db, text)
 
     def _link_for_item(
@@ -345,8 +341,12 @@ class NewsService:
         ticker: str | None = None,
         *,
         feed_ticker_trusted: bool = True,
+        citation_text: str | None = None,
     ) -> CompanyLink | None:
-        return self._links_for_item(db, text, ticker, feed_ticker_trusted=feed_ticker_trusted)[0]
+        return self._links_for_item(
+            db, text, ticker,
+            feed_ticker_trusted=feed_ticker_trusted, citation_text=citation_text,
+        )[0]
 
     def _company_for_item(
         self,
@@ -355,8 +355,12 @@ class NewsService:
         ticker: str | None = None,
         *,
         feed_ticker_trusted: bool = True,
+        citation_text: str | None = None,
     ) -> Company | None:
-        link = self._link_for_item(db, text, ticker, feed_ticker_trusted=feed_ticker_trusted)
+        link = self._link_for_item(
+            db, text, ticker,
+            feed_ticker_trusted=feed_ticker_trusted, citation_text=citation_text,
+        )
         return link.company if link is not None else None
 
     def _is_duplicate(
@@ -431,6 +435,7 @@ class NewsService:
         detect_company: bool = True,
         llm_deadline: float | None = None,
         feed_ticker_trusted: bool = True,
+        citation_text: str | None = None,
         # La ingesta de fuentes públicas es compartible entre tenants; el
         # análisis manual de /research/news es contenido del usuario y no
         # puede servirse a otro workspace (ver news_events._public_news_predicate).
@@ -439,7 +444,10 @@ class NewsService:
         # detect_company=False: carriles sin ticker (p.ej. macro) nunca
         # vinculan empresa por coincidencia de texto.
         link, related = (
-            self._links_for_item(db, text, ticker, feed_ticker_trusted=feed_ticker_trusted)
+            self._links_for_item(
+                db, text, ticker,
+                feed_ticker_trusted=feed_ticker_trusted, citation_text=citation_text,
+            )
             if detect_company
             else (None, [])
         )
@@ -910,6 +918,12 @@ class NewsService:
                     if source_name and body.casefold().endswith(source_name.casefold()):
                         body = body[: -len(source_name)].rstrip(" \t\r\n:–—-|·")
                     parts = [item.title, body]
+                    # Titular+cuerpo reales, sin el ticker que se antepone
+                    # abajo: la cita que autoriza el vinculo en carriles no
+                    # autoritativos se evalua sobre ESTE texto; el prefijo de
+                    # ticker es solo contexto para el analisis/dedup y nunca
+                    # cuenta como cita.
+                    citation_text = " ".join(part for part in parts if part)
                     # Límite de palabra: «COSTCO Wholesale...» no empieza por el
                     # ticker «COST» a efectos de prefijo.
                     if item.ticker and not re.match(
@@ -919,12 +933,14 @@ class NewsService:
                     text = " ".join(part for part in parts if part)
                     # El ticker es autoritativo cuando el carril lo garantiza (SEC/IR)
                     # o cuando lo envia la API manual (connector=None = envio explicito).
-                    # GDELT/RSS por consulta traen aciertos de palabra clave: ahi las
-                    # siglas ambiguas exigen cita de la empresa en el texto.
+                    # GDELT/RSS por consulta traen aciertos de palabra clave: ahi el
+                    # vinculo exige cita de la empresa en el titular/cuerpo reales.
                     feed_ticker_trusted = connector is None or connector in _FEED_TICKER_TRUSTED_CONNECTORS
                     company = (
                         self._company_for_item(
-                            db, text, item.ticker, feed_ticker_trusted=feed_ticker_trusted
+                            db, text, item.ticker,
+                            feed_ticker_trusted=feed_ticker_trusted,
+                            citation_text=citation_text,
                         )
                         if detect_company
                         else None
@@ -966,6 +982,7 @@ class NewsService:
                             macro_theme=macro_theme,
                             detect_company=detect_company,
                             feed_ticker_trusted=feed_ticker_trusted,
+                            citation_text=citation_text,
                         )
                     )
 

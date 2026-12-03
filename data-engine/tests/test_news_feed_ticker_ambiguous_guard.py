@@ -1,14 +1,22 @@
-"""El ticker que trae un feed por consulta (GDELT/RSS) no vincula siglas ambiguas sin cita.
+"""El ticker que trae un feed por consulta (GDELT/RSS) no vincula sin cita explicita.
 
-Repro real (news ids 411767/411828): GDELT busca por empresa con
-«("C3.ai, Inc." OR AI)» y «AI» casa con cualquier articulo del sector IA; el
-titular «Profitmind Launches Awase, Bringing Competitive Intelligence to Every
-Product a Retailer Sells» quedo vinculado a C3.ai (ticker AI) por el ticker
-del feed, sin que el texto citara a la empresa. Para siglas que son palabras
-corrientes (AI, ALL, IT, ON, A...) o de nombre estricto (CPT, AENA), el
-vinculo por ticker de feed exige que el texto cite a la empresa. Los carriles
-autoritativos (SEC por CIK, IR de la propia empresa) y el envio manual por la
-API conservan el vinculo directo.
+Repros reales:
+- (news ids 411767/411828) GDELT busca por empresa con «("C3.ai, Inc." OR AI)»
+  y «AI» casa con cualquier articulo del sector IA; el titular «Profitmind
+  Launches Awase, Bringing Competitive Intelligence to Every Product a
+  Retailer Sells» quedo vinculado a C3.ai (ticker AI) por el ticker del feed,
+  sin que el texto citara a la empresa.
+- (QA movil prod 3-dic-2026, news ids 1594088+): 27 de las 30 ultimas filas
+  bajo BRK.B eran notas RSS ajenas (Business Wire: Jazz, Infobip, Megaport;
+  KTVB/KETV locales) vinculadas a Berkshire por el ticker del feed; solo 3
+  citaban a Berkshire Hathaway.
+
+Regla: en carriles NO autoritativos el vinculo por ticker de feed exige
+SIEMPRE que el texto cite a la empresa (emisor/ticker explicito, no texto
+libre), para cualquier ticker, ambiguo o no. Los carriles autoritativos (SEC
+por CIK, IR de la propia empresa) y el envio manual por la API conservan el
+vinculo directo. Los carriles Yahoo/Google ya filtran por cita en el titular
+antes de ingerir, asi que no pierden nada.
 """
 
 import pytest
@@ -17,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import Base, Company
 from app.schemas.api import NewsFeedItem
-from app.services.news_service import NewsService, _feed_ticker_needs_evidence
+from app.services.news_service import NewsService
 
 PROFITMIND_HEADLINE = (
     "Profitmind Launches Awase, Bringing Competitive Intelligence "
@@ -47,14 +55,6 @@ def _company(db: Session, ticker: str, name: str) -> Company:
 
 def _ingest(db: Session, item: NewsFeedItem, connector: str | None):
     return NewsService().ingest_news_items(db, [item], connector=connector)
-
-
-def test_needs_evidence_marks_common_word_tickers():
-    for ticker in ("AI", "ALL", "IT", "ON", "A", "T", "NOW", "CPT", "AENA"):
-        assert _feed_ticker_needs_evidence(ticker), ticker
-        assert _feed_ticker_needs_evidence(ticker.lower()), ticker
-    for ticker in ("MSFT", "ASTS", "NVDA", "CGEO.L", "BRK.B"):
-        assert not _feed_ticker_needs_evidence(ticker), ticker
 
 
 def test_gdelt_sector_article_does_not_link_to_c3ai(db):
@@ -147,9 +147,13 @@ def test_manual_api_submission_keeps_explicit_ticker(db):
     assert result.events[0].ticker == c3ai.ticker
 
 
-def test_unambiguous_feed_ticker_keeps_direct_link(db):
-    """Tickers sin ambiguedad: el vinculo directo del feed no cambia."""
-    msft = _company(db, "MSFT", "Microsoft Corporation")
+def test_unambiguous_feed_ticker_without_citation_does_not_link(db):
+    """Cambio de pin justificado (QA movil prod 3-dic-2026): antes un ticker
+    «sin ambiguedad» de un feed por consulta vinculaba directo aunque el
+    titular no citara a la empresa; ese bypass es la causa de las filas basura
+    de BRK.B en prod. Ahora cualquier carril no autoritativo exige cita.
+    """
+    _company(db, "MSFT", "Microsoft Corporation")
     result = _ingest(
         db,
         NewsFeedItem(
@@ -162,7 +166,61 @@ def test_unambiguous_feed_ticker_keeps_direct_link(db):
         connector="gdelt",
     )
     assert result.created == 1
+    assert result.events[0].ticker is None
+
+
+def test_unambiguous_feed_ticker_with_company_citation_still_links(db):
+    """Ticker sin ambiguedad con cita del nombre: el vinculo se mantiene."""
+    msft = _company(db, "MSFT", "Microsoft Corporation")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="MSFT",
+            title="Microsoft raises quarterly dividend by 10%",
+            text=None,
+            source="feed",
+            url="https://wire.test/msft-dividend",
+        ),
+        connector="gdelt",
+    )
+    assert result.created == 1
     assert result.events[0].ticker == msft.ticker
+
+
+def test_rss_brkb_junk_headline_does_not_link(db):
+    """Repro prod 3-dic-2026: nota RSS de «Think on Your Feet» bajo BRK.B."""
+    _company(db, "BRK.B", "Berkshire Hathaway Inc.")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="BRK.B",
+            title="Think on Your Feet presenta Jazz, un nuevo instructor de comunicacion de IA",
+            text="Jazz es un coach de comunicacion basado en inteligencia artificial.",
+            source="Business Wire",
+            url="https://wire.test/jazz",
+        ),
+        connector="rss",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker is None
+
+
+def test_rss_brkb_headline_citing_berkshire_still_links(db):
+    """La nota RSS que cita a Berkshire Hathaway si se vincula (repro prod: KETV)."""
+    brkb = _company(db, "BRK.B", "Berkshire Hathaway Inc.")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="BRK.B",
+            title="The Buffett Impact: How Berkshire Hathaway wealth has changed Omaha",
+            text=None,
+            source="KETV",
+            url="https://wire.test/buffett-omaha",
+        ),
+        connector="rss",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker == brkb.ticker
 
 
 def test_gdelt_strict_ticker_visa_headline_does_not_link(db):
