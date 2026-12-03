@@ -25,7 +25,7 @@ assert.ok(headerStart > -1 && headerEnd > headerStart, 'cabecera de ficha locali
 const header = SOURCE.slice(headerStart, headerEnd);
 
 void test('la fila logo+ticker+acciones permite wrap', () => {
-    assert.match(header, /flex flex-wrap items-start gap-3 sm:gap-4/);
+    assert.match(header, /flex flex-wrap items-start gap-x-3 gap-y-1 sm:gap-4/);
 });
 
 void test('las acciones bajan a fila propia a todo el ancho solo en <sm', () => {
