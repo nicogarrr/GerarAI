@@ -647,3 +647,24 @@ def test_budget_estimate_and_record_use_provider_model_and_tokens(db, monkeypatc
     assert seen["args"] == ("echo-model", 100, 40)
     rows = db.query(BudgetUsage).filter_by(workflow="chat_personal").all()
     assert rows and all(r.model == "echo-model" and r.token_count == 140 for r in rows)
+
+
+def test_guard_called_with_english_strict_and_trace_counts_one_provider_call(db, monkeypatch):
+    """Fija los kwargs del guard y el trace que llega al cliente:
+    english=«strict» (sin él una respuesta en inglés no se rechazaría:
+    REASON_ENGLISH en llm_output_guard) y provider_calls=1 en llm_trace."""
+    import app.llm.interactive_deadline as deadline_mod
+
+    seen = {}
+    real = deadline_mod.complete_with_deadline
+
+    async def spy(provider, request, **kwargs):
+        seen.update(kwargs)
+        return await real(provider, request, **kwargs)
+
+    monkeypatch.setattr(deadline_mod, "complete_with_deadline", spy)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera) y un 7 % de riesgo extra.")
+    resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert seen == {"source": "chat_personal", "english": "strict"}
+    assert resp.llm_trace["provider_calls"] == 1
+    assert resp.llm_trace["generated"] is True
