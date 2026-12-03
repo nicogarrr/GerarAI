@@ -222,6 +222,19 @@ describe('ImportIBKRButton (Flex)', () => {
         release({ status: 'failed', message: 'fin' });
         await waitFor(() => expect(h.error).toHaveBeenCalledWith('fin', { duration: 10000 }));
     });
+
+    it('tras una subida terminada, Importar IBKR vuelve a funcionar', async () => {
+        // Mata el mutante superviviente de #6633: sin busyRef.current=false en
+        // el finally de handleFile, UNA subida bloqueaba Importar en silencio.
+        h.importXml.mockResolvedValueOnce({ status: 'imported', trades_imported: 2 });
+        h.importIbkr.mockResolvedValueOnce({ status: 'imported', positions_imported: 1 });
+        render(<ImportIBKRButton userId="u1" />);
+        upload('a.xml', 'x');
+        await waitFor(() => expect(h.success).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: /Importar IBKR/ }));
+        await waitFor(() => expect(h.importIbkr).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(h.success).toHaveBeenCalledTimes(2));
+    });
 });
 
 describe('SyncDividendsButton', () => {
