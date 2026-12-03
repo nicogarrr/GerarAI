@@ -220,3 +220,18 @@ def test_empty_company_lists_short_circuit(db):
     assert quality._fcf_pairs(db, []) == {}
     assert quality._fundamentals_age_days(db, [], as_of=AS_OF) == {}
     assert quality.quality_for_companies(db, [], as_of=AS_OF) == {}
+
+
+def test_dca_inputs_scopes_the_snapshot_read_to_the_run_companies(db, monkeypatch):
+    """Mutante M-F: sin company_ids se leen 2 payloads x 1000 empresas y las de id alto se pierden."""
+    seen = {}
+
+    def spy(db_, **kwargs):
+        seen.update(kwargs)
+        return [{"company_id": 5, "payload": {}}, {"company_id": 9, "payload": {}}]
+
+    monkeypatch.setattr(adapter, "latest_public_signals", spy)
+    out = adapter._dca_inputs(db, {5, 6}, AS_OF)
+    assert seen["as_of"] == AS_OF
+    assert set(seen["company_ids"]) == {5, 6}
+    assert list(out) == [5]
