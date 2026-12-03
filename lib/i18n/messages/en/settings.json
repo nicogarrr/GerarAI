@@ -140,7 +140,8 @@
     "disabled": "Off",
     "rule": "The new level is what counts: with 3X rising and 1X falling, it alerts on 2X → 3X and 2X → 1X. It doesn't alert on 1X → 2X or 3X → 2X. It also alerts on 3X → 4X, but not on 4X → 3X. No alert on the first evaluation or if the level doesn't change.",
     "trims": "Trims have their own control on the server and aren't changed here.",
-    "submit": "Save DCA alerts"
+    "submit": "Save DCA alerts",
+    "formAria": "DCA alerts"
   },
   "llm": {
     "title": "AI model",
@@ -271,7 +272,8 @@
     "custodyCountryOf": "Custody country for {item}",
     "countryPlaceholder": "E.g. ES",
     "entityAndDate": "Custodian and date",
-    "firstAcquisition": "First acquisition"
+    "firstAcquisition": "First acquisition",
+    "formAria": "Declarant tax details"
   },
   "common": {
     "saving": "Saving…",

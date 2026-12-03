@@ -140,7 +140,8 @@
     "disabled": "Desactivado",
     "rule": "Se usa el nivel nuevo: con 3X al subir y 1X al bajar, avisa en 2X → 3X y 2X → 1X. No avisa en 1X → 2X ni 3X → 2X. También avisa en 3X → 4X, pero no en 4X → 3X. Sin aviso en la primera evaluación ni si el nivel no cambia.",
     "trims": "Los recortes tienen su propio control en el servidor y no se modifican aquí.",
-    "submit": "Guardar avisos DCA"
+    "submit": "Guardar avisos DCA",
+    "formAria": "Avisos DCA"
   },
   "llm": {
     "title": "Modelo de IA",
@@ -271,7 +272,8 @@
     "custodyCountryOf": "País de custodia de {item}",
     "countryPlaceholder": "Ej. ES",
     "entityAndDate": "Entidad depositaria y fecha",
-    "firstAcquisition": "Primera adquisición"
+    "firstAcquisition": "Primera adquisición",
+    "formAria": "Datos fiscales del declarante"
   },
   "common": {
     "saving": "Guardando…",
