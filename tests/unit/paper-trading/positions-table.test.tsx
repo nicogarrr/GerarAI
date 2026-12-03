@@ -107,4 +107,59 @@ describe('PositionsTable: estados que no son la fila feliz', () => {
         expect(cell('Down').className).toContain('text-red-400');
         expect(cell('Flat').className).toContain('text-gray-400');
     });
+
+    it('PyG no realizada exactamente 0 es neutra, nunca roja', () => {
+        const row = valuedRow({ unrealizedPnl: 0, unrealizedPct: 0 });
+        view('es', [position()], valuation([row]));
+        const tr = screen.getByText('AST SpaceMobile').closest('tr')!;
+        expect(tr.querySelector('.text-red-400')).toBeNull();
+        expect(tr.querySelector('.text-gray-400')).toBeTruthy();
+    });
+
+    it('sin estado "valorada" no se pinta valor aunque haya cifra (escritorio y móvil)', () => {
+        const row = valuedRow({ status: 'sin-cotizacion', marketValue: 36, unrealizedPnl: 6, unrealizedPct: 20, note: 'Sin cotización en Finnhub.' });
+        view('es', [position()], valuation([row]));
+        expect(screen.getAllByText('N/D').length).toBeGreaterThan(0);
+        expect(screen.getByText(/Valor actual: N\/D\./)).toBeTruthy();
+    });
+
+    it('estado valorada pero marketValue null: N/D declarado (escritorio y móvil)', () => {
+        const row = valuedRow({ marketValue: null, unrealizedPnl: null, unrealizedPct: null, note: 'Prima sin marca.' });
+        view('es', [position()], valuation([row]));
+        // La rama N/D lleva el motivo en un expandible y el texto móvil "Valor actual: N/D.";
+        // la rama valorada también pintaría "N/D" como texto suelto, así que se distingue por estructura.
+        expect(screen.getByText('Motivo')).toBeTruthy();
+        expect(screen.getByText(/Valor actual: N\/D\. Prima sin marca\./)).toBeTruthy();
+    });
+
+    it('fila valorada: la etiqueta de fuente se pinta en escritorio y en móvil', () => {
+        view('es', [position()], valuation([valuedRow()]));
+        expect(screen.getAllByText(/Finnhub 12:00/)).toHaveLength(2);
+    });
+
+    it('opción que vence hoy en inglés: fecha mm/dd/yyyy del contrato', () => {
+        view('en', [position({ kind: 'opcion', instrumentKey: 'O:ASTS 2026-01-16 C 10', optionBadge: 'vence-hoy', optionExpiry: '2026-01-16' })]);
+        expect(screen.getByText(/Expires today \(01\/16\/2026/)).toBeTruthy();
+    });
+
+    it('el estado vacío enlaza al panel de registro', () => {
+        view('es', []);
+        expect(screen.getByText('Registrar operación').closest('a')!.getAttribute('href')).toBe('/paper-trading');
+    });
+
+    it('las columnas de valor actual y PyG no realizada solo existen con valoración', () => {
+        const { unmount } = view('es', [position()]);
+        expect(screen.queryByText('Valor actual')).toBeNull();
+        expect(screen.queryByText('PyG no realizada')).toBeNull();
+        unmount();
+        view('es', [position()], valuation([valuedRow()]));
+        expect(screen.getByText('Valor actual')).toBeTruthy();
+        expect(screen.getByText('PyG no realizada')).toBeTruthy();
+    });
+
+    it('badge de vencida sin fecha de contrato no pinta badge ni rompe la fila', () => {
+        view('es', [position({ kind: 'opcion', instrumentKey: 'O:ASTS 2026-01-16 C 10', optionBadge: 'vencida', optionExpiry: null })]);
+        expect(screen.queryByText(/Vencida el/)).toBeNull();
+        expect(screen.getByText('AST SpaceMobile')).toBeTruthy();
+    });
 });
