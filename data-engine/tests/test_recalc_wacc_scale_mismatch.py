@@ -24,6 +24,7 @@ from app.models import CalculatedMetric, Company, FinancialFact, Tenant
 from app.models.entities import Base
 from scripts.recalc_wacc_scale_mismatch import (
     find_pending_pairs,
+    main,
     recalc_pairs,
 )
 
@@ -217,3 +218,35 @@ def test_limit_acota_la_ejecucion(db: Session, monkeypatch):
     )
     assert len(llamadas) == 1
     assert summary["candidates"] == 2 and summary["refreshed"] == 1
+
+
+def test_main_dry_run_imprime_resumen(db: Session, monkeypatch, capsys):
+    """El CLI: parsea flags, selecciona y resume sin tocar proveedores."""
+    t1, t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
+    monkeypatch.setattr("app.core.database.SessionLocal", lambda: db)
+    rc = main(["--dry-run", "--limit", "1", "--sleep", "0"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "pares pendientes: 2" in out
+    assert "1 recalculados, 0 saltados, 0 fallidos" in out
+
+
+def test_fallo_de_proveedor_se_anota_y_sigue(db: Session, monkeypatch, capsys):
+    """Un fallo de red en una empresa no para el barrido ni lanza."""
+    t1, t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
+
+    async def _rec(self, db, company, *, shared=None):
+        raise TimeoutError("proveedor caido")
+
+    monkeypatch.setattr(
+        "app.services.wacc_input_service.WaccInputService.refresh", _rec
+    )
+    summary = recalc_pairs(
+        [(t1.id, co_a.id), (t2.id, co_a.id)],
+        dry_run=False,
+        limit=None,
+        sleep_s=0,
+        session_factory=lambda: db,
+    )
+    assert summary["failed"] == 2 and summary["refreshed"] == 0
+    assert "TimeoutError" in capsys.readouterr().out
