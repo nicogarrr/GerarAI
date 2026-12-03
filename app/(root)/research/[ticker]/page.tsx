@@ -2145,14 +2145,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
       <Suspense fallback={null}><ResearchHashScroll /></Suspense>
       <div className="mx-auto max-w-[1600px]">
         {/* Desde md las migas ya llevan a Research: la flecha solo queda en movil. */}
-        <HistoryBackLink className="mb-3 inline-flex min-h-[44px] items-center text-sm text-gray-500 hover:text-gray-200 md:hidden" href="/research" sameDestinationOnly={false} historyChildren={<><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackHistory')}</>}><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackResearch')}</HistoryBackLink>
-        <header className="mb-6 flex flex-col gap-4 border-b border-gray-800 pb-6">
+        <HistoryBackLink className="mb-1 inline-flex min-h-[44px] items-center text-sm text-gray-500 hover:text-gray-200 md:hidden" href="/research" sameDestinationOnly={false} historyChildren={<><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackHistory')}</>}><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackResearch')}</HistoryBackLink>
+        <header className="mb-4 flex flex-col gap-2 border-b border-gray-800 pb-4 sm:mb-6 sm:gap-4 sm:pb-6">
           {/* flex-wrap + acciones a fila propia en <sm: con los 3 botones en la
               misma línea que el logo (shrink-0, ~200px) la columna del ticker se
               quedaba en ~66px a 375px y el h1 elidía hasta tickers de 4 letras
               («UB…», medido en prod con UBER/ASTS/BFIT.AS). En móvil las acciones
               bajan a una fila completa alineadas a la derecha; ≥sm no cambia nada. */}
-          <div className="flex flex-wrap items-start gap-3 sm:gap-4">
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-1 sm:gap-4">
             <CompanyLogo ticker={ticker} name={company.name || ticker} className="size-12 shrink-0 rounded-xl sm:size-14" />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3"><h1 className="min-w-0 truncate text-2xl font-bold sm:text-3xl">{ticker}</h1><span className="inline-flex items-center gap-2">{exchangeDisplayName(company.exchange) ? <Badge variant="outline">{exchangeDisplayName(company.exchange)}</Badge> : null}<Badge variant="outline">{company.currency}</Badge></span></div>
