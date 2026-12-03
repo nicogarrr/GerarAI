@@ -82,6 +82,47 @@ describe('researchRequest: timeout configurable', () => {
     );
   });
 
+  it('reintenta una vez tras un timeout propio por defecto', async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    }) as typeof fetch;
+
+    await assert.rejects(researchRequest('/api/contract', { timeoutMs: 4_000 }), /timeout de/);
+    assert.equal(calls, 2);
+  });
+
+  it('retryOnTimeout:false no reenvia la lectura tras un timeout', async () => {
+    let calls = 0;
+    const budgets: number[] = [];
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    }) as typeof fetch;
+
+    const started = Date.now();
+    await assert.rejects(
+      researchRequest('/api/contract', { timeoutMs: 4_000, retryOnTimeout: false }),
+      /timeout de 4000 ms.*reintenta en unos segundos/,
+    );
+    budgets.push(Date.now() - started);
+    assert.equal(calls, 1);
+    assert.ok(budgets[0] < 900, 'sin espera de backoff');
+  });
+
+  it('retryOnTimeout no se envia al backend ni afecta a lecturas con exito', async () => {
+    let seen: RequestInit | undefined;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seen = init;
+      return jsonResponse({ ok: true });
+    }) as typeof fetch;
+
+    const value = await researchRequest<{ ok: boolean }>('/api/contract', { timeoutMs: 4_000, retryOnTimeout: false });
+    assert.deepEqual(value, { ok: true });
+    assert.equal((seen as Record<string, unknown>).retryOnTimeout, undefined);
+  });
+
   it('usa 8s por defecto en GET de home/portfolio y permite override', async () => {
     let seenSignal: AbortSignal | undefined;
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {

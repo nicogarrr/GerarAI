@@ -19,6 +19,7 @@
     "open": "View the 20",
     "empty": "ProPicks has no eligible ideas right now.",
     "unavailable": "ProPicks ideas could not be loaded.",
+    "retry": "Retry",
     "partial": "ProPicks returned partial data; available ideas are shown.",
     "margin": "Margin {pct}",
     "quality": "Quality {score}/100",
