@@ -389,7 +389,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 record={initialDrift}
                 fetchRecord={getPlanDrift}
                 columnLabels={DRIFT_LABELS}
-                hiddenKeys={['base_currency', 'next_contribution_currency', 'next_contribution_basis']}
+                hiddenKeys={['base_currency', 'next_contribution_currency', 'next_contribution_basis', 'underweight_gaps']}
                 formatColumns={{...PLAN_FORMAT, ...DETAIL_FORMAT}}
                 maxKeys={24}
                 emptyMessage={t('plan.sections.driftEmpty')}

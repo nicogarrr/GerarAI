@@ -307,6 +307,15 @@ def test_plan_question_reads_plan_and_underweight_targets(db):
     assert response.llm_trace["provider_calls"] == 0
 
 
+def test_plan_question_empty_portfolio_shows_no_zero_gap(db):
+    """Cartera vacia: el chat lista el objetivo pero no un «hueco de $0.00»."""
+    _plan_setup(db, [{"kind": "ticker", "label": "BBB", "target_pct": 100, "band_pct": 5}])
+    db.commit()
+    response = asyncio.run(ChatService().answer(db, "Tengo 500 € este mes. Según mi plan, ¿qué compro?", "portfolio", None))
+    assert "BBB: 0,00 % actual frente a 100,00 % objetivo." in response.answer
+    assert "hueco de $0.00" not in response.answer
+
+
 def test_plan_question_without_plan_is_honest(db):
     response = asyncio.run(ChatService().answer(db, "Tengo 500 € este mes. Según mi plan, ¿qué compro?", "portfolio", None))
     assert "No tienes un plan de inversión guardado" in response.answer

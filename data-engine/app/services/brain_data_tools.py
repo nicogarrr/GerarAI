@@ -436,9 +436,10 @@ def _plan_answer(db: Session) -> ChatResponse:
     below = [d for d in drift["deviations"] if d["current_pct"] < d["target_pct"] - d["band_pct"]]
     if below:
         lines.append("Objetivos por debajo de su banda según tu plan:")
-        by_label = {x["label"]: x for x in drift["suggestions"] if x["direction"] == "buy"}
+        # El hueco bruto (sin tope de caja): la aportacion del mes no sale de la caja.
+        by_label = {x["label"]: x for x in drift.get("underweight_gaps", [])}
         for d in sorted(below, key=lambda d: d["deviation_pct"]):
-            amount = by_label.get(d["label"], {}).get("amount_base")
+            amount = by_label.get(d["label"], {}).get("gap_base")
             extra = f", hueco de {_money(amount, cur)} para llegar al objetivo" if amount is not None else ""
             lines.append(f"- {d['label']}: {_number(d['current_pct'])} % actual frente a {_number(d['target_pct'])} % objetivo{extra}.")
     elif drift["deviations"]:
