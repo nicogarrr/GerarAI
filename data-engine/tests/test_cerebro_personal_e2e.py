@@ -1218,3 +1218,75 @@ def test_extreme_pnl_variants_stay_outside_the_narrow_pattern():
     assert epm("Tu mayor pérdida es ASTS.", pack) == []
     assert epm("Tu peor inversión es ASTS.", pack) == []
     assert epm("ONDAS es tu peor posición.", pack) == []
+
+
+def test_dca_level_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import dca_level_mismatch as dlm
+
+    pack = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR, P&L +1.500,00 EUR (+60,0 %), precio 46,00 USD, nivel DCA RECORTE FUERTE (1 oct 2026).\n"
+            "- UBER (Uber Technologies), peso 12,0 %, valor 1.200,00 EUR, P&L -100,00 EUR (-7,7 %), precio 69,00 USD, nivel DCA 1X DCA (1 oct 2026).\n"
+            "- POOL (Pool Corporation), cierre 300,00 USD (24 oct 2026), valor justo 400,00 USD (Tesis publicada v2), margen de seguridad +25,0 %, nivel DCA 4X DCA (1 oct 2026).\n"
+            "- KKR (KKR & Co.), cierre 120,00 USD (24 oct 2026), valor justo 160,00 USD (Tesis publicada v2), margen de seguridad +25,0 %, nivel DCA 2X DCA (en formación) (1 oct 2026).\n"
+            "- BABA (Alibaba Group), peso 3,0 %, valor 300,00 EUR, P&L -100,00 EUR (-25,0 %), precio 34,50 USD, sin nivel DCA evaluado.")
+    # Atribuciones falsas: UBER no está en 4X DCA ni ASTS ni KKR.
+    assert dlm("UBER tiene nivel 4X DCA.", pack) == ["UBER"]
+    assert dlm("ASTS está en 4X DCA.", pack) == ["ASTS"]
+    assert dlm("KKR tiene nivel 4X DCA.", pack) == ["KKR"]
+    # Atribuciones correctas anclan («en formación» queda fuera de la etiqueta).
+    assert dlm("UBER tiene nivel DCA 1X DCA.", pack) == []
+    assert dlm("ASTS está en RECORTE FUERTE.", pack) == []
+    assert dlm("KKR tiene nivel 2X DCA.", pack) == []
+    # Etiqueta que el pack no usa: no se juzga aquí.
+    assert dlm("POOL está en RECORTE LIGERO.", pack) == []
+    # Ticker sin nivel evaluado en el pack: no se juzga aquí.
+    assert dlm("GOOG tiene nivel 4X DCA.", pack) == []
+    assert dlm("BABA tiene nivel 4X DCA.", pack) == []
+    # Pack sin niveles: no ancla.
+    assert dlm("UBER tiene nivel 4X DCA.", "sin niveles aquí") == []
+    # Una afirmación mala no frena el escaneo del resto.
+    assert dlm("UBER tiene nivel 4X DCA y ASTS está en 4X DCA.", pack) == ["UBER", "ASTS"]
+    # Un ticker no juzgable NO frena el resto.
+    assert dlm("GOOG tiene nivel 4X DCA y UBER tiene nivel 4X DCA.", pack) == ["UBER"]
+    # Variantes fuera del patrón estrecho: no se miden.
+    assert dlm("UBER no tiene nivel DCA evaluado.", pack) == []
+    assert dlm("El 4X DCA de POOL es reciente.", pack) == []
+    assert dlm("UBER sigue en 1X DCA.", pack) == []
+
+
+def test_dca_level_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="UBER tiene nivel DCA RECORTE FUERTE (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "nivel_dca_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: nivel_dca_no_anclado n=1 modelo=echo-model"]
+
+
+def test_dca_level_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="UBER tiene nivel DCA RECORTE FUERTE (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "nivel_dca_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: nivel_dca_no_anclado n=1 modelo=llm"]
+
+
+def test_dca_level_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "dca_level_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_niveles_dca_fallo" in msgs
