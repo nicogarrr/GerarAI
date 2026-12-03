@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   DialogContent,
   DialogDescription,
@@ -69,6 +69,11 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
 
 
   const [fieldErrors, setFieldErrors] = useState<TransactionFormErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  // Un símbolo inválido deja el foco en el botón: llévalo al buscador (dentro de este formulario).
+  useEffect(() => {
+    if (fieldErrors.symbol) formRef.current?.querySelector<HTMLElement>('#symbol')?.focus();
+  }, [fieldErrors]);
 
   // Alta por símbolo: si el buscador no encuentra la empresa (proveedor caído
   // o sin cuota, ticker poco común, mercado no cubierto) el diálogo era un
@@ -150,13 +155,15 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
             {ti('portfolio.addTransaction.description')}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Buscador con autocompletado: el componente compartido de la app
               (misma búsqueda del buscador global, gate F215 y debounce). */}
           <div className="space-y-2">
             <Label htmlFor="symbol" className="text-gray-300">{ti('portfolio.addTransaction.searchLabel')}</Label>
             <TickerSearchInput
               id="symbol"
+              invalid={!!fieldErrors.symbol}
+              describedBy="symbol-error"
               placeholder={ti('portfolio.addTransaction.searchPlaceholder')}
               value={searchQuery}
               onValueChange={(value) => {
@@ -183,7 +190,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
               </div>
             )}
             {fieldErrors.symbol && (
-              <p role="alert" className="text-sm text-red-400">{fieldErrors.symbol}</p>
+              <p id="symbol-error" role="alert" className="text-sm text-red-400">{fieldErrors.symbol}</p>
             )}
 
             {/* Acción seleccionada */}

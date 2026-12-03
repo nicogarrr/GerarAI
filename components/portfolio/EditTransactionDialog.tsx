@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -54,6 +54,11 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [fieldErrors, setFieldErrors] = useState<TransactionFormErrors>({});
+    const formRef = useRef<HTMLFormElement>(null);
+    // Un símbolo inválido deja el foco en el botón: llévalo al buscador (dentro de este formulario).
+    useEffect(() => {
+      if (fieldErrors.symbol) formRef.current?.querySelector<HTMLElement>('#symbol')?.focus();
+    }, [fieldErrors]);
 
     const [formData, setFormData] = useState(() => initialForm(transaction, f));
     // Cada apertura parte de lo guardado: antes, cancelar tras tocar campos
@@ -136,11 +141,13 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
                         {ti('portfolio.editTransaction.description')}
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
                     <div className="space-y-2">
                         <Label htmlFor="symbol" className="text-gray-300">{ti('portfolio.editTransaction.symbolLabel')}</Label>
                         <TickerSearchInput
                             id="symbol"
+                            invalid={!!fieldErrors.symbol}
+                            describedBy="symbol-error"
                             value={formData.symbol}
                             onValueChange={(value) => setFormData({ ...formData, symbol: value.toUpperCase() })}
                             onSelect={(stock) => setFormData({ ...formData, symbol: stock.symbol })}
@@ -148,7 +155,7 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
                             className="bg-gray-800 border-gray-700 text-gray-100"
                         />
                         {fieldErrors.symbol && (
-                            <p role="alert" className="text-sm text-red-400">{fieldErrors.symbol}</p>
+                            <p id="symbol-error" role="alert" className="text-sm text-red-400">{fieldErrors.symbol}</p>
                         )}
                     </div>
 

@@ -41,6 +41,21 @@ describe('EditTransactionDialog foco al abrir', () => {
     });
 });
 
+describe('EditTransactionDialog símbolo inválido', () => {
+    it('vaciar el símbolo marca el buscador, lo enlaza con su mensaje y le da el foco', async () => {
+        const dialog = await open({ ...base });
+        const input = dialog.querySelector<HTMLInputElement>('#symbol')!;
+        fireEvent.change(input, { target: { value: '' } });
+        await act(async () => {
+            fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar cambios' }).closest('form')!);
+        });
+        await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'));
+        const message = document.getElementById(input.getAttribute('aria-describedby')!);
+        expect(message).toHaveAttribute('role', 'alert');
+        expect(input).toHaveFocus();
+    });
+});
+
 describe('EditTransactionDialog comisiones', () => {
     beforeEach(() => updateTransaction.mockReset().mockResolvedValue(undefined));
 
