@@ -1433,6 +1433,45 @@ describe('registerManualDemoSplit', () => {
             expect(tradeCreate).toHaveBeenCalled();
         });
 
+        it('divergencia temporal y fila ganadora con OTRO payload -> PayloadConflictError desde recordRejection', async () => {
+            withAapl();
+            // La inserción del fill va bien, pero el re-play del libro dentro
+            // de la transacción descuadra: se graba el rechazo aparte y ahí
+            // aparece la fila ganadora con otro payload.
+            computeManualDemoAccount
+                .mockImplementationOnce(() => state)
+                .mockImplementation(() => ({ ...state, violations: ['descuadra'] }));
+            tradeCreate
+                .mockResolvedValueOnce([{}] as never)
+                .mockRejectedValueOnce({ code: 11000 });
+            tradeFindOne
+                .mockImplementationOnce(() => chainOf(null)) // comprobación previa
+                .mockImplementation(() => chainOf({ ...storedSplit, splitNew: 3, name: 'Split AAPL 3:1' }));
+            const m = await load();
+            const result = await m.registerManualDemoSplit(splitOrder());
+            expect(result).toMatchObject({ ok: false, field: 'clientOrderId' });
+        });
+
+        it('divergencia temporal y fila ganadora con el MISMO payload -> rechazo con el motivo persistido', async () => {
+            withAapl();
+            computeManualDemoAccount
+                .mockImplementationOnce(() => state)
+                .mockImplementation(() => ({ ...state, violations: ['descuadra'] }));
+            tradeCreate
+                .mockResolvedValueOnce([{}] as never)
+                .mockRejectedValueOnce({ code: 11000 });
+            tradeFindOne
+                .mockImplementationOnce(() => chainOf(null))
+                .mockImplementation(() => chainOf({
+                    ...storedSplit, status: 'rejected', executedAt: null,
+                    rejectReason: 'No hay posición abierta en AAPL: no hay nada que ajustar por el split.',
+                    requestPayload: { v: 1, kind: 'split', symbol: 'AAPL', ratioNew: 2, ratioOld: 1, executedAtMs: NOW },
+                }));
+            const m = await load();
+            const result = await m.registerManualDemoSplit(splitOrder());
+            expect(result).toMatchObject({ ok: true, outcome: 'rejected', reason: 'No hay posición abierta en AAPL: no hay nada que ajustar por el split.' });
+        });
+
         it('carrera real por el catch: clave duplicada con OTRO payload -> PayloadConflictError desde el catch', async () => {
             withAapl();
             tradeFindOne
