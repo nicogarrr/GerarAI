@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
+from app.core.source_urls import linkable_source_url
 from app.models.entities import Base, Company, Document, FinancialFact
 from app.services import wacc_input_service
 from app.services.wacc_input_service import WaccInputService
@@ -585,3 +586,54 @@ def test_ensure_traceable_wacc_only_refreshes_when_missing(db, monkeypatch):
 
     assert wacc_input_service.ensure_traceable_wacc(db, company) is None
     assert calls == ["AAPL"]
+
+
+def test_yfinance_source_document_carries_linkable_yahoo_url(db, monkeypatch):
+    """PR-F: el Document «Yahoo Finance market inputs» guarda la URL real de
+    la fuente (antes URL N/D en /research/sources, QA movil 3-dic-2026)."""
+
+    async def _market(self, ticker):
+        return {"beta": Decimal("1.24"), "market_cap": Decimal("3000000000000")}
+
+    _patch_no_yfinance(monkeypatch)
+    _patch_fred(monkeypatch, _StubFred(configured=True))
+    monkeypatch.setattr(WaccInputService, "_yfinance_market_inputs", _market)
+    company = _company(db)
+    _run(WaccInputService().refresh(db, company))
+    document = db.scalar(
+        select(Document).where(
+            Document.company_id == company.id,
+            Document.source_type == "yfinance",
+        )
+    )
+    assert document is not None
+    assert document.source_url == "https://finance.yahoo.com/quote/AAPL"
+    # La URL pasa el filtro de lectura de /research/sources (no es fabricada).
+    assert linkable_source_url(document.source_url) == document.source_url
+
+
+def test_yfinance_source_document_url_uses_yahoo_symbol_suffix(db, monkeypatch):
+    """La URL usa el simbolo Yahoo (TEF.MC), no el ticker interno (TEF)."""
+
+    async def _market(self, ticker):
+        return {"beta": Decimal("0.9")}
+
+    _patch_no_yfinance(monkeypatch)
+    _patch_fred(monkeypatch, _StubFred(configured=True))
+    monkeypatch.setattr(WaccInputService, "_yfinance_market_inputs", _market)
+    tef = Company(
+        ticker="TEF", name="Telefonica", exchange="BME", currency="EUR",
+        sector="Telco", industry="Telco", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(tef)
+    db.commit()
+    _run(WaccInputService().refresh(db, tef))
+    document = db.scalar(
+        select(Document).where(
+            Document.company_id == tef.id,
+            Document.source_type == "yfinance",
+        )
+    )
+    assert document is not None
+    assert document.source_url == "https://finance.yahoo.com/quote/TEF.MC"
