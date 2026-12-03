@@ -68,46 +68,21 @@ def position_change_cluster_title(ticker: str | None, source: str, count: int) -
 from app.services.company_aliases import LINK_ABOUT, LINK_RELATED, CompanyLink, find_alias_link, find_links
 from app.services.thesis_graph_service import ThesisGraphService
 from app.services.ticker_news_lane import (
-    STRICT_NAME_PATTERNS as STRICT_TICKERS,
-)
-from app.services.ticker_news_lane import (
+    _AMBIGUOUS_TICKERS,
+    _COMMON_WORD_TICKERS,
     company_mentioned,
     fails_strict_name,
     is_competitor_only,
     is_law_firm_solicitation,
 )
+from app.services.ticker_news_lane import (
+    STRICT_NAME_PATTERNS as STRICT_TICKERS,
+)
 
 _NAME_NOISE = {"inc", "corp", "corporation", "co", "company", "ltd", "plc", "sa", "nv", "ag", "the", "group", "holdings", "holding", "limited", "sme", "s.a."}
 
-# Siglas que son palabras o abreviaturas comunes: solo vinculan con cashtag,
-# «(NYSE: X)» o el nombre distintivo de la empresa; el contexto no basta.
-_AMBIGUOUS_TICKERS = {
-    "A", "ALL", "IT", "ON", "ARE", "FOR", "AI", "EU", "UK", "US", "FED", "GDP", "CEO", "CFO", "NHS",
-    "T", "F", "C", "V", "K", "D", "NOW", "ONE", "TWO", "WELL", "REAL", "LOVE", "BIG", "CAT", "HAS",
-    "SO", "BE", "BY", "AN", "AS", "AT", "DO", "GO", "IF", "IN", "OR", "TV", "PM", "AM", "MAN", "OUT",
-    "NEW", "OLD", "TOP", "LOW", "HIGH", "FAST", "GOOD", "BEST", "CASH", "FUN", "PLAY", "SEE", "CAN",
-}
-
-# Tickers del catalogo real (1.096 tickers de 4+ letras, 3-dic-2026) que son
-# palabras comunes del diccionario (cruce con el top-10k del ingles por
-# frecuencia; presentes tambien palabras corrientes del espanol: ALTO, PARA,
-# ECHO). Para estas, la sigla suelta en mayusculas NO basta: un titular en
-# mayusculas convierte cualquier palabra en «ticker» («... MILL SITE FOR ..."
-# vinculado a SiteOne; «HEAVY SNOW ..." a Snowflake). Se exige proximidad
-# financiera (_near_finance_word), igual que a los tickers de 2-3 letras.
-# Excluidas del cruce por NO ser palabra de diccionario (marca o jerga; el
-# name-token ya las cubre): ALOT, CDNA, CNET, COMM, DELL, EBAY, GOOGLE, META,
-# MRNA. Y por estar ya en _AMBIGUOUS_TICKERS (mas estrictas: siempre exigen
-# cashtag/bolsa/nombre): CASH, FAST, LOVE, PLAY, WELL.
-_COMMON_WORD_TICKERS = {
-    "ACRE", "ALEX", "ALTO", "APPS", "BALL", "BILL", "BLUE", "BOOM", "CAKE", "CALM",
-    "CART", "CENT", "CHEF", "COIN", "COLD", "COST", "CUBE", "DASH", "DECK", "DOCS",
-    "ECHO", "EXPO", "FARM", "FIVE", "FLEX", "FLUX", "FORM", "FOUR", "GOLF", "GRAB",
-    "HALO", "HOME", "HOOD", "JACK", "JAZZ", "KEYS", "KIDS", "LINE", "LITE", "LOAN",
-    "MIND", "NEON", "ONTO", "PARA", "PATH", "PAYS", "PENN", "PINS", "PLUG", "PLUS",
-    "POOL", "POST", "QUAD", "RAIL", "RICK", "ROCK", "RYAN", "SAFE", "SAIL", "SHOP",
-    "SITE", "SNOW", "TEAM", "TECH", "TILE", "TREE", "TRIP", "UNIT", "WASH", "WING",
-}
+# _AMBIGUOUS_TICKERS y _COMMON_WORD_TICKERS viven en ticker_news_lane
+# (company_mentioned los consulta; import circular si estuvieran aqui).
 
 _FINANCE_WORDS = re.compile(
     r"^(stocks?|shares?|equity|earnings|dividends?|guidance|ipo|trading|trades?|traded|halted|"
