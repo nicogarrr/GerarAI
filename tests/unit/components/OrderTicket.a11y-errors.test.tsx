@@ -72,6 +72,34 @@ describe('Ticket de operación: errores accesibles', () => {
         expect(screen.getByLabelText('Símbolo')).not.toHaveAttribute('aria-invalid');
         expect(screen.getByLabelText('Símbolo')).not.toHaveAttribute('aria-describedby');
     });
+    it('cantidad no numérica marca la cantidad y no el precio', () => {
+        const { form } = setup();
+        fill({ quantity: 'abc' });
+        fireEvent.submit(form);
+        expect(screen.getByLabelText('Cantidad')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByLabelText('Cantidad')).toHaveFocus();
+        expect(screen.getByLabelText('Precio por acción')).not.toHaveAttribute('aria-invalid');
+    });
+
+    it('precio cero marca el precio y no la cantidad', () => {
+        const { form } = setup();
+        fill({ price: '0' });
+        fireEvent.submit(form);
+        expect(screen.getByLabelText('Precio por acción')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByLabelText('Precio por acción')).toHaveFocus();
+        expect(screen.getByLabelText('Cantidad')).not.toHaveAttribute('aria-invalid');
+    });
+
+    it('fecha de ejecución vacía marca la fecha y no el precio', () => {
+        const { form } = setup();
+        fill({});
+        fireEvent.change(screen.getByLabelText('Fecha de ejecución'), { target: { value: '' } });
+        fireEvent.submit(form);
+        expect(screen.getByLabelText('Fecha de ejecución')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByLabelText('Fecha de ejecución')).toHaveFocus();
+        expect(screen.getByLabelText('Precio por acción')).not.toHaveAttribute('aria-invalid');
+    });
+
     it('nombre vacío marca el nombre, no el símbolo', () => {
         const { form } = setup();
         fill({ name: ' ' });
