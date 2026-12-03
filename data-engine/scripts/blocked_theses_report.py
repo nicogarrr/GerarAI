@@ -124,8 +124,15 @@ def classify(thesis: ThesisVersion) -> dict:
             causes.append(f"drivers: {reason}")
 
     if not causes:
-        causes.append("sin causa declarada en valuation_basis")
-        actions.append("abrir la ficha y revisar el trace antes de regenerar")
+        # Un draft sin `valuation_basis` no es "sin causa": la generación no
+        # llegó a persistir la valoración. Se declara para que la cola no
+        # esconda el caso y la acción sea regenerar, no adivinar.
+        if not basis:
+            causes.append("sin valoración persistida (generación incompleta)")
+            actions.append("regenerar la tesis y revisar el trace")
+        else:
+            causes.append("sin causa declarada en valuation_basis")
+            actions.append("abrir la ficha y revisar el trace antes de regenerar")
 
     return {
         "missing_inputs": missing,

@@ -155,7 +155,7 @@ def test_classifies_fcf_audit_consensus_and_unknown(world):
     assert any("normalized_fcf_or_fcf_margin" in cause for cause in by_ticker["FCF"]["causes"])
     assert any("auditoría" in cause for cause in by_ticker["AUDIT"]["causes"])
     assert any("consenso fuera de rango" in cause for cause in by_ticker["CONS"]["causes"])
-    assert by_ticker["UNK"]["causes"] == ["sin causa declarada en valuation_basis"]
+    assert by_ticker["UNK"]["causes"] == ["sin valoración persistida (generación incompleta)"]
     assert report["total"] == 4
     assert report["by_status"]["draft"] == 2
 
