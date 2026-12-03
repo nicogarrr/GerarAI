@@ -336,17 +336,18 @@ def test_card_cik_sigla_ambigua_rechazada(db, monkeypatch, ticker, cik, entity):
 
 def test_sin_cik_en_ficha_no_hay_atajo_mutante_q2(db, monkeypatch):
     """Fija el mutante Q2 del auditor: quitar la condición company_cik del
-    atajo lo dejaba pasar. Ficha AI/«AI» SIN cik (el CIK llega resuelto solo
-    por ticker, identidad NO probada): aunque la sigla casara, no hay atajo.
+    atajo lo dejaba pasar. Ficha «BBVA» SIN cik (el CIK llega resuelto solo
+    por ticker, identidad NO probada): la sigla casa perfectamente, pero sin
+    CIK contrastado en la ficha NO hay atajo: fail closed.
     """
-    company = _company(db, "AI", "AI", exchange="BME")  # cik=None
+    company = _company(db, "BBVA", "BBVA", exchange="BME")  # cik=None
     service = ThesisEvidenceService()
     monkeypatch.setattr(
         service, "_fetch_company_facts",
-        lambda _cik: _gaap_payload(1577526, "C3.ai, Inc."),
+        lambda _cik: _gaap_payload(842180, "Banco Bilbao Vizcaya Argentaria, S.A."),
     )
 
-    block = service._ingest_fundamentals(db, company, "0001577526")
+    block = service._ingest_fundamentals(db, company, "0000842180")
 
     assert block["status"] == "pending"
     assert block["identity_rejected"] is True
