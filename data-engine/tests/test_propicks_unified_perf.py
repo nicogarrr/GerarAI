@@ -267,7 +267,14 @@ def test_latest_pb_lateral_sql_shape_and_tenant_scope(db):
     assert "JOIN LATERAL" in sql and "ORDER BY calculated_metrics.period DESC LIMIT" in sql
     assert "calculated_metrics.tenant_id =" in sql
     assert "calculated_metrics.id DESC" not in sql      # con tenant no hay desempate por id
-    assert 7 in captured["params"].values()
+    params = captured["params"]
+    assert 7 in params.values()
+    assert "price_to_book" in params.values() and "valuation-v1" in params.values()
+    assert "calculated_metrics.metric =" in sql and "calculated_metrics.definition_version =" in sql
+    import re
+
+    limit_name = re.search(r"LIMIT %\((\w+)\)s", captured["sql"]).group(1)
+    assert params[limit_name] == 1
 
 
 def test_latest_pb_lateral_without_tenant_keeps_id_tiebreak():
@@ -305,11 +312,18 @@ def test_latest_pb_lateral_returns_rows_by_company():
         info = {"tenant_id": 1}
 
         def scalars(self, stmt):
-            calls.append(1)
+            calls.append(stmt)
             return Result([10, 20] if len(calls) == 1 else rows)
 
     got = adapter._latest_pb_lateral(FakeDb(), [1, 2])
     assert set(got) == {1, 2}
+    from sqlalchemy.dialects import postgresql
+
+    final = calls[1].compile(dialect=postgresql.dialect())
+    final_sql = " ".join(str(final).split())
+    assert "calculated_metrics.id IN" in final_sql
+    assert "calculated_metrics.tenant_id =" in final_sql      # la lectura final por id tambien va acotada al tenant
+    assert 1 in final.params.values()
 
 
 def _first_call_pg(db, monkeypatch):
