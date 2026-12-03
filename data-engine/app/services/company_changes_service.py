@@ -8,7 +8,7 @@ la aporta el cliente (``since``); aqui no se guarda estado.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -23,16 +23,42 @@ MAX_ITEMS = 8
 
 _PERIOD_FY = re.compile(r"^FY\s*(\d{4})$", re.IGNORECASE)
 _PERIOD_Q = re.compile(r"^Q([1-4])\s*(\d{4})$", re.IGNORECASE)
+_PERIOD_Q_STRICT = re.compile(r"Q[1-4]")
+
+# Ventana del periodo anterior comparable: lo justo para el inmediatamente
+# previo (un anio fiscal o hasta 4 trimestres), con holgura de calendario.
+# FY se mide en dias sobre la fecha fin; Q en trimestres naturales.
+_FY_GAP_MIN, _FY_GAP_MAX = 150, 550
+_Q_GAP_MAX = 4
 
 
 def _period_slot(period: str | None) -> tuple[str, int] | None:
-    """(tipo, indice) de un periodo: FY2025 -> ("FY", 2025); Q3 2026 -> ("Q", 2026*4+2).
+    """(tipo, indice) comparable de un periodo.
+
+    Formatos reales de produccion:
+    - Ingesta SEC/XBRL: "<fecha fin>:FY" y "<fecha fin>:Qn" (money_flows.period_label).
+      El indice sale de la fecha fin (anio*366+dia para FY; anio*4+trimestre
+      natural para Q), nunca del n fiscal: el Q1 fiscal puede caer en cualquier
+      trimestre natural, y lo que importa es la distancia temporal real.
+    - sector_inputs / long_term_model: "FY2025" y "Q3 2026".
 
     Periodo que no se reconoce -> None: no se sabe a que distancia esta de otro.
     """
     text = (period or "").strip()
+    if ":" in text:
+        end, _, fp = text.rpartition(":")
+        fp = fp.strip().upper()
+        try:
+            end_date = date.fromisoformat(end.strip())
+        except ValueError:
+            return None
+        if fp == "FY":
+            return "FY", end_date.year * 366 + end_date.timetuple().tm_yday
+        if _PERIOD_Q_STRICT.fullmatch(fp):
+            return "Q", end_date.year * 4 + (end_date.month - 1) // 3
+        return None
     if m := _PERIOD_FY.match(text):
-        return "FY", int(m.group(1))
+        return "FY", int(m.group(1)) * 366
     if m := _PERIOD_Q.match(text):
         return "Q", int(m.group(2)) * 4 + int(m.group(1)) - 1
     return None
@@ -51,14 +77,18 @@ def _previous_comparable(new_period: str, history: list[Any]) -> Any | None:
     if new_slot is None:
         return None
     kind, idx = new_slot
-    span = 1 if kind == "FY" else 4
     best: Any | None = None
     best_idx = -1
     for row in history:  # history viene del mas reciente al mas antiguo guardado
         slot = _period_slot(row.period)
-        if slot is None or slot[0] != kind or not (idx - span <= slot[1] < idx):
+        if slot is None or slot[0] != kind:
             continue
-        if slot[1] > best_idx:
+        gap = idx - slot[1]
+        if kind == "FY":
+            comparable = _FY_GAP_MIN <= gap <= _FY_GAP_MAX
+        else:
+            comparable = 1 <= gap <= _Q_GAP_MAX
+        if comparable and slot[1] > best_idx:
             best, best_idx = row, slot[1]
     return best
 
