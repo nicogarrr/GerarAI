@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from app.models import Company, NewsEvent
+from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
 from app.services.news_headline_translation import display_translation, original_headline
 
 WINDOW = timedelta(hours=48)
@@ -202,6 +203,95 @@ def _normalized_source(source: str) -> str:
     return "".join(ch for ch in source.upper() if ch.isalnum())
 
 
+# Detector «titular claramente inglés» para el guard de la ráfaga. Iterado
+# contra los 65 grupos del dry-run de prod (3-dic-2026) y la ráfaga real de
+# Business Wire (Think on Your Feet/Jazz, 6 idiomas):
+# - >= 2 stopwords de alta precisión: dejaba vivos 12/15 grupos FP (los
+#   titulares telegráficos de agencia no usan stopwords).
+# - Solo fracción de vocabulario frecuente (top-9.884, google-10k de #6784):
+#   pinta de inglés traducciones reales, porque el vocabulario corto colisiona
+#   entre idiomas («un», «de», «por», «par», «coach», «communication» están
+#   en la lista inglesa) y una marca inglesa infla los hits.
+# Versión medida: fracción >= 0,5 sobre tokens alfabéticos (>= 4, sin tokens
+# de la empresa) Y menos de 2 marcadores claramente NO ingleses. Con eso:
+# 15/15 grupos FP del dry-run quedan separados y 5/5 traducciones fusionan,
+# y la ráfaga Think/Jazz original sigue fusionando.
+_EN_DENSE_MIN_TOKENS = 4
+_EN_DENSE_MIN_FRACTION = 0.5
+
+# Palabras-función frecuentes de otros idiomas. Algunas existen como tokens
+# sueltos en inglés («de», «un», «par»); por eso hacen falta >= 2 marcadores
+# para descartar el inglés: un titular inglés con «Las Vegas» marca 1, una
+# traducción real marca 2 o más. Fuera quedan las colisiones directas de
+# uso común en inglés («son», «plus», «on», «die»-verbo).
+_NON_EN_MARKERS = frozenset({
+    # español
+    "de", "el", "la", "los", "las", "un", "una", "unos", "unas", "del", "que",
+    "con", "por", "para", "sus", "es", "este", "esta", "estos", "estas",
+    "ese", "esa", "tras", "ante", "segun", "mas", "ya", "hace", "desde",
+    "hasta", "donde", "cuando", "quien", "cual", "cuales", "pero",
+    "tambien", "muy", "sobre", "entre", "nos", "una", "su", "como",
+    # francés
+    "le", "les", "des", "une", "et", "est", "dans", "du", "au", "aux",
+    "ce", "cet", "cette", "ces", "qui", "quoi", "dont", "ou", "avec",
+    "sans", "sous", "chez", "vers", "pour", "pas", "tout", "tous",
+    "toute", "toutes", "ses", "sa", "mon", "ma", "mes", "leur", "leurs",
+    "nous", "vous", "il", "elle", "ils", "elles", "ne", "se", "fait",
+    "etre", "sont", "ont", "sur",
+    # alemán
+    "der", "das", "den", "dem", "ein", "eine", "einer", "einem", "einen",
+    "und", "ist", "im", "zu", "mit", "fur", "auf", "von", "als", "auch",
+    "sich", "nicht", "nach", "wie", "vor", "uber", "unter", "zwischen",
+    "gegen", "ohne", "bei", "aus", "zum", "zur", "vom", "beim", "wir",
+    "sie", "ich", "ja", "nein", "kein", "keine", "wird", "werden",
+    "wurde", "sind", "hat", "haben",
+    # italiano
+    "il", "lo", "gli", "lei", "lui", "che", "per", "alla", "nella",
+    "delle", "degli", "dello", "sul", "sulla", "nel", "nelle", "dai",
+    "dei", "di", "da", "in", "un", "uno", "questo", "questa", "quello",
+    "quella", "sono", "come", "anche", "piu", "molto", "dove", "quando",
+    # portugués
+    "uma", "das", "dos", "nas", "nos", "pelo", "pela", "como", "mais",
+    "menos", "muito", "muita", "este", "isto", "isso", "aquilo", "seu",
+    "sua", "seus", "suas", "dele", "dela", "eles", "elas", "voce",
+    "tambem", "onde", "entao", "assim", "depois", "antes",
+    # neerlandés
+    "het", "een", "van", "voor", "met", "zijn", "deze", "dit", "dat",
+    "die", "ook", "als", "aan", "bij", "uit", "over", "onder", "tussen",
+    "tegen", "zonder", "naar", "door", "om", "nu", "nog", "wel", "niet",
+    "wordt", "worden", "heeft", "hebben", "zij", "wij", "hun",
+    # húngaro / polaco / checo (función frecuente)
+    "az", "egy", "hogy", "nem", "meg", "van", "csak", "mar", "meg",
+    "oraz", "nie", "jest", "dla", "pod", "nad", "przy", "przez",
+    "tym", "tego", "ich", "ale", "tak", "juz", "pan", "pani",
+    "jako", "byc", "maja", "sa", "som", "bol", "bola", "su", "ich",
+})
+
+
+def _english_dense(text: str, company_tokens: set[str]) -> bool:
+    tokens = [
+        token
+        for token in _TOKEN_RE.findall(_normalize(text))
+        if token.isalpha() and len(token) >= 2 and token not in company_tokens
+    ]
+    if len(tokens) < _EN_DENSE_MIN_TOKENS:
+        return False
+    if sum(1 for token in tokens if token in _NON_EN_MARKERS) >= 2:
+        return False
+    hits = sum(1 for token in tokens if token in FREQUENT_ENGLISH_WORDS)
+    return hits / len(tokens) >= _EN_DENSE_MIN_FRACTION
+
+
+def _wire_pair_allowed(text_a: str, text_b: str, company_tokens: set[str]) -> bool:
+    """La ráfaga mismo-minuto existe para juntar TRADUCCIONES de la misma nota
+    de prensa; una agencia publica como mucho una versión inglesa de cada
+    nota, así que dos titulares ambos claramente ingleses y sin solape de
+    firma son dos notas distintas."""
+    return not (
+        _english_dense(text_a, company_tokens) and _english_dense(text_b, company_tokens)
+    )
+
+
 def _wire_burst_key(event: NewsEvent, company: Company | None) -> tuple | None:
     """(empresa, fuente, minuto) de una posible ráfaga multilingüe, o None.
 
@@ -244,7 +334,14 @@ def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | No
             return group
         if same_story(group.signature, sig, group.event.date, event.date):
             return group
-        if wire_key is not None and _wire_burst_key(group.event, group.company) == wire_key:
+        if (
+            wire_key is not None
+            and _wire_burst_key(group.event, group.company) == wire_key
+            and _wire_pair_allowed(
+                original_headline(group.event), original_headline(event),
+                _company_tokens(company.ticker if company else None, company),
+            )
+        ):
             return group
     return None
 
@@ -322,6 +419,13 @@ class StoryClusterIndex:
                 return group
             if same_story(group.signature, sig, group.event.date, event.date):
                 return group
-            if wire_key is not None and _wire_burst_key(group.event, group.company) == wire_key:
+            if (
+                wire_key is not None
+                and _wire_burst_key(group.event, group.company) == wire_key
+                and _wire_pair_allowed(
+                    original_headline(group.event), original_headline(event),
+                    _company_tokens(company.ticker if company else None, company),
+                )
+            ):
                 return group
         return None

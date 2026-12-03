@@ -379,3 +379,157 @@ class TestRafagaMultilingueMismoMinuto:
             self._wire_event("Visita al cliente principal", base, source="manual"),
         ]
         assert self._cluster(events, company) == 2
+
+
+class TestGuardInglesDensoRafaga:
+    """Guard de la ráfaga mismo-minuto (dry-run #6796 en prod, 3-dic-2026):
+    dos titulares AMBOS claramente ingleses con firmas disjuntas son dos
+    notas de prensa distintas — la agencia publica como mucho una versión
+    inglesa por nota. Los 20 casos son los grupos reales «multilingüe-o-FP»
+    del dry-run (410.384 eventos, 30 días): 15 FP reales (100% ingleses,
+    no fusionan) y 5 traducciones legítimas (mezclan idiomas, fusionan).
+    """
+
+    def _company(self) -> Company:
+        return Company(
+            id=7, ticker="BRK.B", name="Berkshire Hathaway", exchange="NYSE",
+            currency="USD", company_type="holding", valuation_model="unassigned",
+        )
+
+    def _event(self, title: str, date: datetime) -> NewsEvent:
+        return NewsEvent(
+            tenant_id=1, company_id=self._company().id, title=title, source="Business Wire",
+            url="https://example.com/wire", date=date,
+            metadata_={"connector": "rss", "date_source": "source"},
+        )
+
+    def _cluster(self, titles: list[str]) -> int:
+        company = self._company()
+        base = NOW.replace(hour=14, minute=0, second=0, microsecond=0)
+        index = StoryClusterIndex()
+        visibles = 0
+        for title in titles:
+            event = self._event(title, base)
+            sig = event_signature(event, company)
+            group = index.find(event, company, sig)
+            if group is not None:
+                absorb(group, event)
+            else:
+                index.add(StoryGroup(event=event, company=company, signature=sig, text_key=exact_key(original_headline(event))))
+                visibles += 1
+        return visibles
+
+    TRADUCCIONES = [
+        [
+            "Az SGCA a kommunikációs kiválóságot díjazza Ázsiában, Európában és az arab világban",
+            "Plebiscyt SGCA wyróżnia doskonałość komunikacyjną w Azji, Europie i świecie arabskim",
+            "SGCA oceňuje mimořádné výsledky v oblasti komunikace v Asii, Evropě a arabském světě",
+        ],
+        [
+            "L'SGCA premia l'eccellenza nella comunicazione in Asia, Europa e nel mondo arabo",
+            "SGCA huldigt uitmuntendheid op het gebied van communicatie in Azië, Europa en de Arabische wereld",
+        ],
+        [
+            "Rimini Street獲CANUT第三方維護綱要協議授權",
+            "CANUT wybiera Rimini Street jako dostawcę zewnętrznej obsługi na podstawie umowy ramowej",
+        ],
+        [
+            "Rimini Street erhält Rahmenvertrag für Drittanbieter-Wartung von CANUT",
+            "Rimini Street obtiene un acuerdo marco de CANUT para prestar servicios de soporte a terceros",
+        ],
+        [
+            "IVE’s GAEUL to Host New Documentary as AI Avatar from Contents Lab HU, Targeting the Chinese-Language Market",
+            "IVE秋天化身AI主持人 瞄準華語市場的韓國新創跨界虎傳媒推出新型態節目",
+        ],
+    ]
+
+    NOTAS_DISTINTAS = [
+        [
+            "GumGum Launches Agency Partnerships Team to Accelerate Mindset Adoption and Integrations",
+            "Rimini Street Awarded CANUT Third-Party Maintenance Framework Agreement",
+            "Airalo Releases 2026 Travel Report: Coolcations, Asia’s Surge, and Regional Dupes Reshape North American Travel",
+            "TD SYNNEX Report: AI Spending Is Surging, but Revenue Isn’t Keeping Pace",
+        ],
+        [
+            "Triple-I Multistate Legal System Abuse Campaign Wins Gold MarCom Award for Integrated Marketing",
+            "Forrester Unveils New Integration With Slack at Its Technology & Innovation Forum East",
+        ],
+        [
+            "Versigent CFO to Participate in RBC Capital Markets Global Industrials Conference on November 17",
+            "Vistance Networks Announces CEO Succession Plan",
+        ],
+        [
+            "USA TODAY Co. Announces Third Quarter Results, $100 Million Cost Reduction Program & Plans to Opportunistically Repurchase Shares",
+            "Sprinklr Bolsters Leadership Suite with the Addition of Three Senior Leaders to Help Accelerate Innovation, Drive Transformation",
+            "New Research: Enterprises Embrace NaaS and MNS, but Observability and Compliance Gaps Persist",
+        ],
+        [
+            "Experian's New Documentary RECLAIM Shows How Financial Access and Innovation Are Creating Opportunity Around the World",
+            "GainbridgeSM Appoints Peter Bishop as Vice President of Marketing",
+            "Telecom Carriers Move Toward Unified, AI-based Architectures",
+            "World Wide Technology Announces Partnership with Rising U.S. Star Amateur Golfer Jay Leng Jr.",
+            "Beacon Holdings Secures Strategic Investment from CPP Investments to Scale AI Across the Real Economy",
+        ],
+        [
+            "proteanTecs Appoints Head of Cadence Japan Toshifumi Kaneko to Advisory Board",
+            "GeoLinks Bets Big on Las Vegas, Announces Plans for 16-Tower Licensed Spectrum Network",
+        ],
+        [
+            "Grindr Inc. Reports Third Quarter 2026 Revenue Growth of 22%, Raises 2026 Guidance and Provides Initial 2027 Outlook",
+            "Pattern Named to the 2026 America's Top 100 Most Loved Workplaces®, as Featured in the Wall Street Journal",
+            "MNTN to Participate in Upcoming Investor Conferences",
+            "Arlo Reports Third Quarter 2026 Results",
+        ],
+        [
+            "PROG Holdings, Inc. Declares Dividend",
+            "Cable One Reports Third Quarter 2026 Results",
+        ],
+        [
+            "John Cena and Chime® Make the Holidays the Most Rewarding Time of the Year with New Campaign",
+            "Fiber Broadband Association Opens Registration for Fiber Connect 2027",
+        ],
+        [
+            "Snap a Pizza Pic, Get a FREE Pizza: Customers Help Papa Johns on Its Journey to Better",
+            "Alliant Insurance Services Wins Platinum MarCom Award for “The Art of Risk” Campaign at RIMS RISKWORLD® 2026",
+        ],
+        [
+            "Nextdoor to Participate in Upcoming Investor Conferences",
+            "Bilt Introduces the Operating System for Neighborhoods, Bilt Neighborhood OS™, Connecting Businesses and Communities to Neighborhoods",
+        ],
+        [
+            "Kinsta Launches Vulnerability Protection, Powered by Patchstack, to Protect WordPress Sites at No Extra Cost",
+            "PHY Wireless and Nova Mobile Systems Bring Ultra-Low-Power Location Intelligence to Next-Generation IoT Tracking",
+        ],
+        [
+            "Blue Buffalo’s Love Made Fresh Gives Dogs a Seat at the Thanksgiving Table with Limited-Edition Dinnerware Collection",
+            "Keysight Expands High-Power Test Portfolio for Broader Power Validation",
+            "Orvera AI Named Highly Commended for CX Transformation of the Year at the CX Awards 2026",
+        ],
+        [
+            "Astronics Corporation Reports Record Operating Income on 28% Sales Growth for Third Quarter 2026",
+            "Ooma Schedules Release of Third Quarter Fiscal 2027 Results",
+        ],
+    ]
+
+    def test_traducciones_legitimas_fusionan(self):
+        for titles in self.TRADUCCIONES:
+            assert self._cluster(titles) == 1, titles[0]
+
+    def test_notas_distintas_en_ingles_no_fusionan(self):
+        for titles in self.NOTAS_DISTINTAS:
+            assert self._cluster(titles) == len(titles), titles[0]
+
+    def test_plantilla_resultados_la_rechaza_la_rafaga(self):
+        # VTEX vs Consensus (dry-run 21:01): la ráfaga los rechaza por ambos
+        # ingleses; que en portada acaben juntos es obra de same_story
+        # (contención 0,714 entre plantillas de resultados trimestrales),
+        # regla distinta y anterior a este guard — deuda candidata aparte.
+        from app.services.news_story_cluster import _company_tokens, _wire_pair_allowed
+
+        company = self._company()
+        ctokens = _company_tokens(company.ticker, company)
+        assert not _wire_pair_allowed(
+            "VTEX Reports Third Quarter 2026 Financial Results",
+            "Consensus Cloud Solutions, Inc. Reports Third Quarter 2026 Results; Releases Q4 2026 Guidance",
+            ctokens,
+        )
