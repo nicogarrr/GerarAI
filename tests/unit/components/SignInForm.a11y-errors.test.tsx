@@ -81,7 +81,9 @@ describe('SignInForm: errores accesibles', () => {
         fireEvent.change(screen.getByLabelText('Email'), { target: { value: EMAIL } });
         fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: PASSWORD } });
         fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('red caída');
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('No se pudo iniciar sesión');
+        expect(alert).toHaveTextContent('red caída');
         await waitFor(() => expect(screen.getByLabelText('Contraseña')).toHaveFocus());
     });
 
