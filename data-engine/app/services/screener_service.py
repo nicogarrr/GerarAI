@@ -605,8 +605,9 @@ class ScreenerService:
                         "passed": passed,
                     }
                     # El valor extremo sigue cumpliendo y visible; la marca
-                    # solo pide a la UI etiquetarlo como extraordinario.
-                    if is_extraordinary(criterion["left"], left_value):
+                    # solo pide a la UI etiquetarlo como extraordinario, y
+                    # solo cuando cumple: un NO CUMPLE ya se explica solo.
+                    if passed and is_extraordinary(criterion["left"], left_value):
                         criterion_entry["extraordinary"] = True
                     criterion_results.append(criterion_entry)
                 except MissingVariables as exc:
