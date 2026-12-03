@@ -47,6 +47,11 @@ export const BACKEND_ERROR_THESIS_KEY_LITERALS = [
   'errors.backendThesis.generationFailedRef',
 ] as const;
 
+export const BACKEND_ERROR_ADMISSION_KEY_LITERALS = [
+  'errors.backendAdmission.concurrentTenant',
+  'errors.backendAdmission.capacityBusy',
+] as const;
+
 /** Mensaje exacto del motor (en minúsculas) → clave de diccionario. */
 const VALIDATION_MESSAGES: [string, ValidationKey][] = [
   ['currency must be a currency code such as eur, usd or gbp', 'currencyCode'],
@@ -65,6 +70,7 @@ const VALIDATION_MESSAGES: [string, ValidationKey][] = [
 // el recuento de literales.
 const validationTexts: { [key: string]: string } = esErrors.backendValidation;
 const thesisTexts: { [key: string]: string } = esErrors.backendThesis;
+const admissionTexts: { [key: string]: string } = esErrors.backendAdmission;
 
 const GENERIC = 'No se pudo completar la operación. Inténtalo de nuevo.';
 const ENGINE_DOWN = 'El motor de análisis no responde ahora mismo. Reintenta en unos segundos.';
@@ -105,6 +111,10 @@ for (const [message, key] of VALIDATION_MESSAGES) EXACT[message] = validationTex
 
 // Huecos de tesis (2026-11-14), también desde el diccionario.
 EXACT['expert team is off'] = thesisTexts.expertTeamOff;
+
+// Compuerta de admision del motor (429/503): hay otras consultas en curso, no es una caida.
+EXACT['too many concurrent tenant requests'] = admissionTexts.concurrentTenant;
+EXACT['database request capacity busy'] = admissionTexts.capacityBusy;
 
 /** Sujeto de «X not found» → español. */
 const NOT_FOUND_SUBJECT: Record<string, string> = {

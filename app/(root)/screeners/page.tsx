@@ -25,6 +25,7 @@ import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { SubmitButton } from '@/components/screeners/SubmitButton';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getErrorMessage } from '@/lib/types/errors';
+import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import type { Formatters } from '@/lib/format';
 import { getFormat, getT } from '@/lib/i18n/server';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -114,7 +115,7 @@ async function ResultsSection({ query, operator, incompleteRun, requestedPage, r
     if (isBackendUnavailableError(error)) {
       return <BackendOffline feature="Screeners" retryHref="/screeners" />;
     }
-    screenError = getErrorMessage(error) || t('screener.screens.formulaInvalid');
+    screenError = (await backendMessageForRequest(getErrorMessage(error))) || t('screener.screens.formulaInvalid');
   }
 
 

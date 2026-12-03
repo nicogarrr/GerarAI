@@ -97,5 +97,9 @@
     "title": "title",
     "text": "text",
     "operator": "operator"
+  },
+  "backendAdmission": {
+    "concurrentTenant": "Several queries are running. Wait a few seconds and retry.",
+    "capacityBusy": "The engine is handling many queries at once. Wait a few seconds and retry."
   }
 }

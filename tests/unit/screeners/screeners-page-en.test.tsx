@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -30,5 +31,11 @@ describe('Screeners en inglés', () => {
     it('el botón de ejecutar sale en inglés', () => {
         render(<LocaleProvider locale="en"><SubmitButton /></LocaleProvider>);
         expect(screen.getByRole('button', { name: 'Run' })).toBeTruthy();
+    });
+
+    it('el error del motor en la corrida ad hoc pasa por la traduccion (429 de concurrencia incluido)', () => {
+        const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
+        expect(page).toContain('backendMessageForRequest(getErrorMessage(error))');
+        expect(page).not.toMatch(/screenError = getErrorMessage\(error\)/);
     });
 });

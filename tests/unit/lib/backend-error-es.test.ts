@@ -94,4 +94,11 @@ describe('textos de error del motor en español', () => {
     const english = [...details].filter((d) => looksEnglish(d));
     expect(english.length).toBeGreaterThan(20);
   });
+
+  it('429/503 de la compuerta de admision se traducen y no parecen una caida', () => {
+    expect(spanishBackendMessage('Too many concurrent tenant requests')).toBe('Hay varias consultas en curso. Espera unos segundos y reintenta.');
+    expect(spanishBackendMessage('Too many concurrent tenant requests.')).not.toMatch(/[A-Za-z]* tenant/);
+    expect(spanishBackendMessage('Database request capacity busy')).toMatch(/muchas consultas a la vez/);
+    expect(spanishBackendMessage('Database request capacity busy')).not.toMatch(/no responde/);
+  });
 });
