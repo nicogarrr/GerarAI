@@ -1318,3 +1318,27 @@ def test_field_figure_measurement_reports_each_section_once():
         ]},
     ]}
     assert svc.sections_with_field_mismatched_figures(parsed, facts) == ["que_sabemos", "lo_que_no_sabemos"]
+
+
+def test_field_figure_sentence_cut_and_ambiguous_surfaces():
+    # La frase corta en punto-espacio: la cifra de la frase siguiente no se usa.
+    assert _fieldm("El valor esperado sigue siendo provisional y prudente. El escenario base es 800.00 USD.") == []
+    # Con la etiqueta en la segunda frase, la cifra SI se juzga (pinea el corte desde la etiqueta).
+    assert _fieldm("Introduccion breve. El valor esperado es 600.00 USD por accion segun el modelo.") == ["que_sabemos"]
+    # Superficie ambigua en la salida: se salta y decide la siguiente cifra de la frase.
+    assert _fieldm("El escenario base es 1.250 segun el formato raro y 600.00 USD por accion.") == ["que_sabemos"]
+    # Superficie ambigua en el paquete: la etiqueta no ancla (nunca decide).
+    facts_amb = [{"id": "fH", "texto": "Escenario base del modelo: 1.250 USD.", "fuente": "s"}]
+    assert _fieldm("El escenario base es 1,250 USD por accion segun el motor interno.", facts_amb) == []
+
+
+def test_field_figure_pack_scan_and_label_not_in_pack():
+    # Una etiqueta ya anclada no corta el escaneo del resto del hecho.
+    facts = [
+        {"id": "fB", "texto": "Escenario base del modelo: 800.00 USD por accion.", "fuente": "s"},
+        {"id": "fM", "texto": "(escenario base de 800.00 USD; margen de seguridad del 9,1 %).", "fuente": "s"},
+    ]
+    assert _fieldm("El margen de seguridad es del 41,5 % segun el motor interno de la tesis.", facts) == ["que_sabemos"]
+    # Una etiqueta sin ancla no corta el escaneo del resto del parrafo.
+    facts_base = [{"id": "fB", "texto": "Escenario base del modelo: 800.00 USD por accion.", "fuente": "s"}]
+    assert _fieldm("El valor esperado es provisional. El escenario base es 600.00 USD por accion.", facts_base) == ["que_sabemos"]
