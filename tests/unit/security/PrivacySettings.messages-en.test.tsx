@@ -27,8 +27,9 @@ it.each([
 ])('in English a failed deletion explains «%s» in English', async (spanish, english) => {
     del.mockResolvedValue({ success: false, message: spanish });
     submitDelete('en');
-    await waitFor(() => expect(toastError).toHaveBeenCalled());
-    expect(toastError.mock.calls[0][1]).toEqual({ description: english });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(english);
+    expect(toastError).not.toHaveBeenCalled();
 });
 
 it('in English the deletion confirmation reads in English', async () => {
@@ -41,14 +42,45 @@ it('in English the deletion confirmation reads in English', async () => {
 it('in Spanish the message is shown as is', async () => {
     del.mockResolvedValue({ success: false, message: 'Contraseña incorrecta. No se ha borrado nada.' });
     submitDelete('es');
-    await waitFor(() => expect(toastError).toHaveBeenCalled());
-    expect(toastError.mock.calls[0][1]).toEqual({ description: 'Contraseña incorrecta. No se ha borrado nada.' });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Contraseña incorrecta. No se ha borrado nada.');
+    expect(alert).toHaveFocus();
 });
 
 it('in English a failed export explains the error in English', async () => {
     exp.mockRejectedValue(new Error('El servicio de datos no responde. Inténtalo de nuevo en unos minutos.'));
     render(<LocaleProvider locale="en"><PrivacySettings email="a@b.c" /></LocaleProvider>);
     fireEvent.click(screen.getAllByRole('button')[0]);
-    await waitFor(() => expect(toastError).toHaveBeenCalled());
-    expect(toastError.mock.calls[0][1]).toEqual({ description: 'The data service is not responding. Please retry in a few minutes.' });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The data service is not responding. Please retry in a few minutes.');
+    expect(toastError).not.toHaveBeenCalled();
+});
+
+it('the alert is cleared when the user retries and succeeds', async () => {
+    exp.mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce({ content: 'a', contentType: 'text/plain', filename: 'a.txt' });
+    render(<LocaleProvider locale="es"><PrivacySettings email="a@b.c" /></LocaleProvider>);
+    fireEvent.click(screen.getAllByRole('button')[0]);
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getAllByRole('button')[0]);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+});
+
+it('a thrown deletion shows the session alert and focuses it', async () => {
+    del.mockRejectedValueOnce(new Error('boom'));
+    submitDelete('es');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveFocus();
+});
+
+it('the deletion alert is cleared when the user resubmits', async () => {
+    del.mockResolvedValueOnce({ success: false, message: 'Contraseña incorrecta. No se ha borrado nada.' })
+        .mockResolvedValueOnce({ success: true, message: 'ok' });
+    const { container } = render(<LocaleProvider locale="es"><PrivacySettings email="a@b.c" /></LocaleProvider>);
+    fireEvent.change(container.querySelector('#delete-confirmation')!, { target: { value: 'a@b.c' } });
+    fireEvent.change(container.querySelector('#delete-password')!, { target: { value: 'secret' } });
+    fireEvent.click(container.querySelector('#delete-understood')!);
+    fireEvent.submit(container.querySelector('form')!);
+    await screen.findByRole('alert');
+    fireEvent.submit(container.querySelector('form')!);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 });

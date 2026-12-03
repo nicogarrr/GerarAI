@@ -1,7 +1,7 @@
 'use client';
 
 import { downloadBlob } from '@/lib/download-blob';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Download, ShieldAlert } from 'lucide-react';
@@ -28,16 +28,23 @@ export default function PrivacySettings({ email }: { email: string }) {
     const [confirmation, setConfirmation] = useState('');
     const [password, setPassword] = useState('');
     const [understood, setUnderstood] = useState(false);
+    // Los fallos se quedan en pantalla como alerta (un toast desaparece antes de poder leerlo y reintentar).
+    const [exportError, setExportError] = useState<{ title: string; description: string } | null>(null);
+    const [deleteError, setDeleteError] = useState<{ title: string; description: string } | null>(null);
+    const deleteErrorRef = useRef<HTMLDivElement>(null);
+    useEffect(() => { if (deleteError) deleteErrorRef.current?.focus(); }, [deleteError]);
 
     const handleExport = async () => {
         setExporting(true);
+        setExportError(null);
         try {
             const result = await exportAccountData();
             const blob = new Blob([result.content], { type: result.contentType });
             downloadBlob(result.filename, blob);
             toast.success(t('security.privacy.exported'));
         } catch (error) {
-            toast.error(t('security.privacy.exportFailed'), {
+            setExportError({
+                title: t('security.privacy.exportFailed'),
                 description: error instanceof Error ? shown(error.message) : t('security.privacy.tryAgain'),
             });
         } finally {
@@ -52,19 +59,18 @@ export default function PrivacySettings({ email }: { email: string }) {
             return;
         }
         setDeleting(true);
+        setDeleteError(null);
         try {
             const result = await deleteAccount({ confirmation, password });
             if (!result.success) {
-                toast.error(t('security.privacy.deleteFailed'), { description: shown(result.message) });
+                setDeleteError({ title: t('security.privacy.deleteFailed'), description: shown(result.message) });
                 return;
             }
             toast.success(t('security.privacy.deleted'), { description: shown(result.message) });
             router.push('/sign-in');
             router.refresh();
         } catch {
-            toast.error(t('security.privacy.deleteFailed'), {
-                description: t('security.privacy.sessionUnavailable'),
-            });
+            setDeleteError({ title: t('security.privacy.deleteFailed'), description: t('security.privacy.sessionUnavailable') });
         } finally {
             setDeleting(false);
         }
@@ -87,6 +93,12 @@ export default function PrivacySettings({ email }: { email: string }) {
                     <Download aria-hidden="true" />
                     {exporting ? t('security.privacy.exporting') : t('security.privacy.exportButton')}
                 </Button>
+                {exportError ? (
+                    <div role="alert" className="mt-3 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
+                        <p className="font-medium">{exportError.title}</p>
+                        <p className="mt-1">{exportError.description}</p>
+                    </div>
+                ) : null}
             </section>
 
             <section className="min-w-0 rounded-lg border border-red-900/60 bg-red-950/10 p-5">
@@ -139,6 +151,12 @@ export default function PrivacySettings({ email }: { email: string }) {
                         />
                         {t('security.privacy.understood')}
                     </label>
+                    {deleteError ? (
+                        <div ref={deleteErrorRef} tabIndex={-1} role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200 outline-none">
+                            <p className="font-medium">{deleteError.title}</p>
+                            <p className="mt-1">{deleteError.description}</p>
+                        </div>
+                    ) : null}
                     <Button
                         className="w-full min-w-0 whitespace-normal text-left sm:w-auto"
                         disabled={!hydrated || deleting || !understood || !confirmation || !password}
