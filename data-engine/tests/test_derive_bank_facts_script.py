@@ -123,9 +123,9 @@ def test_derives_tangible_growth_and_annualized_roe(world):
     assert "tb(eq-gw-intang)/tb_prev(eq-gw-intang)" in facts["book_value_growth"].source_type
     rote = facts["return_on_tangible_equity"]
     assert float(rote.value) == pytest.approx(200 / 800, abs=1e-6)
-    # Q3 sin trimestres anteriores del mismo año: no se puede verificar YTD,
-    # se anualiza x4 declarandolo.
-    assert "ni_x4_sin_verificar_ytd" in rote.source_type
+    # El trimestre se usa tal cual (ya suelto por construccion de la ingesta):
+    # x4 declarado.
+    assert ":rote=ni_x4/avg_tb" in rote.source_type
     assert "roe" not in facts
     assert all(fact.is_reported is False for fact in facts.values())
     assert "eq-gw-intang" in facts["tangible_book_value"].source_type
@@ -375,8 +375,9 @@ def test_mixed_bases_skip_growth_and_rote_uses_current_tangible(world):
     assert rote.source_type.endswith("/tb")
 
 
-def test_ytd_income_is_deaccumulated_before_annualizing(world):
-    """Q1=10, Q2=21, Q3=33 acumulan (firma YTD): el trimestre suelto es 12."""
+def test_ytd_looking_series_is_used_as_is(world):
+    """Q1=10, Q2=21, Q3=33 PARECE acumulado, pero la ingesta ya guarda
+    trimestres sueltos: se usa el 33 tal cual (auditor 1, NO-FAV v1)."""
     script, engine, company_id = world
     with Session(engine) as db:
         _income(db, company_id, 10, "2026-03-31:Q1", "Q1", date(2026, 4, 30))
@@ -395,8 +396,8 @@ def test_ytd_income_is_deaccumulated_before_annualizing(world):
         result = script.derive_company(db, company, 2)
         db.commit()
     (rote,) = _rote_row(engine, company_id)
-    assert float(rote.value) == pytest.approx(48 / 800, abs=1e-6)
-    assert "ni_q=(ytd3-ytd2)x4" in rote.source_type
+    assert float(rote.value) == pytest.approx(132 / 800, abs=1e-6)
+    assert ":rote=ni_x4/avg_tb" in rote.source_type
 
 
 def test_standalone_quarters_annualize_x4(world):
@@ -415,12 +416,12 @@ def test_standalone_quarters_annualize_x4(world):
 
 
 def test_annual_and_q1_income_formulas(script):
-    """Anual -> ni; Q1 -> ni_x4; Q2 sin año parseable -> x4 sin verificar."""
+    """Anual -> ni; trimestre -> ni_x4 (suelto por construccion de la ingesta)."""
     from types import SimpleNamespace
 
     annual = SimpleNamespace(fiscal_quarter=None, value=Decimal("80"), period="2025", fiscal_year=2025)
-    assert script._annualized_income(None, 1, annual) == (80.0, "ni")
+    assert script._annualized_income(annual) == (80.0, "ni")
     q1 = SimpleNamespace(fiscal_quarter="Q1", value=Decimal("10"), period="2026-03-31:Q1", fiscal_year=None)
-    assert script._annualized_income(None, 1, q1) == (40.0, "ni_x4")
+    assert script._annualized_income(q1) == (40.0, "ni_x4")
     q2 = SimpleNamespace(fiscal_quarter="Q2", value=Decimal("20"), period="unknown", fiscal_year=None)
-    assert script._annualized_income(None, 1, q2) == (80.0, "ni_x4_sin_verificar_ytd")
+    assert script._annualized_income(q2) == (80.0, "ni_x4")
