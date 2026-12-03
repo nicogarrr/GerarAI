@@ -2575,16 +2575,7 @@
   "defensibility": {
     "title": "¿Por qué esta decisión es defendible?",
     "subtitle": "Qué la sostiene, con fuente y fecha, y qué falta para publicarla.",
-    "strong": "Defendible",
-    "partial": "Parcial",
-    "weak": "Débil",
-    "strongDetail": "Valoración publicable y al menos un catalizador con fecha y fuente reales.",
-    "partialDetail": "La valoración es publicable, pero los catalizadores son inferidos o faltan.",
-    "weakDetail": "La valoración no es publicable o no hay catalizadores verificables.",
     "decision": "Decisión",
-    "rating": "Veredicto",
-    "expectedValue": "Valor esperado",
-    "margin": "Margen de seguridad",
     "catalystsReal": "Catalizadores reales",
     "catalystsInferred": "Catalizadores inferidos",
     "noCatalysts": "Sin catalizadores registrados.",
@@ -2600,7 +2591,6 @@
     "inferred": "INFERIDO",
     "source": "Fuente",
     "date": "Fecha",
-    "note": "Una fecha inferida no es una confirmación. Si no hay fuente y fecha, la app lo dice.",
-    "sourcesLink": "Ver fuentes"
+    "note": "Una fecha inferida no es una confirmación. Si no hay fuente y fecha, la app lo dice."
   }
 }
