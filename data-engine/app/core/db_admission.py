@@ -6,7 +6,7 @@ pool sizes 1/2/3 admission degrades to 1 global / 1 tenant, without a
 reserve or cross-tenant isolation guarantee. Health probes do not
 use get_db and remain outside the gate. Counters are released on cancellation.
 
-Read requests (GET/HEAD) release their slot inside get_db right after the
+Read requests (GET/HEAD y los POST de solo lectura de _READ_ONLY_POSTS) release their slot inside get_db right after the
 preflight transaction, before the endpoint can wait on external I/O (NASDAQ,
 EDGAR, Yahoo, LLM). Mutations keep the slot until the response. The SQLAlchemy
 pool (pool_size + max_overflow) remains the hard bound on live connections;
@@ -14,6 +14,7 @@ this gate bounds preflight setup and mutation bursts, not external calls.
 """
 import asyncio
 import logging
+import re
 import threading
 import time
 from collections.abc import AsyncIterator
@@ -23,6 +24,25 @@ from fastapi import Depends, HTTPException, Request
 
 from app.core.auth import ResearchPrincipal, get_research_principal
 from app.core.config import get_settings
+
+# POST que solo leen (consulta con cuerpo): la busqueda universal y los runs de
+# screener no escriben, pero duran 15-36 s. Con el slot retenido hasta la
+# respuesta, 8 peticiones del mismo tenant (front que reintenta, varias paginas)
+# agotaban el tope por tenant y el resto recibia 429 «Too many concurrent tenant
+# requests». Se tratan como lecturas: sin cola y con el slot liberado tras el
+# preflight. El pool de SQLAlchemy sigue siendo el limite duro.
+_READ_ONLY_POSTS = re.compile(r"^/api/(search|screeners/run|screeners/screens/\d+/run)/?$")
+
+
+def is_read_request(request: Request | None) -> bool:
+    if request is None:
+        return False
+    if request.method.upper() in {"GET", "HEAD"}:
+        return True
+    if request.method.upper() != "POST":
+        return False
+    url = getattr(request, "url", None)
+    return bool(url is not None and _READ_ONLY_POSTS.match(url.path))
 
 
 class AdmissionLease:
@@ -149,7 +169,7 @@ async def admit_database_request(
     # el límite duro de conexiones y el rate limit sigue acotando el abuso.
     # Mantener el slot en GET era lo que convertía una navegación normal de
     # varias pestañas en «Demasiadas peticiones».
-    if request is not None and request.method.upper() in {"GET", "HEAD"}:
+    if is_read_request(request):
         yield None
         return
     # Anonymous test/dev requests share one bounded bucket. Production auth

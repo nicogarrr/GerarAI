@@ -84,3 +84,43 @@ def test_without_a_request_the_gate_still_applies(gate):
         await _close(gen)
         assert gate.active == 0
     asyncio.run(scenario())
+
+
+def _post(path):
+    return SimpleNamespace(method="POST", url=SimpleNamespace(path=path))
+
+
+@pytest.mark.parametrize("path", [
+    "/api/search", "/api/screeners/run", "/api/screeners/screens/12/run",
+])
+def test_read_only_posts_skip_the_queue_when_saturated(gate, path):
+    """Busqueda universal y runs de screener no retienen slot (el 429 de QA)."""
+    async def scenario():
+        async with gate.slot("anonymous"):
+            gen, lease = await _admit(_post(path))
+            assert lease is None
+            assert gate.active == 1 and gate.pending == 0
+            await _close(gen)
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("path", [
+    "/api/screeners/screens", "/api/screeners/custom-metrics",
+    "/api/portfolio/trades", "/api/search/other", "/api/screeners/screens/x/run",
+])
+def test_other_posts_still_take_a_slot(gate, path):
+    async def scenario():
+        gen, lease = await _admit(_post(path))
+        assert isinstance(lease, AdmissionLease) and gate.active == 1
+        await _close(gen)
+        assert gate.active == 0
+    asyncio.run(scenario())
+
+
+def test_many_concurrent_searches_never_hit_the_tenant_cap(gate):
+    async def scenario():
+        gens = [(await _admit(_post("/api/search")))[0] for _ in range(40)]
+        assert gate.active == 0
+        for g in gens:
+            await _close(g)
+    asyncio.run(scenario())
