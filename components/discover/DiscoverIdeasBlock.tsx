@@ -72,7 +72,7 @@ export default async function DiscoverIdeasBlock() {
                             <div className="flex min-w-0 items-start gap-2">
                                 <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-xs text-gray-500">{index + 1}</span>
                                 <div className="min-w-0">
-                                    <Link className="text-sm font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(row.ticker)}`}>
+                                    <Link className="relative text-sm font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(row.ticker)}`}>
                                         {row.ticker}
                                     </Link>
                                     {row.name && row.name.trim().toUpperCase() !== row.ticker.toUpperCase() ? (

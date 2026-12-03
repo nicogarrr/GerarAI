@@ -49,6 +49,20 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).not.toContain('min-w-11 items-center truncate text-base font-bold');
     });
 
+    it('los tickers de las listas de /discover amplían su zona con el pseudo-elemento -inset-3.5 (16 px medidos en prod, 3-dic-2026)', () => {
+        // Medido en prod a 375px: los enlaces de ticker de «Hoy en el mercado»
+        // (FWRD, BE 20px de ancho, AEHR, SMMT...), ideas y «esta semana»
+        // median 16 px de alto (texto 14px). Paso de fila >= ~36 px: patrón
+        // documentado antes:-inset-3.5 (48/44 px efectivos sin tocar el
+        // layout, mismo de NewsHeadline/ThemeFlow). Vecinos no interactivos
+        // (nombre, % cambio, fecha), no hay solape de objetivos.
+        for (const path of ['components/discover/DiscoverMarketBlock.tsx', 'components/discover/DiscoverIdeasBlock.tsx', 'components/discover/DiscoverWeekBlock.tsx']) {
+            const s = src(path);
+            expect(s, path).toContain("relative text-sm font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']");
+            expect(s, path).not.toContain('<Link className="text-sm font-semibold text-teal-300 hover:text-teal-200"');
+        }
+    });
+
     it('el nombre de empresa del screener amplía su zona con el pseudo-elemento (mismo destino que el ticker)', () => {
         const s = src('app/(root)/screener/page.tsx');
         expect(s).toMatch(/text-gray-300 before:absolute before:-inset-3\.5/);
