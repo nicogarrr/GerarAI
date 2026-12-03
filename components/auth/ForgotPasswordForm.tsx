@@ -61,6 +61,7 @@ export default function ForgotPasswordForm({
             <div>
                 <Label htmlFor="forgot-email">{t('auth.forgotPassword.emailLabel')}</Label>
                 <Input
+                    aria-describedby={message && isError ? 'forgot-result' : undefined}
                     autoComplete="email"
                     className="mt-2 min-h-11"
                     id="forgot-email"
@@ -73,7 +74,7 @@ export default function ForgotPasswordForm({
             <Button className="min-h-11" disabled={!hydrated || busy} type="submit">
                 {busy ? t('auth.forgotPassword.submitting') : t('auth.forgotPassword.submit')}
             </Button>
-            <AuthFormResult message={message} isError={isError} />
+            <AuthFormResult id="forgot-result" message={message} isError={isError} />
             <AuthFormFooterLink href="/sign-in">{t('auth.forgotPassword.backToSignIn')}</AuthFormFooterLink>
         </form>
     );
