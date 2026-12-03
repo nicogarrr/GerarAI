@@ -668,3 +668,74 @@ def test_guard_called_with_english_strict_and_trace_counts_one_provider_call(db,
     assert seen == {"source": "chat_personal", "english": "strict"}
     assert resp.llm_trace["provider_calls"] == 1
     assert resp.llm_trace["generated"] is True
+
+
+def test_sign_mismatch_flags_direction_flip_only():
+    from app.services.personal_answer import sign_mismatched_numbers as sm
+
+    # Giro de direccion: el valor con signo no ancla pero su negacion si.
+    # (Solo signos explicitos: «baja un 8 %» se parsea como 8, sin signo.)
+    assert sm("ASTS sube un 8 %.", "ASTS -8 % hoy.") == [8.0]
+    assert sm("ASTS -8 %.", "ASTS 8 % hoy.") == [-8.0]
+    assert sm("ASTS baja un 8 %.", "ASTS 8 % hoy.") == []  # «baja» no es signo: se mide de menos
+    # Mismo signo ancla; signo distinto sin negacion anclada no es esta serie.
+    assert sm("ASTS sube un 8 %.", "ASTS 8 % hoy.") == []
+    assert sm("ASTS sube un 9 %.", "ASTS -8 % hoy.") == []
+    # Cero no tiene signo; sin unidad no se mide; costes: cota superior.
+    assert sm("ASTS 0 %.", "ASTS -0 % hoy.") == []
+    assert sm("sube 8 puntos de indice general amplio.", "baja 8 % hoy.") == []
+    assert sm("El coste es de 7 EUR.", "coste -7 EUR.") == [7.0]  # ruido conocido y declarado
+    # Tolerancia de redondeo: la negacion ancla dentro del 0,5 %.
+    assert sm("ASTS sube un 8,04 %.", "ASTS -8 % hoy.") == [8.04]
+    # Borde exacto de la tolerancia (0,5 % de 100): <= ancla, < no.
+    assert sm("ASTS 100,5 %.", "ASTS 100 % y -100,5 % hoy.") == []
+    assert sm("ASTS 100,5 %.", "ASTS -100 % hoy.") == [100.5]
+    # Tolerancia absoluta 0,011 (no 1,011) cuando el 0,5 % es menor.
+    assert sm("ASTS 10,5 %.", "ASTS 10 % y -10,5 % hoy.") == [10.5]
+    # Sin unidad se salta aunque la negacion este en el contexto.
+    # Ojo: «puntos» SI es unidad (clase pct); con otra palabra no.
+    assert sm("hay 8 cosas aqui sin unidad alguna.", "ASTS -8 % hoy.") == []
+    # El 1 con unidad tambien se mide (no es cero).
+    assert sm("ASTS 1 %.", "ASTS -1 % hoy.") == [1.0]
+    # Un valor sin unidad o ya anclado NO frena el escaneo del resto.
+    assert sm("hay 3 cosas y ASTS 8 %.", "ASTS -8 % hoy.") == [8.0]
+    assert sm("ASTS 5 % y 8 %.", "ASTS 5 % y -8 % hoy.") == [8.0]
+
+
+def test_sign_mismatch_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS mueve un -40,0 % (cartera) y un 7 % de riesgo extra.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "signo_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: signo_no_anclado n=1 modelo=echo-model"]
+
+
+def test_sign_mismatch_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="ASTS mueve un -40,0 % (cartera) y un 7 % de riesgo extra.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "signo_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: signo_no_anclado n=1 modelo=llm"]
+
+
+def test_sign_mismatch_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "sign_mismatched_numbers", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera) y un 7 % de riesgo extra.")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_signos_fallo" in msgs
