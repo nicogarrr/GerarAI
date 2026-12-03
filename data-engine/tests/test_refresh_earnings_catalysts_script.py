@@ -286,3 +286,20 @@ def test_second_run_is_a_noop(world):
     after_first = _catalysts(engine, company_id)
     assert _run(script, engine, company_id) == []
     assert _catalysts(engine, company_id) == after_first
+
+
+def test_estimated_calendar_item_is_replaced_once_the_date_is_confirmed(world):
+    script, engine, company_id = world
+    _add_earnings(engine, date(2027, 1, 15), confirmed=False)
+    _run(script, engine, company_id)
+    assert [i["label"] for i in _catalysts(engine, company_id) if i["source"] == "earnings_calendar"] == [
+        "Próximos resultados (estimado)"
+    ]
+    with Session(engine) as db:
+        row = db.scalar(select(EarningsDate).where(EarningsDate.ticker == "TEST"))
+        row.confirmed = True
+        db.commit()
+    _run(script, engine, company_id)
+    calendar = [i for i in _catalysts(engine, company_id) if i["source"] == "earnings_calendar"]
+    assert [i["label"] for i in calendar] == ["Próximos resultados"]
+    assert calendar[0]["confirmed"] is True

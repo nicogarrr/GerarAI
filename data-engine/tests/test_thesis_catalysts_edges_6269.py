@@ -129,7 +129,7 @@ def test_other_ticker_earnings_are_ignored(env):
 def test_evidence_earnings_skip_the_earnings_table_lookup(env):
     env.earnings(10)  # fecha distinta en la tabla
     evidence = {"sources": {"earnings": {"status": "ok", "next_date": "2031-01-15", "time": "BMO",
-                                         "eps_forecast": 1.25}}}
+                                         "eps_forecast": 1.25, "confirmed": True}}}
     cats = env.catalysts(evidence)
     earnings = [c for c in cats if c["label"] == "Próximos resultados"]
     assert [c["date"] for c in earnings] == ["2031-01-15"]
@@ -213,7 +213,7 @@ def test_official_catalysts_are_capped_at_four(env):
 
 def test_total_catalysts_are_capped_at_five_keeping_reliability_order(env):
     env.official[:] = [{"title": f"Cat {i}", "kind": "jv", "date": f"2026-12-0{i}"} for i in range(1, 7)]
-    env.earnings(10)
+    env.earnings(10, confirmed=True)
     env.dividend(20)
     cats = env.catalysts()
     assert len(cats) == 5
