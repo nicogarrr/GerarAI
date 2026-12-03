@@ -219,53 +219,64 @@ def _normalized_source(source: str) -> str:
 _EN_DENSE_MIN_TOKENS = 4
 _EN_DENSE_MIN_FRACTION = 0.5
 
-# Palabras-función frecuentes de otros idiomas. Algunas existen como tokens
-# sueltos en inglés («de», «un», «par»); por eso hacen falta >= 2 marcadores
+# Palabras-función frecuentes de otros idiomas. Hacen falta >= 2 marcadores
 # para descartar el inglés: un titular inglés con «Las Vegas» marca 1, una
-# traducción real marca 2 o más. Fuera quedan las colisiones directas de
-# uso común en inglés («son», «plus», «on», «die»-verbo).
-_NON_EN_MARKERS = frozenset({
+# traducción real marca 2 o más.
+# - Romance (es/fr/it/pt): casi no aparecen como tokens sueltos en titulares
+#   ingleses («de», «un», «por», «la»...); no se filtran aunque google-10k
+#   las contenga como ruido. «come»/«per»/«son»/«plus»/«on» quedan fuera:
+#   son inglés corriente (reserva A3-2 de la auditoría).
+# - Germánicas y eslavas (de/nl/hu/pl/cs/...): colisionan con inglés
+#   corriente («in», «over», «die», «van», «pan», «hat»), así que solo
+#   marcan cuando el token NO es inglés frecuente (reserva A3-2).
+_NON_EN_MARKERS_ROMANCE = frozenset({
     # español
     "de", "el", "la", "los", "las", "un", "una", "unos", "unas", "del", "que",
     "con", "por", "para", "sus", "es", "este", "esta", "estos", "estas",
-    "ese", "esa", "tras", "ante", "segun", "mas", "ya", "hace", "desde",
-    "hasta", "donde", "cuando", "quien", "cual", "cuales", "pero",
-    "tambien", "muy", "sobre", "entre", "nos", "una", "su", "como",
+    "ese", "esa", "tras", "ante", "segun", "mas", "hace", "desde", "hasta",
+    "donde", "cuando", "quien", "cual", "cuales", "pero", "tambien", "muy",
+    "sobre", "entre", "nos", "su", "como", "ya",
     # francés
-    "le", "les", "des", "une", "et", "est", "dans", "du", "au", "aux",
-    "ce", "cet", "cette", "ces", "qui", "quoi", "dont", "ou", "avec",
-    "sans", "sous", "chez", "vers", "pour", "pas", "tout", "tous",
-    "toute", "toutes", "ses", "sa", "mon", "ma", "mes", "leur", "leurs",
-    "nous", "vous", "il", "elle", "ils", "elles", "ne", "se", "fait",
-    "etre", "sont", "ont", "sur",
-    # alemán
-    "der", "das", "den", "dem", "ein", "eine", "einer", "einem", "einen",
-    "und", "ist", "im", "zu", "mit", "fur", "auf", "von", "als", "auch",
-    "sich", "nicht", "nach", "wie", "vor", "uber", "unter", "zwischen",
-    "gegen", "ohne", "bei", "aus", "zum", "zur", "vom", "beim", "wir",
-    "sie", "ich", "ja", "nein", "kein", "keine", "wird", "werden",
-    "wurde", "sind", "hat", "haben",
+    "le", "les", "des", "une", "et", "est", "dans", "du", "au", "aux", "ce",
+    "cet", "cette", "ces", "qui", "quoi", "dont", "ou", "avec", "sans",
+    "sous", "chez", "vers", "pour", "pas", "tout", "tous", "toute", "toutes",
+    "ses", "sa", "mon", "ma", "mes", "leur", "leurs", "nous", "vous", "il",
+    "elle", "ils", "elles", "ne", "se", "fait", "etre", "sont", "ont", "sur",
     # italiano
-    "il", "lo", "gli", "lei", "lui", "che", "per", "alla", "nella",
-    "delle", "degli", "dello", "sul", "sulla", "nel", "nelle", "dai",
-    "dei", "di", "da", "in", "un", "uno", "questo", "questa", "quello",
-    "quella", "sono", "come", "anche", "piu", "molto", "dove", "quando",
+    "lo", "gli", "che", "alla", "nella", "delle", "degli", "dello",
+    "sul", "sulla", "nel", "nelle", "dai", "dei", "di", "da", "uno",
+    "questo", "questa", "quello", "quella", "sono", "anche", "piu", "molto",
+    "dove", "quando",
     # portugués
-    "uma", "das", "dos", "nas", "nos", "pelo", "pela", "como", "mais",
-    "menos", "muito", "muita", "este", "isto", "isso", "aquilo", "seu",
-    "sua", "seus", "suas", "dele", "dela", "eles", "elas", "voce",
-    "tambem", "onde", "entao", "assim", "depois", "antes",
-    # neerlandés
-    "het", "een", "van", "voor", "met", "zijn", "deze", "dit", "dat",
-    "die", "ook", "als", "aan", "bij", "uit", "over", "onder", "tussen",
-    "tegen", "zonder", "naar", "door", "om", "nu", "nog", "wel", "niet",
-    "wordt", "worden", "heeft", "hebben", "zij", "wij", "hun",
-    # húngaro / polaco / checo (función frecuente)
-    "az", "egy", "hogy", "nem", "meg", "van", "csak", "mar", "meg",
-    "oraz", "nie", "jest", "dla", "pod", "nad", "przy", "przez",
-    "tym", "tego", "ich", "ale", "tak", "juz", "pan", "pani",
-    "jako", "byc", "maja", "sa", "som", "bol", "bola", "su", "ich",
+    "uma", "das", "dos", "nas", "pelo", "pela", "mais", "menos", "muito",
+    "muita", "isto", "isso", "aquilo", "seu", "sua", "seus", "suas", "dele",
+    "dela", "eles", "elas", "voce", "tambem", "onde", "entao", "assim",
+    "depois", "antes",
 })
+_NON_EN_MARKERS_OTHER = frozenset(
+    word
+    for word in {
+        # alemán
+        "der", "die", "das", "den", "dem", "ein", "eine", "einer", "einem",
+        "einen", "und", "ist", "im", "zu", "mit", "fur", "auf", "von", "als",
+        "auch", "sich", "nicht", "nach", "wie", "vor", "uber", "unter",
+        "zwischen", "gegen", "ohne", "bei", "aus", "zum", "zur", "vom",
+        "beim", "wir", "sie", "ich", "ja", "nein", "kein", "keine", "wird",
+        "werden", "wurde", "sind", "hat", "haben",
+        # neerlandés
+        "het", "een", "van", "voor", "met", "zijn", "deze", "dit", "dat",
+        "ook", "aan", "bij", "uit", "over", "onder", "tussen", "tegen",
+        "zonder", "naar", "door", "om", "nu", "nog", "wel", "niet", "wordt",
+        "worden", "heeft", "hebben", "zij", "wij", "hun",
+        # húngaro / polaco / checo / eslovaco
+        "az", "egy", "hogy", "nem", "meg", "csak", "mar", "oraz", "nie",
+        "jest", "dla", "pod", "nad", "przy", "przez", "tym", "tego",
+        "ale", "tak", "juz", "pan", "pani", "jako", "byc", "maja", "som",
+        "bol", "bola",
+    }
+    if word not in FREQUENT_ENGLISH_WORDS
+)
+_NON_EN_MARKERS = _NON_EN_MARKERS_ROMANCE | _NON_EN_MARKERS_OTHER
 
 
 def _english_dense(text: str, company_tokens: set[str]) -> bool:

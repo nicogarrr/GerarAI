@@ -519,6 +519,38 @@ class TestGuardInglesDensoRafaga:
         for titles in self.NOTAS_DISTINTAS:
             assert self._cluster(titles) == len(titles), titles[0]
 
+    def test_limite_inferior_fraccion_fijado(self):
+        # Reserva A3-1: dos titulares reales del dry-run con fracción en
+        # [0,3; 0,5) y < 2 marcadores fijan el límite inferior — los mutantes
+        # 0,5->0,4 y 0,5->0,3 los vuelven «densos» y mueren aquí.
+        from app.services.news_story_cluster import _company_tokens, _english_dense
+
+        company = self._company()
+        ctokens = _company_tokens(company.ticker, company)
+        # fracción 0,33, 0 marcadores (medido)
+        assert not _english_dense(
+            "Rimini Street erhält Rahmenvertrag für Drittanbieter-Wartung von CANUT", ctokens
+        )
+        # fracción 0,36, 1 marcador (medido)
+        assert not _english_dense(
+            "Az SGCA a kommunikációs kiválóságot díjazza Ázsiában, Európában és az arab világban",
+            ctokens,
+        )
+
+    def test_marcadores_que_tambien_son_ingleses_no_descartan(self):
+        # Reserva A3-2: «van», «in», «over», «hat»... no pintan un titular
+        # inglés de no-inglés — los marcadores germánicos/eslavos solo
+        # cuentan si el token no es inglés frecuente (mata el mutante
+        # «quitar el filtro de vocabulario inglés»).
+        from app.services.news_story_cluster import _english_dense
+
+        assert _english_dense("Over the top: Van Persie hat trick seals it", set())
+        assert _english_dense("Van Jones weighs in on the new market rally", set())
+        assert _english_dense(
+            "GeoLinks Bets Big on Las Vegas, Announces Plans for 16-Tower Licensed Spectrum Network",
+            set(),
+        )
+
     def test_plantilla_resultados_la_rechaza_la_rafaga(self):
         # VTEX vs Consensus (dry-run 21:01): la ráfaga los rechaza por ambos
         # ingleses; que en portada acaben juntos es obra de same_story
