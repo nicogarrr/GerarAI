@@ -85,6 +85,9 @@ export async function DecisionDefensibilityPanel({
     const expected = numeric(thesis.expected_value);
     const margin = numeric(thesis.margin_of_safety);
     const coverage = numeric(thesis.source_coverage_score);
+    // Claves literales (no plantillas): check-i18n solo ve usos escritos al completo.
+    const verdictLabel = verdict === 'strong' ? t('research.defensibility.strong') : verdict === 'partial' ? t('research.defensibility.partial') : t('research.defensibility.weak');
+    const verdictDetail = verdict === 'strong' ? t('research.defensibility.strongDetail') : verdict === 'partial' ? t('research.defensibility.partialDetail') : t('research.defensibility.weakDetail');
     const verdictTone =
         verdict === 'strong'
             ? 'border-teal-700/70 bg-teal-950/20 text-teal-200'
@@ -123,10 +126,10 @@ export async function DecisionDefensibilityPanel({
             <div className={`rounded-xl border p-4 ${verdictTone}`}>
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className="border-current text-current">
-                        {t(`research.defensibility.${verdict}`)}
+                        {verdictLabel}
                     </Badge>
                     <span className="text-sm">
-                        {t(`research.defensibility.${verdict}Detail`)}
+                        {verdictDetail}
                     </span>
                 </div>
             </div>

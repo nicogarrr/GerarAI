@@ -2582,9 +2582,6 @@
     "partialDetail": "The valuation is publishable, but the catalysts are inferred or missing.",
     "weakDetail": "The valuation is not publishable or there are no verifiable catalysts.",
     "decision": "Decision",
-    "rating": "Rating",
-    "expectedValue": "Expected value",
-    "margin": "Margin of safety",
     "catalystsReal": "Real catalysts",
     "catalystsInferred": "Inferred catalysts",
     "noCatalysts": "No catalysts recorded.",
@@ -2600,7 +2597,6 @@
     "inferred": "INFERRED",
     "source": "Source",
     "date": "Date",
-    "note": "An inferred date is not a confirmation. If there is no source and date, the app says so.",
-    "sourcesLink": "View sources"
+    "note": "An inferred date is not a confirmation. If there is no source and date, the app says so."
   }
 }
