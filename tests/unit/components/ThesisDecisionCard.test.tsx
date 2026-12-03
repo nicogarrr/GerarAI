@@ -42,6 +42,18 @@ describe('ThesisDecisionCard', () => {
         expect(dl!.className).toContain('minmax(8rem,1fr)');
     });
 
+    it('catalizadores e invalidación se apilan cuando la tarjeta es estrecha (grid auto-fit)', () => {
+        // A xl la tarjeta queda a ~297px (xl:grid-cols-2 de la zona de tesis) y
+        // md:grid-cols-2 fijo daba columnas de ~106px: cada ítem partía casi cada
+        // palabra (medido en prod a 1280px, 3 dic 2026).
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
+        const sublists = document.querySelector('[data-testid=thesis-decision-card] .border-t.grid');
+        expect(sublists).not.toBeNull();
+        expect(sublists!.className).not.toContain('md:grid-cols-2');
+        expect(sublists!.className).toContain('auto-fit');
+        expect(sublists!.className).toContain('minmax(14rem,1fr)');
+    });
+
     it('muestra el enlace a /track-record localizado en inglés', () => {
         render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="en" />);
         const link = screen.getByRole('link', { name: /How we did/ });

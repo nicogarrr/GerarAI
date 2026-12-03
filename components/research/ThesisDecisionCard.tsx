@@ -111,8 +111,12 @@ export function ThesisDecisionCard({
           <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{margin}</dd>
         </div>
       </dl>
+      {/* auto-fit+minmax(14rem): a xl la tarjeta queda a ~297px (xl:grid-cols-2
+          de la zona de tesis) y md:grid-cols-2 fijo daba columnas de ~106px —
+          se leía, pero cada ítem partía casi cada palabra (medido en prod a
+          1280px, 3 dic 2026). Apila cuando no caben dos columnas de 224px. */}
       {!compact && (catalysts.length > 0 || invalidations.length > 0) ? (
-        <div className="mt-4 grid gap-4 border-t border-gray-700/40 pt-4 md:grid-cols-2">
+        <div className="mt-4 grid gap-4 border-t border-gray-700/40 pt-4 md:[grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
           {catalysts.length > 0 ? (
             <div className="text-sm">
               <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{t('research.thesisDecision.catalysts')}</p>
