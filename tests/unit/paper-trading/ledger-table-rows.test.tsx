@@ -58,4 +58,35 @@ describe('LedgerTable: filas más allá del split', () => {
         view('es', [row({ kind: 'split', splitNew: undefined, splitOld: 1, quantity: 4 })]);
         expect(screen.getAllByText(/4:1/).length).toBeGreaterThan(0);
     });
+
+    it('split sin splitNew: la razón va también en la celda de cantidad, no solo en el subtítulo', () => {
+        view('es', [row({ kind: 'split', splitNew: undefined, splitOld: 1, quantity: 4 })]);
+        const tr = screen.getByText('SAN').closest('tr')!;
+        const cells = tr.querySelectorAll('td');
+        expect(cells[2].textContent).toContain('4:1');
+    });
+
+    it('un split nunca muestra precio aunque traiga uno: N/D con tono atenuado', () => {
+        view('es', [row({ kind: 'split', splitNew: 2, splitOld: 1, fillPrice: 10 })]);
+        const tr = screen.getByText('SAN').closest('tr')!;
+        const price = tr.querySelectorAll('td')[3];
+        expect(price.textContent).toContain('N/D');
+        expect(price.querySelector('.text-gray-500')!.textContent).toBe('N/D');
+    });
+
+    it('fila ejecutada sin precio de fill: N/D atenuado, nunca un precio inventado', () => {
+        view('es', [row({ status: 'filled', fillPrice: null })]);
+        const tr = screen.getByText('SAN').closest('tr')!;
+        const price = tr.querySelectorAll('td')[3];
+        expect(price.textContent).toContain('N/D');
+        expect(price.querySelector('.text-gray-500')!.textContent).toBe('N/D');
+    });
+
+    it('fx: la celda de precio muestra el importe cambiado, no el tipo de cambio', () => {
+        view('es', [row({ kind: 'fx', symbol: '', name: 'EUR→USD', quantity: 500, fillPrice: 1.08 })]);
+        const tr = screen.getByText('EUR→USD').closest('tr')!;
+        const price = tr.querySelectorAll('td')[3];
+        expect(price.textContent).toContain('500');
+        expect(price.textContent).not.toContain('1,08');
+    });
 });
