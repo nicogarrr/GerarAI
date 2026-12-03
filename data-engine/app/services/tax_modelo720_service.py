@@ -668,14 +668,31 @@ class Modelo720Service:
         # Cobertura POR CARTERA: un snapshot de AAPL en la cartera A no
         # cubre la posición de AAPL de la cartera B (falso negativo).
         covered_companies = {(p.portfolio_id, p.company_id) for p in positions}
-        for position in db.scalars(
-            select(Position).where(Position.portfolio_id.in_(portfolio_ids))
-        ):
-            if (position.portfolio_id, position.company_id) in covered_companies:
-                continue
-            if not position.quantity or Decimal(str(position.quantity)) == 0:
-                continue
-            company = db.get(Company, position.company_id)
+        uncovered_positions = [
+            position
+            for position in db.scalars(
+                select(Position).where(Position.portfolio_id.in_(portfolio_ids))
+            )
+            if (position.portfolio_id, position.company_id) not in covered_companies
+            and position.quantity
+            and Decimal(str(position.quantity)) != 0
+        ]
+        # UNA consulta por IN para los tickers de las no cubiertas (antes un
+        # db.get por posicion: +1 query por posicion sin snapshot).
+        missing_company_ids = {
+            p.company_id for p in uncovered_positions if p.company_id not in companies
+        }
+        if missing_company_ids:
+            companies.update(
+                {
+                    c.id: c
+                    for c in db.scalars(
+                        select(Company).where(Company.id.in_(missing_company_ids))
+                    )
+                }
+            )
+        for position in uncovered_positions:
+            company = companies.get(position.company_id)
             ticker = company.ticker if company else f"company-{position.company_id}"
             unvalued.append({
                 "ticker": ticker,
