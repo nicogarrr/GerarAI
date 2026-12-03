@@ -150,6 +150,12 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
             "tests/test_mutation_gaps_units.py",
         ],
     ),
+    "thesis_deep_narrative": (
+        "app/services/thesis_deep_narrative.py",
+        [
+            "tests/test_thesis_deep_narrative.py",
+        ],
+    ),
     "thesis_publication_gate": (
         "app/services/thesis_publication_gate.py",
         [
