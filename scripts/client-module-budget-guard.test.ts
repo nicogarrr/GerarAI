@@ -9,7 +9,8 @@
  * cuentan: son chunks aparte, pero siguen siendo JS de cliente que el
  * navegador acaba descargando al usar la ruta.
  *
- * Los techos son los módulos contados HOY (2026-12-03, main dc67417) más un
+ * Los techos son los módulos contados HOY (2026-12-03, main dc67417, caminante
+ * corregido tras auditoría: la frontera 'use client' cuenta) más un
  * margen del 15% (mínimo +3) para absorber crecimiento legítimo pequeño.
  * Si una ruta necesita subir el techo de verdad: sube la constante de esa
  * ruta en CEILINGS con la justificación en la descripción de la PR, como en
@@ -53,8 +54,10 @@ function countClientModules(entries: string[]): number {
         seen.add(f);
         const head = read(f).slice(0, 2000);
         if (USE_SERVER_RE.test(head)) return; // stub RPC
-        if (inClient) client.add(f);
+        // La frontera cuenta: un módulo 'use client' alcanzado desde uno
+        // servidor ES JS de navegador (no solo sus imports).
         const here = inClient || USE_CLIENT_RE.test(head);
+        if (here) client.add(f);
         const src = read(f);
         for (const re of [IMPORT_RE, DYN_IMPORT_RE]) {
             re.lastIndex = 0;
@@ -81,21 +84,24 @@ function ceiling(pinned: number): number {
 }
 
 const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 73 },
-    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 101 },
-    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 124 },
-    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 75 },
-    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 82 },
-    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 155 },
-    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 116 },
-    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 73 },
-    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 77 },
-    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 74 },
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 90 },
+    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 121 },
+    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 182 },
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 96 },
+    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 103 },
+    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 175 },
+    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 146 },
+    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 94 },
+    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 106 },
+    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 96 },
 ];
 
 describe('client-module-budget-guard', () => {
     it('el shell compartido coincide con el número pineado (sanidad del caminante)', () => {
-        assert.equal(shellCount, 73, `el caminante cuenta ${shellCount} módulos en el shell; si el código del caminante no cambió, actualiza el pin (ver cabecera)`);
+        // El pin se lee de CEILINGS (fuente única): subir el techo del shell
+        // por crecimiento legítimo también actualiza esta sanidad.
+        const shellPin = CEILINGS.find((c) => c.name.startsWith('shell'))!.pinned;
+        assert.equal(shellCount, shellPin, `el caminante cuenta ${shellCount} módulos en el shell y el pin es ${shellPin}; si el código del caminante no cambió, actualiza el pin en CEILINGS (ver cabecera)`);
     });
     for (const { name, entries, pinned } of CEILINGS) {
         it(`${name}: <= ${ceiling(pinned)} módulos cliente (pineado ${pinned} +15%)`, () => {
