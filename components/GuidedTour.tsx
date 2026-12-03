@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useT } from '@/lib/i18n/client';
 import { isTourDone, markTourDone } from '@/lib/home/tour-state';
+import { openBrain } from '@/lib/brain/open-brain';
 
 /**
  * Tour guiado de primera vez: un tooltip «Paso N de 6» que recorre las
@@ -101,6 +102,8 @@ export default function GuidedTour({ userId }: { userId: string }) {
         const following = STEPS[step + 1];
         setStep(step + 1);
         if (following.href && pathname !== following.href) router.push(following.href);
+        // El paso Cerebro no es una ruta: abre el chat (mismo gesto que el botón de la barra).
+        if (following.key === 'cerebro') openBrain();
     };
 
     return (
