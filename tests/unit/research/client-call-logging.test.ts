@@ -36,6 +36,18 @@ describe('logging por llamada al backend de research', () => {
         expect(info.mock.calls[0][0]).toMatch(/^\[research-api\] GET \/api\/companies\/CHTR\/facts\?limit=250 timeout de \d+ ms \d+ms$/);
     });
 
+    it('un GET curado tras reintento por timeout: UNA línea, con el status final', async () => {
+        // Pin del hueco de telemetría de #6635: el reintento no añade líneas;
+        // la request curada loguea una sola vez, igual que una sin reintento.
+        vi.stubGlobal('fetch', vi.fn()
+            .mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'))
+            .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 })));
+        await researchRequest('/api/companies/CHTR/ttm');
+        const info = vi.mocked(console.info);
+        expect(info).toHaveBeenCalledTimes(1);
+        expect(info.mock.calls[0][0]).toMatch(/^\[research-api\] GET \/api\/companies\/CHTR\/ttm 200 \d+ms$/);
+    });
+
     it('un 500 se loguea con su status antes de responseError', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('{"detail":"boom"}', { status: 500 })));
         await expect(researchRequest('/api/companies/CHTR/share-capital')).rejects.toThrow();
