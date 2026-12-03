@@ -66,7 +66,7 @@ function reportLabel(value: string | null | undefined, fmt: Formatters): string 
 }
 
 type PageProps = {
-    searchParams: Promise<{ cik?: string; vista?: string; pagina?: string; compras?: string }>;
+    searchParams: Promise<{ cik?: string; vista?: string; pagina?: string; compras?: string; filas?: string }>;
 };
 
 // Vistas de Movimientos 13F: el mismo dataset (SEC 13F, EDGAR) en tres cortes.
@@ -78,8 +78,17 @@ const VIEWS = [
 ] as const satisfies readonly (readonly [string, TranslationKey])[];
 type View = (typeof VIEWS)[number][0];
 
+/**
+ * Tope inicial de filas del 13F de un gestor. Dimensionado con el mayor real
+ * de la lista curada: Bridgewater declaró 974 posiciones en 2026-Q3 (Soros,
+ * el segundo, ~230); el resto son carteras concentradas muy por debajo. 100
+ * cubre enteras a casi todos y acota el DOM inicial de un 13F gigante;
+ * `?filas=todas` muestra el informe completo tal como se declaró.
+ */
+const HOLDINGS_INITIAL_CAP = 100;
+
 export default async function OwnershipPage({ searchParams }: PageProps) {
-    const { cik: selectedCik, vista, pagina, compras } = await searchParams;
+    const { cik: selectedCik, vista, pagina, compras, filas } = await searchParams;
     const t = await getT();
     const fmt = await getFormat();
     const NA = fmt.na;
@@ -111,6 +120,8 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
 
     let holdings: ManagerHoldings | null = null;
     let changes: ManagerChanges | null = null;
+    let holdingsCapped = false;
+    let visibleHoldingsRows: ManagerHoldings['holdings'] = [];
     if (view === 'gestor' && activeCik) {
         const [holdingsRead, changesRead] = await Promise.all([
             getManagerHoldings(activeCik).then(
@@ -123,6 +134,19 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
             ),
         ]);
         const readError = holdingsRead.error ?? changesRead.error;
+
+        // El informe llega «tal como se declaró» (sin orden garantizado): la
+        // vista acotada muestra las mayores por valor declarado (nulos al
+        // final); la completa (?filas=todas) conserva el orden del filing.
+        if (holdingsRead.value) {
+            const allRows = holdingsRead.value.holdings;
+            holdingsCapped = filas !== 'todas' && allRows.length > HOLDINGS_INITIAL_CAP;
+            visibleHoldingsRows = holdingsCapped
+                ? [...allRows]
+                      .sort((a, b) => (b.value_usd_thousands ?? -1) - (a.value_usd_thousands ?? -1))
+                      .slice(0, HOLDINGS_INITIAL_CAP)
+                : allRows;
+        }
         // Mismo backend para las tres lecturas: si alguna cae, el 13F entero no
         // es fiable y se dice, en vez de pintar tablas a medias como vacías.
         if (readError && isBackendUnavailableError(readError)) {
@@ -217,7 +241,7 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                                     </tr>
                                 </thead>
                                 <tbody className="block space-y-3 md:table-row-group md:space-y-0">
-                                    {holdings.holdings.map((row) => (
+                                    {visibleHoldingsRows.map((row) => (
                                         <tr aria-label={row.name_of_issuer ?? NA} className="block rounded-lg border border-gray-800 p-3 [overflow-wrap:anywhere] md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-900 md:p-0" key={`${row.accession_number}-${row.cusip}-${row.title_of_class}-${row.put_call ?? ''}`}>
                                             <th className="block py-0 text-left text-sm font-normal text-gray-200 md:table-cell md:py-3" scope="row">
                                                 {row.name_of_issuer ?? NA}
@@ -252,6 +276,21 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                                 </tbody>
                             </table>
                         </OverflowScrollRegion>
+                        {holdingsCapped ? (
+                            <p className="mt-3 text-sm text-gray-400">
+                                {t('ownership.page.holdingsCappedNote', { shown: fmt.formatNumber(visibleHoldingsRows.length, { maximumFractionDigits: 0 }), total: fmt.formatNumber(holdings.holdings.length, { maximumFractionDigits: 0 }) })}{' '}
+                                <Link className="text-teal-300 hover:text-teal-200" href={`/ownership?cik=${encodeURIComponent(activeCik)}&filas=todas`}>
+                                    {t('ownership.page.showAllHoldings', { total: fmt.formatNumber(holdings.holdings.length, { maximumFractionDigits: 0 }) })}
+                                </Link>
+                            </p>
+                        ) : null}
+                        {!holdingsCapped && holdings.holdings.length > HOLDINGS_INITIAL_CAP ? (
+                            <p className="mt-3 text-sm text-gray-400">
+                                <Link className="text-teal-300 hover:text-teal-200" href={`/ownership?cik=${encodeURIComponent(activeCik)}`}>
+                                    {t('ownership.page.showCappedHoldings', { cap: fmt.formatNumber(HOLDINGS_INITIAL_CAP, { maximumFractionDigits: 0 }) })}
+                                </Link>
+                            </p>
+                        ) : null}
                         {/* fetched_at puede ser null (sin fecha real de descarga el backend
                             la declara nula, no fabrica una): sin fecha no se pinta etiqueta,
                             nunca un «N/D» que sugiere descarga sin datar. */}

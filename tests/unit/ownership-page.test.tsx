@@ -66,3 +66,121 @@ describe('página de participaciones (ownership)', () => {
         expect(screen.getByText(/Datos obtenidos el/)).toBeInTheDocument();
     });
 });
+
+const holdingsRow = (n: number): ManagerHoldings['holdings'][number] => ({
+    accession_number: 'acc-1',
+    is_amendment: false,
+    name_of_issuer: `POS-${String(n).padStart(3, '0')}`,
+    title_of_class: 'COM',
+    cusip: `C${String(n).padStart(8, '0')}`,
+    value_usd_thousands: n * 10,
+    shares: n,
+    share_type: 'SH',
+    put_call: null,
+    investment_discretion: 'SOLE',
+    filing_url: null,
+});
+
+/** 150 filas «tal como se declaró»: la de mayor valor (POS-150) va la ÚLTIMA,
+    para que un cap por orden de filing la deje fuera. */
+const holdings150 = (): ManagerHoldings => ({
+    cik: '0001350694',
+    manager: 'Bridgewater Associates',
+    status: 'ok',
+    report_date: '2026-09-30',
+    holdings: Array.from({ length: 150 }, (_, i) => holdingsRow(i + 1)),
+    provenance: { source: 'SEC EDGAR', source_kind: 'official', source_url: null, fetched_at: null, coverage: '13F' },
+});
+
+describe('página de participaciones: cap inicial de filas del 13F', () => {
+    it('con más de 100 posiciones muestra las 100 mayores por valor declarado, con nota y enlace a todas', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(holdings150());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694' }) }));
+        // POS-150 es la de mayor valor y va última «as filed»: con cap por
+        // valor aparece; POS-001 (la menor) no.
+        expect(screen.getByText('POS-150')).toBeInTheDocument();
+        expect(screen.queryByText('POS-001')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('row')).toHaveLength(100 + 1); // + cabecera
+        expect(screen.getByText(/100 posiciones de mayor valor declarado de 150/)).toBeInTheDocument();
+        const link = screen.getByRole('link', { name: /Mostrar las 150 posiciones/ });
+        expect(link).toHaveAttribute('href', '/ownership?cik=0001350694&filas=todas');
+    });
+
+    it('con filas=todas muestra el informe completo en orden de filing y enlace para volver al cap', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(holdings150());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694', filas: 'todas' }) }));
+        expect(screen.getByText('POS-001')).toBeInTheDocument();
+        expect(screen.getAllByRole('row')).toHaveLength(150 + 1);
+        expect(screen.queryByText(/mayor valor declarado/)).not.toBeInTheDocument();
+        const link = screen.getByRole('link', { name: /Mostrar solo las 100 mayores/ });
+        expect(link).toHaveAttribute('href', '/ownership?cik=0001350694');
+    });
+
+    it('con 100 posiciones o menos no hay cap, nota ni enlaces', async () => {
+        const h = holdings150();
+        h.holdings = h.holdings.slice(0, 100);
+        getManagerHoldings.mockResolvedValue(h);
+        render(await OwnershipPage({ searchParams: Promise.resolve({}) }));
+        expect(screen.getAllByRole('row')).toHaveLength(100 + 1);
+        expect(screen.queryByText(/mayor valor declarado/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Mostrar las/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Mostrar solo/ })).not.toBeInTheDocument();
+    });
+});
+
+/** 101 filas mezcladas con el borde dentro del corte: 2 altas empatadas en
+    posiciones de filing no consecutivas, 95 de relleno (5), 2 ceros y 2
+    nulos al final del filing. */
+const holdingsMixed = (): ManagerHoldings => {
+    const rows: ManagerHoldings['holdings'] = Array.from({ length: 95 }, (_, i) => ({
+        ...holdingsRow(i + 1),
+        name_of_issuer: `F-${String(i + 1).padStart(3, '0')}`,
+        value_usd_thousands: 5,
+    }));
+    rows.splice(10, 0, { ...holdingsRow(96), name_of_issuer: 'HI-B', value_usd_thousands: 9000 });
+    rows.splice(51, 0, { ...holdingsRow(97), name_of_issuer: 'HI-A', value_usd_thousands: 9000 });
+    rows.push({ ...holdingsRow(98), name_of_issuer: 'ZERO-A', value_usd_thousands: 0 });
+    rows.push({ ...holdingsRow(99), name_of_issuer: 'ZERO-B', value_usd_thousands: 0 });
+    rows.push({ ...holdingsRow(100), name_of_issuer: 'NULL-A', value_usd_thousands: null });
+    rows.push({ ...holdingsRow(101), name_of_issuer: 'NULL-B', value_usd_thousands: null });
+    return {
+        cik: '0001350694',
+        manager: 'Bridgewater Associates',
+        status: 'ok',
+        report_date: '2026-09-30',
+        holdings: rows,
+        provenance: { source: 'SEC EDGAR', source_kind: 'official', source_url: null, fetched_at: null, coverage: '13F' },
+    };
+};
+
+const rowNames = (): string[] =>
+    screen.getAllByRole('row').slice(1).map((r) => r.getAttribute('aria-label') ?? '');
+
+describe('página de participaciones: orden y nulos del cap (mezcla)', () => {
+    it('la vista acotada ordena por valor desc con empates estables y nulos al final, borde dentro del corte', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(holdingsMixed());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694' }) }));
+        expect(rowNames()).toEqual([
+            'HI-B', 'HI-A', // empate a 9000: orden de filing (HI-B se declaró antes)
+            ...Array.from({ length: 95 }, (_, i) => `F-${String(i + 1).padStart(3, '0')}`),
+            'ZERO-A', 'ZERO-B', 'NULL-A', // nulos al final; NULL-B cae fuera del corte
+        ]);
+    });
+
+    it('filas=todas devuelve exactamente el orden del filing, sin ordenar', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(holdingsMixed());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694', filas: 'todas' }) }));
+        expect(rowNames()).toEqual([
+            ...Array.from({ length: 10 }, (_, i) => `F-${String(i + 1).padStart(3, '0')}`),
+            'HI-B',
+            ...Array.from({ length: 40 }, (_, i) => `F-${String(i + 11).padStart(3, '0')}`),
+            'HI-A',
+            ...Array.from({ length: 45 }, (_, i) => `F-${String(i + 51).padStart(3, '0')}`),
+            'ZERO-A', 'ZERO-B', 'NULL-A', 'NULL-B',
+        ]);
+    });
+});

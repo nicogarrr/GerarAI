@@ -39,6 +39,9 @@
     "coverage": "cobertura {value}",
     "holdingsAria": "Posiciones 13F declaradas",
     "holdingsCaption": "Posiciones declaradas en el último informe 13F del gestor, tal como constan en EDGAR",
+    "holdingsCappedNote": "Mostrando las {shown} posiciones de mayor valor declarado de {total}.",
+    "showAllHoldings": "Mostrar las {total} posiciones",
+    "showCappedHoldings": "Mostrar solo las {cap} mayores",
     "col": {
       "issuerDeclared": "Emisor (tal como se declaró)",
       "class": "Clase",
