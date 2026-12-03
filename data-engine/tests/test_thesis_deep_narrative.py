@@ -1135,3 +1135,47 @@ def test_unanchored_tickers_log_does_not_change_acceptance_and_has_no_content(co
         assert _call(context, Provider(payload=out)) is not None
     msgs = [r.getMessage() for r in caplog.records if "ticker_no_anclado" in r.getMessage()]
     assert msgs == ["narrativa extensa: ticker_no_anclado secciones=['como_se_construye'] modelo=deepseek-v4.1-flash"]
+
+
+def test_unanchored_tickers_strip_markup_double_underscore():
+    # Reserva R3: sin _strip_markup, «__ASTS__» no tendria frontera de palabra
+    # (el guion bajo es \w) y la sigla se perderia.
+    facts = [{"id": "fH", "texto": "Sin siglas en el texto.", "fuente": "s"}]
+    assert _unt("Cruce de __ASTS__ segun el registro de esta tesis provisional.", facts) == ["como_se_construye"]
+
+
+def test_unanchored_tickers_length_window_2_to_6_chars():
+    # Reserva R1: el rango es [A-Z][A-Z0-9]{1,5}: 1 letra no es sigla, 7+ no es
+    # sigla; de 2 a 6 si. Con 7+ el mutante {1,6} la contaria.
+    facts = [{"id": "fH", "texto": "Sin siglas en el texto.", "fuente": "s"}]
+    assert _unt("Cruce de AB segun el registro de esta tesis provisional larga.", facts) == ["como_se_construye"]
+    assert _unt("Cruce de ABCDEF segun el registro de esta tesis provisional.", facts) == ["como_se_construye"]
+    assert _unt("Cruce de ABCDEFG segun el registro de esta tesis provisional.", facts) == []
+    assert _unt("Cruce de A largo segun el registro de esta tesis provisional.", facts) == []
+    # Forma con punto (1-2 letras tras el punto): se fija sobre el regex —
+    # a nivel seccion «ABCDEF.XYZ» marcaria igual por la base «ABCDEF».
+    assert svc._TICKER_RE.findall("ABCDEF.XY") == ["ABCDEF.XY"]
+    # Con 3 letras tras el punto no hay forma con punto: casan base y cola
+    # por separado; el mutante {1,2}->{1,3} las pegaria en una sola.
+    assert svc._TICKER_RE.findall("ABCDEF.XYZ") == ["ABCDEF", "XYZ"]
+
+
+def test_requested_model_is_none_not_empty_string_when_router_fails(context):
+    """La traza honesta distingue None (router fallo) de cualquier cadena:
+    llega a narrative_model_trace como null, no como ""."""
+    facts = _facts()
+    provider = Provider(payload=_model_output(facts))
+    # paid_model_risk (fail-closed) tambien resuelve: el router debe morir en
+    # la SEGUNDA resolucion (la sonda de coste pasa, la traza falla).
+    calls = {"n": 0}
+
+    def flaky(request):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return "deepseek-v4.1-flash"
+        raise RuntimeError("router caido")
+
+    provider.model_router = SimpleNamespace(resolve=flaky)
+    result = _call(context, provider)
+    assert result is not None
+    assert result["requested_model"] is None
