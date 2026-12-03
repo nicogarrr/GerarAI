@@ -56,7 +56,7 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
       <p className="mt-2 text-xs leading-5 text-gray-400">
         {t('research.thesisHumanInput.intro')}
       </p>
-      <form onSubmit={submit} className="mt-3 space-y-3">
+      <form aria-label={t('research.thesisHumanInput.formAria')} onSubmit={submit} className="mt-3 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-xs text-gray-300">{t('research.thesisHumanInput.driverKey')}
             <input name="driver_key" required maxLength={160} className={inputClass} placeholder={t('research.thesisHumanInput.driverPlaceholder')} />

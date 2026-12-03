@@ -990,7 +990,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               title={t('research.identity.verifiedTitle')}
               titleAs="h1"
               action={
-                <form action={openVerifiedFicha.bind(null, ticker)}>
+                <form aria-label={t('research.identity.verifiedFormAria')} action={openVerifiedFicha.bind(null, ticker)}>
                   <button
                     className="inline-flex min-h-11 items-center rounded-md border border-teal-700 bg-teal-950/60 px-4 py-2 text-sm font-medium text-teal-100 transition hover:border-teal-500"
                     type="submit"

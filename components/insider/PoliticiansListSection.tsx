@@ -121,7 +121,7 @@ export function PoliticiansListSection({ view, locale = DEFAULT_LOCALE }: { view
         <div aria-label={t('insider.politicians.sort')} className="scroll-affordance-x flex flex-nowrap gap-2 overflow-x-auto" role="group">
           {SORTS.map((s) => <Pill active={orden === s} key={s} to={politiciansHref(current, { orden: s })}>{t(SORT_KEYS[s])}</Pill>)}
         </div>
-        <form action={`/insider#${POLITICIANS_ANCHOR}`} className="flex gap-2" method="get">
+        <form aria-label={t('insider.politicians.searchFormAria')} action={`/insider#${POLITICIANS_ANCHOR}`} className="flex gap-2" method="get">
           {camara !== 'all' ? <input name="camara" type="hidden" value={camara} /> : null}
           {partido !== 'all' ? <input name="partido" type="hidden" value={partido} /> : null}
           {orden !== 'trades' ? <input name="orden" type="hidden" value={orden} /> : null}

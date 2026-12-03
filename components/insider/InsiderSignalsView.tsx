@@ -170,7 +170,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
 
     return (
         <div className="grid w-full min-w-0 grid-cols-1 gap-6">
-            <form onSubmit={handleSearch} className="flex w-full max-w-md items-start gap-2">
+            <form aria-label={ti('insider.searchFormAria')} onSubmit={handleSearch} className="flex w-full max-w-md items-start gap-2">
                 <TickerSearchInput
                     value={ticker}
                     onValueChange={setTicker}
