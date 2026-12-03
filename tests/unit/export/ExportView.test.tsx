@@ -77,4 +77,29 @@ describe('ExportView (diario de decisiones)', () => {
         expect(mockDownload).not.toHaveBeenCalled();
         expect(container.querySelector('pre')).toBeNull();
     });
+
+    it('fallo de red: el Reintentar del toast exporta con los valores actuales', async () => {
+        mockExport.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue(SHORT);
+        render(<ExportView />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockShowError).toHaveBeenCalledTimes(1));
+        await pickOption('Año', String(YEAR - 1));
+        const retry = mockShowError.mock.calls[0][1].onRetry as () => Promise<void>;
+        await retry();
+        await waitFor(() => expect(mockExport).toHaveBeenCalledTimes(2));
+        expect(mockExport.mock.calls[1]).toEqual([YEAR - 1, 'csv']);
+        await waitFor(() => expect(mockSuccess).toHaveBeenCalled());
+    });
+
+    it('Reintentar con una exportación en curso no duplica el envío', async () => {
+        mockExport.mockRejectedValueOnce(new Error('Failed to fetch')).mockReturnValue(new Promise(() => {}));
+        render(<ExportView />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockShowError).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockExport).toHaveBeenCalledTimes(2));
+        const retry = mockShowError.mock.calls[0][1].onRetry as () => Promise<void>;
+        await retry();
+        expect(mockExport).toHaveBeenCalledTimes(2);
+    });
 });

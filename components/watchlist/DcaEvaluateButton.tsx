@@ -21,13 +21,18 @@ export default function DcaEvaluateButton() {
     const alive = useRef(true);
     const [status, setStatus] = useState<string | null>(null);
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+    // Reintentar desde el toast repite la evaluación; la referencia apunta al
+    // handleClick del último render para que la guarda de busy vea el loading actual.
+    const clickRef = useRef<() => Promise<void>>(async () => {});
 
     const handleClick = async () => {
+        // El Reintentar del toast puede llegar con una evaluación en curso.
+        if (loading) return;
         setLoading(true);
         try {
             const accepted = await startDcaManualJob();
             if (!accepted.success || !accepted.runId) {
-                showErrorToast(accepted.message ?? t('watchlist.dca.run.startFailed'));
+                showErrorToast(accepted.message ?? t('watchlist.dca.run.startFailed'), { onRetry: () => void clickRef.current() });
                 return;
             }
             setStatus(t('watchlist.dca.run.accepted'));
@@ -64,14 +69,17 @@ export default function DcaEvaluateButton() {
                 setStatus(null);
                 router.refresh();
             } else {
-                showErrorToast(res.message ?? t('watchlist.dca.run.failed'));
+                showErrorToast(res.message ?? t('watchlist.dca.run.failed'), { onRetry: () => void clickRef.current() });
             }
         } catch (error) {
-            showErrorToast(error);
+            showErrorToast(error, { onRetry: () => void clickRef.current() });
         } finally {
             if (alive.current) setLoading(false);
         }
     };
+    useEffect(() => {
+        clickRef.current = handleClick;
+    });
 
     return (
         <div className="grid w-full gap-2 sm:w-auto">

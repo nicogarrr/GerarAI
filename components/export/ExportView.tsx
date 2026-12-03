@@ -1,7 +1,7 @@
 'use client';
 
 import { downloadBlob } from '@/lib/download-blob';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Download, FileDown, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,6 +35,9 @@ export default function ExportView() {
     const [format, setFormat] = useState<ExportFormat>('csv');
     const [loading, setLoading] = useState(false);
     const [preview, setPreview] = useState<string | null>(null);
+    // Reintentar desde el toast debe exportar año/formato actuales, no los
+    // del render que falló (el usuario pudo cambiarlos entre el fallo y Reintentar).
+    const exportRef = useRef<() => Promise<void>>(async () => {});
 
     const selectedYear = year || currentYear;
     const years = currentYear === 0
@@ -42,6 +45,8 @@ export default function ExportView() {
         : Array.from({ length: YEAR_RANGE + 1 }, (_, index) => currentYear - index);
 
     const handleExport = async () => {
+        // El Reintentar del toast puede llegar con una exportación en curso.
+        if (loading) return;
         setLoading(true);
         setPreview(null);
         try {
@@ -52,11 +57,14 @@ export default function ExportView() {
             setPreview(result.content.slice(0, 2000));
             toast.success(t('export.journal.success', { filename: result.filename }));
         } catch (error) {
-            showErrorToast(error);
+            showErrorToast(error, { onRetry: () => void exportRef.current() });
         } finally {
             setLoading(false);
         }
     };
+    useEffect(() => {
+        exportRef.current = handleExport;
+    });
 
     return (
         <Card>
