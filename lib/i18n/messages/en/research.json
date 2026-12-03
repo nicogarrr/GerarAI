@@ -1645,6 +1645,7 @@
     "savedOne": "Saved. 1 criterion is checked on every alert run.",
     "savedMany": "Saved. {count} criteria are checked on every alert run.",
     "thresholdInvalid": "The threshold must be a number (decimal comma or point).",
+    "saveFailed": "Could not save the criterion. Try again.",
     "metricNameRequired": "Enter the name of the financial metric.",
     "title": "Measurable criteria with alerts",
     "removeAria": "Remove criterion {rule}",

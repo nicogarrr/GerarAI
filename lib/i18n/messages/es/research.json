@@ -1645,6 +1645,7 @@
     "savedOne": "Guardado. Se vigila 1 criterio en cada pasada de alertas.",
     "savedMany": "Guardado. Se vigilan {count} criterios en cada pasada de alertas.",
     "thresholdInvalid": "El umbral debe ser un número (admite coma decimal).",
+    "saveFailed": "No se pudo guardar el criterio. Inténtalo de nuevo.",
     "metricNameRequired": "Escribe el nombre de la métrica financiera.",
     "title": "Criterios medibles con aviso",
     "removeAria": "Quitar criterio {rule}",
