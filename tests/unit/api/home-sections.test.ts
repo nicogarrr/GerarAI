@@ -58,14 +58,34 @@ describe('GET /api/home/alerts', () => {
         h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
         h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9 }]);
         const res = await alertsGET();
-        expect(await res.json()).toEqual({ data: { rules: [{ _id: 'r1' }], triggered: [{ id: 9 }] }, error: null });
+        expect(await res.json()).toEqual({ data: { rules: [{ _id: 'r1' }], total: 1, triggered: [{ id: 9 }] }, error: null });
         expect(h.getRecentTriggeredAlerts).toHaveBeenCalledWith(3);
+    });
+
+    it('contrato: solo las 3 primeras reglas (mismo orden) y el total exacto', async () => {
+        const rules = Array.from({ length: 7 }, (_, i) => ({ _id: `r${i}`, symbol: 'AAPL', note: 'x'.repeat(100) }));
+        h.getUserAlerts.mockResolvedValue(rules);
+        h.getRecentTriggeredAlerts.mockResolvedValue([]);
+        const body = await (await alertsGET()).json();
+        expect(body.error).toBeNull();
+        expect(body.data.total).toBe(7);
+        expect(body.data.rules.map((r: { _id: string }) => r._id)).toEqual(['r0', 'r1', 'r2']);
+        expect(Object.keys(body.data).sort()).toEqual(['rules', 'total', 'triggered']);
+        expect(JSON.stringify(body).length).toBeLessThan(JSON.stringify({ data: { rules }, error: null }).length);
+    });
+
+    it('con 3 reglas o menos no recorta nada y el total coincide', async () => {
+        h.getUserAlerts.mockResolvedValue([{ _id: 'a' }, { _id: 'b' }, { _id: 'c' }]);
+        h.getRecentTriggeredAlerts.mockResolvedValue([]);
+        const body = await (await alertsGET()).json();
+        expect(body.data.rules).toHaveLength(3);
+        expect(body.data.total).toBe(3);
     });
 
     it('un fallo deja listas vacías con clave de error', async () => {
         h.getUserAlerts.mockRejectedValue(new Error('500 del backend'));
         const body = await (await alertsGET()).json();
-        expect(body).toEqual({ data: { rules: [], triggered: [] }, error: 'ui.sectionError.server' });
+        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [] }, error: 'ui.sectionError.server' });
     });
 });
 

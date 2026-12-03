@@ -504,6 +504,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
     const [watchlistTotal, setWatchlistTotal] = useState(0);
     const [alerts, setAlerts] = useState<Alert[]>([]);
+    // Total de reglas activas: el endpoint del inicio solo manda las 3 que se pintan.
+    const [alertsTotal, setAlertsTotal] = useState(0);
     const [triggeredAlerts, setTriggeredAlerts] = useState<TriggeredAlertDelivery[]>([]);
     const [opportunities, setOpportunities] = useState<UndervaluedStock[]>([]);
     const [dcfScope, setDcfScope] = useState<DcfScope | null>(null);
@@ -588,13 +590,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
             setAlertsLoading(true);
             setAlertsError(null);
             const result = retryTokens.alerts === 0
-                ? await fetchHomeSection('/api/home/alerts', { rules: [] as Alert[], triggered: [] as TriggeredAlertDelivery[] })
+                ? await fetchHomeSection('/api/home/alerts', { rules: [] as Alert[], total: 0, triggered: [] as TriggeredAlertDelivery[] })
                 : await settle(
-                    Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({ rules, triggered })),
-                    { rules: [] as Alert[], triggered: [] as TriggeredAlertDelivery[] },
+                    Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({ rules, total: rules.length, triggered })),
+                    { rules: [] as Alert[], total: 0, triggered: [] as TriggeredAlertDelivery[] },
                 );
             if (!active) return;
             setAlerts(result.data.rules);
+            setAlertsTotal(result.data.total ?? result.data.rules.length);
             setTriggeredAlerts(result.data.triggered);
             setAlertsLoading(false);
             setAlertsError(result.error);
@@ -890,7 +893,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                         watchlistSymbol={watchlist[0]?.symbol ?? null}
                         holdingCount={portfolioLoading ? null : portfolioError && !portfolioSummary ? null : (portfolioSummary?.holdings.length ?? 0)}
                         holdingSymbols={portfolioSummary?.holdings.map((holding) => holding.symbol) ?? []}
-                        alertCount={alertsLoading || alertsError ? null : alerts.length}
+                        alertCount={alertsLoading || alertsError ? null : alertsTotal}
                         thesisTickers={thesisTickers}
                         visited={visited}
                     />
@@ -970,10 +973,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                 );
                             })}
                             <p className="text-xs text-gray-500">
-                                {`${alerts.length === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alerts.length })} · ${t('home.alerts.evaluated')}`}
+                                {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.evaluated')}`}
                             </p>
                         </div>
-                    ) : alerts.length > 0 ? (
+                    ) : alertsTotal > 0 ? (
                         <div className="space-y-2">
                             {alerts.slice(0, 3).map((alert) => (
                                 <IntentLink
@@ -985,7 +988,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                 </IntentLink>
                             ))}
                             <p className="text-xs text-gray-500">
-                                {`${alerts.length === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alerts.length })} · ${t('home.alerts.noneTriggered')}`}
+                                {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.noneTriggered')}`}
                             </p>
                         </div>
                     ) : (
