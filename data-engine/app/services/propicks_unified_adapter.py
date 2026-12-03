@@ -86,11 +86,51 @@ def _latest_prices(db: Session, company_ids: list[int]) -> dict[int, MarketPrice
     return {r.company_id: r for r in rows}
 
 
+def _latest_pb_lateral(db: Session, company_ids: list[int]) -> dict[int, CalculatedMetric]:
+    """Ultimo P/B por empresa con una sonda de indice por empresa (LATERAL ... LIMIT 1).
+
+    Misma seleccion que la ventana row_number: con tenant, (tenant, company, metric,
+    period, version) es unico y el desempate por id no interviene; sin tenant (dev/test)
+    se conserva ``id DESC``. Hipotesis, no medida en PG real: evita leer las ~5.000 filas
+    de historico que muestra el EXPLAIN de prod (q17) y lee ~1 por empresa.
+    """
+    tenant_conds = tenant_filters(db, CalculatedMetric)
+    ids = sa.func.unnest(sa.cast(sa.literal(company_ids), sa.ARRAY(sa.Integer))).table_valued(sa.column("cid", sa.Integer)).render_derived(name="v")
+    order = [CalculatedMetric.period.desc()]
+    if not tenant_conds:
+        order.append(CalculatedMetric.id.desc())
+    latest = (
+        select(CalculatedMetric.id.label("id"))
+        .where(
+            CalculatedMetric.company_id == ids.c.cid,
+            CalculatedMetric.metric == METRIC_PB,
+            CalculatedMetric.definition_version == METRIC_VERSION,
+            *tenant_conds,
+        )
+        .order_by(*order)
+        .limit(1)
+        .lateral("unified_latest_pb")
+    )
+    latest_ids = list(db.scalars(select(latest.c.id).select_from(ids).join(latest, sa.true())).all())
+    if not latest_ids:
+        return {}
+    rows = db.scalars(
+        select(CalculatedMetric).where(CalculatedMetric.id.in_(latest_ids), *tenant_conds)
+    ).all()
+    return {r.company_id: r for r in rows}
+
+
 def _latest_pb(db: Session, company_ids: list[int]) -> dict[int, CalculatedMetric]:
     # Hay una fila por dia y empresa (period = as_of): solo la ultima por empresa,
     # no todo el historico.
     if not company_ids:
         return {}
+    if db.get_bind().dialect.name == "postgresql":
+        try:
+            with db.begin_nested():
+                return _latest_pb_lateral(db, company_ids)
+        except Exception:  # noqa: BLE001 - la ruta generica da el mismo resultado
+            logger.warning("unified: LATERAL de P/B no disponible, ventana generica", exc_info=True)
     ranked = (
         select(
             CalculatedMetric.id.label("id"),
