@@ -91,6 +91,25 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByText('7/8')).toBeVisible();
     });
 
+    it('las filas envuelven el valor a su propia línea cuando no cabe con la etiqueta (móvil)', async () => {
+        // A 375px «Compromisos de la directiva» quedaba comprimida a ~73px por un
+        // valor shrink-0 de ~224px («N/D · historial insuficiente») y desbordaba su
+        // caja (medido en prod, 3 dic 2026). flex-wrap + ml-auto: el valor cae a su
+        // línea alineado a la derecha y la etiqueta respira.
+        render(await view({
+            keyStats: { next_earnings: { date: '2026-02-05', confirmed: true } } as unknown as Props['keyStats'],
+        }));
+        // Fila con enlace: el contenedor envuelve y el valor cae a la derecha.
+        const link = screen.getByRole('link', { name: /Compromisos de la directiva/ });
+        expect(link.className).toContain('flex-wrap');
+        expect(link.querySelector('span.ml-auto')).not.toBeNull();
+        // Fila informativa (sin enlace): mismo comportamiento.
+        const infoRow = screen.getByText('Próximos resultados').closest('li');
+        expect(infoRow).not.toBeNull();
+        expect(infoRow!.className).toContain('flex-wrap');
+        expect(infoRow!.querySelector('span.ml-auto')).not.toBeNull();
+    });
+
     it('etiqueta el consenso como agregado no oficial (sin proveedor en el titulo) con su recorrido', async () => {
         render(await view());
         expect(screen.getByRole('link', { name: /Analistas \(agregado, no oficial\)/ }))

@@ -18,27 +18,33 @@ const GRADE_KEYS = {
   insufficient_history: 'research.credibility.grade.insufficientHistory',
 } as const;
 
+// flex-wrap + ml-auto en el valor: cuando etiqueta y valor no caben en una
+// línea (p.ej. «Compromisos de la directiva» frente a «N/D · historial
+// insuficiente», 150px + 224px en una fila de ~309px a 375px), el valor cae a
+// su propia línea alineado a la derecha y la etiqueta deja de comprimirse a
+// ~73px hasta desbordar su caja (medido en prod, 3 dic 2026). Las filas que
+// sí caben quedan en una línea como antes.
 function Row({ href, label, value, note }: { href?: string; label: string; value: string; note?: string }) {
   if (!href) {
     // Dato de mercado sin sección propia en la ficha: fila informativa, sin enlace.
     return (
-      <li className="flex min-h-[44px] items-center justify-between gap-3 border-b border-gray-800/70 py-2 last:border-0">
+      <li className="flex min-h-[44px] flex-wrap items-center justify-between gap-3 border-b border-gray-800/70 py-2 last:border-0">
         <span className="min-w-0">
           <span className="block text-xs text-gray-500">{label}</span>
           {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
         </span>
-        <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-100">{value}</span>
+        <span className="ml-auto shrink-0 text-sm font-semibold tabular-nums text-gray-100">{value}</span>
       </li>
     );
   }
   return (
     <li>
-      <Link className="group flex min-h-[44px] items-center justify-between gap-3 border-b border-gray-800/70 py-2 last:border-0" href={href} scroll={false}>
+      <Link className="group flex min-h-[44px] flex-wrap items-center justify-between gap-3 border-b border-gray-800/70 py-2 last:border-0" href={href} scroll={false}>
         <span className="min-w-0">
           <span className="block text-xs text-gray-500">{label}</span>
           {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
         </span>
-        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-gray-100 group-hover:text-teal-200">
+        <span className="ml-auto flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-gray-100 group-hover:text-teal-200">
           {value}
           <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-gray-600 group-hover:text-teal-300" />
         </span>
