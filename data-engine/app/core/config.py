@@ -550,6 +550,9 @@ class Settings(BaseSettings):
     # Sin validacion aqui a proposito: una variable vacia o corta no puede tumbar
     # la API. El gate (app/core/memdiag.py: gate_open) falla cerrado.
     memory_diagnostics_enabled: str | None = None
+    # Tope de lotes /api/companies/snapshots en curso por proceso (texto: vacio o
+    # invalido = defecto, no tumba Settings). Env: SNAPSHOTS_MAX_INFLIGHT.
+    snapshots_max_inflight: str | None = None
     memory_diagnostics_token: str | None = Field(default=None, repr=False)
     langfuse_public_key: str | None = Field(default=None, repr=False)
     langfuse_secret_key: str | None = Field(default=None, repr=False)

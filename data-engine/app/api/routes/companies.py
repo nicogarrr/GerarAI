@@ -1,4 +1,5 @@
 import logging
+import threading
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -109,6 +110,43 @@ router = APIRouter()
 
 
 MAX_SNAPSHOT_BATCH_TICKERS = 50
+
+# Tope de lotes /snapshots EN CURSO por proceso. Cada lote hidrata y serializa
+# cientos de filas; bajo una tormenta de reintentos (8-17 lotes por render, N
+# renders) encolarlos llena el heap del proceso unico y el OOM-killer lo mata
+# (4-7 kills en una noche, prod 3-dic-2026). Un 503 + Retry-After rapido es mejor
+# que un OOM kill: el front marca solo esas tarjetas como no leidas. Valor por
+# defecto 4 [elegido, no medido]; SNAPSHOTS_MAX_INFLIGHT lo ajusta (vacio o
+# invalido = defecto; nunca rompe Settings porque se lee como texto).
+SNAPSHOTS_MAX_INFLIGHT_DEFAULT = 4
+SNAPSHOTS_RETRY_AFTER_SECONDS = 2
+_snapshots_inflight = 0
+_snapshots_inflight_lock = threading.Lock()
+
+
+def _snapshots_max_inflight() -> int:
+    raw = getattr(get_settings(), "snapshots_max_inflight", None)
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return SNAPSHOTS_MAX_INFLIGHT_DEFAULT
+    return value if value >= 1 else SNAPSHOTS_MAX_INFLIGHT_DEFAULT
+
+
+def _snapshots_try_enter() -> bool:
+    global _snapshots_inflight
+    limit = _snapshots_max_inflight()
+    with _snapshots_inflight_lock:
+        if _snapshots_inflight >= limit:
+            return False
+        _snapshots_inflight += 1
+        return True
+
+
+def _snapshots_leave() -> None:
+    global _snapshots_inflight
+    with _snapshots_inflight_lock:
+        _snapshots_inflight = max(_snapshots_inflight - 1, 0)
 # Presupuesto total del endpoint de precios objetivo (Yahoo + prensa +
 # fallback de listado): el front corta a 14 s.
 ROUTE_BUDGET_SECONDS = 13.0
@@ -358,12 +396,21 @@ def company_snapshots_batch(
             status_code=400,
             detail=f"Maximo {MAX_SNAPSHOT_BATCH_TICKERS} tickers por llamada",
         )
-    companies, missing = resolve_companies(db, requested)
-    snapshots = CompanySnapshotService().build_many(db, companies)
-    return CompanySnapshotsBatchOut(
-        snapshots={company.ticker: snapshots[company.id] for company in companies},
-        missing=missing,
-    )
+    if not _snapshots_try_enter():
+        raise HTTPException(
+            status_code=503,
+            detail="Servidor ocupado con otros lotes de snapshots; reintenta en unos segundos",
+            headers={"Retry-After": str(SNAPSHOTS_RETRY_AFTER_SECONDS)},
+        )
+    try:
+        companies, missing = resolve_companies(db, requested)
+        snapshots = CompanySnapshotService().build_many(db, companies)
+        return CompanySnapshotsBatchOut(
+            snapshots={company.ticker: snapshots[company.id] for company in companies},
+            missing=missing,
+        )
+    finally:
+        _snapshots_leave()
 
 
 @router.get("/thesis-tickers", response_model=ThesisTickersOut)
