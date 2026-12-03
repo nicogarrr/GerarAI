@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import {
     researchValuabilityReason,
@@ -443,9 +444,11 @@ async function ResearchIndexSection({
     scope: ResearchIndexScope;
     sort: ResearchIndexSort;
 }) {
-    const t = await getT();
-    const fmt = await getFormat();
-    const locale = await getLocale();
+    // Solo observabilidad (lib/home/ssr-timing.ts): atribuye el TTFB de la pagina.
+    const ssr = createSsrTimer();
+    const t = await ssr.measure('i18n', () => getT());
+    const fmt = await ssr.measure('format', () => getFormat());
+    const locale = await ssr.measure('locale', () => getLocale());
     // Las lecturas de contexto del usuario (cartera, watchlist) no dependen del
     // dashboard: se lanzan a la vez en vez de esperar a que termine el
     // dashboard. allSettled distingue «vacío» de «no se pudo leer»: el contador
@@ -460,7 +463,7 @@ async function ResearchIndexSection({
     userContext.catch(() => undefined);
     let dashboard: Dashboard;
     try {
-        dashboard = await getResearchDashboard();
+        dashboard = await ssr.measure('dashboard', () => getResearchDashboard());
     } catch (error) {
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature="Research" retryHref="/research" />;
@@ -472,7 +475,7 @@ async function ResearchIndexSection({
     // Contexto del usuario para el ámbito y el orden por relevancia. Degradación
     // honesta: una lectura fallida degrada su bucket a «resto» y marca el
     // contador como parcial, nunca fabrica pertenencia a cartera o watchlist.
-    const [portfolioResult, watchlistResult] = await userContext;
+    const [portfolioResult, watchlistResult] = await ssr.measure('user-context', () => userContext);
     const portfolioOk = portfolioResult.status === 'fulfilled';
     const portfolioPositions = portfolioOk ? portfolioResult.value : [];
     const watchlistOk = watchlistResult.status === 'fulfilled' && !watchlistResult.value.unavailable;
@@ -498,7 +501,7 @@ async function ResearchIndexSection({
     // que no haya valorables.
     const thesisCompanies = thesisSet ? ordered.filter((company) => thesisSet.has(normalizeTicker(company.ticker))) : [];
     const classification = thesisCompanies.length
-        ? await loadSnapshots(thesisCompanies.map((company) => company.ticker))
+        ? await ssr.measure('snapshots-classify', () => loadSnapshots(thesisCompanies.map((company) => company.ticker)))
         : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
     const valuableTickers = new Set<string>();
     let unreadableClassified = 0;
@@ -559,7 +562,7 @@ async function ResearchIndexSection({
         return thesisSet === null || thesisSet.has(normalized);
     });
     const visible = snapshotsToRead.length
-        ? await loadSnapshots(snapshotsToRead)
+        ? await ssr.measure('snapshots-visible', () => loadSnapshots(snapshotsToRead))
         : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
     const rows = slice.rows.map((row): CompanyRow => {
         const ticker = normalizeTicker(row.company.ticker);
@@ -632,6 +635,10 @@ async function ResearchIndexSection({
             />
         );
     })();
+
+    // Este componente va dentro de <Suspense> (hace streaming tras el primer byte).
+    const ssrLine = ssr.line('/research-contenido', null);
+    if (ssrLine) console.info(ssrLine);
 
     return (
         <>
