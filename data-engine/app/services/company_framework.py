@@ -325,6 +325,12 @@ def resolve_company_framework(company: Company) -> CompanyFramework:
         return FRAMEWORKS["generic_fcf"]
     if "social" in industry or "advertising" in industry:
         return FRAMEWORKS["advertising_platform"]
+    # Un fabricante de semiconductores no es software-as-a-service: sin esta
+    # regla, NVDA (industria «Semiconductors», tag «ai») caia en el marco
+    # software_ai y «Datos que faltan» pedia metricas SaaS (arpu, arr,
+    # cloud_cost) que no aplican a su negocio.
+    if "semiconductor" in industry:
+        return FRAMEWORKS["generic_fcf"]
     if "asset management" in industry:
         return FRAMEWORKS["holding_asset_manager"]
     if "bank" in industry:
@@ -347,6 +353,8 @@ def resolve_company_framework(company: Company) -> CompanyFramework:
     if "infra" in tags or "capacity" in company_type:
         return FRAMEWORKS["capacity_infrastructure"]
     if "ecommerce" in tags or "e-commerce" in tags or "retail" in tags:
+        return FRAMEWORKS["generic_fcf"]
+    if {"semiconductor", "semiconductors"} & tags:
         return FRAMEWORKS["generic_fcf"]
     if "software" in tags:
         return FRAMEWORKS["software_ai"]
