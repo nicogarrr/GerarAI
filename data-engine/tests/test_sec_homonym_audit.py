@@ -180,3 +180,36 @@ def test_retire_called_directly_with_ticker_named_card_touches_nothing(db, monke
     assert asyncio.run(svc.retire_sec_homonym_facts(db, company)) is False
     assert calls == []
     assert len(_facts(db, company, "SEC")) == 1
+
+
+def test_backfill_ignores_non_foreign_card_with_sec_facts(db):
+    """Reserva auditor 3 (#6415): is_foreign_listing en backfill — una ficha NO
+    extranjera (bolsa vacía, sin CIK) con hechos SEC no entra como sospechosa:
+    la auditoría de homónimos solo mira listados extranjeros declarados."""
+    now = datetime(2026, 12, 3, 1, 0, tzinfo=UTC)
+    empty_exchange = _company(db, "PRX", "Prueba X, S.A.", exchange="", currency="USD")
+    _seed_sec(db, empty_exchange)
+    ids = backfill._candidate_ids(db, now=now, limit=100)
+    assert empty_exchange.id not in ids
+
+
+def test_backfill_with_sec_respeta_aislamiento_de_tenant(db):
+    """Reserva auditor 3 (#6415): un hecho SEC de OTRO tenant no convierte a la
+    ficha en candidata de ESTE tenant (with_sec va filtrado por tenant)."""
+    from sqlalchemy.orm import sessionmaker
+
+    now = datetime(2026, 12, 3, 1, 0, tzinfo=UTC)
+    suspect = _company(db, "PRM", "PRIM, S.A.")
+    otro = sessionmaker(bind=db.get_bind(), autoflush=False, autocommit=False, expire_on_commit=False)()
+    otro.info["tenant_id"] = 999999
+    doc = Document(company_id=suspect.id, title="SEC XBRL facts - PRM", source_type="SEC")
+    otro.add(doc)
+    otro.commit()
+    otro.add(FinancialFact(
+        company_id=suspect.id, source_id=doc.id, metric="revenue", period="2025:FY",
+        value=Decimal("1"), unit="USD", source_type="SEC",
+    ))
+    otro.commit()
+    otro.close()
+    ids = backfill._candidate_ids(db, now=now, limit=100)
+    assert suspect.id not in ids
