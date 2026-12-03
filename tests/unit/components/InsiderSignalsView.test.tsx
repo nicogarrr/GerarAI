@@ -56,6 +56,15 @@ beforeEach(() => {
 });
 
 describe('InsiderSignalsView', () => {
+describe('InsiderSignalsView: nombre accesible del formulario de búsqueda', () => {
+    // Convive en /insider con el form de búsqueda de políticos: sin nombre no
+    // se expone como landmark «form» (mismo arreglo que #6627 en /security).
+    it('se anuncia como «Buscar un valor»', () => {
+        render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals()} initialFilings={filings([filing(1)], { total: 1 })} />);
+        expect(screen.getByRole('form', { name: 'Buscar un valor' })).toBeInTheDocument();
+    });
+});
+
     it('respuesta vacía antes de completar la página conserva la actual y permite reintentar', async () => {
         loadMore.mockResolvedValueOnce(filings([filing(21), filing(22)], {total: 25}))
             .mockResolvedValueOnce(filings([], {total: 25}))
