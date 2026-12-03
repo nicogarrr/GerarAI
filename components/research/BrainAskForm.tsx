@@ -6,12 +6,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { openBrain } from '@/lib/brain/open-brain';
 import { markEarlyOpenHydrated } from '@/lib/early-open';
+import type { Locale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
 
 /** Pregunta de la ficha: no tiene chat propio, la lleva al Cerebro con el ticker puesto. */
-export default function BrainAskForm({ ticker }: { ticker: string }) {
+export default function BrainAskForm({ ticker, locale = 'es' }: { ticker: string; locale?: Locale }) {
+  const t = createTranslator(locale);
   const [question, setQuestion] = useState('');
   return (
     <form
+      aria-label={t('research.brainAskForm.formAria', { ticker })}
       className="flex flex-col gap-3 sm:flex-row"
       onSubmit={(event) => {
         event.preventDefault();
