@@ -41,7 +41,8 @@ contra entities.py (dic 2026):
   ``trust.claims_with_source» del JSON lo decide el curador.
 - ``claims_with_evidence``: claims distintos con al menos una fila en
   ``claim_evidence`` (la otra lectura posible de «con fuente»: evidencia
-  materializada, no solo etiqueta de calidad).
+  materializada, no solo etiqueta de calidad). Global, sin filtro de
+  tenant, como el resto del bloque universo.
 - ``alerts_delivered_30d``: ``alert_deliveries`` con status 'delivered' en
   la ventana (literal verificado en notification_service.py).
 - ``open_positions``: posiciones con quantity <> 0 de TODOS los tenants.
