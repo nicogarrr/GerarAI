@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +15,8 @@ import { BellPlus, Loader2 } from 'lucide-react';
 import { createAlertResult, type AlertType } from '@/lib/actions/alerts.actions';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/toast';
-import { useFormat, useT } from '@/lib/i18n/client';
+import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
+import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 
 const subscribeHydration = () => () => undefined;
 
@@ -55,11 +56,21 @@ const CURRENCY_SYMBOL: Record<string, string> = {
 export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ticker: string; currency?: string }) {
   const t = useT();
   const { formatMoney, parseLocalizedNumber } = useFormat();
+  const locale = useLocale();
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   const symbol = CURRENCY_SYMBOL[currency] ?? `${currency} `;
   const [type, setType] = useState<AlertType>('price_above');
   const [price, setPrice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
+
+  // Foco al error: al importe cuando existe, si no a la propia alerta.
+  useEffect(() => {
+    if (!error) return;
+    const field = document.getElementById('quick-alert-value');
+    (field ?? alertRef.current)?.focus();
+  }, [error]);
 
   const meta = ALERT_TYPES.find((item) => item.value === type) ?? ALERT_TYPES[0];
   const metaLabel = t(meta.labelKey);
@@ -70,7 +81,7 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
     let value: number | string = '';
     if (meta.needsValue) {
       if (numericValue === null || !Number.isFinite(numericValue) || numericValue <= 0) {
-        toast.error(
+        setError(
           type === 'price_change'
             ? t('alerts.quick.invalidChange')
             : t('alerts.quick.invalidPrice'),
@@ -79,6 +90,7 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
       }
       value = numericValue;
     }
+    setError(null);
     setBusy(true);
     try {
       const result = await createAlertResult({
@@ -91,9 +103,10 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
       });
       if (!result.ok) {
         // Rechazo de negocio (símbolo no reconocido, duplicada): su mensaje,
-        // nunca «motor caído, reintenta» (ver createAlertResult).
+        // nunca «motor caído, reintenta» (ver createAlertResult). Aviso
+        // persistente junto al campo; el duplicado además informa por toast.
+        setError(result.message);
         if (result.cause === 'duplicate') toast.info(result.message);
-        else toast.error(result.message);
         return;
       }
       toast.success(
@@ -102,11 +115,16 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
           : t('alerts.quick.createdSimple', { ticker, label: metaLabel }),
       );
       setPrice('');
-    } catch (error) {
-      showErrorToast(error, {
-        duplicateMessage: t('alerts.quick.duplicate'),
-        onRetry: onCreate,
-      });
+    } catch (cause) {
+      // Aviso siempre visible junto al campo; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
+      setError(getFriendlyErrorMessage(cause, { locale }));
+      const kind = classifyError(cause);
+      if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') {
+        showErrorToast(cause, {
+          duplicateMessage: t('alerts.quick.duplicate'),
+          onRetry: onCreate,
+        });
+      }
     } finally {
       setBusy(false);
     }
@@ -118,7 +136,7 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
 
   return (
     <div className="flex flex-col gap-3">
-      <Select value={type} onValueChange={(value: AlertType) => setType(value)}>
+      <Select value={type} onValueChange={(value: AlertType) => { setType(value); setError(null); }}>
         <SelectTrigger
           aria-label={t('alerts.quick.typeLabel')}
           className="h-11 w-full bg-surface-1 text-base sm:h-9 sm:text-sm"
@@ -133,16 +151,22 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
       </Select>
       {meta.needsValue ? (
         <Input
+          id="quick-alert-value"
           value={price}
-          onChange={(e) => setPrice(e.target.value)}
+          onChange={(e) => { setPrice(e.target.value); setError(null); }}
           // type="text" (no "number"): Chrome rechaza la coma decimal en
           // inputs numéricos y parseLocalizedNumber ya tolera "8,5" es-ES.
           type="text"
           inputMode="decimal"
           placeholder={meta.needsValue && type !== 'price_change' ? `${metaPlaceholder} ${symbol}` : metaPlaceholder}
           aria-label={type === 'price_change' ? t('alerts.quick.changeAria') : t('alerts.quick.priceAria', { currency })}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? 'quick-alert-error' : undefined}
           className="h-11 w-full bg-surface-1 text-base sm:h-9 sm:text-sm"
         />
+      ) : null}
+      {error ? (
+        <p id="quick-alert-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p>
       ) : null}
       <div className="flex items-center gap-2">
         <Button size="sm" variant="outline" onClick={onCreate} disabled={busy || !hydrated} aria-busy={busy} className="min-h-[44px] flex-1 gap-1.5 px-4 text-sm sm:min-h-0 sm:h-9">
