@@ -1010,6 +1010,58 @@ def sections_with_unanchored_tickers(parsed, facts: list[dict]) -> list[str]:
     return loose
 
 
+# Divisa explicita tras la cifra, solo para la serie de medicion
+# «divisa_no_anclada». No toca ``_FIGURE_UNIT_RE``: esa regex alimenta
+# guardas duras y su clase «moneda» agrupa todas las divisas a proposito.
+_CURRENCY_FIGURE_RE = re.compile(
+    r"(\d[\d.,]*\d|\d)\s?(€|\$|(?:d[óo]lar(?:es)?|euros?|USD|EUR|GBP|GBX)(?![A-Za-záéíóúñ]))"
+)
+_CURRENCY_CANON = {
+    "€": "EUR", "euro": "EUR", "euros": "EUR", "eur": "EUR",
+    "$": "USD", "dólar": "USD", "dolar": "USD", "dolares": "USD",
+    "dólares": "USD", "usd": "USD", "gbp": "GBP", "gbx": "GBX",
+}
+
+
+def _currency_figure_pairs(text: str) -> set[tuple[str, str]]:
+    """(cifra canonica, divisa canonica) de cada cifra con divisa explicita."""
+    pairs: set[tuple[str, str]] = set()
+    for number, token in _CURRENCY_FIGURE_RE.findall(text):
+        norm = _norm_number(number)
+        if norm is not None:
+            pairs.add((norm, _CURRENCY_CANON[token.lower()]))
+    return pairs
+
+
+def sections_with_currency_mismatched_figures(parsed, facts: list[dict]) -> list[str]:
+    """Ids de seccion con una cifra cuya divisa no es la del paquete.
+
+    ``_unit_class`` agrupa €/$/USD/EUR... en una sola clase «moneda»:
+    «valor esperado de 60 EUR» ancla contra un paquete que dice «60 USD».
+    Aqui una cifra con divisa explicita debe encontrar el mismo valor con la
+    MISMA divisa en el paquete; si el valor aparece solo con OTRA divisa se
+    marca, y si no aparece con ninguna no se repite (ya lo cuentan las series
+    de cifras). COTA SUPERIOR: «$» y «dólar» se leen como USD aunque
+    puedan ser otra divisa dolar, y el anclaje es contra todo el paquete (una
+    cifra de otro hecho con la misma divisa ancla); NO endurecer la aceptacion
+    con esta funcion tal cual. Solo MIDE: devuelve ids, nunca contenido.
+    """
+    pack: set[tuple[str, str]] = set()
+    for fact in facts:
+        pack |= _currency_figure_pairs(fact["texto"]) | _currency_figure_pairs(fact["fuente"])
+    loose: list[str] = []
+    for item in parsed["secciones"]:
+        for parrafo in item["parrafos"]:
+            pairs = _currency_figure_pairs(_strip_markup(parrafo.strip()))
+            mismatched = any(
+                (norm, currency) not in pack and any(n == norm for n, _c in pack)
+                for norm, currency in pairs
+            )
+            if mismatched:
+                loose.append(item["id"])
+                break
+    return loose
+
 _PROMPT = get_prompt("thesis_deep_narrative", allow_remote=False)
 _SYSTEM = _PROMPT.text
 
@@ -1272,6 +1324,14 @@ def maybe_deep_narrative(
                 logger.warning(
                     "narrativa extensa: mes_no_anclado secciones=%s modelo=%s",
                     loose_months,
+                    response.model,
+                )
+            mismatched_currency = sections_with_currency_mismatched_figures(parsed, facts)
+            if mismatched_currency:
+                # Medicion: grep «divisa_no_anclada».
+                logger.warning(
+                    "narrativa extensa: divisa_no_anclada secciones=%s modelo=%s",
+                    mismatched_currency,
                     response.model,
                 )
             # Va la ultima a proposito: si lanzara, las series de cifras y
