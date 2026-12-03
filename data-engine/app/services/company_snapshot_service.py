@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import case, desc, func, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session, aliased, defer
 
@@ -282,46 +282,71 @@ class CompanySnapshotService:
             return {}
         own_ids = [model.id for model, is_shared in model_pairs if not is_shared]
         shared_ids = [model.id for model, is_shared in model_pairs if is_shared]
-        rows: list[ValuationOutput] = []
-        if own_ids:
-            rows.extend(
-                db.scalars(
-                    select(ValuationOutput)
-                    .where(
-                        *tenant_filters(db, ValuationOutput),
-                        ValuationOutput.valuation_model_id.in_(own_ids),
-                    )
-                    .order_by(
+        # Paso 1: SOLO metadatos (id, modelo, escenario) de todos los outputs de
+        # esos modelos; output_payload (JSON grande, valuation_outputs pesa GBs)
+        # no se lee aqui. Paso 2: el payload del output elegido por modelo.
+        meta: list[tuple[int, int, str]] = []
+        for ids, shared in ((own_ids, False), (shared_ids, True)):
+            if not ids:
+                continue
+            statement = select(
+                ValuationOutput.id, ValuationOutput.valuation_model_id, ValuationOutput.scenario
+            ).where(ValuationOutput.valuation_model_id.in_(ids))
+            if shared:
+                statement = statement.execution_options(include_all_tenants=True)
+            else:
+                statement = statement.where(*tenant_filters(db, ValuationOutput))
+            meta.extend(
+                (int(oid), int(mid), scen)
+                for oid, mid, scen in db.execute(
+                    statement.order_by(
                         ValuationOutput.valuation_model_id,
                         desc(ValuationOutput.created_at),
                         desc(ValuationOutput.id),
                     )
                 ).all()
             )
-        if shared_ids:
-            rows.extend(
-                db.scalars(
-                    select(ValuationOutput)
-                    .where(ValuationOutput.valuation_model_id.in_(shared_ids))
-                    .order_by(
-                        ValuationOutput.valuation_model_id,
-                        desc(ValuationOutput.created_at),
-                        desc(ValuationOutput.id),
-                    )
-                    .execution_options(include_all_tenants=True)
-                ).all()
-            )
-        by_model: dict[int, list[ValuationOutput]] = {}
-        for row in rows:
-            by_model.setdefault(int(row.valuation_model_id), []).append(row)
+        by_model: dict[int, list[tuple[int, str]]] = {}
+        for oid, mid, scen in meta:
+            by_model.setdefault(mid, []).append((oid, scen))
+        # Candidato preferido por modelo: el escenario base mas reciente; si no
+        # hay, el mas reciente.
+        preferred: dict[int, int] = {}
+        for mid, items in by_model.items():
+            preferred[mid] = next((oid for oid, scen in items if scen == "base"), items[0][0])
+        payloads = CompanySnapshotService._output_payloads(db, list(preferred.values()))
         out: dict[int, dict] = {}
-        for model_id, items in by_model.items():
-            chosen = next((item for item in items if item.scenario == "base" and isinstance(item.output_payload, dict)), None)
-            if chosen is None:
-                chosen = next((item for item in items if isinstance(item.output_payload, dict)), None)
-            if chosen is not None and isinstance(chosen.output_payload, dict):
-                out[model_id] = chosen.output_payload
+        for mid, items in by_model.items():
+            chosen = payloads.get(preferred[mid])
+            if not isinstance(chosen, dict):
+                # Semantica previa: base con payload dict, si no el primero con dict.
+                rest = [oid for oid, _ in items if oid != preferred[mid]]
+                more = CompanySnapshotService._output_payloads(db, rest) if rest else {}
+                chosen = next(
+                    (
+                        more[oid]
+                        for oid, scen in items
+                        if scen == "base" and isinstance(more.get(oid), dict)
+                    ),
+                    None,
+                ) or next(
+                    (more[oid] for oid, _ in items if isinstance(more.get(oid), dict)), None
+                )
+            if isinstance(chosen, dict):
+                out[mid] = chosen
         return out
+
+    @staticmethod
+    def _output_payloads(db: Session, output_ids: list[int]) -> dict[int, object]:
+        """output_payload por id de ValuationOutput (ids ya acotados por modelo/tenant)."""
+        if not output_ids:
+            return {}
+        rows = db.execute(
+            select(ValuationOutput.id, ValuationOutput.output_payload)
+            .where(ValuationOutput.id.in_(output_ids))
+            .execution_options(include_all_tenants=True)
+        ).all()
+        return {int(oid): payload for oid, payload in rows}
 
     @staticmethod
     def _decimal_or_none(raw: object) -> Decimal | None:
@@ -358,25 +383,42 @@ class CompanySnapshotService:
         if not company_ids:
             return {}, set()
         own_tenant = session_tenant_id(db)
-        rows = db.scalars(
-            select(ThesisVersion)
+        # UNA fila (la ultima publicada) por empresa, con los payloads grandes
+        # diferidos: antes se traian TODAS las versiones publicadas de TODOS los
+        # tenants con thesis_markdown/narrative_sections completos, para quedarse
+        # con una por empresa (lotes de 50 empresas en /research).
+        ranked = (
+            select(
+                ThesisVersion,
+                func.row_number()
+                .over(
+                    partition_by=ThesisVersion.company_id,
+                    order_by=[desc(ThesisVersion.version), desc(ThesisVersion.created_at)],
+                )
+                .label("rank_"),
+                # Publicada PROPIA en CUALQUIER version (no solo la ultima), en
+                # la misma query: maximo de la ventana por empresa.
+                func.max(case((ThesisVersion.tenant_id == own_tenant, 1), else_=0))
+                .over(partition_by=ThesisVersion.company_id)
+                .label("own_"),
+            )
             .where(
                 ThesisVersion.company_id.in_(company_ids),
                 ThesisVersion.status == "published",
             )
-            .order_by(
-                ThesisVersion.company_id,
-                desc(ThesisVersion.version),
-                desc(ThesisVersion.created_at),
-            )
+            .subquery()
+        )
+        aliased_thesis = aliased(ThesisVersion, ranked)
+        rows = db.execute(
+            select(aliased_thesis, ranked.c.own_)
+            .where(ranked.c.rank_ == 1)
+            .options(*CompanySnapshotService._defer_payloads(ThesisVersion, aliased_thesis))
             .execution_options(include_all_tenants=True)
         ).all()
-        out: dict[int, ThesisVersion] = {}
-        own: set[int] = set()
-        for row in rows:
-            out.setdefault(int(row.company_id), row)
-            if own_tenant is not None and row.tenant_id == own_tenant:
-                own.add(int(row.company_id))
+        out: dict[int, ThesisVersion] = {int(row[0].company_id): row[0] for row in rows}
+        own: set[int] = (
+            {int(row[0].company_id) for row in rows if row[1]} if own_tenant is not None else set()
+        )
         return out, own
 
     @staticmethod
