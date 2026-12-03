@@ -100,7 +100,8 @@
     "nd": "N/A",
     "footnote": "Realized before fees (fees only move cash). No adjustments for splits or dividends (a simplification of the demo).",
     "mobileValueNd": "Current value: N/A. {note}",
-    "mobileValue": "Value {value} · unrealized P&L {pnl}. {quoteLabel}."
+    "mobileValue": "Value {value} · unrealized P&L {pnl}. {quoteLabel}.",
+    "optionPerContract": "Premium per share · {total} per contract (×100)"
   },
   "ledger": {
     "emptyTitle": "No trades recorded",
@@ -120,7 +121,8 @@
     "rejectedBadge": "Rejected",
     "manualBadge": "Manual simulated",
     "nd": "N/A",
-    "splitRatio": "split {ratio} (no cash movement)"
+    "splitRatio": "split {ratio} (no cash movement)",
+    "optionPremiumTotal": "Premium per share · total {total} (×100)"
   },
   "ticket": {
     "ariaLabel": "Record simulated trade",
