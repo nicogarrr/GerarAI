@@ -19,6 +19,14 @@ RETURNS = "Rentabilidad desde su inicio en julio de 2017: el fondo acumula un +2
 BROOKFIELD = "Brookfield tiene contratos a largo plazo indexados a la inflacion: por eso es estable."
 
 
+@pytest.fixture(autouse=True)
+def _sin_vectorial(monkeypatch):
+    """Estos tests miden la ruta lexica (SQL). La puerta de deploy exporta
+    CAVAAI_ENABLE_VECTOR_CHAT=1 (Qdrant vacio en tests): con el vectorial
+    encendido no hay respaldo lexical y la biblioteca devolvia 0 fragmentos."""
+    monkeypatch.delenv("CAVAAI_ENABLE_VECTOR_CHAT", raising=False)
+
+
 @pytest.fixture()
 def db():
     session = Session(create_engine("sqlite://"))
