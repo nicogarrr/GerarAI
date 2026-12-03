@@ -1,0 +1,77 @@
+{
+  "as_of": "2026-12-03",
+  "notes": "Contadores de prod 2026-12-03 (main-4956b3ab) medidos por el piloto en solo lectura: replica SQL de universe_metrics, no el CLI exacto. CAMBIO DE CRITERIO respecto a 2026-12-02: decision = 190/202 published con expected_value, margin_of_safety, catalysts e invalidation no vacios (test SQL por texto; 12-02 eran 28 reales + 116 inferidas por el curador). claims_with_source = claims con >=1 fila en claim_evidence (75.328 de 75.628). Track record = published con thesis_realized_returns (185/205). Experiencia (p95 2500, error 1, movil 95), tenant.* y first_thesis_generation_seconds arrastrados de 12-02, NO re-medidos; la pasada value-experience-qa v1 (otra metodologia) dio p95 ~17.200 ms con /research y /discover lentas, ver informe.",
+  "universe": {
+    "companies": 2139,
+    "companies_with_visible_thesis": 202,
+    "companies_with_decision_fields": 190,
+    "companies_with_visible_thesis_global": 202,
+    "companies_with_final_thesis_pending": 152,
+    "companies_with_final_valuation": 222,
+    "published_theses": 205,
+    "final_theses_pending": 736,
+    "companies_with_decision_fields_real": 190,
+    "companies_with_decision_fields_inferred": 0
+  },
+  "tenant": {
+    "new_user_published_theses": 0,
+    "new_user_final_theses": 0,
+    "owner_final_theses": 363,
+    "owner_published_theses": 157,
+    "first_thesis_generation_seconds": 161,
+    "owner": {
+      "holdings_total": 7,
+      "holdings_with_published_thesis": 1
+    },
+    "new_user_shared_theses": 157
+  },
+  "trust": {
+    "claims": 75628,
+    "claims_with_source": 75328,
+    "stale_layers_declared": true,
+    "contradictions_open": 0
+  },
+  "action": {
+    "alerts_delivered_30d": 25879,
+    "open_positions": 28,
+    "watch_items": 121,
+    "export_available": true,
+    "share_available": true
+  },
+  "learning": {
+    "published_theses": 205,
+    "published_theses_with_track_record": 185
+  },
+  "experience": {
+    "p95_load_ms": 2500,
+    "error_rate_pct": 1,
+    "mobile_ok_pct": 95
+  },
+  "commercial": {
+    "pricing_page": false,
+    "paywall": false,
+    "price_eur_month": 0,
+    "perceived_value_eur_month": 8,
+    "willingness_to_pay_eur_month": 5,
+    "willingness_to_pay_score": 4,
+    "email_default_on": false,
+    "push_enabled": false,
+    "telegram_enabled": false,
+    "empty_modules": [
+      "biblioteca"
+    ]
+  },
+  "economics": {
+    "capital_eur": 10000,
+    "excess_return_pp": 1,
+    "attribution_pct": 20,
+    "hours_saved_month": 2,
+    "hourly_value_eur": 25,
+    "sessions_month": 8,
+    "subscription_eur_month": 15,
+    "capital_at_risk_pct": 10,
+    "annual_loss_probability_pct": 5,
+    "loss_size_pct": 20,
+    "alert_lift_pct": 30
+  }
+}
