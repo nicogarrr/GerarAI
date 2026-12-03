@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { REQUESTED_PATH_HEADER, signInUrlFor } from '@/lib/auth/safe-redirect';
 import { requiresSession } from '@/lib/auth/session-gate';
 import { buildContentSecurityPolicy } from '@/lib/security/csp';
+import { MW_START_HEADER } from '@/lib/home/ssr-timing';
 import { legacyResearchRedirect } from '@/lib/research/research-views';
 
 /**
@@ -41,6 +42,9 @@ export function middleware(request: NextRequest) {
 
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set('x-nonce', nonce);
+    // Instante en que salio el middleware: el layout mide la cola hasta su arranque
+    // (lib/home/ssr-timing.ts). Se sobrescribe siempre; solo viaja en la peticion interna.
+    requestHeaders.set(MW_START_HEADER, String(Date.now()));
     requestHeaders.set('Content-Security-Policy', csp);
     // `x-requested-path` conserva la ruta pedida para volver a ella tras el
     // login: con cookie pero sesión caducada, quien redirige al login es el
