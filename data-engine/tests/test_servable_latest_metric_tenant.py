@@ -88,6 +88,35 @@ def test_con_tenant_sirve_solo_el_propio(db: Session):
     assert float(served.value) == pytest.approx(0.07)
 
 
+def test_predicado_explicito_aun_sin_criteria_global(db: Session):
+    """Segunda capa probada sola: con tenant puesto pero el hook
+    do_orm_execute desregistrado (criteria perdido), el predicado explicito
+    sigue sirviendo SOLO el run del tenant (0,07 propio, no el 0,12 ajeno
+    mas reciente). Mata el mutante ``*tenant_filters(...)[:0]``: llama a
+    tenant_filters pero no anade el predicado; con criteria activo no se
+    nota, sin criteria sirve el run ajeno."""
+    from contextlib import contextmanager
+
+    from sqlalchemy import event
+
+    from app.core import database as _database
+
+    @contextmanager
+    def _sin_criteria():
+        event.remove(Session, "do_orm_execute", _database._scope_tenant_queries)
+        try:
+            yield
+        finally:
+            event.listen(Session, "do_orm_execute", _database._scope_tenant_queries)
+
+    t1, _t2, company = _seed(db)
+    db.info["tenant_id"] = t1.id
+    with _sin_criteria():
+        served = _servable_latest_metric(db, company.id, "wacc")
+    assert served is not None
+    assert float(served.value) == pytest.approx(0.07)
+
+
 def test_sin_tenant_no_sirve_el_run_de_otro_tenant(db: Session, monkeypatch):
     """SIN tenant en la sesion y con auth obligatoria (como en prod) falla
     cerrado: no se sirve el run mas reciente de otro tenant."""
