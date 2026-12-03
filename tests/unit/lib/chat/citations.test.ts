@@ -133,8 +133,50 @@ describe('citationKindLabel / citationKindLabelFor', () => {
         expect(citationKindLabel('document_chunk:1', en)).toBe('Document');
         expect(citationKindLabelFor({ locator: 'position:2', document: 'GOOGL' }, en)).toBe('Position');
     });
+    it('locator de tipo desconocido no inventa etiqueta', () => {
+        expect(citationKindLabelFor({ locator: 'cosa_rara:1', document: 'X' }, es)).toBeNull();
+    });
     it('no repite la etiqueta si el documento ya empieza por ella', () => {
         expect(citationKindLabelFor({ locator: 'position:2', document: 'Posición GOOGL' }, es)).toBeNull();
         expect(citationKindLabelFor({ locator: 'position:2', document: 'SAN' }, es)).toBe('Posición');
     });
 });
+
+describe('toPortfolioChatCitations: degradación honesta', () => {
+    it('sin sources (null/undefined) devuelve [], nunca revienta', () => {
+        expect(toPortfolioChatCitations(null)).toEqual([]);
+        expect(toPortfolioChatCitations(undefined)).toEqual([]);
+    });
+
+    it('sin ids de documento, la identidad para deduplicar es la URL; sin URL, el fragmento', () => {
+        const a = { type: 'knowledge_chunk', id: 1, title: 'Carta', page_number: 3, url: 'https://x.test/carta' };
+        const b = { type: 'knowledge_chunk', id: 2, title: 'Carta', page_number: 3, url: 'https://x.test/carta' };
+        const c = { type: 'knowledge_chunk', id: 3, title: 'Carta', page_number: 3 };
+        const d = { type: 'knowledge_chunk', id: 4, title: 'Carta', page_number: 3 };
+        const out = toPortfolioChatCitations([a, b, c, d]);
+        // a y b son el mismo documento (misma URL y página): una sola entrada.
+        // c y d no comparten identidad demostrable: no se fusionan por título.
+        expect(out).toHaveLength(3);
+    });
+});
+
+describe('toChatCitations: claim_evidence sin chunk enlazado', () => {
+    it('chunk_id queda null, no undefined', () => {
+        const out = toChatCitations([{ type: 'claim_evidence', id: 9, title: 'Afirmación' }]);
+        expect(out[0].chunk_id).toBeNull();
+        expect(out[0].locator).toBe('claim_evidence:9');
+    });
+});
+describe('toChatCitations / toPortfolioChatCitations: identidad y título sin datos', () => {
+    it('sin título deriva «Documento <id>» del document_id; sin id, «Documento» a secas', () => {
+        expect(toChatCitations([{ type: 'document_chunk', id: 1, document_id: 42 }])[0].document).toBe('Documento 42');
+        expect(toChatCitations([{ type: 'document_chunk', id: 1 }])[0].document).toBe('Documento');
+    });
+
+    it('la identidad prioriza knowledge_document_id: mismo doc, mismo doc_id ajeno, una entrada', () => {
+        const a = { type: 'knowledge_chunk', id: 1, title: 'Carta', page_number: 3, knowledge_document_id: 7, document_id: 100 };
+        const b = { type: 'knowledge_chunk', id: 2, title: 'Carta', page_number: 3, knowledge_document_id: 7, document_id: 200 };
+        expect(toPortfolioChatCitations([a, b])).toHaveLength(1);
+    });
+});
+
