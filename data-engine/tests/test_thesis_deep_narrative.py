@@ -1202,6 +1202,13 @@ def test_currency_mismatch_flagged_and_anchored():
     facts_gbp = [{"id": "fH", "texto": "Valor justo 42.55 GBP.", "fuente": "s"}]
     assert _cur("El valor justo de 42.55 GBX registrado en esta tesis provisional.", facts_gbp) == ["como_se_construye"]
     assert _cur("El valor justo de 42.55 GBP registrado en esta tesis provisional.", facts_gbp) == []
+    # GBP tampoco es EUR: el canon debe distinguir cada divisa (mutante gbp->EUR).
+    assert _cur("El valor justo de 42.55 EUR registrado en esta tesis provisional.", facts_gbp) == ["como_se_construye"]
+    # Cifra y divisa pegadas («810.00€») tambien cuentan (mutante \s? -> \s).
+    facts_usd810 = [{"id": "fH", "texto": "El valor esperado es 810.00 USD.", "fuente": "s"}]
+    assert _cur("El valor esperado de 810.00€ registrado en esta tesis provisional.", facts_usd810) == ["como_se_construye"]
+    facts_eur810 = [{"id": "fH", "texto": "El valor esperado es 810.00 EUR.", "fuente": "s"}]
+    assert _cur("El valor esperado de 810.00€ registrado en esta tesis provisional.", facts_eur810) == []
     # Ancla tambien por la fuente del hecho.
     in_fuente = [{"id": "fH", "texto": "Sin cifras con divisa.", "fuente": "Precio 733.12 USD"}]
     assert _cur("El precio de 733.12 USD registrado en esta tesis provisional.", in_fuente) == []
