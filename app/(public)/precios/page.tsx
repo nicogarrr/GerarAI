@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
+import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { getT } from '@/lib/i18n/server';
 import type { TranslationKey } from '@/lib/i18n/t';
 
@@ -36,10 +38,13 @@ export async function generateMetadata(): Promise<Metadata> {
         title: t('landing.precios.metaTitle'),
         description: t('landing.precios.metaDescription'),
         alternates: { canonical: '/precios' },
+        // Apagada no se indexa; encendida hereda el index del árbol público.
+        ...(isPricingPageEnabled() ? {} : { robots: { index: false, follow: false } }),
     };
 }
 
 export default async function PricingPage() {
+    if (!isPricingPageEnabled()) notFound();
     const t = await getT();
     const plans: Array<{
         id: PlanId;

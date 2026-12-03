@@ -10,6 +10,7 @@ import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import { Button } from '@/components/ui/button';
 import { SUPPORT_EMAIL } from '@/lib/config/brand';
 import PublicMobileNav from '@/components/PublicMobileNav';
+import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getT } from '@/lib/i18n/server';
 
@@ -58,7 +59,9 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
 
     const t = await getT();
     const legalLinks = [
-        { href: '/precios', label: t('landing.nav.pricing') },
+        ...(isPricingPageEnabled()
+            ? [{ href: '/precios', label: t('landing.nav.pricing') }]
+            : []),
         { href: '/metodologia', label: t('landing.nav.methodology') },
         { href: '/help', label: t('landing.nav.help') },
         { href: '/privacidad', label: t('landing.nav.privacy') },
