@@ -130,6 +130,72 @@ def test_one_cent_delta_is_representable_and_blocks(db):
     assert snapshot.daily_return is None
 
 
+def test_disappeared_cash_currency_blocks_twr(db):
+    """Sonda del Auditor 5: EUR 1000 ayer, hoy sin fila de caja (total
+    2000 -> 1000). Es el espejo del deposito fantasma: sin guarda publica
+    la desaparicion como un -50 % de perdida."""
+    company = _company(db)
+    _, position = _portfolio_positions(db, company, as_of=YESTERDAY)
+    cash = _cash(db, 1000, YESTERDAY)
+    first = PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+    assert first.total_value_base == Decimal("2000")
+
+    position.as_of = TODAY
+    db.delete(cash)
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.total_value_base == Decimal("1000")
+    assert snapshot.pricing_coverage == Decimal("1")
+    assert snapshot.metadata_["unexplained_cash_delta"] is True
+    assert snapshot.metadata_["unexplained_cash_delta_currencies"] == ["EUR"]
+    assert snapshot.daily_return is None
+    assert snapshot.cumulative_twr is None
+
+
+def test_disappeared_zero_balance_currency_does_not_block(db):
+    company = _company(db)
+    _, position = _portfolio_positions(db, company, as_of=YESTERDAY)
+    cash = _cash(db, 0, YESTERDAY)
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+
+    position.as_of = TODAY
+    db.delete(cash)
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.metadata_["unexplained_cash_delta"] is False
+    assert snapshot.daily_return is not None
+
+
+def test_disappeared_cash_with_window_transaction_does_not_block(db):
+    """Una retirada registrada en la ventana explica la desaparicion: el
+    retorno se calcula (misma regla que para el delta)."""
+    company = _company(db)
+    portfolio, position = _portfolio_positions(db, company, as_of=YESTERDAY)
+    cash = _cash(db, 1000, YESTERDAY)
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+
+    position.as_of = TODAY
+    db.delete(cash)
+    db.add(
+        Transaction(
+            portfolio_id=portfolio.id,
+            trade_date=TODAY,
+            action="withdrawal",
+            quantity=Decimal("1000"),
+            price=Decimal("1"),
+            currency="EUR",
+            external_id="withdrawal-window",
+        )
+    )
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.metadata_["unexplained_cash_delta"] is False
+    assert snapshot.daily_return is not None
+
+
 def test_new_currency_cash_is_unexplained_delta(db):
     _cash(db, 1000, YESTERDAY)
     PortfolioSnapshotService().capture(db, as_of=YESTERDAY)

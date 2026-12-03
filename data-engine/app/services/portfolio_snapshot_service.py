@@ -246,6 +246,15 @@ class PortfolioSnapshotService:
                 )
                 for cash in cash_rows
             )
+            # Una divisa de caja que DESAPARECE entre fotos (la anterior tenia
+            # EUR 1000 y hoy no hay fila) es el espejo del deposito fantasma:
+            # publicaria la caida como perdida de cartera. Tambien bloquea.
+            current_currencies = {cash.currency for cash in cash_rows}
+            disappeared_cash_currencies = {
+                currency
+                for currency, balance in previous_cash.items()
+                if currency not in current_currencies and abs(balance) > Decimal("0.005")
+            }
             unexplained_cash_delta_currencies = sorted(
                 {
                     cash.currency
@@ -253,6 +262,7 @@ class PortfolioSnapshotService:
                     if cash.currency not in previous_cash
                     or abs(cash.balance - previous_cash[cash.currency]) > Decimal("0.005")
                 }
+                | disappeared_cash_currencies
             )
             unexplained_cash_delta = (
                 not has_window_transactions and bool(unexplained_cash_delta_currencies)
