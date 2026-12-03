@@ -93,7 +93,8 @@ describe('HomeMarketStrip', () => {
 
         const missing = screen.getAllByText('Variación N/D');
         expect(missing).toHaveLength(2);
-        for (const el of missing) expect(el.className).toContain('text-gray-400');
+        // N/D va neutro «text-gray-500» (doc de changeToneClass en lib/format).
+        for (const el of missing) expect(el.className).toContain('text-gray-500');
     });
 
     it('variación negativa en rojo con signo, y el cero no se cae a N/D', async () => {
@@ -107,10 +108,11 @@ describe('HomeMarketStrip', () => {
         render(await HomeMarketStrip());
 
         const negative = screen.getByText('-0,86 %');
-        expect(negative.className).toContain('text-red-400');
-        // El cero redondeado es neutro (sin signo) pero sigue siendo un dato, no N/D.
+        expect(negative.className).toContain('text-bad');
+        // El cero redondeado se pinta neutro (changeToneClass) pero sigue siendo
+        // un dato, no N/D.
         const zero = screen.getByText('0,00 %');
-        expect(zero.className).toContain('text-green-400');
+        expect(zero.className).toContain('text-gray-500');
         expect(screen.queryByText('Variación N/D')).toBeNull();
     });
 });

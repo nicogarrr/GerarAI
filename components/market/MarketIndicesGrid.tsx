@@ -63,7 +63,12 @@ export function MarketIndicesGrid({
                         <p className="truncate text-xs font-medium text-gray-400" title={marketIndexName(index, locale)}>
                             {marketIndexName(index, locale)}
                         </p>
-                        <p className="mt-1 truncate font-mono text-base font-semibold tracking-tight text-gray-100">{value}</p>
+                        {/* max-sm:text-sm: a 375px la tarjeta útil mide ~136px y
+                            «24.689,01 ptos.» a 16px son ~138px — la Nasdaq quedaba
+                            «24.689,01 pto…» (medido en prod, 3 dic 2026). A 14px
+                            cabe y `truncate` sigue de guarda para valores aún más
+                            largos. */}
+                        <p className="mt-1 truncate font-mono text-base max-sm:text-sm font-semibold tracking-tight text-gray-100">{value}</p>
                         <p className={`mt-0.5 font-mono text-xs ${changeToneClass(change)}`}>
                             {change === null
                                 ? t('home.market.changeMissing')
