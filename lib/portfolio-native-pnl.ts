@@ -17,8 +17,14 @@ export function nativePnlIfContradicts(input: {
   const { gain, gainKnown, nativeGain, nativeCost, nativeCurrency, baseCurrency } = input;
   if (!gainKnown || nativeGain == null || !Number.isFinite(nativeGain)) return null;
   if (!nativeCurrency || !baseCurrency || nativeCurrency === baseCurrency) return null;
-  if (gain === 0 || nativeGain === 0) return null;
-  if (gain > 0 === nativeGain > 0) return null;
+  // Se compara lo que SE VE: ambos importes se pintan con 2 decimales
+  // (formatMoney), así que un 0,004 sale «0,00». Declarar contradicción
+  // contra un cero en pantalla es mentir: se redondea a céntimos antes de
+  // mirar los signos (y -0 cuenta como 0).
+  const shownGain = Math.round(gain * 100) / 100;
+  const shownNative = Math.round(nativeGain * 100) / 100;
+  if (shownGain === 0 || shownNative === 0) return null;
+  if (shownGain > 0 === shownNative > 0) return null;
   const percent = nativeCost != null && Number.isFinite(nativeCost) && nativeCost > 0 ? (nativeGain / nativeCost) * 100 : null;
   return { amount: nativeGain, percent, currency: nativeCurrency };
 }
