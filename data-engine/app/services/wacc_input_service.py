@@ -472,6 +472,10 @@ def ensure_traceable_wacc(db: Session, company: Company) -> dict | None:
             CalculatedMetric.metric == "wacc",
             CalculatedMetric.status == "ok",
             CalculatedMetric.value.isnot(None),
+            # Segunda capa TenantOwned (mismo criterio que traceable_wacc):
+            # sin ella una sesion sin criteria veria el WACC de otro tenant y
+            # se saltaria el refresco del propio.
+            *tenant_filters(db, CalculatedMetric),
         )
         .limit(1)
     )
