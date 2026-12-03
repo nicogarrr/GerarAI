@@ -10,7 +10,8 @@ from pydantic import ConfigDict
 
 
 class Reranker(Protocol):
-    def score(self, query: str, passages: list[str]) -> list[float]: ...
+    # Cuerpo de Protocol: nunca se ejecuta, solo define la firma (no medible).
+    def score(self, query: str, passages: list[str]) -> list[float]: ...  # pragma: no cover
 
 
 class FastembedReranker:
