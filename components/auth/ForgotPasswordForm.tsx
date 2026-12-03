@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { requestPasswordReset } from '@/lib/actions/password.actions';
+import { EMAIL_INVALID_MESSAGE, EMAIL_REQUIRED_MESSAGE, isValidEmail, normalizeEmailInput } from '@/lib/validation/email';
 import { useT } from '@/lib/i18n/client';
 
 export default function ForgotPasswordForm({
@@ -43,9 +44,28 @@ export default function ForgotPasswordForm({
 
     const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        // Validación ES en cliente, como el resto de formularios de acceso:
+        // la bubble nativa del navegador aparece en el idioma del navegador
+        // («Please fill out this field.»), no en el de la app (medido en
+        // prod a 375px, 3-dic-2026). Tras el error el foco vuelve al campo.
+        // (trim defensivo: jsdom sanitiza el valor de type=email y no se
+        //  puede testear ahí; la normalización definitiva la hace el servidor)
+        const trimmed = normalizeEmailInput(email);
+        if (!trimmed) {
+            setMessage(EMAIL_REQUIRED_MESSAGE);
+            setIsError(true);
+            document.getElementById('forgot-email')?.focus();
+            return;
+        }
+        if (!isValidEmail(trimmed)) {
+            setMessage(EMAIL_INVALID_MESSAGE);
+            setIsError(true);
+            document.getElementById('forgot-email')?.focus();
+            return;
+        }
         setBusy(true);
         try {
-            const result = await requestPasswordReset(email);
+            const result = await requestPasswordReset(trimmed);
             setMessage(result.message);
             setIsError(!result.success);
         } catch {
@@ -57,11 +77,12 @@ export default function ForgotPasswordForm({
     };
 
     return (
-        <form className="space-y-4" method="post" onSubmit={onSubmit}>
+        <form className="space-y-4" method="post" noValidate onSubmit={onSubmit}>
             <div>
                 <Label htmlFor="forgot-email">{t('auth.forgotPassword.emailLabel')}</Label>
                 <Input
                     aria-describedby={message && isError ? 'forgot-result' : undefined}
+                    aria-invalid={message && isError ? true : undefined}
                     autoComplete="email"
                     className="mt-2 min-h-11"
                     id="forgot-email"

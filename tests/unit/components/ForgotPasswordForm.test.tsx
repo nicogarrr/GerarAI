@@ -46,6 +46,30 @@ describe('ForgotPasswordForm: con SMTP configurado', () => {
         expect(back).toHaveClass('inline-flex', 'min-h-11', 'items-center');
     });
 
+    it('submit vacío muestra «El email es obligatorio» (ES) como alert, no llama a la acción y enfoca el campo', async () => {
+        // Medido en prod a 375px (3-dic-2026): el submit vacío mostraba la
+        // bubble NATIVA del navegador («Please fill out this field.», en el
+        // idioma del navegador, no de la app). La convención del repo (ver
+        // InputField) es mostrar solo mensajes ES; de ahí noValidate + la
+        // validación en cliente de abajo.
+        render(<ForgotPasswordForm emailConfigured supportEmail="" />);
+        const button = screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' });
+        const form = button.closest('form') as HTMLFormElement;
+        expect(form).toHaveAttribute('noValidate');
+        fireEvent.submit(form);
+        expect(await screen.findByRole('alert')).toHaveTextContent('El email es obligatorio');
+        expect(requestPasswordReset).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByLabelText('Email de la cuenta'));
+    });
+
+    it('email con formato inválido muestra «Introduce un email válido» (ES) y no llama a la acción', async () => {
+        render(<ForgotPasswordForm emailConfigured supportEmail="" />);
+        fillEmailAndSubmit('no-es-un-email');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Introduce un email válido');
+        expect(requestPasswordReset).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByLabelText('Email de la cuenta'));
+    });
+
     it('envía el email a la acción y muestra el mensaje como status, no alert', async () => {
         // La normalización (trim + minúsculas) la hace la acción en el servidor;
         // aquí importa que el componente la llame y muestre su mensaje.
