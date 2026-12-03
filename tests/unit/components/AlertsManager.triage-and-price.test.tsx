@@ -170,4 +170,33 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         fireEvent.click(plusTen);
         expect(within(dialog).getByLabelText('Precio (divisa de la cotización)')).toHaveValue('165,00');
     });
+
+    async function openWithQuote() {
+        api.createAlertResult.mockResolvedValue({ ok: true, alert: { id: 1 } });
+        render(<AlertsManager />);
+        const trigger = await screen.findByRole('button', { name: 'Nueva alerta' });
+        await waitFor(() => expect(trigger).toBeEnabled());
+        fireEvent.click(trigger);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Elegir AAPL' }));
+        await within(dialog).findByText('Precio actual: 150 USD');
+        return dialog;
+    }
+
+    it('el atajo -10% con el tipo por defecto crea una alerta «por debajo de» (no una que ya se cumple)', async () => {
+        const dialog = await openWithQuote();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Fijar umbral -10% respecto al precio actual' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Crear alerta' }));
+        await waitFor(() => expect(api.createAlertResult).toHaveBeenCalledTimes(1));
+        expect(api.createAlertResult).toHaveBeenCalledWith(expect.objectContaining({ type: 'price_below', condition: { operator: '<', value: 135 } }));
+    });
+
+    it('el atajo +5% tras un -10% vuelve a «por encima de»', async () => {
+        const dialog = await openWithQuote();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Fijar umbral -10% respecto al precio actual' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Fijar umbral +5% respecto al precio actual' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Crear alerta' }));
+        await waitFor(() => expect(api.createAlertResult).toHaveBeenCalledTimes(1));
+        expect(api.createAlertResult).toHaveBeenCalledWith(expect.objectContaining({ type: 'price_above', condition: { operator: '>', value: 157.5 } }));
+    });
 });
