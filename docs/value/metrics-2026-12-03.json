@@ -1,49 +1,49 @@
 {
   "as_of": "2026-12-03",
-  "notes": "Contadores de prod 2026-12-03 (backend main-796d96fc, frontend main-2552000d). 230 tesis publicadas / 230 empresas visibles; 218 con decisi?n completa (79 con catalizador real, 139 solo inferido). Lotes de cobertura en contenedores aislados: 22 nuevas publicadas en la tanda (AXP, SCHW, TJX, LMT, ACN, MO, MDT, SYK, COF, UNP, BLK, DHR, T, BX, LOW, BMY, SBUX, MCK, PH, SNOW, RTX, TMO) y los dos ?ltimos lotes en marcha. ISIN: 1.707/2.139 Companies (1.656 desde instrument_references); CIK: 1.843/2.139 (164 desde company_tickers.json). Fiscalidad validada con cartera real 2026 (125 ventas, 15 dividendos, 44 filas realizadas); TME y datos del declarante pendientes. SMTP probado; Telegram con link secret cargado y sin bot token. /precios creada pero oculta (PRICING_PAGE_ENABLED=0): 404, sin enlace ni sitemap. Track record: 225 de 230 con fila. Experiencia: p95 2.500 ms del baseline; la pasada value-experience-qa v1 (otra metodolog?a) dio ~17.200 ms con /research y /discover lentas; no se re-midi?.",
+  "notes": "Contadores de prod 2026-12-03 (backend main-18cc190d). 373 tesis publicadas / 370 empresas visibles; 338 con decision completa; 0 bloqueadas sin causa declarada. 273/365 con catalizador confirmado real y 100 % con catalizador declarado (el resto, fechas estimadas etiquetadas). Catalizadores: 454 tesis actualizadas con el calendario de resultados. RAG: 586 documentos / 8.733 chunks en la biblioteca; 917.675 chunks SEC y 213.052 IR en la coleccion historica; knowledge_rag_v2 con 3.020 puntos e5-large + BM25 + reranker; antologia de Howard Marks (1.641 paginas) en ingesta. Movil: cabecera con safe-area. Fiscalidad y Telegram siguen bloqueados por datos del propietario. /precios oculta (404). P95 caliente 0,8-3,4 s; dos primeras cargas en frio (JPM/AAPL) 14-39 s por la consulta de donantes de fundamentales.",
   "universe": {
     "companies": 2139,
-    "companies_with_visible_thesis": 230,
-    "companies_with_decision_fields": 218,
-    "companies_with_visible_thesis_global": 230,
-    "companies_with_final_thesis_pending": 152,
-    "companies_with_final_valuation": 222,
-    "published_theses": 230,
-    "final_theses_pending": 338,
-    "companies_with_decision_fields_real": 79,
-    "companies_with_decision_fields_inferred": 139
+    "companies_with_visible_thesis": 370,
+    "companies_with_decision_fields": 338,
+    "companies_with_visible_thesis_global": 370,
+    "companies_with_final_thesis_pending": 149,
+    "companies_with_final_valuation": 368,
+    "published_theses": 373,
+    "final_theses_pending": 753,
+    "companies_with_decision_fields_real": 338,
+    "companies_with_decision_fields_inferred": 0
   },
   "tenant": {
     "new_user_published_theses": 0,
     "new_user_final_theses": 0,
-    "owner_final_theses": 338,
-    "owner_published_theses": 230,
+    "owner_final_theses": 753,
+    "owner_published_theses": 373,
     "first_thesis_generation_seconds": 161,
     "owner": {
       "holdings_total": 48,
       "holdings_with_published_thesis": 15
     },
-    "new_user_shared_theses": 230
+    "new_user_shared_theses": 373
   },
   "trust": {
-    "claims": 75628,
-    "claims_with_source": 75328,
+    "claims": 78673,
+    "claims_with_source": 78673,
     "stale_layers_declared": true,
     "contradictions_open": 0
   },
   "action": {
-    "alerts_delivered_30d": 25879,
+    "alerts_delivered_30d": 25801,
     "open_positions": 28,
     "watch_items": 121,
     "export_available": true,
     "share_available": true
   },
   "learning": {
-    "published_theses": 230,
-    "published_theses_with_track_record": 225
+    "published_theses": 373,
+    "published_theses_with_track_record": 229
   },
   "experience": {
-    "p95_load_ms": 2500,
+    "p95_load_ms": 13700,
     "error_rate_pct": 1,
     "mobile_ok_pct": 95
   },

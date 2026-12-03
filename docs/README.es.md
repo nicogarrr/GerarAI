@@ -12,7 +12,7 @@
 
 > Esto no es asesoramiento financiero. Los datos pueden llegar con retraso o estar incompletos según el proveedor.
 
-**Estado:** v0.6.0 está etiquetada y publicada (15 de noviembre de 2026, `60d7e8f1`); 0.6.1 está en preparación y no está etiquetada ni desplegada. La base de producción anterior fue v0.5.0 (30 de octubre de 2026). La validación de 0.6.0 fue acotada: sin smoke con la cuenta del propietario y con timeouts recuperados en la primera carga en frío.
+**Estado:** v0.7.0 (3 de diciembre de 2026) es la versión de producción actual: 373 tesis publicadas, 338 empresas con decisión completa y 0 tesis bloqueadas sin causa declarada; los precios siguen ocultos. La validación fiscal con carteras IBKR reales y el envío por Telegram siguen pendientes de datos del propietario.
 
 ## Qué hace
 

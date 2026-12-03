@@ -1,6 +1,11 @@
 # Checklist de revisión y despliegue
 
-La versión en preparación es **0.6.1**, sobre `main` = `c192ea94b`
+**0.7.0 (3-dic-2026):** el cierre de esta release está en
+[`docs/RELEASE_0.7.md`](RELEASE_0.7.md). Producción sirve `main-18cc190d`;
+373 tesis publicadas, 338 decisiones completas y 0 bloqueadas sin causa. Las
+secciones de este documento sobre 0.6.1 son históricas y no describen 0.7.
+
+La versión anterior en preparación era **0.6.1**, sobre `main` = `c192ea94b`
 (19-nov-2026, 00:19 CET). El rango `v0.6.0..HEAD` tiene **320 commits** (262 en
 primera línea: 131 `fix`, 44 `feat`, 42 `test` y 22 `perf`). La última etiqueta
 es **v0.6.0** (`60d7e8f1f67be9487525e0687b38eecb773a5504`, 15-nov-2026). 0.6.1

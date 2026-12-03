@@ -13,7 +13,7 @@
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](package.json)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](data-engine/pyproject.toml)
 
-> **Status:** v0.6.0 is tagged and published (15 November 2026, `60d7e8f1`); 0.6.1 is in preparation and is not tagged or deployed. The previous production baseline was v0.5.0 (30 October 2026). Validation of 0.6.0 was limited: no smoke with the owner account, cold-load timeouts recovered.
+> **Status:** v0.7.0 (3 December 2026) is the current production release: 373 published theses, 338 companies with a complete decision and 0 blocked theses without a declared cause; pricing remains hidden. Tax filing validation with real IBKR portfolios and Telegram delivery still require owner data.
 > Live at [gerarai.duckdns.org](https://gerarai.duckdns.org) (access by request).
 > The user interface is in Spanish (es-ES); code, APIs and this document are in English.
 > **Not financial advice.** See the [disclaimer](#disclaimer).
