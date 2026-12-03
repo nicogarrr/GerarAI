@@ -30,6 +30,7 @@
         "test:routes": "node scripts/check-routes.mjs",
         "test:guards": "node scripts/run-guards.mjs",
         "test:unit": "vitest run",
+        "typecheck:tests": "node --max-old-space-size=1500 node_modules/typescript/bin/tsc -p tsconfig.tests.json --noEmit",
         "test:coverage": "vitest run --coverage",
         "coverage:summary": "node scripts/frontend-coverage-summary.mjs",
         "check:i18n": "node scripts/check-i18n.mjs",

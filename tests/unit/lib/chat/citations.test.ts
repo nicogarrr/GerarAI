@@ -169,8 +169,8 @@ describe('toChatCitations: claim_evidence sin chunk enlazado', () => {
 });
 describe('toChatCitations / toPortfolioChatCitations: identidad y título sin datos', () => {
     it('sin título deriva «Documento <id>» del document_id; sin id, «Documento» a secas', () => {
-        expect(toChatCitations([{ type: 'document_chunk', id: 1, document_id: 42 }])[0].document).toBe('Documento 42');
-        expect(toChatCitations([{ type: 'document_chunk', id: 1 }])[0].document).toBe('Documento');
+        expect(toChatCitations([{ type: 'document_chunk', id: 1, document_id: 42 } as ChatSource])[0].document).toBe('Documento 42');
+        expect(toChatCitations([{ type: 'document_chunk', id: 1 } as ChatSource])[0].document).toBe('Documento');
     });
 
     it('la identidad prioriza knowledge_document_id: mismo doc, mismo doc_id ajeno, una entrada', () => {
