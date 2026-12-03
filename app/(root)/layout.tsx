@@ -68,7 +68,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 aviso de "sin conexion" no desaparece al hacer scroll, y el
                 alto de la zona pegajosa (--shell-top) queda derivado del propio
                 DOM en vez de medido por JS. */}
-            <div className="sticky top-0 z-50">
+            <div className="shell-sticky sticky top-0 z-50">
                 <OnlineBanner />
                 <Header user={user} />
             </div>
