@@ -37,6 +37,11 @@ PUBLIC = (
     re.compile(r"^/api/thesis/share/\{token\}$"),
     re.compile(r"^/api/telegram/"),
     re.compile(r"^/(openapi\.json|docs|redoc)"),
+    # Diagnostico de memoria (#6575): no usa la firma Research OS; tiene su
+    # propio gate (flag apagada = 404 identico a ruta inexistente, y con la
+    # flag abierta exige su token X-Memory-Diagnostics-Token). Su cobertura
+    # vive en tests/test_memory_diagnostics.py.
+    re.compile(r"^/api/admin/memory-diagnostics$"),
 )
 
 

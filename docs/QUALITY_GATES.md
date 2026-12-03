@@ -180,3 +180,53 @@ METRICAS GATEABLES (RAGAS con juez determinista; sin LLM, sin red)
 
 Para comprobarlas: abrir ese job en GitHub Actions con la sesion del repo, o
 volver a ejecutar `data-engine/scripts/run_rag_evals.py` en local.
+
+---
+
+## Puerta de deploy rapida del backend
+
+La suite completa tarda 60-80 min en la VM (30.105 tests el 18-nov) y el job
+`backend` de CI ~20 min. Para desplegar sin esperarla existe
+`data-engine/scripts/deploy_gate.sh`: corre solo los tests con mordida
+demostrada y los evals deterministas, en dos fases fail-closed (RAG
+activation contra Qdrant vivo y contratos de cuota con Redis real, igual que
+`ci.yml`) mas el subconjunto pytest:
+
+- tests de los modulos medidos con mutacion (la lista `TARGETS` de
+  `data-engine/scripts/mutation/run_mutmut.py`, fuente unica: un test nuevo
+  que ejerza un modulo mutado se suma a la puerta anadiendolo ahi),
+- `tests/test_mutation_gaps_*.py`,
+- migraciones (`tests/test_0*.py` + cadena alembic),
+- smoke de rutas (`test_multiuser_route_sweep`, `test_flow_end_to_end`,
+  `test_auth_required_everywhere`, `test_redis_auth_clients`).
+
+Subconjunto medido: 156 ficheros, 3.259 tests recogidos.
+
+Lo que la puerta NO cubre y hay que saber: los ~379 ficheros de tests de
+dinero/DCA/fiscalidad que NO tienen cobertura de mutacion medida (solo los
+modulos de TARGETS la tienen) quedan FUERA del subconjunto: corren en la
+suite completa y en el nightly. La puerta cubre el nucleo con mordida
+demostrada; ampliar la mutacion a mas modulos de `services` (hueco
+documentado en docs/testing/mutation.md) es lo que hace crecer este
+subconjunto con criterio. El resto de la
+suite (contratos de escaneo de fuente, `thin_routes_batchN`, rutas finas con
+todo mockeado, fuzz) corre en la suite completa pre-deploy cuando haya
+margen y, en cuanto aterrice, en un job nightly en schedule diario
+(PENDIENTE: subir `.github/workflows/backend-nightly.yml` necesita un PAT
+con scope `workflow`; contenido ya preparado).
+
+Uso (desde `data-engine/`, con Qdrant y redis-server vivos, igual que el job
+`backend` de CI):
+
+```bash
+bash scripts/deploy_gate.sh              # puerta completa (pytest + evals)
+bash scripts/deploy_gate.sh --skip-evals # solo el subconjunto pytest
+```
+
+La puerta **falla cerrada** si un fichero de su lista falta (un rename no
+puede adelgazarla en silencio), si falta un eval obligatorio o si RAG
+activation o los contratos de cuota aparecen como `skipped`.
+
+Nota: los hard gates de ingesta (`scripts/run_ingest_evals.py`, 78 casos)
+corren aqui como eval; el wrapper pytest `tests/test_ingest_evals.py` se
+elimino por duplicar ese runner dentro de la suite.
