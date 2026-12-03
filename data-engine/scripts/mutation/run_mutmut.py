@@ -177,6 +177,12 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
             "tests/test_resolve_fx_minor_units.py",
         ],
     ),
+    "personal_answer": (
+        "app/services/personal_answer.py",
+        [
+            "tests/test_cerebro_personal_e2e.py",
+        ],
+    ),
     "portfolio_snapshot_service": (
         "app/services/portfolio_snapshot_service.py",
         [

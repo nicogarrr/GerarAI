@@ -114,6 +114,14 @@ describe('generateEnhancedProPicksWithRun', () => {
         expect(result).toEqual({ picks: [], runAsOf: null, passedCount: null, shared: false });
     });
 
+    it('embudo compartido (shared: true) con run existente: la respuesta lo declara', async () => {
+        getLatestFunnelPicks.mockResolvedValue(funnel([pick({ symbol: 'TEAM', score: 80 })], { shared: true }));
+        const result = await generateEnhancedProPicksWithRun({ minScore: 70 }, { includeSignalOverlays: false });
+        expect(result.shared).toBe(true);
+        expect(result.runAsOf).toBe('2026-10-27');
+        expect(result.picks[0].symbol).toBe('TEAM');
+    });
+
     it('sortBy momentum usa la categoría, no el score global', async () => {
         const momentumKing = pick({ symbol: 'MOM', score: 70, categoryScores: { value: 50, growth: 50, profitability: 50, cashFlow: 50, momentum: 99, debtLiquidity: 50 } });
         const scorer = pick({ symbol: 'SCO', score: 95, categoryScores: { value: 90, growth: 90, profitability: 90, cashFlow: 90, momentum: 10, debtLiquidity: 90 } });
