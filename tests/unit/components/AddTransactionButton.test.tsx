@@ -143,6 +143,25 @@ describe('AddTransactionButton (Nueva inversión)', () => {
         expect(within(dialog).queryAllByRole('alert')).toHaveLength(0);
     });
 
+    it('cerrar clicando fuera (overlay) limpia los avisos y conserva el borrador al reabrir', async () => {
+        let dialog = await openDialog();
+        fireEvent.change(within(dialog).getByLabelText('Cantidad'), { target: { value: '3' } });
+        fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar inversión' }).closest('form')!);
+        await flush();
+        expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0);
+        // Radix cierra el diálogo al pulsar fuera del contenido (overlay).
+        const overlay = document.querySelector('[data-slot="dialog-overlay"]')!;
+        fireEvent.pointerDown(overlay);
+        fireEvent.click(overlay);
+        await flush();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Añadir inversión/ }));
+        await flush();
+        dialog = screen.getByRole('dialog');
+        expect(within(dialog).queryAllByRole('alert')).toHaveLength(0);
+        expect(within(dialog).getByLabelText('Cantidad')).toHaveValue('3');
+    });
+
     it('ningún submit falla en silencio: sin símbolo y con cantidad 0 se explica cada campo y no se llama al backend', async () => {
         const dialog = await openDialog();
         fireEvent.change(within(dialog).getByLabelText('Cantidad'), { target: { value: '0' } });

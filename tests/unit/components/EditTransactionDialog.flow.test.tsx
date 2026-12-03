@@ -161,6 +161,36 @@ describe('EditTransactionDialog', () => {
         expect(h.update.mock.calls[0][7]).toBe('otra');
     });
 
+    it('símbolo vacío: el foco va al buscador de ESTE diálogo aunque haya otro #symbol antes en el DOM', async () => {
+        // Pin de la auditoría de #6551: formRef acota la búsqueda; con
+        // document.querySelector el foco se iría al #symbol de otro diálogo.
+        const decoy = document.createElement('input');
+        decoy.id = 'symbol';
+        document.body.prepend(decoy);
+        try {
+            const d = open();
+            const dialog = screen.getByRole('dialog');
+            const own = dialog.querySelector<HTMLInputElement>('#symbol')!;
+            fireEvent.change(own, { target: { value: '' } });
+            await submit(d);
+            await waitFor(() => expect(own).toHaveFocus());
+            expect(decoy).not.toHaveFocus();
+            expect(h.update).not.toHaveBeenCalled();
+        } finally {
+            decoy.remove();
+        }
+    });
+
+    it("el buscador #symbol es el primer input del formulario (el selector input suelto sería equivalente solo por este orden)", async () => {
+        // Si alguien añade otro input antes del buscador, el selector
+        // formRef.querySelector('#symbol') deja de ser intercambiable por
+        // 'input' y este test obliga a revisar el foco.
+        const d = open();
+        const dialog = screen.getByRole('dialog');
+        const form = dialog.querySelector('form')!;
+        expect(form.querySelector('input')!.id).toBe('symbol');
+    });
+
     it('Cancelar cierra el dialogo sin guardar', async () => {
         const d = open();
         fireEvent.click(d.getByRole('button', { name: 'Cancelar' }));

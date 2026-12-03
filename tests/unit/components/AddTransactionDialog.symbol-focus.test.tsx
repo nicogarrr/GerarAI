@@ -36,6 +36,10 @@ describe('Nueva inversión: símbolo inválido con el buscador real', () => {
             expect(own).toHaveFocus();
             expect(decoy).not.toHaveFocus();
             expect(addTransaction).not.toHaveBeenCalled();
+            // Pin del orden del DOM: #symbol es el primer input del
+            // formulario; el selector 'input' suelto es equivalente solo por
+            // este orden, y si cambia hay que revisar el foco.
+            expect(dialog.querySelector('form')!.querySelector('input')!.id).toBe('symbol');
         } finally {
             decoy.remove();
         }
