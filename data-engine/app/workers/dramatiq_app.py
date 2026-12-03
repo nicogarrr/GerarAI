@@ -805,6 +805,24 @@ FINNHUB_QUEUE_NAME = "finnhub"
 YAHOO_QUEUE_NAME = "yahoo"
 SEC_QUEUE_NAME = "sec"
 KPI_DEFERRED_KEY = "kpi_deferred"
+
+
+def _kpi_deferred_flag_text():
+    """metadata->>'kpi_deferred' con la CLAVE COMO LITERAL en el SQL.
+
+    El indice parcial ix_documents_kpi_deferred (0150) solo casa si el predicado
+    del WHERE es la misma expresion con la constante visible. Con la clave como
+    parametro ($n de psycopg3), tras 5 ejecuciones PG puede elegir el plan
+    generico y caer a Seq Scan + detoast de metadata aunque exista el indice
+    (medido por el piloto). literal_execute renderiza la clave en el SQL en
+    ambos dialectos (PG: ->> 'kpi_deferred'; sqlite: JSON_EXTRACT con su ruta).
+    """
+    from sqlalchemy import JSON, bindparam
+
+    from app.models import Document
+
+    key = bindparam("kpi_deferred_key", KPI_DEFERRED_KEY, type_=JSON.JSONIndexType, literal_execute=True)
+    return Document.metadata_[key].as_string()
 KPI_DEFER_MAX_ATTEMPTS = 5
 
 
@@ -1329,7 +1347,7 @@ def backfill_document_kpis() -> dict[str, Any]:
                     # ordinarios: backfill les marcaria kpi_deferred y les
                     # enviaria extraccion PAGADA nunca diferida, comiendose
                     # el LIMIT por delante de los genuinos (auditor, bounce 6).
-                    Document.metadata_[KPI_DEFERRED_KEY].as_string().isnot(None),
+                    _kpi_deferred_flag_text().isnot(None),
                     # Agotados filtrados ANTES del LIMIT: si no, un bloque de
                     # docs antiguos agotados llenaria el LIMIT en cada corrida
                     # y ningun diferido elegible se reencolaria jamas.
