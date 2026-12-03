@@ -338,6 +338,7 @@ def test_thesis_coverage_route_devuelve_el_agregado():
 
 
 def test_sweep_universe_encola_solo_sin_version_con_tope_y_exclusiones(monkeypatch):
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_TENANTS', 'all')
     from datetime import timedelta
 
     from app.models import WatchItem
@@ -397,3 +398,42 @@ def test_sweep_limit_env(monkeypatch):
     assert tracked._sweep_limit() == 200
     monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_LIMIT', '  ')
     assert tracked._sweep_limit() == 200
+
+
+def test_sweep_tenants_env_y_filtro(monkeypatch):
+    monkeypatch.delenv('THESIS_UNIVERSE_SWEEP_TENANTS', raising=False)
+    assert tracked._sweep_tenants() == frozenset({2})
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_TENANTS', ' ')
+    assert tracked._sweep_tenants() == frozenset({2})
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_TENANTS', 'all')
+    assert tracked._sweep_tenants() is None
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_TENANTS', ' ALL ')
+    assert tracked._sweep_tenants() is None
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_TENANTS', '2, 5,')
+    assert tracked._sweep_tenants() == frozenset({2, 5})
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_TENANTS', '2, ,5')
+    assert tracked._sweep_tenants() == frozenset({2, 5})
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_TENANTS', 'x')
+    assert tracked._sweep_tenants() == frozenset({2})
+
+    from app.models import WatchItem
+
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add_all([Tenant(id=1, external_id='t1'), Tenant(id=2, external_id='t2')])
+        db.commit()
+        calls = []
+        monkeypatch.setattr(tracked, 'enqueue_generation', lambda db, t, **k: (calls.append(t), (object(), True))[1])
+        _company(db, 'AAA')
+        for tid in (1, 2):
+            db.info.update(tenant_id=tid, user_id=f'u{tid}')
+            db.add(WatchItem(tenant_id=tid, symbol='ZZZ'))
+            db.commit()
+        monkeypatch.delenv('THESIS_UNIVERSE_SWEEP_TENANTS')
+        db.info.update(tenant_id=1, user_id='u1')
+        assert tracked.sweep_universe_theses(db, limit=5) == {'status': 'skipped', 'reason': 'tenant fuera del barrido'}
+        assert calls == []
+        db.info.update(tenant_id=2, user_id='u2')
+        assert tracked.sweep_universe_theses(db, limit=5)['enqueued'] == ['AAA']
+    engine.dispose()

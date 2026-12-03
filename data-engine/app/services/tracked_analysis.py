@@ -25,6 +25,10 @@ DAILY_LIMIT = 20
 # THESIS_UNIVERSE_SWEEP_LIMIT (0 lo desactiva). Solo tesis generadas por LLM,
 # mismas puertas de calidad y publicacion que cualquier otra.
 UNIVERSE_SWEEP_LIMIT = 200
+# Tenants que barren (decision 3-dic-2026: solo la cuenta real, tenant 2, para no
+# multiplicar el gasto de cuota free sobre las mismas empresas).
+# THESIS_UNIVERSE_SWEEP_TENANTS: ids separados por comas, o «all».
+UNIVERSE_SWEEP_TENANTS_DEFAULT = frozenset({2})
 
 # Las primeras empresas que sigue un tenant son su experiencia de entrada
 # (valor de cliente aprobado 1-dic-2026: «tesis de SUS valores al entrar»):
@@ -321,6 +325,19 @@ def _sweep_limit() -> int:
         return UNIVERSE_SWEEP_LIMIT
 
 
+def _sweep_tenants() -> frozenset[int] | None:
+    """Tenants autorizados a barrer; None = todos. Valor invalido -> defecto."""
+    raw = os.environ.get("THESIS_UNIVERSE_SWEEP_TENANTS")
+    if raw is None or not raw.strip():
+        return UNIVERSE_SWEEP_TENANTS_DEFAULT
+    if raw.strip().lower() == "all":
+        return None
+    try:
+        return frozenset(int(part) for part in raw.split(",") if part.strip())
+    except ValueError:
+        return UNIVERSE_SWEEP_TENANTS_DEFAULT
+
+
 def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
     """Encola la tesis de empresas del universo sin ninguna version para el tenant.
 
@@ -332,6 +349,9 @@ def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
     tenant = db.info.get("tenant_id")
     if tenant is None:
         return {"status": "skipped", "reason": "sin tenant"}
+    allowed = _sweep_tenants()
+    if allowed is not None and int(tenant) not in allowed:
+        return {"status": "skipped", "reason": "tenant fuera del barrido"}
     cap = _sweep_limit() if limit is None else limit
     if cap <= 0:
         return {"status": "skipped", "reason": "desactivado"}
