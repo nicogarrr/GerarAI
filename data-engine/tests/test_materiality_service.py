@@ -320,3 +320,29 @@ def test_mainstream_news_sources_are_not_tier_unknown():
     # Lo genuinamente desconocido sigue en tier_unknown.
     assert classify_source("KuCoin", "https://kucoin.com/news/x").key == "tier_unknown"
     assert classify_source("Random Blog", "https://blog.example.com/x").key == "tier_unknown"
+
+
+def _assess_with_weight(text: str, weight: float = 0.2):
+    from app.services.materiality_service import MaterialityService
+
+    service = MaterialityService()
+    service.portfolio_weight = lambda db, company: weight  # type: ignore[method-assign]
+    company = Company(ticker="MATGEN", name="Materiality Generic", factor_tags=["speculative"])
+    return service.assess_news(None, company, text, "company_ir", "https://ir.example.com/n", use_jev=False)
+
+
+def test_titular_generico_no_abre_revision_aunque_el_contexto_suba_la_nota():
+    # Sin evento concreto la nota sube solo por contexto (especulativa +1,
+    # fuente de empresa +1, peso en cartera +2 = 7): antes abria revision.
+    generic = _assess_with_weight("Materiality Generic (MATGEN) shares edge higher on Tuesday.")
+    assert generic.materiality_score >= 7
+    assert generic.requires_update is False
+    assert any("titular generico" in reason for reason in generic.reasons)
+
+
+def test_evento_concreto_o_termino_critico_si_abren_revision():
+    concrete = _assess_with_weight("Materiality Generic (MATGEN) reports earnings and cuts guidance.")
+    assert concrete.matched_event_types and concrete.requires_update is True
+    assert not any("titular generico" in reason for reason in concrete.reasons)
+    critical = _assess_with_weight("Trading halt announced for Materiality Generic (MATGEN).")
+    assert critical.requires_update is True
