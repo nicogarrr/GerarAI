@@ -222,6 +222,82 @@ describe('silenciar y reactivar', () => {
         await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledWith('42', null));
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Alerta reactivada'));
     });
+
+    it('fallo de red al silenciar: el Reintentar del toast usa la fecha actual', async () => {
+        api.setAlertSnooze.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue(baseAlert({ snoozedUntil: '2099-02-02T22:59:59.000Z' }));
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText('Silenciar hasta'), {
+            target: { value: '2099-01-31' },
+        });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Silenciar' }));
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+        fireEvent.change(within(dialog).getByLabelText('Silenciar hasta'), {
+            target: { value: '2099-02-02' },
+        });
+        const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry as () => Promise<void>;
+        await retry();
+
+        await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(2));
+        const [, until] = api.setAlertSnooze.mock.calls[1] as [string, string];
+        const parsed = new Date(until);
+        expect(parsed.getMonth()).toBe(1);
+        expect(parsed.getDate()).toBe(2);
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    });
+
+    it('Reintentar con un silencio en curso no duplica el PATCH', async () => {
+        api.setAlertSnooze.mockRejectedValueOnce(new Error('Failed to fetch')).mockReturnValue(new Promise(() => {}));
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText('Silenciar hasta'), {
+            target: { value: '2099-01-31' },
+        });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Silenciar' }));
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Silenciar' }));
+        await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(2));
+        const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry as () => Promise<void>;
+        await retry();
+        expect(api.setAlertSnooze).toHaveBeenCalledTimes(2);
+    });
+
+    it('fallo de red al reactivar: el Reintentar del toast repite la reactivación', async () => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [baseAlert({ snoozedUntil: '2099-01-31T22:59:59.000Z' })],
+        });
+        api.setAlertSnooze.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue(baseAlert());
+        render(<AlertsManager />);
+        expect(await screen.findByText(/^Silenciada hasta/)).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Reactivar' }));
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+        const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry as () => Promise<void>;
+        await retry();
+
+        await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(2));
+        expect(api.setAlertSnooze.mock.calls[1]).toEqual(['42', null]);
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Alerta reactivada'));
+    });
+
+    it('Reintentar de reactivar con una operación en curso no duplica el PATCH', async () => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [baseAlert({ snoozedUntil: '2099-01-31T22:59:59.000Z' })],
+        });
+        api.setAlertSnooze.mockRejectedValueOnce(new Error('Failed to fetch')).mockReturnValue(new Promise(() => {}));
+        render(<AlertsManager />);
+        expect(await screen.findByText(/^Silenciada hasta/)).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Reactivar' }));
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Reactivar' }));
+        await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(2));
+        const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry as () => Promise<void>;
+        await retry();
+        expect(api.setAlertSnooze).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe('precio actual y distancia al umbral', () => {

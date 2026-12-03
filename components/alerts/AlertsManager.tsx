@@ -382,6 +382,9 @@ function AlertsManager() {
     const [snoozeDate, setSnoozeDate] = useState(() => localDateAfter(7));
     /** Regla con un PATCH de silencio/reactivacion en curso. */
     const [snoozing, setSnoozing] = useState<string | null>(null);
+    /** Reintentar desde el toast: referencias al ultimo render (fecha elegida y guarda de busy actuales). */
+    const snoozeRef = useRef<() => Promise<void>>(async () => {});
+    const reactivateRef = useRef<(alert: Alert) => Promise<void>>(async () => {});
     /** Alerta disparada con accion de triaje en curso. */
     const [triaging, setTriaging] = useState<number | null>(null);
     /** Modal de analisis de una alerta disparada. */
@@ -588,7 +591,7 @@ function AlertsManager() {
             toast.success(ti('alerts.toast.snoozed', { date: f.formatUserDate(snoozeDate) }));
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
-            showErrorToast(error);
+            showErrorToast(error, { onRetry: () => void snoozeRef.current() });
         } finally {
             setSnoozing(null);
         }
@@ -603,11 +606,15 @@ function AlertsManager() {
             toast.success(ti('alerts.toast.reactivated'));
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
-            showErrorToast(error);
+            showErrorToast(error, { onRetry: () => void reactivateRef.current(alert) });
         } finally {
             setSnoozing(null);
         }
     };
+    useEffect(() => {
+        snoozeRef.current = handleSnooze;
+        reactivateRef.current = handleReactivate;
+    });
 
     const handleDeleteAlert = async (alertId: string) => {
         const alert = alerts.find(item => item._id === alertId);
