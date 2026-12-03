@@ -655,8 +655,10 @@ class InvestmentPlanService:
         if empty_portfolio:
             # Cartera vacia: no hay nada que reequilibrar y cada sugerencia
             # saldria con importe 0. El reparto de la cuota del mes lo da
-            # /api/plan/contribution-split.
+            # /api/plan/contribution-split. El hueco bruto tambien se vacia:
+            # con todo a 0 el chat pintaria «hueco de $0.00».
             suggestions = []
+            underweight_gaps = []
         if missing_fx:
             # Con cobertura parcial los pesos y el total no son los de la cartera
             # real: no se publican importes de compra/venta calculados sobre ellos.

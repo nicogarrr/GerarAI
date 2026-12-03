@@ -2,10 +2,10 @@
 from datetime import date
 from decimal import Decimal
 
-from app.models.entities import CashBalance
+from app.models.entities import CashBalance, Position
 from app.services.investment_plan_service import InvestmentPlanService
 from tests.test_investment_plan_service import _plan
-from tests.test_plan_drift_edges import _position, db  # noqa: F401
+from tests.test_plan_drift_edges import _company, _position, db  # noqa: F401
 
 
 def _cash(db, amount):
@@ -105,3 +105,30 @@ def test_hueco_bruto_sin_tope_aunque_la_compra_acotada_sea_cero(db):  # noqa: F8
     drift = service.drift_analysis(db)
     assert drift["suggestions"] == []
     assert drift["underweight_gaps"] == [{"kind": "ticker", "label": "AAPL", "gap_base": 1000.0}]
+
+
+def test_empty_portfolio_publishes_neither_suggestions_nor_gaps(db):  # noqa: F811
+    """Cartera vacia: el hueco bruto tambien se vacia (el chat pintaria $0.00)."""
+    service = InvestmentPlanService()
+    _plan(service, db, target_allocations=[{"kind": "ticker", "label": "AAPL", "target_pct": 100, "band_pct": 5}])
+    db.commit()
+    drift = service.drift_analysis(db)
+    assert drift["status"] == "empty_portfolio"
+    assert drift["suggestions"] == []
+    assert drift["underweight_gaps"] == []
+
+
+def test_missing_fx_publishes_no_raw_gap(db):  # noqa: F811
+    """Con FX incompleto no se publica hueco bruto (pina el vaciado de missing_fx)."""
+    service = InvestmentPlanService()
+    _plan(service, db, target_allocations=[{"kind": "ticker", "label": "MSFT", "target_pct": 100, "band_pct": 5}])
+    company = _company("MSFT")
+    db.add(company)
+    db.flush()
+    db.add(Position(company_id=company.id, quantity=Decimal("10"), market_price=Decimal("100"),
+                    currency="USD", market_value_base=None, as_of=date(2026, 9, 20)))
+    db.commit()
+    drift = service.drift_analysis(db)
+    assert drift["status"] == "incomplete_fx"
+    assert drift["suggestions"] == []
+    assert drift["underweight_gaps"] == []
