@@ -105,7 +105,7 @@ def main() -> int:
                 headers={"User-Agent": corpus.USER_AGENT}, timeout=60, follow_redirects=True
             ) as client:
                 sources = corpus._discover_numantia_sources(client)
-                sources += corpus._discover_buffett_sources(client)
+                sources += corpus._buffett_sources()
                 sources += corpus._discover_azvalor_sources(client)
                 sources += corpus._discover_magallanes_sources(client)
             for source in sources:

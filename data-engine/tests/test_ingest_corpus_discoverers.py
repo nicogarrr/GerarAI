@@ -71,3 +71,18 @@ def test_buffett_manifest_completo_y_coherente():
         assert source["document_type"] == "fund_letter"
         assert source["published_on"] is published
         assert source["title"].endswith(str(year))
+
+
+def test_cli_de_ingesta_usa_el_manifiesto_buffett():
+    """Guardia contra el typo que rompia el dry-run: el CLI llamaba a una
+
+    funcion inexistente (``_discover_buffett_sources``) y el corpus gratuito
+    no se podia descubrir. El manifiesto vive en ``_buffett_sources``.
+    """
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parent.parent / "scripts" / "ingest_corpus.py"
+    ).read_text(encoding="utf-8")
+    assert "corpus._buffett_sources()" in source
+    assert "_discover_buffett_sources" not in source
