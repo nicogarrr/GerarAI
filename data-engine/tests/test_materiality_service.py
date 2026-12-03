@@ -390,6 +390,11 @@ _ES_CASOS = [
     ("MATGEN anuncia un dividendo extraordinario", "capital_allocation"),
     ("MATGEN sube su dividendo trimestral", "capital_allocation"),
     ("MATGEN mantiene su dividendo anual", "capital_allocation"),
+    ("MATGEN fija un dividendo por acción de 0,5 euros", "capital_allocation"),
+    ("MATGEN adelanta los resultados del primer trimestre", "earnings"),
+    ("MATGEN mejora en los resultados del segundo trimestre", "earnings"),
+    ("Sorpresa en los resultados del tercer trimestre de MATGEN", "earnings"),
+    ("MATGEN presenta los resultados del cuarto trimestre", "earnings"),
     ("MATGEN prepara la escisión de su filial", "capital_allocation"),
     ("MATGEN aprueba la escisión de la filial europea", "capital_allocation"),
     ("MATGEN cierra una venta de activos", "capital_allocation"),
@@ -405,6 +410,8 @@ _ES_RUIDO = [
     "El regulador de la liga sanciona al árbitro",
     "Un contrato de alquiler en el centro de Madrid",
     "El dividendo de goles en la liga se dispara",
+    "Los resultados del tercer partido de la liga",
+    "El tercer trimestre del curso escolar empieza hoy",
 ]
 
 
