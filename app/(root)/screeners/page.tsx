@@ -164,7 +164,7 @@ async function WorkspaceSections({ query, operator, incompleteRun }: {
             {t('screener.screens.incomplete')}
           </p>
         ) : null}
-        <form className="space-y-4" method="get">
+        <form aria-label={t('screener.screens.adhocFormAria')} className="space-y-4" method="get">
           <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialLeft={query.left ?? ''} initialOperator={operator} initialRight={query.right ?? ''} required />
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"><RankingFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialDirection={query.direction} initialFormula={query.ranking} /><SubmitButton /></div>
         </form>
@@ -172,7 +172,7 @@ async function WorkspaceSections({ query, operator, incompleteRun }: {
 
       <section className="rounded-xl border border-gray-800 bg-surface-1 p-5"><h2 className="font-semibold text-gray-100">{t('screener.screens.savedTitle')}</h2><div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3><p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
         <details className="mt-3"><summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm text-teal-300">{t('screener.screens.editOrDelete')}</summary>
-          <MutationForm action={updateSavedScreenResult} className="mt-3 grid gap-3" showSuccessInline>
+          <MutationForm aria-label={t('screener.screens.updateFormAria', { name: screen.name })} action={updateSavedScreenResult} className="mt-3 grid gap-3" showSuccessInline>
             <input type="hidden" name="screen_id" value={screen.id} />
             <label className="text-sm">{t('screener.screens.name')}<Input name="name" defaultValue={screen.name} required /></label>
             <label className="text-sm">{t('screener.screens.description')}<Input name="description" defaultValue={screen.description} /></label>
@@ -182,7 +182,7 @@ async function WorkspaceSections({ query, operator, incompleteRun }: {
             <label className="flex min-h-11 items-center gap-2 text-sm"><input className="size-5" type="checkbox" name="alerts_enabled" defaultChecked={screen.alerts_enabled} /> {t('screener.screens.notify')}</label>
             <Button type="submit" variant="outline">{t('screener.screens.saveChanges')}</Button>
           </MutationForm>
-          <MutationForm action={deleteSavedScreen} className="mt-5 grid gap-3" showSuccessInline>
+          <MutationForm aria-label={t('screener.screens.deleteFormAria', { name: screen.name })} action={deleteSavedScreen} className="mt-5 grid gap-3" showSuccessInline>
             <input type="hidden" name="screen_id" value={screen.id} />
             <label className="flex min-h-11 items-center gap-2 text-sm text-gray-400"><input className="size-5" type="checkbox" name="confirm" required /> {t('screener.screens.deleteConfirm')}</label>
             <Button type="submit" variant="outline">{t('screener.screens.deleteFilter')}</Button>
@@ -194,7 +194,7 @@ async function WorkspaceSections({ query, operator, incompleteRun }: {
       <details className="rounded-xl border border-gray-800 bg-surface-1 p-5">
         <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 font-semibold text-gray-100"><Save aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('screener.screens.builder')}<ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 text-gray-500" /></summary>
         <div className="mt-4">
-          <MutationForm action={createSavedScreenResult} resetOnSuccess successMessage={t('screener.screens.savedOk')}>
+          <MutationForm aria-label={t('screener.screens.createFormAria')} action={createSavedScreenResult} resetOnSuccess successMessage={t('screener.screens.savedOk')}>
             <div className="grid gap-3 sm:grid-cols-2">
               <div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor="screen-name">{t('screener.screens.filterName')}</label><Input className="min-h-11" id="screen-name" name="name" placeholder={t('screener.screens.namePlaceholder')} required /></div>
               <div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor="screen-desc">{t('screener.screens.lookingFor')}</label><Input className="min-h-11" id="screen-desc" name="description" placeholder={t('screener.screens.descPlaceholder')} /></div>
@@ -210,7 +210,7 @@ async function WorkspaceSections({ query, operator, incompleteRun }: {
       <details className="rounded-xl border border-gray-800 bg-surface-1 p-5">
         <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 font-semibold text-gray-100"><Calculator aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('screener.screens.customMetric')}<ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 text-gray-500" /></summary>
         <div className="mt-4">
-          <MutationForm action={createCustomMetricResult} resetOnSuccess successMessage={t('screener.screens.metricSaved')}>
+          <MutationForm aria-label={t('screener.screens.metricFormAria')} action={createCustomMetricResult} resetOnSuccess successMessage={t('screener.screens.metricSaved')}>
             <CustomMetricFields />
             <Button className="mt-4" type="submit">{t('screener.screens.saveMetric')}</Button>
           </MutationForm>
