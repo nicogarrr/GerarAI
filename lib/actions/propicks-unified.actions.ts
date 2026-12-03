@@ -37,7 +37,7 @@ function errorKindFor(error: unknown): { errorKind: UnifiedErrorKind; retryAfter
  * esperar por él. Antes `fast` (8 s) + reintento de timeout (1 s + 8 s) = 17 s con
  * el backend lento (propicks/unified tarda 10-29 s en prod, 3-dic-2026).
  */
-export const UNIFIED_BUDGET_MS = 4_000;
+const UNIFIED_BUDGET_MS = 4_000;
 
 /** GET /api/propicks/unified con clasificación honesta del fallo (nunca lanza). */
 export async function getUnifiedProPicks(): Promise<UnifiedFetch> {
