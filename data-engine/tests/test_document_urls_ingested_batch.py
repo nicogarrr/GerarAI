@@ -43,6 +43,10 @@ def _session() -> Session:
     session.add(Document(
         company_id=company.id, title="Comunicado 1", source_type="ir_news",
         source_url=URL, metadata_={}, tenant_id="tenant-test",
+        # Fila con contenido real: el helper solo la da por conocida si
+        # tiene checksum o bytes (una ficha de metadata ya no bloquea).
+        checksum="d41d8cd98f00b204e9800998ecf8427e",
+        storage_uri="s3://research/krknf/comunicado-1.pdf",
     ))
     session.commit()
     return session
@@ -58,6 +62,47 @@ def test_lote_respeta_tenant():
     db = _session()
     db.info["tenant_id"] = "otro-tenant"
     assert _document_urls_ingested(db, [URL]) == set()
+
+
+def _stub(db, url: str) -> None:
+    """Ficha de metadata como la de EDGAR submissions (evidencia de tesis):
+    URL + form/fecha, SIN bytes ni checksum."""
+    company = db.query(Company).one()
+    db.add(Document(
+        company_id=company.id, title="10-K 2026", source_type="SEC",
+        source_url=url, tenant_id="tenant-test",
+        metadata_={"form": "10-K", "filing_date": "2026-02-17",
+                   "accession_number": "0000773840-26-000013",
+                   "provider": "SEC EDGAR submissions"},
+    ))
+    db.commit()
+
+
+def test_ficha_de_metadata_no_bloquea_la_descarga():
+    """Prod 3-dic-2026: la ficha de EDGAR submissions hacia skipped_known=5
+    y queued=0 con los jobs de documentos SEC activos."""
+    db = _session()
+    stub_url = "https://www.sec.gov/Archives/edgar/data/773840/0001.htm"
+    _stub(db, stub_url)
+    assert _document_urls_ingested(db, [stub_url]) == set()
+    # Y la fila con contenido del fixture sigue contando como conocida.
+    assert _document_urls_ingested(db, [URL, stub_url]) == {URL}
+
+
+def test_tombstone_de_retencion_sigue_bloqueando():
+    """La purga borra bytes y chunks pero conserva el checksum: sin esta
+    salvedad, el poll re-descargaria lo que la retencion acaba de purgar."""
+    db = _session()
+    tombstone_url = "https://sec.gov/Archives/edgar/data/1/viejo.htm"
+    company = db.query(Company).one()
+    db.add(Document(
+        company_id=company.id, title="10-K 2018", source_type="SEC",
+        source_url=tombstone_url, tenant_id="tenant-test",
+        checksum="e3b0c44298fc1c149afbf4c8996fb924",
+        storage_uri=None,
+    ))
+    db.commit()
+    assert _document_urls_ingested(db, [tombstone_url]) == {tombstone_url}
 
 
 def test_lote_vacio_o_sin_urls_no_consulta():
@@ -160,6 +205,7 @@ def test_refresh_sec_filings_todas_conocidas_siguen_saltando(monkeypatch):
         db.add(Document(
             company_id=company.id, title=f"F 0-{j}", source_type="sec_filing",
             source_url=f"https://sec.gov/doc-0-{j}", metadata_={}, tenant_id="tenant-test",
+            checksum=f"checksum-0-{j}",
         ))
     db.commit()
     result = actors.refresh_sec_filings.fn(tenant_id=1, user_id="u")

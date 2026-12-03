@@ -934,12 +934,13 @@ def _document_ingest_excluded(tenant_id: int | None, ticker: str) -> bool:
 
 
 def _document_url_ingested(db, url: str) -> bool:
-    """True si el tenant ya tiene un Document con este source_url.
+    """True si el tenant ya tiene un Document CON CONTENIDO y este source_url.
 
     Dedup en el ENCOLADO: sin el, cada pasada horaria de refresh_ir_pages
     reencolaba todos los comunicados de la pagina (100 por empresa) aunque ya
     estuvieran ingeridos, y cada tarea descargaba el documento antes de
-    deduplicar por checksum (5-nov-2026, KRKNF).
+    deduplicar por checksum (5-nov-2026, KRKNF). Una ficha de metadata sin
+    bytes ni checksum NO cuenta como conocida: ver `_document_urls_ingested`.
     """
     return url in _document_urls_ingested(db, [url])
 
@@ -953,8 +954,18 @@ def _document_urls_ingested(db, urls: list[str]) -> set[str]:
     SQLite: 24 documentos nuevos de 3 empresas = 24 SELECTs; con el lote, 3,
     una por empresa). El conjunto devuelto es identico; solo cambia cuantas
     consultas lo construyen. Troceo a 500 por el tope de bind params.
+
+    Una ficha de METADATA (la crea la evidencia de tesis desde EDGAR
+    submissions: URL + form/fecha/accesion, sin bytes ni checksum) NO es el
+    documento descargado: no debe bloquear el encolado del texto del 10-K
+    (3-dic-2026, prod: documents_skipped_known=5, documents_queued=0 con
+    SEC_DOCUMENT_JOBS_ENABLED activo). Documento con contenido = checksum o
+    bytes guardados, el mismo criterio de `_is_metadata_stub` del servicio
+    de ingesta (los chunks nunca existen sin checksum: se crean en el mismo
+    flush). Los tombstones de retencion conservan el checksum, asi que
+    siguen contando como conocidos y no se re-descargan.
     """
-    from sqlalchemy import select
+    from sqlalchemy import or_, select
 
     from app.core.tenancy import tenant_filters
     from app.models import Document
@@ -968,7 +979,9 @@ def _document_urls_ingested(db, urls: list[str]) -> set[str]:
         known.update(
             db.scalars(
                 select(Document.source_url).where(
-                    Document.source_url.in_(chunk), *tenant_filters(db, Document)
+                    Document.source_url.in_(chunk),
+                    or_(Document.checksum.isnot(None), Document.storage_uri.isnot(None)),
+                    *tenant_filters(db, Document),
                 )
             ).all()
         )

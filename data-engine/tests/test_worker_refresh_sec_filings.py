@@ -122,11 +122,29 @@ def test_url_ya_ingerida_no_se_reencola(env, monkeypatch):
     monkeypatch.setattr(worker.settings, "sec_document_jobs_enabled", True)
     _company(env.db, "ACME", "0001")
     env.db.add(Document(source_type="sec", source_url="https://sec.gov/1",
-                        title="doc", tenant_id=1))
+                        title="doc", tenant_id=1,
+                        checksum="d41d8cd98f00b204e9800998ecf8427e",
+                        storage_uri="s3://research/acme/1.htm"))
     env.db.commit()
     env.polls = {"ACME": _ok("https://sec.gov/1", "https://sec.gov/3")}
     out = env.original.fn(tenant_id=1, user_id="u")
     assert out["documents_skipped_known"] == 1 and out["documents_queued"] == 1
+
+
+def test_ficha_de_metadata_sec_no_bloquea_el_encolado(env, monkeypatch):
+    """La ficha de metadata de EDGAR submissions (sin bytes ni checksum) no
+    es el documento: el texto del 10-K se encola igualmente."""
+    monkeypatch.setattr(worker.settings, "sec_document_jobs_enabled", True)
+    _company(env.db, "ACME", "0001")
+    env.db.add(Document(source_type="SEC", source_url="https://sec.gov/1",
+                        title="10-K 2026", tenant_id=1,
+                        metadata_={"form": "10-K", "filing_date": "2026-02-17",
+                                   "accession_number": "0000773840-26-000013",
+                                   "provider": "SEC EDGAR submissions"}))
+    env.db.commit()
+    env.polls = {"ACME": _ok("https://sec.gov/1", "https://sec.gov/3")}
+    out = env.original.fn(tenant_id=1, user_id="u")
+    assert out["documents_skipped_known"] == 0 and out["documents_queued"] == 2
 
 
 def test_lote_truncado_se_reencola_con_cursor(env, monkeypatch):
