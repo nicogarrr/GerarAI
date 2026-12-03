@@ -64,6 +64,9 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
+  // Reintentar desde el toast debe crear con los valores actuales, no los del
+  // render que falló (el usuario pudo editarlos entre el fallo y Reintentar).
+  const createRef = useRef<() => Promise<void>>(async () => {});
 
   // Foco al error: al importe cuando existe, si no a la propia alerta.
   useEffect(() => {
@@ -78,6 +81,8 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
   const numericValue = parseLocalizedNumber(price);
 
   const onCreate = async () => {
+    // El Reintentar del toast puede llegar con una creación en curso.
+    if (busy) return;
     let value: number | string = '';
     if (meta.needsValue) {
       if (numericValue === null || !Number.isFinite(numericValue) || numericValue <= 0) {
@@ -122,13 +127,16 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
       if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') {
         showErrorToast(cause, {
           duplicateMessage: t('alerts.quick.duplicate'),
-          onRetry: onCreate,
+          onRetry: () => void createRef.current(),
         });
       }
     } finally {
       setBusy(false);
     }
   };
+  useEffect(() => {
+    createRef.current = onCreate;
+  });
 
   // "Ver alertas" abre /alerts (href exacto que espera el e2e) para tipos
   // avanzados o edición.

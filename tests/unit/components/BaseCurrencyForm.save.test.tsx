@@ -50,6 +50,24 @@ describe('base currency save control',()=>{
   render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
   await screen.findByRole('alert');await waitFor(()=>expect(mocks.error).toHaveBeenCalledTimes(1));
  });
+ it('retry saves the current currency, not the one from the failed render',async()=>{
+  mocks.save.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue({id:1,name:'Main',base_currency:'GBP',is_default:true});
+  render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
+  await screen.findByRole('alert');await waitFor(()=>expect(mocks.error).toHaveBeenCalledTimes(1));
+  fireEvent.keyDown(screen.getByRole('combobox',{name:'Divisa base'}),{key:'ArrowDown'});fireEvent.click(await screen.findByRole('option',{name:'GBP · Libra esterlina'}));
+  const retry=mocks.error.mock.calls[0][1].onRetry as()=>void;await retry();
+  await waitFor(()=>expect(mocks.save).toHaveBeenCalledTimes(2));expect(mocks.save).toHaveBeenNthCalledWith(2,'GBP');
+ });
+ it('retry during a pending save does not double-submit',async()=>{
+  let resolveSecond!:(v:unknown)=>void;
+  mocks.save.mockRejectedValueOnce(new Error('Failed to fetch')).mockReturnValueOnce(new Promise(r=>resolveSecond=r));
+  render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
+  await screen.findByRole('alert');await waitFor(()=>expect(mocks.error).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button',{name:'Guardar'}));await waitFor(()=>expect(mocks.save).toHaveBeenCalledTimes(2));
+  const retry=mocks.error.mock.calls[0][1].onRetry as()=>void;await retry();
+  expect(mocks.save).toHaveBeenCalledTimes(2);
+  await act(async()=>resolveSecond({id:1,name:'Main',base_currency:'USD',is_default:true}));
+ });
  it('alert clears when the currency changes',async()=>{
   mocks.save.mockRejectedValue(new Error('Fallo'));
   render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();fireEvent.click(screen.getByRole('button',{name:'Guardar'}));

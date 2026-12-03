@@ -40,6 +40,9 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
     const [error, setError] = useState<string | null>(null);
     const alertRef = useRef<HTMLParagraphElement>(null);
     const locale = useLocale();
+    // Reintentar desde el toast debe guardar la divisa actual, no la del
+    // render que falló (el usuario pudo cambiarla entre el fallo y Reintentar).
+    const saveRef = useRef<() => Promise<void>>(async () => {});
     const known = CURRENCIES.some((option) => option.value === currency);
     const fx = initial.fx_source;
     const t = useT();
@@ -51,6 +54,8 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
     }, [error]);
 
     const save = async () => {
+        // El Reintentar del toast puede llegar con un guardado en curso.
+        if (saving) return;
         setError(null);
         setSaving(true);
         try {
@@ -61,11 +66,14 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
             // Aviso persistente siempre; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
             setError(getFriendlyErrorMessage(cause, { locale }));
             const kind = classifyError(cause);
-            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void save() });
+            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void saveRef.current() });
         } finally {
             setSaving(false);
         }
     };
+    useEffect(() => {
+        saveRef.current = save;
+    });
 
     return (
         <div className="flex flex-col gap-3">

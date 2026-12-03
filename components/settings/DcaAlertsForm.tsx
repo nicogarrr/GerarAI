@@ -24,6 +24,9 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
     const [error, setError] = useState<string | null>(null);
     const alertRef = useRef<HTMLParagraphElement>(null);
     const locale = useLocale();
+    // Reintentar desde el toast debe guardar los umbrales actuales, no los del
+    // render que falló (el usuario pudo editarlos entre el fallo y Reintentar).
+    const doSaveRef = useRef<() => Promise<void>>(async () => {});
 
     // El fallo de guardado no es de un campo concreto: el foco va a la alerta.
     useEffect(() => {
@@ -31,6 +34,8 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
     }, [error]);
 
     const doSave = async () => {
+        // El Reintentar del toast puede llegar con un guardado en curso.
+        if (saving) return;
         setError(null);
         setSaving(true);
         try {
@@ -46,9 +51,12 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
             // Aviso persistente siempre; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
             setError(getFriendlyErrorMessage(cause, { locale }));
             const kind = classifyError(cause);
-            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void doSave() });
+            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void doSaveRef.current() });
         } finally { setSaving(false); }
     };
+    useEffect(() => {
+        doSaveRef.current = doSave;
+    });
     const save = (event: React.FormEvent) => {
         event.preventDefault();
         void doSave();

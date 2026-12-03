@@ -119,6 +119,34 @@ describe('QuickAlertPopoverBody errores visibles', () => {
     expect(priceInput()).not.toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('Reintentar crea con los valores actuales, no los del render que falló', async () => {
+    createAlert.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue({ ok: true, alert: { id: 'a3' } });
+    setup();
+    submit('150');
+    await screen.findByRole('alert');
+    await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
+    fireEvent.change(priceInput(), { target: { value: '151' } });
+    const retry = showError.mock.calls[0][1].onRetry as () => void;
+    await retry();
+    await waitFor(() => expect(createAlert).toHaveBeenCalledTimes(2));
+    expect(createAlert.mock.calls[1][0].condition.value).toBe(151);
+  });
+
+  it('Reintentar con una creación en curso no duplica el envío', async () => {
+    let resolveSecond!: (v: unknown) => void;
+    createAlert.mockRejectedValueOnce(new Error('Failed to fetch')).mockReturnValueOnce(new Promise((r) => { resolveSecond = r; }));
+    setup();
+    submit('150');
+    await screen.findByRole('alert');
+    await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: '+ Alerta' }));
+    await waitFor(() => expect(createAlert).toHaveBeenCalledTimes(2));
+    const retry = showError.mock.calls[0][1].onRetry as () => void;
+    await retry();
+    expect(createAlert).toHaveBeenCalledTimes(2);
+    resolveSecond({ ok: true, alert: { id: 'a4' } });
+  });
+
   it('el aviso anterior se limpia al reenviar, antes de que responda el backend', async () => {
     createAlert.mockRejectedValueOnce(new Error('boom'));
     setup();
