@@ -1,0 +1,42 @@
+suite-chunk-000 :: 27 passed, 3 skipped, 1 warning in 4.27s
+suite-chunk-001 :: 41 passed, 1 warning in 8.59s
+suite-chunk-002 :: 23 passed, 1 warning in 68.01s (0:01:08)
+suite-chunk-003 :: 10 passed, 1 warning in 18.76s
+suite-chunk-004 :: 13 passed, 5 skipped, 1 warning in 3.15s
+suite-chunk-005 :: 12 passed, 4 skipped, 46 warnings in 17.47s
+suite-chunk-006 :: 23 passed, 4 skipped, 77 warnings in 37.73s
+suite-chunk-007 :: 43 passed, 15 skipped, 8 warnings in 19.39s
+suite-chunk-008 :: 61 passed, 2 warnings in 10.29s
+suite-chunk-009 :: 102 passed, 2 skipped, 1 warning in 9.64s
+suite-chunk-010 :: 70 passed, 1 warning in 6.61s
+suite-chunk-011 :: 94 passed, 1 warning in 10.20s
+suite-chunk-012 :: 86 passed, 2 warnings in 10.74s
+suite-chunk-013 :: 72 passed, 2 warnings in 9.51s
+suite-chunk-014 :: 124 passed, 2 warnings in 10.72s
+suite-chunk-015 :: 78 passed, 2 warnings in 9.85s
+suite-chunk-016 :: 82 passed, 2 warnings in 10.47s
+suite-chunk-017 :: 111 passed, 2 warnings in 11.33s
+suite-chunk-018 :: 34 passed, 2 warnings in 11.77s
+suite-chunk-019 :: 69 passed, 2 warnings in 22.49s
+suite-chunk-020 :: 485 passed, 2 warnings in 21.21s
+suite-chunk-021 :: 43 passed, 2 warnings in 10.13s
+suite-chunk-022 :: 187 passed, 1 skipped, 1 warning in 5.29s
+suite-chunk-023 :: 123 passed, 2 warnings in 17.23s
+suite-chunk-024 :: 140 passed, 4 skipped, 1 warning in 24.69s
+suite-chunk-025 :: 160 passed, 1 warning in 17.73s
+suite-chunk-026 :: 79 passed, 1 warning in 6.52s
+suite-chunk-027 :: 59 passed, 2 warnings in 9.44s
+suite-chunk-028 :: 149 passed, 2 warnings in 10.16s
+suite-chunk-029 :: 80 passed, 2 warnings in 11.04s
+suite-chunk-030 :: 31 passed, 1 warning in 6.38s
+suite-chunk-031 :: 115 passed, 2 warnings in 8.60s
+suite-chunk-032 :: 86 passed, 2 warnings in 11.61s
+suite-chunk-033 :: 57 passed, 1 warning in 6.84s
+suite-chunk-034 :: 90 passed, 1 warning in 16.29s
+suite-chunk-035 :: 57 passed, 1 warning in 9.88s
+suite-chunk-036 :: 57 passed, 1 warning in 10.48s
+suite-chunk-037 :: 101 passed, 1 warning in 7.59s
+suite-chunk-038 :: 66 passed, 1 warning in 9.21s
+suite-chunk-039 :: 51 passed, 1 warning in 11.66s
+suite-chunk-040 :: 35 passed, 1 warning in 5.45s
+suite-chunk-041 :: 55 passed, 1 warning in 8.52s
