@@ -20,6 +20,16 @@ const pendingReads = new Map<string, Promise<Response>>();
  */
 const TIMEOUT_RETRY_BACKOFF_MS = 1_000;
 const TIMEOUT_RETRY_BUDGET_CAP_MS = 8_000;
+/**
+ * Presupuesto de página en Vercel: el layout de (root) exporta
+ * maxDuration=60 y las páginas lo heredan; la configuración de código tiene
+ * prioridad sobre vercel.json (docs/chat-timeout-qa.md, con fuente de
+ * Vercel). El reintento nunca deja la llamada por encima de ese techo: un
+ * caller ya en 60 s (p. ej. market/themes, money-flows) no reintenta.
+ */
+const PLATFORM_PAGE_BUDGET_MS = 60_000;
+/** Por debajo de este presupuesto, un segundo intento no aporta. */
+const TIMEOUT_RETRY_MIN_BUDGET_MS = 1_000;
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 
@@ -232,12 +242,16 @@ export async function researchRequest<T>(
       error instanceof DOMException && error.name === 'TimeoutError'
       && (method === 'GET' || method === 'HEAD')
       && !requestInit.signal?.aborted;
-    if (!retryableTimeout) throw mapFetchError(error, timeoutMs);
+    const retryBudgetMs = Math.min(
+      timeoutMs,
+      TIMEOUT_RETRY_BUDGET_CAP_MS,
+      PLATFORM_PAGE_BUDGET_MS - timeoutMs - TIMEOUT_RETRY_BACKOFF_MS,
+    );
+    if (!retryableTimeout || retryBudgetMs < TIMEOUT_RETRY_MIN_BUDGET_MS) throw mapFetchError(error, timeoutMs);
     // Sin log intermedio: el contrato de telemetría es UNA línea por request
     // (test pineado); solo se loguea el desenlace final.
     await new Promise((resolve) => setTimeout(resolve, TIMEOUT_RETRY_BACKOFF_MS));
     if (requestInit.signal?.aborted) throw mapFetchError(error, timeoutMs);
-    const retryBudgetMs = Math.min(timeoutMs, TIMEOUT_RETRY_BUDGET_CAP_MS);
     try {
       response = await doFetch(retryBudgetMs);
     } catch (retryError) {
