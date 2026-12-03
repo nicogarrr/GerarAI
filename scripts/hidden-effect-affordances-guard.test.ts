@@ -11,15 +11,17 @@ import test from 'node:test';
 const alerts = readFileSync('components/alerts/AlertsManager.tsx', 'utf8');
 const insider = readFileSync('components/insider/InsiderSignalsView.tsx', 'utf8');
 
-test('el CTA de alertas declara que ejecuta una revisión', () => {
-    // El copy visible vive en el diccionario i18n (carril C); el componente
-    // lo referencia por clave. El guard verifica ambos extremos.
+test('las alertas no exponen un CTA de revisión que no evalúa la alerta', () => {
+    // «Ejecutar revisión» lanzaba la revisión de expectativas del módulo de
+    // fundamentales, no evaluaba la regla: ni el gestor ni la lista lo ofrecen.
+    const list = readFileSync('components/alerts/AlertsList.tsx', 'utf8');
     const esAlerts = JSON.parse(readFileSync('lib/i18n/messages/es/alerts.json', 'utf8'));
-    assert.match(alerts, /alerts\.list\.review\b/);
-    assert.equal(esAlerts.list.review, 'Ejecutar revisión');
-    assert.match(alerts, /aria-label=\{ti\('alerts\.list\.reviewAria', \{ symbol: alert\.symbol \}\)\}/);
-    assert.equal(esAlerts.list.reviewAria, 'Ejecutar revisión de expectativas de {symbol}');
-    assert.doesNotMatch(alerts, />\s*Revisar\s*</);
+    for (const source of [alerts, list]) {
+        assert.doesNotMatch(source, /alerts\.list\.review/);
+        assert.doesNotMatch(source, />\s*Revisar\s*</);
+    }
+    assert.equal(esAlerts.list.review, undefined);
+    assert.equal(esAlerts.list.reviewAria, undefined);
 });
 
 test('la pantalla insider no expone el botón de depuración del aviso Telegram', () => {

@@ -222,6 +222,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/settings/BaseCurrencyForm.tsx': 'useState para la divisa seleccionada y el estado de guardado; onValueChange y onClick para cambiar y persistir la divisa base',
   'components/search/TickerSearchInput.tsx': 'useState, useCallback, useRef, useEffect, browser:fetch, jsx-onChange, jsx-onClick',
   'components/UserDropdown.tsx': 'useRouter, jsx-onClick, importa cliente: components/ui/dropdown-menu.tsx, importa cliente: components/ui/avatar.tsx',
+  'components/alerts/AlertsList.tsx': 'useState/useEffect guardan filtro, buscador, página, filas abiertas y el menú de acciones; jsx-onClick y onChange; useT consume el locale React',
   'components/alerts/AlertsManager.tsx': 'useSearchParams, useState, useEffect, jsx-onOpenChange, jsx-onChange, jsx-onValueChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/confirm-dialog.tsx, importa cliente: components/ui/dialog.tsx, importa cliente: components/ui/select.tsx, importa cliente: components/ui/label.tsx',
   'components/brain/BrainExpertTeam.tsx': 'useT (hook de locale del cliente para traducir el aviso de expertos)',
   'components/brain/GlobalBrain.tsx': 'usePathname, useState, useEffect, browser:window, jsx-onClick, jsx-onPointerDown, jsx-onFocus, dynamic (panel del cerebro diferido en GlobalBrainPanel)',

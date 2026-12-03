@@ -1,0 +1,86 @@
+import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
+
+/** Filtro de la lista de reglas: todas, disparadas, silenciadas o un tipo. */
+export type AlertListFilter = 'all' | 'fired' | 'snoozed' | AlertType | 'thesis_invalidation';
+
+/** Una entrada de la lista: una regla suelta o un grupo de reglas del mismo valor. */
+export type AlertListEntry =
+    | { kind: 'single'; key: string; alert: Alert }
+    | { kind: 'group'; key: string; symbol: string; alerts: Alert[] };
+
+/** Una regla cuenta como disparada si el motor la ha disparado alguna vez. */
+export function isFiredAlert(alert: Alert): boolean {
+    return Boolean(alert.lastTriggered);
+}
+
+function firedAt(alert: Alert): number {
+    const time = alert.lastTriggered ? Date.parse(alert.lastTriggered) : Number.NaN;
+    return Number.isFinite(time) ? time : 0;
+}
+
+/** Disparadas primero (la más reciente arriba); el resto conserva el orden recibido. */
+export function sortFiredFirst(alerts: Alert[]): Alert[] {
+    return alerts
+        .map((alert, index) => ({ alert, index }))
+        .sort((a, b) => {
+            const fa = isFiredAlert(a.alert);
+            const fb = isFiredAlert(b.alert);
+            if (fa !== fb) return fa ? -1 : 1;
+            if (fa && fb && firedAt(a.alert) !== firedAt(b.alert)) return firedAt(b.alert) - firedAt(a.alert);
+            return a.index - b.index;
+        })
+        .map((entry) => entry.alert);
+}
+
+/**
+ * Aplica filtro y búsqueda por ticker (subcadena, sin distinguir mayúsculas).
+ * `isSnoozed` lo decide quien llama porque depende del reloj.
+ */
+export function filterAlerts(
+    alerts: Alert[],
+    filter: AlertListFilter,
+    query: string,
+    isSnoozed: (alert: Alert) => boolean,
+): Alert[] {
+    const needle = query.trim().toUpperCase();
+    return alerts.filter((alert) => {
+        if (needle && !alert.symbol.toUpperCase().includes(needle)) return false;
+        if (filter === 'all') return true;
+        if (filter === 'fired') return isFiredAlert(alert);
+        if (filter === 'snoozed') return isSnoozed(alert);
+        if (filter === 'thesis_invalidation') return alert.ruleType === 'thesis_invalidation';
+        return alert.type === filter;
+    });
+}
+
+/**
+ * Agrupa por valor las reglas repetidas (2 o más). La entrada ocupa el sitio de
+ * la primera regla del valor, así «disparadas primero» se respeta.
+ */
+export function groupAlertEntries(alerts: Alert[]): AlertListEntry[] {
+    const bySymbol = new Map<string, Alert[]>();
+    for (const alert of alerts) {
+        const list = bySymbol.get(alert.symbol);
+        if (list) list.push(alert);
+        else bySymbol.set(alert.symbol, [alert]);
+    }
+    const entries: AlertListEntry[] = [];
+    const seen = new Set<string>();
+    for (const alert of alerts) {
+        if (seen.has(alert.symbol)) continue;
+        seen.add(alert.symbol);
+        const same = bySymbol.get(alert.symbol) ?? [alert];
+        if (same.length >= 2) entries.push({ kind: 'group', key: `group:${alert.symbol}`, symbol: alert.symbol, alerts: same });
+        else entries.push({ kind: 'single', key: alert._id, alert });
+    }
+    return entries;
+}
+
+/** Tipos presentes en la lista, en orden estable, para los chips de filtro. */
+export function presentAlertTypes(alerts: Alert[]): Array<AlertType | 'thesis_invalidation'> {
+    const order: AlertType[] = ['price_above', 'price_below', 'price_change', 'news', 'earnings'];
+    const present = new Set(alerts.filter((alert) => alert.ruleType !== 'thesis_invalidation').map((alert) => alert.type));
+    const kinds: Array<AlertType | 'thesis_invalidation'> = order.filter((type) => present.has(type));
+    if (alerts.some((alert) => alert.ruleType === 'thesis_invalidation')) kinds.push('thesis_invalidation');
+    return kinds;
+}

@@ -51,8 +51,7 @@
     "updated": "Alerta actualizada",
     "deleted": "Alerta eliminada",
     "snoozed": "Alerta silenciada hasta {date}",
-    "reactivated": "Alerta reactivada",
-    "reviewLaunched": "Revisión de expectativas lanzada para {symbol}"
+    "reactivated": "Alerta reactivada"
   },
   "telegram": {
     "configured": "Canal Telegram configurado en el servidor",
@@ -71,8 +70,6 @@
     "motorEvaluated": "Motor: evaluada {date} · {count} disparos · {channels}",
     "motorPending": "Motor: pendiente de primera evaluación (cada 5 min)",
     "viewResearch": "Ver research →",
-    "review": "Ejecutar revisión",
-    "reviewAria": "Ejecutar revisión de expectativas de {symbol}",
     "deleteAria": "Eliminar alerta: {label}",
     "edit": "Editar",
     "editAria": "Editar alerta: {label}",
@@ -247,5 +244,34 @@
     "telegramErrorSave": "No se pudo guardar la preferencia de Telegram.",
     "statusReady": "Listo",
     "statusOff": "Sin vincular"
+  },
+  "view": {
+    "total": "{total} alertas",
+    "totalOne": "1 alerta",
+    "fired": "{fired} disparadas",
+    "firedOne": "1 disparada",
+    "filterAria": "Filtrar alertas",
+    "filterAll": "Todas",
+    "filterFired": "Disparadas",
+    "filterSnoozed": "Silenciadas",
+    "searchLabel": "Buscar por ticker",
+    "searchPlaceholder": "Buscar ticker",
+    "groupTitle": "{symbol} · {count} alertas",
+    "groupOpenAria": "Ver las {count} alertas de {symbol}",
+    "statusFired": "Disparada",
+    "statusActive": "Activa",
+    "rowOpenAria": "Ver detalle de {label}",
+    "menuAria": "Acciones de {label}",
+    "menuEllipsis": "Más acciones",
+    "noMatch": "Ninguna alerta coincide con el filtro.",
+    "clearFilters": "Quitar filtros",
+    "paginationLabel": "Lista de alertas",
+    "showing": "Filas {from}-{to} de {total}",
+    "invalidationThreshold": "Umbral de invalidación: {threshold}",
+    "groupFiredOne": "{count} disparada",
+    "groupFiredMany": "{count} disparadas",
+    "groupSnoozedOne": "{count} silenciada",
+    "groupSnoozedMany": "{count} silenciadas",
+    "filterThesis": "Invalidación de tesis"
   }
 }

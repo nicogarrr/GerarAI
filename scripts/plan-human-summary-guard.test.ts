@@ -20,11 +20,11 @@ test('plan formats amounts only with declared base currency and hides technical 
 });
 test('alert removal requires confirmation before mutation and names its rule',()=>{
  const s=readFileSync('components/alerts/AlertsManager.tsx','utf8');
- assert.match(s,/onClick=\{\(\) => setConfirmAlert\(alert\)\}/,'el botón de borrado abre la confirmación, no muta');
+ assert.match(s,/onDelete: \(alert\) => setConfirmAlert\(alert\)/,'el botón de borrado abre la confirmación, no muta');
  assert.match(s,/onConfirm=\{\(\) => \{ if \(confirmAlert\) handleDeleteAlert\(confirmAlert\._id\); \}\}/,'la mutación solo corre al confirmar');
  const block=s.slice(s.indexOf('const handleDeleteAlert'),s.indexOf('const getAlertLabel'));
  assert.ok(!block.includes('window.confirm'),'la confirmación vive en ConfirmDialog, no en window.confirm');
- assert.match(s,/alerts\.list\.deleteAria/);
+ assert.match(readFileSync('components/alerts/AlertsList.tsx','utf8'),/alerts\.list\.deleteAria/);
  assert.equal(esAlerts.list.deleteAria,'Eliminar alerta: {label}');
 });
 test('screeners pluralize counts; ProPicks uses Spanish score labels',()=>{

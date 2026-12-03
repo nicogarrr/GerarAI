@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Bell, BellOff, BellRing, Check, EyeOff, FileSearch, History, Pencil, Plus, RefreshCcw, Send, Trash2 } from 'lucide-react';
+import { Bell, Check, EyeOff, FileSearch, History, Plus, RefreshCcw, Send } from 'lucide-react';
 // Espejo de la validación de createAlert (lib/actions/alerts.actions.ts).
 const ALERT_SYMBOL_PATTERN = /^[A-Z0-9.\-]{1,20}$/;
 
@@ -37,11 +37,11 @@ import { showErrorToast } from '@/lib/toast';
 import SectionLoadError from '@/components/system/SectionLoadError';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
-import { reviewResearchExpectations } from '@/lib/actions/research.actions';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { alertCardCopy, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
 import { etiquetaCanal, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
+import { AlertsList } from '@/components/alerts/AlertsList';
 
 const isAlertType = (value: string | null | undefined): value is AlertType =>
     value === 'price_above' || value === 'price_below' || value === 'price_change' || value === 'news' || value === 'earnings';
@@ -341,7 +341,6 @@ function AlertsManager() {
     // Deep-link desde QuickAlertButton (/alerts?symbol=MSFT&type=price_below&value=300):
     // el diálogo arranca abierto y pre-rellenado desde la URL, sin efecto.
     const [open, setOpen] = useState(() => searchParams.get('symbol') !== null);
-    const [reviewing, setReviewing] = useState<string | null>(null);
     /** Borrado en curso: sin esto el boton se puede pulsar dos veces. */
     const [deleting, setDeleting] = useState<string | null>(null);
     const [confirmAlert, setConfirmAlert] = useState<Alert | null>(null);
@@ -634,27 +633,6 @@ function AlertsManager() {
         }
     };
 
-    /**
-     * Revisión de expectativas vs realidad para el ticker de la alerta:
-     * dispara reviewResearchExpectations (POST expectation-reality/review)
-     * para contrastar lo prometido con los hechos canónicos.
-     */
-    const handleReview = async (alert: Alert) => {
-        if (!alert.symbol || reviewing) return;
-        setReviewing(alert._id);
-        try {
-            await reviewResearchExpectations(alert.symbol);
-            toast.success(ti('alerts.toast.reviewLaunched', { symbol: alert.symbol }));
-        } catch (error) {
-            if (isNextRedirectError(error)) throw error;
-            showErrorToast(error, {
-                onRetry: () => handleReview(alert),
-            });
-        } finally {
-            setReviewing(null);
-        }
-    };
-
     const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
         const actFn = optionalAction(() => actOnTriggeredAlert);
         if (triaging !== null || !actFn) return;
@@ -719,7 +697,75 @@ function AlertsManager() {
         if (type === 'news' || type === 'earnings') {
             return ti('alerts.labels.simple', { symbol, type: alertTypeLabels[type] });
         }
+        // Reglas que no son de precio ni de noticia (p. ej. invalidación de tesis):
+        // el nombre guardado de la regla ya dice qué vigila.
+        const ruleName = alert.name?.trim();
+        if (ruleName) return ruleName;
         return ti('alerts.labels.simple', { symbol, type: ti('alerts.labels.fallback') });
+    };
+
+    const renderAlertDetail = (alert: Alert) => {
+        const priceView = alertPriceView(alert);
+        const skipNote = alertSkipNote(alert.lastResultStatus, ti, {
+            date: alert.lastCloseDate ? f.formatUserDate(alert.lastCloseDate) : null,
+        });
+        // Una invalidación de tesis no compara un precio: se muestra su umbral en
+        // vez de «Precio actual: N/D».
+        const isPriceRule = alert.ruleType !== 'thesis_invalidation';
+        const thresholdValue = alert.condition.value;
+        const thresholdText =
+            alert.ruleType === 'thesis_invalidation' && thresholdValue !== '' && thresholdValue != null
+                ? `${alert.condition.operator} ${typeof thresholdValue === 'number' ? f.formatNumber(thresholdValue, { maximumFractionDigits: 4 }) : thresholdValue}`
+                : null;
+        return (
+            <div className="min-w-0">
+                                {isPriceRule ? (
+                                    <p className="mt-1 text-xs text-gray-400 tabular-nums">
+                                        {ti('alerts.list.priceCurrent')}:{' '}
+                                        {priceView ? f.formatNumber(priceView.price, { maximumFractionDigits: 4 }) : cardT('common.na')}
+                                        {alert.lastCloseDate
+                                            ? ` · ${ti('alerts.list.closeOf', { date: f.formatUserDate(alert.lastCloseDate) })}`
+                                            : null}
+                                        {' · '}
+                                        {ti('alerts.list.distance')}:{' '}
+                                        {priceView
+                                            ? f.formatPercent(priceView.distance, { fromRatio: false, digits: 1 })
+                                            : cardT('common.na')}
+                                    </p>
+                                ) : thresholdText ? (
+                                    <p className="mt-1 text-xs text-gray-400 tabular-nums">
+                                        {ti('alerts.view.invalidationThreshold', { threshold: thresholdText })}
+                                        {alert.targetDescription ? ` · ${alert.targetDescription}` : null}
+                                    </p>
+                                ) : null}
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                    <p className="text-xs text-gray-500">
+                                        {ti('alerts.list.createdAt', { date: f.formatDate(alert.createdAt) })}
+                                    </p>
+                                    <p className={`inline-flex items-center gap-1 text-xs ${alert.lastTriggered ? 'text-amber-300' : 'text-gray-500'}`}>
+                                        <History aria-hidden="true" className="h-3.5 w-3.5" />
+                                        {alert.lastTriggered
+                                            ? ti('alerts.list.lastTriggered', { date: f.formatUserDateTime(alert.lastTriggered) })
+                                            : cardT('common.states.neverTriggered')}
+                                    </p>
+                                    <p className="inline-flex items-center gap-1 text-xs text-gray-500" title={ti('alerts.list.channelsTitle', { channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)), count: String(alert.triggerCount) })}>
+                                        <Send aria-hidden="true" className="h-3.5 w-3.5" />
+                                        {alert.lastEvaluatedAt
+                                            ? ti('alerts.list.motorEvaluated', { date: f.formatUserDateTime(alert.lastEvaluatedAt), count: String(alert.triggerCount), channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)) })
+                                            : ti('alerts.list.motorPending')}
+                                        {skipNote ? ` · ${skipNote}` : null}
+                                    </p>
+                                    {alert.symbol ? (
+                                        <Link
+                                            href={`/research/${encodeURIComponent(alert.symbol)}`}
+                                            className="inline-flex min-h-[44px] items-center px-2 py-2 text-xs text-teal-400 hover:text-teal-300 sm:min-h-0 sm:p-0"
+                                        >
+                                            {ti('alerts.list.viewResearch')}
+                                        </Link>
+                                    ) : null}
+                                </div>
+            </div>
+        );
     };
 
     return (
@@ -925,150 +971,36 @@ function AlertsManager() {
                 </div>
             ) : (
                 <div className="space-y-3">
-                    {alerts.map((alert) => {
-                        const priceView = alertPriceView(alert);
-                        const snoozeUntil = activeSnooze(alert.snoozedUntil);
-                        const skipNote = alertSkipNote(alert.lastResultStatus, ti, {
-                            date: alert.lastCloseDate ? f.formatUserDate(alert.lastCloseDate) : null,
-                        });
-                        return (
-                        <div
-                            key={alert._id}
-                            className="surface-card flex flex-col gap-3 p-4 bg-surface-2 rounded-lg border border-gray-700/50 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                            <div className="flex-1 min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <p className="text-sm font-medium text-gray-200 break-words tabular-nums">
-                                        {getAlertLabel(alert)}
-                                    </p>
-                                    {snoozeUntil !== null ? (
-                                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-800 px-2 py-0.5 text-xs text-amber-300 tabular-nums">
-                                            <BellOff aria-hidden="true" className="h-3.5 w-3.5" />
-                                            {ti('alerts.list.snoozedUntil', { date: f.formatUserDate(alert.snoozedUntil) })}
-                                        </span>
-                                    ) : null}
-                                </div>
-                                <p className="mt-1 text-xs text-gray-400 tabular-nums">
-                                    {ti('alerts.list.priceCurrent')}:{' '}
-                                    {priceView ? f.formatNumber(priceView.price, { maximumFractionDigits: 4 }) : cardT('common.na')}
-                                    {alert.lastCloseDate
-                                        ? ` · ${ti('alerts.list.closeOf', { date: f.formatUserDate(alert.lastCloseDate) })}`
-                                        : null}
-                                    {' · '}
-                                    {ti('alerts.list.distance')}:{' '}
-                                    {priceView
-                                        ? f.formatPercent(priceView.distance, { fromRatio: false, digits: 1 })
-                                        : cardT('common.na')}
-                                </p>
-                                <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                    <p className="text-xs text-gray-500">
-                                        {ti('alerts.list.createdAt', { date: f.formatDate(alert.createdAt) })}
-                                    </p>
-                                    <p className={`inline-flex items-center gap-1 text-xs ${alert.lastTriggered ? 'text-amber-300' : 'text-gray-500'}`}>
-                                        <History aria-hidden="true" className="h-3.5 w-3.5" />
-                                        {alert.lastTriggered
-                                            ? ti('alerts.list.lastTriggered', { date: f.formatUserDateTime(alert.lastTriggered) })
-                                            : cardT('common.states.neverTriggered')}
-                                    </p>
-                                    <p className="inline-flex items-center gap-1 text-xs text-gray-500" title={ti('alerts.list.channelsTitle', { channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)), count: String(alert.triggerCount) })}>
-                                        <Send aria-hidden="true" className="h-3.5 w-3.5" />
-                                        {alert.lastEvaluatedAt
-                                            ? ti('alerts.list.motorEvaluated', { date: f.formatUserDateTime(alert.lastEvaluatedAt), count: String(alert.triggerCount), channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)) })
-                                            : ti('alerts.list.motorPending')}
-                                        {skipNote ? ` · ${skipNote}` : null}
-                                    </p>
-                                    {alert.symbol ? (
-                                        <Link
-                                            href={`/research/${encodeURIComponent(alert.symbol)}`}
-                                            className="inline-flex min-h-[44px] items-center px-2 py-2 text-xs text-teal-400 hover:text-teal-300 sm:min-h-0 sm:p-0"
-                                        >
-                                            {ti('alerts.list.viewResearch')}
-                                        </Link>
-                                    ) : null}
-                                </div>
-                                {/* Estado real de los canales: la regla entrega en la app; correo y
-                                    push se activan por tipo de aviso arriba y Telegram en Ajustes.
-                                    Nada de prometer un canal que no esta configurado. */}
-                                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
-                                    <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
-                                    <Link href="#alertas-email" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                        {ti('alerts.channels.emailPush')}
-                                    </Link>
-                                    <Link href="/settings#telegram" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                        {telegram?.configured
-                                            ? ti('alerts.channels.telegramConfigured')
-                                            : ti('alerts.channels.telegramMissing')}
-                                    </Link>
-                                </p>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-end gap-1">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => openEdit(alert)}
-                                    aria-label={ti('alerts.list.editAria', { label: getAlertLabel(alert) })}
-                                    className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
-                                >
-                                    <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                                    {ti('alerts.list.edit')}
-                                </Button>
-                                {snoozeUntil !== null ? (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => handleReactivate(alert)}
-                                        disabled={snoozing === alert._id}
-                                        aria-busy={snoozing === alert._id}
-                                        className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
-                                    >
-                                        <BellRing aria-hidden="true" className="h-3.5 w-3.5" />
-                                        {ti('alerts.list.reactivate')}
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => {
-                                            setSnoozeDate(localDateAfter(7));
-                                            setSnoozeTarget(alert);
-                                        }}
-                                        disabled={snoozing === alert._id}
-                                        aria-busy={snoozing === alert._id}
-                                        className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
-                                    >
-                                        <BellOff aria-hidden="true" className="h-3.5 w-3.5" />
-                                        {ti('alerts.list.snooze')}
-                                    </Button>
-                                )}
-                                {alert.symbol ? (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => handleReview(alert)}
-                                        disabled={reviewing === alert._id}
-                                        aria-busy={reviewing === alert._id}
-                                        aria-label={ti('alerts.list.reviewAria', { symbol: alert.symbol })}
-                                        className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
-                                    >
-                                        <RefreshCcw aria-hidden="true" className={`h-3.5 w-3.5 ${reviewing === alert._id ? 'animate-spin' : ''}`} />
-                                        {ti('alerts.list.review')}
-                                    </Button>
-                                ) : null}
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setConfirmAlert(alert)}
-                                    disabled={deleting === alert._id}
-                                    aria-busy={deleting === alert._id}
-                                    aria-label={ti('alerts.list.deleteAria', { label: getAlertLabel(alert) })}
-                                    className="min-h-[44px] min-w-[44px] text-gray-400 hover:text-red-400"
-                                >
-                                    <Trash2 aria-hidden="true" className="h-4 w-4" />
-                                </Button>
-                            </div>
-                        </div>
-                        );
-                    })}
+                    <AlertsList
+                        alerts={alerts}
+                        getLabel={getAlertLabel}
+                        typeLabels={alertTypeLabels}
+                        isSnoozed={(alert) => activeSnooze(alert.snoozedUntil) !== null}
+                        renderDetail={renderAlertDetail}
+                        actions={{
+                            onEdit: openEdit,
+                            onSnooze: (alert) => {
+                                setSnoozeDate(localDateAfter(7));
+                                setSnoozeTarget(alert);
+                            },
+                            onReactivate: handleReactivate,
+                            onDelete: (alert) => setConfirmAlert(alert),
+                        }}
+                        busy={{ snoozing, deleting }}
+                        channelsNotice={
+                            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
+                                <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
+                                <Link href="#alertas-email" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                    {ti('alerts.channels.emailPush')}
+                                </Link>
+                                <Link href="/settings#telegram" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                    {telegram?.configured
+                                        ? ti('alerts.channels.telegramConfigured')
+                                        : ti('alerts.channels.telegramMissing')}
+                                </Link>
+                            </p>
+                        }
+                    />
                     <p className="text-xs text-gray-500">
                         {ti('alerts.list.thresholdNote')}
                     </p>

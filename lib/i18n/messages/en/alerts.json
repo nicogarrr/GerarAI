@@ -51,8 +51,7 @@
     "updated": "Alert updated",
     "deleted": "Alert deleted",
     "snoozed": "Alert muted until {date}",
-    "reactivated": "Alert reactivated",
-    "reviewLaunched": "Expectations review launched for {symbol}"
+    "reactivated": "Alert reactivated"
   },
   "telegram": {
     "configured": "Telegram channel configured on the server",
@@ -71,8 +70,6 @@
     "motorEvaluated": "Engine: evaluated {date} · {count} triggers · {channels}",
     "motorPending": "Engine: pending first evaluation (every 5 min)",
     "viewResearch": "View research →",
-    "review": "Run review",
-    "reviewAria": "Run expectations review for {symbol}",
     "deleteAria": "Delete alert: {label}",
     "edit": "Edit",
     "editAria": "Edit alert: {label}",
@@ -247,5 +244,34 @@
     "telegramErrorSave": "Could not save the Telegram preference.",
     "statusReady": "Ready",
     "statusOff": "Not linked"
+  },
+  "view": {
+    "total": "{total} alerts",
+    "totalOne": "1 alert",
+    "fired": "{fired} triggered",
+    "firedOne": "1 triggered",
+    "filterAria": "Filter alerts",
+    "filterAll": "All",
+    "filterFired": "Triggered",
+    "filterSnoozed": "Snoozed",
+    "searchLabel": "Search by ticker",
+    "searchPlaceholder": "Search ticker",
+    "groupTitle": "{symbol} · {count} alerts",
+    "groupOpenAria": "Show the {count} alerts for {symbol}",
+    "statusFired": "Triggered",
+    "statusActive": "Active",
+    "rowOpenAria": "Show details of {label}",
+    "menuAria": "Actions for {label}",
+    "menuEllipsis": "More actions",
+    "noMatch": "No alert matches the filter.",
+    "clearFilters": "Clear filters",
+    "paginationLabel": "Alert list",
+    "showing": "Rows {from}-{to} of {total}",
+    "invalidationThreshold": "Invalidation threshold: {threshold}",
+    "groupFiredOne": "{count} triggered",
+    "groupFiredMany": "{count} triggered",
+    "groupSnoozedOne": "{count} snoozed",
+    "groupSnoozedMany": "{count} snoozed",
+    "filterThesis": "Thesis invalidation"
   }
 }
