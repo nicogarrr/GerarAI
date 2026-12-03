@@ -14,7 +14,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 
 // Etiqueta real del catalizador de resultados (thesis_service._catalysts, leída del .py).
 const PY = readFileSync('data-engine/app/services/thesis_service.py', 'utf8');
-const LABEL = /"label": "([^"]+)",\s*"date": earnings\.get\("next_date"\)/.exec(PY)?.[1] ?? '';
+const LABEL = /def _earnings_label[^\n]*\n[^\n]*\n\s*return "([^"]+)" if confirmed is True/.exec(PY)?.[1] ?? '';
 
 const thesis = {
   id: 1, company_id: 1, version: 3, status: 'published', rating: 'hold',

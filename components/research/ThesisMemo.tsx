@@ -1,3 +1,4 @@
+import { splitNarrativeLinks } from '@/lib/research/narrative-links';
 import Link from 'next/link';
 
 import { canShowThesisText } from '@/components/research/ThesisSummary';
@@ -123,10 +124,9 @@ function money(
 }
 
 function NarrativeText({ text, sourceLabel }: { text: string; sourceLabel: string }) {
-  const parts = text.split(/(https?:\/\/[^\s<>]+)/g);
-  return <>{parts.map((part, index) => /^https?:\/\//.test(part)
-    ? <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']">{sourceLabel}</a>
-    : <span key={index}>{cleanThesisText(part)}</span>)}</>;
+  return <>{splitNarrativeLinks(text, sourceLabel).map((segment, index) => segment.kind === 'link'
+    ? <a key={index} href={segment.href} target="_blank" rel="noopener noreferrer" className="relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']">{segment.label}</a>
+    : <span key={index}>{cleanThesisText(segment.value)}</span>)}</>;
 }
 
 function ScoreBar({ label, value, scale = 'quality', legend }: { label: string; value: number | null | undefined; scale?: 'quality' | 'risk'; legend: string }) {
