@@ -200,7 +200,14 @@ activation contra Qdrant vivo y contratos de cuota con Redis real, igual que
 - smoke de rutas (`test_multiuser_route_sweep`, `test_flow_end_to_end`,
   `test_auth_required_everywhere`, `test_redis_auth_clients`).
 
-Subconjunto medido: 156 ficheros, 3.259 tests recogidos.
+Subconjunto medido: 157 ficheros, 3.268 tests recogidos. Duracion medida en
+la VM por el piloto sobre `a6752f18`: 11 min 28 s (3240 passed, 0 failed, host
+compartido). Tras esa medicion se quitaron del subconjunto los 3 tests lentos
+de `tests/test_ingest_evals_gates.py` (`test_runner_is_deterministic` 70,5 s,
+`test_runner_fails_when_a_threshold_is_unreachable` 36,4 s,
+`test_metrics_measure_something` 34,4 s: ~141 s), que la fase 4/4 de evals
+(`run_ingest_evals`) ya cubre; se queda `test_corpus_is_declared_synthetic`.
+Objetivo realista en esa VM: ~9 min (los ~5 min eran sin host compartido).
 
 Lo que la puerta NO cubre y hay que saber: los ~379 ficheros de tests de
 dinero/DCA/fiscalidad que NO tienen cobertura de mutacion medida (solo los
@@ -229,4 +236,6 @@ activation o los contratos de cuota aparecen como `skipped`.
 
 Nota: los hard gates de ingesta (`scripts/run_ingest_evals.py`, 78 casos)
 corren aqui como eval; el wrapper pytest `tests/test_ingest_evals.py` se
-elimino por duplicar ese runner dentro de la suite.
+elimino por duplicar ese runner dentro de la suite, y por la misma razon los
+3 tests lentos de `tests/test_ingest_evals_gates.py` corren solo como eval
+(fase 4/4), no en el subconjunto pytest (fase 3/4).
