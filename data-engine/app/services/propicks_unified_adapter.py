@@ -95,7 +95,7 @@ def _latest_pb_lateral(db: Session, company_ids: list[int]) -> dict[int, Calcula
     de historico que muestra el EXPLAIN de prod (q17) y lee ~1 por empresa.
     """
     tenant_conds = tenant_filters(db, CalculatedMetric)
-    ids = sa.func.unnest(sa.cast(sa.literal(company_ids), sa.ARRAY(sa.Integer))).table_valued(sa.column("cid", sa.Integer)).render_derived(name="v")
+    ids = sa.func.unnest(sa.literal(company_ids, sa.ARRAY(sa.Integer))).table_valued(sa.column("cid", sa.Integer)).render_derived(name="v")
     order = [CalculatedMetric.period.desc()]
     if not tenant_conds:
         order.append(CalculatedMetric.id.desc())
