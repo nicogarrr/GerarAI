@@ -74,7 +74,12 @@ test('el retry 429 comparte un unico deadline por operacion', () => {
   );
   assert.match(
     CLIENT,
-    /signal: requestSignal\(requestInit\.signal, remainingMs\(\)\)/,
-    'cada intento fetch debe usar el tiempo restante del deadline, no una senal nueva de timeoutMs',
+    /signal: requestSignal\(requestInit\.signal, budgetMs \?\? remainingMs\(\)\)/,
+    'cada intento fetch debe usar el tiempo restante del deadline por defecto (sin el, el retry multiplica el peor caso)',
+  );
+  assert.match(
+    CLIENT,
+    /Math\.min\(timeoutMs, TIMEOUT_RETRY_BUDGET_CAP_MS\)/,
+    'el unico presupuesto explicito permitido es el del reintento tras timeout, acotado por TIMEOUT_RETRY_BUDGET_CAP_MS',
   );
 });
