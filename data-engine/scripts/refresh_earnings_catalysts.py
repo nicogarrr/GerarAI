@@ -86,6 +86,10 @@ def _real_catalyst(row: EarningsDate) -> dict:
         item["fiscal_label"] = row.fiscal_label
     if row.confirmed is not None:
         item["confirmed"] = bool(row.confirmed)
+    if row.confirmed is not True:
+        # Una fecha sin confirmar no se cuenta como catalizador real: el
+        # panel y el scorecard leen `estimated`, no solo la etiqueta.
+        item["estimated"] = True
     return item
 
 

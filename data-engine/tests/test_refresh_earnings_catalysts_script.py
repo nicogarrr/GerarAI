@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, event, select
@@ -132,6 +133,22 @@ def test_without_future_date_leaves_thesis_unchanged(world):
         updated = script.update_catalysts(db, tenant_id=2, companies=[company], today=TODAY)
     assert updated == []
     assert thesis.catalysts == before
+
+
+def test_unconfirmed_date_sets_estimated_flag(script):
+    row = SimpleNamespace(
+        event_date=date(2027, 2, 24),
+        confirmed=False,
+        source="yahoo",
+        source_label="Yahoo Finance (calendarEvents)",
+        session=None,
+        fiscal_label=None,
+    )
+    item = script._real_catalyst(row)
+    assert item["label"] == "Próximos resultados (estimado)"
+    assert item["estimated"] is True
+    row.confirmed = True
+    assert "estimated" not in script._real_catalyst(row)
 
 
 def test_refresh_accepts_published_companies_and_writes_calendar(world, monkeypatch):
