@@ -52,6 +52,9 @@
      * El header mide exactamente --header-h (ver `.header` mas abajo).
      */
     --header-h: 3.5rem;
+    /* Altura del notch/isla dinamica cuando la app dibuja a pantalla completa
+     * (viewport-fit=cover). En navegador de escritorio vale 0. */
+    --safe-top: env(safe-area-inset-top, 0px);
     --sidebar-w: 15rem;
     --sidebar-w-collapsed: 4rem;
 
@@ -61,7 +64,7 @@
      * superior nunca quede escondido, y las dos piezas se coordinan por CSS en
      * vez de depender de que un componente cliente mida al otro.
      */
-    --shell-top: var(--header-h);
+    --shell-top: calc(var(--header-h) + var(--safe-top));
 }
 
 .dark {
@@ -226,7 +229,7 @@
     /* Cuando el aviso de "sin conexion" esta visible, la zona pegajosa crece y
      * el sidebar tiene que reservar tambien ese alto. */
     body:has([data-online-banner]) {
-        --shell-top: calc(var(--header-h) + 2rem);
+        --shell-top: calc(var(--header-h) + 2rem + var(--safe-top));
     }
 
     /* Cifras de ancho fijo: sin esto las columnas numericas de las 20+ tablas
@@ -267,6 +270,13 @@
      * superior del sidebar bajo el header no puede volver a aparecer. */
     .header {
         @apply z-50 flex h-[var(--header-h)] w-full items-center border-b border-gray-700/60 bg-gray-900/85 backdrop-blur-xl;
+    }
+    /* La zona pegajosa empieza DEBAJO del notch/isla (viewport-fit=cover).
+     * Sin este padding el header de 56 px quedaba entero bajo la barra de
+     * estado del iPhone y desaparecian logo, buscador y avisos. */
+    .shell-sticky {
+        padding-top: env(safe-area-inset-top, 0px);
+        background-color: rgb(10 10 11 / 0.85);
     }
     /* El padding horizontal vive solo en `.container`: antes se sumaba tres
      * veces (.container px-4/6/8 + .header-wrapper px-6 + px-4 sm:px-6 inline)
@@ -379,6 +389,7 @@
     }
     .public-header {
         @apply sticky top-0 z-50 border-b border-gray-700/60 bg-gray-900/85 backdrop-blur-xl;
+        padding-top: env(safe-area-inset-top, 0px);
     }
     /* Una sola fila en TODOS los viewports: la lista de paginas vive en el
      * drawer de PublicMobileNav por debajo de md en vez de en una segunda fila
