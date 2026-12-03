@@ -67,6 +67,14 @@ describe('TmePreviewForm validacion del TME', () => {
         await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
     });
 
+    it('un duplicado (causa informativa) muestra aviso visible y un único toast', async () => {
+        preview.mockRejectedValue(new Error('Filing already exists for this year'));
+        setup();
+        submit('19');
+        await screen.findByRole('alert');
+        await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
+    });
+
     it('el aviso del backend se limpia al reintentar', async () => {
         preview.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ ok: true });
         setup();
