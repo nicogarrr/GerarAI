@@ -968,3 +968,13 @@ def test_scaled_unit_pairs_pin_canonical_form_and_tag():
     assert svc._scaled_unit_pairs("Coste de 8 USD.") == {("8", "moneda")}
     # Una cifra malformada no frena el escaneo de las que vienen despues.
     assert svc._scaled_unit_pairs("Datos 1.2.3 % y 45 %.") == {("45", "pct")}
+
+
+def test_scaled_unit_pairs_decimal_scale_has_no_trailing_dot_zero():
+    # Sin .normalize() la forma seria '1500000.0' y «1,5 millones» no anclaria
+    # contra «1.500.000» del pack: este par fija la forma canonica exacta.
+    assert svc._scaled_unit_pairs("Deuda de 1,5 millones.") == {("1500000", "escala")}
+    assert svc._scaled_unit_pairs("Deuda de 2,25 mil millones.") == {("2250000000", "escala")}
+    # Caso cruzado NO anclado a proposito: «1.500.000 EUR» (moneda) no ancla
+    # «1,5 millones» (escala); la conversion moneda<->escala es frecuente y
+    # legitima, asi que la serie puede sobrecontarla. Se decide con prod.
