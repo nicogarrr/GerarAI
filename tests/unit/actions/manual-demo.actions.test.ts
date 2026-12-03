@@ -1281,3 +1281,122 @@ describe('getManualDemoValuation: bordes de agregación', () => {
         expect(valuation.rows[0]).toMatchObject({ marketValue: null });
     });
 });
+
+describe('registerManualDemoSplit', () => {
+    const splitOrder = (over: object = {}) => ({
+        clientOrderId: 'split-de-prueba-1',
+        symbol: 'aapl',
+        ratioNew: 2,
+        ratioOld: 1,
+        executedAt: NOW,
+        ...over,
+    });
+    const withAapl = () => {
+        state = stateWith(100000, 0, [
+            { instrumentKey: 'A:AAPL', name: 'Apple', kind: 'accion', currency: 'EUR', quantity: 10, avgCost: 100, realizedPnl: 0 },
+        ]);
+    };
+
+    describe('validación (antes de tocar el libro)', () => {
+        it.each([
+            ['no objeto', null, 'split'],
+            ['clientOrderId corto', { clientOrderId: 'abc' }, 'clientOrderId'],
+            ['símbolo inválido', { symbol: '¿?' }, 'symbol'],
+            ['razón no entera', { ratioNew: 1.5 }, 'ratioNew'],
+            ['razón fuera de rango', { ratioNew: 1001 }, 'ratioNew'],
+            ['split 1:1', { ratioNew: 1, ratioOld: 1 }, 'ratioNew'],
+            ['fecha futura', { executedAt: NOW + 3_600_000 }, 'executedAt'],
+            ['sin fecha', { executedAt: undefined }, 'executedAt'],
+        ])('%s -> fallo de validación en el campo %s', async (_n, over, field) => {
+            const m = await load();
+            const raw = over === null ? null : splitOrder(over as object);
+            const result = await m.registerManualDemoSplit(raw);
+            expect(result).toMatchObject({ ok: false, field });
+            expect(connectToDatabase).not.toHaveBeenCalled();
+        });
+    });
+
+    it('split con posición abierta -> fill simulado sin mover caja ni precio', async () => {
+        withAapl();
+        const m = await load();
+        const result = await m.registerManualDemoSplit(splitOrder());
+        expect(result).toMatchObject({ ok: true, outcome: 'filled', reason: null });
+        const doc = tradeCreate.mock.calls[0][0][0];
+        expect(doc).toMatchObject({
+            userId: 'user-1', kind: 'split', symbol: 'AAPL', name: 'Split AAPL 2:1',
+            splitNew: 2, splitOld: 1, quantity: 2, status: 'filled',
+            fillPrice: null, fee: 0, currency: 'EUR',
+            fillSource: 'manual-simulado', rejectReason: null, requestPayload: null,
+        });
+        expect(doc.executedAt).toEqual(new Date(NOW));
+    });
+
+    it('sin posición abierta en esa fecha -> rechazo con snapshot comparable y la versión intacta', async () => {
+        const m = await load();
+        const result = await m.registerManualDemoSplit(splitOrder());
+        expect(result).toMatchObject({ ok: true, outcome: 'rejected' });
+        expect((result as { reason: string }).reason).toContain('No hay posición abierta en AAPL');
+        const doc = tradeCreate.mock.calls[0][0][0];
+        expect(doc.status).toBe('rejected');
+        expect(doc.fillPrice).toBeNull();
+        expect(doc.executedAt).toBeNull();
+        expect(doc.requestPayload).toMatchObject({ v: 1, kind: 'split', symbol: 'AAPL', ratioNew: 2, ratioOld: 1, executedAtMs: NOW });
+        expect(accountFindOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    describe('idempotencia y conflictos', () => {
+        const storedSplit = {
+            clientOrderId: 'split-de-prueba-1', kind: 'split', symbol: 'AAPL', name: 'Split AAPL 2:1',
+            contract: null, side: 'buy', openClose: 'open', quantity: 2, status: 'filled',
+            splitNew: 2, splitOld: 1, fillPrice: null, currency: 'EUR', fee: 0,
+            executedAt: new Date(NOW), rejectReason: null, createdAt: new Date(NOW), requestPayload: null,
+        };
+
+        it('mismo clientOrderId y mismo split -> duplicate con la razón en la fila, sin segunda escritura', async () => {
+            tradeFindOne.mockImplementation(() => chainOf(storedSplit));
+            const m = await load();
+            const result = await m.registerManualDemoSplit(splitOrder());
+            expect(result).toMatchObject({ ok: true, outcome: 'duplicate', reason: null });
+            expect(tradeCreate).not.toHaveBeenCalled();
+        });
+
+        it('mismo clientOrderId con OTRA razón -> conflicto explícito, no duplicado', async () => {
+            tradeFindOne.mockImplementation(() => chainOf(storedSplit));
+            const m = await load();
+            expect(await m.registerManualDemoSplit(splitOrder({ ratioNew: 3 }))).toMatchObject({ ok: false, field: 'clientOrderId' });
+            expect(tradeCreate).not.toHaveBeenCalled();
+        });
+
+        it('mismo clientOrderId con OTRA fecha -> conflicto también sobre un fill', async () => {
+            tradeFindOne.mockImplementation(() => chainOf(storedSplit));
+            const m = await load();
+            expect(await m.registerManualDemoSplit(splitOrder({ executedAt: NOW - 86_400_000 }))).toMatchObject({ ok: false, field: 'clientOrderId' });
+        });
+
+        it('rechazo persistido con snapshot: reintento idéntico -> duplicate con el motivo grabado', async () => {
+            tradeFindOne.mockImplementation(() => chainOf({
+                ...storedSplit, status: 'rejected', executedAt: null,
+                rejectReason: 'No hay posición abierta en AAPL: no hay nada que ajustar por el split.',
+                requestPayload: { v: 1, kind: 'split', symbol: 'AAPL', ratioNew: 2, ratioOld: 1, executedAtMs: NOW },
+            }));
+            const m = await load();
+            const result = await m.registerManualDemoSplit(splitOrder());
+            expect(result).toMatchObject({ ok: true, outcome: 'duplicate', reason: 'No hay posición abierta en AAPL: no hay nada que ajustar por el split.' });
+        });
+
+        it('3 conflictos de versión -> fallo legible', async () => {
+            withAapl();
+            accountFindOneAndUpdate.mockResolvedValue(null);
+            const m = await load();
+            expect(await m.registerManualDemoSplit(splitOrder())).toMatchObject({ ok: false, message: expect.stringContaining('otra operación a la vez') });
+        });
+
+        it('carrera con clave duplicada y otro payload -> conflicto explícito', async () => {
+            withAapl();
+            tradeCreate.mockRejectedValue({ code: 11000 });
+            tradeFindOne.mockImplementation(() => chainOf({ ...storedSplit, splitNew: 3, name: 'Split AAPL 3:1' }));
+            const m = await load();
+            expect(await m.registerManualDemoSplit(splitOrder())).toMatchObject({ ok: false, field: 'clientOrderId' });
+        });
+    });
+});
