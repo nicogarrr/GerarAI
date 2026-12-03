@@ -35,6 +35,9 @@ VERSION_KEY = "market_prices:version"
 _SESSION_FLAG = "market_prices_written"
 _lock = threading.Lock()
 _compute_lock = threading.Lock()
+# Lock propio de las entradas anidadas (common_sessions se pide DENTRO del
+# cálculo de Movers/changes, que ya tiene _compute_lock: Lock no es reentrante).
+_nested_compute_lock = threading.Lock()
 _entry: dict[str, Any] | None = None
 # Variante por clave (/api/market/changes con conjuntos de tickers): cada
 # conjunto tiene su entrada con la misma semántica de TTL + versión.
@@ -125,7 +128,9 @@ def get_or_compute(compute: Callable[[], Any], *, ttl: float = TTL_SECONDS) -> A
         return value
 
 
-def get_or_compute_keyed(key: str, compute: Callable[[], Any], *, ttl: float = TTL_SECONDS) -> Any:
+def get_or_compute_keyed(
+    key: str, compute: Callable[[], Any], *, ttl: float = TTL_SECONDS, nested: bool = False
+) -> Any:
     """get_or_compute con una entrada por clave (p. ej. conjunto de tickers).
 
     /api/market/changes recalculaba en cada carga de /watchlist (prod
@@ -137,7 +142,7 @@ def get_or_compute_keyed(key: str, compute: Callable[[], Any], *, ttl: float = T
         entry = _entry_by_key.get(key)
     if entry is not None and now - entry["at"] < ttl and entry["version"] == version:
         return entry["value"]
-    with _compute_lock:
+    with (_nested_compute_lock if nested else _compute_lock):
         with _lock:
             entry = _entry_by_key.get(key)
         if entry is not None and time.monotonic() - entry["at"] < ttl and entry["version"] == version:

@@ -64,7 +64,7 @@ def test_row_count_matches_old_distinct_with_gaps_sources_weekends_future(db, se
     db.commit()
     assert mc.common_sessions(db) == old_sessions(db)
     with _capture(db) as sql:
-        mc.common_sessions(db)
+        mc._compute_common_sessions(db)
     assert len(sql) == 1
     assert 'count(*)' in sql[0].lower()
     assert 'distinct' not in sql[0].lower()
@@ -81,3 +81,99 @@ def test_count_relies_on_enforced_unique_company_date(db):
     db.rollback()
     assert not MarketPrice.__table__.c.company_id.nullable
     assert not MarketPrice.__table__.c.date.nullable
+
+
+def _seed_two_sessions(db):
+    company = _company(db, 'CACHED')
+    d = date.today()
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    prev = d - timedelta(days=1)
+    while prev.weekday() >= 5:
+        prev -= timedelta(days=1)
+    _close(db, company, d, '100')
+    _close(db, company, prev, '99')
+    db.commit()
+    return d, prev, company
+
+
+def test_common_sessions_cached_until_prices_written(db):
+    from app.services import movers_cache
+    d, prev, company = _seed_two_sessions(db)
+    with _capture(db) as first:
+        assert mc.common_sessions(db) == (d, prev)
+    with _capture(db) as second:
+        assert mc.common_sessions(db) == (d, prev)
+    assert len(first) == 1
+    assert second == []  # segunda llamada: sin SQL
+    movers_cache.invalidate()
+    with _capture(db) as third:
+        assert mc.common_sessions(db) == (d, prev)
+    assert len(third) == 1
+
+
+def test_common_sessions_cache_key_changes_with_the_day(db, monkeypatch):
+    d, prev, _ = _seed_two_sessions(db)
+    mc.common_sessions(db)
+
+    class _Tomorrow(date):
+        @classmethod
+        def today(cls):
+            return date.today() + timedelta(days=1)
+
+    monkeypatch.setattr(mc, 'date', _Tomorrow)
+    with _capture(db) as sql:
+        mc.common_sessions(db)
+    assert len(sql) == 1
+
+
+def test_common_sessions_ttl_expires(db, monkeypatch):
+    from app.services import movers_cache
+    _seed_two_sessions(db)
+    mc.common_sessions(db)
+    now = movers_cache.time.monotonic()
+    monkeypatch.setattr(movers_cache.time, 'monotonic', lambda: now + mc.COMMON_SESSIONS_TTL_SECONDS + 1)
+    with _capture(db) as sql:
+        mc.common_sessions(db)
+    assert len(sql) == 1
+    assert mc.COMMON_SESSIONS_TTL_SECONDS > movers_cache.TTL_SECONDS
+
+
+def test_common_sessions_error_is_not_cached(db, monkeypatch):
+    _seed_two_sessions(db)
+    calls = {'n': 0}
+    real = mc._compute_common_sessions
+
+    def flaky(session):
+        calls['n'] += 1
+        if calls['n'] == 1:
+            raise RuntimeError('db down')
+        return real(session)
+
+    monkeypatch.setattr(mc, '_compute_common_sessions', flaky)
+    with pytest.raises(RuntimeError):
+        mc.common_sessions(db)
+    assert mc.common_sessions(db)[0] is not None
+
+
+def test_common_sessions_inside_a_cached_compute_does_not_deadlock(db):
+    """compute_session_changes (cacheada) llama a common_sessions (cacheada):
+    no pueden compartir un Lock no reentrante."""
+    import threading
+    import time
+    from app.services import movers_cache
+    _seed_two_sessions(db)
+    movers_cache._compute_lock.acquire()  # como dentro de get_or_compute*
+    # Red de seguridad: si hubiera regresion, el Timer libera el lock a los 3 s.
+    timer = threading.Timer(3, lambda: movers_cache._compute_lock.release())
+    timer.start()
+    started = time.monotonic()
+    try:
+        result = mc.common_sessions(db)
+        elapsed = time.monotonic() - started
+    finally:
+        if timer.is_alive():
+            timer.cancel()
+            movers_cache._compute_lock.release()
+    assert result[0] is not None
+    assert elapsed < 2
