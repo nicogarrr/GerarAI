@@ -8,11 +8,11 @@
       "divisa": "Divisas"
     },
     "notes": {
-      "indice": "Nivel del índice en puntos. Muestra medida el 18-nov-2026 (una medición puntual, no una latencia garantizada): S&P 500, Nasdaq y Dow Jones sin retraso apreciable (segundos) en sesión; VIX e índices europeos con unos 15 min de retraso (al abrir la sesión europea, los primeros ~15 min aún muestran el cierre anterior); el Russell 2000 no llegó a actualizarse durante la medición.",
-      "futuro": "Futuros sobre índices USA, en puntos. Muestra medida el 18-nov-2026 (una medición puntual, no una latencia garantizada): los cuatro futuros del panel rondaban unos 10 min de retraso; la medición fina, tomada solo en ES=F (E-mini S&P 500), dio un retraso constante de 603-609 s entre muestras.",
-      "accion": "Selección de valores del IBEX 35. No es un ranking por volumen: sin una fuente gratuita de «más negociadas» no sostenemos esa etiqueta. Muestra medida el 18-nov-2026 (una medición puntual, no una latencia garantizada): la fuente gratuita los publicaba con unos 15 min de retraso; al abrir la sesión, los primeros ~15 min aún muestran el cierre anterior.",
-      "materia": "Futuros de referencia en dólares. Muestra medida el 18-nov-2026 (una medición puntual, no una latencia garantizada): la fuente gratuita los publicaba con unos 10 min de retraso.",
-      "divisa": "Tipo de cambio entre divisas. Muestra medida el 18-nov-2026 (una medición puntual, no una latencia garantizada): sin retraso apreciable (segundos)."
+      "indice": "Nivel del índice en puntos. S&P 500, Nasdaq y Dow Jones sin retraso apreciable en sesión; el VIX y los índices europeos llegan con unos 15 minutos de retraso (al abrir la sesión europea, los primeros minutos aún muestran el cierre anterior); los demás índices, como el Russell 2000, pueden llegar con retraso.",
+      "futuro": "Futuros sobre índices USA, en puntos. Llegan con unos 10 minutos de retraso.",
+      "accion": "Selección de valores del IBEX 35; no es un ranking por volumen. Llegan con unos 15 minutos de retraso (al abrir la sesión, los primeros minutos aún muestran el cierre anterior).",
+      "materia": "Futuros de referencia en dólares. Llegan con unos 10 minutos de retraso.",
+      "divisa": "Tipo de cambio entre divisas, sin retraso apreciable."
     },
     "premarket": "premercado",
     "postmarket": "postmercado",
