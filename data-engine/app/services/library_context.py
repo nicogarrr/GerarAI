@@ -296,7 +296,7 @@ def retrieve_library_context(db: Session, question: str, limit: int = 3, *, vect
         # Pregunta por un autor concreto: sus fragmentos van primero.
         own = lexical_library_context(db, question, authors=investors, limit=limit)
         contexts = (own + [c for c in contexts if c["id"] not in {o["id"] for o in own}])[:limit] if own else contexts
-    elif not contexts and not vector:
+    elif not contexts:
         contexts = lexical_library_context(db, question, authors=[], limit=limit)
     return contexts
 
