@@ -17,7 +17,8 @@
     "exporting": "Exportando...",
     "exportCta": "Exportar diario",
     "preview": "Vista previa",
-    "success": "Exportación completada: {filename}"
+    "success": "Exportación completada: {filename}",
+    "emptyYear": "Sin datos en {year}: no hay operaciones, posiciones, aportaciones ni decisiones ese año. No se ha descargado ningún archivo."
   },
   "obsidian": {
     "title": "Tesis para Obsidian",

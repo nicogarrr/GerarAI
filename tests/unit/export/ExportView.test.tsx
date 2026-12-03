@@ -102,4 +102,40 @@ describe('ExportView (diario de decisiones)', () => {
         await retry();
         expect(mockExport).toHaveBeenCalledTimes(2);
     });
+
+    it('CSV solo con cabecera (año sin datos): no se descarga ni se celebra, aviso honesto con el año', async () => {
+        // Forma medida en data-engine/app/api/routes/export.py: UTF-8 con BOM y
+        // siempre la cabecera de 8 columnas, aunque no haya ninguna fila.
+        mockExport.mockResolvedValue({ content: '\uFEFFtype,date,ticker,value1,value2,value3,value4,value5\r\n', contentType: 'text/csv', filename: `journal-${YEAR}.csv` });
+        const { container } = render(<ExportView />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        expect(await screen.findByText(new RegExp(`Sin datos en ${YEAR}`))).toBeInTheDocument();
+        expect(mockDownload).not.toHaveBeenCalled();
+        expect(mockSuccess).not.toHaveBeenCalled();
+        expect(container.querySelector('pre')).toBeNull();
+    });
+
+    it('JSON con las cuatro listas vacías: mismo aviso; con una fila ya descarga', async () => {
+        const emptyJson = JSON.stringify({ year: YEAR, transactions: [], positions: [], plan_contributions: [], journal_entries: [], tax: null });
+        mockExport.mockResolvedValueOnce({ content: emptyJson, contentType: 'application/json', filename: `journal-${YEAR}.json` });
+        render(<ExportView />);
+        await pickOption('Formato', 'JSON (datos crudos)');
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        expect(await screen.findByText(new RegExp(`Sin datos en ${YEAR}`))).toBeInTheDocument();
+        expect(mockDownload).not.toHaveBeenCalled();
+        // Una lista con contenido ya no es vacío: la descarga sigue como antes.
+        const withRow = JSON.stringify({ year: YEAR, transactions: [], positions: [], plan_contributions: [], journal_entries: [{ id: 1 }], tax: null });
+        mockExport.mockResolvedValueOnce({ content: withRow, contentType: 'application/json', filename: `journal-${YEAR}.json` });
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(1));
+    });
+
+    it('el aviso de año vacío desaparece al cambiar de año', async () => {
+        mockExport.mockResolvedValue({ content: '\uFEFFtype,date,ticker,value1,value2,value3,value4,value5\r\n', contentType: 'text/csv', filename: `journal-${YEAR}.csv` });
+        render(<ExportView />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        expect(await screen.findByText(new RegExp(`Sin datos en ${YEAR}`))).toBeInTheDocument();
+        await pickOption('Año', String(YEAR - 1));
+        expect(screen.queryByText(new RegExp(`Sin datos en ${YEAR}`))).not.toBeInTheDocument();
+    });
 });
