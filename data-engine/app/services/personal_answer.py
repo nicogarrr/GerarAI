@@ -817,6 +817,65 @@ def weight_claim_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(ticker)
     return loose
 
+# Atribucion de criterio de invalidacion: «tu tesis de TICKER se invalida si
+# ... N %». La guarda numerica ancla la CIFRA en el contexto entero: «tu
+# tesis de ASTS se invalida si el margen bruto baja del 28 %» pasa con un
+# pack donde el 28 % es el criterio de POOL y el de ASTS es un retraso de
+# mas de 12 meses. Un umbral de invalidacion mal atribuido cambia lo que el
+# usuario decide: se mide aunque la forma es rara en el corpus sintetico.
+# Estrecho a proposito: solo se juzgan cifras (el criterio es texto libre).
+_CRITERIA_CLAIM_RE = re.compile(
+    r"\b([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?)\b[^.\n]{0,40}?se invalida si\b([^.\n]*)"
+)
+# Lineas de tesis del pack: «- POOL v2: estado ..., rating ...; ...; se
+# invalida si: El margen bruto baja del 28 % dos trimestres seguidos.».
+# Una tesis «sin criterios de invalidacion escritos» no ancla.
+_PACK_CRITERIA_RE = re.compile(
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) v\d+: [^\n]*?se invalida si: ([^\n]*)"
+)
+
+
+def _numbers_cents(text: str) -> set[int]:
+    out = set()
+    for match in _NUMBER_RE.finditer(text or ""):
+        value = _parse_number(match.group(0))
+        if value is not None:
+            out.add(round(value * 100))
+    return out
+
+
+def criteria_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos a un criterio de invalidacion que el pack les niega.
+
+    Mismo hueco de atribucion que ``thesis_status_mismatch`` pero sobre el
+    criterio de invalidacion, medible solo por sus cifras: «tu tesis de ASTS
+    se invalida si el margen bruto baja del 28 %» pasa con un pack donde el
+    28 % es el criterio de POOL y el de ASTS es un retraso de mas de 12
+    meses (la guarda numerica ancla la cifra en el contexto entero). Cada
+    par «TICKER ... se invalida si CLAUSULA» se contrasta con las cifras de
+    los criterios de ESE ticker en el pack: solo se juzga cuando la clausula
+    trae al menos una cifra y ninguna coincide con las del ticker. COTA
+    SUPERIOR: patron estrecho (orden ticker-delante y solo cifras: un
+    criterio parafraseado sin cifras no se mide, se mide de menos), una
+    tesis sin criterios con cifras no ancla, la clausula corta en el primer
+    punto y el hueco ticker→«se invalida si» ({0,40}) no esta pineado. Solo
+    MIDE: devuelve siglas, nunca texto.
+    """
+    criteria: dict[str, set[int]] = {}
+    for match in _PACK_CRITERIA_RE.finditer(context_text or ""):
+        numbers = _numbers_cents(match.group(2))
+        if numbers:
+            criteria[match.group(1)] = numbers
+    if not criteria:
+        return []
+    loose = []
+    for match in _CRITERIA_CLAIM_RE.finditer(answer or ""):
+        ticker, clause = match.group(1), match.group(2)
+        claimed = _numbers_cents(clause)
+        if claimed and ticker in criteria and not (claimed & criteria[ticker]):
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -1381,6 +1440,15 @@ async def answer_personal_question(
                            len(wrong_weight), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_pesos_fallo")
+    try:
+        wrong_criteria = criteria_mismatch(text, context_text)
+        if wrong_criteria:
+            # Cota superior (patron estrecho, tesis sin cifras no ancla):
+            # grep «criterio_no_anclado».
+            logger.warning("cerebro personal: criterio_no_anclado n=%s modelo=%s",
+                           len(wrong_criteria), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_criterios_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
