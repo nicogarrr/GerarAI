@@ -1,0 +1,224 @@
+"""Guardas de caja de la TWR: delta de caja sin explicacion y obsolescencia
+del cash_carried_forward.
+
+Un delta de caja de cualquier fuente sin NINGUNA operacion en la ventana no
+se puede distinguir de un flujo externo no capturado (el deposito real de
++624,08 EUR del tenant 2 se publico como +14,61% de P&L): se bloquea el
+retorno, sin cap de magnitud. Y una caja arrastrada mas de 3 dias habiles
+(lu-vi; festivos no modelados) cuenta como dato ausente (cobertura < 1).
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.models.entities import Base, CashBalance, Transaction
+from app.services.portfolio_snapshot_service import (
+    CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS,
+    PortfolioSnapshotService,
+)
+from tests.test_portfolio_snapshot_service import _company, _portfolio_positions
+
+TODAY = date.today()
+YESTERDAY = TODAY - timedelta(days=1)
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = "tenant-test"
+        yield session
+
+
+def _cash(db, balance, as_of, source="ibkr_flex"):
+    cash = CashBalance(currency="EUR", balance=Decimal(str(balance)), as_of=as_of, source=source)
+    db.add(cash)
+    db.commit()
+    return cash
+
+
+# --- unexplained_cash_delta -------------------------------------------------
+
+
+def test_broker_cash_delta_without_flow_blocks_twr(db):
+    """El caso +42%: un deposito real nunca capturado cambia la caja de origen
+    ibkr_flex sin operacion en la ventana -> retorno bloqueado, no publicado."""
+    cash = _cash(db, 1000, YESTERDAY)
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+
+    cash.balance = Decimal("1624.08")
+    cash.as_of = TODAY
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.daily_return is None
+    assert snapshot.cumulative_twr is None
+    assert snapshot.metadata_["unexplained_cash_delta"] is True
+    assert snapshot.metadata_["unexplained_cash_delta_currencies"] == ["EUR"]
+    # La bandera especifica de origen manual no se activa con origen broker.
+    assert snapshot.metadata_["manual_cash_change"] is False
+    # La caja si se valora; lo que no se publica es el retorno.
+    assert snapshot.cash_value_base == Decimal("1624.08")
+
+
+def test_cash_delta_with_window_transaction_does_not_block(db):
+    """Con operaciones en la ventana no se atribuye a ciegas (misma regla que
+    manual_cash_change): el retorno se calcula."""
+    cash = _cash(db, 1000, YESTERDAY)
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+
+    cash.balance = Decimal("900")
+    cash.as_of = TODAY
+    from app.services.portfolio_fx_service import PortfolioFXService
+
+    portfolio = PortfolioFXService().ensure_portfolio(db)
+    db.add(
+        Transaction(
+            portfolio_id=portfolio.id,
+            trade_date=TODAY,
+            action="buy",
+            quantity=Decimal("1"),
+            price=Decimal("100"),
+            currency="EUR",
+            external_id="buy-window",
+        )
+    )
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.metadata_["unexplained_cash_delta"] is False
+    assert snapshot.daily_return is not None
+
+
+def test_delta_within_tolerance_does_not_block(db):
+    cash = _cash(db, 1000, YESTERDAY)
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+
+    cash.balance = Decimal("1000.004")
+    cash.as_of = TODAY
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.metadata_["unexplained_cash_delta"] is False
+    assert snapshot.daily_return is not None
+
+
+def test_new_currency_cash_is_unexplained_delta(db):
+    _cash(db, 1000, YESTERDAY)
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+
+    db.add(CashBalance(currency="USD", balance=Decimal("50"), as_of=TODAY, source="ibkr_flex"))
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+
+    assert snapshot.metadata_["unexplained_cash_delta"] is True
+    assert snapshot.metadata_["unexplained_cash_delta_currencies"] == ["USD"]
+    assert snapshot.daily_return is None
+
+
+def test_carry_forward_limit_is_the_approved_3_business_days():
+    assert CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS == 3
+
+
+def test_first_snapshot_has_no_gate(db):
+    _cash(db, 1000, TODAY)
+    snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
+    assert snapshot.metadata_["unexplained_cash_delta"] is False
+    assert snapshot.pricing_coverage == Decimal("1")
+
+
+def test_relink_respects_stored_unexplained_delta(db):
+    """Un backfill posterior dispara el relink de la serie: la foto con delta
+    sin explicar conserva su bloqueo almacenado (no se recalcula el retorno)."""
+    cash = _cash(db, 1000, YESTERDAY - timedelta(days=1))
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY - timedelta(days=1))
+    cash.balance = Decimal("1100")
+    cash.as_of = TODAY
+    db.commit()
+    last = PortfolioSnapshotService().capture(db, as_of=TODAY)
+    assert last.metadata_["unexplained_cash_delta"] is True
+    assert last.daily_return is None
+    cash.balance = Decimal("1050")
+    cash.as_of = YESTERDAY
+    db.commit()
+    PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
+    assert last.daily_return is None
+    assert last.cumulative_twr is None
+
+
+# --- obsolescencia del cash_carried_forward ---------------------------------
+
+# Referencias fijas: 2026-11-24 martes, 25 miercoles, 26 jueves, 30 lunes.
+TUESDAY = date(2026, 11, 24)
+WEDNESDAY = date(2026, 11, 25)
+THURSDAY = date(2026, 11, 26)
+MONDAY = date(2026, 11, 30)
+
+
+def test_cash_carried_forward_within_3_business_days(db):
+    company = _company(db)
+    _portfolio_positions(db, company, as_of=MONDAY)
+    _cash(db, 500, THURSDAY)  # vie+lu = 2 dias habiles
+    snapshot = PortfolioSnapshotService().capture(db, as_of=MONDAY)
+
+    assert snapshot.cash_value_base == Decimal("500")
+    assert snapshot.pricing_coverage == Decimal("1")
+    assert snapshot.metadata_["cash_carried_forward"] == [
+        {"cash_currency": "EUR", "valuation_date": THURSDAY.isoformat()}
+    ]
+    assert snapshot.metadata_["cash_stale_forward"] == []
+
+
+def test_cash_carried_forward_exactly_3_business_days_is_still_fresh(db):
+    company = _company(db)
+    _portfolio_positions(db, company, as_of=MONDAY)
+    _cash(db, 500, WEDNESDAY)  # jue+vie+lu = 3 dias habiles
+    snapshot = PortfolioSnapshotService().capture(db, as_of=MONDAY)
+
+    assert snapshot.pricing_coverage == Decimal("1")
+    assert snapshot.metadata_["cash_stale_forward"] == []
+
+
+def test_cash_stale_after_3_business_days_counts_as_missing(db):
+    company = _company(db)
+    _portfolio_positions(db, company, as_of=MONDAY)
+    _cash(db, 500, TUESDAY)  # mie+jue+vie+lu = 4 dias habiles > 3
+    snapshot = PortfolioSnapshotService().capture(db, as_of=MONDAY)
+
+    assert snapshot.cash_value_base == Decimal("0")
+    assert snapshot.pricing_coverage < Decimal("1")
+    assert snapshot.metadata_["cash_carried_forward"] == []
+    assert snapshot.metadata_["cash_stale_forward"] == [
+        {"cash_currency": "EUR", "valuation_date": TUESDAY.isoformat()}
+    ]
+    assert snapshot.daily_return is None
+
+
+def test_stale_cash_with_later_transaction_stays_not_carried_as_before(db):
+    """La obsolescencia no cambia la regla de 'una operacion posterior mueve la
+    caja': sigue sin arrastrarse, y ademas no se marca como obsoleta (ya no
+    era candidata)."""
+    company = _company(db)
+    portfolio, _ = _portfolio_positions(db, company, as_of=MONDAY)
+    _cash(db, 500, THURSDAY)
+    db.add(
+        Transaction(
+            portfolio_id=portfolio.id,
+            trade_date=MONDAY,
+            action="buy",
+            quantity=Decimal("1"),
+            price=Decimal("10"),
+            currency="EUR",
+            external_id="buy-stale",
+        )
+    )
+    db.commit()
+    snapshot = PortfolioSnapshotService().capture(db, as_of=MONDAY)
+
+    assert snapshot.metadata_["cash_carried_forward"] == []
+    assert snapshot.metadata_["cash_stale_forward"] == []

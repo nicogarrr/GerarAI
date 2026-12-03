@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, NamedTuple
 
@@ -34,8 +34,26 @@ class _CashAggregate(NamedTuple):
     source: str
 
 
+# Una caja arrastrada (cash_carried_forward) deja de valer como dato fresco
+# pasados 3 dias habiles (lu-vi; festivos no modelados): ese dia la caja
+# cuenta como dato ausente (cobertura < 1) y el retorno queda bloqueado en
+# vez de publicarse con una caja obsoleta.
+CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS = 3
+
+
 class PortfolioSnapshotService:
     """Persist end-of-day position, cash and valuation inputs for reproducible returns."""
+
+    @staticmethod
+    def _business_days_between(start: date, end: date) -> int:
+        """Dias habiles (lu-vi) en (start, end]. Festivos no modelados."""
+        days = 0
+        current = start
+        while current < end:
+            current += timedelta(days=1)
+            if current.weekday() < 5:
+                days += 1
+        return days
 
     def __init__(self) -> None:
         self.fx = PortfolioFXService()
@@ -143,6 +161,7 @@ class PortfolioSnapshotService:
             as_of=snapshot_date,
         )
         cash_carried_forward: list[dict[str, Any]] = []
+        cash_stale_forward: list[dict[str, Any]] = []
         for cash in cash_rows:
             rate = cash_rates.get(currency_key(cash.currency))
             base = cash.balance * rate if rate is not None else None
@@ -151,6 +170,11 @@ class PortfolioSnapshotService:
                 and cash.as_of < snapshot_date
                 and self._cash_unchanged_since(db, cash.as_of, snapshot_date)
             )
+            if carried and self._business_days_between(cash.as_of, snapshot_date) > CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS:
+                carried = False
+                cash_stale_forward.append(
+                    {"cash_currency": cash.currency, "valuation_date": cash.as_of.isoformat()}
+                )
             if carried:
                 cash_carried_forward.append(
                     {"cash_currency": cash.currency, "valuation_date": cash.as_of.isoformat()}
@@ -188,6 +212,12 @@ class PortfolioSnapshotService:
         # ventana, ese salto no es rentabilidad: se bloquea la TWR en vez de
         # publicar un +50 % falso. Con operaciones no se atribuye a ciegas.
         manual_cash_change = False
+        # Lo mismo con la caja de CUALQUIER fuente (p. ej. ibkr_flex): un
+        # deposito real que nunca se capturo como Transaction cambia la caja
+        # sin operacion en la ventana, y sin cap de magnitud no se puede
+        # distinguir flujo externo de P&L: retorno bloqueado, no publicado.
+        unexplained_cash_delta = False
+        unexplained_cash_delta_currencies: list[str] = []
         if previous is not None:
             previous_cash = {
                 row.currency: row.balance_native
@@ -215,6 +245,17 @@ class PortfolioSnapshotService:
                     or abs(cash.balance - previous_cash[cash.currency]) > Decimal("0.005")
                 )
                 for cash in cash_rows
+            )
+            unexplained_cash_delta_currencies = sorted(
+                {
+                    cash.currency
+                    for cash in cash_rows
+                    if cash.currency not in previous_cash
+                    or abs(cash.balance - previous_cash[cash.currency]) > Decimal("0.005")
+                }
+            )
+            unexplained_cash_delta = (
+                not has_window_transactions and bool(unexplained_cash_delta_currencies)
             )
         observations = len(position_values) + len(cash_values)
         pricing_coverage = Decimal(observations - len(missing_pricing)) / Decimal(
@@ -272,6 +313,7 @@ class PortfolioSnapshotService:
             and not ambiguous_flows
             and not intermediate_flows
             and not manual_cash_change
+            and not unexplained_cash_delta
             and (previous.cumulative_twr is not None or previous_is_base)
         ):
             daily_return = (
@@ -295,8 +337,11 @@ class PortfolioSnapshotService:
         snapshot.metadata_ = {
             "missing_pricing": missing_pricing,
             "cash_carried_forward": cash_carried_forward,
+            "cash_stale_forward": cash_stale_forward,
             "ambiguous_external_flows": ambiguous_flows,
             "manual_cash_change": manual_cash_change,
+            "unexplained_cash_delta": unexplained_cash_delta,
+            "unexplained_cash_delta_currencies": unexplained_cash_delta_currencies,
             "flow_timing": "end_of_day",
             "interval_days": interval_days,
             "unvalued_intermediate_flows": intermediate_flows,
@@ -519,6 +564,7 @@ class PortfolioSnapshotService:
                 and current.pricing_coverage == Decimal("1")
                 and not meta.get("ambiguous_external_flows")
                 and not meta.get("manual_cash_change")
+                and not meta.get("unexplained_cash_delta")
                 and (previous.cumulative_twr is not None or previous_is_base)
             )
             if linkable:
