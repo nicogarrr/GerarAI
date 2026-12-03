@@ -988,3 +988,74 @@ def test_superlative_weight_measurement_failure_never_breaks_the_answer(db, capl
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_superlativos_fallo" in msgs
+
+
+def test_extreme_pnl_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import extreme_pnl_mismatch as epm
+
+    pack = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR, P&L +1.500,00 EUR (+60,0 %), precio 46,00 USD.\n"
+            "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 EUR, P&L -200,00 EUR (-33,3 %), precio 1,55 USD.")
+    # Atribuciones falsas: ASTS no es la peor ni ONDS la mejor.
+    assert epm("Tu peor posición es ASTS con un P&L de -33,3 %.", pack) == ["ASTS"]
+    assert epm("Tu mejor posición es ONDS, con diferencia.", pack) == ["ONDS"]
+    # Atribuciones correctas anclan.
+    assert epm("Tu peor posición es ONDS con un P&L de -33,3 %.", pack) == []
+    assert epm("Tu mejor posición es ASTS con un P&L de +60,0 %.", pack) == []
+    # Ticker sin P&L en el pack: no se juzga aquí.
+    assert epm("Tu peor posición es GOOG con un P&L de -33,3 %.", pack) == []
+    # Pack sin líneas de P&L: no ancla.
+    assert epm("Tu peor posición es ASTS con un P&L de -33,3 %.", "sin posiciones") == []
+    # Empate al peor: cualquiera de los dos vale.
+    tied = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR, P&L -100,00 EUR (-10,0 %).\n"
+            "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 EUR, P&L -40,00 EUR (-10,0 %).")
+    assert epm("Tu peor posición es ONDS con un P&L de -10,0 %.", tied) == []
+    # Borde exacto de la tolerancia (0,5 % de 100 = 0,5): > marca, = no.
+    edge = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR, P&L -100,00 EUR (-100,0 %).\n"
+            "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 EUR, P&L -99,00 EUR (-99,5 %).")
+    assert epm("Tu peor posición es ONDS aquí y ahora.", edge) == []
+    over = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR, P&L -100,00 EUR (-100,0 %).\n"
+            "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 EUR, P&L -99,00 EUR (-99,4 %).")
+    assert epm("Tu peor posición es ONDS aquí y ahora.", over) == ["ONDS"]
+    # Una afirmación mala no frena el escaneo del resto.
+    assert epm("Tu peor posición es ASTS y tu mejor posición es ONDS.", pack) == ["ASTS", "ONDS"]
+    # continue y no break: un ticker sin P&L en el pack NO frena el resto.
+    assert epm("Tu peor posición es GOOG y tu mejor posición es ONDS.", pack) == ["ONDS"]
+
+
+def test_extreme_pnl_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Tu peor posición es ASTS con un P&L de -33,3 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "extremo_pnl_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: extremo_pnl_no_anclado n=1 modelo=echo-model"]
+
+
+def test_extreme_pnl_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="Tu peor posición es ASTS con un P&L de -33,3 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "extremo_pnl_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: extremo_pnl_no_anclado n=1 modelo=llm"]
+
+
+def test_extreme_pnl_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "extreme_pnl_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_extremos_fallo" in msgs
