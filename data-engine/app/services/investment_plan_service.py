@@ -574,6 +574,10 @@ class InvestmentPlanService:
         suggestions = []
         deviations = []
         spendable_cash = cash_total
+        # Hueco BRUTO de cada objetivo infraponderado, sin tope de caja: lo
+        # consume el chat de la aportacion mensual (que la cuota no sale de la
+        # caja actual). `suggestions` lleva el importe ACOTADO por caja.
+        underweight_gaps: list[dict] = []
         # Un objetivo por ticker guardado en minusculas («nvda») tambien es NVDA:
         # sin esto leia 0 % y sugeria comprar una posicion que ya existe.
         ticker_weights_ci = {
@@ -612,6 +616,9 @@ class InvestmentPlanService:
             )
             if current < lower:
                 amount = (target_pct - current) / Decimal(100) * total
+                underweight_gaps.append(
+                    {"kind": kind, "label": label, "gap_base": float(amount.quantize(Decimal("0.01")))}
+                )
                 # Una compra se paga con la caja: sin tope, AAPL a 0 % con objetivo
                 # 100 % sugeria comprar por el valor TOTAL de la cartera (24.695 EUR)
                 # con 10.306 EUR de caja. El tope es la caja que queda tras las
@@ -654,6 +661,7 @@ class InvestmentPlanService:
             # Con cobertura parcial los pesos y el total no son los de la cartera
             # real: no se publican importes de compra/venta calculados sobre ellos.
             suggestions = []
+            underweight_gaps = []
         registered_currency = (plan.monthly_contribution_currency or "").upper() or None
         # Capability OFF con divisa registrada distinta de la base: el valor
         # crudo no se presenta como importe en divisa base.
@@ -673,6 +681,7 @@ class InvestmentPlanService:
             "current_weights": current_weights,
             "deviations": deviations,
             "suggestions": suggestions,
+            "underweight_gaps": underweight_gaps,
             "next_contribution": (
                 None if next_blocked else float(plan.monthly_contribution)
             ),

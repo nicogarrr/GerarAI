@@ -45,3 +45,63 @@ def test_buy_below_cash_is_not_changed(db):  # noqa: F811
     db.commit()
     (suggestion,) = service.drift_analysis(db)["suggestions"]
     assert suggestion["amount_base"] == 100.0  # 10 % de 1000, dentro de la caja
+
+
+def test_caja_clase_no_consume_caja_y_no_se_acota(db):  # noqa: F811
+    service = InvestmentPlanService()
+    _plan(service, db, target_allocations=[
+        {"kind": "asset_class", "label": "Cash", "target_pct": 50, "band_pct": 5},
+        {"kind": "ticker", "label": "AAPL", "target_pct": 40, "band_pct": 5},
+    ])
+    _position(db, "MSFT", "600")
+    _cash(db, "400")
+    db.commit()
+    by = {s["label"]: s["amount_base"] for s in service.drift_analysis(db)["suggestions"]}
+    # Caja 400/1000 = 40 % vs 50 %: hueco 100, sin tope. AAPL 40 % de 1000 = 400, caja intacta.
+    assert by["Cash"] == 100.0
+    assert by["AAPL"] == 400.0
+
+
+def test_clase_caja_en_espanol_tambien_exenta_y_otra_asset_class_se_acota(db):  # noqa: F811
+    service = InvestmentPlanService()
+    _plan(service, db, target_allocations=[
+        {"kind": "asset_class", "label": "Caja", "target_pct": 50, "band_pct": 5},
+        {"kind": "asset_class", "label": "Bonos", "target_pct": 40, "band_pct": 5},
+    ])
+    _position(db, "MSFT", "600")
+    _cash(db, "400")
+    db.commit()
+    by = {s["label"]: s["amount_base"] for s in service.drift_analysis(db)["suggestions"]}
+    assert by["Caja"] == 100.0
+    assert by["Bonos"] == 400.0  # cabe en la caja (400), la clase Caja no la consumio
+
+
+def test_un_ticker_llamado_cash_no_es_la_clase_caja(db):  # noqa: F811
+    service = InvestmentPlanService()
+    _plan(service, db, target_allocations=[{"kind": "ticker", "label": "Cash", "target_pct": 100, "band_pct": 5}])
+    _position(db, "MSFT", "900")
+    _cash(db, "100")
+    db.commit()
+    (suggestion,) = service.drift_analysis(db)["suggestions"]
+    assert suggestion["amount_base"] == 100.0  # kind=ticker: se acota
+
+
+def test_caja_negativa_no_sugiere_compras(db):  # noqa: F811
+    service = InvestmentPlanService()
+    _plan(service, db, target_allocations=[{"kind": "ticker", "label": "AAPL", "target_pct": 50, "band_pct": 5}])
+    _position(db, "MSFT", "1000")
+    _cash(db, "-200")
+    db.commit()
+    drift = service.drift_analysis(db)
+    assert drift["suggestions"] == []
+    assert drift["underweight_gaps"][0]["label"] == "AAPL"  # el hueco bruto sigue disponible
+
+
+def test_hueco_bruto_sin_tope_aunque_la_compra_acotada_sea_cero(db):  # noqa: F811
+    service = InvestmentPlanService()
+    _plan(service, db, target_allocations=[{"kind": "ticker", "label": "AAPL", "target_pct": 100, "band_pct": 5}])
+    _position(db, "MSFT", "1000")
+    db.commit()  # sin caja
+    drift = service.drift_analysis(db)
+    assert drift["suggestions"] == []
+    assert drift["underweight_gaps"] == [{"kind": "ticker", "label": "AAPL", "gap_base": 1000.0}]
