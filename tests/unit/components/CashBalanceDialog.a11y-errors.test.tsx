@@ -141,4 +141,21 @@ describe('Saldo de caja: errores accesibles', () => {
         await waitFor(() => expect(screen.getByLabelText(/importe a sumar/i)).toHaveAttribute('aria-invalid', 'true'));
         expect(savePortfolioCash).not.toHaveBeenCalled();
     });
+
+    it.each([[0.1, '0,2', 0.3], [1234.56, '0,07', 1234.63], [100.1, '200,2', 300.3], [1000.01, '2000,02', 3000.03]])(
+        'sumar %s + %s envía el total redondeado a céntimos (%s), no ruido de coma flotante',
+        async (current, add, expected) => {
+            getPortfolioCashBalances.mockResolvedValue([{ currency: 'EUR', balance: current, as_of: null }]);
+            savePortfolioCash.mockResolvedValue({ ok: true, currency: 'EUR', balance: expected });
+            render(<CashBalanceDialog baseCurrency="EUR" />);
+            fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+            await screen.findByRole('dialog');
+            await waitFor(() => expect(screen.getByLabelText(/saldo total/i)).not.toHaveValue(''));
+            fireEvent.change(document.getElementById('cash-mode') as HTMLSelectElement, { target: { value: 'add' } });
+            fireEvent.change(await screen.findByLabelText(/importe a sumar/i), { target: { value: add } });
+            fireEvent.click(screen.getByRole('button', { name: /guardar saldo/i }));
+            await waitFor(() => expect(savePortfolioCash).toHaveBeenCalledOnce());
+            expect(savePortfolioCash.mock.calls[0][0].balance).toBe(expected);
+        },
+    );
 });

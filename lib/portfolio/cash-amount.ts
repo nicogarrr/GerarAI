@@ -8,7 +8,9 @@ export function isCashInRange(value: number): boolean {
 }
 
 // Dos decimales como máximo: el número ya parseado debe ser el mismo que su
-// redondeo a dos decimales. Compara dobles exactos (sin tolerancia absoluta,
+// redondeo a dos decimales. Límite conocido: por encima de ~1e15 un double ya no
+// distingue centésimas, así que ahí el cliente no detecta un tercer decimal y el
+// backend responde 422; no es un caso realista de saldo. Compara dobles exactos (sin tolerancia absoluta,
 // que rechazaba saldos válidos grandes como 1234567890,12).
 export function hasAtMostTwoDecimals(value: number): boolean {
     return Number.isFinite(value) && Number(value.toFixed(2)) === value;
