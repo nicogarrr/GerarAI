@@ -31,7 +31,9 @@ def test_digest_html_has_table_colors_date_and_cta():
     assert "KRKNF" in content.html and "-7,50 %" in content.html
     assert "BN" in content.html and "+3,02 %" in content.html
     assert "sin datos" in content.html
-    assert "#b91c1c" in content.html and "#15803d" in content.html
+    # Paleta de la app (globals.css): rojo y teal de los tokens de estado.
+    assert "#fca5a5" in content.html and "#5eead4" in content.html
+    assert "#0a0a0b" in content.html and "#101010" in content.html
     assert "2 dic 2026" in content.html
     assert "Cobertura" in content.html and "completa" in content.html
     assert "https://gerarai.example/inicio" in content.html

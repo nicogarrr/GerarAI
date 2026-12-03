@@ -232,6 +232,20 @@ _MONTHS_ES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oc
 _MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _MADRID = ZoneInfo("Europe/Madrid")
 
+# Paleta real de la app (app/globals.css, tema dark-only): el correo no
+# inventa una identidad distinta. Superficies, tinta y estados son los mismos
+# tokens que ve el usuario en la ficha.
+_BG = "#0a0a0b"
+_SURFACE_1 = "#101010"
+_SURFACE_2 = "#18181b"
+_BORDER = "#27272a"
+_TEXT = "#d4d4d8"
+_MUTED = "#a1a1aa"
+_HEADING = "#fafafa"
+_TEAL = "#14b8a6"
+_GOOD = "#5eead4"
+_BAD = "#fca5a5"
+
 
 def _fmt_day(value: object, en: bool) -> str:
     try:
@@ -267,12 +281,12 @@ def _tone(value: object) -> str:
     try:
         number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
-        return "#64748b"
+        return _MUTED
     if number > 0:
-        return "#15803d"
+        return _GOOD
     if number < 0:
-        return "#b91c1c"
-    return "#64748b"
+        return _BAD
+    return _MUTED
 
 
 def digest_email_content(payload: dict) -> EmailContent:
@@ -325,22 +339,22 @@ def digest_email_content(payload: dict) -> EmailContent:
         f"Portfolio measured when the summary was generated ({generated or 'date unavailable'}, Madrid time); "
         "later moves are not included."
     )
-    if coverage:
-        footnote += f" {'Cobertura' if not en else 'Coverage'}: {escape(coverage)}."
+    # La cobertura ya se ve como badge en la cabecera; el pie solo lleva el
+    # metodo y la hora de medicion.
 
     row_html = []
     for ticker, pct, status in rows:
         pct_text = _fmt_pct(pct)
         if status != "disponible" or pct_text is None:
             value = "sin datos" if not en else "no data"
-            color = "#64748b"
+            color = _MUTED
         else:
             value = pct_text
             color = _tone(pct)
         row_html.append(
             "<tr>"
-            f"<td style=\"padding:12px 0;border-top:1px solid #eef2f7;font-size:15px;font-weight:700;color:#0f172a;letter-spacing:.02em;\">{escape(ticker)}</td>"
-            f"<td align=\"right\" style=\"padding:12px 0;border-top:1px solid #eef2f7;font-size:15px;font-weight:700;color:{color};font-variant-numeric:tabular-nums;\">{escape(value)}</td>"
+            f"<td style=\"padding:13px 0;border-top:1px solid {_BORDER};font-size:15px;font-weight:700;color:{_HEADING};letter-spacing:.02em;\">{escape(ticker)}</td>"
+            f"<td align=\"right\" style=\"padding:13px 0;border-top:1px solid {_BORDER};font-size:15px;font-weight:700;color:{color};font-variant-numeric:tabular-nums;\">{escape(value)}</td>"
             "</tr>"
         )
     table = (
@@ -348,35 +362,46 @@ def digest_email_content(payload: dict) -> EmailContent:
         + "".join(row_html)
         + "</table>"
         if row_html else
-        f"<p style=\"margin:0;font-size:15px;line-height:1.7;color:#334155;\">{escape(message).replace(chr(10), '<br>')}</p>"
+        f"<p style=\"margin:0;font-size:15px;line-height:1.7;color:{_TEXT};\">{escape(message).replace(chr(10), '<br>')}</p>"
+    )
+    coverage_badge = (
+        f"<span style=\"display:inline-block;margin-top:12px;border:1px solid {_BORDER};background:{_SURFACE_2};"
+        f"color:{_GOOD};padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;\">"
+        f"{'Coverage' if en else 'Cobertura'}: {escape(coverage)}</span>"
+        if coverage else ""
     )
     cta = (
-        f"<a href=\"{escape(cta_url, quote=True)}\" style=\"display:inline-block;background:#0f766e;color:#ffffff;"
-        "text-decoration:none;padding:12px 20px;border-radius:10px;font-size:14px;font-weight:700;\">"
+        f"<a href=\"{escape(cta_url, quote=True)}\" style=\"display:inline-block;background:{_TEAL};color:{_BG};"
+        "text-decoration:none;padding:12px 20px;border-radius:8px;font-size:14px;font-weight:700;\">"
         f"{'Open my portfolio' if en else 'Abrir mi cartera'}</a>"
         if cta_url else ""
     )
     html = f"""<!doctype html>
 <html lang="{'en' if en else 'es'}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title></head>
-<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>{escape(title)}</title></head>
+<body style="margin:0;padding:0;background:{_BG};font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:{_TEXT};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{escape(summary)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{_BG};padding:24px 12px;">
 <tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;">
-<tr><td style="background:#0b1220;padding:26px 28px 24px;">
-<div style="font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#5eead4;font-weight:700;">{eyebrow}</div>
-<h1 style="margin:8px 0 0;font-size:25px;line-height:1.25;color:#f8fafc;font-weight:700;">{heading}</h1>
-<p style="margin:7px 0 0;font-size:14px;line-height:1.5;color:#cbd5e1;">{escape(subtitle)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:{_SURFACE_1};border:1px solid {_BORDER};border-radius:12px;overflow:hidden;">
+<tr><td style="height:3px;background:{_TEAL};font-size:0;line-height:0;">&nbsp;</td></tr>
+<tr><td style="background:{_SURFACE_1};padding:24px 28px 20px;">
+<div style="font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:{_GOOD};font-weight:700;">{eyebrow}</div>
+<h1 style="margin:8px 0 0;font-size:25px;line-height:1.25;color:{_HEADING};font-weight:700;">{heading}</h1>
+<p style="margin:7px 0 0;font-size:14px;line-height:1.5;color:{_MUTED};">{escape(subtitle)}</p>
+{coverage_badge}
 </td></tr>
-<tr><td style="padding:22px 28px 4px;">
-<p style="margin:0;font-size:16px;line-height:1.6;color:#1e293b;font-weight:600;">{escape(summary)}</p>
+<tr><td style="padding:20px 28px 4px;">
+<p style="margin:0;font-size:16px;line-height:1.6;color:{_TEXT};font-weight:600;">{escape(summary)}</p>
 </td></tr>
-<tr><td style="padding:14px 28px 2px;">{table}</td></tr>
+<tr><td style="padding:18px 28px 2px;">
+<p style="margin:0 0 2px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:{_MUTED};font-weight:700;">{'Positions' if en else 'Posiciones'}</p>
+{table}
+</td></tr>
 <tr><td style="padding:22px 28px 26px;">{cta}</td></tr>
-<tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px;font-size:12px;line-height:1.65;color:#64748b;">{escape(footnote)}</td></tr>
+<tr><td style="background:{_SURFACE_2};border-top:1px solid {_BORDER};padding:16px 28px;font-size:12px;line-height:1.65;color:{_MUTED};">{escape(footnote)}</td></tr>
 </table>
-<p style="max-width:600px;margin:12px auto 0;font-size:11px;line-height:1.5;color:#94a3b8;text-align:center;">GerarAI · {'Educational tool, not financial advice.' if en else 'Herramienta educativa, no asesoramiento financiero.'}</p>
+<p style="max-width:600px;margin:12px auto 0;font-size:11px;line-height:1.5;color:{_MUTED};text-align:center;">GerarAI · {'Educational tool, not financial advice.' if en else 'Herramienta educativa, no asesoramiento financiero.'}</p>
 </td></tr></table>
 </body></html>"""
     text = message
