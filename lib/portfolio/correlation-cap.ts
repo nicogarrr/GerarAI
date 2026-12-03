@@ -1,3 +1,5 @@
+import { capRowsByMagnitude } from './row-cap';
+
 /**
  * Tope de las matrices de correlación de /portfolio/intelligence.
  *
@@ -17,13 +19,6 @@ export const CORRELATION_MATRIX_CAP = 25;
  */
 export function topWeightIndices(weights: ReadonlyArray<number | null | undefined>, cap: number = CORRELATION_MATRIX_CAP): number[] {
   const all = weights.map((_, i) => i);
-  if (weights.length <= cap) return all;
-  const key = (i: number) => {
-    const w = weights[i];
-    return typeof w === 'number' && Number.isFinite(w) ? Math.abs(w) : -1;
-  };
-  return all
-    .sort((a, b) => key(b) - key(a) || a - b)
-    .slice(0, cap)
-    .sort((a, b) => a - b);
+  // Misma regla |v| / sin dato = -1 / empates estables que las tablas: helper compartido.
+  return capRowsByMagnitude(all, (i) => weights[i], false, cap).rows.sort((a, b) => a - b);
 }
