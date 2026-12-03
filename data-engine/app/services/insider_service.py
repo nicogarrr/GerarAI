@@ -618,13 +618,16 @@ def public_reason(exc: BaseException) -> str:
 # (fair-access). El mapeo se cachea por proceso; solo se invalida al reiniciar
 # el worker, y para CIK de emisores es un dato estable.
 _CIK_MAP_CACHE: dict[str, str] | None = None
+# Razón social SEC por CIK (mismo company_tickers.json): hace falta para
+# contrastar identidad antes de escribir un CIK en una ficha sin bolsa.
+_CIK_TITLE_CACHE: dict[str, str] = {}
 _CIK_MAP_TTL_SECONDS = 6 * 60 * 60
 _CIK_MAP_LOADED_AT: float = 0.0
 
 
 def _load_cik_map(client=None) -> dict[str, str]:
     """ticker en MAYUSCULAS -> CIK de 10 digitos, cacheado por proceso."""
-    global _CIK_MAP_CACHE, _CIK_MAP_LOADED_AT
+    global _CIK_MAP_CACHE, _CIK_MAP_LOADED_AT, _CIK_TITLE_CACHE
     import time
 
     now = time.monotonic()
@@ -646,13 +649,19 @@ def _load_cik_map(client=None) -> dict[str, str]:
     response.raise_for_status()
 
     mapping: dict[str, str] = {}
+    titles: dict[str, str] = {}
     for entry in response.json().values():
         if isinstance(entry, dict):
             symbol = str(entry.get("ticker", "")).upper()
             cik = entry.get("cik_str")
             if symbol and cik is not None:
-                mapping.setdefault(symbol, str(cik).zfill(10))
+                padded = str(cik).zfill(10)
+                mapping.setdefault(symbol, padded)
+                title = str(entry.get("title") or "").strip()
+                if title:
+                    titles.setdefault(padded, title)
     _CIK_MAP_CACHE = mapping
+    _CIK_TITLE_CACHE = titles
     _CIK_MAP_LOADED_AT = now
     return mapping
 
@@ -666,6 +675,26 @@ def _cik_for_ticker(ticker: str, client=None) -> str | None:
     from app.services.sec_ticker import match_cik
 
     return match_cik(_load_cik_map(client=client).items(), ticker)
+
+
+def _cik_for_ticker_named(ticker: str, name: str, client=None) -> str | None:
+    """CIK por ticker SOLO si la razón social del registro SEC casa con ``name``.
+
+    Fichas SIN bolsa declarada: sin mercado no se presume que el ticker de
+    EDGAR (símbolo de EE. UU.) sea el emisor de la ficha, y ese CIK quedaría
+    escrito en la ficha, donde la ingesta SEC y la tesis lo darían por bueno.
+    Misma regla compartida (``names_compatible``): sin título que contrastar
+    o nombre incompatible no hay CIK (fail closed).
+    """
+    from app.services.company_identity_verification import names_compatible
+
+    cik = _cik_for_ticker(ticker, client)
+    if not cik:
+        return None
+    title = _CIK_TITLE_CACHE.get(str(cik).zfill(10), "")
+    if not title or not names_compatible(title, name or ""):
+        return None
+    return cik
 
 
 # ---------------- Enganche minimo Telegram (nunca rompe) ----------------

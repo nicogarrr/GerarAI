@@ -43,7 +43,7 @@ from app.services import insider_persistence, monitor_common
 from app.services.company_identity_verification import is_foreign_listing
 from app.services.connectors import form4 as form4_connector
 from app.services.insider_persistence import PARSER_VERSION as INSIDER_PARSER_VERSION
-from app.services.insider_service import _cik_for_ticker
+from app.services.insider_service import _cik_for_ticker, _cik_for_ticker_named
 
 CONNECTOR_NAME = "insider_monitor"
 DEFAULT_DELAY_SECONDS = 0.15
@@ -102,7 +102,14 @@ def resolve_ciks(
             # extranjero no presenta Form 4 / 13D-G con ese ticker.
             continue
         if not cik:
-            cik = _cik_for_ticker(ticker, client) or ""
+            if company is not None and not (company.exchange or "").strip():
+                # Sin bolsa declarada no se presume el mercado: el CIK solo se
+                # escribe si la razón social de la SEC casa con la ficha
+                # (guarda compartida); si no, la ficha se queda sin CIK antes
+                # que con el CIK de un homónimo (PRIM/Perimeter, AI/C3.ai).
+                cik = _cik_for_ticker_named(ticker, str(company.name or ""), client) or ""
+            else:
+                cik = _cik_for_ticker(ticker, client) or ""
             if cik and company is not None:
                 company.cik = cik
                 db.add(company)

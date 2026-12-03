@@ -85,3 +85,85 @@ def test_resolve_ciks_paridad_extranjero_red_y_fantasma(monkeypatch):
     assert db.query(Company).filter_by(ticker="NOC").one().cik == "0009999999"
     assert db.query(Company).filter_by(ticker="FRGN").one().cik is None
     db.close()
+
+
+def test_resolve_ciks_sin_bolsa_exige_nombre_compatible(monkeypatch):
+    """Bolsa vacía: el CIK solo se escribe si la razón social SEC casa.
+
+    PRIM sin bolsa declarada resolvería al CIK de Perimeter por ticker pelado
+    y ese CIK quedaría en la ficha, donde la ingesta SEC y la tesis lo darían
+    por bueno (misma clase de bug que AI/C3.ai en review_theses).
+    """
+    engine, db = _session(0)
+    db.add(
+        Company(
+            ticker="PRM", name="PRIM, S.A.", exchange="", currency="EUR", cik=None,
+            sector="T", industry="T", company_type="standard", valuation_model="standard_dcf",
+        )
+    )
+    db.add(
+        Company(
+            ticker="PERI", name="Perimeter Solutions, S.A.", exchange="", currency="USD", cik=None,
+            sector="T", industry="T", company_type="standard", valuation_model="standard_dcf",
+        )
+    )
+    db.commit()
+    monkeypatch.setattr(
+        insider_monitor, "_cik_for_ticker_named",
+        lambda ticker, name, client=None: "0001880319" if ticker == "PERI" else None,
+    )
+    monkeypatch.setattr(
+        insider_monitor, "_cik_for_ticker",
+        lambda ticker, client=None: "0001880319",
+    )
+    resolved = insider_monitor.resolve_ciks(db, ["PRM", "PERI"], client=None)
+    assert resolved == {"PERI": "0001880319"}
+    assert db.query(Company).filter_by(ticker="PRM").one().cik is None
+    assert db.query(Company).filter_by(ticker="PERI").one().cik == "0001880319"
+    db.close()
+
+
+def test_cik_for_ticker_named_exige_titulo_y_nombre_compatible(monkeypatch):
+    """La guarda compartida: sin título SEC o con nombre incompatible, no hay CIK."""
+    import app.services.insider_service as insider_service
+
+    monkeypatch.setattr(insider_service, "_cik_for_ticker", lambda ticker, client=None: "0001880319")
+    monkeypatch.setattr(
+        insider_service, "_CIK_TITLE_CACHE", {"0001880319": "Perimeter Solutions, Inc."}
+    )
+    assert insider_service._cik_for_ticker_named("PRM", "PRIM, S.A.") is None
+    assert insider_service._cik_for_ticker_named("PRM", "Perimeter Solutions SA") == "0001880319"
+    monkeypatch.setattr(insider_service, "_CIK_TITLE_CACHE", {})
+    assert insider_service._cik_for_ticker_named("PRM", "Perimeter Solutions SA") is None
+    monkeypatch.setattr(insider_service, "_cik_for_ticker", lambda ticker, client=None: None)
+    assert insider_service._cik_for_ticker_named("PRM", "Perimeter Solutions SA") is None
+
+
+def test_load_cik_map_rellena_titulos_y_resuelve_con_nombre(monkeypatch):
+    """Regresión #6446 (auditor 2): _CIK_TITLE_CACHE debe ir en el `global` de
+    _load_cik_map; sin eso la asignación creaba una local, el caché de títulos
+    quedaba vacío y TODA ficha sin bolsa perdía su CIK (fail closed total,
+    también Apple/Toyota legítimas). Aquí se carga de verdad por _load_cik_map
+    con cliente falso, sin monkeypatch del caché de títulos."""
+    import app.services.insider_service as insider_service
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."},
+                "1": {"cik_str": 1880319, "ticker": "PRM", "title": "Perimeter Solutions, Inc."},
+            }
+
+    class _Client:
+        def get(self, url, headers=None):
+            return _Resp()
+
+    monkeypatch.setattr(insider_service, "_CIK_MAP_CACHE", None)
+    monkeypatch.setattr(insider_service, "_CIK_MAP_LOADED_AT", 0.0)
+    monkeypatch.setattr(insider_service, "_CIK_TITLE_CACHE", {})
+    assert insider_service._cik_for_ticker_named("AAPL", "Apple Inc.", client=_Client()) == "0000320193"
+    assert insider_service._CIK_TITLE_CACHE.get("0000320193") == "Apple Inc."
+    assert insider_service._cik_for_ticker_named("PRM", "PRIM, S.A.", client=_Client()) is None
