@@ -102,6 +102,8 @@
     "description": "Traceable links between authors, principles, companies and decisions.",
     "sync": "Sync graph",
     "synced": "Graph synced",
+    "syncFormAria": "Sync the knowledge graph",
+    "filterFormAria": "Filter the graph",
     "neighborhood": "Neighborhood of node #{id}",
     "fullGraph": "Full graph",
     "nodeTypesLabel": "Node types",

@@ -102,6 +102,8 @@
     "description": "Enlaces trazables entre autores, principios, empresas y decisiones.",
     "sync": "Sincronizar grafo",
     "synced": "Grafo sincronizado",
+    "syncFormAria": "Sincronizar el grafo de conocimiento",
+    "filterFormAria": "Filtrar el grafo",
     "neighborhood": "Entorno del nodo #{id}",
     "fullGraph": "Grafo completo",
     "nodeTypesLabel": "Tipos de nodo",
