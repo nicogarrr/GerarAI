@@ -162,6 +162,67 @@ def test_fact_link_q4_derived_returns_formula(env, monkeypatch):
     assert captured["doc_url"] == "https://x.test/doc"
 
 
+def test_fact_link_q4_prefiere_derivada_al_fy_con_mismo_cierre(env, monkeypatch):
+    client, _ = env
+    import app.services.own_consensus as oc
+    import app.services.sec_fact_anchor as sfa
+    import app.services.shared_public_fundamentals as spf
+
+    monkeypatch.setattr(spf, "shared_public_facts", lambda *a, **k: [
+        SimpleNamespace(
+            period="2025-12-31:FY", value=Decimal("1000"), filed=date(2026, 2, 1),
+            source_url="https://x.test/doc", fiscal_year=2025,
+        )
+    ] if "period" not in k else [])
+    # El FY (no derivado) cierra el mismo dia que el 4T y entra primero en el
+    # diccionario: sin el filtro ``a.derived and`` se devolveria el ano como 4T.
+    fy = SimpleNamespace(
+        derived=False, end=date(2025, 12, 31), value=1000.0, url="https://x.test/fy",
+        formula=None,
+    )
+    q4 = SimpleNamespace(
+        derived=True, end=date(2025, 12, 31), value=250.0, url="https://x.test/doc",
+        formula="FY2025 - 9M2025",
+    )
+    monkeypatch.setattr(oc, "actuals_from_facts", lambda rows, metric: {"fy2025": fy, "q4_2025": q4})
+    captured = {}
+
+    def fake_link(**kw):
+        captured.update(kw)
+        return {"anchor": None, "formula": kw.get("derived_formula")}
+
+    monkeypatch.setattr(sfa, "source_link", fake_link)
+    res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:Q4")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["value"] == 250.0
+    assert body["formula"] == "FY2025 - 9M2025"
+    assert captured["derived_formula"] == "FY2025 - 9M2025"
+    assert captured["doc_url"] == "https://x.test/doc"
+
+
+def test_fact_link_q4_sin_derivada_aunque_el_fy_cierre_ese_dia_es_404(env, monkeypatch):
+    client, _ = env
+    import app.services.own_consensus as oc
+    import app.services.shared_public_fundamentals as spf
+
+    monkeypatch.setattr(spf, "shared_public_facts", lambda *a, **k: [
+        SimpleNamespace(
+            period="2025-12-31:FY", value=Decimal("1000"), filed=date(2026, 2, 1),
+            source_url="https://x.test/doc", fiscal_year=2025,
+        )
+    ] if "period" not in k else [])
+    # Solo esta el FY (no derivado) con cierre en la fecha pedida: no se puede
+    # dar el ano como si fuera el 4T.
+    fy = SimpleNamespace(
+        derived=False, end=date(2025, 12, 31), value=1000.0, url="https://x.test/fy",
+        formula=None,
+    )
+    monkeypatch.setattr(oc, "actuals_from_facts", lambda rows, metric: {"fy2025": fy})
+    res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:Q4")
+    assert res.status_code == 404
+
+
 def test_filing_document_finds_primary_and_handles_missing(monkeypatch):
     import app.services.connectors.form4 as form4
 
