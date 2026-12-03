@@ -103,6 +103,20 @@ def test_retire_sin_cik_de_homonimo_no_toca_el_cik(db):
     assert _facts(db, company, "SEC") == []
 
 
+def _sesion_sin_filtro_automatico(db):
+    """Sesión del mismo tenant pero SIN la criteria automática de tenant
+    (include_all_tenants): así los tests fijan los filtros EXPLÍCITOS de la
+    retirada (company_id, tenant_condition) y no la segunda capa de sesión."""
+    from sqlalchemy.orm import sessionmaker
+
+    s = sessionmaker(
+        bind=db.get_bind(), autoflush=False, autocommit=False, expire_on_commit=False,
+        execution_options={"include_all_tenants": True},
+    )()
+    s.info["tenant_id"] = "tenant-test"
+    return s
+
+
 def test_retire_con_ticker_en_minuscula(db):
     """Reserva auditor 3 (#6472): el modelo no normaliza el ticker; una ficha
     «xyz» tiene su documento titulado en minúscula y la retirada (que recibe
@@ -126,9 +140,12 @@ def test_retire_no_toca_hechos_de_otra_compania_con_el_mismo_titulo(db):
     otra = _company(db, ticker="XYZ2")
     _doc_with_facts(db, company, "SEC XBRL companyfacts - XYZ")
     _doc_with_facts(db, otra, "SEC XBRL companyfacts - XYZ")
-    _retire(db, company)
+    s = _sesion_sin_filtro_automatico(db)
+    FinancialIngestionService()._retire_foreign_sec_data(
+        s, s.get(Company, company.id), "XYZ", FOREIGN_CIK)
     assert _facts(db, company, "SEC") == []
     assert len(_facts(db, otra, "SEC")) == 1
+    s.close()
 
 
 def test_retire_no_toca_hechos_de_otro_tenant(db):
@@ -145,7 +162,12 @@ def test_retire_no_toca_hechos_de_otro_tenant(db):
         value=Decimal("2"), unit="USD", source_type="SEC",
     ))
     otro.commit()
-    _retire(db, company)
+    s = _sesion_sin_filtro_automatico(db)
+    FinancialIngestionService()._retire_foreign_sec_data(
+        s, s.get(Company, company.id), "XYZ", FOREIGN_CIK)
+    s.close()
+    # En el tenant actual no queda nada; la sesión sin criteria vería también
+    # el hecho del otro tenant, que debe sobrevivir (aserción de abajo).
     assert _facts(db, company, "SEC") == []
     sobrevive = otro.scalar(select(FinancialFact).where(
         FinancialFact.source_id == doc.id, FinancialFact.tenant_id == 999999))
