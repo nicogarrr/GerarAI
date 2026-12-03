@@ -922,3 +922,69 @@ def test_unanchored_years_measurement_failure_never_breaks_the_answer(db, caplog
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_anyos_fallo" in msgs
+
+
+def test_superlative_weight_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import superlative_weight_mismatch as swm
+
+    pack = "- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR.\n- BN (Brookfield), peso 25,0 %, valor 2.500,00 EUR."
+    # Atribución falsa: BN no es la mayor posición.
+    assert swm("Tu mayor posición es BN con un 40,0 %.", pack) == ["BN"]
+    assert swm("El mayor peso lo tiene BN, con diferencia.", pack) == ["BN"]
+    # Atribución correcta ancla; el riesgo no es peso y no se mide.
+    assert swm("Tu mayor posición es ASTS con un 40,0 %.", pack) == []
+    assert swm("Tu mayor riesgo es BN según el registro.", pack) == []
+    # Ticker atribuido que el pack no pesa: no se juzga aquí.
+    assert swm("Tu mayor posición es GOOG con un 40,0 %.", pack) == []
+    # Pack sin líneas de posición: no ancla.
+    assert swm("Tu mayor posición es BN con un 40,0 %.", "sin posiciones aquí") == []
+    # Empate: cualquiera de los dos es la mayor.
+    tied = "- ASTS (AST SpaceMobile), peso 40,0 %.\n- BN (Brookfield), peso 40,0 %."
+    assert swm("Tu mayor posición es BN con un 40,0 %.", tied) == []
+    # Borde exacto de la tolerancia (0,5 % de 100 = 0,5): > marca, = no.
+    edge = "- ASTS (AST SpaceMobile), peso 100,0 %.\n- BN (Brookfield), peso 99,5 %."
+    assert swm("Tu mayor posición es BN aquí y ahora.", edge) == []
+    over = "- ASTS (AST SpaceMobile), peso 100,0 %.\n- BN (Brookfield), peso 99,4 %."
+    assert swm("Tu mayor posición es BN aquí y ahora.", over) == ["BN"]
+    # Una afirmación mala no frena el escaneo del resto.
+    assert swm("Tu mayor posición es BN y tu mayor peso es ASTS.", pack) == ["BN"]
+    assert swm("Tu mayor posición es BN y tu mayor peso es BN.", pack) == ["BN", "BN"]
+
+
+def test_superlative_weight_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Tu mayor posición es BN con un 40,0 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "superlativo_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: superlativo_no_anclado n=1 modelo=echo-model"]
+
+
+def test_superlative_weight_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="Tu mayor posición es BN con un 40,0 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "superlativo_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: superlativo_no_anclado n=1 modelo=llm"]
+
+
+def test_superlative_weight_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "superlative_weight_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_superlativos_fallo" in msgs
