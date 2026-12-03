@@ -24,7 +24,7 @@ ComposeLoader.add_multi_constructor('!', tagged)
     ('worker', '${WORKER_THREADS:-4}', '1'),
     ('worker-prices', '${WORKER_THREADS:-2}', '1'),
     ('worker-yahoo', '${YAHOO_THREADS:-2}', '1'),
-    ('worker-thesis', '2', '1'),
+    ('worker-thesis', '${THESIS_WORKER_THREADS:-2}', '1'),
 ])
 def test_long_workers_bound_reservations_without_reducing_threads(name, ready, delayed):
     root = Path(__file__).resolve().parents[2]

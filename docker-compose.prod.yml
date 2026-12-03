@@ -5,11 +5,13 @@
 # Frontend Oracle aparte en docker-compose.frontend.yml; auth en Atlas.
 # Comprobar tarifa real OCI: una cuota o presupuesto no es un tope monetario.
 #
-# Presupuesto de memoria: la suma de `memory` de los 20 servicios es
-# 19.712 MiB (19,25 GiB); worker default con 4 GiB tras OOM medido (3 GiB con
+# Presupuesto de memoria: la suma de `memory` de los servicios es 20.992 MiB
+# (20,5 GiB); worker default con 4 GiB tras OOM medido (3 GiB con
 # 1 hilo + margen por concurrencia). El guard
-# test_memory_limits_fit_the_24gb_vm_with_host_reserve fija el techo en 20.480 MiB,
-# asi que la configuracion actual queda 768 MiB por debajo y no lo rompe.
+# test_memory_limits_fit_the_24gb_vm_with_host_reserve fija el techo en 20.992 MiB
+# (host medido 23.972 MiB, margen 2.980 MiB; antes 20.480 y 3.492, subido 3-dic-2026
+# al pasar worker-thesis de 1G a 1,5G). Hoy la suma esta EXACTAMENTE en el techo:
+# cualquier aumento nuevo exige compensar o subir el guard con medida.
 # El resto de la VM queda para el kernel, page cache y una swap de
 # 2-4 GB (ver docs/oracle-setup.md). Los `cpus` son techos por servicio, no
 # reservas: la VM tiene 4 OCPU y varios servicios pueden turnarse. No se
@@ -192,9 +194,9 @@ services:
         limits:
           # CPU alineada con el contenedor vivo (docker inspect 2026-11-13: 2 CPU,
           # subido a mano). Con 0.75 el cgroup medido acumula nr_throttled 404.863.
-          # La memoria (vivo 3 GiB) sigue en 896M: 3G rompe el guard de 20.480 MiB
+          # La memoria (vivo 3 GiB) sigue en 896M: 3G rompe el guard de 20.992 MiB
           # de test_memory_limits_fit_the_24gb_vm_with_host_reserve
-          # (suma actual 19.712 MiB en 20 servicios; ver cabecera).
+          # (suma actual 20.992 MiB; ver cabecera).
           cpus: "2.00"
           memory: 896M
 
@@ -407,7 +409,7 @@ services:
         limits:
           cpus: "2.00"
           # KPI +576 MiB reasignados del backend: stack total 19.712 MiB
-          # (19,25 GiB), bajo el guard de 20.480 MiB.
+          # (19,25 GiB), bajo el guard de 20.992 MiB (cifra historica, hoy la suma es 20.992).
           # Pico backend 965.8 MiB en ~3 h, no 24 h; validar antes de deploy.
           memory: 1472M
 
@@ -441,6 +443,11 @@ services:
       # Ready reservations match threads; delayed retries stay in Redis.
       dramatiq_queue_prefetch: "${WORKER_THREADS:-4}"
       dramatiq_delay_queue_prefetch: "1"
+      # Barrido nocturno del universo (actor backfill_watchlist_theses, sin
+      # queue_name => cola default => este servicio). Tope por tenant y noche, y
+      # tenants que barren (ids por comas o «all»; defecto 2).
+      THESIS_UNIVERSE_SWEEP_LIMIT: ${THESIS_UNIVERSE_SWEEP_LIMIT:-200}
+      THESIS_UNIVERSE_SWEEP_TENANTS: ${THESIS_UNIVERSE_SWEEP_TENANTS:-2}
       # 4 hilos por proceso: con el pool por defecto (4+2) los hilos se
       # serializaban esperando conexion. Mismo knob WORKER_DB_POOL_SIZE con
       # defecto 8 solo en este servicio: 8+2 = 10 conexiones; el presupuesto
@@ -756,12 +763,23 @@ services:
     # F359: worker DEDICADO a la cola thesis (jobs interactivos del usuario).
     # Compartir proceso/hilos con default/prices dejaba la tesis hambreada
     # cuando la ingesta por lotes ocupaba los threads (7476 mensajes).
-    command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "2", "-Q", "thesis"]
+    # Hilos por env (THESIS_WORKER_THREADS, defecto 2): el barrido nocturno del
+    # universo (3-dic-2026) midio ~40-45 tesis/hora con 2 hilos (2-3 min por
+    # tesis), asi que los hilos son el techo de cobertura. Limite razonable: 3
+    # (4 como maximo). Medido 3-dic: worker-thesis 352 MB de 1 GiB con 2 hilos.
+    # Limites de este servicio: memory 1536M, cpus 0.50 y pool de BD 4+2 (con
+    # 4 hilos ya no hay holgura). El worker default con 6 hilos llego a su
+    # limite de 3G (OOM de cgroup, 24-oct). Subir de 1 en 1 y mirar el RSS del
+    # contenedor tras ~1 h de cola llena antes del siguiente paso.
+    command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${THESIS_WORKER_THREADS:-2}", "-Q", "thesis"]
     environment:
       GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       <<: [*app-env, *worker-db-env, *llm-env]
+      # Autopublicacion guardada de las `final` del barrido (defecto activo;
+      # 0/false/off/no la apaga). La ejecuta el job de tesis, o sea este worker.
+      THESIS_SWEEP_AUTOPUBLISH: ${THESIS_SWEEP_AUTOPUBLISH:-1}
       # Ready reservations match threads; delayed retries stay in Redis.
-      dramatiq_queue_prefetch: "2"
+      dramatiq_queue_prefetch: "${THESIS_WORKER_THREADS:-2}"
       dramatiq_delay_queue_prefetch: "1"
       FMP_API_KEY: ${FMP_API_KEY:-}
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
@@ -802,7 +820,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 1024M
+          memory: 1536M
 
   worker-kpis:
     image: cavaai-backend:prod
@@ -892,8 +910,8 @@ services:
     # y snapshot mensual - todo trabajos cortos y acreditados) la consume ESTE
     # mismo worker:
     # son jobs cortos y diarios, y el presupuesto de memoria del stack ya esta
-    # en 19.712 MiB (19,25 GiB) frente al guard de 20.480 MiB: solo quedan
-    # 768 MiB, asi que un contenedor nuevo lo romperia (hay test). Peor
+    # en 20.992 MiB frente al guard de 20.992 MiB: no queda
+    # margen, asi que un contenedor nuevo lo romperia (hay test). Peor
     # caso: una corrida del embudo (minutos, una vez al dia) retrasa un ciclo
     # de alertas menos que su propia cadencia de 5-15 min; el otro hilo sigue
     # libre. CPU acotada a 0.75 para rafagas cortas; validar throttling/latencia
@@ -1118,7 +1136,7 @@ services:
       resources:
         limits:
           # 1 CPU: la ingesta no compite con la web. 1G = el presupuesto que
-          # quedaba en el techo del stack (20.480 MiB, test_documents_queue) y
+          # quedaba en el techo del stack (20.992 MiB, test_documents_queue) y
           # sigue el precedente de Docling en worker-knowledge (512-640M).
           # Con fastembed cacheado el ONNX cabe holgado; si el fallback
           # sentence-transformers (~2,3 GiB medido) llegara a cargar, el
