@@ -1005,6 +1005,15 @@ def run_thesis_job(run_id: int) -> None:
                 db.rollback()
                 return
             db.commit()
+            # Barrido del universo: autopublicacion guardada (solo `final` con
+            # margen acotado; el resto queda pendiente). Nunca bloquea ni revierte.
+            if payload.get("universe_sweep"):
+                try:
+                    from app.services.thesis_approval_service import auto_publish_swept_thesis
+
+                    auto_publish_swept_thesis(db, thesis)
+                except (Exception, TimeLimitExceeded):  # noqa: BLE001 - la tesis ya esta confirmada
+                    logger.warning("autopublicacion omitida tras la tesis %s", thesis.id)
             # Desglose por partes de los agentes, DESPUÉS de confirmar la tesis:
             # nunca la bloquea ni la revierte (attach_to_thesis_run no lanza).
             try:
