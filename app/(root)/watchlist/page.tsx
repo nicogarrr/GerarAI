@@ -690,7 +690,7 @@ export default async function WatchlistPage({
                                                     <div className="flex min-w-0 items-center gap-1">
                                                         <Link
                                                             href={`/research/${stock.symbol}`}
-                                                            className="flex min-h-11 min-w-0 items-center truncate text-base font-bold text-gray-200 transition-colors hover:text-blue-400 xl:min-h-0"
+                                                            className="flex min-h-11 min-w-0 items-center truncate text-base font-bold text-gray-200 transition-colors hover:text-blue-400 xl:min-h-0 -mr-5 pr-5 xl:-mr-0 xl:pr-0"
                                                         >
                                                             {stock.symbol}
                                                         </Link>
