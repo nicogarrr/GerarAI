@@ -16,6 +16,60 @@ const fillAndSubmit = (next: string, confirm: string) => {
     return button;
 };
 
+describe('ResetPasswordForm: validación ES en cliente (sin bubble nativa)', () => {
+    // Medido en prod a 375px (3-dic-2026, token bogus): el submit vacío
+    // mostraba la bubble NATIVA del navegador («Please fill out this
+    // field.», en el idioma del navegador, no de la app) y tapaba el hint y
+    // el segundo campo. Convención del repo (InputField): solo mensajes ES.
+    beforeEach(() => { resetPasswordWithToken.mockReset(); });
+
+    it('submit vacío muestra «La contraseña es obligatoria» (ES) como alert, no llama a la acción y enfoca el primer campo', async () => {
+        render(<ResetPasswordForm token="tok123" linkError={false} />);
+        const form = screen.getByRole('button', { name: 'Guardar contraseña' }).closest('form') as HTMLFormElement;
+        expect(form).toHaveAttribute('noValidate');
+        fireEvent.submit(form);
+        expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña es obligatoria');
+        expect(resetPasswordWithToken).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByLabelText('Contraseña nueva'));
+    });
+
+    it('contraseña nueva corta muestra el mensaje ES de longitud y no llama a la acción', async () => {
+        render(<ResetPasswordForm token="tok123" linkError={false} />);
+        fillAndSubmit('siete77', 'siete77');  // 7 caracteres: mata mutantes de umbral (<6, <7)
+        expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña nueva debe tener entre 8 y 128 caracteres.');
+        expect(resetPasswordWithToken).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByLabelText('Contraseña nueva'));
+    });
+
+    it('contraseña nueva de 129 caracteres muestra el mensaje ES de longitud y no llama a la acción', async () => {
+        // El input no tiene maxLength: un pegado de >128 caracteres llega a
+        // esta rama (auditor 2, #6614: mutantes >128→>129 y rama eliminada).
+        render(<ResetPasswordForm token="tok123" linkError={false} />);
+        const larga = 'a'.repeat(129);
+        fillAndSubmit(larga, larga);
+        expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña nueva debe tener entre 8 y 128 caracteres.');
+        expect(resetPasswordWithToken).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByLabelText('Contraseña nueva'));
+    });
+
+    it('repetición vacía muestra «La contraseña es obligatoria» y enfoca el campo de repetición', async () => {
+        render(<ResetPasswordForm token="tok123" linkError={false} />);
+        fireEvent.change(screen.getByLabelText('Contraseña nueva'), { target: { value: 'super-secreta-1' } });
+        fireEvent.submit(screen.getByRole('button', { name: 'Guardar contraseña' }).closest('form') as HTMLFormElement);
+        expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña es obligatoria');
+        expect(resetPasswordWithToken).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByLabelText('Repite la contraseña nueva'));
+    });
+
+    it('la discrepancia sigue yendo al servidor (mensaje ES, canal ya cubierto)', async () => {
+        resetPasswordWithToken.mockResolvedValue({ success: false, message: 'Las contraseñas no coinciden.' });
+        render(<ResetPasswordForm token="tok123" linkError={false} />);
+        fillAndSubmit('abcdefgh', 'otra-cosa');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Las contraseñas no coinciden.');
+        expect(resetPasswordWithToken).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('ResetPasswordForm: enlace inválido', () => {
     it('sin token no muestra el formulario y enlaza a pedir uno nuevo', () => {
         render(<ResetPasswordForm token="" linkError={false} />);

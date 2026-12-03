@@ -31,6 +31,7 @@ export default function ResetPasswordForm({
     const [hydrated, setHydrated] = useState(false);
     useEffect(() => { setHydrated(true); }, []);
     const newPasswordRef = useRef<HTMLInputElement>(null);
+    const confirmPasswordRef = useRef<HTMLInputElement>(null);
     const errorDescribedBy = message && isError ? 'reset-result' : undefined;
 
     if (!token || linkError) {
@@ -43,6 +44,29 @@ export default function ResetPasswordForm({
 
     const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        // Validación ES en cliente (convención del repo: la bubble nativa del
+        // navegador aparece en el idioma del navegador, no de la app; medido
+        // en prod a 375px, 3-dic-2026). Solo vacío y longitud: la
+        // discrepancia la sigue validando el servidor (mensaje ES y foco ya
+        // cubiertos por el canal existente). Foco al primer campo que falla.
+        if (!newPassword) {
+            setMessage(t('auth.resetPassword.required'));
+            setIsError(true);
+            newPasswordRef.current?.focus();
+            return;
+        }
+        if (newPassword.length < 8 || newPassword.length > 128) {
+            setMessage(t('auth.resetPassword.lengthError'));
+            setIsError(true);
+            newPasswordRef.current?.focus();
+            return;
+        }
+        if (!confirmPassword) {
+            setMessage(t('auth.resetPassword.required'));
+            setIsError(true);
+            confirmPasswordRef.current?.focus();
+            return;
+        }
         setBusy(true);
         try {
             const result = await resetPasswordWithToken({
@@ -69,7 +93,7 @@ export default function ResetPasswordForm({
     };
 
     return (
-        <form className="space-y-4" method="post" onSubmit={onSubmit}>
+        <form className="space-y-4" method="post" noValidate onSubmit={onSubmit}>
             <div>
                 <Label htmlFor="reset-new-password">{t('auth.resetPassword.newPasswordLabel')}</Label>
                 <Input
@@ -95,6 +119,7 @@ export default function ResetPasswordForm({
                     className="mt-2 min-h-11"
                     disabled={done}
                     id="reset-confirm-password"
+                    ref={confirmPasswordRef}
                     minLength={8}
                     onChange={(event) => setConfirmPassword(event.target.value)}
                     required
