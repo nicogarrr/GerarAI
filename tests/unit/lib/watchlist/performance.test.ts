@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { analystUpsidePct, periodReturnPct, rangeDistances } from '@/lib/watchlist/performance';
+import { analystUpsidePct, periodReturnPct, rangeDistances, rangeInPriceUnit } from '@/lib/watchlist/performance';
 
 describe('periodReturnPct', () => {
     it('conserva la rentabilidad calculada por cierres', () => {
@@ -59,5 +59,32 @@ describe('analystUpsidePct', () => {
         expect(analystUpsidePct(100, null)).toBeNull();
         expect(analystUpsidePct(100, 0)).toBeNull();
         expect(analystUpsidePct(0, 100)).toBeNull();
+    });
+});
+
+describe('rangeInPriceUnit', () => {
+    it('CGEO.L: extremos en peniques (GBX) con precio en libras dan distancias reales, no -99 %', () => {
+        const range = rangeInPriceUnit(2850, 5020, 'GBX', 'GBP');
+        expect(range.low).toBeCloseTo(28.5, 6);
+        expect(range.high).toBeCloseTo(50.2, 6);
+        const out = rangeDistances(45.15, range.low, range.high);
+        expect(out.fromHighPct).toBeCloseTo(-10.06, 1);
+        expect(out.fromLowPct).toBeCloseTo(58.4, 1);
+    });
+    it('sin unidad declarada o misma divisa mayor conserva los valores', () => {
+        expect(rangeInPriceUnit(10, 20, null, 'USD')).toEqual({ low: 10, high: 20 });
+        expect(rangeInPriceUnit(10, 20, 'USD', 'USD')).toEqual({ low: 10, high: 20 });
+        expect(rangeInPriceUnit(10, 20, 'USD', null)).toEqual({ low: 10, high: 20 });
+    });
+    it('divisas distintas, unidad desconocida o subunidad sin divisa de fila son N/D', () => {
+        expect(rangeInPriceUnit(10, 20, 'EUR', 'USD')).toEqual({ low: null, high: null });
+        expect(rangeInPriceUnit(10, 20, 'XX', 'USD')).toEqual({ low: null, high: null });
+        expect(rangeInPriceUnit(1000, 2000, 'GBX', null)).toEqual({ low: null, high: null });
+    });
+    it('huecos y no finitos no se inventan', () => {
+        expect(rangeInPriceUnit(null, Number.NaN, 'GBX', 'GBP')).toEqual({ low: null, high: null });
+    });
+    it('subunidad GBp con fila también en GBp no reescala', () => {
+        expect(rangeInPriceUnit(2850, 5020, 'GBX', 'GBX')).toEqual({ low: 2850, high: 5020 });
     });
 });

@@ -36,7 +36,7 @@ import type { DcaSignalItem } from '@/lib/dca/types';
 import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
-import { periodReturnPct, rangeDistances } from '@/lib/watchlist/performance';
+import { periodReturnPct, rangeDistances, rangeInPriceUnit } from '@/lib/watchlist/performance';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -331,7 +331,10 @@ export default async function WatchlistPage({
             case 'ret1y': return stock.monitor?.change_1y_pct ?? null;
             // Ordena por posición en el rango: 0 = mínimo, 100 = máximo. Los
             // N/D quedan al final en ambas direcciones (sortWatchlistRows).
-            case 'range52w': return rangeDistances(stock.price, stock.monitor?.low_52w, stock.monitor?.high_52w).positionPct;
+            case 'range52w': {
+                const range = rangeInPriceUnit(stock.monitor?.low_52w, stock.monitor?.high_52w, stock.monitor?.currency, stock.currency);
+                return rangeDistances(stock.price, range.low, range.high).positionPct;
+            }
             case 'marketCap': return stock.marketCap;
             case 'pe': return stock.peRatio;
             case 'earnings': return stock.monitor?.next_earnings_date ?? null;
@@ -770,18 +773,16 @@ export default async function WatchlistPage({
                                             const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
                                             const ret1m = periodReturnPct(monitored.monitor?.change_1m_pct);
                                             const ret1y = periodReturnPct(monitored.monitor?.change_1y_pct);
-                                            const distance = rangeDistances(
-                                                monitored.price,
-                                                monitored.monitor?.low_52w,
-                                                monitored.monitor?.high_52w,
-                                            );
-                                            const monitorCurrency = monitored.monitor?.currency ?? monitored.currency;
+                                            // Extremos en la unidad del precio de la fila (GBX -> GBP): sin esto, CGEO.L -99,1 %.
+                                            const range = rangeInPriceUnit(monitored.monitor?.low_52w, monitored.monitor?.high_52w, monitored.monitor?.currency, monitored.currency);
+                                            const distance = rangeDistances(monitored.price, range.low, range.high);
+                                            const monitorCurrency = monitored.currency;
                                             const rangePrice = (value: number) => monitorCurrency ? formatPrice(value, monitorCurrency) : formatNumber(value);
                                             const rangePart = (label: string, value: number | null, date: string | null) =>
                                                 value === null ? null : `${label} ${rangePrice(value)}${date ? ` (${formatMarketDate(date)})` : ''}`;
                                             const rangeTitle = [
-                                                rangePart(t('watchlist.page.range52wMax'), monitored.monitor?.high_52w ?? null, monitored.monitor?.high_52w_date ?? null),
-                                                rangePart(t('watchlist.page.range52wMin'), monitored.monitor?.low_52w ?? null, monitored.monitor?.low_52w_date ?? null),
+                                                rangePart(t('watchlist.page.range52wMax'), range.high, monitored.monitor?.high_52w_date ?? null),
+                                                rangePart(t('watchlist.page.range52wMin'), range.low, monitored.monitor?.low_52w_date ?? null),
                                                 distance.positionPct === null ? null : t('watchlist.page.range52wPosition', { pct: formatNumber(distance.positionPct, { maximumFractionDigits: 0 }) }),
                                             ].filter(Boolean).join(' · ') || t('watchlist.page.range52wNoData');
                                             const periodCell = (which: '1m' | '1y', label: string, metricTitle: string, value: number | null) => (
