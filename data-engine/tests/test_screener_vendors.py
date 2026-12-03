@@ -140,6 +140,10 @@ def test_sector_filter_matches_gics_across_universe_db_and_profile(monkeypatch):
         screener_quote_vendor = "finnhub"
 
     monkeypatch.setattr(screeners, "get_settings", lambda: _Settings())
+    # El limitador global de Finnhub (55 llamadas/60 s) es comportamiento de
+    # produccion ya cubierto en test_thin_routes_batch15; aqui el universo
+    # falso hace 70 reservas y el test esperaria ~60 s de reloj real.
+    monkeypatch.setattr(screeners, "_reserve_finnhub_call", lambda: 0.0)
     # La DB enriquece MSFT con el alias historico 'Technology'
     monkeypatch.setattr(
         screeners,
