@@ -485,3 +485,29 @@ def test_sweep_prioriza_insuficientes_con_datos_nuevos(monkeypatch):
         # el tope cuenta tambien los reintentos y estos van primero
         assert tracked.sweep_universe_theses(db, limit=1)['enqueued'] == ['NEWDATA']
     engine.dispose()
+
+
+def test_insuficiente_con_dos_hechos_cuenta_el_mas_reciente(monkeypatch):
+    """Un hecho anterior y otro posterior a la version insuficiente: gana el mas
+    reciente (max). Con min el reintento se perderia."""
+    from datetime import timedelta
+
+    from app.models import FinancialFact
+
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Tenant(id=1, external_id='t1'))
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        both = _company(db, 'BOTH')
+        only_old = _company(db, 'ONLYOLD')
+        for c in (both, only_old):
+            _thesis(db, c, 'insufficient_data', 5)
+        now = datetime.now(UTC)
+        for c, delta in ((both, 9), (both, 1), (only_old, 9), (only_old, 8)):
+            db.add(FinancialFact(tenant_id=1, company_id=c.id, metric=f'm{delta}', value=1, unit='USD',
+                                 period='FY', updated_at=now - timedelta(days=delta)))
+        db.commit()
+        assert tracked._insufficient_with_new_data(db, 1) == ['BOTH']
+    engine.dispose()
