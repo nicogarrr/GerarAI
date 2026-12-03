@@ -97,6 +97,32 @@ def test_refresh_writes_rows_keeps_manual_and_reports_missing():
         db.close()
 
 
+def test_refresh_ends_read_transaction_before_network():
+    """Las fuentes de red se llaman sin transaccion abierta.
+
+    Con 353 empresas el refresco tarda mas que idle_in_transaction_session_timeout
+    y Postgres mataba la conexion (3-dic-2026). El fetcher comprueba que la
+    lectura de `followed` ya cerro su transaccion.
+    """
+    init_db()
+    db = SessionLocal()
+    try:
+        n = _tenant_with_watch(db, ["ZQN"])
+        seen: list[bool] = []
+
+        def yahoo(syms):
+            seen.append(db.in_transaction())
+            return {n["ZQN"]: {"date": date(2026, 10, 20), "estimate": False}}
+
+        refresh_earnings_dates(
+            db, today=TODAY, yahoo_fetcher=yahoo, nasdaq_fetcher=lambda tickers, today: {}
+        )
+        assert seen == [False]
+    finally:
+        db.rollback()
+        db.close()
+
+
 def test_market_timezone_and_yahoo_day_in_market_zone():
     from datetime import UTC, datetime
     from zoneinfo import ZoneInfo
