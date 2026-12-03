@@ -436,6 +436,8 @@ def test_unit_mismatch_log_falls_back_to_llm_literal_without_model(db, caplog):
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert msgs == ["cerebro personal: cifra_unidad_no_anclada n=1 modelo=llm"]
+
+
 def test_unanchored_months_full_names_and_abbreviations():
     from app.services.personal_answer import unanchored_months as unm
 
@@ -556,3 +558,20 @@ def test_unanchored_months_log_falls_back_to_llm_literal_without_model(db, caplo
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if "mes_no_anclado" in r.getMessage()]
     assert msgs == ["cerebro personal: mes_no_anclado n=1 modelo=llm"]
+
+
+def test_unit_mismatch_abs_anchors_signed_context_values():
+    from app.services.personal_answer import unit_mismatched_numbers as um
+
+    # El signo del valor anclado en el CONTEXTO también se ignora: sin abs()
+    # en los anclados, «7 EUR» quedaría suelta contra un contexto «-7 EUR».
+    assert um("coste de 7 EUR", "coste -7 EUR") == []
+    assert um("coste de -7 EUR", "coste 7 EUR") == []
+    assert um("coste de 8 EUR", "coste -7 EUR") == [8.0]
+
+
+def test_unit_mismatch_gbx_is_currency_not_percent():
+    from app.services.personal_answer import unit_mismatched_numbers as um
+
+    assert um("coste de 3 GBX", "coste 3 %") == [3.0]
+    assert um("coste de 3 GBX", "coste 3 GBP") == []
