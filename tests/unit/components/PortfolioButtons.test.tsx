@@ -74,6 +74,17 @@ describe('ImportIBKRButton (Flex)', () => {
         await waitFor(() => expect(h.showError).toHaveBeenCalled());
     });
 
+    it('excepcion: el Reintentar repite la importacion Flex', async () => {
+        h.importIbkr.mockRejectedValueOnce(new Error('net')).mockResolvedValue({ status: 'imported', positions_imported: 1 });
+        render(<ImportIBKRButton userId="u1" />);
+        fireEvent.click(screen.getByRole('button', { name: /Importar IBKR/ }));
+        await waitFor(() => expect(h.showError).toHaveBeenCalledTimes(1));
+        const retry = h.showError.mock.calls[0][1].onRetry as () => void;
+        await retry();
+        await waitFor(() => expect(h.importIbkr).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(h.success).toHaveBeenCalled());
+    });
+
     function upload(name: string, content: string) {
         const input = document.querySelector('input[type=file]') as HTMLInputElement;
         const file = new File([content], name);
