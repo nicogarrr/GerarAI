@@ -2231,6 +2231,7 @@
     "noticesTitle": "Estado y avisos del modelo",
     "noticesCount": "{count} avisos",
     "noticesCountOne": "1 aviso",
+    "saveFormAria": "Guardar el desglose por partes",
     "chMetric": {
       "revenue": "Ingresos / primas",
       "profitBeforeTax": "Resultado antes de impuestos",

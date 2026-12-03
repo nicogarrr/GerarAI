@@ -23,7 +23,7 @@ export function DeleteSotpResultButton({ ticker }: { ticker: string }) {
             <Button type="button" variant="outline" className="w-fit" onClick={() => setConfirmOpen(true)}>
                 {t('research.sotp.delete')}
             </Button>
-            <MutationForm action={deleteSotpResult.bind(null, ticker)} className="mt-3" successMessage={t('research.sotp.deleted')}>
+            <MutationForm aria-label={t('research.sotp.delete')} action={deleteSotpResult.bind(null, ticker)} className="mt-3" successMessage={t('research.sotp.deleted')}>
                 <Button ref={submitRef} type="submit" className="sr-only" tabIndex={-1} aria-hidden="true">
                     {t('research.sotp.delete')}
                 </Button>

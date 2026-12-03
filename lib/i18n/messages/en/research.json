@@ -2231,6 +2231,7 @@
     "noticesTitle": "Model status and notices",
     "noticesCount": "{count} notices",
     "noticesCountOne": "1 notice",
+    "saveFormAria": "Save the sum-of-the-parts breakdown",
     "chMetric": {
       "revenue": "Revenue / premiums",
       "profitBeforeTax": "Profit before tax",
