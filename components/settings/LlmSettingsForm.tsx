@@ -17,10 +17,10 @@ import {
     type LlmSettings,
     type LlmTestResult,
 } from '@/lib/actions/llm-settings.actions';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
-import { showErrorToast } from '@/lib/toast';
+import { getFriendlyErrorMessage } from '@/lib/types/errors';
 
 /** Español por defecto (tests y llamadas sin hook). */
 const esT: TranslateFn = createTranslator('es');
@@ -95,6 +95,7 @@ export function providerLabel(entry: { id: string; label: string }, t: Translate
 
 export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
     const t = useT();
+    const locale = useLocale();
     const providerIds = useMemo(
         () => new Set(initial.providers.map((provider) => provider.id)),
         [initial.providers],
@@ -121,6 +122,8 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
     useEffect(() => { setHydrated(true); }, []);
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState<LlmTestResult | null>(null);
+    // Un fallo al guardar se queda en pantalla: un toast desaparece antes de poder leerlo y reintentar.
+    const [saveError, setSaveError] = useState<string | null>(null);
 
     const spec = status.providers.find((entry) => entry.id === provider);
     const isCustom = spec?.requires_custom_url === true;
@@ -148,6 +151,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setBusy(true);
+        setSaveError(null);
         try {
             const saved = await saveLlmSettings({
                 provider,
@@ -165,7 +169,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
             setTestResult(null);
             toast.success(t('settings.llm.saved'));
         } catch (cause) {
-            showErrorToast(cause);
+            setSaveError(getFriendlyErrorMessage(cause, { locale }));
         } finally {
             setBusy(false);
         }
@@ -383,6 +387,9 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
                 {t('settings.llm.testHelp')}
                 {hasTestKey ? t('settings.llm.testHelpReady') : t('settings.llm.testHelpNoKey')}
             </p>
+            {saveError ? (
+                <p role="alert" className="text-sm text-red-300">{saveError}</p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
                 <Button disabled={!hydrated || busy || !model.trim()} type="submit">
                     {busy ? t('settings.llm.saving') : t('settings.common.save')}
