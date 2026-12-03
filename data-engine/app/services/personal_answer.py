@@ -311,6 +311,40 @@ def _months_of(text: str, full_re=_MONTH_FULL_RE) -> set[int]:
     return {m for m in found if m is not None}
 
 
+# Par «dia mes»: la guarda de cifras no ancla los dias (1-31 son triviales) y
+# la sonda de meses ancla solo el MES: «el 23 oct 2026» pasa con un contexto
+# «(24 oct 2026)». Formas medidas: «1 oct 2026», «1 oct», «8 de octubre»,
+# «8 de octubre de 2026». El dia va delante (la forma inglesa «Oct 24» no
+# casa). Misma regla de mayusculas que los meses: la RESPUESTA solo cuenta
+# meses en minusculas; el CONTEXTO se lee con IGNORECASE.
+_MONTH_TOKEN_RE = (
+    r"(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|"
+    r"noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sept|sep|oct|nov|dic)"
+)
+_DAY_MONTH_RE = re.compile(
+    r"(?<![\d.])(\d{1,2})\s+(?:de\s+)?" + _MONTH_TOKEN_RE
+    + r"\b\.?(?:\s+(?:de\s+)?(" + _YEAR + r")(?!\d))?"
+)
+_DAY_MONTH_CI_RE = re.compile(
+    r"(?<![\d.])(\d{1,2})\s+(?:de\s+)?" + _MONTH_TOKEN_RE
+    + r"\b\.?(?:\s+(?:de\s+)?(" + _YEAR + r")(?!\d))?",
+    re.IGNORECASE,
+)
+
+
+def _day_months_of(text: str, pattern) -> set[tuple[int, int, int | None]]:
+    out = set()
+    for match in pattern.finditer(text or ""):
+        day = int(match.group(1))
+        if not 1 <= day <= 31:  # un dia fuera de rango nunca es fecha medible
+            continue
+        month = _month_index(match.group(2))
+        if month is None:
+            continue
+        out.add((day, month, int(match.group(3)) if match.group(3) else None))
+    return out
+
+
 def sign_mismatched_numbers(answer: str, context_text: str) -> list[float]:
     """Cifras con unidad de la respuesta cuyo SIGNO contradice el contexto.
 
@@ -398,6 +432,34 @@ def unanchored_months(answer: str, context_text: str) -> list[int]:
     """
     context_months = _months_of(context_text, _MONTH_FULL_CI_RE)
     return sorted(_months_of(answer) - context_months)
+
+
+def unanchored_day_months(answer: str, context_text: str) -> list[tuple[int, int]]:
+    """Pares «dia mes» de la respuesta que el contexto no trae como par.
+
+    La guarda de cifras no ancla los dias (1-31 son triviales) y
+    ``unanchored_months`` ancla solo el MES por pertenencia: «KKR cerro el
+    23 oct 2026» pasa con un contexto «cierre 120,00 USD (24 oct 2026)»
+    (23 es trivial, «oct» ancla, 2026 es trivial). Cada par «dia mes» de la
+    respuesta debe existir como par en el contexto; si la fecha trae ano, el
+    TRIO (dia, mes, ano) debe casar exactamente. Solo MIDE: la guarda real
+    no cambia. COTA SUPERIOR: la forma inglesa («Oct 24», mes delante) no se
+    mide, los ordinales en palabra («primer trimestre») no se miden, un dia
+    fuera de 1-31 no casa, el mes en mayuscula en la respuesta no se mide
+    (misma cota que los meses) y el «may» ingles cuenta como mayo (misma
+    cota conocida que los meses): se mide de menos, nunca de mas. Devuelve
+    pares (dia, mes), nunca texto.
+    """
+    context = _day_months_of(context_text, _DAY_MONTH_CI_RE)
+    context_pairs = {(day, month) for day, month, _year in context}
+    loose = set()
+    for day, month, year in _day_months_of(answer, _DAY_MONTH_RE):
+        if year is not None:
+            if (day, month, year) not in context:
+                loose.add((day, month))
+        elif (day, month) not in context_pairs:
+            loose.add((day, month))
+    return sorted(loose)
 
 
 # Atribucion superlativa de peso: «tu mayor posicion/peso es TICKER». Estrecho
@@ -1351,6 +1413,15 @@ async def answer_personal_question(
                            len(loose_months), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_meses_fallo")
+    try:
+        loose_day_months = unanchored_day_months(text, context_text)
+        if loose_day_months:
+            # Cota superior (par ausente del pack; forma inglesa fuera):
+            # grep «dia_mes_no_anclado».
+            logger.warning("cerebro personal: dia_mes_no_anclado n=%s modelo=%s",
+                           len(loose_day_months), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_dias_fallo")
     try:
         flipped = sign_mismatched_numbers(text, context_text)
         if flipped:
