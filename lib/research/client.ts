@@ -9,6 +9,28 @@ import { researchRetryAfterSeconds } from '@/lib/research/rate-limit';
 // Only pending network reads are coalesced, never settled response data.
 const pendingReads = new Map<string, Promise<Response>>();
 
+/**
+ * Reintento único tras un timeout propio en una lectura: el motor tarda
+ * ~10 s en arrancar en frío (observado en prod) y el presupuesto rápido es
+ * 8 s, así que la página enseñaba «no ha podido completar la consulta»
+ * cuando el dato llegaba ~2 s después. Backoff fijo y segundo intento con
+ * presupuesto acotado: peor caso timeoutMs + 1 s + min(timeoutMs, 8 s) por
+ * llamada (17 s en las lecturas rápidas de portada/cartera), lejos del
+ * presupuesto de página de 60 s.
+ */
+const TIMEOUT_RETRY_BACKOFF_MS = 1_000;
+const TIMEOUT_RETRY_BUDGET_CAP_MS = 8_000;
+/**
+ * Presupuesto de página en Vercel: el layout de (root) exporta
+ * maxDuration=60 y las páginas lo heredan; la configuración de código tiene
+ * prioridad sobre vercel.json (docs/chat-timeout-qa.md, con fuente de
+ * Vercel). El reintento nunca deja la llamada por encima de ese techo: un
+ * caller ya en 60 s (p. ej. market/themes, money-flows) no reintenta.
+ */
+const PLATFORM_PAGE_BUDGET_MS = 60_000;
+/** Por debajo de este presupuesto, un segundo intento no aporta. */
+const TIMEOUT_RETRY_MIN_BUDGET_MS = 1_000;
+
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 
 /**
@@ -127,14 +149,14 @@ export async function researchRequest<T>(
     return headers;
   };
 
-  const doFetch = async () => {
+  const doFetch = async (budgetMs?: number) => {
     const headers = await buildHeaders();
     const fetchInit = {
       ...requestInit,
       body: normalized.body ?? undefined,
       headers,
       cache: requestInit.cache ?? 'no-store',
-      signal: requestSignal(requestInit.signal, remainingMs()),
+      signal: requestSignal(requestInit.signal, budgetMs ?? remainingMs()),
     };
     // Scope to the verified signed principal, language and every other stable
     // header. A fresh nonce/signature does not make an otherwise identical GET
@@ -198,19 +220,43 @@ export async function researchRequest<T>(
       }
     }
   } catch (error) {
-    const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
-    const abortedByCaller = error instanceof DOMException && error.name === 'AbortError';
-    const detail = timedOut
-      ? `timeout de ${timeoutMs} ms`
-      : abortedByCaller
-        ? 'cancelado por el llamador'
-        : 'fetch fallido';
-    logCall(detail);
-    throw new ExternalAPIError(
-      `Research engine unavailable for ${path} (${detail}); reintenta en unos segundos.`,
-      'research-engine',
-      error,
+    const mapFetchError = (cause: unknown, budgetMs: number): ExternalAPIError => {
+      const timedOut = cause instanceof DOMException && cause.name === 'TimeoutError';
+      const abortedByCaller = cause instanceof DOMException && cause.name === 'AbortError';
+      const detail = timedOut
+        ? `timeout de ${budgetMs} ms`
+        : abortedByCaller
+          ? 'cancelado por el llamador'
+          : 'fetch fallido';
+      logCall(detail);
+      return new ExternalAPIError(
+        `Research engine unavailable for ${path} (${detail}); reintenta en unos segundos.`,
+        'research-engine',
+        cause,
+      );
+    };
+    // Solo el timeout PROPIO de una lectura idempotente: la cancelación del
+    // llamador y los fallos de red no reintentan aquí (el motor caído ya lo
+    // cubre el reintento automático de la página).
+    const retryableTimeout =
+      error instanceof DOMException && error.name === 'TimeoutError'
+      && (method === 'GET' || method === 'HEAD')
+      && !requestInit.signal?.aborted;
+    const retryBudgetMs = Math.min(
+      timeoutMs,
+      TIMEOUT_RETRY_BUDGET_CAP_MS,
+      PLATFORM_PAGE_BUDGET_MS - timeoutMs - TIMEOUT_RETRY_BACKOFF_MS,
     );
+    if (!retryableTimeout || retryBudgetMs < TIMEOUT_RETRY_MIN_BUDGET_MS) throw mapFetchError(error, timeoutMs);
+    // Sin log intermedio: el contrato de telemetría es UNA línea por request
+    // (test pineado); solo se loguea el desenlace final.
+    await new Promise((resolve) => setTimeout(resolve, TIMEOUT_RETRY_BACKOFF_MS));
+    if (requestInit.signal?.aborted) throw mapFetchError(error, timeoutMs);
+    try {
+      response = await doFetch(retryBudgetMs);
+    } catch (retryError) {
+      throw mapFetchError(retryError, retryBudgetMs);
+    }
   }
 
   logCall(String(response.status));

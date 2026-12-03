@@ -98,10 +98,88 @@ describe('researchRequest', () => {
         expect(err.message).not.toContain('10.0.0.5');
     });
     it('timeout y cancelación se distinguen en el mensaje', async () => {
-        fetchMock.mockRejectedValueOnce(new DOMException('t', 'TimeoutError'));
+        // GET con timeout agota su reintento único: el mensaje sigue siendo el del timeout.
+        fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
         expect(((await researchRequest('/api/x', { timeoutMs: 777 }).catch((e: unknown) => e)) as Error).message).toContain('timeout de 777 ms');
+        fetchMock.mockClear();
         fetchMock.mockRejectedValueOnce(new DOMException('a', 'AbortError'));
         expect(((await researchRequest('/api/x').catch((e: unknown) => e)) as Error).message).toContain('cancelado por el llamador');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it('timeout en GET reintenta una vez y se cura: el dato llega sin falsa alarma', async () => {
+        // Arranque en frío del motor (~10 s) contra el presupuesto rápido (8 s):
+        // el primer intento corta a los 8 s y el segundo ya responde.
+        vi.useFakeTimers();
+        fetchMock.mockRejectedValueOnce(new DOMException('t', 'TimeoutError')).mockResolvedValueOnce(res(200, { ok: true }));
+        const p = researchRequest('/api/portfolio/summary');
+        await vi.advanceTimersByTimeAsync(1100);
+        await expect(p).resolves.toEqual({ ok: true });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    it('timeout en POST NO reintenta (no duplicar operaciones)', async () => {
+        fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
+        await expect(researchRequest('/api/x', { method: 'POST', body: '{}' })).rejects.toMatchObject({ name: 'ExternalAPIError' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it('dos timeouts seguidos: error y solo 2 llamadas (un reintento como mucho)', async () => {
+        vi.useFakeTimers();
+        fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
+        const p = researchRequest('/api/x', { timeoutMs: 5000 });
+        const assertion = expect(p).rejects.toMatchObject({ name: 'ExternalAPIError' });
+        await vi.advanceTimersByTimeAsync(1100);
+        await assertion;
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    it('caller ya en el presupuesto de página (60 s): NO reintenta (nunca supera el techo de Vercel)', async () => {
+        // getMarketThemes/getMoneyFlow usan timeoutMs 60_000: 60+1+8 = 69 s
+        // superaría el maxDuration efectivo de 60 s y Vercel devolvería un 504 crudo.
+        fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
+        await expect(researchRequest('/api/x', { timeoutMs: 60_000 })).rejects.toMatchObject({ name: 'ExternalAPIError' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it('señal del llamador ya abortada: NO reintenta y falla sin esperar el backoff', async () => {
+        // Sin la guarda en retryableTimeout, el error tardaría 1 s (backoff) en salir.
+        vi.useFakeTimers();
+        const controller = new AbortController();
+        controller.abort();
+        fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
+        let settled = false;
+        const p = researchRequest('/api/x', { signal: controller.signal }).catch((e: unknown) => { settled = true; return e; });
+        await vi.advanceTimersByTimeAsync(0);
+        const err = await p;
+        expect(settled).toBe(true);
+        expect(err).toMatchObject({ name: 'ExternalAPIError' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it('abort durante el backoff: no hay segundo intento', async () => {
+        vi.useFakeTimers();
+        const controller = new AbortController();
+        fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
+        const p = researchRequest('/api/x', { signal: controller.signal });
+        const assertion = expect(p).rejects.toMatchObject({ name: 'ExternalAPIError' });
+        await vi.advanceTimersByTimeAsync(500);
+        controller.abort();
+        await vi.advanceTimersByTimeAsync(600);
+        await assertion;
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it('el mensaje final nombra el presupuesto del intento que agotó (el del reintento, no el original)', async () => {
+        vi.useFakeTimers();
+        fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
+        const p = researchRequest('/api/x', { timeoutMs: 30_000 });
+        const assertion = expect(p).rejects.toThrow('timeout de 8000 ms');
+        await vi.advanceTimersByTimeAsync(1100);
+        await assertion;
+    });
+    it('el segundo intento queda acotado a 8 s aunque el presupuesto sea mayor', async () => {
+        vi.useFakeTimers();
+        const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+        fetchMock.mockRejectedValueOnce(new DOMException('t', 'TimeoutError')).mockResolvedValueOnce(res(200, { ok: true }));
+        const p = researchRequest('/api/x', { timeoutMs: 30_000 });
+        await vi.advanceTimersByTimeAsync(1100);
+        await expect(p).resolves.toEqual({ ok: true });
+        expect(timeoutSpy).toHaveBeenLastCalledWith(8000);
+        timeoutSpy.mockRestore();
     });
     it('429 en GET reintenta una vez tras Retry-After', async () => {
         vi.useFakeTimers();
