@@ -184,7 +184,7 @@ def test_redirect_loop_fails_closed(script, tmp_path):
         return 302, "", b"", url
 
     entry, result = _run_one(script, tmp_path, loop)
-    assert len(calls) == script.MAX_REDIRECTS + 1
+    assert len(calls) == 4
     assert result["failed"] == [entry.id] and not (tmp_path / entry.inbox_filename).exists()
 
 
@@ -285,3 +285,144 @@ def test_index_pending_reports_what_is_not_queued_and_errors(script, pdb, tmp_pa
     )
     assert out["not_in_queue"] == ["sec-fund-fees"]  # el ya indexado no cuenta como fallo
     assert [e["title"] for e in out["errors"]] == ["cnmv-guia-etf"] and not out["indexed"]
+
+
+def _hops(script, tmp_path, n_redirects):
+    entries = _entries(script, {"sec-etfs"})
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        if len(calls) <= n_redirects:
+            return 301, "", b"", f"/r{len(calls)}.html"
+        return 200, "text/html", b"ok", ""
+
+    result = script.fetch_missing(
+        entries, tmp_path, http_get=get, robots_ok=lambda u: True, sleep=lambda s: None
+    )
+    return result
+
+
+def test_three_redirects_pass_and_four_fail(script, tmp_path):
+    assert _hops(script, tmp_path / "a", 3)["fetched"] == ["sec-etfs"]
+    assert _hops(script, tmp_path / "b", 4)["failed"] == ["sec-etfs"]
+
+
+def test_real_getter_does_not_follow_a_302(script, monkeypatch):
+    import httpx
+
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"location": "http://evil.example/x"})
+
+    real_stream = httpx.stream
+    transport = httpx.MockTransport(handler)
+
+    import contextlib
+
+    @contextlib.contextmanager
+    def stream(method, url, **kw):
+        assert kw.get("follow_redirects") is False
+        with (
+            httpx.Client(transport=transport) as client,
+            client.stream(method, url, headers=kw.get("headers")) as r,
+        ):
+            yield r
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    status, _ctype, body, location = script._real_http_get("https://www.investor.gov/a.html")
+    assert (status, body, location) == (302, b"", "http://evil.example/x")
+    assert seen == ["https://www.investor.gov/a.html"]
+    assert real_stream is not None
+
+
+def test_real_robots_check_does_not_follow_redirects(script, monkeypatch):
+    import httpx
+
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"location": "https://other.example/robots.txt"})
+
+    transport = httpx.MockTransport(handler)
+    real_get = httpx.get
+
+    def get(url, **kw):
+        assert kw.get("follow_redirects") is False
+        with httpx.Client(transport=transport) as client:
+            return client.get(url, headers=kw.get("headers"))
+
+    monkeypatch.setattr(httpx, "get", get)
+    assert script._real_robots_ok("https://www.investor.gov/a.html") is False
+    assert seen == ["https://www.investor.gov/robots.txt"] and real_get is not None
+
+
+def test_main_index_exits_nonzero_when_a_source_is_left_out(script, tmp_path, monkeypatch, capsys):
+    import app.core.database as database
+
+    class FakeDb:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(database, "SessionLocal", lambda: FakeDb())
+    monkeypatch.setattr(
+        script,
+        "index_pending",
+        lambda db, entries, inbox, **kw: {"indexed": [], "errors": [], "not_in_queue": ["sec-etfs"]},
+    )
+    from app.services.knowledge_rag import runtime
+
+    for name in ("make_store", "make_embedder", "make_extractor", "chunk_config"):
+        monkeypatch.setattr(runtime, name, lambda *a, **k: object())
+    monkeypatch.setattr(runtime, "make_counter", lambda *a, **k: object())
+    monkeypatch.setattr("sys.argv", ["x", "--owner-tenant", "2", "--inbox", str(tmp_path), "--index"])
+    with pytest.raises(SystemExit) as exc:
+        script.main()
+    assert exc.value.code == 1
+    assert json.loads(capsys.readouterr().out)["index"]["not_in_queue"] == ["sec-etfs"]
+
+
+def test_main_index_exits_zero_when_everything_is_indexed(script, tmp_path, monkeypatch, capsys):
+    import app.core.database as database
+    from app.services.knowledge_rag import runtime
+
+    class FakeDb:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(database, "SessionLocal", lambda: FakeDb())
+    monkeypatch.setattr(
+        script,
+        "index_pending",
+        lambda db, entries, inbox, **kw: {"indexed": [{"source_id": 1}], "errors": [], "not_in_queue": []},
+    )
+    for name in ("make_store", "make_embedder", "make_extractor", "chunk_config", "make_counter"):
+        monkeypatch.setattr(runtime, name, lambda *a, **k: object())
+    monkeypatch.setattr("sys.argv", ["x", "--owner-tenant", "2", "--inbox", str(tmp_path), "--index"])
+    script.main()
+    assert json.loads(capsys.readouterr().out)["index"]["indexed"] == [{"source_id": 1}]
+
+
+def test_main_index_exits_nonzero_on_per_source_errors(script, tmp_path, monkeypatch, capsys):
+    import app.core.database as database
+    from app.services.knowledge_rag import runtime
+
+    class FakeDb:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(database, "SessionLocal", lambda: FakeDb())
+    monkeypatch.setattr(
+        script,
+        "index_pending",
+        lambda db, entries, inbox, **kw: {"indexed": [], "errors": [{"source_id": 1}], "not_in_queue": []},
+    )
+    for name in ("make_store", "make_embedder", "make_extractor", "chunk_config", "make_counter"):
+        monkeypatch.setattr(runtime, name, lambda *a, **k: object())
+    monkeypatch.setattr("sys.argv", ["x", "--owner-tenant", "2", "--inbox", str(tmp_path), "--index"])
+    with pytest.raises(SystemExit) as exc:
+        script.main()
+    assert exc.value.code == 1
