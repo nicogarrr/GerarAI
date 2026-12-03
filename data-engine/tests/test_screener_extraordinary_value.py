@@ -75,6 +75,43 @@ def test_margen_395_marca_extraordinary_y_sigue_cumpliendo(db):
     assert "extraordinary" not in rows["NORM"]["criteria"][0]
 
 
+def test_tabla_de_umbrales_literal():
+    """La tabla aprobada (margenes 1, yield 0,25, crecimiento 3, ROE 1, ROA 0,5)
+    no se mueve sin tocar este test a proposito."""
+    assert {
+        "gross_margin": Decimal("1"),
+        "operating_margin": Decimal("1"),
+        "net_margin": Decimal("1"),
+        "fcf_margin": Decimal("1"),
+        "dividend_yield_ttm": Decimal("0.25"),
+        "revenue_growth": Decimal("3"),
+        "roe": Decimal("1"),
+        "roa": Decimal("0.5"),
+    } == PLAUSIBILITY_LIMITS
+
+
+def test_yield_200_73_marca_extraordinary_y_sigue_cumpliendo(db):
+    company = _company(db, "YLD")
+    _metric(db, company, "dividend_yield_ttm", "2.0073")  # AIV 12m 200,73 %
+    db.commit()
+    result = ScreenerService().run(db, criteria=[{"left": "dividend_yield_ttm", "operator": ">", "right": "0.04"}])
+    (row,) = [r for r in result["results"] if r["ticker"] == "YLD"]
+    assert row["matched"] is True
+    assert row["criteria"][0]["passed"] is True
+    assert row["criteria"][0]["extraordinary"] is True
+
+
+def test_valor_extremo_que_no_cumple_no_marca(db):
+    """B13: la marca acompana al cumple; un NO CUMPLE ya se explica solo."""
+    company = _company(db, "NEG")
+    _metric(db, company, "net_margin", "-3.951")
+    db.commit()
+    result = ScreenerService().run(db, criteria=[{"left": "net_margin", "operator": ">", "right": "0.1"}])
+    (row,) = [r for r in result["results"] if r["ticker"] == "NEG"]
+    assert row["criteria"][0]["passed"] is False
+    assert "extraordinary" not in row["criteria"][0]
+
+
 def test_formula_compuesta_no_hereda_la_marca(db):
     company = _company(db, "FORM")
     _metric(db, company, "net_margin", "3.951")
