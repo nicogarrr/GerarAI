@@ -1,0 +1,112 @@
+/**
+ * Presupuesto de módulos CLIENTE por ruta, medido desde el grafo de imports
+ * (sin `next build`, que no es viable en cajas pequeñas).
+ *
+ * Un módulo cuenta como cliente cuando él o un ancestro tiene el pragma
+ * 'use client' y no es un archivo 'use server' (Next lo sustituye por un stub
+ * RPC: ni sus bytes ni sus imports van al bundle del navegador). Los
+ * `import type` no emiten código y se ignoran. Los `import()` dinámicos se
+ * cuentan: son chunks aparte, pero siguen siendo JS de cliente que el
+ * navegador acaba descargando al usar la ruta.
+ *
+ * Los techos son los módulos contados HOY (2026-12-03, main dc67417, caminante
+ * corregido tras auditoría: la frontera 'use client' cuenta) más un
+ * margen del 15% (mínimo +3) para absorber crecimiento legítimo pequeño.
+ * Si una ruta necesita subir el techo de verdad: sube la constante de esa
+ * ruta en CEILINGS con la justificación en la descripción de la PR, como en
+ * los demás guards del repo. Bajar el techo cuando una ruta adelgaza es
+ * gratis y bienvenido.
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SRC_EXT = ['.tsx', '.ts', '.jsx', '.js'];
+const IMPORT_RE = /^\s*import\s+(?!type\b)(?:[^'"]*from\s+)?['"]([^'"]+)['"]/gm;
+const DYN_IMPORT_RE = /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+const USE_CLIENT_RE = /^\s*['"]use client['"]/m;
+const USE_SERVER_RE = /^\s*['"]use server['"]/m;
+
+function resolve(spec: string, fromFile: string): string | null {
+    let base: string;
+    if (spec.startsWith('@/')) base = path.join(ROOT, spec.slice(2));
+    else if (spec.startsWith('.')) base = path.resolve(path.dirname(fromFile), spec);
+    else return null; // paquete externo: el tree-shaking real solo se mide con build
+    for (const cand of [...SRC_EXT.map((e) => base + e), ...SRC_EXT.map((e) => path.join(base, `index${e}`)), base]) {
+        if (existsSync(cand)) return cand;
+    }
+    return null;
+}
+
+function read(f: string): string {
+    try { return readFileSync(f, 'utf-8'); } catch { return ''; }
+}
+
+/** Cuenta los módulos cliente alcanzables desde las entradas dadas. */
+function countClientModules(entries: string[]): number {
+    const client = new Set<string>();
+    const seen = new Set<string>();
+    const visit = (f: string, inClient: boolean): void => {
+        if (seen.has(f)) return;
+        seen.add(f);
+        const head = read(f).slice(0, 2000);
+        if (USE_SERVER_RE.test(head)) return; // stub RPC
+        // La frontera cuenta: un módulo 'use client' alcanzado desde uno
+        // servidor ES JS de navegador (no solo sus imports).
+        const here = inClient || USE_CLIENT_RE.test(head);
+        if (here) client.add(f);
+        const src = read(f);
+        for (const re of [IMPORT_RE, DYN_IMPORT_RE]) {
+            re.lastIndex = 0;
+            let m: RegExpExecArray | null;
+            while ((m = re.exec(src))) {
+                const r = resolve(m[1], f);
+                if (r) visit(r, here || re === DYN_IMPORT_RE);
+            }
+        }
+    };
+    for (const e of entries) {
+        const abs = path.join(ROOT, e);
+        if (existsSync(abs)) visit(abs, false);
+    }
+    return client.size;
+}
+
+const SHELL = ['app/layout.tsx', 'app/(root)/layout.tsx'];
+const shellCount = countClientModules(SHELL);
+
+/** Techo = número pineado +15% (mínimo +3). El número pineado es el de hoy. */
+function ceiling(pinned: number): number {
+    return pinned + Math.max(3, Math.ceil(pinned * 0.15));
+}
+
+const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 90 },
+    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 121 },
+    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 182 },
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 96 },
+    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 103 },
+    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 175 },
+    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 146 },
+    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 94 },
+    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 106 },
+    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 96 },
+];
+
+describe('client-module-budget-guard', () => {
+    it('el shell compartido coincide con el número pineado (sanidad del caminante)', () => {
+        // El pin se lee de CEILINGS (fuente única): subir el techo del shell
+        // por crecimiento legítimo también actualiza esta sanidad.
+        const shellPin = CEILINGS.find((c) => c.name.startsWith('shell'))!.pinned;
+        assert.equal(shellCount, shellPin, `el caminante cuenta ${shellCount} módulos en el shell y el pin es ${shellPin}; si el código del caminante no cambió, actualiza el pin en CEILINGS (ver cabecera)`);
+    });
+    for (const { name, entries, pinned } of CEILINGS) {
+        it(`${name}: <= ${ceiling(pinned)} módulos cliente (pineado ${pinned} +15%)`, () => {
+            const count = countClientModules(entries);
+            assert.ok(count <= ceiling(pinned), `${name} tiene ${count} módulos cliente y el techo es ${ceiling(pinned)} (pin ${pinned}). Si el crecimiento es legítimo, sube el pin en CEILINGS con justificación en la PR.`);
+        });
+    }
+});
