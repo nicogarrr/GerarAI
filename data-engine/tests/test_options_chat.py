@@ -136,3 +136,86 @@ def test_chat_asks_for_missing_inputs_end_to_end(db):
 def test_price_fields_reject_a_percent_sign():
     answer = options_answer(FULL.replace("spot 100,", "spot 100%,")).answer
     assert "spot" in answer and "Precio teorico por accion" not in answer
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "¿Qué son las griegas de una opción?",
+        "¿Cuánto vale mi posición en opciones?",
+        "Calcula la rentabilidad de mis opciones sobre acciones de la empresa",
+        "valora las opciones sobre acciones que me dio mi empresa",
+        "¿cuánto vale una put protectora?",
+        "calcula el delta de una call a 2 años",  # un solo dato numerico: no se secuestra
+    ],
+)
+def test_conceptual_or_portfolio_questions_are_not_hijacked(question):
+    assert options_answer(question) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "¿Qué son las griegas de una opción?",
+        "¿Cuánto vale mi posición en opciones?",
+        "valora las opciones sobre acciones que me dio mi empresa",
+        "¿cuánto vale una put protectora?",
+    ],
+)
+def test_chat_does_not_route_those_to_the_options_tool(db, question):
+    resp = asyncio.run(ChatService().answer(db, question, "portfolio", None))
+    assert not str(resp.llm_trace.get("path", "")).startswith("options_")
+
+
+def test_two_labelled_inputs_are_enough_to_intercept_and_ask():
+    answer = options_answer("calcula las griegas de una call con spot 100 y strike 100").answer
+    assert "no voy a suponer" in answer
+
+
+def test_invalid_branch_carries_the_warning():
+    assert "modelo europeo" in options_answer(FULL.replace("spot 100", "spot 0")).answer
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        FULL.replace("volatilidad 20%", "volatilidad 2000%"),
+        FULL.replace("1 año", "50 años"),
+        FULL.replace("tipo 3%", "tipo 300%"),
+        FULL.replace("dividendo 0%", "dividendo 150%"),
+    ],
+)
+def test_out_of_range_inputs_are_refused_with_the_warning(question):
+    r = options_answer(question)
+    assert r.llm_trace["path"] == "options_invalid" and "fuera de rango" in r.answer
+    assert "modelo europeo" in r.answer
+
+
+def test_limits_are_inclusive():
+    ok = FULL.replace("volatilidad 20%", "volatilidad 300%").replace("1 año", "30 años")
+    assert options_answer(ok).llm_trace["path"] == "options_education"
+
+
+def test_no_negative_zero_is_printed():
+    answer = options_answer(FULL.replace("volatilidad 20%", "volatilidad 0,01%")).answer
+    assert "-0,0000" not in answer
+
+
+def test_dca_wins_when_the_question_names_dca_levels(db):
+    resp = asyncio.run(
+        ChatService().answer(
+            db, "niveles DCA y griegas de una call con spot 100 y strike 100", "portfolio", None
+        )
+    )
+    assert not str(resp.llm_trace.get("path", "")).startswith("options_")
+
+
+def test_other_scopes_also_reach_the_tool(db):
+    resp = asyncio.run(ChatService().answer(db, FULL, "general", None))
+    assert resp.llm_trace["path"] == "options_education"
+
+
+def test_tiny_negative_values_format_without_negative_zero():
+    from app.services.options_chat import _es
+
+    assert _es(-0.00001) == "0,0000" and _es(-0.5, 2) == "-0,50"

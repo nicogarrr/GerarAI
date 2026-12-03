@@ -850,11 +850,6 @@ def answer_context_question(
     # «nivel/zona de compra» nombra el nivel DCA, no es una orden de compra.
     if _ORDER_RE.search(_DCA_RE.sub(" ", question)):
         return None
-    from app.services.options_chat import options_answer
-
-    options = options_answer(question)
-    if options is not None:
-        return options
     if _DCA_RE.search(question):
         # «¿Qué es el DCA?» pide la definición, no tus niveles guardados (antes
         # contestaba «Niveles DCA guardados…» o «Sin nivel DCA»).
@@ -864,6 +859,12 @@ def answer_context_question(
         if definition is not None:
             return _response([definition], [], "local_educational")
         return dca_answer(db, tenant, resolve_company())
+    # Despues de DCA (gana si la pregunta nombra niveles DCA) y antes del resto.
+    from app.services.options_chat import options_answer
+
+    options = options_answer(question)
+    if options is not None:
+        return options
     # La tesis tiene su propia respuesta (margen/escenarios PUBLICADOS).
     if _ENGINE_RE.search(question) and not re.search(r"(?i)\btesis\b", question):
         company = resolve_company()

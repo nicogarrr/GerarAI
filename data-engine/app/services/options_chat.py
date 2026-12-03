@@ -20,6 +20,10 @@ _CALC_RE = re.compile(
     r"black[\s-]?scholes|calcula\w*|valora\w*|cu[aá]nto\s+vale)\b"
 )
 # Numero sin separador de miles: «1.250,5» no casa y se pide de nuevo (ambiguo).
+MIN_LABELLED_INPUTS = 2
+MAX_VOL_PCT = 300.0
+MAX_YEARS = 30.0
+MAX_RATE_PCT = 100.0
 _NUM = r"(\d+(?:[.,]\d+)?)(?![\d.,]*\d)"
 _SEP = r"\s*(?:de|en|a|=|:)?\s*"
 
@@ -31,6 +35,7 @@ def _find(text: str, label: str, *, pct: bool = False) -> list[float]:
 
 
 def _es(value: float, digits: int = 4) -> str:
+    value = 0.0 if round(value, digits) == 0 else value  # sin «-0,0000»
     text = f"{value:,.{digits}f}".replace(",", "\x07").replace(".", ",").replace("\x07", ".")
     return text
 
@@ -83,6 +88,27 @@ def options_answer(question: str) -> ChatResponse | None:
         years.append(number if unit.startswith("a") else number / 12 if unit == "meses" else number / 365)
     years = sorted(set(years))
 
+    # Solo se interviene con datos numericos etiquetados (>= 2 de los 6): sin ellos la
+    # pregunta es conceptual o de la cartera y sigue su ruta normal.
+    labelled = sum(bool(v) for v in (spot, strike, years, rate, div, vol))
+    if labelled < MIN_LABELLED_INPUTS:
+        return None
+    out_of_range = (
+        any(v > MAX_VOL_PCT for v in vol)
+        or any(v > MAX_YEARS for v in years)
+        or any(abs(v) > MAX_RATE_PCT for v in rate)
+        or any(not 0 <= v <= MAX_RATE_PCT for v in div)
+    )
+    if out_of_range:
+        return _response(
+            [
+                f"Algun dato esta fuera de rango razonable (volatilidad hasta {MAX_VOL_PCT:.0f} %, plazo hasta "
+                f"{MAX_YEARS:.0f} años, tipo hasta ±{MAX_RATE_PCT:.0f} %, dividendo entre 0 y {MAX_RATE_PCT:.0f} %). "
+                "Revisalo, por ejemplo si pusiste 20 donde querias 20 %.",
+                _WARNING,
+            ],
+            "options_invalid",
+        )
     values = [
         (len(kinds) == 1, "tipo de opcion (call o put)"),
         (len(spot) == 1, _FIELDS[0]),
@@ -109,7 +135,10 @@ def options_answer(question: str) -> ChatResponse | None:
         greeks = european_greeks(inputs)
     except ValueError:
         return _response(
-            ["Los datos indicados no son validos (precios positivos, plazo y volatilidad no negativos)."],
+            [
+                "Los datos indicados no son validos (precios positivos, plazo y volatilidad no negativos).",
+                _WARNING,
+            ],
             "options_invalid",
         )
     lines = [
