@@ -287,6 +287,10 @@ class KnowledgeLibraryService:
         extension = _extension(filename, content_type)
         if extension not in SUPPORTED_EXTENSIONS:
             raise ValueError(f"Unsupported document extension: {extension}")
+        # La extraccion (Docling) de un PDF grande tarda minutos. Cerrar la
+        # transaccion de lectura antes evita IdleInTransactionSessionTimeout;
+        # tambien persiste una coleccion pendiente del llamador.
+        db.commit()
         parsed = self.parser._parse(content, filename, extension, content_type)
         if sum(len(block.text.strip()) for block in parsed.blocks) < 20:
             raise ValueError("Knowledge document parser produced too little text")

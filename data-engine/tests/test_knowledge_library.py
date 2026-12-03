@@ -209,3 +209,37 @@ def test_get_document_returns_chunk_count_and_none_for_missing_and_chunks_pagina
         with pytest.raises(HTTPException) as missing:
             routes.get_document(document.id + 999, db=db)
         assert missing.value.status_code == 404
+
+
+def test_ingesta_cierra_la_lectura_antes_del_parser(monkeypatch):
+    """Docling tarda minutos: la transaccion de lectura debe estar cerrada.
+
+    Con PDFs grandes la conexion moria por idle_in_transaction_session_timeout
+    (antologia de Marks, 3-dic-2026) y no se indexaba nada.
+    """
+    from app.models import Tenant
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        tenant = Tenant(external_id="parser-tx", name="Parser tx")
+        db.add(tenant)
+        db.commit()
+        db.info["tenant_id"] = tenant.id
+        service = KnowledgeLibraryService()
+        original = service.parser._parse
+        seen: list[bool] = []
+
+        def fake_parse(content, filename, extension, content_type):
+            seen.append(db.in_transaction())
+            return original(content, filename, extension, content_type)
+
+        monkeypatch.setattr(service.parser, "_parse", fake_parse)
+        service.ingest_bytes(
+            db,
+            title="Nota de prueba de transaccion",
+            content=b"Contenido suficiente para superar el minimo del parser.",
+            filename="transaccion.txt",
+            document_type="personal_note",
+        )
+        assert seen == [False]
