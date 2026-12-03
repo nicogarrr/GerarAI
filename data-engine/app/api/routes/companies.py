@@ -660,7 +660,11 @@ def _homonym_conflict(db: Session, ticker: str, verified_name: str) -> str | Non
     candidates = list(
         db.scalars(
             select(Company).where(
-                (Company.ticker == ticker) | (Company.ticker.like(f"{ticker}.%"))
+                (Company.ticker == ticker)
+                | Company.ticker.like(
+                    f"{ticker.replace('%', '\\%').replace('_', '\\_')}.%",
+                    escape="\\",
+                )
             )
         ).all()
     )
@@ -781,20 +785,33 @@ def _enrich_unnamed_card(
     """
     from app.services.company_identity_verification import (
         compare_identities,
+        is_us_exchange,
         name_carries_identity,
         names_compatible,
     )
 
     if name_carries_identity(getattr(company, "name", None), company.ticker):
         return None  # ficha con nombre: nada que enriquecer
+    exchange = (company.exchange or "").strip().upper()
+    if exchange != "UNKNOWN" and not is_us_exchange(company.exchange):
+        # Stub con bolsa no-US ya conocida (p.ej. BME): enriquecerla con el
+        # emisor SEC por pura coincidencia de ticker sería un falso aceptado.
+        return None
+    existing_cik = str(company.cik).zfill(10) if company.cik else None
     sec_entry, provider_profile, _error = run_from_any_context(_identity_lookup(ticker))
     verdict = compare_identities(ticker, sec_entry, provider_profile)
     if not verdict.verified or verdict.sec is None:
         return None
+    if existing_cik is not None and existing_cik != str(verdict.sec["cik"]).zfill(10):
+        return None  # conflicto de CIK: identidad ambigua, no escribir
     candidates = list(
         db.scalars(
             select(Company).where(
-                (Company.ticker == ticker) | (Company.ticker.like(f"{ticker}.%"))
+                (Company.ticker == ticker)
+                | Company.ticker.like(
+                    f"{ticker.replace('%', '\\%').replace('_', '\\_')}.%",
+                    escape="\\",
+                )
             )
         ).all()
     )

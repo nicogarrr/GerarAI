@@ -357,3 +357,72 @@ def test_unnamed_stub_homonym_with_identity_blocks_enrichment(monkeypatch):
         db.commit()
     finally:
         db.close()
+
+
+def _make_stub_with(exchange="UNKNOWN", cik=None) -> None:
+    db = SessionLocal()
+    try:
+        db.query(Company).filter(Company.ticker == STUB).delete()
+        db.add(Company(
+            ticker=STUB, name=STUB, exchange=exchange, currency="USD",
+            sector="Unknown", industry="Unknown", company_type="holding",
+            valuation_model="unassigned", special_sources=[], special_risks=[],
+            factor_tags=[], cik=cik,
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+
+def _drop_stub(*tickers) -> None:
+    db = SessionLocal()
+    try:
+        db.query(Company).filter(Company.ticker.in_(tickers)).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_unnamed_stub_with_conflicting_prior_cik_stays_untouched(monkeypatch):
+    """Stub con CIK previo DISTINTO del de SEC: identidad ambigua, no se
+    reescribe el nombre ni se toca el CIK (ficha incoherente si se hiciera)."""
+    _make_stub_with(cik="0009999999")
+    _mock_sources(monkeypatch, STUB_SEC, STUB_PROVIDER)
+    response = TestClient(main.app, headers={"X-CSRF-Token": generate_csrf_token()}).post(
+        "/api/companies/verify-identity", json={"ticker": STUB})
+    assert response.status_code == 200
+    card = _stub_card()
+    assert card.name == STUB
+    assert card.cik == "0009999999"
+    assert card.special_sources == []
+    _drop_stub(STUB)
+
+
+def test_unnamed_stub_with_same_prior_cik_is_enriched(monkeypatch):
+    """Stub con CIK previo IGUAL al de SEC: coherente, se enriquece y se
+    conserva el CIK."""
+    _make_stub_with(cik="0008888888")
+    _mock_sources(monkeypatch, STUB_SEC, STUB_PROVIDER)
+    response = TestClient(main.app, headers={"X-CSRF-Token": generate_csrf_token()}).post(
+        "/api/companies/verify-identity", json={"ticker": STUB})
+    assert response.status_code == 200
+    card = _stub_card()
+    assert card.name == "Stub Real Name Corp"
+    assert card.cik == "0008888888"
+    assert "identity:sec+finnhub" in card.special_sources
+    _drop_stub(STUB)
+
+
+def test_unnamed_stub_on_known_non_us_exchange_stays_untouched(monkeypatch):
+    """Stub name==ticker en bolsa no-US conocida (BME): NO se enriquece con
+    el emisor SEC por pura coincidencia de ticker (falso aceptado)."""
+    _make_stub_with(exchange="BME")
+    _mock_sources(monkeypatch, STUB_SEC, STUB_PROVIDER)
+    response = TestClient(main.app, headers={"X-CSRF-Token": generate_csrf_token()}).post(
+        "/api/companies/verify-identity", json={"ticker": STUB})
+    assert response.status_code == 200
+    card = _stub_card()
+    assert card.name == STUB
+    assert card.cik is None
+    assert card.special_sources == []
+    _drop_stub(STUB)
