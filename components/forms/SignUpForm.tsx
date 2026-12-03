@@ -1,6 +1,6 @@
 'use client';
 
-import {useForm} from "react-hook-form";
+import {useForm, type FieldErrors} from "react-hook-form";
 import {Button} from "@/components/ui/button";
 import InputField from "@/components/forms/InputField";
 import {useT} from "@/lib/i18n/client";
@@ -51,8 +51,30 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
             country: 'ES',
             acceptTerms: false,
         },
-        mode: 'onBlur'
+        mode: 'onBlur',
+        // Foco manual en onInvalid: RHF 7.92 movía el foco al checkbox de
+        // términos (último campo) aunque hubiera campos de texto inválidos
+        // antes (medido en prod 3-dic-2026, reproducido en jsdom).
+        shouldFocusError: false,
     }, );
+
+    // WCAG 3.3.1 / patrón WAI: el foco va al PRIMER campo inválido en el
+    // orden del formulario. El combobox de país no tiene id propio: se
+    // localiza por su clase de trigger.
+    const FIELD_FOCUS_ORDER: ReadonlyArray<{ name: keyof SignUpFormData; selector: string }> = [
+        { name: 'fullName', selector: '#fullName' },
+        { name: 'username', selector: '#username' },
+        { name: 'email', selector: '#email' },
+        { name: 'password', selector: '#password' },
+        // country no está: es inalcanzable como inválido (default 'ES',
+        // required y la UI no permite vaciarlo), así que ningún test podría
+        // matar un mutante en su selector.
+        { name: 'acceptTerms', selector: '#acceptTerms' },
+    ];
+    const onInvalid = (formErrors: FieldErrors<SignUpFormData>) => {
+        const first = FIELD_FOCUS_ORDER.find((field) => formErrors[field.name]);
+        if (first) document.querySelector<HTMLElement>(first.selector)?.focus();
+    };
 
     const onSubmit = async (data: SignUpFormData) => {
         setFormError(null);
@@ -143,7 +165,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 <AccessRequestForm />
                 <div className="mt-6"><FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" /></div>
             </> : (
-            <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+            <form method="post" onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5">
                 <InputField
                     name="fullName"
                     label={t('auth.signUp.fullNameLabel')}
