@@ -35,6 +35,10 @@ def _session() -> Session:
     session.add(Document(
         company_id=company.id, title="Comunicado 1", source_type="ir_news",
         source_url=URL, metadata_={}, tenant_id="tenant-test",
+        # Fila con contenido real: solo checksum/bytes cuentan como
+        # conocida (una ficha de metadata ya no bloquea la descarga).
+        checksum="d41d8cd98f00b204e9800998ecf8427e",
+        storage_uri="s3://research/krknf/comunicado-1.pdf",
     ))
     session.commit()
     return session
