@@ -137,9 +137,16 @@ export default function ImportIBKRButton({ userId }: ImportIBKRButtonProps) {
     const [isImporting, setIsImporting] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    // Guarda síncrona: el Reintentar del toast reentra en handleImport sin
+    // pasar por el botón disabled, y el state no vale aquí (se actualiza en
+    // el siguiente render). Sin ella, un Reintentar durante una importación
+    // en curso lanzaba una segunda importación (auditoría de #6596).
+    const busyRef = useRef(false);
     const router = useRouter();
 
     async function handleImport() {
+        if (busyRef.current) return;
+        busyRef.current = true;
         try {
             setIsImporting(true);
             const result = await importFromIBKR(userId);
@@ -149,7 +156,9 @@ export default function ImportIBKRButton({ userId }: ImportIBKRButtonProps) {
             // La vía Flex no pide nada al usuario: el Reintentar repite tal cual.
             showErrorToast(error, { onRetry: handleImport });
         } finally {
-            // Small delay to allow the page to refresh
+            // La guarda se libera al asentar la petición (ya no hay nada en
+            // curso); el segundo de cortesía es solo visual, para el refresh.
+            busyRef.current = false;
             setTimeout(() => setIsImporting(false), 1000);
         }
     }
@@ -163,6 +172,8 @@ export default function ImportIBKRButton({ userId }: ImportIBKRButtonProps) {
             toast.error(problem, { duration: 10000 });
             return;
         }
+        if (busyRef.current) return;
+        busyRef.current = true;
         const isCsv = file.name.toLowerCase().endsWith('.csv');
         setIsUploading(true);
         try {
@@ -176,6 +187,7 @@ export default function ImportIBKRButton({ userId }: ImportIBKRButtonProps) {
         } catch (error) {
             showErrorToast(error);
         } finally {
+            busyRef.current = false;
             setIsUploading(false);
         }
     }
