@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models.entities import Base, Company, Document, FinancialFact, Tenant
 from app.services.filing_intelligence import KEY
-from app.services.filing_yoy_service import comparison
+from app.services.filing_yoy_service import SEC_DOWNLOAD_UNAVAILABLE, comparison
 
 
 @pytest.fixture
@@ -48,6 +48,33 @@ def fact(db, metric, value, period, source=None, **kw):
 
 def test_no_documents_is_insufficient(db):
     assert comparison(db, db.info["company_id"], "10-K", 1)["status"] == "insufficient_data"
+
+
+def test_missing_reason_declares_sec_download_cause_for_sec_filer(db):
+    company = db.get(Company, db.info["company_id"])
+    company.cik = "0000320193"
+    db.flush()
+    result = comparison(db, db.info["company_id"], "10-K", 1)
+    assert result["reason"] == (
+        "Sin 10-K oficial de la SEC guardado para esta empresa." + SEC_DOWNLOAD_UNAVAILABLE
+    )
+
+
+def test_missing_reason_stays_generic_without_cik(db):
+    # Sin CIK no es emisor SEC: un 10-K/10-Q no existe como documento
+    # descargable de sec.gov y no se declara la causa de despliegue.
+    result = comparison(db, db.info["company_id"], "10-Q", 1)
+    assert result["reason"] == "Sin 10-Q oficial de la SEC guardado para esta empresa."
+
+
+def test_page_out_of_range_with_documents_keeps_generic_reason(db):
+    doc(db, "2026-09-30", n=1)
+    company = db.get(Company, db.info["company_id"])
+    company.cik = "0000320193"
+    db.flush()
+    result = comparison(db, db.info["company_id"], "10-K", 5)
+    assert result["status"] == "insufficient_data"
+    assert result["reason"] == "Sin 10-K oficial de la SEC guardado para esta empresa."
 
 
 def test_pairs_annual_figures_with_source_and_derived_change(db):
