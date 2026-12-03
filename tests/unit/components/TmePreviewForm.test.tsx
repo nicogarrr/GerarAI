@@ -47,13 +47,34 @@ describe('TmePreviewForm validacion del TME', () => {
         expect(screen.queryByRole('button', { name: 'Quitar TME' })).not.toBeInTheDocument();
     });
 
-    it('error del backend: toast y no se marca como aplicado', async () => {
+    it('error inesperado del backend: aviso visible junto al campo, sin toast, y no se marca como aplicado', async () => {
         preview.mockRejectedValue(new Error('boom'));
         const { onPreview } = setup();
         submit('19');
-        await waitFor(() => expect(showError).toHaveBeenCalled());
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('boom');
+        expect(screen.getByLabelText(/TME de la base liquidable/)).toHaveAttribute('aria-describedby', alert.id);
+        expect(showError).not.toHaveBeenCalled();
         expect(onPreview).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: 'Quitar TME' })).not.toBeInTheDocument();
+    });
+
+    it.each([['Failed to fetch'], ['Failed to find Server Action']])('fallo accionable (%s): aviso visible y además toast con acción', async (message) => {
+        preview.mockRejectedValue(new Error(message));
+        setup();
+        submit('19');
+        await screen.findByRole('alert');
+        await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
+    });
+
+    it('el aviso del backend se limpia al reintentar', async () => {
+        preview.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ ok: true });
+        setup();
+        submit('19');
+        await screen.findByRole('alert');
+        fireEvent.click(screen.getByRole('button', { name: 'Calcular vista previa' }));
+        await screen.findByRole('button', { name: 'Quitar TME' });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('un error de validacion se borra al volver a escribir', () => {

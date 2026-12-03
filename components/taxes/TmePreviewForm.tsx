@@ -6,6 +6,7 @@ import { previewTaxFiling, type TaxRecord } from '@/lib/actions/taxes.actions';
 import { parseLocalizedNumber } from '@/lib/i18n/parse-number';
 import { useT, useLocale } from '@/lib/i18n/client';
 import { showErrorToast } from '@/lib/toast';
+import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
 
 export default function TmePreviewForm({ year, onPreview, onReset }: {
     year: number;
@@ -32,7 +33,10 @@ export default function TmePreviewForm({ year, onPreview, onReset }: {
             onPreview(await previewTaxFiling(year, percent));
             setApplied(true);
         } catch (cause) {
-            showErrorToast(cause);
+            // Aviso siempre visible junto al campo; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
+            setError(getFriendlyErrorMessage(cause, { locale }));
+            const kind = classifyError(cause);
+            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause);
         } finally {
             setBusy(false);
         }
