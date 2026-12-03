@@ -1,0 +1,254 @@
+"""Guarda de identidad SEC en el atajo de la tesis (review_theses).
+
+Prod 3-dic-2026: review_theses generó tesis de AI (Airtificial, BME) con hechos
+de C3.ai (CIK 1577526) porque thesis_evidence_service resolvía el CIK solo por
+ticker y escribía hechos y filings sin contrastar la razón social. La guarda es
+la MISMA regla que la ingesta completa (#4528, sec_identity_mismatch): sin
+identidad probada no se escribe ni hecho ni documento ni filing.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
+
+from app.models.entities import Base, Company, Document, FinancialFact
+from app.services.thesis_evidence_service import ThesisEvidenceService
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = "tenant-test"
+        yield session
+
+
+def _company(db: Session, ticker: str, name: str, *, exchange: str, currency: str = "EUR", cik=None) -> Company:
+    company = Company(
+        ticker=ticker, name=name, exchange=exchange, currency=currency,
+        sector="S", industry="I", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[],
+        cik=cik,
+    )
+    db.add(company)
+    db.commit()
+    return company
+
+
+def _gaap_payload(cik: int, entity: str) -> dict:
+    return {
+        "cik": cik,
+        "entityName": entity,
+        "facts": {
+            "us-gaap": {
+                "Revenues": {
+                    "units": {
+                        "USD": [
+                            {"form": "10-K", "val": 250268000, "start": "2025-05-01",
+                             "end": "2026-04-30", "fy": "2026", "fp": "FY", "filed": "2026-06-15"},
+                        ]
+                    }
+                }
+            }
+        },
+    }
+
+
+def _sec_rows(db: Session, company: Company):
+    facts = db.scalar(select(func.count()).select_from(FinancialFact).where(
+        FinancialFact.company_id == company.id, FinancialFact.source_type == "SEC"))
+    docs = db.scalar(select(func.count()).select_from(Document).where(
+        Document.company_id == company.id, Document.source_type == "SEC"))
+    return facts, docs
+
+
+@pytest.mark.parametrize(("ticker", "name", "cik", "entity"), [
+    ("AI", "AIRTIFICIAL INTELLIGENCE STRUCTURES SA", 1577526, "C3.ai, Inc."),
+    ("PRM", "PRIM, S.A.", 1880319, "Perimeter Solutions, Inc."),
+])
+def test_foreign_homonym_writes_nothing(db, monkeypatch, ticker, name, cik, entity):
+    """El CIK resuelto solo por ticker es de OTRO emisor: ni hecho ni documento."""
+    company = _company(db, ticker, name, exchange="BME")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda _cik: _gaap_payload(cik, entity))
+
+    block = service._ingest_fundamentals(db, company, str(cik).zfill(10))
+
+    assert block["status"] == "pending"
+    assert block["identity_rejected"] is True
+    assert _sec_rows(db, company) == (0, 0)
+
+
+def test_us_listing_without_cik_ingests_by_ticker(db, monkeypatch):
+    """Legítimo: bolsa US, sin cik en ficha; el ticker de EDGAR identifica al emisor."""
+    company = _company(db, "ACME", "Acme Corp", exchange="NASDAQ NMS", currency="USD")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda _cik: _gaap_payload(777, "ACME CORP"))
+
+    block = service._ingest_fundamentals(db, company, "0000000777")
+
+    assert block["status"] == "ok"
+    assert block["identity_verified"] is True
+    facts, docs = _sec_rows(db, company)
+    assert facts == 1 and docs == 1
+    revenue = db.scalar(select(FinancialFact).where(
+        FinancialFact.company_id == company.id, FinancialFact.source_type == "SEC"))
+    assert revenue.value == Decimal("250268000")
+
+
+def test_foreign_listing_with_compatible_name_ingests(db, monkeypatch):
+    """Legítimo 20-F: listado no US pero la razón social SEC casa con la ficha."""
+    company = _company(db, "BFA", "Banco Alfa, S.A.", exchange="BME")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda _cik: _gaap_payload(888, "BANCO ALFA SA"))
+
+    block = service._ingest_fundamentals(db, company, "0000000888")
+
+    assert block["status"] == "ok"
+    assert block["identity_verified"] is True
+    assert _sec_rows(db, company) == (1, 1)
+
+
+def test_fallback_keeps_identity_verdict(db, monkeypatch):
+    """El veredicto SEC sobrevive al fallback de fuentes (lo lee collect para filings)."""
+    company = _company(db, "AI", "AIRTIFICIAL INTELLIGENCE STRUCTURES SA", exchange="BME")
+    monkeypatch.setattr(
+        ThesisEvidenceService, "_ingest_fundamentals",
+        lambda self, db, c, cik: {"status": "pending", "source": "SEC EDGAR companyfacts",
+                                  "detail": "homónimo", "identity_rejected": True},
+    )
+    monkeypatch.setattr(
+        "app.services.fundamentals_fallback.ingest_with_fallback",
+        lambda db, c, sec_block: {"status": "ok", "source": "ESEF/CNMV guardado"},
+    )
+    monkeypatch.setattr(
+        "app.services.fundamentals_fallback.fill_bridge_gaps", lambda db, c: []
+    )
+
+    block = ThesisEvidenceService()._ingest_fundamentals_with_fallback(db, company, "0001577526")
+
+    assert block["status"] == "ok"  # el fallback oficial sí aporta
+    assert block["identity_rejected"] is True  # pero el CIK homónimo queda marcado
+
+
+def _isolate_collect(service, monkeypatch):
+    monkeypatch.setattr(service, "_ingest_market", lambda db, c: {"status": "pending"})
+    monkeypatch.setattr(service, "_collect_news", lambda db, c: {"status": "pending"})
+    monkeypatch.setattr(service, "_collect_earnings", lambda db, c: {"status": "pending"})
+    monkeypatch.setattr(service, "_collect_transcript", lambda db, c: {"status": "pending"})
+    monkeypatch.setattr(service, "_ingest_ir", lambda db, c: {"status": "pending"})
+    monkeypatch.setattr(service, "_collect_recent_events", lambda db, c, ir: {"status": "pending"})
+    monkeypatch.setattr(service, "_collect_external_theses", lambda db, c: {"status": "pending"})
+    monkeypatch.setattr(service, "_collect_ownership", lambda db, c: {})
+
+
+def test_collect_rejects_homonym_for_facts_and_filings(db, monkeypatch):
+    """collect: homónimo -> cik pending, filings sin CIK, y nada escrito."""
+    company = _company(db, "AI", "AIRTIFICIAL INTELLIGENCE STRUCTURES SA", exchange="BME")
+    service = ThesisEvidenceService()
+    _isolate_collect(service, monkeypatch)
+    monkeypatch.setattr(service, "_fetch_cik", lambda ticker: "0001577526")
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda _cik: _gaap_payload(1577526, "C3.ai, Inc."))
+    monkeypatch.setattr(
+        "app.services.fundamentals_fallback.ingest_with_fallback",
+        lambda db, c, sec_block: sec_block,
+    )
+    monkeypatch.setattr("app.services.fundamentals_fallback.fill_bridge_gaps", lambda db, c: [])
+    filings_seen: list[str | None] = []
+    monkeypatch.setattr(
+        service, "_ingest_filings",
+        lambda db, c, cik: filings_seen.append(cik) or {"status": "pending"},
+    )
+
+    bundle = service.collect(db, company)
+
+    assert filings_seen == [None]
+    assert bundle["sources"]["cik"]["status"] == "pending"
+    assert bundle["sources"]["fundamentals"]["identity_rejected"] is True
+    assert _sec_rows(db, company) == (0, 0)
+
+
+def test_collect_without_identity_proof_gates_filings(db, monkeypatch):
+    """CIK resuelto por ticker pero companyfacts caído: identidad NO probada,
+    fail closed: tampoco entran filings."""
+    company = _company(db, "ACME", "Acme Corp", exchange="NASDAQ NMS", currency="USD")
+    service = ThesisEvidenceService()
+    _isolate_collect(service, monkeypatch)
+    monkeypatch.setattr(service, "_fetch_cik", lambda ticker: "0000000777")
+    monkeypatch.setattr(
+        ThesisEvidenceService, "_ingest_fundamentals",
+        lambda self, db, c, cik: {"status": "pending", "source": "SEC EDGAR companyfacts",
+                                  "detail": "EDGAR inaccesible ahora mismo."},
+    )
+    monkeypatch.setattr(
+        "app.services.fundamentals_fallback.ingest_with_fallback",
+        lambda db, c, sec_block: sec_block,
+    )
+    monkeypatch.setattr("app.services.fundamentals_fallback.fill_bridge_gaps", lambda db, c: [])
+    filings_seen: list[str | None] = []
+    monkeypatch.setattr(
+        service, "_ingest_filings",
+        lambda db, c, cik: filings_seen.append(cik) or {"status": "pending"},
+    )
+
+    service.collect(db, company)
+
+    assert filings_seen == [None]
+
+
+def test_collect_with_card_cik_keeps_filings(db, monkeypatch):
+    """El CIK de la ficha ya probó su identidad al escribirse: filings normales."""
+    company = _company(db, "ACME", "Acme Corp", exchange="NASDAQ NMS", currency="USD", cik="0000000777")
+    service = ThesisEvidenceService()
+    _isolate_collect(service, monkeypatch)
+    monkeypatch.setattr(
+        ThesisEvidenceService, "_ingest_fundamentals",
+        lambda self, db, c, cik: {"status": "ok", "source": "SEC EDGAR companyfacts",
+                                  "identity_verified": True},
+    )
+    monkeypatch.setattr(
+        "app.services.fundamentals_fallback.ingest_with_fallback",
+        lambda db, c, sec_block: sec_block,
+    )
+    monkeypatch.setattr("app.services.fundamentals_fallback.fill_bridge_gaps", lambda db, c: [])
+    filings_seen: list[str | None] = []
+    monkeypatch.setattr(
+        service, "_ingest_filings",
+        lambda db, c, cik: filings_seen.append(cik) or {"status": "ok"},
+    )
+
+    service.collect(db, company)
+
+    assert filings_seen == ["0000000777"]
+
+
+def test_collect_with_verified_ticker_cik_keeps_filings(db, monkeypatch):
+    """CIK resuelto por ticker con identidad VERIFICADA: los filings sí entran."""
+    company = _company(db, "ACME", "Acme Corp", exchange="NASDAQ NMS", currency="USD")
+    service = ThesisEvidenceService()
+    _isolate_collect(service, monkeypatch)
+    monkeypatch.setattr(service, "_fetch_cik", lambda ticker: "0000000777")
+    monkeypatch.setattr(
+        ThesisEvidenceService, "_ingest_fundamentals",
+        lambda self, db, c, cik: {"status": "ok", "source": "SEC EDGAR companyfacts",
+                                  "identity_verified": True},
+    )
+    monkeypatch.setattr(
+        "app.services.fundamentals_fallback.ingest_with_fallback",
+        lambda db, c, sec_block: sec_block,
+    )
+    monkeypatch.setattr("app.services.fundamentals_fallback.fill_bridge_gaps", lambda db, c: [])
+    filings_seen: list[str | None] = []
+    monkeypatch.setattr(
+        service, "_ingest_filings",
+        lambda db, c, cik: filings_seen.append(cik) or {"status": "ok"},
+    )
+
+    service.collect(db, company)
+
+    assert filings_seen == ["0000000777"]
