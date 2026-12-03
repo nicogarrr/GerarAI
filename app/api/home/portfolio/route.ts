@@ -7,7 +7,8 @@ import { createServerTimer } from '@/lib/home/server-timing';
 /** Sección Cartera del inicio: responde en cuanto el resumen está (la más rápida). */
 async function getHandler() {
     const timer = createServerTimer();
-    const user = await timer.measure('auth', requireAuthenticatedUser);
+    const user = await requireAuthenticatedUser();
+    timer.lap('auth');
     return sectionResponse(() => getPortfolioSummary(user.id), null as PortfolioSummary | null, timer);
 }
 

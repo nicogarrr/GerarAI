@@ -21,7 +21,8 @@ const HOME_ALERT_RULES_PREVIEW = 3;
  */
 async function getHandler() {
     const timer = createServerTimer();
-    await timer.measure('auth', requireAuthenticatedUser);
+    await requireAuthenticatedUser();
+    timer.lap('auth');
     return sectionResponse(
         () => Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({
             rules: rules.slice(0, HOME_ALERT_RULES_PREVIEW),

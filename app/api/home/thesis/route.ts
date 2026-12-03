@@ -15,7 +15,8 @@ const THESIS_BUDGET_MS = 1500;
 
 async function getHandler() {
     const timer = createServerTimer();
-    await timer.measure('auth', requireAuthenticatedUser);
+    await requireAuthenticatedUser();
+    timer.lap('auth');
     return sectionResponse(async () => {
         const read = await withinBudget(getResearchThesisTickers(), THESIS_BUDGET_MS);
         return { tickers: read.value };
