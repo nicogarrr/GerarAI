@@ -59,6 +59,12 @@ x-app-env: &app-env
   # La SEC rechaza UAs con placeholders (403): sin un contacto real declarado
   # el compose no interpola y el deploy se detiene.
   SEC_USER_AGENT: ${SEC_USER_AGENT:?Define SEC_USER_AGENT con un contacto real en .env.production}
+  # Jobs de descarga de documentos SEC (process_document). Apagado por
+  # defecto: la SEC bloquea las IPs de datacenter y la metadata de filings
+  # ya entra por el mirror HF. Activar solo donde la SEC sea alcanzable.
+  # Sin la var en este mapa el .env.production NO llega a ningun proceso
+  # (hasta aqui se inyectaba a mano en el checkout, fuera del repo).
+  SEC_DOCUMENT_JOBS_ENABLED: ${SEC_DOCUMENT_JOBS_ENABLED:-false}
   # Retencion operativa: el scheduler la necesita para el job privacy_retention
   # y MinIO/Qdrant para borrar originales, chunks y vectores. Sin estas
   # variables el job arrancaba pero no podia purgar storage.
