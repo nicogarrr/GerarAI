@@ -138,4 +138,42 @@ describe('ExportView (diario de decisiones)', () => {
         await pickOption('Año', String(YEAR - 1));
         expect(screen.queryByText(new RegExp(`Sin datos en ${YEAR}`))).not.toBeInTheDocument();
     });
+
+    it('CSV con cabecera y una fila descarga: una fila de datos no es año vacío', async () => {
+        // Mata el mutante length<=2: bloquearía una descarga legítima.
+        mockExport.mockResolvedValue({
+            content: '\uFEFFtype,date,ticker,value1,value2,value3,value4,value5\r\njournal,2026-01-01,1,compra,nota,guardada,10,7\r\n',
+            contentType: 'text/csv', filename: `journal-${YEAR}.csv`,
+        });
+        render(<ExportView />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockDownload).toHaveBeenCalled());
+        expect(mockSuccess).toHaveBeenCalledWith(`Exportación completada: journal-${YEAR}.csv`);
+        expect(screen.queryByText(/Sin datos en/)).not.toBeInTheDocument();
+    });
+
+    it('JSON sin las listas o no parseable: no es vacío, descarga como antes', async () => {
+        // Cota declarada: forma no prevista nunca bloquea una descarga.
+        render(<ExportView />);
+        await pickOption('Formato', 'JSON (datos crudos)');
+        mockExport.mockResolvedValueOnce({ content: '{}', contentType: 'application/json', filename: `journal-${YEAR}.json` });
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(1));
+        mockExport.mockResolvedValueOnce({ content: 'no es json', contentType: 'application/json', filename: `journal-${YEAR}.json` });
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(2));
+        expect(screen.queryByText(/Sin datos en/)).not.toBeInTheDocument();
+    });
+
+    it('una exportación con datos tras una vacía quita el aviso y celebra', async () => {
+        // Sin la limpieza al reintentar, el aviso viejo convive con el toast de éxito.
+        mockExport.mockResolvedValueOnce({ content: '\uFEFFtype,date,ticker,value1,value2,value3,value4,value5\r\n', contentType: 'text/csv', filename: `journal-${YEAR}.csv` });
+        render(<ExportView />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        expect(await screen.findByText(new RegExp(`Sin datos en ${YEAR}`))).toBeInTheDocument();
+        mockExport.mockResolvedValueOnce(SHORT);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockSuccess).toHaveBeenCalled());
+        expect(screen.queryByText(new RegExp(`Sin datos en ${YEAR}`))).not.toBeInTheDocument();
+    });
 });
