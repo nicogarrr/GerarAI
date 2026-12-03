@@ -265,6 +265,54 @@ def unit_mismatched_numbers(answer: str, context_text: str) -> list[float]:
     return loose
 
 
+_MONTH_NAMES = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+# Nombre completo solo en minusculas: «Julio»/«Mayo» con mayuscula son nombres
+# propios, no meses (en es-ES el mes va en minuscula; un mes al inicio de frase
+# con mayuscula se pierde: se mide de menos, nunca de mas).
+_MONTH_FULL_RE = re.compile(r"\b(?:" + "|".join(_MONTH_NAMES) + r")\b")
+# Abreviatura solo con ano de 4 cifras pegado («1 oct 2026», «oct 2026»): sin
+# ano, «el mar 3 metros» o el «may» ingles no son mes. COTA SUPERIOR conocida:
+# «may 2026» en ingles (modal + ano) sigue contando; NO endurecer tal cual.
+_YEAR = r"(?:19|20)\d\d"
+_MONTH_ABBR_RE = re.compile(
+    r"(?<!\w)(ene|feb|mar|abr|may|jun|jul|ago|sep|sept|oct|nov|dic)\.?(?=\s+" + _YEAR + r"(?!\d))",
+    re.IGNORECASE,
+)
+
+
+def _month_index(token: str) -> int | None:
+    # Los grupos que recibe (nombre completo o abreviatura) nunca traen el punto.
+    prefix = token.lower()[:3]
+    for index, name in enumerate(_MONTH_NAMES, 1):
+        if name.startswith(prefix):
+            return index
+    return None
+
+
+def _months_of(text: str) -> set[int]:
+    found = {_month_index(m.group(0)) for m in _MONTH_FULL_RE.finditer(text or "")}
+    for match in _MONTH_ABBR_RE.finditer(text or ""):
+        found.add(_month_index(match.group(1)))
+    return {m for m in found if m is not None}
+
+
+def unanchored_months(answer: str, context_text: str) -> list[int]:
+    """Meses de la respuesta que el contexto no menciona.
+
+    La guarda de cifras no ve las fechas en palabra: «en noviembre» pasa aunque
+    el contexto diga «octubre». Cada mes de la respuesta (nombre completo en
+    minusculas, o abreviatura con ano pegado como «1 oct 2026») debe aparecer
+    en el contexto. Solo MIDE: la guarda real no cambia. COTA SUPERIOR: casos
+    como el «may 2026» ingles (modal + ano) cuentan como mes; NO endurecer la
+    aceptacion con esta funcion tal cual. Devuelve indices 1-12, nunca texto.
+    """
+    context_months = _months_of(context_text)
+    return sorted(_months_of(answer) - context_months)
+
+
 def ungrounded_tickers(answer: str, context_text: str) -> list[str]:
     return sorted({t for t in _TICKER_RE.findall(answer or "") if t not in context_text})
 
@@ -714,6 +762,14 @@ async def answer_personal_question(
                            len(mismatched), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_unidades_fallo")
+    try:
+        loose_months = unanchored_months(text, context_text)
+        if loose_months:
+            # Cota superior (falsos positivos acotados): grep «mes_no_anclado».
+            logger.warning("cerebro personal: mes_no_anclado n=%s modelo=%s",
+                           len(loose_months), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_meses_fallo")
     return _response(text, ctx, intent, model=getattr(resp, "model", None) or "llm",
                      trace={**base_trace, "generated": True, "provider_calls": 1, "grounding": "ok"},
                      confidence=0.75)
