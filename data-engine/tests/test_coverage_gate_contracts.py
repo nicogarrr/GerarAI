@@ -298,8 +298,13 @@ def test_baseline_ausente_falla_cerrado(tmp_path):
         gate.load_baseline(tmp_path / "no-existe.json")
 
 
-def test_baseline_corrupto_falla_cerrado(tmp_path):
-    """JSON roto de verdad (no un JSON valido con el tipo equivocado)."""
+def test_baseline_json_corrupto_falla_cerrado(tmp_path):
+    """JSON roto de verdad (no un JSON valido con el tipo equivocado).
+
+    Se llamaba igual que el test parametrizado de abajo y quedaba tapado
+    (nunca corria): renombrado para que el caso de JSON corrupto vuelva a
+    morder.
+    """
     with pytest.raises(gate.GateConfigError, match="no se puede leer"):
         gate.load_baseline(_raw_baseline_file(tmp_path, "{no es json"))
 
