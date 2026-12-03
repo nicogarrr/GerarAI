@@ -4,6 +4,7 @@ import {
     degreeMap, describeDetail, exportFullGraph, focusIds, graphNodeTypeLabel, layoutPositions, neighborRows, nodeColor, radiusForDegree,
     ringCapacity, searchNodes, serializeJson, serializeSvg, type GraphEdgePayload, type GraphNodePayload, type GraphPayload,
 } from '@/lib/knowledge-graph/graph-model';
+import { fitToView } from '@/lib/knowledge-graph/viewport';
 
 const node = (id: number, over: Partial<GraphNodePayload> = {}): GraphNodePayload => ({
     id, key: `k${id}`, type: 'company', label: `Nodo ${id}`, description: '', company_id: null, entity_type: null, entity_id: null,
@@ -80,16 +81,57 @@ describe('buildScene', () => {
         expect(s.bounds).toBeNull();
         expect(s.totalNodeCount).toBe(0);
     });
-    it('todo cabe en el lienzo con margen y los límites contienen todos los nodos', () => {
+    it('todo cabe en el lienzo con margen y los límites contienen nodos y etiquetas', () => {
         const s = buildScene(graph([node(1), node(2), node(3)], [edge(1, 1, 2)]));
         expect(s.bounds).not.toBeNull();
         const b = s.bounds!;
-        expect(b.minX).toBeCloseTo(SCENE_MARGIN);
-        expect(b.minY).toBeCloseTo(SCENE_MARGIN);
+        // Los límites cubren punto + etiqueta (3-dic-2026): pueden pasar de
+        // SCENE_MARGIN si la etiqueta del nodo del borde sobresale.
+        expect(b.minX).toBeLessThanOrEqual(SCENE_MARGIN + 1e-9);
+        expect(b.minY).toBeLessThanOrEqual(SCENE_MARGIN + 1e-9);
         for (const n of s.nodes) {
             expect(n.x - n.radius).toBeGreaterThanOrEqual(b.minX - 1e-9);
             expect(n.x + n.radius).toBeLessThanOrEqual(b.maxX + 1e-9);
         }
+    });
+    it('un grafo de un nodo encaja con su etiqueta: el zoom no se va al tope (medido en prod a 375px, 3-dic-2026)', () => {
+        const s = buildScene(graph([node(1, { label: 'AAPL · Apple Inc' })], []));
+        // Lienzo real medido en prod: 317x471 (superficie del grafo a 375px).
+        const vp = fitToView(s.bounds, { width: 317, height: 471 });
+        const labelUnits = Math.min('AAPL · Apple Inc'.length, 28) * 6.1;
+        // La etiqueta dibujada (ancho x escala) cabe en el lienzo.
+        expect(labelUnits * vp.scale).toBeLessThanOrEqual(317);
+        expect(vp.scale).toBeLessThan(4);
+    });
+    it('grafo denso: los límites cubren punto y etiqueta de TODOS los nodos (contrato fijado tras auditoría 3-dic-2026)', () => {
+        // El auditor midió que en grafos densos el encuadre cambia (a mejor):
+        // este test fija ese contrato para que no sea accidental.
+        const nodes = Array.from({ length: 12 }, (_, i) => node(i + 1, { label: `Empresa ${'Larga'.repeat(i % 3)} numero ${i + 1}` }));
+        const edges = [];
+        for (let i = 1; i < 12; i++) edges.push(edge(i, i, i + 1));
+        edges.push(edge(12, 12, 1), edge(13, 1, 7), edge(14, 2, 9));
+        const s = buildScene(graph(nodes, edges));
+        const b = s.bounds!;
+        for (const n of s.nodes) {
+            const halfLabel = (Math.min(n.label.length, 28) * 6.1) / 2;
+            expect(n.x - n.radius).toBeGreaterThanOrEqual(b.minX - 1e-9);
+            expect(n.x + n.radius).toBeLessThanOrEqual(b.maxX + 1e-9);
+            expect(n.x - halfLabel).toBeGreaterThanOrEqual(b.minX - 1e-9);
+            expect(n.x + halfLabel).toBeLessThanOrEqual(b.maxX + 1e-9);
+            expect(n.y - n.radius).toBeGreaterThanOrEqual(b.minY - 1e-9);
+            expect(n.y + n.radius + 14 + 11).toBeLessThanOrEqual(b.maxY + 1e-9);
+        }
+        // Y el marco es estrictamente mayor que la caja de solo puntos (las etiquetas lo ensanchan).
+        const dotMaxY = Math.max(...s.nodes.map((n) => n.y + n.radius));
+        expect(b.maxY).toBeGreaterThan(dotMaxY);
+    });
+    it('el ancho de etiqueta se capa en 28 caracteres (mata el mutante sin tope)', () => {
+        const s = buildScene(graph([node(1, { label: 'A'.repeat(40) })], []));
+        const b = s.bounds!;
+        const n = s.nodes[0];
+        // Etiqueta de 40 caracteres: la estimación se capa en 28, no usa los 40.
+        expect(b.maxX - b.minX).toBeCloseTo(28 * 6.1);
+        expect(b.minX).toBeCloseTo(n.x - (28 * 6.1) / 2);
     });
     it('con más nodos que el máximo se queda con los de mayor grado y cuenta lo oculto', () => {
         const nodes = [node(1), node(2), node(3), node(4)];
@@ -158,7 +200,14 @@ describe('adjacency, foco y vecinos', () => {
         expect(boundsFor(scene, null)).toBe(scene.bounds);
         const sub = boundsFor(scene, new Set([1]))!;
         const n = scene.nodeById.get(1)!;
-        expect(sub).toEqual({ minX: n.x - n.radius, minY: n.y - n.radius, maxX: n.x + n.radius, maxY: n.y + n.radius });
+        // Caja dibujada: punto + etiqueta centrada debajo (mitad a cada lado).
+        const halfLabel = (Math.min(n.label.length, 28) * 6.1) / 2;
+        expect(sub).toEqual({
+            minX: Math.min(n.x - n.radius, n.x - halfLabel),
+            minY: n.y - n.radius,
+            maxX: Math.max(n.x + n.radius, n.x + halfLabel),
+            maxY: n.y + n.radius + 14 + 11,
+        });
         expect(boundsFor(scene, new Set())).toBeNull();
     });
     it('neighborRows: dirección, ordenado por etiqueta (es), y etiqueta de respaldo', () => {

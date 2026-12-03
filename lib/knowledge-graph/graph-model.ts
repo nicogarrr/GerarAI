@@ -287,12 +287,7 @@ export function buildScene(graph: GraphPayload, options: BuildSceneOptions = {})
   return {
     nodes,
     edges,
-    bounds: boundsOf(
-      nodes.flatMap((node) => [
-        { x: node.x - node.radius, y: node.y - node.radius },
-        { x: node.x + node.radius, y: node.y + node.radius },
-      ]),
-    ),
+    bounds: boundsOf(nodes.flatMap(nodeExtentPoints)),
     totalNodeCount: graph.node_count || graph.nodes.length,
     totalEdgeCount: graph.edge_count || graph.edges.length,
     hiddenNodeCount: Math.max(0, graph.nodes.length - nodes.length),
@@ -330,15 +325,34 @@ export function focusIds(scene: Scene, rootId: number, depth: number = 1): Set<n
 }
 
 /** Caja del subgrafo indicado (o del grafo entero si `keep` es `null`). */
+
+/** Ancho estimado de la etiqueta de un nodo (misma estimacion que labelAnchor: charWidth ~0.55 x fontSize 11). */
+function labelWidthUnits(label: string): number {
+  return Math.min(label.length, 28) * 6.1;
+}
+
+/**
+ * Caja dibujada de un nodo: el punto Y su etiqueta. Medido en prod a 375px
+ * (3-dic-2026): con la caja solo del punto, un grafo de UN nodo encajaba al
+ * 400% (tope) y la etiqueta centrada debajo se salia del lienzo por los dos
+ * lados («AAPL · Apple Inc» ilegible en /knowledge-graph). La etiqueta se
+ * ancla a la derecha/izquierda solo cuando CABE dentro de los limites, asi
+ * que cubrir el caso centrado (mitad a cada lado + debajo) cubre los tres.
+ */
+function nodeExtentPoints(node: { x: number; y: number; radius: number; label: string }): { x: number; y: number }[] {
+  const halfLabel = labelWidthUnits(node.label) / 2;
+  return [
+    { x: node.x - node.radius, y: node.y - node.radius },
+    { x: node.x + node.radius, y: node.y + node.radius },
+    { x: node.x - halfLabel, y: node.y + node.radius + 14 + 11 },
+    { x: node.x + halfLabel, y: node.y + node.radius + 14 + 11 },
+  ];
+}
+
 export function boundsFor(scene: Scene, keep: Set<number> | null): Bounds | null {
   if (!keep) return scene.bounds;
   const nodes = scene.nodes.filter((node) => keep.has(node.id));
-  return boundsOf(
-    nodes.flatMap((node) => [
-      { x: node.x - node.radius, y: node.y - node.radius },
-      { x: node.x + node.radius, y: node.y + node.radius },
-    ]),
-  );
+  return boundsOf(nodes.flatMap(nodeExtentPoints));
 }
 
 /**
