@@ -8,6 +8,7 @@ import { getLatestSotpAgentsJob, startSotpAgentsJob, type SotpAgentsJob } from '
 import { useT } from '@/lib/i18n/client';
 
 const POLL_MS = 4000;
+const MAX_POLL_DELAY_MS = 30_000;
 const ACTIVE = new Set(['queued', 'running']);
 
 /** «Generar con expertos»: encola el valorador SOTP y sigue el estado real del trabajo. */
@@ -24,10 +25,17 @@ export default function SotpAgentsButton({ ticker, hasProposal }: { ticker: stri
   useEffect(() => {
     if (!active) return;
     let stopped = false;
+    // Backoff solo sobre fallos CONSECUTIVOS: con el backend caído, 15
+    // peticiones/min por pestaña abierta no ayudan a nadie (y pueden pisar
+    // el rate limit). El camino normal no cambia: el primer reintento sale
+    // a los 4 s como antes y un sondeo bueno reinicia la cuenta.
+    let failures = 0;
+    const nextDelay = () => Math.min(MAX_POLL_DELAY_MS, POLL_MS * 2 ** Math.max(0, failures - 1));
     const poll = async () => {
       try {
         const next = await getLatestSotpAgentsJob(ticker);
         if (stopped) return;
+        failures = 0;
         setError(false);
         setJob(next);
         if (next?.status === 'succeeded') router.refresh();
@@ -35,9 +43,10 @@ export default function SotpAgentsButton({ ticker, hasProposal }: { ticker: stri
         // Un fallo de red en UN sondeo no mata la vigilancia: el trabajo
         // sigue en el servidor y la UI no puede quedarse «generando» para
         // siempre por un bache transitorio. Se reintenta en el próximo tick.
+        failures += 1;
         if (!stopped) setError(true);
       }
-      if (!stopped) timer.current = setTimeout(poll, POLL_MS);
+      if (!stopped) timer.current = setTimeout(poll, nextDelay());
     };
     timer.current = setTimeout(poll, POLL_MS);
     return () => { stopped = true; if (timer.current) clearTimeout(timer.current); };
