@@ -132,7 +132,7 @@ describe('getHomeOpportunities', () => {
     it('candidatas con fundamentales primero, acotadas a candidateLimit', async () => {
         getScreenerStocksReal.mockResolvedValue([row('SIN1', false), row('CON1'), row('CON2'), row('SIN2', false)]);
         getWatchlistEntryData.mockImplementation(async (symbol: string) => ({ symbol, name: symbol, price: 100, currency: 'USD' }));
-        getFairValueReading.mockResolvedValue({ value: 200, publishable: true, label: 'Motor', asOf: '2026-10-27' });
+        getFairValueReading.mockResolvedValue({ value: 200, publishable: true, label: 'Motor', asOf: '2026-10-27', currency: 'USD' });
         const result = await getHomeOpportunities({ marketCapMoreThan: 1e9, limit: 50, candidateLimit: 3 });
         expect(result.map((r) => (r.opportunity?.symbol ?? ''))).toEqual(['CON1', 'CON2', 'SIN1']);
     });
@@ -141,7 +141,7 @@ describe('getHomeOpportunities', () => {
         getScreenerStocksReal.mockResolvedValue([row('BARATA'), row('CARA')]);
         getWatchlistEntryData.mockImplementation(async (symbol: string) => ({ symbol, name: symbol, price: 100, currency: 'USD' }));
         getFairValueReading.mockImplementation(async (sym: string) =>
-            sym === 'BARATA' ? { value: 150, publishable: true, label: 'Tesis', asOf: null } : { value: 100 + DCF_MIN_UPSIDE_PCT, publishable: true, label: 'Tesis', asOf: null });
+            sym === 'BARATA' ? { value: 150, publishable: true, label: 'Tesis', asOf: null, currency: 'USD' } : { value: 100 + DCF_MIN_UPSIDE_PCT, publishable: true, label: 'Tesis', asOf: null, currency: 'USD' });
         const [barata, cara] = await getHomeOpportunities({ marketCapMoreThan: 0, limit: 50, candidateLimit: 10 });
         expect(barata).toMatchObject({ evaluated: true });
         expect(barata.opportunity).toMatchObject({ symbol: 'BARATA', fairValue: 150, orientation: false });
@@ -151,7 +151,7 @@ describe('getHomeOpportunities', () => {
     it('DCF no publicable -> orientation true (orientación, no valoración final)', async () => {
         getScreenerStocksReal.mockResolvedValue([row('X')]);
         getWatchlistEntryData.mockResolvedValue({ symbol: 'X', name: 'X', price: 100, currency: 'EUR' });
-        getFairValueReading.mockResolvedValue({ value: 200, publishable: false, label: 'Motor de valoración', asOf: '2026-10-27' });
+        getFairValueReading.mockResolvedValue({ value: 200, publishable: false, label: 'Motor de valoración', asOf: '2026-10-27', currency: 'EUR' });
         const [x] = await getHomeOpportunities({ marketCapMoreThan: 0, limit: 50, candidateLimit: 10 });
         expect(x.opportunity).toMatchObject({ orientation: true, fairValueLabel: 'Motor de valoración' });
     });
