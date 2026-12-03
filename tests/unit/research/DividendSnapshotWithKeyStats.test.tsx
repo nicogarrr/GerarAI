@@ -23,7 +23,7 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   })) as unknown as typeof window.matchMedia;
 }
 
-import { DividendSnapshotWithKeyStats } from '@/components/research/DividendSnapshotWithKeyStats';
+import { DividendSnapshotWithKeyStats, dividendSkeletonHeightClass } from '@/components/research/DividendSnapshotWithKeyStats';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
 
@@ -106,16 +106,31 @@ describe('ficha: el resumen entrega los key-stats al panel de dividendos', () =>
     expect(page).not.toMatch(/<DividendSnapshotPanel[\s\S]{0,200}?keyStats=\{null\}/);
   });
 
-  it('el esqueleto reserva la altura del panel en móvil (≈1060 px a 375 px) para evitar salto de layout', () => {
-    const fallback = page.match(/<Suspense fallback=\{<div className="([^"]*)"[^\n]*>\s*<DividendSnapshotWithKeyStats/);
-    expect(fallback).not.toBeNull();
-    const tokens = (fallback as RegExpMatchArray)[1].split(/\s+/);
-    expect(tokens).toContain('h-[66rem]');
-    expect(tokens).toContain('md:h-48');
-    expect(tokens).not.toContain('h-48');
+  it('el esqueleto de la página usa la altura calculada del histórico, no una fija', () => {
+    expect(page).toMatch(
+      /<Suspense fallback=\{<div className=\{`\$\{dividendSkeletonHeightClass\(glanceDividends\)\} animate-pulse[^`]*`\} \/>\}>\s*<DividendSnapshotWithKeyStats/,
+    );
   });
 
   it('el wrapper va en su propio Suspense', () => {
     expect(page).toMatch(/<Suspense fallback=\{[^\n]*\}>\s*<DividendSnapshotWithKeyStats/);
+  });
+});
+
+describe('dividendSkeletonHeightClass: altura del esqueleto por rama', () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, k) => ({ ...dividends.records[0], ex_date: `2026-0${(k % 9) + 1}-10` }));
+  const tokens = (d: CompanyDividends | null) => dividendSkeletonHeightClass(d).split(' ');
+
+  it('tabla llena (>= 7 filas): 66rem en móvil y h-48 desde md', () => {
+    expect(tokens({ ...dividends, count: 7, records: rows(7) })).toEqual(['h-[66rem]', 'md:h-48']);
+    expect(tokens({ ...dividends, count: 12, records: rows(12) })).toEqual(['h-[66rem]', 'md:h-48']);
+  });
+  it('pocas filas (1 a 6): altura intermedia', () => {
+    expect(tokens({ ...dividends, count: 1, records: rows(1) })).toEqual(['h-[56rem]', 'md:h-48']);
+    expect(tokens({ ...dividends, count: 6, records: rows(6) })).toEqual(['h-[56rem]', 'md:h-48']);
+  });
+  it('sin histórico (count 0) o dividends null: altura corta', () => {
+    expect(tokens({ ...dividends, count: 0, records: [] })).toEqual(['h-[48rem]', 'md:h-48']);
+    expect(tokens(null)).toEqual(['h-[48rem]', 'md:h-48']);
   });
 });
