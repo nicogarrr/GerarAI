@@ -137,6 +137,7 @@
   "missingDataItem": "{field} (sin dato en {count} de {total} empresas)",
   "criterionPass": "CUMPLE",
   "criterionFail": "NO CUMPLE",
+  "criterionNoData": "SIN DATO",
   "notFoundError": "Error 404",
   "notFoundTitle": "Screener no encontrado",
   "notFoundBody": "Este screener no existe o se ha eliminado. Explora los screeners disponibles o vuelve al inicio.",
