@@ -1,0 +1,166 @@
+vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
+    useAiAvailability: () => ({ canStart: true, refresh: async () => true }),
+    AiAvailabilityNotice: () => null,
+}));
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+let pathname: string | null = '/portfolio';
+vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+const askKnowledge = vi.fn();
+vi.mock('@/lib/actions/knowledge-chat.actions', () => ({
+    askKnowledge: (...a: unknown[]) => askKnowledge(...a),
+    askKnowledgeResult: async (...a: unknown[]) => ({ ok: true as const, answer: await askKnowledge(...a) }),
+}));
+const chatWithPortfolio = vi.fn();
+vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio: (...a: unknown[]) => chatWithPortfolio(...a) }));
+vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));
+
+import { GlobalBrain } from '@/components/brain/GlobalBrain';
+import { openBrain } from '@/lib/brain/open-brain';
+import { brainStorageKey } from '@/lib/brain/conversation';
+
+const open = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+};
+
+const writeText = vi.fn();
+beforeEach(() => {
+    pathname = '/portfolio';
+    writeText.mockReset();
+    Object.assign(navigator, { clipboard: { writeText } });
+    Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
+    window.sessionStorage.clear();
+    askKnowledge.mockReset();
+    chatWithPortfolio.mockReset();
+});
+
+describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
+    it('handoff con review_id ancla la pregunta: chip visible y quitable', async () => {
+        render(<GlobalBrain userId="u1" />);
+        act(() => openBrain({ review_id: 123, ticker: 'ASTS', question: '¿Qué dice la revisión?' }));
+        await screen.findByRole('dialog');
+        await screen.findByText('Revisión #123');
+        fireEvent.click(screen.getByRole('button', { name: 'Quitar la revisión anclada' }));
+        expect(screen.queryByText('Revisión #123')).toBeNull();
+    });
+
+    it('modo cartas con título de documento: la cabecera nombra la carta, no "Cartas" genérico', async () => {
+        render(<GlobalBrain userId="u1" />);
+        act(() => openBrain({ knowledge: { scope: 'letters', documentTitle: 'Carta 1984', documentId: 7 } }));
+        await screen.findByRole('dialog');
+        expect(screen.getByText(/Carta: Carta 1984/)).toBeTruthy();
+    });
+
+    it('modo biblioteca sin título: la cabecera dice Biblioteca', async () => {
+        render(<GlobalBrain userId="u1" />);
+        act(() => openBrain({ knowledge: { scope: 'library' } }));
+        await screen.findByRole('dialog');
+        expect(screen.getByText(/Biblioteca/)).toBeTruthy();
+    });
+
+    it('el eco del servidor manda: pastilla enlaza a la ficha y titula con el nombre de empresa', async () => {
+        chatWithPortfolio.mockResolvedValue({
+            success: true, message: 'Respuesta', citations: [],
+            context: { label: 'ASTS', ticker: 'ASTS', company_name: 'AST SpaceMobile', company_resolved: true },
+        });
+        render(<GlobalBrain userId="u1" />);
+        await open();
+        fireEvent.change(screen.getByLabelText('Pregunta al cerebro'), { target: { value: '¿qué ves?' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        const pill = await screen.findByTestId('brain-page-context');
+        await waitFor(() => expect(pill.getAttribute('title')).toBe('AST SpaceMobile'));
+        expect(pill.getAttribute('href')).toBe('/research/ASTS');
+    });
+
+    it('respuesta de conocimiento sin texto cae al mensaje del backend, no a un hueco', async () => {
+        askKnowledge.mockResolvedValue({ answers: [], message: 'Sin datos guardados para ese autor', status: 'sin_datos' });
+        render(<GlobalBrain userId="u1" />);
+        act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
+        await screen.findByRole('dialog');
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        await screen.findByText('Sin datos guardados para ese autor');
+        // El texto plano de la burbuja es lo que se copia: si la caída al
+        // mensaje del backend se rompe, el portapapeles llevaría un hueco.
+        fireEvent.click(screen.getByRole('button', { name: /Copiar/ }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('Sin datos guardados para ese autor'));
+    });
+
+    it('análisis estructurado: el aviso de espera dice que se está preparando el análisis', async () => {
+        let release: (v: unknown) => void = () => {};
+        askKnowledge.mockReturnValue(new Promise((res) => { release = res; }));
+        render(<GlobalBrain userId="u1" />);
+        act(() => openBrain({ knowledge: { scope: 'letters', authors: ['Buffett'] }, question: '¿Tesis?' }));
+        await screen.findByRole('dialog');
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        await screen.findByText(/Preparando el análisis/);
+        release({ analysis: null, answers: [], message: 'listo', status: 'ok' });
+        await waitFor(() => expect(screen.queryByText(/Preparando el análisis/)).toBeNull());
+    });
+
+    it('análisis estructurado: la respuesta se pinta como texto de secciones, no JSON', async () => {
+        askKnowledge.mockResolvedValue({
+            analysis: {
+                tesis: [{ nombre: 'Tesis', text: 'Comprar calidad', citation: { quote: 'cita', author: 'Buffett', title: 'Carta 1984', page_number: 3 } }],
+                error: { text: 'Si cambia el moat', citation: { quote: 'cita', author: null, title: 'Carta 1990', page_number: null } },
+                probabilidades: '60/40', escenarios: [{ nombre: 'Base', probabilidad: 60, disparador: 'nada' }],
+                modelos: [{ text: 'Círculo de competencia', citation: { quote: 'cita', author: 'Buffett', title: 'Carta 1996', page_number: 1 } }],
+                no_se: ['el timing'], aviso: 'No es recomendación.',
+            },
+            answers: [], message: '', status: 'ok',
+        });
+        render(<GlobalBrain userId="u1" />);
+        act(() => openBrain({ knowledge: { scope: 'letters', authors: ['Buffett'] }, question: '¿Tesis de Buffett?' }));
+        await screen.findByRole('dialog');
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        await screen.findByText(/Comprar calidad/);
+        // Lo copiable es el texto plano del análisis (analysisToText), no el JSON.
+        fireEvent.click(screen.getByRole('button', { name: /Copiar/ }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Comprar calidad')));
+        expect(writeText.mock.calls[0][0]).toContain('Si cambia el moat');
+    });
+
+    it('Ctrl+Enter en el área de conocimiento envía la pregunta; Enter solo no', async () => {
+        askKnowledge.mockResolvedValue({ answers: [], message: 'ok', status: 'ok' });
+        render(<GlobalBrain userId="u1" />);
+        act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
+        await screen.findByRole('dialog');
+        const area = screen.getByLabelText('Pregunta al cerebro');
+        fireEvent.keyDown(area, { key: 'Enter' });
+        expect(askKnowledge).not.toHaveBeenCalled();
+        fireEvent.keyDown(area, { key: 'Enter', ctrlKey: true });
+        await waitFor(() => expect(askKnowledge).toHaveBeenCalled());
+    });
+
+    it('pastilla sin destino navegable: texto, no enlace (eco sin ticker ni página)', async () => {
+        pathname = '/ruta-sin-contexto';
+        chatWithPortfolio.mockResolvedValue({
+            success: true, message: 'Respuesta', citations: [],
+            context: { label: 'Conversación', ticker: null, company_name: null, company_resolved: false },
+        });
+        render(<GlobalBrain userId="u1" />);
+        await open();
+        fireEvent.change(screen.getByLabelText('Pregunta al cerebro'), { target: { value: '¿qué ves?' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        const pill = await screen.findByTestId('brain-page-context');
+        await waitFor(() => expect(pill.textContent).toContain('Conversación'));
+        expect(pill.tagName).toBe('SPAN');
+        expect(pill.getAttribute('href')).toBeNull();
+    });
+
+    it('el markdown de las respuestas pinta encabezados, listas y negritas con sus clases', async () => {
+        window.sessionStorage.setItem(brainStorageKey('u1'), JSON.stringify([
+            { role: 'assistant', content: '### Título de sección\n- punto uno\n- punto dos\n\n**conclusión**' },
+        ]));
+        render(<GlobalBrain userId="u1" />);
+        await open();
+        const h3 = await screen.findByText('Título de sección');
+        expect(h3.tagName).toBe('H3');
+        expect(h3.className).toContain('font-bold');
+        expect(screen.getByText('punto uno').tagName).toBe('LI');
+        expect(screen.getByText('conclusión').tagName).toBe('STRONG');
+    });
+});
