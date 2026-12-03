@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -30,6 +30,8 @@ export default function ResetPasswordForm({
     // contraseña en la URL. Botón deshabilitado hasta hidratar + method="post".
     const [hydrated, setHydrated] = useState(false);
     useEffect(() => { setHydrated(true); }, []);
+    const newPasswordRef = useRef<HTMLInputElement>(null);
+    const errorDescribedBy = message && isError ? 'reset-result' : undefined;
 
     if (!token || linkError) {
         return (
@@ -50,6 +52,7 @@ export default function ResetPasswordForm({
             });
             setMessage(result.message);
             setIsError(!result.success);
+            if (!result.success) newPasswordRef.current?.focus();
             if (result.success) {
                 setDone(true);
                 setNewPassword('');
@@ -59,6 +62,7 @@ export default function ResetPasswordForm({
         } catch {
             setMessage(t('auth.resetPassword.saveError'));
             setIsError(true);
+            newPasswordRef.current?.focus();
         } finally {
             setBusy(false);
         }
@@ -69,23 +73,26 @@ export default function ResetPasswordForm({
             <div>
                 <Label htmlFor="reset-new-password">{t('auth.resetPassword.newPasswordLabel')}</Label>
                 <Input
+                    aria-describedby={errorDescribedBy ? `${errorDescribedBy} reset-new-password-hint` : 'reset-new-password-hint'}
                     autoComplete="new-password"
-                    className="mt-2"
+                    className="mt-2 min-h-11"
                     disabled={done}
                     id="reset-new-password"
+                    ref={newPasswordRef}
                     minLength={8}
                     onChange={(event) => setNewPassword(event.target.value)}
                     required
                     type="password"
                     value={newPassword}
                 />
-                <p className="mt-1 text-xs text-gray-500">{t('auth.resetPassword.newPasswordHint')}</p>
+                <p id="reset-new-password-hint" className="mt-1 text-xs text-gray-500">{t('auth.resetPassword.newPasswordHint')}</p>
             </div>
             <div>
                 <Label htmlFor="reset-confirm-password">{t('auth.resetPassword.confirmPasswordLabel')}</Label>
                 <Input
+                    aria-describedby={errorDescribedBy}
                     autoComplete="new-password"
-                    className="mt-2"
+                    className="mt-2 min-h-11"
                     disabled={done}
                     id="reset-confirm-password"
                     minLength={8}
@@ -95,10 +102,10 @@ export default function ResetPasswordForm({
                     value={confirmPassword}
                 />
             </div>
-            <Button disabled={!hydrated || busy || done} type="submit">
+            <Button className="min-h-11" disabled={!hydrated || busy || done} type="submit">
                 {busy ? t('auth.resetPassword.submitting') : done ? t('auth.resetPassword.updated') : t('auth.resetPassword.submit')}
             </Button>
-            <AuthFormResult message={message} isError={isError} />
+            <AuthFormResult id="reset-result" message={message} isError={isError} />
             <AuthFormFooterLink href="/sign-in">{t('auth.resetPassword.goToSignIn')}</AuthFormFooterLink>
         </form>
     );

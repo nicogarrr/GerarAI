@@ -14,10 +14,11 @@ export function AuthFormNotice({ title, children }: { title: ReactNode; children
 
 /** Resultado de un formulario de autenticación: alerta roja si es error,
  *  status verde si es confirmación. */
-export function AuthFormResult({ message, isError }: { message: string | null; isError: boolean }) {
+export function AuthFormResult({ message, isError, id }: { message: string | null; isError: boolean; id?: string }) {
     if (!message) return null;
     return (
         <p
+            id={id}
             className={`text-sm ${isError ? 'text-red-300' : 'text-teal-200'}`}
             role={isError ? 'alert' : 'status'}
         >
