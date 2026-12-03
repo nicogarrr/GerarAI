@@ -203,11 +203,21 @@ def test_request_json_rejects_oversized_responses(monkeypatch):
         )
 
 
-def test_http_client_owns_and_closes_when_none_given(monkeypatch):
+def test_http_client_owns_and_closes_only_its_own(monkeypatch):
+    # Ambos clientes se crean antes de parchear: el parche es global al modulo httpx.
     created = _client_with(lambda r: httpx.Response(200, json={}))
+    lent = _client_with(lambda r: httpx.Response(200, json={}))
     monkeypatch.setattr(pc.httpx, "Client", lambda **kwargs: created)
     with pc._http_client(None) as http:
         assert http is created
+        assert not created.is_closed
+    # El cliente propio se cierra al salir.
+    assert created.is_closed
+    # Uno prestado no se cierra.
+    with pc._http_client(lent) as http:
+        assert http is lent
+    assert not lent.is_closed
+    lent.close()
 
 
 def test_usaspending_paginates_until_hasnext_false_and_dedupes_across_pages():
@@ -386,3 +396,87 @@ def test_ted_detail_url_prefers_html_direct_over_xml():
         }
     }
     assert pc._ted_detail_url(notice, "PUB-1") == "https://ted.europa.eu/n/1/html"
+
+
+def test_merge_purges_own_entry_with_missing_or_invalid_date():
+    sin_fecha = {"source": "ted", "public_contract_id": "ted:1", "label": "L1", "url": "u1"}
+    mala = {"source": "ted", "public_contract_id": "ted:2", "date": "no-es-fecha",
+            "label": "L2", "url": "u2"}
+    merged, _ = pc.merge_contract_catalysts([sin_fecha, mala], [], today=TODAY)
+    assert merged == []
+
+
+def test_merge_purges_own_entry_expiring_today_but_keeps_other_sources():
+    hoy = {
+        "source": "usaspending", "public_contract_id": "usaspending:H",
+        "date": TODAY.isoformat(), "label": "L", "url": "u",
+    }
+    ajena_vieja = {"source": "manual", "date": "2020-01-01", "label": "A", "url": "u3"}
+    merged, _ = pc.merge_contract_catalysts([hoy, ajena_vieja], [], today=TODAY)
+    # La propia que vence hoy se purga; la de otra fuente se conserva siempre.
+    assert merged == [ajena_vieja]
+
+
+def test_merge_ignores_contract_ending_today_and_adds_future():
+    hoy_c = _contract(external_id="HOY", event_date=TODAY)
+    futuro = _contract(external_id="FUT", event_date=date(2027, 1, 15))
+    merged, added = pc.merge_contract_catalysts([], [hoy_c, futuro], today=TODAY)
+    assert added == [futuro]
+    assert len(merged) == 1
+
+
+def test_ted_enabled_only_with_explicit_1(monkeypatch):
+    monkeypatch.setenv(pc.TED_ENABLED_ENV, "0")
+    assert pc.ted_enabled() is False
+    monkeypatch.setenv(pc.TED_ENABLED_ENV, " 1 ")
+    assert pc.ted_enabled() is True
+    monkeypatch.setenv(pc.TED_ENABLED_ENV, "true")
+    assert pc.ted_enabled() is False
+
+
+def test_request_json_rejects_404_not_only_5xx():
+    with pytest.raises(pc.PublicContractsError, match="HTTP 404"):
+        pc._request_json(
+            _client_with(lambda r: httpx.Response(404, json={"results": []})),
+            "GET",
+            "https://x.test",
+            source="s1",
+        )
+
+
+def test_fetch_contracts_dispatches_each_source_to_its_fetch(monkeypatch):
+    monkeypatch.setattr(pc, "fetch_usaspending", lambda c, *, today, client=None: ["usa"])
+    monkeypatch.setattr(pc, "fetch_ted", lambda c, *, today, client=None: ["ted"])
+    monkeypatch.setattr(pc, "fetch_contracts_finder", lambda c, *, today, client=None: ["cf"])
+    assert pc.fetch_contracts("usaspending", "A", today=TODAY) == ["usa"]
+    assert pc.fetch_contracts("ted", "A", today=TODAY) == ["ted"]
+    assert pc.fetch_contracts("contracts_finder", "A", today=TODAY) == ["cf"]
+
+
+def test_usaspending_joins_agency_and_subagency_with_separator():
+    row = {
+        "Recipient Name": "Acme Robotics Inc",
+        "generated_internal_id": "G-1",
+        "Award ID": "AW-1",
+        "Description": "X",
+        "Awarding Agency": "Department of Defense",
+        "Awarding Sub Agency": "Department of the Army",
+        "Period of Performance Current End Date": "2027-03-01",
+    }
+    (item,) = pc.parse_usaspending({"results": [row]}, company_name="Acme Robotics Inc", today=TODAY)
+    assert item.counterparty == "Department of Defense / Department of the Army"
+
+
+def test_ted_first_matching_winner_wins():
+    notice = {
+        "publication-number": "555-2026",
+        "winner-name": {"eng": ["ACME Robotics EU", "ACME Robotics Inc"]},
+        "buyer-name": {"eng": ["Ministerio"]},
+        "notice-title": {"eng": "Plataforma"},
+        "contract-duration-end-date-lot": ["2027-01-01"],
+        "links": {},
+    }
+    (item,) = pc.parse_ted({"notices": [notice]}, company_name="Acme Robotics Inc", today=TODAY)
+    # El primer ganador que casa es el que cuenta, aunque uno posterior case mejor.
+    assert item.matched_name == "ACME Robotics EU"
+    assert item.match_basis == "prefix"
