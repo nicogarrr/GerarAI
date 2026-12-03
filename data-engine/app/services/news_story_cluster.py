@@ -182,6 +182,25 @@ def absorb(group: StoryGroup, event: NewsEvent) -> None:
 # entradas humanas o de siembra, no ráfagas de agencia.
 _WIRE_BURST_EXCLUDED_SOURCES = frozenset({"MANUAL", "SEED", "TEST", "DUMMY", "PLACEHOLDER"})
 
+# Y al revés: la ráfaga mismo-minuto solo es cita inequívoca cuando el emisor
+# es una AGENCIA de notas de prensa, la única que republica la misma nota en N
+# idiomas en el mismo minuto (caso medido: Business Wire). Un medio genérico
+# (un periódico local, un agregador) sí publica DOS historias distintas de la
+# misma empresa en el mismo minuto — gate roja 3-dic-2026: «NVDA NVIDIA
+# unveils new Blackwell chip» y «Chipmakers rally on export news» (fuente
+# «rss», mismo minuto) se fundían y la portada escondía una historia real.
+# Comparación normalizada: mayúsculas y solo alfanuméricos («PR Newswire» ==
+# «PRNewswire»).
+_WIRE_BURST_SOURCES = frozenset({
+    "BUSINESSWIRE", "GLOBENEWSWIRE", "PRNEWSWIRE", "ACCESSWIRE",
+    "NEWSFILE", "EINPRESSWIRE", "PRWEB", "ICROWDNEWSWIRE", "RELEASEWIRE",
+    "SEND2PRESS", "OPENPR", "CISION", "EQSNEWS", "NOTIFIED",
+})
+
+
+def _normalized_source(source: str) -> str:
+    return "".join(ch for ch in source.upper() if ch.isalnum())
+
 
 def _wire_burst_key(event: NewsEvent, company: Company | None) -> tuple | None:
     """(empresa, fuente, minuto) de una posible ráfaga multilingüe, o None.
@@ -206,7 +225,10 @@ def _wire_burst_key(event: NewsEvent, company: Company | None) -> tuple | None:
     normalized = source.upper()
     if not source or normalized in _WIRE_BURST_EXCLUDED_SOURCES or normalized.startswith("SEC"):
         return None
-    return (company.id, source, event.date.replace(second=0, microsecond=0))
+    collapsed = _normalized_source(source)
+    if collapsed not in _WIRE_BURST_SOURCES:
+        return None
+    return (company.id, collapsed, event.date.replace(second=0, microsecond=0))
 
 
 def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:

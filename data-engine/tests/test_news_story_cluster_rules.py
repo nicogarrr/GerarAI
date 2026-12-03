@@ -264,6 +264,31 @@ class TestRafagaMultilingueMismoMinuto:
         ]
         assert self._cluster(events, company) == 2
 
+    def test_medio_generico_mismo_minuto_no_agrupa(self):
+        # Gate roja 3-dic-2026 (tests/test_news_ticker_filter.py:339): dos
+        # historias DISTINTAS de la misma empresa en el mismo minuto desde un
+        # medio genérico (no agencia de notas) no son una ráfaga multilingüe;
+        # fundirlas escondía una historia real de la portada. Titulares sin
+        # solape de tokens para aislar la regla de ráfaga de la de firma.
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        for source in ("rss", "KTVB", "The Business Journals"):
+            events = [
+                self._wire_event("NVDA NVIDIA unveils new Blackwell chip", base, source=source),
+                self._wire_event("Chipmakers rally on export news", base, source=source),
+            ]
+            assert self._cluster(events, company) == 2, source
+
+    def test_agencia_normaliza_mayusculas_y_espacios(self):
+        # La lista de agencias casa variantes de escritura del mismo emisor.
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        events = [
+            self._wire_event(self.TITULARES_2014[0], base, source="business wire"),
+            self._wire_event(self.TITULARES_2014[3], base, source="Business  Wire"),
+        ]
+        assert self._cluster(events, company) == 1
+
     def test_sec_mismo_minuto_no_agrupa(self):
         # EDGAR acepta forms distintos de la misma empresa en el mismo
         # minuto (y guarda medianoche): dos forms distintos no son una
