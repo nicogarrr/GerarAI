@@ -1847,6 +1847,9 @@
     "generatingHint": "La síntesis puede tardar varios minutos. Puedes seguir usando la app.",
     "generate": "Generar audio",
     "unpublished": "Sin audio: aún no hay tesis publicada.",
+    "unpublishedShared": "Sin audio: la tesis publicada que ves (v{version}) es de otro workspace y tu versión aún no está publicada.",
+    "pdfSharedLabel": "Descargar PDF (tu v{draft}, sin publicar)",
+    "pdfSharedTitle": "PDF de tu v{draft} sin publicar, sin veredicto ni cifras. La tesis publicada que ves (v{published}) es de otro workspace.",
     "failed": "No se pudo generar el audio.",
     "retry": "Reintentar"
   },

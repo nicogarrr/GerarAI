@@ -45,4 +45,15 @@ describe('Thesis export published and draft boundaries', () => {
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
     });
+    it('con publicada ajena (v9) la versión propia sin publicar no se vende como "borrador" suelto', () => {
+        render(<ThesisExportMenu ticker="GOOGL" hasPublished={false} latestDraftVersion={44} sharedPublishedVersion={9} />);
+        const link = screen.getByRole('link', { name: 'Descargar PDF (tu v44, sin publicar)' });
+        expect(link).toHaveAttribute('href', '/api/thesis/GOOGL/pdf?draft=1');
+        expect(link).toHaveAttribute('title', expect.stringContaining('(v9) es de otro workspace'));
+        expect(link).toHaveAttribute('title', expect.stringContaining('tu v44'));
+    });
+    it('con publicada propia ignora la ajena', () => {
+        render(<ThesisExportMenu ticker="GOOGL" hasPublished latestDraftVersion={44} sharedPublishedVersion={9} />);
+        expect(screen.getByRole('link', { name: 'Descargar PDF' })).not.toHaveAttribute('title');
+    });
 });

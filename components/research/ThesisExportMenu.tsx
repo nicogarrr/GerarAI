@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/lib/i18n/client";
 import { BookOpen, FileDown, FileText } from "lucide-react";
 
 import {
@@ -19,24 +20,35 @@ export default function ThesisExportMenu({
   ticker,
   hasPublished,
   latestDraftVersion = null,
+  sharedPublishedVersion = null,
 }: {
   ticker: string;
   /** Sin versión publicada solo se ofrece el PDF del borrador. */
   hasPublished: boolean;
   /** Versión más reciente en borrador, para nombrarla en la explicación. */
   latestDraftVersion?: number | null;
+  /** Versión publicada que se ve pero es de OTRO workspace (solo lectura). */
+  sharedPublishedVersion?: number | null;
 }) {
+  const t = useT();
   const encoded = encodeURIComponent(ticker);
   const hasDraft = latestDraftVersion !== null;
+  const sharedNote = sharedPublishedVersion !== null && !hasPublished;
+  const draftTitle = sharedNote
+    ? t('research.thesisAudio.pdfSharedTitle', { draft: latestDraftVersion ?? 0, published: sharedPublishedVersion ?? 0 })
+    : `PDF de la v${latestDraftVersion} en borrador, sin veredicto ni cifras.`;
+  const draftLabel = sharedNote
+    ? t('research.thesisAudio.pdfSharedLabel', { draft: latestDraftVersion ?? 0 })
+    : `Descargar PDF (borrador v${latestDraftVersion})`;
   const pdfButton = hasPublished || hasDraft ? (
     <a
       className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-teal-700 px-4 py-2 text-sm font-medium text-teal-200 transition hover:bg-teal-950/40 sm:min-h-0"
       download
       href={hasPublished ? `/api/thesis/${encoded}/pdf` : `/api/thesis/${encoded}/pdf?draft=1`}
-      title={hasPublished ? undefined : `PDF de la v${latestDraftVersion} en borrador, sin veredicto ni cifras.`}
+      title={hasPublished ? undefined : draftTitle}
     >
       <FileDown className="h-4 w-4" />
-      {hasPublished ? 'Descargar PDF' : `Descargar PDF (borrador v${latestDraftVersion})`}
+      {hasPublished ? 'Descargar PDF' : draftLabel}
     </a>
   ) : null;
   if (!hasPublished) return pdfButton;
