@@ -97,7 +97,7 @@ export default function DcaEvaluateButton() {
         </Button>
         {status && <p role="status" className="max-w-sm text-xs text-gray-300">{status}</p>}
         <p className="max-w-sm text-xs text-gray-400">{t('watchlist.dca.run.help')}</p>
-        <Link href="/plan" className="inline-flex min-h-[44px] items-center text-xs text-teal-300">{t('watchlist.dca.run.planLink')}</Link>
+        <Link prefetch={false} href="/plan" className="inline-flex min-h-[44px] items-center text-xs text-teal-300">{t('watchlist.dca.run.planLink')}</Link>
         </div>
     );
 }

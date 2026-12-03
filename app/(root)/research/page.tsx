@@ -642,7 +642,7 @@ async function ResearchIndexSection({
                             const active = tab.scope === scope;
                             const countText = tab.count === null ? fmt.na : `${fmt.formatNumber(tab.count)}${tab.partial ? '*' : ''}`;
                             return (
-                                <Link
+                                <Link prefetch={false}
                                     key={tab.scope}
                                     aria-current={active ? 'page' : undefined}
                                     className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm transition-all sm:min-h-0 ${
@@ -683,7 +683,7 @@ async function ResearchIndexSection({
                             {t('research.filterSubmit')}
                         </button>
                         {query ? (
-                            <Link
+                            <Link prefetch={false}
                                 className="text-sm text-teal-300 hover:text-teal-200"
                                 href={researchIndexHref('', 1, scope, sort)}
                             >
@@ -696,7 +696,7 @@ async function ResearchIndexSection({
                         {SORT_OPTIONS.map((option) => {
                             const active = option.key === sort;
                             return (
-                                <Link
+                                <Link prefetch={false}
                                     key={option.key}
                                     aria-current={active ? 'page' : undefined}
                                     className={`inline-flex min-h-[44px] items-center rounded-full px-2.5 py-1 transition sm:min-h-0 ${
@@ -726,7 +726,7 @@ async function ResearchIndexSection({
                     {slice.pages > 1 ? (
                         <nav aria-label={t('research.paginationAria')} className="mt-4 flex flex-wrap items-center gap-3 text-sm">
                             {slice.page > 1 ? (
-                                <Link
+                                <Link prefetch={false}
                                     className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-gray-200 transition hover:border-teal-700 sm:min-h-0"
                                     href={researchIndexHref(query, slice.page - 1, scope, sort)}
                                 >
@@ -737,7 +737,7 @@ async function ResearchIndexSection({
                                 {t('researchShared.pageOf', { current: fmt.formatNumber(slice.page), total: fmt.formatNumber(slice.pages) })}
                             </span>
                             {slice.page < slice.pages ? (
-                                <Link
+                                <Link prefetch={false}
                                     className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-gray-200 transition hover:border-teal-700 sm:min-h-0"
                                     href={researchIndexHref(query, slice.page + 1, scope, sort)}
                                 >
