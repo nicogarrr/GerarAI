@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.models import Company, Position, ThesisVersion, WatchItem, WorkflowRun
+from app.models import Company, FinancialFact, Position, ThesisVersion, WatchItem, WorkflowRun
 from app.services.thesis_job_service import (
     WORKFLOW_NAME,
     _lock_generation,
@@ -338,6 +338,42 @@ def _sweep_tenants() -> frozenset[int] | None:
         return UNIVERSE_SWEEP_TENANTS_DEFAULT
 
 
+def _insufficient_with_new_data(db: Session, tenant) -> list[str]:
+    """Tickers cuya ultima version es «datos insuficientes» y que tienen algun
+    hecho financiero actualizado despues de esa version, ordenados por id."""
+    rows = db.execute(
+        select(ThesisVersion.company_id, ThesisVersion.status, ThesisVersion.created_at, ThesisVersion.version)
+        .where(ThesisVersion.tenant_id == tenant)
+        .order_by(ThesisVersion.company_id, desc(ThesisVersion.version))
+    ).all()
+    latest: dict[int, object] = {}
+    for company_id, status, created, _version in rows:
+        if company_id not in latest:
+            latest[company_id] = created if status == "insufficient_data" else None
+    pending = {cid: created for cid, created in latest.items() if created is not None}
+    if not pending:
+        return []
+    newest = dict(db.execute(
+        select(FinancialFact.company_id, func.max(FinancialFact.updated_at))
+        .where(FinancialFact.company_id.in_(list(pending)))
+        .group_by(FinancialFact.company_id)
+    ).all())
+    out: list[int] = []
+    for cid, created in pending.items():
+        updated = newest.get(cid)
+        if updated is None:
+            continue
+        a = created.replace(tzinfo=UTC) if created.tzinfo is None else created.astimezone(UTC)
+        b = updated.replace(tzinfo=UTC) if updated.tzinfo is None else updated.astimezone(UTC)
+        if b > a:
+            out.append(cid)
+    if not out:
+        return []
+    tickers = dict(db.execute(select(Company.id, Company.ticker).where(
+        Company.id.in_(out), Company.delisted_at.is_(None))).all())
+    return [tickers[cid] for cid in sorted(tickers)]
+
+
 def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
     """Encola la tesis de empresas del universo sin ninguna version para el tenant.
 
@@ -382,11 +418,15 @@ def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
         ).order_by(Company.id)
     ).all()
     enqueued: list[str] = []
-    for ticker in candidates:
+    # Primero las «datos insuficientes» con datos NUEVOS desde su ultima version:
+    # son las que mas probablemente se convierten (el hueco pudo cerrarse) y no
+    # entran por el reintento de reloj de la watchlist.
+    ordered = _insufficient_with_new_data(db, tenant) + [t for t in candidates]
+    for ticker in ordered:
         if len(enqueued) >= cap:
             break
         symbol = ticker.strip().upper()
-        if symbol in recent or symbol in paused:
+        if symbol in recent or symbol in paused or symbol in enqueued:
             continue
         run, _created = enqueue_generation(
             db, symbol, request_id=f"universe:{now.date()}", universe_sweep=True

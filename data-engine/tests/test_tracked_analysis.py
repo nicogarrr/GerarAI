@@ -438,3 +438,50 @@ def test_sweep_tenants_env_y_filtro(monkeypatch):
         db.info.update(tenant_id=2, user_id='u2')
         assert tracked.sweep_universe_theses(db, limit=5)['enqueued'] == ['AAA']
     engine.dispose()
+
+
+def test_sweep_prioriza_insuficientes_con_datos_nuevos(monkeypatch):
+    from datetime import timedelta
+
+    from app.models import FinancialFact, WatchItem
+    from app.models import ThesisVersion as ThesisVersionModel
+
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_TENANTS', 'all')
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Tenant(id=1, external_id='t1'))
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        calls = []
+        monkeypatch.setattr(tracked, 'enqueue_generation', lambda db, t, **k: (calls.append(t), (object(), True))[1])
+        new_ = _company(db, 'NEWDATA')       # insuficiente + hecho posterior -> reintento
+        old_ = _company(db, 'OLDDATA')       # insuficiente, hecho anterior -> no
+        nofact = _company(db, 'NOFACT')      # insuficiente sin hechos -> no
+        sup = _company(db, 'SUPERSEDED')     # insuficiente vieja, ultima version final -> no
+        gone = _company(db, 'GONE')          # insuficiente con dato nuevo pero de baja -> no
+        _company(db, 'NEVER')                # sin version -> barrido normal, despues
+        tie = _company(db, 'TIE')            # hecho con la misma marca de tiempo -> no
+        second = _company(db, 'SECOND')      # segundo reintento: orden por id
+        gone.delisted_at = datetime.now(UTC)
+        for c in (new_, old_, nofact, gone, second):
+            _thesis(db, c, 'insufficient_data', 5)
+        _thesis(db, tie, 'insufficient_data', 5)
+        tie_created = db.scalars(select(ThesisVersionModel.created_at).where(ThesisVersionModel.company_id == tie.id)).one()
+        _thesis(db, sup, 'insufficient_data', 9)
+        db.add(ThesisVersionFinal := __import__('app.models', fromlist=['ThesisVersion']).ThesisVersion(
+            tenant_id=1, company_id=sup.id, version=2, status='final', thesis_markdown='x', executive_summary='x'))
+        db.add(WatchItem(tenant_id=1, symbol='NEVER'))
+        now = datetime.now(UTC)
+        db.add(FinancialFact(tenant_id=1, company_id=tie.id, metric='m', value=1, unit='USD', period='FY',
+                             updated_at=tie_created))
+        for c, delta in ((second, 2), (new_, 1), (old_, 8), (sup, 1), (gone, 1)):
+            db.add(FinancialFact(tenant_id=1, company_id=c.id, metric='m', value=1, unit='USD', period='FY',
+                                 updated_at=now - timedelta(days=delta)))
+        db.commit()
+        out = tracked.sweep_universe_theses(db, limit=10)
+        assert out['enqueued'] == ['NEWDATA', 'SECOND', 'NEVER']
+        calls.clear()
+        # el tope cuenta tambien los reintentos y estos van primero
+        assert tracked.sweep_universe_theses(db, limit=1)['enqueued'] == ['NEWDATA']
+    engine.dispose()
