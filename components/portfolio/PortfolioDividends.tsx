@@ -35,7 +35,7 @@ function TickerList({ tickers, className }: { tickers: string[]; className?: str
             {tickers.map((ticker, index) => (
                 <span key={ticker}>
                     {index > 0 ? ', ' : ''}
-                    <Link
+                    <Link prefetch={false}
                         href={`/research/${encodeURIComponent(ticker)}`}
                         className={className ?? 'font-medium text-teal-300 underline-offset-2 hover:text-teal-200 hover:underline'}
                     >
@@ -133,7 +133,7 @@ function DeclaredFuturePanel({ items, ti = esT, f = esF }: { items: PortfolioDiv
             <ul className="space-y-1.5 text-sm text-gray-300">
                 {items.map((item, index) => (
                     <li key={`${item.ticker}-${item.ex_date}`}>
-                        <Link
+                        <Link prefetch={false}
                             href={`/research/${encodeURIComponent(item.ticker)}`}
                             className="font-medium text-teal-300 underline-offset-2 hover:text-teal-200 hover:underline"
                         >
@@ -336,7 +336,7 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
                                     {projection.positions.map((position) => (
                                         <tr className="border-b border-gray-900 text-gray-300" key={position.ticker}>
                                             <td className="py-2 pr-4 font-medium">
-                                                <Link
+                                                <Link prefetch={false}
                                                     href={`/research/${encodeURIComponent(position.ticker)}`}
                                                     className="text-teal-300 underline-offset-2 hover:text-teal-200 hover:underline"
                                                 >
@@ -361,7 +361,7 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
                             {projection.positions.map((position) => (
                                 <li className="rounded-lg border border-gray-800 p-3 text-sm text-gray-300" key={position.ticker}>
                                     <div className="flex items-baseline justify-between gap-3">
-                                        <Link
+                                        <Link prefetch={false}
                                             href={`/research/${encodeURIComponent(position.ticker)}`}
                                             className="font-medium text-teal-300 underline-offset-2 hover:text-teal-200 hover:underline"
                                         >

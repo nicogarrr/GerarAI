@@ -43,7 +43,7 @@ function ExcludedList({ items, ti = esT, f = esF }: { items: PortfolioForecastEx
       <ul className="mt-1 space-y-1 text-sm text-amber-100/80">
         {items.map((item) => (
           <li key={item.ticker}>
-            <Link
+            <Link prefetch={false}
               href={`/research/${encodeURIComponent(item.ticker)}?view=thesis`}
               className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200 sm:min-h-0"
             >
@@ -124,7 +124,7 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
           {heaviest ? (
             <>
               {ti('portfolio.forecast.activateHeaviestPre')}
-              <Link
+              <Link prefetch={false}
                 href={`/research/${encodeURIComponent(heaviest.ticker)}?view=thesis`}
                 className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200 sm:min-h-0"
               >
@@ -208,7 +208,7 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
               {forecast.positions.map((item) => (
                 <tr className="border-b border-gray-900 text-gray-300" key={item.ticker}>
                   <td className="py-2 pr-4 font-medium">
-                    <Link
+                    <Link prefetch={false}
                       href={`/research/${encodeURIComponent(item.ticker)}?view=thesis`}
                       className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200 sm:min-h-0"
                     >

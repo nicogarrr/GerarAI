@@ -170,7 +170,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
   return (
     <div className="rounded-xl border border-gray-700 p-4">
       <div className="flex items-center justify-between gap-2">
-        <Link
+        <Link prefetch={false}
           href={`/research/${holding.symbol}`}
           className="flex min-h-[44px] items-center gap-2 font-mono text-lg font-bold text-teal-400 hover:text-teal-300"
         >
@@ -261,7 +261,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
       <TableCell>
         <div className="flex items-center gap-2">
           <CompanyLogo ticker={holding.symbol} name={holding.symbol} className="size-8 shrink-0 rounded-lg" />
-          <Link href={`/research/${holding.symbol}`} className="font-mono font-bold text-teal-400 hover:text-teal-300 transition-colors">{holding.symbol}</Link><TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
+          <Link prefetch={false} href={`/research/${holding.symbol}`} className="font-mono font-bold text-teal-400 hover:text-teal-300 transition-colors">{holding.symbol}</Link><TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
           <details className="relative">
             <summary className="min-h-11 cursor-pointer rounded px-2 py-2 text-xs text-gray-400 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
             <div className="mt-1 min-w-36 rounded-md border border-gray-700 bg-gray-900 p-1 shadow-xl">
