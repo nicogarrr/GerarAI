@@ -41,7 +41,8 @@ export function SotpNoticesAccordion({
           ) : (
             <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-400" />
           )}
-          <span className="truncate">{title}</span>
+          {/* break-words: truncate cortaba «Estado y avisos del modelo» (164px en ~160px a 375px, medido en prod 3-dic-2026). */}
+          <span className="break-words">{title}</span>
           {countLabel ? (
             <span className="shrink-0 rounded-full border border-gray-700/70 bg-surface-2 px-2 py-0.5 text-xs tabular-nums text-gray-400">
               {countLabel}
