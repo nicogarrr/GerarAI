@@ -64,4 +64,45 @@ describe('Aportación al plan: errores accesibles', () => {
         release({ ok: true });
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
+
+    it('la fecha inválida enlaza su mensaje con aria-describedby', async () => {
+        await open();
+        fireEvent.change(amountInput(), { target: { value: '50' } });
+        fireEvent.change(dateInput(), { target: { value: '2999-01-01' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar aportación' }));
+        const alert = await screen.findByRole('alert');
+        expect(dateInput().getAttribute('aria-describedby')).toBe(alert.id);
+        expect(amountInput()).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('un importe superior a 10 millones marca el importe, no la fecha', async () => {
+        await open();
+        fireEvent.change(amountInput(), { target: { value: '10000001' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar aportación' }));
+        await screen.findByRole('alert');
+        expect(amountInput()).toHaveAttribute('aria-invalid', 'true');
+        expect(amountInput()).toHaveFocus();
+        expect(dateInput()).not.toHaveAttribute('aria-invalid');
+    });
+
+    async function expectCleanAfterReopen(close: () => void) {
+        await open();
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar aportación' }));
+        await screen.findByRole('alert');
+        close();
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        fireEvent.click(screen.getByRole('button', { name: 'Registrar aportación' }));
+        await screen.findByRole('button', { name: 'Guardar aportación' });
+        expect(amountInput()).not.toHaveAttribute('aria-invalid');
+        expect(amountInput()).not.toHaveAttribute('aria-describedby');
+        expect(screen.queryByRole('alert')).toBeNull();
+    }
+
+    it('Cancelar y reabrir no deja marca ni alerta huérfana', async () => {
+        await expectCleanAfterReopen(() => fireEvent.click(screen.getByRole('button', { name: 'Cancelar' })));
+    });
+
+    it('Escape y reabrir no deja marca ni alerta huérfana', async () => {
+        await expectCleanAfterReopen(() => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }));
+    });
 });

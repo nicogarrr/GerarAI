@@ -92,6 +92,14 @@ export default function PlanContributionDialog({
     const [note, setNote] = useState('');
     const currencies = CURRENCY_OPTIONS.includes(initialCurrency) ? CURRENCY_OPTIONS : [initialCurrency, ...CURRENCY_OPTIONS];
 
+    // Cerrar por cualquier vía (Cancelar, Esc, clic fuera, guardado) deja el
+    // formulario sin marcas de error: reabrir no debe apuntar a un mensaje que ya no existe.
+    const closeDialog = () => {
+        setOpen(false);
+        setError(null);
+        setErrorField(null);
+    };
+
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         const parsed = parseLocalizedNumber(amount, locale);
@@ -113,7 +121,7 @@ export default function PlanContributionDialog({
                 return;
             }
             toast.success(t('plan.contribution.savedToast'));
-            setOpen(false);
+            closeDialog();
             setNote('');
             router.refresh();
         } catch {
@@ -124,7 +132,7 @@ export default function PlanContributionDialog({
     };
 
     return (
-        <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) { setError(null); setErrorField(null); } }}>
+        <Dialog open={open} onOpenChange={(next) => { if (next) setOpen(true); else closeDialog(); }}>
             <DialogTrigger asChild>
                 {/* h-auto + whitespace-normal: «Registrar aportación» en nowrap medía
                     ~213px de min-content y, dentro del EmptyState (p-8) de RecordList,
@@ -170,7 +178,7 @@ export default function PlanContributionDialog({
                     </div>
                     {error ? <p id="contribution-error" role="alert" className="text-sm text-red-400">{error}</p> : null}
                     <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={() => setOpen(false)}>{t('plan.contribution.cancel')}</Button>
+                        <Button type="button" variant="outline" onClick={closeDialog}>{t('plan.contribution.cancel')}</Button>
                         <Button type="submit" disabled={pending}>{pending ? t('plan.contribution.saving') : t('plan.contribution.save')}</Button>
                     </div>
                 </form>
