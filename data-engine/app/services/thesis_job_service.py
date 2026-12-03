@@ -964,6 +964,19 @@ def run_thesis_job(run_id: int) -> None:
                     payload["ticker"],
                     type(exc).__name__,
                 )
+            # Autopublicacion solo de lo creado en ESTA corrida: en un replay
+            # idempotente generate() puede devolver un `final` ya existente
+            # (quiza dejado pendiente a proposito). Se anota la version vigente
+            # antes; si no se puede leer, no se publica.
+            prior_thesis_id: int | None = None
+            prior_known = False
+            if payload.get("universe_sweep"):
+                try:
+                    _prior = ThesisService().latest(db, payload["ticker"])
+                    prior_thesis_id = _prior.id if _prior is not None else None
+                    prior_known = True
+                except Exception:  # noqa: BLE001 - solo condiciona la autopublicacion
+                    db.rollback()
             thesis = ThesisService().generate(
                 db,
                 payload["ticker"],
@@ -1007,7 +1020,7 @@ def run_thesis_job(run_id: int) -> None:
             db.commit()
             # Barrido del universo: autopublicacion guardada (solo `final` con
             # margen acotado; el resto queda pendiente). Nunca bloquea ni revierte.
-            if payload.get("universe_sweep"):
+            if payload.get("universe_sweep") and prior_known and thesis.id != prior_thesis_id:
                 try:
                     from app.services.thesis_approval_service import auto_publish_swept_thesis
 
