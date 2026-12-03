@@ -6,8 +6,24 @@ from app.core.tenancy import tenant_filters
 from app.models import Company, NewsEvent, Position, ResearchReview, ThesisChange, WatchItem
 from app.services.news_headline_translation import display_translation, original_headline
 
+SEVERITY_CRITICAL_MIN = 9
+SEVERITY_HIGH_MIN = 8
+# Tope de filas leidas antes de agrupar por empresa (el LIMIT del SQL ya no
+# acota el resultado: una empresa con cientos de cambios no debe tapar al resto).
+_COLLAPSE_SCAN_LIMIT = 2000
 
-def pending_thesis_changes(db: Session, limit: int = 100) -> list[dict]:
+
+def severity_label(score: int | None) -> str:
+    """Severidad visible a partir de la materialidad: critical >=9, high 8, medium resto."""
+    value = score or 0
+    if value >= SEVERITY_CRITICAL_MIN:
+        return "critical"
+    if value >= SEVERITY_HIGH_MIN:
+        return "high"
+    return "medium"
+
+
+def pending_thesis_changes(db: Session, limit: int = 100, *, per_company: bool = False) -> list[dict]:
     watched = select(WatchItem.symbol).where(*tenant_filters(db, WatchItem))
     held = select(Position.company_id).where(Position.quantity > 0, *tenant_filters(db, Position))
     # EXISTS keeps several open reviews of one change from duplicating the item.
@@ -26,8 +42,11 @@ def pending_thesis_changes(db: Session, limit: int = 100) -> list[dict]:
             *tenant_filters(db, ThesisChange),
         )
         .order_by(ThesisChange.created_at.desc(), ThesisChange.id.desc())
-        .limit(max(1, min(limit, 100)))
+        .limit(_COLLAPSE_SCAN_LIMIT if per_company else max(1, min(limit, 100)))
     ).all()
+    counts: dict[int, int] = {}
+    if per_company:
+        rows, counts = _one_per_company(rows, max(1, min(limit, 100)))
     events = _news_events_by_change(db, [change.id for change, _ in rows])
     return [{
         "id": change.id,
@@ -35,6 +54,9 @@ def pending_thesis_changes(db: Session, limit: int = 100) -> list[dict]:
         "summary": _summary_en_castellano(change, events.get(change.id)),
         "direction": change.impact_direction,
         "createdAt": change.created_at.isoformat(),
+        "severity": severity_label(change.materiality_score),
+        "score": int(change.materiality_score or 0),
+        "count": counts.get(change.company_id, 1),
     } for change, ticker in rows]
 
 
@@ -88,3 +110,25 @@ def _summary_en_castellano(change: ThesisChange, event: NewsEvent | None) -> str
         # Sin punto final: la plantilla ya pone «. » tras el titular.
         return change.summary.replace(original, text.strip().rstrip("."))
     return change.summary
+
+
+def _one_per_company(rows, limit: int):
+    """Un elemento por empresa: el cambio mas severo (a igualdad, el mas reciente).
+
+    Devuelve (filas ordenadas por severidad y recencia, nº de cambios abiertos por
+    empresa). Con 605 cambios de una sola empresa la bandeja dejaba de avisar de
+    nada; ahora esa empresa es un elemento con contador."""
+    best: dict[int, tuple] = {}
+    counts: dict[int, int] = {}
+    for row in rows:  # llegan ordenadas de mas reciente a mas antigua
+        change = row[0]
+        counts[change.company_id] = counts.get(change.company_id, 0) + 1
+        current = best.get(change.company_id)
+        if current is None or (change.materiality_score or 0) > (current[0].materiality_score or 0):
+            best[change.company_id] = row
+    ordered = sorted(
+        best.values(),
+        key=lambda r: (r[0].materiality_score or 0, r[0].created_at, r[0].id),
+        reverse=True,
+    )
+    return ordered[:limit], counts

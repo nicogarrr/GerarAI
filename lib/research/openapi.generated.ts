@@ -15932,12 +15932,18 @@ export interface components {
         };
         /** WatchlistAttentionThesisItemOut */
         WatchlistAttentionThesisItemOut: {
+            /** Count */
+            count: number;
             /** Createdat */
             createdAt: string;
             /** Direction */
             direction: string;
             /** Id */
             id: number;
+            /** Score */
+            score: number;
+            /** Severity */
+            severity: string;
             /** Summary */
             summary: string;
             /** Symbol */
