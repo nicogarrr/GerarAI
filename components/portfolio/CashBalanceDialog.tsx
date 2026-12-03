@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { getPortfolioCashBalances, savePortfolioCash } from '@/lib/actions/portfolio.actions';
 import { todayLocal } from '@/lib/format';
 import { parseLocalizedNumber } from '@/lib/i18n/parse-number';
+import { isCashInRange, isStorableCash } from '@/lib/portfolio/cash-amount';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 
 // Divisas habituales con tipo BCE; el backend acepta cualquier ISO 4217.
@@ -28,15 +29,6 @@ const CURRENCIES = [
     'HKD', 'SGD', 'CNY', 'CNH', 'INR', 'KRW', 'BRL', 'MXN', 'NZD', 'ZAR',
     'PLN', 'TRY', 'ILS', 'TWD', 'THB', 'AED',
 ] as const;
-
-// Rango y precisión que acepta el backend (CashBalanceInput): ±9999999999999999.99
-// con un máximo de dos decimales. Fuera de eso el motor responde 422 con un
-// resumen técnico; aquí se avisa antes con el mismo mensaje de importe inválido.
-const MAX_CASH_ABS = 9999999999999999.99;
-function isStorableCash(value: number): boolean {
-    if (!Number.isFinite(value) || Math.abs(value) > MAX_CASH_ABS) return false;
-    return Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
-}
 
 type CashRow = { currency: string; balance: number; as_of?: string | null };
 
@@ -112,7 +104,7 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
         setAmountInvalid(false);
         const balance = parseLocalizedNumber(amount, locale);
         const target = balance === null ? null : mode === 'add' ? currentBalance + balance : balance;
-        if (balance === null || target === null || !isStorableCash(balance) || !isStorableCash(target)) {
+        if (balance === null || target === null || !isStorableCash(balance) || !isCashInRange(target)) {
             setError(t('portfolio.cashBalance.errorAmount'));
             setAmountInvalid(true);
             amountRef.current?.focus();
