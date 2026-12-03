@@ -304,7 +304,7 @@ def test_generate_with_mocked_sources_persists_facts_and_blocks_range_on_cash_bu
     # Fuentes: conseguido con detalle, sin datos inventados.
     assert "Fundamentales: conseguido" in markdown
     assert "revenue" in markdown and "shares_diluted" in markdown
-    assert "Próximos resultados:" in markdown
+    assert "Próximos resultados (estimado):" in markdown  # NASDAQ no confirma la fecha
     assert "Última transcripción: Q4 2024 earnings call transcript" in markdown
     assert "ASTS firma acuerdo comercial" in markdown
     assert "Investor Day 2025 Presentation" in markdown

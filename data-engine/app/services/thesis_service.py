@@ -2633,7 +2633,10 @@ class ThesisService:
             extra = f" {_hora_es(earnings['time'])}" if earnings.get("time") else ""
             eps = earnings.get("eps_forecast")
             eps_txt = f", EPS estimado {eps}" if eps is not None else ""
-            lines.append(f"Próximos resultados: {earnings.get('next_date')}{extra}{eps_txt}.")
+            # Firme solo con fecha confirmada; False/None (desconocido) = estimado,
+            # igual que la etiqueta del catalizador en la ficha.
+            label = _earnings_label(earnings.get("confirmed"))
+            lines.append(f"{label}: {earnings.get('next_date')}{extra}{eps_txt}.")
         else:
             lines.append(
                 f"Próximos resultados: pendiente ({earnings.get('detail', 'sin fecha de resultados')})."
