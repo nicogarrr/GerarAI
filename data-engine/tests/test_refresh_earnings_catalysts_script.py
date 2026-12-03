@@ -111,9 +111,7 @@ def test_replaces_inferred_with_real_and_keeps_contracts(world):
             )
         )
         db.commit()
-        updated = script.update_catalysts(
-            db, tenant_id=2, companies=[company], today=TODAY
-        )
+        updated = script.update_catalysts(db, tenant_id=2, companies=[company], today=TODAY)
         db.commit()
         thesis = db.scalar(select(ThesisVersion).where(ThesisVersion.company_id == company_id))
     assert len(updated) == 1
@@ -131,9 +129,7 @@ def test_without_future_date_leaves_thesis_unchanged(world):
         company = db.get(Company, company_id)
         thesis = db.scalar(select(ThesisVersion).where(ThesisVersion.company_id == company_id))
         before = list(thesis.catalysts)
-        updated = script.update_catalysts(
-            db, tenant_id=2, companies=[company], today=TODAY
-        )
+        updated = script.update_catalysts(db, tenant_id=2, companies=[company], today=TODAY)
     assert updated == []
     assert thesis.catalysts == before
 
@@ -167,3 +163,126 @@ def test_refresh_accepts_published_companies_and_writes_calendar(world, monkeypa
         row = db.scalar(select(EarningsDate).where(EarningsDate.ticker == "TEST"))
     assert result["written"] == 1
     assert row is not None and row.event_date == date(2027, 1, 15)
+
+
+def _add_earnings(engine, event_date, confirmed=True, ticker="TEST"):
+    with Session(engine) as db:
+        db.add(
+            EarningsDate(
+                ticker=ticker,
+                event_date=event_date,
+                confirmed=confirmed,
+                source="yahoo",
+                source_label="Yahoo Finance (calendarEvents)",
+            )
+        )
+        db.commit()
+
+
+def _run(script, engine, company_id, tenant_id=2):
+    with Session(engine) as db:
+        company = db.get(Company, company_id)
+        updated = script.update_catalysts(db, tenant_id=tenant_id, companies=[company], today=TODAY)
+        db.commit()
+        return updated
+
+
+def _catalysts(engine, company_id, tenant_id=2):
+    with Session(engine) as db:
+        thesis = db.scalar(
+            select(ThesisVersion).where(
+                ThesisVersion.company_id == company_id, ThesisVersion.tenant_id == tenant_id
+            )
+        )
+        return list(thesis.catalysts)
+
+
+@pytest.mark.parametrize(
+    ("confirmed", "label"),
+    [
+        (True, "Próximos resultados"),
+        (False, "Próximos resultados (estimado)"),
+        (None, "Próximos resultados (estimado)"),
+    ],
+)
+def test_label_says_estimated_unless_date_is_confirmed(world, confirmed, label):
+    script, engine, company_id = world
+    _add_earnings(engine, date(2027, 1, 15), confirmed=confirmed)
+    _run(script, engine, company_id)
+    real = next(i for i in _catalysts(engine, company_id) if i["source"] == "earnings_calendar")
+    assert real["label"] == label
+
+
+def test_past_earnings_date_is_never_written_as_upcoming(world):
+    script, engine, company_id = world
+    before = _catalysts(engine, company_id)
+    _add_earnings(engine, date(2026, 12, 2))  # ayer
+    assert _run(script, engine, company_id) == []
+    assert _catalysts(engine, company_id) == before
+
+
+def test_future_date_wins_over_a_past_one_and_today_counts(world):
+    script, engine, company_id = world
+    _add_earnings(engine, date(2026, 11, 1))
+    _add_earnings(engine, TODAY)
+    _add_earnings(engine, date(2027, 2, 1))
+    _run(script, engine, company_id)
+    real = next(i for i in _catalysts(engine, company_id) if i["source"] == "earnings_calendar")
+    assert real["date"] == TODAY.isoformat()
+
+
+def test_other_tenant_thesis_is_not_touched(world):
+    script, engine, company_id = world
+    other = [
+        {
+            "label": "Próximo informe periódico (estimado)",
+            "date": "2027-01-27",
+            "source": "sec_filing_cadence",
+        }
+    ]
+    with Session(engine) as db:
+        db.add(Tenant(id=3, external_id="t3", name="t3"))
+        db.add(
+            ThesisVersion(
+                tenant_id=3,
+                company_id=company_id,
+                version=1,
+                status="published",
+                rating="attractive",
+                thesis_markdown="# t",
+                executive_summary="s",
+                catalysts=other,
+            )
+        )
+        db.commit()
+    _add_earnings(engine, date(2027, 1, 15))
+    updated = _run(script, engine, company_id, tenant_id=2)
+    assert len(updated) == 1
+    assert _catalysts(engine, company_id, tenant_id=3) == other
+
+
+def test_inferred_label_without_source_is_replaced_but_unrelated_label_is_kept(world):
+    script, engine, company_id = world
+    with Session(engine) as db:
+        thesis = db.scalar(select(ThesisVersion).where(ThesisVersion.company_id == company_id))
+        thesis.catalysts = [
+            {"label": "Próximo informe periódico (estimado)", "date": "2027-01-27"},
+            {"label": "Próximos resultados (estimado)", "date": "2027-01-28"},
+            {"label": "Próximo informe del cliente", "date": "2027-01-29"},
+        ]
+        db.commit()
+    _add_earnings(engine, date(2027, 1, 15))
+    _run(script, engine, company_id)
+    labels = [i["label"] for i in _catalysts(engine, company_id)]
+    assert "Próximo informe periódico (estimado)" not in labels
+    assert labels.count("Próximo informe del cliente") == 1
+    assert sum(label.startswith("Próximos resultados") for label in labels) == 1
+
+
+def test_second_run_is_a_noop(world):
+    script, engine, company_id = world
+    _add_earnings(engine, date(2027, 1, 15))
+    assert len(_run(script, engine, company_id)) == 1
+    after_first = _catalysts(engine, company_id)
+    assert _run(script, engine, company_id) == []
+    assert _catalysts(engine, company_id) == after_first
