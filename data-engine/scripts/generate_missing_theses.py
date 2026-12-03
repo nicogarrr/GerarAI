@@ -76,17 +76,21 @@ def select_targets(
     )
     stmt = (
         select(Company.ticker, Company.name, cap.c.market_cap)
-        .join(cap, and_(cap.c.company_id == Company.id, cap.c.row_number == 1))
+        .outerjoin(cap, and_(cap.c.company_id == Company.id, cap.c.row_number == 1))
         .where(
             Company.delisted_at.is_(None),
             ~Company.id.in_(already_decided),
         )
-        .order_by(cap.c.market_cap.desc(), Company.ticker)
+        .order_by(cap.c.market_cap.desc().nullslast(), Company.ticker)
     )
     if min_market_cap_b is not None:
         stmt = stmt.where(cap.c.market_cap >= min_market_cap_b * 1e9)
     if tickers:
         stmt = stmt.where(Company.ticker.in_(sorted(tickers)))
+    else:
+        # Sin lista explícita, el orden por capitalización exige el dato: una
+        # empresa sin market_cap no puede competir por el top.
+        stmt = stmt.where(cap.c.market_cap.is_not(None))
     if top > 0:
         stmt = stmt.limit(top)
     return [

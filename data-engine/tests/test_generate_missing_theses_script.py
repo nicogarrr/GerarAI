@@ -54,7 +54,7 @@ def world(script, explicit_scope_only):
         setup.add(tenant)
         setup.flush()
         companies = {}
-        for ticker in ("BIG", "MID", "SMALL", "DONE", "FINAL"):
+        for ticker in ("BIG", "MID", "SMALL", "DONE", "FINAL", "NOCAP"):
             company = Company(
                 ticker=ticker,
                 name=ticker,
@@ -71,6 +71,8 @@ def world(script, explicit_scope_only):
             setup.add(company)
             setup.flush()
             companies[ticker] = company.id
+            if ticker == "NOCAP":
+                continue
             setup.add(
                 FinancialFact(
                     company_id=company.id,
@@ -128,6 +130,18 @@ def test_select_targets_ticker_filter_and_min_market_cap(world):
         by_cap = script.select_targets(db, tenant_id, top=10, min_market_cap_b=100)
     assert [t["ticker"] for t in by_ticker] == ["MID", "SMALL"]
     assert [t["ticker"] for t in by_cap] == ["BIG", "MID"]
+
+
+def test_select_targets_explicit_ticker_without_market_cap(world):
+    """Una bloqueada sin market_cap se puede regenerar si se pide por ticker."""
+    script, engine, tenant_id = world
+    with Session(engine) as db:
+        db.info["tenant_id"] = tenant_id
+        general = script.select_targets(db, tenant_id, top=10)
+        explicit = script.select_targets(db, tenant_id, top=10, tickers={"NOCAP"})
+    assert "NOCAP" not in [t["ticker"] for t in general]
+    assert [t["ticker"] for t in explicit] == ["NOCAP"]
+    assert explicit[0]["market_cap_b"] is None
 
 
 def test_generate_targets_approves_only_final_within_margin(script, monkeypatch):
