@@ -70,6 +70,32 @@ describe('global DCA directional settings', () => {
         await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
+    it('retry saves the current thresholds, not the ones from the failed render', async () => {
+        save.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue({ ...initial, configured: true });
+        render(<DcaAlertsForm initial={initial} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        await screen.findByRole('alert');
+        await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
+        fireEvent.change(screen.getByLabelText('Al subir, avisar desde'), { target: { value: '4' } });
+        const retry = showError.mock.calls[0][1].onRetry as () => void;
+        await retry();
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+        expect(save).toHaveBeenNthCalledWith(2, 4, 1);
+    });
+    it('retry during a pending save does not double-submit', async () => {
+        let resolveSecond!: (v: unknown) => void;
+        save.mockRejectedValueOnce(new Error('Failed to fetch')).mockReturnValueOnce(new Promise((r) => { resolveSecond = r; }));
+        render(<DcaAlertsForm initial={initial} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        await screen.findByRole('alert');
+        await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+        const retry = showError.mock.calls[0][1].onRetry as () => void;
+        await retry();
+        expect(save).toHaveBeenCalledTimes(2);
+        resolveSecond({ ...initial, configured: true });
+    });
     it('duplicate exception (informative cause): alert plus one toast', async () => {
         save.mockRejectedValue(new Error('Alert already exists'));
         render(<DcaAlertsForm initial={initial} />);
