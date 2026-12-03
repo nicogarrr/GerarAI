@@ -1,5 +1,7 @@
 """Bounded add-only analysis using the existing durable thesis outbox."""
-from datetime import UTC, datetime
+import logging
+import os
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session, aliased
@@ -12,7 +14,21 @@ from app.services.thesis_job_service import (
     latest_generation,
 )
 
+logger = logging.getLogger(__name__)
+
 DAILY_LIMIT = 20
+
+# Barrido nocturno del universo: empresas SIN ninguna version de tesis para el
+# tenant. Medido en prod 3-dic-2026: 1.548 de 2.139 sin version, cola thesis
+# vacia, 0 corridas fallidas en 14 d, p50 10,5 s. El unico camino automatico
+# era la watchlist con DAILY_LIMIT. Tope por noche y tenant, configurable con
+# THESIS_UNIVERSE_SWEEP_LIMIT (0 lo desactiva). Solo tesis generadas por LLM,
+# mismas puertas de calidad y publicacion que cualquier otra.
+UNIVERSE_SWEEP_LIMIT = 200
+# Tenants que barren (decision 3-dic-2026: solo la cuenta real, tenant 2, para no
+# multiplicar el gasto de cuota free sobre las mismas empresas).
+# THESIS_UNIVERSE_SWEEP_TENANTS: ids separados por comas, o «all».
+UNIVERSE_SWEEP_TENANTS_DEFAULT = frozenset({2})
 
 # Las primeras empresas que sigue un tenant son su experiencia de entrada
 # (valor de cliente aprobado 1-dic-2026: «tesis de SUS valores al entrar»):
@@ -297,3 +313,83 @@ def backfill_watchlist_theses(db: Session, *, limit: int = DAILY_LIMIT) -> dict:
         else:
             skipped[symbol] = "deduplicado"
     return {"status": "ok", "enqueued": enqueued, "skipped": skipped}
+
+
+def _sweep_limit() -> int:
+    raw = os.environ.get("THESIS_UNIVERSE_SWEEP_LIMIT")
+    if raw is None or not raw.strip():
+        return UNIVERSE_SWEEP_LIMIT
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return UNIVERSE_SWEEP_LIMIT
+
+
+def _sweep_tenants() -> frozenset[int] | None:
+    """Tenants autorizados a barrer; None = todos. Valor invalido -> defecto."""
+    raw = os.environ.get("THESIS_UNIVERSE_SWEEP_TENANTS")
+    if raw is None or not raw.strip():
+        return UNIVERSE_SWEEP_TENANTS_DEFAULT
+    if raw.strip().lower() == "all":
+        return None
+    try:
+        return frozenset(int(part) for part in raw.split(",") if part.strip())
+    except ValueError:
+        return UNIVERSE_SWEEP_TENANTS_DEFAULT
+
+
+def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
+    """Encola la tesis de empresas del universo sin ninguna version para el tenant.
+
+    Solo tenants con algo seguido (watchlist o cartera). Orden estable por id.
+    Excluye bajas, empresas con corrida en los ultimos RETRY_INSUFFICIENT_DAYS
+    dias (evita reintentar a diario lo que falla) y las pausadas en watchlist.
+    No usa el tope DAILY_LIMIT de la watchlist (tiene el suyo).
+    """
+    tenant = db.info.get("tenant_id")
+    if tenant is None:
+        return {"status": "skipped", "reason": "sin tenant"}
+    allowed = _sweep_tenants()
+    if allowed is not None and int(tenant) not in allowed:
+        return {"status": "skipped", "reason": "tenant fuera del barrido"}
+    cap = _sweep_limit() if limit is None else limit
+    if cap <= 0:
+        return {"status": "skipped", "reason": "desactivado"}
+    has_follow = db.scalar(select(WatchItem.id).where(WatchItem.tenant_id == tenant).limit(1))
+    if has_follow is None:
+        has_follow = db.scalar(select(Position.id).where(Position.tenant_id == tenant).limit(1))
+    if has_follow is None:
+        return {"status": "skipped", "reason": "sin seguimiento"}
+    now = datetime.now(UTC)
+    since = now - timedelta(days=RETRY_INSUFFICIENT_DAYS)
+    ticker_expr = WorkflowRun.input_payload["ticker"].as_string()
+    recent = {
+        t for t in db.scalars(select(ticker_expr).where(
+            WorkflowRun.tenant_id == tenant,
+            WorkflowRun.workflow_name == WORKFLOW_NAME,
+            WorkflowRun.created_at >= since,
+        )).all() if t
+    }
+    paused = {
+        w.symbol.strip().upper() for w in db.scalars(select(WatchItem).where(
+            WatchItem.tenant_id == tenant, WatchItem.auto_analysis_enabled.is_(False))).all()
+    }
+    with_version = select(ThesisVersion.company_id).where(ThesisVersion.tenant_id == tenant)
+    candidates = db.scalars(
+        select(Company.ticker).where(
+            Company.delisted_at.is_(None),
+            Company.id.not_in(with_version),
+        ).order_by(Company.id)
+    ).all()
+    enqueued: list[str] = []
+    for ticker in candidates:
+        if len(enqueued) >= cap:
+            break
+        symbol = ticker.strip().upper()
+        if symbol in recent or symbol in paused:
+            continue
+        run, _created = enqueue_generation(db, symbol, request_id=f"universe:{now.date()}")
+        if run is not None:
+            enqueued.append(symbol)
+    logger.info("barrido universo tesis tenant=%s encoladas=%d tope=%d", tenant, len(enqueued), cap)
+    return {"status": "ok", "enqueued": enqueued, "limit": cap}

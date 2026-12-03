@@ -5181,7 +5181,14 @@ def backfill_watchlist_theses(tenant_id: int | None = None, user_id: str | None 
     try:
         db = _session(tenant_id, user_id)
         try:
-            return {"actor": "backfill_watchlist_theses", **backfill(db)}
+            result = {"actor": "backfill_watchlist_theses", **backfill(db)}
+            try:
+                from app.services.tracked_analysis import sweep_universe_theses
+
+                result["universe"] = sweep_universe_theses(db)
+            except Exception as exc:  # noqa: BLE001 - el barrido nunca rompe el backfill
+                logger.warning("barrido universo tesis fallo: %s", type(exc).__name__)
+            return result
         finally:
             db.close()
     except Exception as exc:
