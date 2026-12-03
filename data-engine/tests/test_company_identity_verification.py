@@ -108,3 +108,11 @@ def test_single_token_legit_names_never_fail_identity():
     # Riesgo conocido aceptado (documentado en company_identity_verification):
     # un token subconjunto del nombre de un homónimo sigue pasando la guarda.
     assert names_compatible("Santander Consumer USA Holdings Inc", "Santander")
+
+
+def test_class_suffix_pins_same_issuer_share_classes():
+    # Reserva auditor 3 (#6415 v3): sin «class» como coletilla estos pares
+    # pasan a incompatibles y una clase de acción del MISMO emisor se
+    # rechazaría en refrescos legítimos.
+    assert names_compatible("Liberty Media Corp", "Liberty Class A")
+    assert names_compatible("Zeta Global Holdings", "Zeta Class A Holdings")
