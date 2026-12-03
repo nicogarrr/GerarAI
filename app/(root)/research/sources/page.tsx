@@ -147,7 +147,7 @@ export default async function ResearchSourcesPage({
           <FileText aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('research.sourcesPage.documents')}</h2>
         </div>
-        <form action="/research/sources" className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[220px_170px_220px_minmax(200px,1fr)_auto] xl:items-end" method="get">
+        <form aria-label={t('research.sourcesPage.filterFormAria')} action="/research/sources" className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[220px_170px_220px_minmax(200px,1fr)_auto] xl:items-end" method="get">
           <label className="grid min-w-0 gap-1 text-xs font-medium text-gray-400" htmlFor="sources-ticker">
             {t('research.sourcesPage.filterTicker')}
             <TickerSearchInput
@@ -382,7 +382,7 @@ export default async function ResearchSourcesPage({
         <details className="rounded-lg border border-gray-800 bg-surface-1">
           <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium text-gray-200 hover:text-gray-100">{t('research.sourcesPage.pasteText')}</summary>
           <div className="border-t border-gray-800 p-4">
-        <MutationForm action={importResearchSource} className="" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedSource')}>
+        <MutationForm aria-label={t('research.sourcesPage.pasteFormAria')} action={importResearchSource} className="" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedSource')}>
           <div className="grid gap-3">
             <div className="grid gap-2 sm:grid-cols-[120px_1fr] sm:items-center">
               <label className="text-sm font-semibold text-gray-400" htmlFor="ticker">{t('research.sourcesPage.fTicker')}</label>
@@ -430,7 +430,7 @@ export default async function ResearchSourcesPage({
         <details className="rounded-lg border border-gray-800 bg-surface-1">
           <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium text-gray-200 hover:text-gray-100">{t('research.sourcesPage.uploadSummary')}</summary>
           <div className="border-t border-gray-800 p-4">
-          <MutationForm action={importResearchDocumentFile} className="" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedDocument')}>
+          <MutationForm aria-label={t('research.sourcesPage.fileFormAria')} action={importResearchDocumentFile} className="" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedDocument')}>
             <div className="grid gap-3">
               <div className="grid gap-2 sm:grid-cols-[120px_1fr] sm:items-center">
                 <label className="text-sm font-semibold text-gray-400" htmlFor="file-ticker">{t('research.sourcesPage.fTicker')}</label>
@@ -463,7 +463,7 @@ export default async function ResearchSourcesPage({
         <details className="rounded-lg border border-gray-800 bg-surface-1">
           <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium text-gray-200 hover:text-gray-100">{t('research.sourcesPage.ingestSummary')}</summary>
           <div className="border-t border-gray-800 p-4">
-          <MutationForm action={importResearchDocumentUrl} className="" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedUrl')}>
+          <MutationForm aria-label={t('research.sourcesPage.urlFormAria')} action={importResearchDocumentUrl} className="" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedUrl')}>
             <div className="grid gap-3">
               <div className="grid gap-2 sm:grid-cols-[120px_1fr] sm:items-center">
                 <label className="text-sm font-semibold text-gray-400" htmlFor="url-ticker">{t('research.sourcesPage.fTicker')}</label>
