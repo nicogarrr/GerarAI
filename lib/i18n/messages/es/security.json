@@ -82,7 +82,6 @@
     "confirmLabel": "Repite la contraseña nueva",
     "submit": "Cambiar contraseña",
     "submitting": "Cambiando…",
-    "errorTitle": "No se cambió la contraseña",
     "successTitle": "Contraseña cambiada",
     "sessionUnavailable": "La sesión no está disponible. Vuelve a iniciar sesión.",
     "resetRequested": "Si ese email tiene cuenta, recibirás un enlace para restablecer la contraseña. Revisa también la carpeta de spam.",
