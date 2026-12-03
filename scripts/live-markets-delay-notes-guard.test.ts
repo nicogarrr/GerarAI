@@ -1,21 +1,28 @@
 /**
- * Guard de las notas de retraso del panel /mercados (lib/i18n/messages/*):
- * cada nota de grupo afirma un retraso MEDIDO y FECHADO (qué se midió y
- * cuándo), nunca una frescura genérica sin medir. Nace 18-nov-2026 tras
- * medir el retraso real del feed gratuito de Yahoo por grupo (ver el
- * comentario del catálogo en lib/market/live-quotes.ts y
- * scripts/verify-live-markets.mjs, la herramienta de medición).
+ * Guard de las notas de retraso del panel /mercados (lib/i18n/messages/*).
+ *
+ * Política vigente (3-dic-2026, item QA «jerga de medición interna en
+ * /mercados», copy aprobado por Nico vía Main): cada nota de grupo dice su
+ * CLASE de retraso en lenguaje de usuario («unos 15 minutos de retraso»),
+ * SIN fechas de medición, segundos entre muestras ni marco de «muestra
+ * medida»: eso es jerga interna del QA. La cifra de cada grupo tiene que
+ * casar con lo medido para esa fuente (herramienta interna:
+ * scripts/verify-live-markets.mjs); si un grupo no tiene medida propia, la
+ * nota usa la forma genérica sin cifra.
+ *
+ * Esto REVIERTE la política del 18-nov-2026 (muestra medida y fechada),
+ * que defendía que el retraso del feed gratuito cambia sin aviso y toda
+ * cifra debía ir fechada. Riesgo aceptado al aprobar el nuevo copy: una
+ * clase de retraso sin fecha puede quedar obsoleta si Yahoo cambia el feed;
+ * la red de seguridad es re-medir con verify-live-markets.mjs.
  *
  * Reglas:
- * - Cada nota de grupo (es y en) lleva "medido/medida" (es) o "measured"
- *   (en) y una fecha "d-mmm-aaaa" (p.ej. 18-nov-2026 / Nov 18, 2026).
- * - Cada nota se presenta como MUESTRA fechada, no como latencia garantizada
- *   (auditor 18-nov-2026: el retraso del feed gratuito cambia sin aviso).
- * - La cifra fina 603-609 s solo aparece junto a ES=F: se midió en ese
- *   contrato, no en todos los futuros (auditor 18-nov-2026).
- * - Ninguna nota, caption ni título afirma "tiempo real", "en directo" o
- *   "live": la frescura la dice la hora y la antigüedad de cada fila, y el
- *   retraso medido lo dice la nota.
+ * - Cada nota de grupo (es y en) afirma una clase de retraso («retraso» /
+ *   «delayed») acorde con lo medido para ese grupo.
+ * - Ninguna nota lleva jerga de medición: «medido/a», «muestra», fecha de
+ *   medición, segundos entre muestras (603-609), «measured», «sample».
+ * - Ninguna nota, caption ni título afirma «tiempo real», «en directo» o
+ *   «live»: la frescura la dice la hora y la antigüedad de cada fila.
  *
  * Ejecución: node --experimental-strip-types --test scripts/live-markets-delay-notes-guard.test.ts
  */
@@ -30,39 +37,48 @@ const es = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/markets.json
 const en = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/en/markets.json'), 'utf8'));
 
 const GROUPS = ['indice', 'futuro', 'accion', 'materia', 'divisa'] as const;
-// Fecha fechada estilo repo: "18-nov-2026" (es) o "Nov 18, 2026" (en).
 const DATE_ES = /\b\d{1,2}-[a-z]{3}-\d{4}\b/;
 const DATE_EN = /\b[A-Z][a-z]{2} \d{1,2}, \d{4}\b/;
+const JARGON_ES = /\bmedid[ao]\b|\bmedición\b|\bmuestra\b|603-609/i;
+const JARGON_EN = /\bmeasured\b|\bmeasurement\b|\bsample\b|603-609/i;
 const UNMEASURED_ES = /tiempo real|en directo|hora real/i;
 const UNMEASURED_EN = /real[- ]time|\blive\b/i;
+// Clase de retraso medida por grupo (verify-live-markets.mjs, 18-nov-2026):
+// la nota tiene que declarar la cifra de SU grupo, ni más ni menos.
+const DELAY_CLASS: Record<(typeof GROUPS)[number], { es: RegExp; en: RegExp }> = {
+    indice: { es: /15 minutos de retraso/, en: /15 minutes delayed/ },
+    futuro: { es: /10 minutos de retraso/, en: /10 minutes delayed/ },
+    accion: { es: /15 minutos de retraso/, en: /15 minutes delayed/ },
+    materia: { es: /10 minutos de retraso/, en: /10 minutes delayed/ },
+    divisa: { es: /sin retraso apreciable/, en: /no appreciable delay/ },
+};
 
-test('cada nota de grupo afirma un retraso MEDIDO y FECHADO (es y en)', () => {
+test('cada nota de grupo declara la clase de retraso medida para SU grupo (es y en)', () => {
     for (const key of GROUPS) {
         const noteEs = es.live.notes[key] as string;
         const noteEn = en.live.notes[key] as string;
         assert.ok(noteEs && noteEn, `nota ausente para ${key}`);
-        assert.match(noteEs, /\bmedid[ao]\b/i, `nota es de ${key} sin "medido/a": ${noteEs}`);
-        assert.match(noteEs, DATE_ES, `nota es de ${key} sin fecha d-mmm-aaaa: ${noteEs}`);
-        assert.match(noteEn, /\bmeasured\b/i, `nota en de ${key} sin "measured": ${noteEn}`);
-        assert.match(noteEn, DATE_EN, `nota en de ${key} sin fecha Mmm d, yyyy: ${noteEn}`);
+        assert.match(noteEs, DELAY_CLASS[key].es, `nota es de ${key} no declara su clase: ${noteEs}`);
+        assert.match(noteEn, DELAY_CLASS[key].en, `nota en de ${key} no declara su clase: ${noteEn}`);
     }
 });
 
-test('cada nota se presenta como MUESTRA, no como latencia garantizada', () => {
+test('ninguna nota lleva jerga de medición (fecha, muestra, segundos)', () => {
     for (const key of GROUPS) {
-        assert.match(es.live.notes[key] as string, /no (es )?una latencia garantizada/i, `nota es de ${key} sin el marco de muestra`);
-        assert.match(en.live.notes[key] as string, /not a guaranteed latency/i, `nota en de ${key} sin el marco de muestra`);
+        const noteEs = es.live.notes[key] as string;
+        const noteEn = en.live.notes[key] as string;
+        assert.doesNotMatch(noteEs, JARGON_ES, `nota es de ${key}: ${noteEs}`);
+        assert.doesNotMatch(noteEs, DATE_ES, `nota es de ${key} con fecha de medición: ${noteEs}`);
+        assert.doesNotMatch(noteEn, JARGON_EN, `nota en de ${key}: ${noteEn}`);
+        assert.doesNotMatch(noteEn, DATE_EN, `nota en de ${key} con fecha de medición: ${noteEn}`);
     }
 });
 
-test('la cifra fina 603-609 s solo se afirma junto a ES=F (donde se midió)', () => {
-    for (const [lang, notes] of [['es', es.live.notes], ['en', en.live.notes]] as const) {
-        for (const key of GROUPS) {
-            const note = notes[key] as string;
-            if (note.includes('603-609')) {
-                assert.ok(note.includes('ES=F'), `nota ${lang} de ${key} cita 603-609 s sin acotarlo a ES=F: ${note}`);
-            }
-        }
+test('la nota de índices distingue lo inmediato de lo retrasado (veracidad por fila)', () => {
+    for (const notes of [es.live.notes, en.live.notes]) {
+        const note = notes.indice as string;
+        assert.match(note, /S&P 500/, 'la nota de índices nombra qué va sin retraso apreciable');
+        assert.match(note, /VIX/, 'la nota de índices nombra qué va retrasado');
     }
 });
 
