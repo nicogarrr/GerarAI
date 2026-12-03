@@ -275,6 +275,16 @@ def sec_identity_mismatch(
     sec_name = (sec_entity_name or "").strip()
     if not sec_name or not is_foreign_listing(exchange):
         return None
+    # Una ficha con nombre de UNA palabra corta que es un token de la razón
+    # social SEC no prueba identidad aunque ``names_compatible`` la acepte
+    # por subconjunto: «AI» es una palabra de «C3.ai, Inc.», no su emisor
+    # (contaminación real de prod, 3-dic-2026). Un falso aceptado es peor
+    # que un falso rechazo.
+    if _short_token_inside(company_name or "", sec_name):
+        return (
+            f"el nombre de la ficha «{company_name or ''}» es solo una palabra de "
+            f"la entidad de la SEC «{sec_name}» (cotiza en {exchange}): no prueba identidad"
+        )
     if names_compatible(sec_name, company_name or ""):
         return None
     return (
