@@ -978,3 +978,84 @@ def test_scaled_unit_pairs_decimal_scale_has_no_trailing_dot_zero():
     # Caso cruzado NO anclado a proposito: «1.500.000 EUR» (moneda) no ancla
     # «1,5 millones» (escala); la conversion moneda<->escala es frecuente y
     # legitima, asi que la serie puede sobrecontarla. Se decide con prod.
+
+
+def _unm(paragraph, facts=None):
+    facts = facts or _facts()
+    parsed = {"secciones": [{"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": [paragraph]}]}
+    return svc.sections_with_unanchored_months(parsed, facts)
+
+
+def test_unanchored_months_full_names_and_abbreviations():
+    facts = [{"id": "fH", "texto": "Proximo hito el 1 oct 2026 y revision en septiembre.", "fuente": "s"}]
+    assert _unm("El hito es el 1 oct 2026 segun el registro de esta tesis.", facts) == []
+    assert _unm("El hito llega el 8 de octubre de 2026 segun el registro de esta tesis.", facts) == []
+    assert _unm("La revision es en septiembre segun el registro de esta tesis.", facts) == []
+    assert _unm("El dividendo llega en noviembre segun el registro de esta tesis.", facts) == ["como_se_construye"]
+    assert _unm("En enero y noviembre pesan segun el registro de esta tesis.", facts) == ["como_se_construye"]
+    # Un mes al inicio de frase con mayuscula no se mide (se mide de menos).
+    assert _unm("Enero marca el cierre segun el registro de esta tesis.", [{"id": "fH", "texto": "Sin meses.", "fuente": "s"}]) == []
+
+
+def test_unanchored_months_pack_accumulates_across_facts():
+    # Con |= el paquete acumula todos los hechos: con = solo anclaria el
+    # ultimo y «octubre» quedaria suelto aunque el primer hecho lo traiga.
+    facts = [
+        {"id": "fH", "texto": "Hito en octubre.", "fuente": "s"},
+        {"id": "fJ", "texto": "Revision en septiembre.", "fuente": "s"},
+    ]
+    assert _unm("El hito llega en octubre segun el registro de esta tesis.", facts) == []
+    assert _unm("La revision es en septiembre segun el registro de esta tesis.", facts) == []
+    assert _unm("El dividendo llega en enero segun el registro de esta tesis.", facts) == ["como_se_construye"]
+
+
+def test_unanchored_months_pack_matches_case_insensitively_and_fuente_anchors():
+    # El paquete ancla con IGNORECASE: «Octubre 2026» o «MARZO» si anclan.
+    facts = [{"id": "fH", "texto": "Hito en Octubre 2026.", "fuente": "s"}]
+    assert _unm("El hito llega en octubre segun el registro de esta tesis.", facts) == []
+    facts_upper = [{"id": "fH", "texto": "Sin meses.", "fuente": "El dividendo de MARZO ya esta."}]
+    assert _unm("El cobro es en marzo segun el registro de esta tesis.", facts_upper) == []
+    # La salida con mayuscula no se detecta (falso negativo declarado).
+    assert _unm("El cobro es en Marzo segun el registro de esta tesis.", facts) == []
+
+
+def test_unanchored_months_year_edge_cases():
+    facts = [{"id": "fH", "texto": "hito en octubre", "fuente": "s"}]
+    # El ano debe ser 19xx/20xx de exactamente 4 cifras.
+    assert _unm("Hito en nov 20265 segun el registro de esta tesis.", facts) == []
+    assert _unm("Hito en nov 3026 segun el registro de esta tesis.", facts) == []
+    assert _unm("Hito en nov 2026 segun el registro de esta tesis.", facts) == ["como_se_construye"]
+    # El lookbehind (?<!\w) evita que «xoct 2026» ancle.
+    assert _unm("Hito en xoct 2026 segun el registro de esta tesis.", facts) == []
+
+
+def test_unanchored_months_ignores_known_false_positive_shapes():
+    facts = [{"id": "fH", "texto": "Sin meses.", "fuente": "s"}]
+    # Sin ano pegado, «mar»/«may» no son mes: cota superior documentada.
+    assert _unm("El mar de dudas segun el registro de esta tesis.", facts) == []
+    assert _unm("Revenue may grow segun el registro de esta tesis.", facts) == []
+
+
+def test_unanchored_months_reports_each_section_once_and_strips_markup():
+    facts = [{"id": "fH", "texto": "Sin meses.", "fuente": "s"}]
+    parsed = {"secciones": [
+        {"id": "que_sabemos", "fact_ids": ["fH"], "parrafos": ["Cobro en <b>noviembre</b> segun el registro.", "Y en diciembre segun el registro."]},
+        {"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": ["Texto sin mes alguno en el registro."]},
+    ]}
+    assert svc.sections_with_unanchored_months(parsed, facts) == ["que_sabemos"]
+
+
+def test_unanchored_months_log_does_not_change_acceptance_and_has_no_content(context, caplog):
+    import logging
+
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][1]["parrafos"] = ["Con los supuestos de este DCF inverso, el catalyst llegaria en noviembre, interpretado en el marco Advertising / attention platform del modelo."]
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=out)) is not None
+    msgs = [r.getMessage() for r in caplog.records if "mes_no_anclado" in r.getMessage()]
+    assert msgs == ["narrativa extensa: mes_no_anclado secciones=['como_se_construye'] modelo=deepseek-v4.1-flash"]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=_model_output(facts))) is not None
+    assert not [r for r in caplog.records if "mes_no_anclado" in r.getMessage()]
