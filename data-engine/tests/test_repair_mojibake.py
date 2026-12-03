@@ -252,3 +252,142 @@ def test_failure_midway_rolls_back_everything(mod, db, tmp_path):
         mod.apply_plan(db, plan, models, tmp_path / "b.json")
     assert db.scalar(select(ThesisVersion.thesis_markdown)) == "Texto EspaÃ±a ok"
     assert db.scalar(select(Catalyst.title).where(Catalyst.title.like("PrÃ%"), Catalyst.tenant_id == 2))
+
+
+@pytest.mark.parametrize(
+    "valid",
+    ["“CAFÉ”", "¿QUÉ…", "Straße… “Maß”", "JOSÉ¹", "Nueva Ñ·", "“SÃ”", "Ã…", "ÅÄÖ”", "Ð…", "ЖЗ”", "Œuvre…"],
+)
+def test_valid_text_with_curly_quotes_and_symbols_is_never_changed(mod, valid):
+    assert mod.repair_text(valid) == valid and not mod.has_mojibake(valid)
+
+
+def test_exhaustive_pairs_of_uppercase_latin_plus_punctuation_stay_intact(mod):
+    marks = "“”‘’…–—€•™¹²³·°«»"
+    letters = [chr(c) for c in range(0xC0, 0x100) if chr(c) not in "ÃÂâ"]
+    for letter in letters:
+        for mark in marks:
+            text = letter + mark
+            assert mod.repair_text(text) == text, text
+
+
+@pytest.mark.parametrize(
+    ("bad", "good"),
+    [("Ã‰", "É"), ("Ã‘", "Ñ"), ("Â¿", "¿"), ("â€¦", "…"), ("â‚¬", "€"), ("Ã¼", "ü")],
+)
+def test_real_spanish_mojibake_sequences_are_repaired(mod, bad, good):
+    assert mod.repair_text(bad) == good
+
+
+def _db_with_main(mod, monkeypatch, db):
+    import app.core.database as database
+
+    class Keep:
+        def __getattr__(self, name):
+            return getattr(db, name)
+
+        def close(self):  # no cierra la sesion de test
+            pass
+
+    monkeypatch.setattr(database, "SessionLocal", lambda: Keep())
+
+
+def test_main_without_apply_changes_nothing_and_writes_no_backup(mod, db, tmp_path, monkeypatch, capsys):
+    _seed(db)
+    _db_with_main(mod, monkeypatch, db)
+    backup = tmp_path / "b.json"
+    monkeypatch.setattr("sys.argv", ["x", "--tenant", "2", "--backup-file", str(backup)])
+    mod.main()
+    out = json.loads(capsys.readouterr().out)
+    assert out["dry_run"] is True and out["cells_to_repair"] == 4
+    assert not backup.exists()
+    assert db.scalar(select(ThesisVersion.thesis_markdown)) == "Texto EspaÃ±a ok"
+    assert db.scalar(select(Catalyst.title).where(Catalyst.title.like("PrÃ%"), Catalyst.tenant_id == 2))
+
+
+def test_main_apply_repairs_and_exits_zero(mod, db, tmp_path, monkeypatch, capsys):
+    _seed(db)
+    _db_with_main(mod, monkeypatch, db)
+    backup = tmp_path / "b.json"
+    monkeypatch.setattr("sys.argv", ["x", "--tenant", "2", "--apply", "--backup-file", str(backup)])
+    mod.main()
+    out = json.loads(capsys.readouterr().out)
+    assert out["dry_run"] is False and out["remaining_cells"] == 0 and backup.exists()
+    assert db.scalar(select(ThesisVersion.thesis_markdown)) == "Texto España ok"
+
+
+def test_existing_backup_is_never_overwritten(mod, db, tmp_path):
+    _seed(db)
+    models = _models(mod)
+    backup = tmp_path / "b.json"
+    backup.write_text("anterior", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        mod.apply_plan(db, mod.scan(db, 2, models), models, backup)
+    assert backup.read_text(encoding="utf-8") == "anterior"
+    assert db.scalar(select(ThesisVersion.thesis_markdown)) == "Texto EspaÃ±a ok"
+
+
+def _state(db):
+    thesis = db.scalar(select(ThesisVersion))
+    catalysts = sorted(
+        (c.id, c.title, c.due_date, c.catalyst_type, c.materiality_score, c.status)
+        for c in db.scalars(select(Catalyst)).all()
+    )
+    return json.dumps([thesis.thesis_markdown, thesis.catalysts, catalysts], default=str, sort_keys=True)
+
+
+def test_restore_returns_the_exact_original_state(mod, db, tmp_path):
+    _seed(db)
+    models = _models(mod)
+    before = _state(db)
+    backup = tmp_path / "b.json"
+    mod.apply_plan(db, mod.scan(db, 2, models), models, backup)
+    assert _state(db) != before
+    result = mod.restore_backup(db, json.loads(backup.read_text(encoding="utf-8")), models, 2)
+    assert result == {"cells_restored": 3, "catalyst_rows_recreated": 1}
+    assert _state(db) == before
+
+
+def test_restore_ignores_other_tenants_and_existing_rows(mod, db, tmp_path):
+    _seed(db)
+    models = _models(mod)
+    backup = tmp_path / "b.json"
+    mod.apply_plan(db, mod.scan(db, 2, models), models, backup)
+    data = json.loads(backup.read_text(encoding="utf-8"))
+    assert mod.restore_backup(db, data, models, 3) == {"cells_restored": 0, "catalyst_rows_recreated": 0}
+    first = mod.restore_backup(db, data, models, 2)
+    again = mod.restore_backup(db, data, models, 2)
+    assert first["catalyst_rows_recreated"] == 1 and again["catalyst_rows_recreated"] == 0
+
+
+def test_restore_main_dry_run_changes_nothing(mod, db, tmp_path, monkeypatch, capsys):
+    _seed(db)
+    models = _models(mod)
+    backup = tmp_path / "b.json"
+    mod.apply_plan(db, mod.scan(db, 2, models), models, backup)
+    repaired = _state(db)
+    _db_with_main(mod, monkeypatch, db)
+    monkeypatch.setattr("sys.argv", ["x", "--tenant", "2", "--restore", str(backup)])
+    mod.main()
+    assert json.loads(capsys.readouterr().out)["dry_run"] is True
+    assert _state(db) == repaired
+
+
+def test_catalyst_dedupe_never_flags_rows_of_other_tenants(mod, db):
+    _seed(db)
+    company_id = db.scalar(select(Company.id))
+    db.info["tenant_id"] = 3
+    db.add(
+        Catalyst(
+            tenant_id=3,
+            company_id=company_id,
+            title="PrÃ³ximos resultados",
+            due_date=date(2026, 10, 28),
+            catalyst_type="earnings",
+        )
+    )
+    db.commit()
+    db.info.pop("tenant_id")
+    plan = mod.scan(db, 2, _models(mod))
+    ids3 = set(db.scalars(select(Catalyst.id).where(Catalyst.tenant_id == 3)).all())
+    assert plan["deletions"] and not {d["pk"] for d in plan["deletions"]} & ids3

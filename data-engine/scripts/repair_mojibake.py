@@ -16,6 +16,9 @@ Reglas:
   eliminan los elementos IDENTICOS tras reparar (el duplicado "mojibake + correcto"),
   conservando el orden. Las filas ``catalysts`` que quedarian identicas a otra existente
   (empresa, titulo, fecha, tipo) se borran, tambien con backup.
+- El dedupe de listas JSON elimina tambien duplicados identicos PREEXISTENTES de esa lista (no solo
+  los nacidos del mojibake): cambia contenido, es benigno y queda en el backup.
+- ``--restore BACKUP [--apply]`` deshace un apply (celdas y filas borradas).
 - Solo el tenant indicado. No se regenera ninguna tesis ni se llama a ningun proveedor.
 """
 
@@ -44,8 +47,16 @@ def _continuation_chars() -> str:
 
 
 _CONT = _continuation_chars()
-# Inicio de secuencia UTF-8 de 2-4 bytes visto como latin-1/cp1252 (U+00C2..U+00F4).
-_RUN = re.compile(rf"[\u00c2-\u00f4][{_CONT}]{{1,3}}")
+# Solo mojibake INEQUIVOCO: inicio Ã / Â (letras acentuadas y signos latinos) o â (puntuacion
+# de 3 bytes: comillas, guiones, puntos suspensivos, euro). Cualquier otra mayuscula latina
+# seguida de una comilla curva o similar es texto legitimo ("“CAFÉ”", "¿QUÉ…", "Maß”") y
+# NO se toca. El resultado ademas debe ser un caracter esperable para ese inicio.
+_ALLOWED = {
+    "\u00c3": set("áéíóúñüçàèìòùâêîôûäëïöÿãõÁÉÍÓÚÑÜÇ"),
+    "\u00c2": set("¿¡°ªº·£§©®«»½¼¾±¬¢¥"),
+    "\u00e2": set("\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac\u2122"),
+}
+_RUN = re.compile(rf"[\u00c3\u00c2\u00e2][{_CONT}]{{1,2}}")
 
 
 def _to_bytes(run: str) -> bytes | None:
@@ -65,14 +76,14 @@ def _fix_run(match: re.Match[str]) -> str:
     raw = _to_bytes(run)
     if raw is None:
         return run
-    # Una secuencia de longitud n usa 1 inicio + (n-1) continuaciones: se prueba la mas larga.
+    # La secuencia usa 1 inicio + n continuaciones: se prueba la mas larga que decodifique.
     for length in range(len(raw), 1, -1):
-        piece = raw[:length]
         try:
-            fixed = piece.decode("utf-8")
+            fixed = raw[:length].decode("utf-8")
         except UnicodeDecodeError:
             continue
-        return fixed + run[length:]
+        if fixed in _ALLOWED[run[0]]:
+            return fixed + run[length:]
     return run
 
 
@@ -195,11 +206,15 @@ def scan(db, tenant: int, models: dict) -> dict:
                     "table": "catalysts",
                     "pk": row.id,
                     "row": {
+                        "id": row.id,
+                        "tenant_id": row.tenant_id,
                         "company_id": row.company_id,
                         "title": row.title,
-                        "due_date": str(row.due_date),
+                        "due_date": row.due_date.isoformat() if row.due_date else None,
                         "catalyst_type": row.catalyst_type,
+                        "materiality_score": row.materiality_score,
                         "status": row.status,
+                        "source_id": row.source_id,
                     },
                 }
             )
@@ -227,7 +242,8 @@ def apply_plan(db, plan: dict, models: dict, backup_file: Path) -> None:
         "cells": [{k: c[k] for k in ("table", "pk", "column", "old")} for c in plan["cells"]],
         "deleted_rows": plan["deletions"],
     }
-    backup_file.write_text(json.dumps(backup, ensure_ascii=False, default=str), encoding="utf-8")
+    with backup_file.open("x", encoding="utf-8") as handle:  # falla si ya existe: no se pisa un backup
+        handle.write(json.dumps(backup, ensure_ascii=False, default=str))
     if not backup_file.is_file() or backup_file.stat().st_size == 0:
         raise RuntimeError("backup no escrito: no se toca nada")
     by_table = {m.__tablename__: m for m in models.values()}
@@ -245,6 +261,38 @@ def apply_plan(db, plan: dict, models: dict, backup_file: Path) -> None:
         raise
 
 
+def restore_backup(db, backup: dict, models: dict, tenant: int) -> dict:
+    """Deshace un --apply: devuelve el valor original de cada celda y recrea las filas borradas.
+
+    Solo restaura filas del tenant indicado y no pisa una fila ``catalysts`` que ya exista.
+    """
+    from datetime import date
+
+    by_table = {m.__tablename__: m for m in models.values()}
+    restored = recreated = 0
+    try:
+        for cell in backup["cells"]:
+            row = db.get(by_table[cell["table"]], cell["pk"])
+            if row is None or row.tenant_id != tenant:
+                continue
+            setattr(row, cell["column"], cell["old"])
+            restored += 1
+        catalyst = models["Catalyst"]
+        for item in backup["deleted_rows"]:
+            data = dict(item["row"])
+            if data["tenant_id"] != tenant or db.get(catalyst, data["id"]) is not None:
+                continue
+            if data["due_date"]:
+                data["due_date"] = date.fromisoformat(data["due_date"])
+            db.add(catalyst(**data))
+            recreated += 1
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"cells_restored": restored, "catalyst_rows_recreated": recreated}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -252,8 +300,9 @@ def main() -> None:
     parser.add_argument("--tenant", type=int, required=True)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--backup-file", default="")
+    parser.add_argument("--restore", default="", help="Deshace un apply desde su backup (con --apply)")
     args = parser.parse_args()
-    if args.apply and not args.backup_file:
+    if args.apply and not args.backup_file and not args.restore:
         parser.error("--apply exige --backup-file")
 
     from app.core.database import SessionLocal
@@ -263,6 +312,22 @@ def main() -> None:
     db = SessionLocal()
     db.info["tenant_id"] = args.tenant
     try:
+        if args.restore:
+            backup = json.loads(Path(args.restore).read_text(encoding="utf-8"))
+            if not args.apply:
+                print(
+                    json.dumps(
+                        {
+                            "dry_run": True,
+                            "cells": len(backup["cells"]),
+                            "deleted_rows": len(backup["deleted_rows"]),
+                        },
+                        indent=1,
+                    )
+                )
+                return
+            print(json.dumps(restore_backup(db, backup, models, args.tenant), indent=1))
+            return
         plan = scan(db, args.tenant, models)
         out = {"dry_run": not args.apply, "tenant": args.tenant, **summarize(plan)}
         failed = False
