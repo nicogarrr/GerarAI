@@ -18,7 +18,8 @@ function setup() {
     const nu = screen.getByLabelText(/^New shares/);
     const old = screen.getByLabelText(/for every old share/);
     const send = async () => { await act(async () => { fireEvent.submit(screen.getByRole('form')); }); };
-    return { submit, symbol, nu, old, send };
+    const executed = screen.getByLabelText(/^Split date/);
+    return { submit, symbol, nu, old, executed, send };
 }
 
 function expectOnly(field: HTMLElement, others: HTMLElement[]) {
@@ -71,5 +72,39 @@ describe('SplitTicket: errores de validación accesibles', () => {
         expect(screen.queryByRole('alert')).toBeNull();
         expect(ui.symbol).not.toHaveAttribute('aria-invalid');
         expect(ui.symbol).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('una razón nueva por encima del máximo marca las nuevas aunque las antiguas sean válidas', async () => {
+        const ui = setup();
+        fireEvent.change(ui.symbol, { target: { value: 'SAN' } });
+        fireEvent.change(ui.nu, { target: { value: '1001' } });
+        await ui.send();
+        expectOnly(ui.nu, [ui.symbol, ui.old, ui.executed]);
+    });
+
+    it('una razón antigua por encima del máximo marca las antiguas', async () => {
+        const ui = setup();
+        fireEvent.change(ui.symbol, { target: { value: 'SAN' } });
+        fireEvent.change(ui.old, { target: { value: '1001' } });
+        await ui.send();
+        expectOnly(ui.old, [ui.symbol, ui.nu, ui.executed]);
+    });
+
+    it('sin fecha marca la fecha y le da el foco', async () => {
+        const ui = setup();
+        fireEvent.change(ui.symbol, { target: { value: 'SAN' } });
+        fireEvent.change(ui.executed, { target: { value: '' } });
+        await ui.send();
+        expectOnly(ui.executed, [ui.symbol, ui.nu, ui.old]);
+        expect(ui.submit).not.toHaveBeenCalled();
+    });
+
+    it('una fecha futura marca la fecha y le da el foco', async () => {
+        const ui = setup();
+        fireEvent.change(ui.symbol, { target: { value: 'SAN' } });
+        fireEvent.change(ui.executed, { target: { value: '2999-01-01T10:00' } });
+        await ui.send();
+        expectOnly(ui.executed, [ui.symbol, ui.nu, ui.old]);
+        expect(ui.submit).not.toHaveBeenCalled();
     });
 });
