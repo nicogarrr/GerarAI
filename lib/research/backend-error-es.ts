@@ -92,6 +92,9 @@ const EXACT: Record<string, string> = {
   'year must be between 2000 and 2200': 'El año debe estar entre 2000 y 2200.',
   'fiscal_year must be between 2000 and 2200': 'El año fiscal debe estar entre 2000 y 2200.',
   'rate limit exceeded': 'Demasiadas peticiones. Espera un momento y reintenta.',
+  // Compuerta de admision del motor (429/503): hay otras consultas en curso, no es una caida.
+  'too many concurrent tenant requests': 'Hay varias consultas en curso. Espera unos segundos y reintenta.',
+  'database request capacity busy': 'El motor está atendiendo muchas consultas a la vez. Espera unos segundos y reintenta.',
   'quantity must be positive and price cannot be negative': 'La cantidad debe ser positiva y el precio no puede ser negativo.',
   'fees cannot be negative': 'Las comisiones no pueden ser negativas.',
   'authentication backend unavailable': 'El servicio de autenticación no está disponible ahora mismo. Reintenta en unos segundos.',
