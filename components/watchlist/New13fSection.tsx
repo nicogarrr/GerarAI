@@ -22,7 +22,7 @@ export default async function New13fSection({ promise, t }: {
                         de 2 letras (BN, CB, KO, MA) quedaban en 17 px, por debajo del mínimo
                         WCAG 2.5.8 (24 px) que esta nota cita; -mx-1.5/px-1.5 suma 12 px de área
                         táctil (>=29 px) dentro del gap-3 sin mover el texto. */}
-                    <Link href={`/research/${encodeURIComponent(row.ticker)}`} className="-mx-1.5 -my-1.5 shrink-0 px-1.5 py-1.5 font-mono text-sm font-bold text-gray-200">{row.ticker}</Link>
+                    <Link prefetch={false} href={`/research/${encodeURIComponent(row.ticker)}`} className="-mx-1.5 -my-1.5 shrink-0 px-1.5 py-1.5 font-mono text-sm font-bold text-gray-200">{row.ticker}</Link>
                     <New13fSummary data={row} />
                 </li>)}
             </ul>

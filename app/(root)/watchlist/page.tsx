@@ -594,7 +594,7 @@ export default async function WatchlistPage({
                         </p>
                         <div className="flex flex-wrap items-center justify-center gap-3">
                             <WatchlistAddButton followedSymbols={[]} />
-                            <Link
+                            <Link prefetch={false}
                                 href="/search"
                                 className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-teal-400/20 px-5 text-sm text-teal-400 transition-colors hover:text-teal-300"
                             >
@@ -620,7 +620,7 @@ export default async function WatchlistPage({
                             </summary>
                             <div className="surface-elevated absolute z-10 mt-1 min-w-44 rounded-xl border border-gray-700/70 bg-surface-1/95 p-1 shadow-xl backdrop-blur-xl">
                                 {SORT_KEYS.map((key) => (
-                                    <Link
+                                    <Link prefetch={false}
                                         key={key}
                                         href={sortHref(key)}
                                         aria-current={sort === key ? 'true' : undefined}
@@ -632,8 +632,8 @@ export default async function WatchlistPage({
                             </div>
                         </details>
                         <div className="flex gap-3">
-                            {page > 1 ? <Link className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page - 1)}>{t('watchlist.page.prev')}</Link> : null}
-                            {page < totalPages ? <Link className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page + 1)}>{t('watchlist.page.next')}</Link> : null}
+                            {page > 1 ? <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page - 1)}>{t('watchlist.page.prev')}</Link> : null}
+                            {page < totalPages ? <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page + 1)}>{t('watchlist.page.next')}</Link> : null}
                         </div>
                     </nav>
                     {/* Móvil y tablet (<xl): cards apiladas con acciones táctiles ≥44px.
@@ -657,34 +657,34 @@ export default async function WatchlistPage({
                             <TableHeader className="hidden bg-gray-800/80 xl:table-header-group">
                                 <TableRow className="border-gray-700 hover:bg-gray-800/80">
                                     <TableHead className="text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('symbol')}>
-                                        <Link href={sortHref('symbol')} className="inline-flex min-h-[44px] items-center gap-1 hover:text-gray-100">{t('watchlist.page.sort.symbol')}{sortIndicator('symbol')}</Link>
+                                        <Link prefetch={false} href={sortHref('symbol')} className="inline-flex min-h-[44px] items-center gap-1 hover:text-gray-100">{t('watchlist.page.sort.symbol')}{sortIndicator('symbol')}</Link>
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('price')}>
-                                        <Link href={sortHref('price')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.price')}{sortIndicator('price')}</Link>
+                                        <Link prefetch={false} href={sortHref('price')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.price')}{sortIndicator('price')}</Link>
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('change')}>
-                                        <Link href={sortHref('change')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.change')}{sortIndicator('change')}</Link>
+                                        <Link prefetch={false} href={sortHref('change')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.change')}{sortIndicator('change')}</Link>
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('ret1m')} title={t('watchlist.page.ret1mTitle')}>
-                                        <Link href={sortHref('ret1m')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1m')}{sortIndicator('ret1m')}</Link>
+                                        <Link prefetch={false} href={sortHref('ret1m')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1m')}{sortIndicator('ret1m')}</Link>
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('ret1y')} title={t('watchlist.page.ret1yTitle')}>
-                                        <Link href={sortHref('ret1y')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1y')}{sortIndicator('ret1y')}</Link>
+                                        <Link prefetch={false} href={sortHref('ret1y')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1y')}{sortIndicator('ret1y')}</Link>
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('range52w')} title={t('watchlist.page.range52wTitle')}>
-                                        <Link href={sortHref('range52w')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.range52w')}{sortIndicator('range52w')}</Link>
+                                        <Link prefetch={false} href={sortHref('range52w')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.range52w')}{sortIndicator('range52w')}</Link>
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('marketCap')}>
-                                        <Link href={sortHref('marketCap')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.marketCap')}{sortIndicator('marketCap')}</Link>
+                                        <Link prefetch={false} href={sortHref('marketCap')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.marketCap')}{sortIndicator('marketCap')}</Link>
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('pe')}>
-                                        <Link href={sortHref('pe')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.pe')}{sortIndicator('pe')}</Link>
+                                        <Link prefetch={false} href={sortHref('pe')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.pe')}{sortIndicator('pe')}</Link>
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" title={t('watchlist.page.analystTitle')}>
                                         {t('watchlist.page.analystTarget')}
                                     </TableHead>
                                     <TableHead className="text-right text-gray-300 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('earnings')}>
-                                        <Link href={sortHref('earnings')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.earnings')}{sortIndicator('earnings')}</Link>
+                                        <Link prefetch={false} href={sortHref('earnings')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.earnings')}{sortIndicator('earnings')}</Link>
                                     </TableHead>
 
                                 </TableRow>
@@ -697,7 +697,7 @@ export default async function WatchlistPage({
                                                 <CompanyLogo ticker={stock.quoteSymbol ?? stock.symbol} loading="lazy" name={stock.name} className="size-11 shrink-0 rounded-lg xl:size-10" />
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex min-w-0 items-center gap-1">
-                                                        <Link
+                                                        <Link prefetch={false}
                                                             href={`/research/${stock.symbol}`}
                                                             className="flex min-h-11 min-w-0 items-center truncate text-base font-bold text-gray-200 transition-colors hover:text-blue-400 xl:min-h-0 -mr-5 pr-5 xl:-mr-0 xl:pr-0"
                                                         >
@@ -722,7 +722,7 @@ export default async function WatchlistPage({
                                                 (el enlace que pulsa el flujo de vuelta en móvil); desde xl va en
                                                 «Opciones», como antes. Quitar siempre visible en ambos. */}
                                             <div className="mt-2 flex items-center gap-2 xl:hidden">
-                                                <Link
+                                                <Link prefetch={false}
                                                     href={`/research/${stock.symbol}`}
                                                     aria-label={t('watchlist.page.viewAnalysisOf', { symbol: stock.symbol })}
                                                     className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-gray-800 px-4 text-sm font-medium text-gray-200 transition-colors hover:bg-gray-700 hover:text-white"
@@ -737,7 +737,7 @@ export default async function WatchlistPage({
                                                 <details className="relative inline-block align-middle">
                                                     <summary className="min-h-9 cursor-pointer rounded px-2 py-2 text-xs text-gray-400 hover:text-gray-100" aria-label={t('watchlist.page.optionsOf', { symbol: stock.symbol })}>{t('watchlist.page.options')}</summary>
                                                     <div className="mt-1 min-w-40 rounded-md border border-gray-700 bg-gray-900 p-1 shadow-xl">
-                                                        <Link href={`/research/${stock.symbol}`} className="flex min-h-11 items-center px-3 py-2 text-xs text-teal-300">{t('watchlist.page.viewAnalysis')}</Link>
+                                                        <Link prefetch={false} href={`/research/${stock.symbol}`} className="flex min-h-11 items-center px-3 py-2 text-xs text-teal-300">{t('watchlist.page.viewAnalysis')}</Link>
                                                         <WatchlistBuyAction userId={userId} symbol={stock.symbol} companyName={stock.name} currency={stock.currency} variant="menu-item" />
                                                     </div>
                                                 </details>
