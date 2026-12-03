@@ -397,7 +397,7 @@ function SotpEditor({ model, t, locale, ticker, saved, versions, fromAgents = fa
   return (
     <details className={BOX}>
       <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-teal-300 sm:min-h-10">{model ? t('research.sotp.edit') : t('research.sotp.create')}{saved ? ` · ${t('research.sotp.versions', { count: versions })}` : ''}</summary>
-      <MutationForm action={saveSotpResult.bind(null, ticker, counts)} className="mt-3 grid gap-4" successMessage={t('research.sotp.saved')}>
+      <MutationForm aria-label={t('research.sotp.saveFormAria')} action={saveSotpResult.bind(null, ticker, counts)} className="mt-3 grid gap-4" successMessage={t('research.sotp.saved')}>
         <p className="text-xs text-gray-500">{t('research.sotp.unitsHint')}</p>
         {fromAgents ? <p className="text-xs text-amber-200/90">{t('research.sotp.editAgentsHint')}</p> : null}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
