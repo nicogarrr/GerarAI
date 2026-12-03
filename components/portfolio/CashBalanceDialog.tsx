@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { getPortfolioCashBalances, savePortfolioCash } from '@/lib/actions/portfolio.actions';
 import { todayLocal } from '@/lib/format';
 import { parseLocalizedNumber } from '@/lib/i18n/parse-number';
+import { isCashInRange, isStorableCash } from '@/lib/portfolio/cash-amount';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 
 // Divisas habituales con tipo BCE; el backend acepta cualquier ISO 4217.
@@ -102,13 +103,15 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
         setError(null);
         setAmountInvalid(false);
         const balance = parseLocalizedNumber(amount, locale);
-        if (balance === null) {
+        // Sumar dos importes de 2 decimales en coma flotante deja ruido (0,1 + 0,2 = 0,30000000000000004):
+        // el total se redondea a céntimos antes de validarlo y enviarlo, o el backend responde 422.
+        const target = balance === null ? null : mode === 'add' ? Number((currentBalance + balance).toFixed(2)) : balance;
+        if (balance === null || target === null || !isStorableCash(balance) || !isCashInRange(target)) {
             setError(t('portfolio.cashBalance.errorAmount'));
             setAmountInvalid(true);
             amountRef.current?.focus();
             return;
         }
-        const target = mode === 'add' ? currentBalance + balance : balance;
         setPending(true);
         try {
             const result = await savePortfolioCash({ currency, balance: target, asOf });
