@@ -174,6 +174,54 @@ describe('ImportIBKRButton (Flex)', () => {
         upload('a.xml', 'x');
         await waitFor(() => expect(h.showError).toHaveBeenCalled());
     });
+
+    it('guarda de busy: Reintentar con una importacion en curso no lanza otra', async () => {
+        // Auditoria de #6596: sin guarda, el Reintentar del toast reentraba en
+        // handleImport (no pasa por el boton disabled) y duplicaba la carga.
+        h.importIbkr.mockRejectedValueOnce(new Error('net down'));
+        render(<ImportIBKRButton userId="u1" />);
+        fireEvent.click(screen.getByRole('button', { name: /Importar IBKR/ }));
+        await waitFor(() => expect(h.showError).toHaveBeenCalledTimes(1));
+        const onRetry = h.showError.mock.calls[0][1].onRetry as () => Promise<void>;
+
+        // El reintento entra y queda en curso.
+        let release!: (value: unknown) => void;
+        h.importIbkr.mockImplementationOnce(() => new Promise((res) => { release = res; }));
+        const inFlight = act(async () => { await onRetry(); });
+        await waitFor(() => expect(h.importIbkr).toHaveBeenCalledTimes(2));
+
+        // Un segundo Reintentar durante esa importacion se ignora.
+        await act(async () => { await onRetry(); });
+        expect(h.importIbkr).toHaveBeenCalledTimes(2);
+
+        // Suelta la promesa colgada para no arrastrarla al siguiente test.
+        release({ status: 'failed', message: 'fin' });
+        await inFlight;
+    });
+
+    it('guarda de busy: Reintentar con una subida en curso tampoco lanza importacion', async () => {
+        // Misma guarda, otro camino: con un fichero subiendo, el Reintentar
+        // de un fallo Flex anterior no debe lanzar la importacion.
+        h.importIbkr.mockRejectedValueOnce(new Error('net down'));
+        render(<ImportIBKRButton userId="u1" />);
+        fireEvent.click(screen.getByRole('button', { name: /Importar IBKR/ }));
+        await waitFor(() => expect(h.showError).toHaveBeenCalledTimes(1));
+        const onRetry = h.showError.mock.calls[0][1].onRetry as () => Promise<void>;
+
+        // Sube un fichero y se queda en curso.
+        let release!: (value: unknown) => void;
+        h.importXml.mockImplementationOnce(() => new Promise((res) => { release = res; }));
+        upload('a.xml', 'x');
+        await waitFor(() => expect(h.importXml).toHaveBeenCalledTimes(1));
+
+        // El Reintentar se ignora mientras sube.
+        await act(async () => { await onRetry(); });
+        expect(h.importIbkr).toHaveBeenCalledTimes(1);
+
+        // Suelta la subida para no arrastrarla al siguiente test.
+        release({ status: 'failed', message: 'fin' });
+        await waitFor(() => expect(h.error).toHaveBeenCalledWith('fin', { duration: 10000 }));
+    });
 });
 
 describe('SyncDividendsButton', () => {
