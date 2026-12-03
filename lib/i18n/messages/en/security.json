@@ -39,7 +39,10 @@
     "cancel": "Cancel",
     "confirmToDisable": "To turn off 2FA, confirm your password:",
     "disabling": "Turning off…",
-    "disable": "Turn off 2FA"
+    "disable": "Turn off 2FA",
+    "enableFormAria": "Turn on two-step verification",
+    "activateFormAria": "Confirm the verification code",
+    "disableFormAria": "Turn off two-step verification"
   },
   "privacy": {
     "exported": "Export downloaded",
@@ -60,7 +63,8 @@
     "currentPassword": "Current password (re-authentication)",
     "understood": "I understand that this action is irreversible and cannot be undone.",
     "deleting": "Deleting account…",
-    "deleteButton": "Delete account and all my data"
+    "deleteButton": "Delete account and all my data",
+    "deleteFormAria": "Delete my account"
   },
   "page": {
     "metaTitle": "Security",
@@ -98,6 +102,7 @@
     "changed": "Password changed. Your other sessions have been signed out.",
     "tooManyAttempts": "Too many attempts. Wait a moment before trying again.",
     "checkCurrent": "Couldn't change the password. Check that your current password is correct.",
-    "changeFailed": "Couldn't change the password. Please try again."
+    "changeFailed": "Couldn't change the password. Please try again.",
+    "formAria": "Change password"
   }
 }
