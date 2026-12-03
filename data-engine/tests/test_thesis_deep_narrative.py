@@ -1433,3 +1433,78 @@ def test_field_figure_probe_ignores_last_price_form():
     # Cota declarada: «ultimo precio registrado» no es etiqueta del paquete
     # (la fecha se interpone entre etiqueta y cifra): no se mide.
     assert _fieldm("El ultimo precio registrado de META fue 999.00 USD el 3 de diciembre de 2026.") == []
+
+
+# ------------------------------------------ sonda campo-cifra vs fact_pack real
+#
+# La sonda campo-cifra se pineó con paquetes sintéticos. Estos pines la atan al
+# ``fact_pack`` REAL con valoración, fundamentales y supuestos: si el builder
+# cambia una etiqueta, la sonda se queda ciega y este test falla.
+
+
+def _real_pack():
+    ffacts = [
+        _ff("revenue", 164501000000, "USD", "FY2025"),
+        _ff("free_cash_flow", 54069000000, "USD", "FY2025"),
+        _ff("fcf_margin", "0.3287", "ratio", "FY2025"),
+        _ff("revenue_growth", "0.21", "ratio", "FY2025"),
+        _ff("operating_cash_flow", 91328000000, "USD", "FY2025"),
+        _ff("capital_expenditure", 37260000000, "USD", "FY2025"),
+        _ff("net_debt", -20000000000, "USD", "FY2025"),
+        _ff("shares_diluted", 2565000000, "shares", "FY2025"),
+        _ff("cash_and_equivalents", 77814000000, "USD", "FY2025"),
+        _ff("total_debt", 58823000000, "USD", "FY2025"),
+    ]
+    return svc.fact_pack(_company(), _valuation(), _ltm_full(), None, [], None, None, financial_facts=ffacts)
+
+
+def _real_field(paragraph):
+    parsed = {"secciones": [{"id": "s", "fact_ids": [], "parrafos": [paragraph]}]}
+    return svc.sections_with_field_mismatched_figures(parsed, _real_pack())
+
+
+def test_campo_cifra_ancla_las_etiquetas_del_pack_real():
+    # (etiqueta en la salida, cifra correcta del pack real, cifra cruzada)
+    cases = [
+        ("El escenario base del modelo es {} USD.", "800.00", "600.00"),
+        ("El escenario pesimista es {} USD.", "600.00", "800.00"),
+        ("El escenario optimista es {} USD.", "950.00", "600.00"),
+        ("El valor esperado del modelo es {} USD.", "810.00", "800.00"),
+        ("Los ingresos de META fueron {} USD.", "164,5 mil M", "54,07 mil M"),
+        ("El flujo de caja libre fue {} USD.", "54,07 mil M", "164,5 mil M"),
+        ("El flujo de caja operativo fue {} USD.", "91,33 mil M", "54,07 mil M"),
+        ("El gasto de capital fue {} USD.", "37,26 mil M", "91,33 mil M"),
+        ("La deuda total fue {} USD.", "58,82 mil M", "77,81 mil M"),
+        ("El efectivo y equivalentes fue {} USD.", "77,81 mil M", "58,82 mil M"),
+    ]
+    for template, good, crossed in cases:
+        assert _real_field(template.format(good)) == [], template
+        assert _real_field(template.format(crossed)) == ["s"], template
+
+
+def test_campo_cifra_margenes_porcentuales_del_pack_real():
+    assert _real_field("El margen de seguridad es del 9,1 % hoy.") == []
+    assert _real_field("El margen de seguridad es del 40,0 % hoy.") == ["s"]
+    assert _real_field("El margen de fcf fue del 32,9 % en el año.") == []
+    assert _real_field("El margen de fcf fue del 12,0 % en el año.") == ["s"]
+
+
+def test_campo_cifra_crecimiento_de_ingresos_no_ancla_por_duplicados():
+    """Testigo negativo de la regla de duplicados: el pack real trae tres cifras
+    distintas (DCF inverso 12,5 %, supuestos 12,0 %, fundamental 21,0 %), así que
+    la etiqueta no ancla y ninguna cifra se mide como cruzada."""
+    pack = _real_pack()
+    textos = " ".join(f["texto"] for f in pack)
+    assert "crecimiento de ingresos del 12,5 %" in textos
+    assert "crecimiento de ingresos del 12,0 %" in textos
+    assert "Crecimiento de ingresos de META: 21,0 %" in textos
+    assert _real_field("El crecimiento de ingresos fue del 21,0 % en el año.") == []
+    assert _real_field("El crecimiento de ingresos fue del 5,0 % en el año.") == []
+
+
+def test_deriva_de_etiqueta_del_builder_dejaria_ciega_la_sonda_de_tesis():
+    pack = _real_pack()
+    parsed = {"secciones": [{"id": "s", "fact_ids": [], "parrafos": ["El escenario base del modelo es 600.00 USD."]}]}
+    assert svc.sections_with_field_mismatched_figures(parsed, pack) == ["s"]  # hoy mide
+    drifted = [{**f, "texto": f["texto"].replace("Escenario base", "Caso central")} for f in pack]
+    assert svc.sections_with_field_mismatched_figures(parsed, drifted) == []  # con deriva, ciega

@@ -1824,3 +1824,119 @@ def test_unanchored_day_months_silent_when_every_pair_is_anchored(db, caplog):
         resp = _ask(db, "¿qué está barato de mi watchlist?", provider)
     assert resp.llm_trace["grounding"] == "ok"
     assert not [r for r in caplog.records if "dia_mes_no_anclado" in r.getMessage()]
+
+
+# -------------------------------------------- sondas contra el builder real
+#
+# Cada sonda de anclaje se pineó contra packs sintéticos escritos a mano. Si el
+# builder de ``user_context`` cambia una palabra («peso» → «ponderación»), la
+# sonda queda ciega en silencio y ningún test sintético lo nota. Estos pines
+# atan cada regex a las líneas que el builder produce de verdad sobre la base
+# sembrada: si el formato del pack se mueve, el test falla aquí, no en prod.
+
+
+def _render_real(db):
+    return user_context.build_user_context(db).render()
+
+
+def test_sondas_de_cartera_casan_con_el_builder_real(db):
+    text = _render_real(db)
+    from app.services import personal_answer as pa
+
+    weights = {m.group(1): m.group(2) for m in pa._PACK_WEIGHT_RE.finditer(text)}
+    assert weights == {
+        "ASTS": "40,0", "BN": "25,0", "RKLB": "15,0", "UBER": "12,0",
+        "ONDS": "4,0", "BABA": "3,0", "KRKNF": "1,0",
+    }
+    pnls = {m.group(1): (m.group(2), m.group(3)) for m in pa._PACK_PNL_RE.finditer(text)}
+    assert pnls == {
+        "ASTS": ("EUR", "+60,0"), "BN": ("EUR", "+25,0"), "RKLB": ("EUR", "+50,0"),
+        "UBER": ("EUR", "-7,7"), "ONDS": ("EUR", "-33,3"), "BABA": ("EUR", "-25,0"),
+        "KRKNF": ("EUR", "+100,0"),
+    }
+    sector = pa._PACK_SECTOR_RE.search(text)
+    assert sector is not None
+    assert sector.group(1) == (
+        "Communication Services 40,0 %; Industrials 28,0 %; Financials 25,0 %; "
+        "Information Technology 4,0 %"
+    )
+    # Dirección desigual: otro peso u otro sector NO casa con la línea real.
+    assert weights["ASTS"] != "25,0"
+    assert "Health Care 40,0 %" not in sector.group(1)
+
+
+def test_sondas_de_watchlist_casan_con_el_builder_real(db):
+    text = _render_real(db)
+    from app.services import personal_answer as pa
+
+    mos = {m.group(1): m.group(2) for m in pa._PACK_MOS_RE.finditer(text)}
+    assert mos == {"KKR": "+25,0", "POOL": "+25,0", "AAPL": "-30,0"}
+    dca = {m.group(1): m.group(2) for m in pa._PACK_DCA_RE.finditer(text)}
+    assert dca == {
+        "ASTS": "RECORTE FUERTE", "UBER": "1X DCA", "KKR": "2X DCA",
+        "POOL": "4X DCA", "UNH": "3X DCA", "AAPL": "RECORTE LIGERO",
+    }
+    # Dirección desigual: el signo y el nivel distintos NO casan.
+    assert mos["AAPL"] != "+30,0"
+    assert dca["POOL"] != "1X DCA"
+    # Líneas «sin nivel DCA evaluado» no se miden como nivel (testigo negativo).
+    assert "BN" not in dca and "CPT" not in dca
+
+
+def test_sondas_de_tesis_casan_con_el_builder_real(db):
+    text = _render_real(db)
+    from app.services import personal_answer as pa
+
+    ratings = {m.group(1): m.group(2) for m in pa._PACK_RATING_RE.finditer(text)}
+    assert ratings == dict.fromkeys(("ASTS", "CGEO.L", "AAPL", "POOL", "KKR"), "compra")
+    statuses = {m.group(1): m.group(2) for m in pa._PACK_STATUS_RE.finditer(text)}
+    assert statuses == dict.fromkeys(("ASTS", "CGEO.L", "AAPL", "POOL", "KKR"), "publicada")
+    expected = {m.group(1): m.group(2) for m in pa._PACK_EXPECTED_VALUE_RE.finditer(text)}
+    assert expected == {
+        "ASTS": "60,00", "CGEO.L": "42,55", "AAPL": "200,00", "POOL": "400,00", "KKR": "160,00",
+    }
+    criteria = {m.group(1): m.group(2).rstrip(".") for m in pa._PACK_CRITERIA_RE.finditer(text)}
+    assert criteria == {
+        "ASTS": "Retraso de más de 12 meses en el despliegue de satélites BlueBird",
+        "CGEO.L": "El descuento sobre NAV se cierra sin recompras",
+        "AAPL": "Los servicios dejan de crecer a doble dígito",
+        "POOL": "El margen bruto baja del 28 % dos trimestres seguidos",
+        "KKR": "Las comisiones recurrentes caen por debajo del 60 % de los ingresos",
+    }
+    # Dirección desigual: otro rating, estado o valor NO casa con la línea real.
+    assert ratings["KKR"] != "venta"
+    assert statuses["POOL"] != "borrador"
+    assert expected["AAPL"] != "160,00"
+
+
+def test_sondas_de_fechas_anclan_las_formas_reales_del_builder(db):
+    text = _render_real(db)
+    from app.services import personal_answer as pa
+
+    day_months = pa._day_months_of(text, pa._DAY_MONTH_CI_RE)
+    assert (27, 10, 2026) in day_months  # cabecera de cartera: «datos a 27 oct 2026»
+    assert (24, 10, 2026) in day_months  # cierres de la watchlist: «(24 oct 2026)»
+    assert (1, 10, 2026) in day_months  # niveles DCA: «(1 oct 2026)»
+    assert (1, 1, 2026) in day_months  # plan: «desde 1 ene 2026»
+    assert (2, 10, 2026) in day_months  # diario: «2 oct 2026 BN: compra…»
+    # Dirección desigual: días sin dato real NO anclan.
+    assert (25, 10, 2026) not in day_months
+    assert (3, 10, 2026) not in day_months
+    months = pa._months_of(text, pa._MONTH_FULL_CI_RE)
+    assert {1, 10} <= months  # enero (plan) y octubre (cartera, watchlist, diario)
+    assert 5 not in months and 7 not in months
+
+
+def test_deriva_de_palabra_del_builder_dejaria_ciega_la_sonda(db):
+    """Testigo del porqué de estos pines: si el builder cambia la palabra, la
+    sonda deja de encontrar nada y sin este test nadie se entera."""
+    text = _render_real(db)
+    from app.services import personal_answer as pa
+
+    assert list(pa._PACK_WEIGHT_RE.finditer(text))  # hoy casa…
+    drifted = text.replace("peso ", "ponderación ")
+    assert not list(pa._PACK_WEIGHT_RE.finditer(drifted))  # …y con la deriva, nada
+    drifted = text.replace("rating ", "nota ")
+    assert not list(pa._PACK_RATING_RE.finditer(drifted))
+    drifted = text.replace("valor esperado ", "valor justo ")
+    assert not list(pa._PACK_EXPECTED_VALUE_RE.finditer(drifted))
