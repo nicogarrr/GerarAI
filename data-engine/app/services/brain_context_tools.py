@@ -218,6 +218,9 @@ def _snapshot_metrics(
         # Tramos solo-posiciones (reconstruidos, sin caja ni dividendos) y fotos
         # sin retorno (serie rota o base nueva): se avisan, no se esconden.
         "positions_only": sum(1 for row in rows if (row.metadata_ or {}).get("positions_only")),
+        "reconstructed": sum(1 for row in rows if (row.metadata_ or {}).get("reconstructed")),
+        "cash_carried_forward": sum(1 for row in rows if (row.metadata_ or {}).get("cash_carried_forward")),
+        "extreme_returns": sum(1 for v in values_all if abs(v) > SHARPE_EXTREME_DAILY_RETURN),
         "without_return": sum(1 for row in rows if row.daily_return is None),
         "max_gap_days": max(((b - a).days for a, b in zip(dates, dates[1:])), default=0),
     }
@@ -278,6 +281,7 @@ def _date_en(value: date | datetime | None) -> str:
 
 
 SHARPE_MAX_GAP_DAYS = 5
+SHARPE_EXTREME_DAILY_RETURN = 0.20  # aviso de calidad de datos, no un filtro: no se descarta nada
 
 
 def _sharpe_lines(metrics: dict, english: bool) -> list[str]:
@@ -312,6 +316,16 @@ def _sharpe_lines(metrics: dict, english: bool) -> list[str]:
         notes.append(f"{caveats['positions_only']} snapshots reconstructed with positions only (no cash or dividends)"
                      if english else
                      f"{caveats['positions_only']} snapshots reconstruidos solo con posiciones (sin caja ni dividendos)")
+    if caveats.get("reconstructed"):
+        notes.append(f"{caveats['reconstructed']} reconstructed snapshots" if english
+                     else f"{caveats['reconstructed']} snapshots reconstruidos")
+    if caveats.get("cash_carried_forward"):
+        notes.append(f"cash carried forward in {caveats['cash_carried_forward']} snapshots" if english
+                     else f"caja arrastrada de días anteriores en {caveats['cash_carried_forward']} snapshots")
+    if caveats.get("extreme_returns"):
+        pct = f"{SHARPE_EXTREME_DAILY_RETURN * 100:.0f}"
+        notes.append(f"{caveats['extreme_returns']} daily returns above ±{pct}% (check the data)" if english
+                     else f"{caveats['extreme_returns']} rentabilidades diarias superiores a ±{pct} % (revisa los datos)")
     if caveats.get("without_return"):
         notes.append(f"{caveats['without_return']} snapshots without a return (broken series or new base)"
                      if english else
