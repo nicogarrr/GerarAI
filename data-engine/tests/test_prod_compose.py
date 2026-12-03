@@ -157,14 +157,14 @@ def test_scheduler_receives_retention_and_storage_configuration():
 
 
 def test_memory_limits_fit_the_24gb_vm_with_host_reserve():
-    """Techo 20480 MiB frente a host medido de 23972; margen 3492.
+    """Techo 20992 MiB frente a host medido de 23972; margen 2980.
 
     La suma de limites no garantiza capacidad bajo carga simultanea.
     """
     compose = _load_compose()
     _assert_memory_budget(compose)
     compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "3G"
-    with pytest.raises(AssertionError, match="20480"):
+    with pytest.raises(AssertionError, match="20992"):
         _assert_memory_budget(compose)
 
 
@@ -347,7 +347,7 @@ def _assert_memory_budget(compose):
         memory = str(limits["memory"])
         value = float(memory.rstrip("MG"))
         total += int(value * 1024) if memory.endswith("G") else int(value)
-    assert total <= 20480, f"los limites suman {total} MiB (>20480 MiB)"
+    assert total <= 20992, f"los limites suman {total} MiB (>20992 MiB)"
 
 
 def test_universe_sweep_env_reaches_the_worker_that_runs_the_actor():
@@ -368,5 +368,5 @@ def test_thesis_worker_threads_memory_and_autopublish_switch():
     assert thesis["deploy"]["resources"]["limits"]["memory"] == "1536M"
     env = _service_env(compose, "worker-thesis")
     assert env["THESIS_SWEEP_AUTOPUBLISH"] == "${THESIS_SWEEP_AUTOPUBLISH:-1}"
-    # El worker de sec esta parado: su limite baja para compensar el guard.
-    assert compose["services"]["worker-sec"]["deploy"]["resources"]["limits"]["memory"] == "256M"
+    # worker-sec sigue en 768M: solo esta parado en la VM; deploy.sh y backup.sh lo arrancan.
+    assert compose["services"]["worker-sec"]["deploy"]["resources"]["limits"]["memory"] == "768M"

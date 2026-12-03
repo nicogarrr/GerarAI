@@ -141,8 +141,7 @@ def test_sec_queue_is_consumed_only_outside_default():
     assert threads == "${SEC_THREADS:-2}"
     assert lane["environment"]["dramatiq_queue_prefetch"] == threads
     assert lane["environment"]["dramatiq_delay_queue_prefetch"] == "1"
-    # 3-dic-2026: 256M mientras worker-sec este parado (compensa worker-thesis a 1536M).
-    assert lane["deploy"]["resources"]["limits"] == {"cpus": "0.50", "memory": "256M"}
+    assert lane["deploy"]["resources"]["limits"] == {"cpus": "0.50", "memory": "768M"}
 
 
 def _in_flight(prefetch, threads=2):

@@ -85,11 +85,11 @@ def test_worker_default_usa_los_modelos_horneados_de_la_imagen():
 
 
 def test_presupuesto_de_memoria_del_stack_intacto():
-    """Techo 20480 MiB; host 23972 MiB, margen 3492 MiB."""
+    """Techo 20992 MiB; host 23972 MiB, margen 2980 MiB."""
     compose = yaml.load(COMPOSE_PATH.read_text(), Loader=_ComposeLoader)
     _assert_memory_budget(compose)
     compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "3G"
-    with pytest.raises(AssertionError, match="20480"):
+    with pytest.raises(AssertionError, match="20992"):
         _assert_memory_budget(compose)
 
 
@@ -102,4 +102,4 @@ def _assert_memory_budget(compose):
         memory = str(limits["memory"])
         value = float(memory.rstrip("MG"))
         total += int(value * 1024) if memory.endswith("G") else int(value)
-    assert total <= 20480, f"los limites suman {total} MiB (>20480 MiB)"
+    assert total <= 20992, f"los limites suman {total} MiB (>20992 MiB)"
