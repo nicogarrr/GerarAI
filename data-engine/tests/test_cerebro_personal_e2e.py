@@ -739,3 +739,80 @@ def test_sign_mismatch_measurement_failure_never_breaks_the_answer(db, caplog, m
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_signos_fallo" in msgs
+
+
+def test_currency_mismatch_flags_wrong_currency_only():
+    from app.services.personal_answer import currency_mismatched_numbers as cm
+
+    # El valor ancla pero solo con OTRA divisa.
+    assert cm("ASTS vale 40 €.", "ASTS vale 40 $.") == [40.0]
+    assert cm("ASTS vale 40 $.", "ASTS vale 40 EUR.") == [40.0]
+    assert cm("ASTS vale 40 GBX.", "ASTS vale 40 GBP.") == [40.0]
+    # Misma divisa ancla; el simbolo y el codigo/palabra equivalen.
+    assert cm("ASTS vale 40 €.", "ASTS vale 40 eur.") == []
+    assert cm("ASTS vale 40 euros.", "ASTS vale 40 EUR.") == []
+    assert cm("ASTS vale 40 dólares.", "ASTS vale 40 $.") == []
+    assert cm("ASTS vale 40 usd.", "ASTS vale 40 dólar.") == []
+    assert cm("ASTS vale 40 GBP.", "ASTS vale 40 gbp.") == []
+    # Sin anclaje de valor con divisa: ya lo cuenta unit_mismatched, no se repite.
+    assert cm("ASTS vale 41 €.", "ASTS vale 40 $.") == []
+    # El contexto solo ancla para esta serie si trae divisa explicita.
+    assert cm("ASTS vale 40 €.", "ASTS vale 40 sin divisa.") == []
+    assert cm("ASTS vale 40 €.", "ASTS vale 40 % sin divisa.") == []
+    # Sin divisa explicita en la respuesta no se mide esta serie.
+    assert cm("ASTS vale 40.", "ASTS vale 40 $.") == []
+    # Cero tambien se mide (no tiene signo pero si divisa).
+    assert cm("cuesta 0 €.", "cuesta 0 $.") == [0.0]
+    # Tolerancia de redondeo: 0,5 % de 40 = 0,2; fuera por redondeo binario.
+    assert cm("ASTS vale 40,2 €.", "ASTS vale 40 € y 40,2 $.") == [40.2]
+    assert cm("ASTS vale 40,2 €.", "ASTS vale 40,2 €.") == []
+    # Un valor ya anclado no frena el escaneo del resto.
+    assert cm("ASTS vale 40 € y 7 $.", "ASTS vale 40 € y 7 €.") == [7.0]
+    assert cm("ASTS vale 40 $ y 7 $.", "ASTS vale 40 € y 7 €.") == [40.0, 7.0]
+    # continue y no break: un valor sin divisa o sin anclaje NO frena el resto.
+    assert cm("hay 3 cosas y ASTS vale 40 €.", "ASTS vale 40 $.") == [40.0]
+    assert cm("ASTS vale 41 € y 40 $.", "ASTS vale 40 €.") == [40.0]
+    # Borde exacto de la tolerancia (0,5 % de 100 = 0,5): <= ancla, < no.
+    assert cm("ASTS vale 100,5 €.", "ASTS vale 100 $.") == [100.5]
+    assert cm("ASTS vale 100,5 €.", "ASTS vale 100 €.") == []
+    # La tolerancia es 0,5 % DEL valor (multiplicar, no dividir).
+    assert cm("ASTS vale 2,009 €.", "ASTS vale 2 €.") == []
+
+
+def test_currency_mismatch_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS cotiza a 46,00 EUR esta semana.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "divisa_no_anclada" in r.getMessage()]
+    assert msgs == ["cerebro personal: divisa_no_anclada n=1 modelo=echo-model"]
+
+
+def test_currency_mismatch_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="ASTS cotiza a 46,00 EUR esta semana.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "divisa_no_anclada" in r.getMessage()]
+    assert msgs == ["cerebro personal: divisa_no_anclada n=1 modelo=llm"]
+
+
+def test_currency_mismatch_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "currency_mismatched_numbers", boom)
+    provider = EchoProvider(reply="ASTS cotiza a 46,00 USD esta semana.")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_divisas_fallo" in msgs
