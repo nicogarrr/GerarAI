@@ -452,3 +452,102 @@ def test_backfill_market_cap_dedup_en_lote_sin_duplicar(db):
     n_dup = db.scalar(select(func.count(FinancialFact.id)).where(
         FinancialFact.company_id == dup.id, FinancialFact.source_type == "Finnhub"))
     assert n_dup == 1  # sin duplicado
+
+
+def test_backfill_commits_per_company_so_no_transaction_spans_network_calls(db):
+    """Cada empresa cierra su transaccion: el Document es la marca de reanudacion
+    y ninguna transaccion queda 'idle in transaction' durante el bucle de red
+    (idle_in_transaction_session_timeout mata la conexion en prod)."""
+    for t in ("AAA", "BBB", "CCC"):
+        _company(db, t)
+    state = {"open_during_http": []}
+
+    class _Probe(_Client):
+        def get(self, url, params=None):
+            state["open_during_http"].append(db.in_transaction() and bool(db.new or db.dirty))
+            return super().get(url, params)
+
+    client = _Probe(profiles={t: {"name": f"{t} Inc"} for t in ("AAA", "BBB", "CCC")})
+    result = FinnhubProfileBackfill(settings=_Settings(), client=client, pacer=_FakePacer()).backfill(
+        db, today=date(2026, 10, 17)
+    )
+    assert result["procesadas"] == 3
+    # Nunca hay escrituras pendientes sin commit al iniciar una llamada HTTP.
+    assert state["open_during_http"] and not any(state["open_during_http"])
+
+
+def test_backfill_progress_survives_failure_on_later_company(db):
+    for t in ("AAA", "BBB"):
+        _company(db, t)
+
+    class _Boom(_Client):
+        def get(self, url, params=None):
+            if (params or {}).get("symbol") == "BBB":
+                raise RuntimeError("conexion cortada")
+            return super().get(url, params)
+
+    client = _Boom(profiles={"AAA": {"name": "AAA Inc"}})
+    try:
+        FinnhubProfileBackfill(settings=_Settings(), client=client, pacer=_FakePacer()).backfill(
+            db, today=date(2026, 10, 17)
+        )
+    except RuntimeError:
+        pass
+    db.rollback()
+    docs = db.scalars(select(Document)).all()
+    assert len(docs) >= 1
+
+
+def test_get_without_key_and_non_200_return_none(db):
+    svc = FinnhubProfileBackfill(settings=_NoKey(), client=_Client(), pacer=_FakePacer())
+    assert svc._get("https://x/quote", "AAA") is None
+
+    class _Bad(_Client):
+        def get(self, url, params=None):
+            return _Resp({}, status=500)
+
+    svc = FinnhubProfileBackfill(settings=_Settings(), client=_Bad(), pacer=_FakePacer())
+    assert svc._get("https://x/quote", "AAA") is None
+
+
+def test_backfill_fills_industry_sector_ir_url_for_known_exchange(db):
+    company = _company(db, "KNW", exchange="NASDAQ", currency="", industry="", sector="")
+    client = _Client(profiles={"KNW": {
+        "ticker": "KNW", "name": "Known Inc", "currency": "USD", "finnhubIndustry": "Technology",
+        "weburl": "https://ir.known.example/",
+    }})
+    FinnhubProfileBackfill(settings=_Settings(), client=client, pacer=_FakePacer()).backfill(
+        db, today=date(2026, 10, 17)
+    )
+    assert company.currency == "USD"
+    assert company.industry == "Technology"
+    assert company.ir_url == "https://ir.known.example/"
+
+
+def test_backfill_unknown_exchange_keeps_weburl_as_adr_candidate(db):
+    company = _company(db, "UNK")  # exchange UNKNOWN
+    client = _Client(profiles={"UNK": {"ticker": "UNK", "name": "Unk", "weburl": "https://unk.example/"}})
+    FinnhubProfileBackfill(settings=_Settings(), client=client, pacer=_FakePacer()).backfill(
+        db, today=date(2026, 10, 17)
+    )
+    assert not (company.ir_url or "").strip()
+    doc = db.scalar(select(Document).where(Document.company_id == company.id))
+    assert doc.metadata_["adr_candidates"]["weburl"] == "https://unk.example/"
+
+
+def test_wrapper_closes_the_service(monkeypatch, db):
+    from app.services import finnhub_profile_backfill as mod
+
+    seen = {}
+
+    class _Svc:
+        def backfill(self, db_, **kw):
+            seen["kw"] = kw
+            return {"status": "ok"}
+
+        def close(self):
+            seen["closed"] = True
+
+    monkeypatch.setattr(mod, "FinnhubProfileBackfill", _Svc)
+    assert mod.backfill_finnhub_profiles(db, max_companies=1) == {"status": "ok"}
+    assert seen == {"kw": {"max_companies": 1}, "closed": True}
