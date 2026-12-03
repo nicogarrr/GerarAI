@@ -44,7 +44,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Company, ConnectorState, Document
+from app.core.tenancy import tenant_filters
+from app.models import Company, ConnectorState, Document, FinancialFact
+from app.services.company_identity_verification import is_foreign_listing
 from app.services.data_health_service import utc
 from app.services.tracked_financial_refresh import (
     refresh_free_financials,
@@ -162,11 +164,17 @@ def _record_attempt(db: Session, company: Company, *, now: datetime,
 def _candidate_ids(db: Session, *, now: datetime, limit: int) -> list[int]:
     """Universo US sin hechos SEC frescos, rotando por ultimo intento."""
     attempts = _attempt_states(db)
-    eligible = [
-        company
-        for company in db.scalars(select(Company).order_by(Company.id)).all()
-        if sec_eligible(company)
-    ]
+    companies = db.scalars(select(Company).order_by(Company.id)).all()
+    # Fichas no elegibles (sin CIK, bolsa no US) que aun guardan hechos SEC:
+    # entran para la auditoria de homonimos de refresh_free_financials, que
+    # retira los hechos de otro emisor (PRIM/Perimeter) y no escribe nada nuevo.
+    suspects = [c for c in companies if not sec_eligible(c) and not c.cik and is_foreign_listing(c.exchange)]
+    with_sec = set(db.scalars(select(FinancialFact.company_id).where(
+        FinancialFact.company_id.in_([c.id for c in suspects]),
+        FinancialFact.source_type == "SEC",
+        *tenant_filters(db, FinancialFact),
+    ).distinct()).all()) if suspects else set()
+    eligible = [c for c in companies if sec_eligible(c) or c.id in with_sec]
     freshness = _freshness_map(db, [company.id for company in eligible])
     rows: list[tuple[datetime, int]] = []
     never: list[int] = []
