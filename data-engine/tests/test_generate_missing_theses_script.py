@@ -145,7 +145,7 @@ def test_generate_targets_approves_only_final_within_margin(script, monkeypatch)
     }
 
     class FakeService:
-        def generate(self, db, ticker):
+        def generate(self, db, ticker, *, force_new_version=False):
             return theses[ticker]
 
     monkeypatch.setattr(script, "ThesisService", lambda: FakeService())
@@ -169,7 +169,7 @@ def test_generate_targets_approves_only_final_within_margin(script, monkeypatch)
 
 def test_generate_targets_records_failure_and_keeps_going(script, monkeypatch):
     class FakeService:
-        def generate(self, db, ticker):
+        def generate(self, db, ticker, *, force_new_version=False):
             if ticker == "BAD":
                 raise RuntimeError("boom")
             return SimpleNamespace(
@@ -181,3 +181,22 @@ def test_generate_targets_records_failure_and_keeps_going(script, monkeypatch):
     result = script.generate_targets(db, [{"ticker": "BAD"}, {"ticker": "GOOD"}], approve=False)
     assert [row["ticker"] for row in result["generated"]] == ["GOOD"]
     assert result["failed"] == [{"ticker": "BAD", "error": "RuntimeError: boom"}]
+
+
+def test_generate_targets_forwards_force_new_version(script, monkeypatch):
+    calls: list[tuple[str, bool]] = []
+
+    class FakeService:
+        def generate(self, db, ticker, *, force_new_version=False):
+            calls.append((ticker, force_new_version))
+            return SimpleNamespace(
+                id=7, version=2, status="insufficient_data",
+                rating="insufficient_data", margin_of_safety=None,
+            )
+
+    monkeypatch.setattr(script, "ThesisService", lambda: FakeService())
+    db = SimpleNamespace(rollback=lambda: None)
+    script.generate_targets(
+        db, [{"ticker": "APA"}], approve=False, force_new_version=True
+    )
+    assert calls == [("APA", True)]
