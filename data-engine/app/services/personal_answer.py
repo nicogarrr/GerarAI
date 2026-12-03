@@ -577,6 +577,53 @@ def watchlist_cheapest_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(ticker)
     return loose
 
+# Atribucion de nivel DCA: «TICKER tiene nivel DCA 4X DCA» / «TICKER esta en
+# RECORTE FUERTE». Las guardas anclan cifras y siglas, pero la ETIQUETA del
+# nivel es texto libre: «UBER tiene nivel 4X DCA» pasa con un pack donde UBER
+# esta en 1X DCA y el 4X DCA es de POOL. Estrecho a proposito: la sigla va
+# primero y la etiqueta tras «nivel [DCA]»/«esta en»; otros ordenes no se
+# miden.
+_DCA_CLAIM_RE = re.compile(
+    r"\b([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?)\b[^.\n]{0,40}?"
+    r"\b(?:nivel(?: DCA)?|está en|esta en) ([A-Z0-9]+(?: [A-Z0-9]+)*)(?![A-Z0-9]| [A-Z0-9])"
+)
+# Lineas del pack con nivel evaluado: «- UBER (Uber Technologies), ..., nivel
+# DCA 1X DCA (1 oct 2026).». «sin nivel DCA evaluado» y «no disponible» no
+# casan (minusculas): ese ticker no se juzga. «(en formacion)» queda fuera de
+# la etiqueta.
+_PACK_DCA_RE = re.compile(
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) \([^)]*\), .*?nivel DCA ([A-Z0-9]+(?: [A-Z0-9]+)*) \("
+)
+
+
+def dca_level_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos a un nivel DCA que el pack les niega.
+
+    Mismo hueco de atribucion que ``superlative_weight_mismatch`` pero sobre
+    las etiquetas de nivel DCA, texto libre para las guardas: «UBER tiene
+    nivel 4X DCA» pasa con un pack donde UBER esta en 1X DCA y el 4X DCA es
+    de POOL. Cada par «TICKER ... nivel/esta en ETIQUETA» se contrasta con
+    las lineas del pack: la etiqueta atribuida solo se juzga si el pack la
+    usa (en cualquier ticker) y el ticker tiene nivel evaluado; marcar
+    requiere que ambas sean reales y distintas. COTA SUPERIOR: patron
+    estrecho (etiqueta inventada que el pack no usa, orden etiqueta-delante
+    y plurales no se miden: se mide de menos), comparacion exacta de
+    etiquetas y un pack sin niveles no ancla. Solo MIDE: devuelve siglas,
+    nunca texto.
+    """
+    levels: dict[str, str] = {}
+    for match in _PACK_DCA_RE.finditer(context_text or ""):
+        levels[match.group(1)] = match.group(2)
+    if not levels:
+        return []
+    known = set(levels.values())
+    loose = []
+    for match in _DCA_CLAIM_RE.finditer(answer or ""):
+        ticker, label = match.group(1), match.group(2)
+        if ticker in levels and label in known and levels[ticker] != label:
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -1096,6 +1143,15 @@ async def answer_personal_question(
                            len(wrong_cheap), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_barato_fallo")
+    try:
+        wrong_dca = dca_level_mismatch(text, context_text)
+        if wrong_dca:
+            # Cota superior (patron estrecho, pack sin niveles no ancla):
+            # grep «nivel_dca_no_anclado».
+            logger.warning("cerebro personal: nivel_dca_no_anclado n=%s modelo=%s",
+                           len(wrong_dca), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_niveles_dca_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
