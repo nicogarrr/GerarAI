@@ -211,3 +211,149 @@ def test_double_click_race_returns_existing_company_not_500(monkeypatch):
     finally:
         db.close()
     _clean()
+
+
+STUB = "ZZQSTUB"
+STUB_SEC = {"cik_str": 8888888, "ticker": STUB, "title": "Stub Real Name Corp"}
+STUB_PROVIDER = {
+    "ticker": STUB,
+    "name": "Stub Real Name Corporation",
+    "exchange": "NASDAQ NMS - GLOBAL MARKET",
+    "country": "US",
+    "currency": "USD",
+}
+
+
+def _make_stub(name=None, cik=None) -> None:
+    db = SessionLocal()
+    try:
+        db.query(Company).filter(Company.ticker == STUB).delete()
+        db.add(Company(
+            ticker=STUB, name=name or STUB, exchange="UNKNOWN", currency="USD",
+            sector="Unknown", industry="Unknown", company_type="holding",
+            valuation_model="unassigned", special_sources=[], special_risks=[],
+            factor_tags=[], cik=cik,
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+
+def _stub_card():
+    db = SessionLocal()
+    try:
+        return db.scalar(select(Company).where(Company.ticker == STUB))
+    finally:
+        db.close()
+
+
+def test_unnamed_stub_enriched_with_double_match(monkeypatch):
+    """La 50 fichas name==ticker de prod: la doble coincidencia les da nombre
+    oficial y CIK; la bolsa se queda UNKNOWN (contraste fail closed)."""
+    _make_stub()
+    _mock_sources(monkeypatch, STUB_SEC, STUB_PROVIDER)
+    response = TestClient(main.app, headers={"X-CSRF-Token": generate_csrf_token()}).post(
+        "/api/companies/verify-identity", json={"ticker": STUB})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["verified"] is True
+    assert payload["already_in_master"] is True
+    assert payload["company"]["name"] == "Stub Real Name Corp"
+    assert payload["company"]["cik"] == "0008888888"
+    card = _stub_card()
+    assert card.name == "Stub Real Name Corp"
+    assert card.cik == "0008888888"
+    assert card.exchange == "UNKNOWN"  # sin tocar: el contraste de nombre sigue corriendo
+    assert "identity:sec+finnhub" in card.special_sources
+    db = SessionLocal()
+    try:
+        db.query(Company).filter(Company.ticker == STUB).delete(); db.commit()
+    finally:
+        db.close()
+
+
+def test_unnamed_stub_not_verified_stays_untouched(monkeypatch):
+    """Sin doble coincidencia la ficha stub NO se toca (fail closed)."""
+    _make_stub()
+    _mock_sources(monkeypatch, None, STUB_PROVIDER)
+    response = TestClient(main.app, headers={"X-CSRF-Token": generate_csrf_token()}).post(
+        "/api/companies/verify-identity", json={"ticker": STUB})
+    assert response.status_code == 200
+    card = _stub_card()
+    assert card.name == STUB
+    assert card.cik is None
+    assert card.special_sources == []
+    db = SessionLocal()
+    try:
+        db.query(Company).filter(Company.ticker == STUB).delete(); db.commit()
+    finally:
+        db.close()
+
+
+def test_unnamed_stub_conflicting_names_stays_untouched(monkeypatch):
+    """SEC y proveedor presentes pero con nombres incompatibles (verified=False
+    con veredicto SEC): tampoco se escribe nada."""
+    _make_stub()
+    _mock_sources(monkeypatch, STUB_SEC, {
+        **STUB_PROVIDER, "name": "Completely Different Conglomerate Holdings SE",
+    })
+    response = TestClient(main.app, headers={"X-CSRF-Token": generate_csrf_token()}).post(
+        "/api/companies/verify-identity", json={"ticker": STUB})
+    assert response.status_code == 200
+    card = _stub_card()
+    assert card.name == STUB
+    assert card.cik is None
+    assert card.special_sources == []
+    db = SessionLocal()
+    try:
+        db.query(Company).filter(Company.ticker == STUB).delete(); db.commit()
+    finally:
+        db.close()
+
+
+def test_named_card_never_rewritten(monkeypatch):
+    """Ficha con nombre real: el POST no renombra ni toca nada."""
+    _make_stub(name="Named Issuer Inc", cik="0001111111")
+    _mock_sources(monkeypatch, STUB_SEC, STUB_PROVIDER)
+    response = TestClient(main.app, headers={"X-CSRF-Token": generate_csrf_token()}).post(
+        "/api/companies/verify-identity", json={"ticker": STUB})
+    assert response.status_code == 200
+    card = _stub_card()
+    assert card.name == "Named Issuer Inc"
+    assert card.cik == "0001111111"
+    assert card.special_sources == []
+    db = SessionLocal()
+    try:
+        db.query(Company).filter(Company.ticker == STUB).delete(); db.commit()
+    finally:
+        db.close()
+
+
+def test_unnamed_stub_homonym_with_identity_blocks_enrichment(monkeypatch):
+    """Homónimo con identidad en el maestro (mismo ticker base, nombre
+    incompatible): la doble coincidencia US no renombra la ficha."""
+    _make_stub()
+    db = SessionLocal()
+    try:
+        db.add(Company(
+            ticker=f"{STUB}.MC", name="Stub Iberica de Tapas SA", exchange="BME",
+            currency="EUR", sector="S", industry="I", company_type="holding",
+            valuation_model="unassigned", special_sources=[], special_risks=[],
+            factor_tags=[],
+        ))
+        db.commit()
+    finally:
+        db.close()
+    _mock_sources(monkeypatch, STUB_SEC, STUB_PROVIDER)
+    response = TestClient(main.app, headers={"X-CSRF-Token": generate_csrf_token()}).post(
+        "/api/companies/verify-identity", json={"ticker": STUB})
+    assert response.status_code == 200
+    card = _stub_card()
+    assert card.name == STUB
+    assert card.cik is None
+    db = SessionLocal()
+    try:
+        db.query(Company).filter(Company.ticker.in_([STUB, f"{STUB}.MC"])).delete()
+        db.commit()
+    finally:
+        db.close()

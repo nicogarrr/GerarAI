@@ -765,6 +765,62 @@ def get_identity_verification(
     return response
 
 
+def _enrich_unnamed_card(
+    db: Session, company: Company, ticker: str
+) -> IdentityVerificationResponse | None:
+    """Da identidad real a una ficha stub (name == ticker) con doble coincidencia.
+
+    Repite la comprobación completa (la de `_identity_verdict` no corrió: la
+    ficha ya existía): SEC + proveedor coinciden, y ningún homónimo CON
+    identidad en el maestro la contradice (otras fichas stub name == ticker
+    no aportan evidencia, igual que en `card_name_carries_identity`). Solo
+    escribe nombre (razón social SEC) y CIK; la bolsa queda como está para
+    que el contraste de nombre del refresco SEC siga corriendo (fail closed).
+    Sin doble coincidencia, con conflicto, o con las fuentes caídas: None y
+    no se escribe nada.
+    """
+    from app.services.company_identity_verification import (
+        compare_identities,
+        name_carries_identity,
+        names_compatible,
+    )
+
+    if name_carries_identity(getattr(company, "name", None), company.ticker):
+        return None  # ficha con nombre: nada que enriquecer
+    sec_entry, provider_profile, _error = run_from_any_context(_identity_lookup(ticker))
+    verdict = compare_identities(ticker, sec_entry, provider_profile)
+    if not verdict.verified or verdict.sec is None:
+        return None
+    candidates = list(
+        db.scalars(
+            select(Company).where(
+                (Company.ticker == ticker) | (Company.ticker.like(f"{ticker}.%"))
+            )
+        ).all()
+    )
+    for other in candidates:
+        if other.id == company.id or not name_carries_identity(other.name, other.ticker):
+            continue
+        if not names_compatible(other.name, verdict.sec["name"]):
+            return None  # homónimo con otra identidad en el maestro
+    company.name = verdict.sec["name"].strip() or company.name
+    if not company.cik:
+        company.cik = str(verdict.sec["cik"]).zfill(10)
+    provenance = "identity:sec+finnhub"
+    sources = list(company.special_sources or [])
+    if provenance not in sources:
+        sources.append(provenance)
+        company.special_sources = sources
+    db.commit()
+    db.refresh(company)
+    return IdentityVerificationResponse(
+        ticker=ticker, verified=True, already_in_master=True,
+        reasons=["ficha_sin_nombre_enriquecida: doble coincidencia SEC+proveedor"],
+        sec=verdict.sec, provider=verdict.provider,
+        company=CompanyOut.model_validate(company),
+    )
+
+
 @router.post("/verify-identity", response_model=IdentityVerificationResponse)
 def verify_identity(payload: IdentityVerificationRequest, db: Session = Depends(get_db)) -> IdentityVerificationResponse:
     """Crea la ficha stub SOLO con doble coincidencia SEC + proveedor verificada.
@@ -779,8 +835,17 @@ def verify_identity(payload: IdentityVerificationRequest, db: Session = Depends(
 
     ticker = payload.ticker.strip().upper()
     response, existing = _identity_verdict(db, ticker)
-    if not response.verified or existing is not None:
+    if not response.verified:
         return response
+    if existing is not None:
+        # Ficha ya en el maestro pero SIN nombre (alta masiva name == ticker:
+        # 50 de las 208 UNKNOWN de prod, 3-dic-2026): la misma doble
+        # coincidencia que crea fichas puede darle identidad real. Sin ella
+        # la ficha no es elegible para SEC ni contrastable; con ella pasa a
+        # tener razón social oficial y CIK, con la procedencia etiquetada.
+        # Ficha con nombre: comportamiento de siempre, no se toca nada.
+        enriched = _enrich_unnamed_card(db, existing, ticker)
+        return enriched if enriched is not None else response
 
     # Doble coincidencia verificada: la identidad se crea con procedencia
     # etiquetada. Nombre = razón social SEC (registro oficial); bolsa, divisa
