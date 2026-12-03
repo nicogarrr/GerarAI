@@ -84,6 +84,30 @@ describe('AddTransactionButton (Nueva inversión)', () => {
         expect(within(dialog).getByLabelText('Cantidad')).toHaveValue('0');
     });
 
+    it('tras Cancelar y reabrir se conserva el símbolo elegido y el buscador, sin avisos', async () => {
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok',
+            stocks: [{ symbol: 'SAN.MC', name: 'Banco Santander SA', exchange: 'BME', type: 'Common Stock', isInWatchlist: false }],
+        });
+        let dialog = await openDialog();
+        await pickTicker(dialog, 'santander', 'SAN.MC');
+        fireEvent.change(within(dialog).getByLabelText('Cantidad'), { target: { value: '0' } });
+        fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar inversión' }).closest('form')!);
+        await flush();
+        expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0);
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+        await flush(300);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Añadir inversión/ }));
+        await flush();
+        // El desplegable de sugerencias también es un role=dialog: se toma el del formulario.
+        dialog = screen.getAllByRole('dialog').find((d) => d.querySelector('form'))!;
+        expect(within(dialog).getByLabelText('Buscar acción')).toHaveValue('SAN.MC');
+        expect(within(dialog).getByText('SAN.MC')).toBeInTheDocument();
+        expect(within(dialog).getByText('Precio (EUR)')).toBeInTheDocument();
+        expect(within(dialog).queryAllByRole('alert')).toHaveLength(0);
+    });
+
     it('cerrar con Esc tras un error tampoco deja los avisos al reabrir', async () => {
         let dialog = await openDialog();
         fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar inversión' }).closest('form')!);
