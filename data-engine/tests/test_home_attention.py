@@ -159,3 +159,48 @@ def test_attention_translation_with_final_period_does_not_double_it():
         summary = pending_thesis_changes(db)[0]["summary"]
         assert "hasta 2030. Refuerza" in summary and ".." not in summary
     engine.dispose()
+
+
+def _seed_many(db, rows):
+    """rows: (change_id, company_id, score, day)."""
+    db.add_all([
+        Company(id=1, ticker="ASTS", name="AST", exchange="NASDAQ", company_type="equity", valuation_model="dcf"),
+        Company(id=2, ticker="NVDA", name="Nvidia", exchange="NASDAQ", company_type="equity", valuation_model="dcf"),
+        WatchItem(tenant_id=1, symbol="ASTS"),
+        WatchItem(tenant_id=1, symbol="NVDA"),
+    ])
+    for cid, company, score, day in rows:
+        db.add(ThesisChange(id=cid, tenant_id=1, company_id=company, summary=f"C{cid}",
+                            materiality_score=score, created_at=datetime(2026, 10, day, tzinfo=UTC)))
+        db.add(ResearchReview(tenant_id=1, company_id=company, thesis_change_id=cid,
+                              status="open", review_type="thesis", title="R"))
+    db.flush()
+    db.info["tenant_id"] = 1
+
+
+def test_attention_per_company_one_item_with_count_and_severity_order():
+    engine = create_engine("sqlite://")
+    tables = [Company.__table__, Position.__table__, ResearchReview.__table__, ThesisChange.__table__, WatchItem.__table__, NewsEvent.__table__]
+    Base.metadata.create_all(engine, tables=tables)
+    with Session(engine) as db:
+        # ASTS: 3 cambios (el mas severo es el 2, no el mas reciente); NVDA: 1 de 9.
+        _seed_many(db, [(1, 1, 7, 1), (2, 1, 8, 2), (3, 1, 6, 3), (4, 2, 9, 1)])
+        rows = pending_thesis_changes(db, per_company=True)
+        assert [r["id"] for r in rows] == [4, 2]  # severidad desc; uno por empresa
+        assert [(r["symbol"], r["count"], r["score"], r["severity"]) for r in rows] == [
+            ("NVDA", 1, 9, "critical"), ("ASTS", 3, 8, "high")]
+        # A igualdad de severidad gana el mas reciente.
+        db.query(ThesisChange).filter(ThesisChange.id == 3).update({"materiality_score": 8})
+        db.flush()
+        assert [r["id"] for r in pending_thesis_changes(db, per_company=True) if r["symbol"] == "ASTS"] == [3]
+        # Sin per_company se mantiene el comportamiento antiguo (todos los cambios).
+        assert len(pending_thesis_changes(db)) == 4
+        assert pending_thesis_changes(db)[0]["count"] == 1
+        assert len(pending_thesis_changes(db, per_company=True, limit=1)) == 1
+    engine.dispose()
+
+
+def test_severity_label_thresholds():
+    from app.services.home_attention_service import severity_label
+
+    assert [severity_label(s) for s in (None, 6, 7, 8, 9, 10)] == ["medium", "medium", "medium", "high", "critical", "critical"]

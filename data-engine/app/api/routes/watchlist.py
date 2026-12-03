@@ -1383,7 +1383,7 @@ def home_attention_thesis(db: Session = Depends(get_db)) -> dict:
     from app.services.home_attention_service import pending_thesis_changes
 
     # One extra row lets the UI state that this bounded inbox is truncated.
-    items = pending_thesis_changes(db, limit=100)
+    items = pending_thesis_changes(db, limit=100, per_company=True)
     return {"items": items[:99], "truncated": len(items) > 99}
 
 

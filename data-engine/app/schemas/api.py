@@ -2055,6 +2055,11 @@ class WatchlistAttentionThesisItemOut(BaseModel):
     summary: str
     direction: str
     createdAt: str
+    # Severidad visible (materialidad: critical >=9, high 8, medium resto) y
+    # numero de cambios abiertos de la misma empresa agrupados en este elemento.
+    severity: str
+    score: int
+    count: int
 
 
 class WatchlistAttentionThesisOut(BaseModel):

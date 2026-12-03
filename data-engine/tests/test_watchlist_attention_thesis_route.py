@@ -51,3 +51,22 @@ def test_attention_thesis_empty_wire(monkeypatch) -> None:
     # Sin watchlist ni posiciones: bandeja vacia, nunca truncada.
     assert payload["items"] == []
     assert payload["truncated"] is False
+
+
+def test_attention_thesis_route_groups_by_company(monkeypatch) -> None:
+    import app.services.home_attention_service as svc
+
+    seen = {}
+
+    def fake(db, limit=100, *, per_company=False):
+        seen["per_company"] = per_company
+        return [{"id": 1, "symbol": "ASTS", "summary": "s", "direction": "neutral",
+                 "createdAt": "2026-10-01T00:00:00+00:00", "severity": "high", "score": 8, "count": 5}]
+
+    monkeypatch.setattr(svc, "pending_thesis_changes", fake)
+    client, tenant, user = _client(monkeypatch)
+    res = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/attention-thesis")
+    assert res.status_code == 200, res.text
+    assert seen["per_company"] is True
+    item = WatchlistAttentionThesisOut.model_validate(res.json()).items[0]
+    assert (item.severity, item.score, item.count) == ("high", 8, 5)
