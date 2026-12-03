@@ -44,6 +44,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import redact_secrets
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact, MarketPrice, NewsEvent, Transcript
+from app.services.company_identity_verification import sec_identity_mismatch
 from app.services.connectors import earnings_calendar as earnings_calendar_connector
 from app.services.connectors import sec_edgar as sec_edgar_connector
 from app.services.connectors.finnhub import FinnhubClient
@@ -485,6 +486,10 @@ class ThesisEvidenceService:
         ticker = company.ticker.upper()
         bundle: dict[str, Any] = {"ticker": ticker, "sources": {}}
         cik: str | None = getattr(company, "cik", None) or None
+        # El CIK de la ficha ya probó su identidad al escribirse (guarda de
+        # #4528); uno resuelto solo por ticker aún no ha probado nada («AI»
+        # en BME es Airtificial; en la SEC «AI» es C3.ai).
+        cik_from_card = bool(cik)
 
         if not cik:
             try:
@@ -498,11 +503,24 @@ class ThesisEvidenceService:
         if cik:
             bundle["sources"]["cik"] = {"status": "ok", "source": "SEC EDGAR", "cik": cik}
 
-        bundle["sources"]["fundamentals"] = self._ingest_fundamentals_with_fallback(
-            db, company, cik
-        )
+        fundamentals = self._ingest_fundamentals_with_fallback(db, company, cik)
+        bundle["sources"]["fundamentals"] = fundamentals
+        if fundamentals.get("identity_rejected"):
+            # El CIK resuelto por ticker es de OTRO emisor (homónimo): ni la
+            # tesis lo cita ni se escribe nada con él (ni hechos ni filings).
+            bundle["sources"]["cik"] = _pending(
+                "SEC EDGAR ticker map",
+                "El CIK resuelto por ticker pertenece a otro emisor; no se usa.",
+            )
+        # Sin identidad probada (CIK de la ficha, o contraste de razón social
+        # superado en _ingest_fundamentals) no entra NADA de la SEC: ni
+        # hechos (arriba) ni filings (abajo). Fail closed ante homónimos: el
+        # CIK rechazado no llega a filings porque no lleva identity_verified.
+        sec_identity_proven = cik_from_card or bool(fundamentals.get("identity_verified"))
         bundle["sources"]["market"] = self._ingest_market(db, company)
-        bundle["sources"]["filings"] = self._ingest_filings(db, company, cik)
+        bundle["sources"]["filings"] = self._ingest_filings(
+            db, company, cik if sec_identity_proven else None
+        )
         bundle["sources"]["news"] = self._collect_news(db, company)
         bundle["sources"]["earnings"] = self._collect_earnings(db, company)
         bundle["sources"]["transcript"] = self._collect_transcript(db, company)
@@ -554,7 +572,13 @@ class ThesisEvidenceService:
         from app.services.fundamentals_fallback import fill_bridge_gaps, ingest_with_fallback
         from app.services.shared_public_fundamentals import shared_public_facts
 
-        block = ingest_with_fallback(db, company, self._ingest_fundamentals(db, company, cik))
+        sec_block = self._ingest_fundamentals(db, company, cik)
+        block = ingest_with_fallback(db, company, sec_block)
+        # El veredicto de identidad SEC lo fija el bloque SEC y vale para todo
+        # el bundle (p. ej. filings): debe sobrevivir al fallback de fuentes.
+        for key in ("identity_verified", "identity_rejected"):
+            if sec_block.get(key):
+                block[key] = True
         if block.get("status") != "ok":
             shared_facts = shared_public_facts(db, company.id)
             if shared_facts:
@@ -604,6 +628,25 @@ class ThesisEvidenceService:
                 "SEC EDGAR companyfacts",
                 f"El CIK devuelto ({payload_cik}) no coincide con el de la ficha ({company_cik}); no se importan hechos.",
             )
+        # Mismo ticker, otro emisor: fuera de EE. UU. la razón social del
+        # payload tiene que casar con la ficha. MISMA regla que la ingesta
+        # completa (refresh_from_sec, #4528: sec_identity_mismatch). Si no
+        # casa, no se escribe ni hecho ni documento y el bundle marca el CIK
+        # como rechazado para que tampoco entren sus filings.
+        identity_problem = sec_identity_mismatch(
+            company_name=getattr(company, "name", None),
+            exchange=getattr(company, "exchange", None),
+            sec_entity_name=str((facts_payload or {}).get("entityName") or ""),
+        )
+        if identity_problem:
+            return {
+                **_pending(
+                    "SEC EDGAR companyfacts",
+                    f"{identity_problem}; no se atribuyen sus hechos a esta ficha.",
+                ),
+                "identity_rejected": True,
+            }
+        identity_ok: dict[str, Any] = {"identity_verified": True}
         facts = (facts_payload or {}).get("facts") or {}
         us_gaap = facts.get("us-gaap") or {}
         if us_gaap:
@@ -617,10 +660,13 @@ class ThesisEvidenceService:
             )
             taxonomy = "ifrs-full"
         if not extracted:
-            return _pending(
-                "SEC EDGAR companyfacts",
-                f"CIK {cik} sin métricas {taxonomy} aprovechables.",
-            )
+            return {
+                **identity_ok,
+                **_pending(
+                    "SEC EDGAR companyfacts",
+                    f"CIK {cik} sin métricas {taxonomy} aprovechables.",
+                ),
+            }
         document = self._get_or_create_document(
             db,
             company,
@@ -691,8 +737,12 @@ class ThesisEvidenceService:
                 imported += 1
         db.flush()
         if imported == 0 and skipped_existing == 0:
-            return _pending("SEC EDGAR companyfacts", "Hechos sin valor numerico aprovechable.")
+            return {
+                **identity_ok,
+                **_pending("SEC EDGAR companyfacts", "Hechos sin valor numerico aprovechable."),
+            }
         return {
+            **identity_ok,
             "status": "ok",
             "source": "SEC EDGAR companyfacts",
             "facts_imported": imported,
