@@ -155,5 +155,17 @@
     "churn": "Churn",
     "capex": "Capital expenditure",
     "revenueGrowth3y": "Revenue growth (3 years)"
-  }
+  },
+  "canonicalFairValue": {
+    "statusPublishable": "Publishable",
+    "statusIndicative": "Indicative",
+    "statusStale": "Stale",
+    "statusNoData": "No data",
+    "provOfficial": "OFFICIAL",
+    "provInferred": "INFERRED",
+    "provNoData": "NO_DATA",
+    "noDate": "No date",
+    "warningsCount": "{count} warning(s)"
+  },
+  "fairValueModelWarnings": "Fair-value model warnings"
 }

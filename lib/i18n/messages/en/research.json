@@ -1,5 +1,4 @@
 {
-  "fairValueModelWarnings": "Fair-value model warnings",
   "fichaTerminalEmpty": "No financial terminal data yet: it loads with the company's financials.",
   "fichaDirectivaEmpty": "No management commitments recorded yet.",
   "fichaSecNoticias": "News",
@@ -351,17 +350,6 @@
     "scenariosNote": "The scenarios below are not the canonical fair value.",
     "viewCanonical": "View the canonical fair value",
     "viewValuation": "View the valuation and its scenarios"
-  },
-  "canonicalFairValue": {
-    "statusPublishable": "Publishable",
-    "statusIndicative": "Indicative",
-    "statusStale": "Stale",
-    "statusNoData": "No data",
-    "provOfficial": "OFFICIAL",
-    "provInferred": "INFERRED",
-    "provNoData": "NO_DATA",
-    "noDate": "No date",
-    "warningsCount": "{count} warning(s)"
   },
   "dividends": {
     "title": "Dividends",

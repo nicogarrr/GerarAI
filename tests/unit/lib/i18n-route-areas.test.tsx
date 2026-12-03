@@ -55,12 +55,11 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     expect(inicio).toContain('home');
     expect(inicio).toContain('portfolio');
     expect(inicio).toContain('researchShared');
-    // /inicio sí descarga research.json (42 KB gzip): muestra el valor justo
-    // canónico (CanonicalFairValueInline, en el resumen y en las posiciones de
-    // cartera) y sus textos research.canonicalFairValue.* + fairValueModelWarnings
-    // viven solo en research.json (#6307). Lo que no necesita son las áreas de
-    // secciones ajenas a lo que pinta.
-    expect(inicio).toContain('research');
+    // /inicio muestra el valor justo canónico (CanonicalFairValueInline), pero sus
+    // claves canonicalFairValue.* + fairValueModelWarnings viven en researchShared
+    // (#6608, medido: 169 B gzip ahí vs 42 KB gzip de research.json): research.json
+    // no se descarga. Lo que no necesita son las áreas de secciones ajenas.
+    expect(inicio).not.toContain('research');
     expect(inicio).not.toContain('taxes');
     expect(inicio).not.toContain('landing');
     expect(ROUTE_AREAS['/']).toContain('landing');
