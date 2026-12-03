@@ -27,7 +27,7 @@ it('failed verification never imports and clears token',async()=>{
  render(<IBKRConnectionForm initial={empty}/>);
  fireEvent.change(screen.getByLabelText('Token Flex'),{target:{value:'1234567890'}});
  fireEvent.submit(screen.getByRole('form',{name:'Conectar IBKR'}));
- await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('Cuenta incorrecta'));
+ await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('Cuenta incorrecta'));
  expect(sync).not.toHaveBeenCalled();expect(screen.getByLabelText('Token Flex')).toHaveValue('');
 });
 it('disconnect requires confirmation and retains account binding afterwards',async()=>{
@@ -73,14 +73,14 @@ describe('in English', () => {
   sync.mockResolvedValue({ok:false,message:'No se pudo sincronizar. Conservamos los datos anteriores. Revisa la consulta o vuelve a intentarlo cuando IBKR termine el informe.'});
   renderEn(active);
   fireEvent.click(screen.getByRole('button',{name:'Sync now'}));
-  await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('Sync failed. We kept the previous data. Check the query or try again when IBKR finishes the report.'));
+  await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('Sync failed. We kept the previous data. Check the query or try again when IBKR finishes the report.'));
  });
  it('a failed verification and a failed disconnect show English fallbacks', async () => {
   connect.mockResolvedValue({ok:false,message:'No se pudo verificar la conexión. Revisa token, Query ID y cuenta. La consulta debe incluir posiciones y caja del mismo cierre, en XML; IBKR puede tardar en prepararla.'});
   renderEn(empty);
   fireEvent.change(screen.getByLabelText('Flex token'),{target:{value:'1234567890'}});
   fireEvent.submit(screen.getByRole('form'));
-  await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('Could not verify the connection. Check the token, Query ID and account. The query must include positions and cash from the same close, in XML; IBKR may take a while to prepare it.'));
+  await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('Could not verify the connection. Check the token, Query ID and account. The query must include positions and cash from the same close, in XML; IBKR may take a while to prepare it.'));
  });
  it('Spanish keeps the stored message as is', () => {
   render(<IBKRConnectionForm initial={{...active,message:'Posiciones y caja sincronizadas con el extracto de IBKR.'}}/>);

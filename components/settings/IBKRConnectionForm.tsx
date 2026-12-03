@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { connectIBKR, disconnectIBKR, syncIBKR, type IBKRConnection, type IBKRResult } from '@/lib/actions/ibkr-settings.actions';
@@ -24,45 +24,68 @@ export default function IBKRConnectionForm({ initial }: { initial: IBKRConnectio
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
   const [message, setMessage] = useState('');
+  // Un fallo se anuncia como alerta (antes iba al mismo aviso cortés que el progreso).
+  const [failed, setFailed] = useState(false);
+  const tokenRef = useRef<HTMLInputElement>(null);
+  // Mientras busy el campo está deshabilitado y focus() no hace nada: el foco se pide al terminar.
+  const focusTokenWhenIdle = useRef(false);
+  useEffect(() => {
+    if (!busy && focusTokenWhenIdle.current) {
+      focusTokenWhenIdle.current = false;
+      tokenRef.current?.focus();
+    }
+  }, [busy]);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   function apply(result: IBKRResult) {
     if (result.ok) {
       setConnection(result.connection);
       setMessage(serverText(result.connection.message));
-    } else setMessage(serverText(result.message));
+      setFailed(false);
+    } else {
+      setMessage(serverText(result.message));
+      setFailed(true);
+    }
+    return result.ok;
   }
 
   async function connect(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
+    setFailed(false);
     setMessage(t('settings.ibkr.verifying'));
     try {
       const result = await connectIBKR({ token, query_id: query, account_id: account, complete_query: complete });
       setToken('');
-      apply(result);
-      if (result.ok) {
+      const ok = apply(result);
+      if (ok) {
         setMessage(t('settings.ibkr.verifiedImporting'));
         apply(await syncIBKR());
+      } else {
+        // El token se vació por seguridad: el foco vuelve a ese campo para reintentar.
+        focusTokenWhenIdle.current = true;
       }
     } catch {
       setToken('');
       setMessage(t('settings.ibkr.connectFailed'));
+      setFailed(true);
+      focusTokenWhenIdle.current = true;
     } finally { setBusy(false); }
   }
 
   async function sync() {
     setBusy(true);
+    setFailed(false);
     setMessage(t('settings.ibkr.requesting'));
     try { apply(await syncIBKR()); }
-    catch { setMessage(t('settings.ibkr.syncFailed')); }
+    catch { setMessage(t('settings.ibkr.syncFailed')); setFailed(true); }
     finally { setBusy(false); }
   }
 
   async function disconnect() {
     setBusy(true);
     try { apply(await disconnectIBKR()); }
-    catch { setMessage(t('settings.ibkr.disconnectFailed')); }
+    catch { setMessage(t('settings.ibkr.disconnectFailed')); setFailed(true); }
     finally { setBusy(false); setConfirmDisconnect(false); }
   }
 
@@ -101,7 +124,7 @@ export default function IBKRConnectionForm({ initial }: { initial: IBKRConnectio
           <p className="text-sm font-medium text-gray-100">{t('settings.ibkr.connectionData')}</p>
           <label className="block space-y-1 text-sm text-gray-300" htmlFor="ibkr-token">
             <span>{t('settings.ibkr.tokenLabel')}</span>
-            <Input className="h-11" autoComplete="new-password" id="ibkr-token" type="password" value={token} onChange={event => setToken(event.target.value)} disabled={busy} required />
+            <Input ref={tokenRef} aria-describedby={failed ? 'ibkr-message' : undefined} className="h-11" autoComplete="new-password" id="ibkr-token" type="password" value={token} onChange={event => setToken(event.target.value)} disabled={busy} required />
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-1 text-sm text-gray-300" htmlFor="ibkr-query">
@@ -134,7 +157,9 @@ export default function IBKRConnectionForm({ initial }: { initial: IBKRConnectio
           <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void disconnect()}>{t('settings.ibkr.confirmDisconnect')}</Button><Button variant="outline" disabled={busy} onClick={() => setConfirmDisconnect(false)}>{t('settings.ibkr.cancel')}</Button></div>
         </div>
       ) : null}
-      <p role="status" aria-live="polite" className="text-sm leading-relaxed text-gray-300">{message || (connection.connected || connection.status !== 'not_connected' ? serverText(connection.message) : '')}</p>
+      {failed && message
+        ? <p id="ibkr-message" role="alert" className="text-sm leading-relaxed text-red-300">{message}</p>
+        : <p role="status" aria-live="polite" className="text-sm leading-relaxed text-gray-300">{message || (connection.connected || connection.status !== 'not_connected' ? serverText(connection.message) : '')}</p>}
     </div>
   );
 }
