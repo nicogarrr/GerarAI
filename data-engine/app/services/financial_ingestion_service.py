@@ -3944,20 +3944,32 @@ class FinancialIngestionService:
     ) -> None:
         """Retira lo que la ingesta SEC atribuyó a la ficha desde OTRO emisor.
 
-        Solo los hechos del documento SEC de esta ficha en el tenant actual
-        (los de otras fuentes, documentos o tenants no se tocan; las
+        Solo los hechos de los documentos SEC de esta ficha en el tenant
+        actual (los de otras fuentes, documentos o tenants no se tocan; las
         correcciones humanas aprobadas sobreviven, ver delete_financial_facts)
-        y el CIK de la ficha si es el del homónimo. Se confirma aquí porque
+        y el CIK de la ficha si es del homónimo. Se confirma aquí porque
         el llamador recibe una excepción y puede deshacer la sesión.
+
+        Cubre ambos documentos SEC por ticker: «SEC XBRL facts - T» (camino
+        refresh/sec) y «SEC XBRL companyfacts - T» (camino tesis, aditivo):
+        los dos nacen de resolver el ticker pelado contra EDGAR y pueden
+        arrastrar hechos del homónimo (AI/C3.ai, PRM/Perimeter en prod,
+        3-dic-2026). El documento queda como contenedor vacío; lo que
+        contamina son los hechos.
         """
-        document = db.scalar(
+        documents = db.scalars(
             select(Document).where(
                 Document.company_id == company.id,
                 Document.source_type == "SEC",
-                Document.title == f"SEC XBRL facts - {ticker}",
+                Document.title.in_(
+                    (
+                        f"SEC XBRL facts - {ticker}",
+                        f"SEC XBRL companyfacts - {ticker}",
+                    )
+                ),
             )
-        )
-        if document is not None:
+        ).all()
+        for document in documents:
             delete_financial_facts(
                 db,
                 FinancialFact.company_id == company.id,
