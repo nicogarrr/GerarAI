@@ -320,6 +320,13 @@ class MaterialityService:
             reasons.append(f"sin mención de la empresa en fuente genérica => max {UNRELATED_NEWS_MAX_MATERIALITY}")
         materiality = max(1, min(materiality, 10))
         requires_update = materiality >= 7 or (portfolio_weight >= 0.10 and materiality >= 6)
+        # Titular generico: sin ningun evento concreto (resultados, dilucion,
+        # regulatorio, contrato, capital) ni termino critico, la nota solo
+        # sube por contexto (peso en cartera, empresa especulativa, triaje).
+        # Eso no es una cifra ni un riesgo de la tesis: no abre revision.
+        if requires_update and not matched_types and not critical_hits:
+            requires_update = False
+            reasons.append("titular generico: sin evento concreto => sin revision de tesis")
         requires_update = apply_recency_policy(requires_update, published_at, reasons)
         model_route = route_model(
             "deep_thesis" if requires_update else "news_triage",
