@@ -295,6 +295,56 @@ class TestRafagaMultilingueMismoMinuto:
                 visibles += 1
         assert visibles == 2
 
+    def test_fecha_no_de_publicacion_no_agrupa(self):
+        # NO-FAV A5-1: con date_source «ingested_at_fallback» o
+        # «gdelt_first_seen», todo lo que un feed trae en la misma pasada
+        # comparte minuto y titulares sin relacion se ocultarian. La regla
+        # solo aplica con fecha de publicacion (date_source == "source").
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        for fallback in ("ingested_at_fallback", "gdelt_first_seen"):
+            events = [
+                self._wire_event("Acme reports record fourth quarter revenue and raises outlook", base),
+                self._wire_event("Acme announces quarterly dividend of 25 cents per share", base),
+            ]
+            for event in events:
+                event.metadata_["date_source"] = fallback
+            assert self._cluster(events, company) == 2, fallback
+
+    def test_un_extremo_sin_fecha_de_publicacion_no_agrupa(self):
+        # La fecha de publicacion se exige en AMBOS eventos.
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        first = self._wire_event("Acme reports record fourth quarter revenue and raises outlook", base)
+        second = self._wire_event("Acme announces quarterly dividend of 25 cents per share", base)
+        second.metadata_["date_source"] = "ingested_at_fallback"
+        assert self._cluster([first, second], company) == 2
+
+    def test_macro_con_empresa_no_agrupa(self):
+        # NO-FAV A5-2: el carril macro se excluye siempre, tambien con
+        # empresa atribuida (la guarda de empresa sola no bastaba).
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        events = [
+            self._wire_event("Acme reports record fourth quarter revenue and raises outlook", base),
+            self._wire_event("Acme announces quarterly dividend of 25 cents per share", base),
+        ]
+        for event in events:
+            event.metadata_["news_lane"] = "macro"
+        assert self._cluster(events, company) == 2
+
+    def test_sec_normalizado_no_agrupa(self):
+        # NO-FAV A5-3: la exclusion de SEC es por prefijo normalizado
+        # (case-insensitive): «sec» y «SEC EDGAR» son el mismo emisor.
+        company = self._company()
+        base = NOW.replace(hour=0, minute=0, second=0, microsecond=0)
+        for source in ("sec", "SEC EDGAR"):
+            events = [
+                self._wire_event("Declaración de participación (SCHEDULE 13G)", base, source=source),
+                self._wire_event("Informe anual (10-K)", base, source=source),
+            ]
+            assert self._cluster(events, company) == 2, source
+
     def test_manual_mismo_minuto_no_agrupa(self):
         # Entradas humanas rapidas sobre la misma empresa no son ráfaga.
         company = self._company()

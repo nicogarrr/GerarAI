@@ -176,23 +176,35 @@ def absorb(group: StoryGroup, event: NewsEvent) -> None:
 # Empresa + fuente + minuto es cita inequívoca de la misma historia; fuera
 # de ese trio el riesgo de juntar historias distintas es real (ráfaga de
 # titulares distintos del mismo wire), así que la regla no se relaja.
-# Fuentes excluidas: SEC acepta varios forms distintos de la misma empresa
-# en el mismo minuto (y guarda la fecha a medianoche) y «manual»/«seed» son
+# Fuentes excluidas (normalizadas a mayúsculas): SEC* acepta varios forms
+# distintos de la misma empresa en el mismo minuto (y guarda la fecha a
+# medianoche; «sec»/«SEC EDGAR» son el mismo emisor) y «manual»/«seed» son
 # entradas humanas o de siembra, no ráfagas de agencia.
-_WIRE_BURST_EXCLUDED_SOURCES = frozenset({"SEC", "manual", "seed", "test", "dummy", "placeholder"})
+_WIRE_BURST_EXCLUDED_SOURCES = frozenset({"MANUAL", "SEED", "TEST", "DUMMY", "PLACEHOLDER"})
 
 
 def _wire_burst_key(event: NewsEvent, company: Company | None) -> tuple | None:
     """(empresa, fuente, minuto) de una posible ráfaga multilingüe, o None.
 
-    Solo con empresa atribuida: en el carril macro (sin empresa) el mismo
-    minuto y fuente sí puede juntar historias distintas, y las filas de
-    agencia sin empresa ni siquiera salen en portada.
+    Guardas (NO-FAV A5, 3-dic-2026):
+    - solo con empresa atribuida y NUNCA en el carril macro (con o sin
+      empresa): allí el mismo minuto y fuente sí junta historias distintas;
+    - la fecha tiene que ser DE PUBLICACIÓN (date_source == "source") en el
+      evento: con «ingested_at_fallback» o «gdelt_first_seen» todo lo que un
+      feed trae en la misma pasada comparte minuto y titulares sin relación
+      quedarían ocultos tras «N fuentes». En ``find``/``add`` se exige en
+      AMBOS extremos (la clave es None si falta en cualquiera).
     """
     if company is None:
         return None
+    metadata = event.metadata_ or {}
+    if metadata.get("news_lane") == "macro":
+        return None
+    if metadata.get("date_source") != "source":
+        return None
     source = (event.source or "").strip()
-    if not source or source in _WIRE_BURST_EXCLUDED_SOURCES:
+    normalized = source.upper()
+    if not source or normalized in _WIRE_BURST_EXCLUDED_SOURCES or normalized.startswith("SEC"):
         return None
     return (company.id, source, event.date.replace(second=0, microsecond=0))
 
