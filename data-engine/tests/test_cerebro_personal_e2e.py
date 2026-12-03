@@ -1018,6 +1018,13 @@ def test_extreme_pnl_mismatch_flags_false_attribution_only():
     assert epm("Tu peor posición es ONDS aquí y ahora.", over) == ["ONDS"]
     # Una afirmación mala no frena el escaneo del resto.
     assert epm("Tu peor posición es ASTS y tu mejor posición es ONDS.", pack) == ["ASTS", "ONDS"]
+    # La tolerancia de «mejor» se mide contra abs(top), no abs(bottom): con
+    # top +60,0 y bottom -1,0, un gap de 0,15 puntos NO marca (0,005*60 = 0,3).
+    topspan = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR, P&L +1.500,00 EUR (+60,0 %).\n"
+               "- MID (Mid Cap), peso 39,0 %, valor 3.900,00 EUR, P&L +1.495,00 EUR (+59,85 %).\n"
+               "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 EUR, P&L -4,00 EUR (-1,0 %).")
+    assert epm("Tu mejor posición es MID.", topspan) == []
+    assert epm("Tu mejor posición es ONDS.", topspan) == ["ONDS"]
     # continue y no break: un ticker sin P&L en el pack NO frena el resto.
     assert epm("Tu peor posición es GOOG y tu mejor posición es ONDS.", pack) == ["ONDS"]
 
@@ -1293,3 +1300,28 @@ def test_dca_level_measurement_failure_never_breaks_the_answer(db, caplog, monke
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_niveles_dca_fallo" in msgs
+
+
+def test_extreme_pnl_pack_accepts_any_consistent_base_currency():
+    from app.services.personal_answer import extreme_pnl_mismatch as epm
+
+    # Cartera con base USD: money_es imprime el código tal cual.
+    usd = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 USD, P&L +1.500,00 USD (+60,0 %).\n"
+           "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 USD, P&L -200,00 USD (-33,3 %).")
+    assert epm("Tu peor posición es ASTS con un P&L de -33,3 %.", usd) == ["ASTS"]
+    assert epm("Tu peor posición es ONDS con un P&L de -33,3 %.", usd) == []
+    assert epm("Tu mejor posición es ASTS con un P&L de +60,0 %.", usd) == []
+    # Otra base de tres letras también casa.
+    gbp = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 GBP, P&L +1.500,00 GBP (+60,0 %).\n"
+           "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 GBP, P&L -200,00 GBP (-33,3 %).")
+    assert epm("Tu peor posición es ASTS.", gbp) == ["ASTS"]
+    # Divisa inconsistente dentro de la línea (valor EUR, P&L USD): no parsea,
+    # el ticker no se juzga. La segunda línea (EUR consistente) hace el caso
+    # discriminante: si la retroreferencia cae, ASTS parsea y se marca.
+    mixed = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 EUR, P&L +1.500,00 USD (+60,0 %).\n"
+             "- ONDS (Ondas Holdings), peso 4,0 %, valor 400,00 EUR, P&L -200,00 EUR (-33,3 %).")
+    assert epm("Tu peor posición es ASTS.", mixed) == []
+    assert epm("Tu peor posición es ONDS.", mixed) == []
+    # «¿divisa?» (sin código) no casa: el ticker no se juzga.
+    unknown = "- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000,00 ¿divisa?, P&L +1.500,00 ¿divisa? (+60,0 %)."
+    assert epm("Tu peor posición es ASTS.", unknown) == []
