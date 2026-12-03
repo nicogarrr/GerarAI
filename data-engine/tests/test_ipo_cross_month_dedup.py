@@ -48,3 +48,22 @@ def test_unknown_status_does_not_replace_known_priced_record():
     legacy.pop('status')
     priced = _event('deal-1', 'priced', '2026-10-30')
     assert ipo._unique_deals([legacy, priced]) == [priced]
+
+
+def test_priced_deal_without_deal_id_is_not_also_upcoming():
+    """RACV: fijada el 20/11 y aun listada como proxima con la fecha prevista."""
+    events = [
+        {'deal_id': None, 'symbol': 'RACV', 'company': 'Racv Corp', 'date': '2026-11-27', 'status': 'upcoming'},
+        {'deal_id': None, 'symbol': 'RACV', 'company': 'RACV Corp', 'date': '2026-11-20', 'status': 'priced'},
+    ]
+    result = ipo._unique_deals(events)
+    assert [(e['status'], e['date']) for e in result] == [('priced', '2026-11-20')]
+
+
+def test_unrelated_upcoming_without_deal_id_survives():
+    events = [
+        {'deal_id': None, 'symbol': 'RACV', 'company': 'Racv Corp', 'date': '2026-11-20', 'status': 'priced'},
+        {'deal_id': None, 'symbol': 'ZZZ', 'company': 'Zeta', 'date': '2026-12-10', 'status': 'upcoming'},
+        {'deal_id': None, 'symbol': None, 'company': 'Racv Corp', 'date': '2026-12-11', 'status': 'upcoming'},
+    ]
+    assert len(ipo._unique_deals(events)) == 3
