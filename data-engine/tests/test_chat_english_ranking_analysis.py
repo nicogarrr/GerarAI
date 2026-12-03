@@ -90,11 +90,11 @@ def test_analysis_in_english(en, question):
     resp = _ask(en, question)
     assert resp.llm_trace["path"] == "portfolio_analysis"
     assert resp.answer.startswith("Figures calculated from your saved positions (data as of Oct 30, 2026)")
-    assert "- Largest position: UBER with 47.1% of the valued portfolio." in resp.answer
+    assert "- Largest position: UBER with 47.1% of the valued portfolio (positions only, cash excluded)." in resp.answer
     assert "- Largest weights: UBER 47.1%, MSFT 35.3%, ASTS 17.6%." in resp.answer
     assert "- By sector: no sector 100%." in resp.answer
     assert "UBER is over 20% of the portfolio (severity high)." in resp.answer
-    assert "Concentration: the largest position weighs 47.1% and the top 5 100.0%." in resp.answer
+    assert "Concentration (risk panel, over total assets, cash included): the largest position weighs 47.1% and the top 5 100.0%." in resp.answer
     for spanish in ("Cifras", "posición", "cartera", "gravedad", "Concentración", "sin sector"):
         assert spanish not in resp.answer
 

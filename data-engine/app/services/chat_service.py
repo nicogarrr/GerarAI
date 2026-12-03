@@ -2902,7 +2902,7 @@ class ChatService:
         if _english():
             return self._portfolio_analysis_en(db, tenant_id, rows, valued, unvalued, total, top, weights, limit)
         lines = [
-            f"- Mayor posición: {top[0][1].ticker} con {_fmt_number_es(weights[0], 1)} % de la cartera valorada.",
+            f"- Mayor posición: {top[0][1].ticker} con {_fmt_number_es(weights[0], 1)} % de la cartera valorada (solo posiciones, sin caja).",
             f"- Las 3 mayores suman {_fmt_number_es(sum(weights[:3]), 1)} %.",
         ]
         lines.append(
@@ -3047,7 +3047,7 @@ class ChatService:
             return f"{_fmt_number_en(value, 1)}%"
 
         lines = [
-            f"- Largest position: {top[0][1].ticker} with {pct(weights[0])} of the valued portfolio.",
+            f"- Largest position: {top[0][1].ticker} with {pct(weights[0])} of the valued portfolio (positions only, cash excluded).",
             f"- The top 3 add up to {pct(sum(weights[:3]))}.",
             "- Largest weights: " + ", ".join(f"{comp.ticker} {pct(v / total * 100)}" for _, comp, v in top) + ".",
         ]
