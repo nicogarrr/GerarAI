@@ -34,10 +34,48 @@ describe('global DCA directional settings', () => {
         render(<DcaAlertsForm initial={{ ...initial, alerts_enabled: false }} />);
         fireEvent.change(screen.getByLabelText('Al subir, avisar desde'), { target: { value: '4' } });
         fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
-        await waitFor(() => expect(showError).toHaveBeenCalled());
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Fallo');
+        expect(showError).not.toHaveBeenCalled();
         expect(toastSuccess).not.toHaveBeenCalled();
         expect(screen.getByText(/Valores activos: subida desde 3X/)).toBeInTheDocument();
         expect(screen.getByRole('status')).toHaveTextContent('desactivados en el servidor');
+    });
+    it.each([['Al subir, avisar desde', '4'], ['Al bajar, avisar hasta', '0']])('backend failure: alert clears when %s changes', async (label, value) => {
+        save.mockRejectedValue(new Error('Fallo'));
+        render(<DcaAlertsForm initial={initial} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        await screen.findByRole('alert');
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+    it('backend failure: persistent alert takes focus and clears on change', async () => {
+        save.mockRejectedValue(new Error('Fallo'));
+        render(<DcaAlertsForm initial={initial} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveAttribute('tabindex', '-1');
+        expect(document.activeElement).toBe(alert);
+        fireEvent.change(screen.getByLabelText('Al subir, avisar desde'), { target: { value: '4' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+    it.each([['Failed to fetch'], ['Failed to find Server Action']])('actionable failure (%s): alert plus one toast with retry', async (message) => {
+        save.mockRejectedValueOnce(new Error(message)).mockResolvedValueOnce({ ...initial, configured: true });
+        render(<DcaAlertsForm initial={initial} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        await screen.findByRole('alert');
+        await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
+        const retry = showError.mock.calls[0][1].onRetry as () => void;
+        await retry();
+        await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+    it('duplicate exception (informative cause): alert plus one toast', async () => {
+        save.mockRejectedValue(new Error('Alert already exists'));
+        render(<DcaAlertsForm initial={initial} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        await screen.findByRole('alert');
+        await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
     });
     it('without legacy overrides it does not talk about «(0)» of them', async () => {
         save.mockResolvedValue({ ...initial, legacy_override_count: 0, configured: true });
