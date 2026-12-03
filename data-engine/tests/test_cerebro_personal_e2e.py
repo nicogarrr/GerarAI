@@ -1524,3 +1524,69 @@ def test_expected_value_measurement_failure_never_breaks_the_answer(db, caplog, 
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_valores_esperados_fallo" in msgs
+
+
+def test_weight_claim_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import weight_claim_mismatch as wcm
+
+    pack = ("- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000 EUR.\n"
+            "- BN (Sanofi), peso 25,0 %, valor 2.500 EUR.")
+    # Atribución falsa: 25,0 % es el peso de BN; el de ASTS es 40,0 %.
+    assert wcm("ASTS pesa 25,0 %.", pack) == ["ASTS"]
+    # Atribución correcta ancla.
+    assert wcm("ASTS pesa 40,0 %.", pack) == []
+    # La comparación es en décimas de punto, el redondeo de pct_es.
+    assert wcm("ASTS pesa 40,04 %.", pack) == []
+    assert wcm("ASTS pesa 40,06 %.", pack) == ["ASTS"]
+    # Sin decimales equivale a la misma cifra con ,0.
+    assert wcm("BN pesa 25 %.", pack) == []
+    # Varios pares en una frase se juzgan uno a uno.
+    assert wcm("ASTS pesa 25,0 % y BN pesa 40,0 %.", pack) == ["ASTS", "BN"]
+    # Ticker sin línea de posición: no se juzga aquí.
+    assert wcm("GOOG pesa 40,0 %.", pack) == []
+    # Pack sin líneas de posición: no ancla.
+    assert wcm("ASTS pesa 40,0 %.", "sin posiciones aquí") == []
+    # Trampas y variantes fuera del patrón estrecho: no se miden.
+    assert wcm("ASTS no pesa 25,0 %.", pack) == []
+    assert wcm("Tu cartera tiene un 7 % de riesgo extra.", pack) == []
+    assert wcm("Tu mayor posición es BN con un 40,0 %.", pack) == []
+    assert wcm("El margen bruto baja del 28 %.", pack) == []
+
+
+def test_weight_claim_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS pesa 25,0 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "peso_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: peso_no_anclado n=1 modelo=echo-model"]
+
+
+def test_weight_claim_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="ASTS pesa 25,0 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "peso_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: peso_no_anclado n=1 modelo=llm"]
+
+
+def test_weight_claim_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "weight_claim_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_pesos_fallo" in msgs
