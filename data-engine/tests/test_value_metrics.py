@@ -221,3 +221,128 @@ def test_cli_happy_path_prints_json(engine, monkeypatch, capsys):
     assert '"holdings_total": 1' in out
     assert '"holdings_with_published_thesis": 1' in out
     assert '"holdings_with_decision_fields": 1' in out
+
+
+# ------------------------- universe_metrics -------------------------
+
+
+def test_universe_counts_global_theses_and_companies(engine):
+    with _db(engine) as db:
+        _thesis(db, 1, 1, status="published")
+        _thesis(db, 2, 1, status="published", version=2)  # global: misma empresa, otra tenant
+        _thesis(db, 1, 2, status="final")
+        _thesis(db, 1, 3, status="draft")
+        db.flush()
+        u = vm.universe_metrics(db)
+        assert u.companies == 4
+        assert u.published_theses == 2
+        assert u.companies_with_published_thesis == 1
+        assert u.final_theses_pending == 1
+        assert u.companies_with_final_thesis_pending == 1
+
+
+def test_universe_decision_real_uses_latest_published_per_company(engine):
+    with _db(engine) as db:
+        _thesis(db, 1, 1, version=1)  # completa
+        _thesis(db, 1, 1, version=2, catalysts=[])  # reciente incompleta
+        _thesis(db, 1, 2)  # completa
+        _thesis(db, 1, 3, status="final")  # final no entra
+        db.flush()
+        assert vm.universe_metrics(db).companies_with_decision_fields_real == 1
+
+
+def test_universe_claims_and_source_quality(engine):
+    from app.models.entities import Claim
+
+    with _db(engine) as db:
+        db.add(Claim(tenant_id=1, company_id=1, statement="a", source_quality="primary"))
+        db.add(Claim(tenant_id=1, company_id=1, statement="b", source_quality="filing"))
+        db.add(Claim(tenant_id=1, company_id=1, statement="c", source_quality="unknown"))
+        db.flush()
+        u = vm.universe_metrics(db)
+        assert u.claims == 3
+        assert u.claims_with_source_quality_known == 2
+
+
+def test_universe_alerts_delivered_in_window_only(engine):
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.entities import AlertDelivery
+
+    now = datetime(2026, 12, 3, tzinfo=UTC)
+    with _db(engine) as db:
+        for i, (status, days) in enumerate(
+            [("delivered", 1), ("delivered", 2), ("delivered", 40), ("failed", 1)]
+        ):
+            db.add(
+                AlertDelivery(
+                    tenant_id=1,
+                    alert_id=100 + i,
+                    channel="email",
+                    status=status,
+                    created_at=now - timedelta(days=days),
+                    updated_at=now - timedelta(days=days),
+                )
+            )
+        db.flush()
+        u = vm.universe_metrics(db, now=now)
+        assert u.alerts_delivered_30d == 2
+
+
+def test_universe_positions_watch_and_track_record(engine):
+    from datetime import UTC, datetime
+
+    from app.models.thesis_realized_return import ThesisRealizedReturn
+
+    with _db(engine) as db:
+        p = _portfolio(db, 1)
+        _position(db, 1, p.id, 1, 3)
+        _position(db, 1, p.id, 2, 0)
+        db.add(WatchItem(tenant_id=1, symbol="AAPL"))
+        db.add(WatchItem(tenant_id=2, symbol="MSFT"))
+        t1 = _thesis(db, 1, 1, status="published")
+        _thesis(db, 1, 2, status="published")
+        t3 = _thesis(db, 1, 3, status="final")
+        db.add(
+            ThesisRealizedReturn(
+                tenant_id=1,
+                company_id=1,
+                ticker="AAPL",
+                thesis_version_id=t1.id,
+                thesis_published_at=datetime(2026, 11, 1, tzinfo=UTC),
+            )
+        )
+        # Fila de track record sobre una FINAL: no cuenta (mutante sin filtro published)
+        db.add(
+            ThesisRealizedReturn(
+                tenant_id=1,
+                company_id=3,
+                ticker="PLTR",
+                thesis_version_id=t3.id,
+                thesis_published_at=datetime(2026, 11, 1, tzinfo=UTC),
+            )
+        )
+        db.flush()
+        u = vm.universe_metrics(db)
+        assert u.open_positions == 1
+        assert u.watch_items == 2
+        # track record solo de la published con fila (la final no cuenta)
+        assert u.published_theses_with_track_record == 1
+
+
+def test_cli_universe_flag_prints_both_blocks(engine, monkeypatch, capsys):
+    import sys
+    import types
+
+    fake = types.ModuleType("app.core.database")
+    fake.SessionLocal = lambda: _db(engine)
+    monkeypatch.setitem(sys.modules, "app.core.database", fake)
+    with _db(engine) as db:
+        p = _portfolio(db, 1)
+        _position(db, 1, p.id, 1, 1)
+        _thesis(db, 1, 1)
+        db.commit()
+    assert vm.main(["prog", "1", "--universe"]) == 0
+    out = capsys.readouterr().out
+    assert '"tenant"' in out and '"universe"' in out
+    assert '"companies_with_decision_fields_real": 1' in out
