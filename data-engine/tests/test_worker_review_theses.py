@@ -180,3 +180,10 @@ def test_continuacion_empieza_despues_del_cursor(env):
     assert [g[0] for g in env.generated] == ["BBB", "CCC"]
     assert out["status"] == "ok"
     assert out["truncated"] is False
+
+
+def test_time_limit_explicito_deja_margen_sobre_presupuesto_mas_una_tesis():
+    # Prod: la primera tesis de un tenant tarda ~241 s; presupuesto 360 s + esa
+    # tesis (+ margen) superaba el TimeLimit por defecto de 10 min.
+    assert worker.review_theses.options["time_limit"] == worker.REVIEW_THESES_TIME_LIMIT_MS == 1_800_000
+    assert worker.REVIEW_THESES_TIME_LIMIT_MS > (worker.REVIEW_THESES_BUDGET_SECONDS + 2 * 241) * 1000
