@@ -137,6 +137,10 @@ def _fundamentals_age_days(db: Session, company_ids: list[int], *, as_of: date) 
 
 
 # nosemgrep: gerarai-tenant-raw-sql -- market_prices es global (sin tenant); ids ligados como arrays tipados.
+# ORDER BY company_id DESC, date DESC: company_id es constante en la lateral (= v.cid), asi que el
+# resultado es identico, pero el pathkey coincide con uq_market_price_company_date (company_id, date)
+# recorrido hacia atras y el planner deja de leer todo el historico + top-N sort (EXPLAIN prod 3 dic:
+# 4.551 filas/empresa, 4,9 s). Plan en PG real: lo confirma el piloto.
 _LIQUIDITY_LATERAL_PG = """
     SELECT m.id
     FROM unnest(CAST(:ids AS integer[])) AS v(cid)
@@ -147,7 +151,7 @@ _LIQUIDITY_LATERAL_PG = """
         AND (upper(trim(coalesce(quote_currency, ''))) = 'USD'
              OR (upper(trim(coalesce(quote_currency, ''))) = ''
                  AND v.cid = ANY(CAST(:verified AS integer[]))))
-      ORDER BY date DESC LIMIT :sessions
+      ORDER BY company_id DESC, date DESC LIMIT :sessions
     ) m
 """
 
