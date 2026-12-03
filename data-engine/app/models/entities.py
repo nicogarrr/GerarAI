@@ -29,7 +29,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship, validates
 from sqlalchemy.sql.elements import TextClause
 
 from app.core.database import Base
@@ -923,6 +923,17 @@ class Document(TenantOwnedMixin, Base, TimestampMixin):
         DateTime(timezone=True), nullable=True, index=True
     )
     metadata_: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+
+    @validates("title")
+    def _clip_title(self, _key: str, value: str | None) -> str:
+        """La columna es VARCHAR(400): un titular de noticia mas largo
+
+        tumbaba el INSERT entero (HON/INSG, 3-dic-2026: StringDataRightTruncation)
+        y dejaba la sesion en PendingRollback. Se recorta en la frontera del
+        modelo, para todas las rutas de ingesta, con elipsis visible.
+        """
+        text = str(value or "")
+        return text if len(text) <= 400 else text[:399] + "…"
 
     chunks: Mapped[list["DocumentChunk"]] = relationship(back_populates="document")
 
