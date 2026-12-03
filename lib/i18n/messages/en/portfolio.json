@@ -370,6 +370,7 @@
     "positionMany": "positions"
   },
   "summary": {
+    "valuedAt": "Valued at {time}",
     "costReviewNotice": "Cost and performance pending review due to differences between the statement and the IBKR purchases.",
     "totalValue": "Total value (net)",
     "netWorth": "Net worth: EQ {equity} + cash {cash}",

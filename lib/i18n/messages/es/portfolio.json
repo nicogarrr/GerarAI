@@ -370,6 +370,7 @@
     "positionMany": "posiciones"
   },
   "summary": {
+    "valuedAt": "Valorado a {time}",
     "costReviewNotice": "Coste y rentabilidad pendientes de revisión por diferencias entre el extracto y las compras de IBKR.",
     "totalValue": "Valor total (neto)",
     "netWorth": "Patrimonio neto: RV {equity} + caja {cash}",

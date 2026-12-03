@@ -130,6 +130,8 @@ export type PortfolioSummary = {
     cashAsOf?: string | null;
     positionsAsOf?: string | null;
     valuationDatesDiffer?: boolean;
+    /** Instante (ISO, UTC) en que el backend calculó el total: dos totales distintos son dos valoraciones fechadas. */
+    valuedAt?: string | null;
     quality?: PortfolioDataQuality | null;
 };
 
@@ -411,6 +413,7 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
         cashAsOf: backendSummary.cash_as_of,
         positionsAsOf: backendSummary.data_as_of,
         valuationDatesDiffer: backendSummary.valuation_dates_differ,
+        valuedAt: backendSummary.computed_at ?? null,
         quality,
     };
 }

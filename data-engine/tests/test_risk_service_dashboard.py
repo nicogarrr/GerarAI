@@ -5,7 +5,7 @@ point-in-time, exclude - never guess - rows without an FX rate, and say
 so through status, provenance and the missing_fx ledger.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -163,3 +163,19 @@ def test_dashboard_reports_fx_rate_and_date_used_per_scope(db):
     ]
     assert result["cash_as_of"] == "2026-09-25"
     assert result["valuation_dates_differ"] is True
+
+
+def test_dashboard_stamps_the_valuation_instant(db):
+    """computed_at viaja con las cifras: dos totales con el mismo sello son la
+    misma valoracion y con distinto sello son dos valoraciones fechadas."""
+    db.add(Portfolio(name="Main", base_currency="EUR", is_default=True))
+    db.commit()
+
+    # El sello se trunca a segundos (timespec="seconds").
+    before = datetime.now(UTC).replace(microsecond=0)
+    result = RiskService().dashboard(db)
+    after = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=1)
+
+    stamped = datetime.fromisoformat(result["computed_at"])
+    assert stamped.tzinfo is not None
+    assert before <= stamped.astimezone(UTC) <= after

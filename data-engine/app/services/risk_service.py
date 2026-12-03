@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -143,6 +143,10 @@ class RiskService:
             fx_used.values(), key=lambda item: (item["scope"], item["currency"], item["as_of"])
         )
         result["valuation_dates_differ"] = len(set(position_dates) | set(cash_dates)) > 1
+        # Instante del calculo: viaja en la misma cache que las cifras, asi dos
+        # pantallas con el mismo computed_at muestran el mismo total y con
+        # distinto computed_at son dos valoraciones fechadas (no una discrepancia).
+        result["computed_at"] = datetime.now(UTC).isoformat(timespec="seconds")
         result["provenance"] = provenance(
             "Base de datos de GerarAI",
             SourceKind.INTERNAL,

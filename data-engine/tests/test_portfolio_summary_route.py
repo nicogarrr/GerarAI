@@ -95,3 +95,23 @@ def test_summary_weight_alert_and_cash_native(monkeypatch) -> None:
     assert alert["threshold"] == 0.2
     assert payload["base_currency"] == "EUR"
     assert payload["data_as_of"] == "2026-10-30"
+
+
+def test_summary_stamps_computed_at_on_the_wire(monkeypatch) -> None:
+    """El instante del calculo sale por la ruta: Inicio y Cartera leen el
+    mismo endpoint y rotulan el total con ese sello, asi dos totales
+    distintos se distinguen como dos valoraciones fechadas."""
+    from datetime import UTC, datetime, timedelta
+
+    client, tenant, user = _client(monkeypatch)
+
+    before = datetime.now(UTC).replace(microsecond=0)
+    res = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/summary")
+    after = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=1)
+
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    PortfolioSummaryOut.model_validate(payload)
+    stamped = datetime.fromisoformat(payload["computed_at"])
+    assert stamped.tzinfo is not None
+    assert before <= stamped.astimezone(UTC) <= after

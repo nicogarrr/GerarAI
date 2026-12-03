@@ -485,3 +485,17 @@ describe('getPortfolioFxContext (A9: objetivo de ADR en la watchlist)', () => {
         await expect(getPortfolioFxContext('tenant-one')).resolves.toEqual({ fxRates: [], baseCurrency: null });
     });
 });
+
+describe('getPortfolioSummary: el sello de valoración viaja al front', () => {
+    it('respuesta CON computed_at -> summary.valuedAt con ese instante exacto', async () => {
+        seedSummary([position()], { computed_at: '2026-12-03T18:55:12+00:00' });
+        const summary = await getPortfolioSummary('tenant-one');
+        expect(summary.valuedAt).toBe('2026-12-03T18:55:12+00:00');
+    });
+
+    it('respuesta SIN computed_at -> valuedAt null, nunca una hora inventada', async () => {
+        seedSummary([position()]);
+        const summary = await getPortfolioSummary('tenant-one');
+        expect(summary.valuedAt).toBeNull();
+    });
+});

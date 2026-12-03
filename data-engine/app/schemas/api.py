@@ -1690,6 +1690,7 @@ class PortfolioSummaryOut(BaseModel):
     valuation_dates_differ: bool
     valuation_hold: list[PortfolioValuationHoldOut]
     provenance: ProvenanceOut
+    computed_at: str | None = None
 
 
 # --- GET /api/portfolio/positions ------------------------------------------

@@ -13243,6 +13243,8 @@ export interface components {
             cash_native: {
                 [key: string]: number;
             };
+            /** Computed At */
+            computed_at?: string | null;
             /** Data As Of */
             data_as_of: string | null;
             /** Equity Value */
