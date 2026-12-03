@@ -573,6 +573,7 @@ class InvestmentPlanService:
         targets = plan.target_allocations or []
         suggestions = []
         deviations = []
+        spendable_cash = cash_total
         # Un objetivo por ticker guardado en minusculas («nvda») tambien es NVDA:
         # sin esto leia 0 % y sugeria comprar una posicion que ya existe.
         ticker_weights_ci = {
@@ -611,6 +612,17 @@ class InvestmentPlanService:
             )
             if current < lower:
                 amount = (target_pct - current) / Decimal(100) * total
+                # Una compra se paga con la caja: sin tope, AAPL a 0 % con objetivo
+                # 100 % sugeria comprar por el valor TOTAL de la cartera (24.695 EUR)
+                # con 10.306 EUR de caja. El tope es la caja que queda tras las
+                # compras anteriores; la clase «Caja» no se paga con caja.
+                is_cash_class = kind == "asset_class" and str(label).strip().lower() in {"cash", "caja"}
+                if not is_cash_class:
+                    amount = min(amount, max(spendable_cash, Decimal("0")))
+                    spendable_cash -= amount
+                    if amount <= 0:
+                        # Sin caja no hay compra que sugerir (la desviacion sigue en `deviations`).
+                        continue
                 suggestions.append(
                     {
                         "kind": kind,
