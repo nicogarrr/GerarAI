@@ -1656,3 +1656,75 @@ def test_criteria_measurement_failure_never_breaks_the_answer(db, caplog, monkey
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_criterios_fallo" in msgs
+
+
+def test_thesis_rating_pins_multi_digit_version_and_gap_boundary():
+    from app.services.personal_answer import thesis_rating_mismatch as trm
+
+    pack = "- POOL v12: estado publicada, rating compra; valor esperado 400,00 USD."
+    # Versión de dos dígitos: v\d+ ancla la línea (pinea el +).
+    assert trm("Tu tesis de POOL tiene rating venta.", pack) == ["POOL"]
+    assert trm("Tu tesis de POOL tiene rating compra.", pack) == []
+    # Hueco ticker→«rating»: 40 caracteres se miden, 41 no ({0,40} pineado).
+    assert trm("POOL " + "a" * 38 + " rating venta.", pack) == ["POOL"]
+    assert trm("POOL " + "a" * 39 + " rating venta.", pack) == []
+
+
+def test_thesis_status_pins_multi_digit_version_and_gap_boundary():
+    from app.services.personal_answer import thesis_status_mismatch as tsm
+
+    pack = "- POOL v12: estado publicada, rating compra; valor esperado 400,00 USD."
+    # Versión de dos dígitos: v\d+ ancla la línea (pinea el +).
+    assert tsm("Tu tesis de POOL está en estado borrador.", pack) == ["POOL"]
+    assert tsm("Tu tesis de POOL está en estado publicada.", pack) == []
+    # Hueco ticker→«estado»: 40 caracteres se miden, 41 no ({0,40} pineado).
+    assert tsm("POOL " + "a" * 38 + " estado borrador.", pack) == ["POOL"]
+    assert tsm("POOL " + "a" * 39 + " estado borrador.", pack) == []
+
+
+def test_expected_value_pins_thousands_and_pack_currency():
+    from app.services.personal_answer import expected_value_mismatch as evm
+
+    pack400 = "- ASTS v2: estado publicada, rating compra; valor esperado 400,00 USD."
+    pack1000 = "- ASTS v2: estado publicada, rating compra; valor esperado 1.000,00 USD."
+    # Miles con punto: la alternación \d{1,3}(?:\.\d{3})+ queda pineada.
+    assert evm("El valor esperado de ASTS es 1.000,00 USD.", pack400) == ["ASTS"]
+    assert evm("El valor esperado de ASTS es 1.000,00 USD.", pack1000) == []
+    # Cruce con miles en AMBOS lados: sin ella el pin es vacuo (un mutante que
+    # trunca la alternación rompe pack y respuesta a la vez y el «ok» pasa por
+    # NO MEDIR). Regla: dirección igual Y desigual.
+    assert evm("El valor esperado de ASTS es 2.000,00 USD.", pack1000) == ["ASTS"]
+    # La divisa del pack es obligatoria y en mayúsculas ([A-Z]{3} pineado).
+    assert evm("El valor esperado de ASTS es 999,00 USD.",
+               "- ASTS v2: estado publicada, rating compra; valor esperado 400,00 usd.") == []
+    assert evm("El valor esperado de ASTS es 999,00 USD.",
+               "- ASTS v2: estado publicada, rating compra; valor esperado 400,00.") == []
+
+
+def test_weight_claim_pins_stuck_pct_spaces_and_thousands():
+    from app.services.personal_answer import weight_claim_mismatch as wcm
+
+    pack = "- ASTS (AST SpaceMobile), peso 40,0 %, valor 4.000 EUR."
+    # % pegado a la cifra también se juzga (\s*% admite cero espacios).
+    assert wcm("ASTS pesa 25,0%.", pack) == ["ASTS"]
+    assert wcm("ASTS pesa 40,0%.", pack) == []
+    # \s+ entre sigla y «pesa» y tras «pesa»: varios espacios siguen casando.
+    assert wcm("ASTS  pesa  25,0 %.", pack) == ["ASTS"]
+    # Miles con punto en la cifra, en pack y en respuesta (ambas direcciones:
+    # un cruce con miles en la respuesta debe medirse, no quedar vacuo).
+    pack_mil = "- ASTS (AST SpaceMobile), peso 900,0 %, valor 4.000 EUR."
+    assert wcm("ASTS pesa 1.000,0 %.", pack_mil) == ["ASTS"]
+    pack_mil_ok = "- ASTS (AST SpaceMobile), peso 1.000,0 %, valor 4.000 EUR."
+    assert wcm("ASTS pesa 1.000,0 %.", pack_mil_ok) == []
+
+
+def test_criteria_pins_gap_boundary():
+    from app.services.personal_answer import criteria_mismatch as cm
+
+    pack = ("- POOL v2: estado publicada, rating compra; valor esperado 400,00 USD; "
+            "se invalida si: El margen bruto baja del 28 % dos trimestres seguidos.\n"
+            "- ASTS v2: estado publicada, rating compra; valor esperado 60,00 USD; "
+            "se invalida si: Retraso de mas de 12 meses en el despliegue.")
+    # Hueco ticker→«se invalida si»: 40 caracteres se miden, 41 no ({0,40}).
+    assert cm("ASTS " + "a" * 38 + " se invalida si el margen bruto baja del 28 %.", pack) == ["ASTS"]
+    assert cm("ASTS " + "a" * 39 + " se invalida si el margen bruto baja del 28 %.", pack) == []
