@@ -10,6 +10,8 @@ const page = readFileSync(join(process.cwd(), 'app/(root)/research/[ticker]/page
 const shareCapital = readFileSync(join(process.cwd(), 'components/research/sections/ShareCapitalSection.tsx'), 'utf8');
 const terminal = readFileSync(join(process.cwd(), 'components/research/sections/FinancialTerminalSection.tsx'), 'utf8');
 const brainAsk = readFileSync(join(process.cwd(), 'components/research/BrainAskForm.tsx'), 'utf8');
+const driverSection = readFileSync(join(process.cwd(), 'components/research/sections/DriverAssumptionsSection.tsx'), 'utf8');
+const journalPanel = readFileSync(join(process.cwd(), 'components/research/FundamentalModelPanels.tsx'), 'utf8');
 
 // Convivencia medida (3-dic-2026): las secciones de cada vista se montan
 // TODAS a la vez (nav de anclas); las vistas son excluyentes.
@@ -51,6 +53,42 @@ describe('accesibilidad: nombres accesibles en los formularios de /research/[tic
       const enVal = group ? (en as any)[group][p.key] : (en as any)[p.key];
       expect(esVal).toBe(p.es);
       expect(enVal).toBe(p.en);
+    }
+  });
+});
+
+// Deuda detectada por el auditor 2 en #6644: DriverAssumptionsSection (vista
+// valuation, coexiste con modelo/foso) y DecisionAndRealityPanel (vista
+// changes: el principal y el de revision siempre coexisten; por entrada del
+// diario, :512 XOR (:518 + :549 condicional) — la exclusion es POR ENTRADA y
+// varias entradas montan su form a la vez, por eso interpolan lo que la fila
+// muestra: la etiqueta de decision y la fecha).
+const debtPins = [
+  { label: 'nueva version de supuestos', src: () => driverSection, needle: "<MutationForm aria-label={t('research.driverSection.formAria')} action={createDriverAssumptionResult.bind(null, ticker)}", es: 'Crear nueva versión de supuestos', en: 'Create new assumption version', key: 'formAria', group: 'driverSection' },
+  { label: 'desvincular operacion', src: () => journalPanel, needle: "aria-label={ti('research.journal.unlinkFormAria', { date: entry.decision_date, decision: (DECISION_LABELS[entry.decision] ? ti(DECISION_LABELS[entry.decision]) : entry.decision) })}", es: 'Desvincular la operación de la decisión {decision} del {date}', en: 'Unlink the trade from the {decision} decision of {date}', key: 'unlinkFormAria', group: 'journal' },
+  { label: 'vincular operacion', src: () => journalPanel, needle: "aria-label={ti('research.journal.linkFormAria', { date: entry.decision_date, decision: (DECISION_LABELS[entry.decision] ? ti(DECISION_LABELS[entry.decision]) : entry.decision) })}", es: 'Vincular una operación a la decisión {decision} del {date}', en: 'Link a trade to the {decision} decision of {date}', key: 'linkFormAria', group: 'journal' },
+  { label: 'marcar sin operacion', src: () => journalPanel, needle: "aria-label={ti('research.journal.noTradeFormAria', { date: entry.decision_date, decision: (DECISION_LABELS[entry.decision] ? ti(DECISION_LABELS[entry.decision]) : entry.decision) })}", es: 'Marcar la decisión {decision} del {date} como sin operación', en: 'Mark the {decision} decision of {date} as no trade', key: 'noTradeFormAria', group: 'journal' },
+  { label: 'comparar expectativas', src: () => journalPanel, needle: "<MutationForm aria-label={ti('research.expect.formAria')} action={reviewResearchExpectations.bind(null, ticker)}", es: 'Comparar expectativas con la realidad', en: 'Compare expectations with reality', key: 'formAria', group: 'expect' },
+];
+
+describe('accesibilidad: forms restantes de /research/[ticker] (deuda #6644)', () => {
+  it.each(debtPins)('$label: aria-label del form en la misma linea que su accion', ({ src, needle }) => {
+    const lines = src().split('\n').filter(l => l.includes(needle));
+    expect(lines).toHaveLength(1);
+  });
+
+  it('diario principal: aria-label en la linea del <MutationForm y action en la siguiente', () => {
+    const lines = journalPanel.split('\n');
+    const idx = lines.findIndex(l => l.includes("aria-label={ti('research.journal.formAria')}"));
+    expect(idx).toBeGreaterThan(-1);
+    expect(lines[idx - 1]).toContain('<MutationForm');
+    expect(lines[idx + 1]).toContain('action={createResearchDecision.bind(null, ticker)}');
+  });
+
+  it('los nombres visibles para lector de pantalla son los esperados (es y en)', () => {
+    for (const p of debtPins) {
+      expect((es as any)[p.group!][p.key]).toBe(p.es);
+      expect((en as any)[p.group!][p.key]).toBe(p.en);
     }
   });
 });

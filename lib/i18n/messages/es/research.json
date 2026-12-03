@@ -758,6 +758,7 @@
   "journal": {
     "title": "Diario de decisiones",
     "recorded": "Decisión registrada contra la tesis vigente",
+    "formAria": "Registrar decisión de inversión",
     "decision": "Decisión",
     "rationale": "Motivo de la decisión",
     "rationalePh": "Qué evidencia justifica esta decisión",
@@ -773,9 +774,11 @@
     "confirmed": "Enlace confirmado manualmente",
     "marginHint": "Margen = valor justo / precio de ejecución − 1",
     "unlinked": "Operación desenlazada",
+    "unlinkFormAria": "Desvincular la operación de la decisión {decision} del {date}",
     "fixUnlink": "Corregir / desenlazar",
     "unlink": "Desenlazar",
     "linked": "Decisión enlazada a la operación",
+    "linkFormAria": "Vincular una operación a la decisión {decision} del {date}",
     "unavailable": "Las operaciones sugeridas ya no están disponibles; no se ha enlazado ninguna.",
     "suggested": "Sugerencia sin confirmar: una operación coincide en empresa, sentido y fecha (hasta 3 días después). No se conoce cantidad ni cuenta, así que no se ha enlazado. Confírmala o deja la decisión sin operación.",
     "ambiguous": "Hay varias operaciones posibles para esta decisión y no se ha enlazado ninguna sola. Elige cuál la ejecutó, o deja la decisión sin operación.",
@@ -785,6 +788,7 @@
     "link": "Enlazar",
     "userNoTrade": "Sin operación por elección del usuario. No se enlazará automáticamente.",
     "markedNoTrade": "Decisión marcada sin operación",
+    "noTradeFormAria": "Marcar la decisión {decision} del {date} como sin operación",
     "noLink": "No enlazar (sin operación)",
     "versionAgainst": "Contra {thesis} · {model}",
     "thesisVersion": "tesis v{version}",
@@ -810,6 +814,7 @@
   "expect": {
     "title": "Expectativa vs realidad",
     "compared": "Forecasts comparados con los hechos disponibles",
+    "formAria": "Comparar expectativas con la realidad",
     "compareNow": "Comparar ahora",
     "empty": "Sin comparaciones persistidas. Solo se pueden contrastar previsiones que tengan datos esperados y reales.",
     "noComparison": "Sin comparación: falta dato",
@@ -1353,6 +1358,7 @@
   },
   "driverSection": {
     "created": "Versión de supuestos creada",
+    "formAria": "Crear nueva versión de supuestos",
     "newVersion": "Nueva versión de supuestos",
     "driverKey": "Clave del driver",
     "fiscalYear": "Año fiscal",

@@ -468,6 +468,7 @@ export function DecisionAndRealityPanel({
           <h2 className="text-lg font-semibold text-gray-100">{ti('research.journal.title')}</h2>
         </div>
         <MutationForm
+          aria-label={ti('research.journal.formAria')}
           action={createResearchDecision.bind(null, ticker)}
           className="grid grid-cols-1 gap-3"
           resetOnSuccess
@@ -509,13 +510,13 @@ export function DecisionAndRealityPanel({
                     </div>
                   ) : <p className="text-teal-300" data-testid="journal-confirmed-link">{ti('research.journal.confirmed')}</p>}
                   <p className="text-gray-400" title={ti('research.journal.marginHint')}>{describeFairValue(entry.fair_value_on_day, ti, locale)}</p>
-                  <MutationForm action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-1" successMessage={ti('research.journal.unlinked')}>
+                  <MutationForm aria-label={ti('research.journal.unlinkFormAria', { date: entry.decision_date, decision: (DECISION_LABELS[entry.decision] ? ti(DECISION_LABELS[entry.decision]) : entry.decision) })} action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-1" successMessage={ti('research.journal.unlinked')}>
                     <input name="transaction_id" type="hidden" value="" />
                     <button className="inline-flex min-h-11 items-center text-gray-500 underline hover:text-gray-300 sm:min-h-0" type="submit">{isAutoLinked(entry.metadata) ? ti('research.journal.fixUnlink') : ti('research.journal.unlink')}</button>
                   </MutationForm>
                 </div>
               ) : trades.length > 0 ? (
-                <MutationForm action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-2 flex flex-wrap items-center gap-2" successMessage={ti('research.journal.linked')}>
+                <MutationForm aria-label={ti('research.journal.linkFormAria', { date: entry.decision_date, decision: (DECISION_LABELS[entry.decision] ? ti(DECISION_LABELS[entry.decision]) : entry.decision) })} action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-2 flex flex-wrap items-center gap-2" successMessage={ti('research.journal.linked')}>
                   {ambiguousCandidateIds(entry.metadata) && tradesForEntry(trades, entry.metadata).length === 0 ? (
                     <p className="w-full text-xs leading-5 text-amber-200" data-testid="journal-unavailable-link" role="status">
                       {ti('research.journal.unavailable')}
@@ -546,7 +547,7 @@ export function DecisionAndRealityPanel({
                 <p className="mt-2 text-xs text-gray-400" data-testid="journal-no-operation">{ti('research.journal.userNoTrade')}</p>
               ) : null}
               {!entry.transaction && ambiguousCandidateIds(entry.metadata) ? (
-                <MutationForm action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-1" successMessage={ti('research.journal.markedNoTrade')}>
+                <MutationForm aria-label={ti('research.journal.noTradeFormAria', { date: entry.decision_date, decision: (DECISION_LABELS[entry.decision] ? ti(DECISION_LABELS[entry.decision]) : entry.decision) })} action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-1" successMessage={ti('research.journal.markedNoTrade')}>
                   <input name="transaction_id" type="hidden" value="" />
                   <button className="inline-flex min-h-11 items-center text-gray-500 underline hover:text-gray-300 sm:min-h-0" type="submit">{ti('research.journal.noLink')}</button>
                 </MutationForm>
@@ -560,7 +561,7 @@ export function DecisionAndRealityPanel({
         <div className="mb-4 flex items-center gap-2">
           <BarChart3 aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{ti('research.expect.title')}</h2>
-          <MutationForm action={reviewResearchExpectations.bind(null, ticker)} className="ml-auto" successMessage={ti('research.expect.compared')}>
+          <MutationForm aria-label={ti('research.expect.formAria')} action={reviewResearchExpectations.bind(null, ticker)} className="ml-auto" successMessage={ti('research.expect.compared')}>
             <Button size="sm" type="submit" variant="outline">{ti('research.expect.compareNow')}</Button>
           </MutationForm>
         </div>
