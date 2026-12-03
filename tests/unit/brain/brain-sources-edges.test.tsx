@@ -46,4 +46,19 @@ describe('BrainSources: la fuente lleva a su origen y declara su página', () =>
         view([base]);
         expect(screen.queryByText(/página/i)).toBeNull();
     });
+
+    it('fuente en la página 0: la página 0 también se declara', () => {
+        view([{ ...base, page: 0 }]);
+        expect(screen.getByText(/Página 0/)).toBeTruthy();
+    });
+
+    it('la sección de fuentes es una región accesible con su nombre', () => {
+        view([base]);
+        expect(screen.getByRole('region', { name: 'Fuentes de esta respuesta' })).toBeTruthy();
+    });
+
+    it('la cabecera nombra la sección: Fuentes', () => {
+        view([base]);
+        expect(screen.getByRole('heading', { name: 'Fuentes' })).toBeTruthy();
+    });
 });

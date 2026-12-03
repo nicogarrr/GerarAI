@@ -117,6 +117,8 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await screen.findByText(/Comprar calidad/);
+        // El checkbox de análisis viaja como modo 'analisis' en la llamada.
+        expect(askKnowledge.mock.calls[0][3]).toBe('analisis');
         // Lo copiable es el texto plano del análisis (analysisToText), no el JSON.
         fireEvent.click(screen.getByRole('button', { name: /Copiar/ }));
         await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Comprar calidad')));
