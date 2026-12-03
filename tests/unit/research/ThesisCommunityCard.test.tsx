@@ -11,6 +11,8 @@ const actions = vi.hoisted(() => ({
   editThesisComment: vi.fn(),
   deleteThesisComment: vi.fn(),
   reportThesisComment: vi.fn(),
+  followCommentAuthor: vi.fn(),
+  unfollowCommentAuthor: vi.fn(),
 }));
 
 vi.mock('@/lib/actions/thesis-community.actions', async (importOriginal) => {
@@ -241,5 +243,70 @@ describe('Comunidad de la tesis', () => {
     assertAll();
     fireEvent.click(screen.getByTestId('thesis-comment-delete'));
     assertAll();
+  });
+
+  describe('seguir a un inversor desde su comentario', () => {
+    it('solo en comentarios ajenos visibles, con zona táctil de 44px y estado pulsado', () => {
+      renderCard();
+      const button = screen.getByTestId('thesis-comment-follow-1');
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      expect(button).toHaveAttribute('aria-label', 'Seguir a Inversor #ab12');
+      expect(button).toHaveTextContent('Seguir');
+      const tokens = (button.getAttribute('class') ?? '').split(/\s+/);
+      expect(tokens).toContain('min-h-11');
+      expect(tokens).toContain('min-w-11');
+      expect(screen.queryByTestId('thesis-comment-follow-2')).toBeNull();
+    });
+
+    it('seguir marca Siguiendo sin recargar y dejar de seguir lo revierte', async () => {
+      actions.followCommentAuthor.mockResolvedValue({ ok: true, data: { followed: true, author: 'x' } });
+      actions.unfollowCommentAuthor.mockResolvedValue({ ok: true, data: { followed: false } });
+      renderCard();
+      fireEvent.click(screen.getByTestId('thesis-comment-follow-1'));
+      await waitFor(() => expect(screen.getByTestId('thesis-comment-follow-1')).toHaveAttribute('aria-pressed', 'true'));
+      expect(actions.followCommentAuthor).toHaveBeenCalledWith(1);
+      expect(screen.getByTestId('thesis-comment-follow-1')).toHaveTextContent('Siguiendo');
+      expect(screen.getByTestId('thesis-comment-follow-1')).toHaveAttribute('aria-label', 'Dejar de seguir a Inversor #ab12');
+      fireEvent.click(screen.getByTestId('thesis-comment-follow-1'));
+      await waitFor(() => expect(screen.getByTestId('thesis-comment-follow-1')).toHaveAttribute('aria-pressed', 'false'));
+      expect(actions.unfollowCommentAuthor).toHaveBeenCalledWith(1);
+    });
+
+    it('un comentario que ya viene seguido arranca en Siguiendo', () => {
+      const followed: ThesisCommentsOut = { ...comments, comments: [{ ...comments.comments[0], followed: true }, comments.comments[1]] };
+      renderCard({ comments: followed });
+      expect(screen.getByTestId('thesis-comment-follow-1')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it.each([
+      [422, 'Ese autor no tiene nombre publico: no se puede seguir.'],
+      [429, 'Demasiados follows nuevos hoy.'],
+    ])('el %i enseña el motivo del backend y no cambia el estado', async (status, message) => {
+      actions.followCommentAuthor.mockResolvedValue({ ok: false, status, message });
+      renderCard();
+      fireEvent.click(screen.getByTestId('thesis-comment-follow-1'));
+      await waitFor(() => expect(screen.getByTestId('thesis-community-error')).toHaveTextContent(message));
+      expect(screen.getByTestId('thesis-comment-follow-1')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('404 avisa de que el comentario ya no está disponible (texto propio, no el del motor)', async () => {
+      actions.followCommentAuthor.mockResolvedValue({ ok: false, status: 404, message: 'Comentario no encontrado.' });
+      renderCard();
+      fireEvent.click(screen.getByTestId('thesis-comment-follow-1'));
+      await waitFor(() => expect(screen.getByTestId('thesis-community-error')).toHaveTextContent('Ese comentario ya no está disponible.'));
+    });
+
+    it('sin sesión (401) pide iniciar sesión', async () => {
+      actions.followCommentAuthor.mockResolvedValue({ ok: false, status: 401, message: 'x' });
+      renderCard();
+      fireEvent.click(screen.getByTestId('thesis-comment-follow-1'));
+      await waitFor(() => expect(screen.getByTestId('thesis-community-error')).toHaveTextContent('Inicia sesión para participar.'));
+    });
+
+    it('en inglés usa las etiquetas en inglés', () => {
+      renderCard({}, 'en');
+      expect(screen.getByTestId('thesis-comment-follow-1')).toHaveTextContent('Follow');
+      expect(screen.getByTestId('thesis-comment-follow-1')).toHaveAttribute('aria-label', 'Follow Inversor #ab12');
+    });
   });
 });

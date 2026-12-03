@@ -1,19 +1,21 @@
 'use client';
 
 import { useState } from 'react';
-import { ThumbsUp, Flag, Pencil, Trash2 } from 'lucide-react';
+import { ThumbsUp, Flag, Pencil, Trash2, UserPlus, UserCheck } from 'lucide-react';
 import { useFormat, useT } from '@/lib/i18n/client';
 import {
   castThesisVote,
   createThesisComment,
   deleteThesisComment,
   editThesisComment,
+  followCommentAuthor,
   removeThesisVote,
   reportThesisComment,
   type ThesisCommentItem,
   type ThesisCommentsOut,
   type ThesisReportReason,
   type ThesisVotesSummary,
+  unfollowCommentAuthor,
 } from '@/lib/actions/thesis-community.actions';
 import { updateUsername } from '@/lib/actions/username.actions';
 import { USERNAME_REQUIRED_CODE } from '@/lib/auth/username-policy';
@@ -82,6 +84,24 @@ export function ThesisCommunityCard({
     const result = voteState.my_vote ? await removeThesisVote(ticker) : await castThesisVote(ticker);
     if (result.ok) setVoteState(result.data);
     else fail(result);
+    setPending(false);
+  };
+
+  // 404: el comentario ya no existe o se ocultó mientras mirabas; 422/429 traen su
+  // motivo en español desde el backend (uno mismo, sin nombre público, topes).
+  const toggleFollow = async (item: ThesisCommentItem) => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    const result = item.followed ? await unfollowCommentAuthor(item.id) : await followCommentAuthor(item.id);
+    if (result.ok) {
+      const followed = result.data.followed === true;
+      setItems((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, followed } : entry)));
+    } else if (result.status === 404) {
+      setError(t('ui.thesisCommunity.followNotFound'));
+    } else {
+      fail(result);
+    }
     setPending(false);
   };
 
@@ -302,15 +322,35 @@ export function ThesisCommunityCard({
                       </div>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setReportingId(item.id)}
-                      className="mt-2 flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-gray-500 hover:text-gray-300"
-                      data-testid={`thesis-comment-report-${item.id}`}
-                    >
-                      <Flag aria-hidden="true" className="h-3.5 w-3.5" />
-                      {t('ui.thesisCommunity.report')}
-                    </button>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {item.status === 'visible' ? (
+                        <button
+                          type="button"
+                          aria-pressed={item.followed === true}
+                          aria-label={t(item.followed ? 'ui.thesisCommunity.unfollowAria' : 'ui.thesisCommunity.followAria', { name: item.author })}
+                          disabled={pending}
+                          onClick={() => toggleFollow(item)}
+                          className={`flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border px-3 text-sm font-medium disabled:opacity-50 ${
+                            item.followed
+                              ? 'border-teal-600 bg-teal-950/40 text-teal-200'
+                              : 'border-gray-700 text-gray-200 hover:border-gray-500'
+                          }`}
+                          data-testid={`thesis-comment-follow-${item.id}`}
+                        >
+                          {item.followed ? <UserCheck aria-hidden="true" className="h-4 w-4" /> : <UserPlus aria-hidden="true" className="h-4 w-4" />}
+                          {item.followed ? t('ui.thesisCommunity.following') : t('ui.thesisCommunity.follow')}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setReportingId(item.id)}
+                        className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-gray-500 hover:text-gray-300"
+                        data-testid={`thesis-comment-report-${item.id}`}
+                      >
+                        <Flag aria-hidden="true" className="h-3.5 w-3.5" />
+                        {t('ui.thesisCommunity.report')}
+                      </button>
+                    </div>
                   )}
                 </li>
               ))}

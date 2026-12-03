@@ -159,7 +159,12 @@
     "hiddenMine": "Hidden by reports, under review.",
     "signIn": "Sign in to take part.",
     "usernameNeeded": "Choose a username to comment.",
-    "saveAndPublish": "Save and publish"
+    "saveAndPublish": "Save and publish",
+    "follow": "Follow",
+    "following": "Following",
+    "followAria": "Follow {name}",
+    "unfollowAria": "Unfollow {name}",
+    "followNotFound": "That comment is no longer available."
   },
   "rateLimit": {
     "title": "Too many requests",
