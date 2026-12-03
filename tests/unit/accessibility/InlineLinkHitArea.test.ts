@@ -147,6 +147,20 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).toContain("className=\"inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200\" href=\"/privacidad\"");
     });
 
+    it('los tickers de las vistas de movers del screener amplían su zona con el pseudo-elemento -inset-3.5 (16 px medidos en prod, 3-dic-2026)', () => {
+        // Auditoría 375px (3-dic-2026, prod /screener?vista=subidas y
+        // ?vista=bajadas): tickers (FWRD, BE, AEHR, SMMT, MTZ, AGEN, PRGS,
+        // VLGEA, RBRK, CNR, ITIC, AMN) a 16 px de alto (texto 12 px de la
+        // tabla text-xs), bajo el mínimo WCAG 2.5.8. Paso de fila ~40 px
+        // (py-3 + texto): patrón documentado antes:-inset-3.5 (44 px
+        // efectivos sin tocar el layout), mismo de DiscoverMarketBlock.
+        // Solape vertical 2 px por lado con la fila vecina (mismo tipo de
+        // enlace; gana la posterior en DOM), como en las listas de /discover.
+        // Vecinos no interactivos (nombre, precio, badges de contexto).
+        const s = src('components/market/MoversTable.tsx');
+        expect(s).toContain(`className="relative font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']"`);
+    });
+
     it('el ticker del calendario de dividendos cruza el mínimo WCAG de 24 px de ancho (17 px medidos en prod, 3-dic-2026)', () => {
         // Auditoría 375px (3-dic-2026, prod /calendar/dividendos): los tickers
         // de 2 letras (ZM, GM, XP) medían 17x44 px — min-h-11 sin suelo de

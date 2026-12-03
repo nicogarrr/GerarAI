@@ -36,7 +36,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
           {rows.map((row) => (
             <tr className="border-b border-gray-900" key={row.ticker}>
               <th className="py-3 pr-2 text-left text-sm font-normal" scope="row">
-                <Link className="font-semibold text-teal-300 hover:text-teal-200" href={`/research/${row.ticker}`}>
+                <Link className="relative font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${row.ticker}`}>
                   {row.ticker}
                 </Link>
                 {row.name && row.name.trim().toUpperCase() !== row.ticker.trim().toUpperCase() ? (
