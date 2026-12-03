@@ -204,7 +204,29 @@ def _snapshot_metrics(
         index *= 1.0 + ret
         peak = max(peak, index)
         max_dd = min(max_dd, index / peak - 1.0)
+    from app.services.sharpe_inference import sharpe_inference
+
+    values_all = [ret for _d, ret in returns]
+    span = max((returns[-1][0] - returns[0][0]).days, 1)
+    dates = [d for d, _r in returns]
+    sharpe = sharpe_inference(
+        values_all, frequency="snapshot_daily", periods_per_year=max(round(len(values_all) / span * 365.25), 1),
+        risk_free_per_period=0.0,
+        horizon={"start": dates[0].isoformat(), "end": dates[-1].isoformat()},
+    )
+    sharpe_caveats = {
+        # Tramos solo-posiciones (reconstruidos, sin caja ni dividendos) y fotos
+        # sin retorno (serie rota o base nueva): se avisan, no se esconden.
+        "positions_only": sum(1 for row in rows if (row.metadata_ or {}).get("positions_only")),
+        "reconstructed": sum(1 for row in rows if (row.metadata_ or {}).get("reconstructed")),
+        "cash_carried_forward": sum(1 for row in rows if (row.metadata_ or {}).get("cash_carried_forward")),
+        "extreme_returns": sum(1 for v in values_all if abs(v) > SHARPE_EXTREME_DAILY_RETURN),
+        "without_return": sum(1 for row in rows if row.daily_return is None),
+        "max_gap_days": max(((b - a).days for a, b in zip(dates, dates[1:])), default=0),
+    }
     out: dict = {
+        "sharpe": sharpe,
+        "sharpe_caveats": sharpe_caveats,
         "latest": latest,
         "count": len(returns),
         "first": returns[0][0],
@@ -258,6 +280,76 @@ def _date_en(value: date | datetime | None) -> str:
     return f"{value:%b} {value.day}, {value.year}"
 
 
+SHARPE_MAX_GAP_DAYS = 5
+SHARPE_EXTREME_DAILY_RETURN = 0.20  # aviso de calidad de datos, no un filtro: no se descarta nada
+
+
+def _sharpe_caution(caveats: dict, english: bool) -> list[str]:
+    notes = []
+    if caveats.get("positions_only"):
+        notes.append(f"{caveats['positions_only']} snapshots reconstructed with positions only (no cash or dividends)"
+                     if english else
+                     f"{caveats['positions_only']} snapshots reconstruidos solo con posiciones (sin caja ni dividendos)")
+    if caveats.get("reconstructed"):
+        notes.append(f"{caveats['reconstructed']} reconstructed snapshots" if english
+                     else f"{caveats['reconstructed']} snapshots reconstruidos")
+    if caveats.get("cash_carried_forward"):
+        notes.append(f"cash carried forward in {caveats['cash_carried_forward']} snapshots" if english
+                     else f"caja arrastrada de días anteriores en {caveats['cash_carried_forward']} snapshots")
+    if caveats.get("extreme_returns"):
+        pct = f"{SHARPE_EXTREME_DAILY_RETURN * 100:.0f}"
+        notes.append(f"{caveats['extreme_returns']} daily returns above ±{pct}% (check the data)" if english
+                     else f"{caveats['extreme_returns']} rentabilidades diarias superiores a ±{pct} % (revisa los datos)")
+    if caveats.get("without_return"):
+        notes.append(f"{caveats['without_return']} snapshots without a return (broken series or new base)"
+                     if english else
+                     f"{caveats['without_return']} snapshots sin rentabilidad (serie rota o base nueva)")
+    if caveats.get("max_gap_days", 0) > SHARPE_MAX_GAP_DAYS:
+        notes.append(f"gap of up to {caveats['max_gap_days']} days between returns" if english
+                     else f"hueco de hasta {caveats['max_gap_days']} días entre rentabilidades")
+    if not notes:
+        return []
+    return [("Caution on the Sharpe: " if english else "Cautela con el Sharpe: ") + "; ".join(notes) + "."]
+
+
+def _sharpe_lines(metrics: dict, english: bool) -> list[str]:
+    """Sharpe por periodo con su incertidumbre; N/D si la muestra no llega al minimo."""
+    sharpe = metrics.get("sharpe")
+    caveats = metrics.get("sharpe_caveats") or {}
+    if not sharpe:
+        return []
+    n, minimum = sharpe["n_observations"], sharpe["minimum_observations_policy"]
+    fmt = _num_en if english else _num_es
+    if sharpe["status"] != "asymptotic_diagnostic":
+        reason = {
+            "insufficient_sample": (f"only {n} daily returns, minimum {minimum}" if english
+                                    else f"solo {n} rentabilidades diarias, mínimo {minimum}"),
+            "zero_variance": "no variation in the series" if english else "la serie no varía",
+            "degenerate_uncertainty": "uncertainty not estimable" if english else "incertidumbre no estimable",
+            "invalid_series": "invalid series" if english else "serie no válida",
+        }.get(sharpe["status"], sharpe["status"])
+        nd = f"Sharpe: N/A ({reason})." if english else f"Sharpe: N/D ({reason})."
+        return [nd, *_sharpe_caution(caveats, english)]
+    low, high = sharpe["confidence_interval"]
+    if english:
+        line = (f"Sharpe per daily snapshot {fmt(sharpe['sharpe_per_period'])} (95% CI {fmt(low)} to {fmt(high)}, "
+                f"t {fmt(sharpe['t_statistic'], 2)}, {n} returns; not annualized, risk-free rate set to 0 explicitly). "
+                "Asymptotic diagnostic, not proof of skill.")
+    else:
+        line = (f"Sharpe por foto diaria {fmt(sharpe['sharpe_per_period'])} (IC 95 % {fmt(low)} a {fmt(high)}, "
+                f"t {fmt(sharpe['t_statistic'], 2)}, {n} rentabilidades; sin anualizar, tasa libre de riesgo 0 "
+                "explícita). Diagnóstico asintótico, no prueba de habilidad.")
+    return [line, *_sharpe_caution(caveats, english)]
+
+
+def _num_es(value: float, digits: int = 3) -> str:
+    return f"{value:,.{digits}f}".replace(",", "\x07").replace(".", ",").replace("\x07", ".")
+
+
+def _num_en(value: float, digits: int = 3) -> str:
+    return f"{value:,.{digits}f}"
+
+
 def _history_lines(
     db: Session, tenant: int, today: date | None, english: bool, portfolio_id: int | None
 ) -> tuple[list[str], list[dict]]:
@@ -279,6 +371,7 @@ def _history_lines(
             lines.append(f"The latest snapshot has a price for {_pct_en(coverage, 0)} of the portfolio.")
         sources.append(_source("portfolio_snapshot", metrics["latest"].id,
                                f"Portfolio snapshot {_date_en(metrics['latest'].snapshot_date)}", "/portfolio"))
+        lines.extend(_sharpe_lines(metrics, True))
     elif metrics and metrics.get("count"):
         part = (
             f"Histórico de la cartera ({fecha_es(metrics['first'])} a {fecha_es(metrics['last'])}, "
@@ -293,6 +386,7 @@ def _history_lines(
             lines.append(f"El último snapshot tiene precio para el {_pct(coverage, 0)} de la cartera.")
         sources.append(_source("portfolio_snapshot", metrics["latest"].id,
                                f"Snapshot de cartera {fecha_es(metrics['latest'].snapshot_date)}", "/portfolio"))
+        lines.extend(_sharpe_lines(metrics, False))
     elif metrics is not None and english:
         lines.append("There are portfolio snapshots, but no daily returns: no TWR or max drawdown calculated.")
     elif metrics is not None:
