@@ -909,21 +909,44 @@ def sections_with_unit_mismatched_figures(parsed, facts: list[dict]) -> list[str
 # se interpone entre la etiqueta y el precio y la cifra mas cercana no es
 # el precio. Estrecho a proposito: solo las etiquetas exactas del paquete.
 _FIELD_LABELS = (
+    # Valoracion (plantillas de fact_pack).
     "escenario base",
     "escenario pesimista",
     "escenario optimista",
     "valor esperado",
     "margen de seguridad",
     "crecimiento de ingresos",
+    # Fundamentales reportados (_FUNDAMENTAL_LABELS). El paquete las imprime
+    # como «Ingresos de META: 100 mil M USD (periodo ...)».
+    "flujo de caja libre",
+    "margen de fcf",
+    "flujo de caja operativo",
+    "gasto de capital",
+    "deuda neta",
+    "acciones diluidas",
+    "efectivo y equivalentes",
+    "deuda total",
+    "ingresos",
 )
-_FIELD_LABEL_RE = re.compile(r"\b(" + "|".join(_FIELD_LABELS) + r")\b", re.IGNORECASE)
+# Alternacion de mas larga a mas corta: «crecimiento de ingresos» gana a
+# «ingresos» en su propio span, asi la etiqueta corta no roba la larga.
+_FIELD_LABEL_RE = re.compile(
+    r"\b(" + "|".join(sorted(_FIELD_LABELS, key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
 # Corte de frase para «la cifra mas cercana tras la etiqueta»: punto seguido
 # de espacio o salto de linea (los decimales en-US «800.00» no llevan espacio).
 _SENTENCE_CUT_RE = re.compile(r"\.\s|\n")
 
 
-def _nearest_figure_norm(text: str, start: int) -> str | None:
-    """Canonica de la primera cifra no ambigua de la frase que abre ``start``."""
+def _nearest_figure(text: str, start: int) -> tuple[str, bool] | None:
+    """(canonica, es_porcentaje) de la 1.ª cifra no ambigua de la frase.
+
+    El % puede ir pegado o separado por un espacio («12,5 %»); solo se mira
+    la cola inmediata del token. La clase pct/moneda evita falsos avisos de
+    familia distinta («los ingresos crecen un 12,5 %» no se juzga contra el
+    nivel de ingresos, una cifra monetaria).
+    """
     cut = _SENTENCE_CUT_RE.search(text, start)
     segment = text[start: cut.start() if cut else len(text)]
     for match in _NUMBER_RE.finditer(segment):
@@ -932,7 +955,8 @@ def _nearest_figure_norm(text: str, start: int) -> str | None:
             continue  # superficie ambigua: nunca decide (regla del modulo)
         norm = _norm_number(match.group(0))
         if norm is not None:
-            return norm
+            is_pct = match.group(0).endswith("%") or bool(re.match(r"\s*%", segment[match.end():]))
+            return norm, is_pct
     return None
 
 
@@ -950,20 +974,26 @@ def sections_with_field_mismatched_figures(parsed, facts: list[dict]) -> list[st
     patron estrecho (solo las etiquetas exactas del paquete: parafraisis
     como «precio base» no se miden, se mide de menos), una etiqueta sin
     cifra en el paquete (p.ej. «Escenario pesimista (bear) N/D») no ancla,
-    «ultimo precio registrado» no se mide (la fecha se interpone) y la
-    frase corta en punto-espacio o salto de linea. Solo MIDE: devuelve ids
-    de seccion, nunca contenido. Ancla contra todo el paquete.
+    «ultimo precio registrado» no se mide (la fecha se interpone), la frase
+    corta en punto-espacio o salto de linea, una etiqueta con cifras
+    DISTINTAS en el paquete (metrica multi-periodo, «crecimiento de
+    ingresos» del DCF y del fundamental) no ancla y solo se juzga cuando la
+    clase de unidad coincide (% con %, moneda con moneda: «los ingresos
+    crecen un 12,5 %» no se juzga contra el nivel de ingresos). Solo MIDE:
+    devuelve ids de seccion, nunca contenido. Ancla contra todo el paquete.
     """
-    pack: dict[str, str] = {}
+    pack_figures: dict[str, set[tuple[str, bool]]] = {}
     for fact in facts:
         for field in (fact["texto"], fact["fuente"]):
             for match in _FIELD_LABEL_RE.finditer(field):
                 label = match.group(1).lower()
-                if label in pack:
-                    continue
-                norm = _nearest_figure_norm(field, match.end())
-                if norm is not None:
-                    pack[label] = norm
+                found = _nearest_figure(field, match.end())
+                if found is not None:
+                    pack_figures.setdefault(label, set()).add(found)
+    # Regla de duplicados: una etiqueta con cifras DISTINTAS en el paquete
+    # (dos periodos de la misma metrica, «crecimiento de ingresos» del DCF y
+    # del fundamental) no ancla: se mide de menos, nunca se adivina cual vale.
+    pack = {label: next(iter(figs)) for label, figs in pack_figures.items() if len(figs) == 1}
     if not pack:
         return []
     loose: list[str] = []
@@ -975,8 +1005,9 @@ def sections_with_field_mismatched_figures(parsed, facts: list[dict]) -> list[st
                 label = match.group(1).lower()
                 if label not in pack:
                     continue
-                norm = _nearest_figure_norm(text, match.end())
-                if norm is not None and norm != pack[label]:
+                found = _nearest_figure(text, match.end())
+                # Misma clase de unidad (pct vs no-pct) y cifra distinta: se mide.
+                if found is not None and found[1] == pack[label][1] and found[0] != pack[label][0]:
                     mismatched = True
                     break
             if mismatched:
