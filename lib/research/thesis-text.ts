@@ -50,11 +50,33 @@ function sourceParts(text: string): string[] {
     return text.split(/(```[\s\S]*?```|https?:\/\/[^\s<>]+)/g);
 }
 
+/**
+ * Texto guardado con UTF-8 leído como Latin-1 («PrÃ³ximos resultados»).
+ * Defensa solo de pintado: si la cadena tiene el patrón típico (Ã o Â seguidos
+ * de un byte de continuación) se intenta deshacer; si no decodifica como UTF-8
+ * válido, o algún carácter queda fuera de Latin-1, se devuelve tal cual. El
+ * dato corrupto sigue en la base y hay que limpiarlo en origen.
+ */
+export function repairMojibake(text: string): string {
+    if (!/[\u00C2\u00C3][\u0080-\u00BF]/.test(text)) return text;
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i += 1) {
+        const code = text.charCodeAt(i);
+        if (code > 0xff) return text;
+        bytes[i] = code;
+    }
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+        return text;
+    }
+}
+
 export function cleanThesisText(text: string | null | undefined): string {
     if (!text) return text ?? '';
     return sourceParts(text).map(part => {
         if (part.startsWith('http') || part.startsWith('```')) return part;
-        return missingTokens(part)
+        return missingTokens(repairMojibake(part))
         .replace(/\b(?:unassigned|preview_only|fact_anchored_sensitivity)\b/g, thesisCodeLabel)
         .replace(/(?<![\w/.@-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/-])/g, (token) => {
             const known = frameworkTerm(token) ?? metricLabel(token);
