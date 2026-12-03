@@ -628,7 +628,8 @@
     "title": "Historical stress",
     "companyLabel": "Company",
     "analyze": "Analyze",
-    "myPortfolio": "My portfolio"
+    "myPortfolio": "My portfolio",
+    "filterFormAria": "Analyze a company's historical stress"
   },
   "intelligence": {
     "metaTitle": "Portfolio intelligence",
@@ -791,7 +792,8 @@
     "contributionCapNote": "Showing the {shown} positions with the largest contribution to the result (absolute value) out of {total}.",
     "attributionCapNote": "Showing the {shown} largest positions by weight out of {total}.",
     "showAllPositions": "Show all {total} positions",
-    "showTopPositions": "Show only the {cap} largest"
+    "showTopPositions": "Show only the {cap} largest",
+    "filterFormAria": "Change the analysis years"
   },
   "ledgerRejection": {
     "deleteInsufficient": "It can't be deleted: a later sale would be left without shares. Delete or fix that sale first.",

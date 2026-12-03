@@ -154,7 +154,8 @@
     "paymentDate": "Pago: {date}",
     "companyMissing": "Empresa sin nombre en la fuente",
     "source": "NASDAQ (calendario público)",
-    "footnote": "Importes tal como los publica NASDAQ, sin divisa ni retenciones; pueden cambiar. Cada fila enlaza a la ficha de la empresa."
+    "footnote": "Importes tal como los publica NASDAQ, sin divisa ni retenciones; pueden cambiar. Cada fila enlaza a la ficha de la empresa.",
+    "filterFormAria": "Filtrar el calendario de dividendos"
   },
   "subscription": {
     "offlineFeature": "Suscripción al calendario",
