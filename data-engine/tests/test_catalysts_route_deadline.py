@@ -29,7 +29,7 @@ def test_catalysts_route_is_bounded_by_range_deadline_when_edgar_hangs(engine, d
     cancelled = []
     observed_budgets = []
 
-    async def slow_cik(_ticker):
+    async def slow_cik(_ticker, **_kwargs):
         entered.set()
         try:
             await asyncio.Event().wait()  # No result until the service cancels it.

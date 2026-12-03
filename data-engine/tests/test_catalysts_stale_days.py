@@ -13,6 +13,7 @@ def test_catalysts_returns_union_of_stale_source_days(monkeypatch, held, stale):
     monkeypatch.setattr(routes.catalyst_service, 'held_tickers', lambda _: ({'ABC'}, {'ABC'}) if held else (set(), set()))
     monkeypatch.setattr(routes.catalyst_service, 'watchlist_us_tickers', lambda *_: set())
     monkeypatch.setattr(routes.catalyst_service, 'watchlist_tickers', lambda *_: set())
+    monkeypatch.setattr(routes.catalyst_service, 'company_listings_by_ticker', lambda *_: {})
     monkeypatch.setattr(routes.catalyst_service, 'pending_actions', lambda *_: [])
     monkeypatch.setattr(routes.catalyst_service, 'upcoming_dividend_records', lambda *_: [])
     monkeypatch.setattr(routes.catalyst_service, 'build_catalysts', lambda **_: [])
