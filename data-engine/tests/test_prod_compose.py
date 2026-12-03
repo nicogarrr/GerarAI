@@ -348,3 +348,25 @@ def _assert_memory_budget(compose):
         value = float(memory.rstrip("MG"))
         total += int(value * 1024) if memory.endswith("G") else int(value)
     assert total <= 20480, f"los limites suman {total} MiB (>20480 MiB)"
+
+
+def test_universe_sweep_env_reaches_the_worker_that_runs_the_actor():
+    """backfill_watchlist_theses no tiene queue_name: corre en la cola default,
+    o sea en `worker`. Sin cablear aqui, las variables del barrido no llegan al
+    contenedor (el compose lista las variables una a una, sin env_file)."""
+    compose = _load_compose()
+    env = _service_env(compose, "worker")
+    assert env["THESIS_UNIVERSE_SWEEP_LIMIT"] == "${THESIS_UNIVERSE_SWEEP_LIMIT:-200}"
+    assert env["THESIS_UNIVERSE_SWEEP_TENANTS"] == "${THESIS_UNIVERSE_SWEEP_TENANTS:-2}"
+    parts = _command_parts(compose, "worker")
+    assert parts[parts.index("-Q") + 1 :] == ["default"], parts
+
+
+def test_thesis_worker_threads_memory_and_autopublish_switch():
+    compose = _load_compose()
+    thesis = compose["services"]["worker-thesis"]
+    assert thesis["deploy"]["resources"]["limits"]["memory"] == "1536M"
+    env = _service_env(compose, "worker-thesis")
+    assert env["THESIS_SWEEP_AUTOPUBLISH"] == "${THESIS_SWEEP_AUTOPUBLISH:-1}"
+    # El worker de sec esta parado: su limite baja para compensar el guard.
+    assert compose["services"]["worker-sec"]["deploy"]["resources"]["limits"]["memory"] == "256M"

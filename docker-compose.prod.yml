@@ -441,6 +441,11 @@ services:
       # Ready reservations match threads; delayed retries stay in Redis.
       dramatiq_queue_prefetch: "${WORKER_THREADS:-4}"
       dramatiq_delay_queue_prefetch: "1"
+      # Barrido nocturno del universo (actor backfill_watchlist_theses, sin
+      # queue_name => cola default => este servicio). Tope por tenant y noche, y
+      # tenants que barren (ids por comas o «all»; defecto 2).
+      THESIS_UNIVERSE_SWEEP_LIMIT: ${THESIS_UNIVERSE_SWEEP_LIMIT:-200}
+      THESIS_UNIVERSE_SWEEP_TENANTS: ${THESIS_UNIVERSE_SWEEP_TENANTS:-2}
       # 4 hilos por proceso: con el pool por defecto (4+2) los hilos se
       # serializaban esperando conexion. Mismo knob WORKER_DB_POOL_SIZE con
       # defecto 8 solo en este servicio: 8+2 = 10 conexiones; el presupuesto
@@ -652,7 +657,11 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 768M
+          # 3-dic-2026: 768M -> 256M. worker-sec esta PARADO a proposito (la SEC baneo la IP
+          # de la VM; los datos SEC entran por el mirror de HuggingFace). Los 512M
+          # compensan el limite de worker-thesis (1G -> 1,5G) bajo el guard de 20.480 MiB.
+          # Si se reactiva el polling directo a SEC, devolver 768M y revisar el guard.
+          memory: 256M
 
   # Carriles de ingesta por proveedor (31-oct): una racha de 429 o una
   # corrida larga de UN proveedor ya no frena a los demas. Los hilos solo
@@ -756,12 +765,23 @@ services:
     # F359: worker DEDICADO a la cola thesis (jobs interactivos del usuario).
     # Compartir proceso/hilos con default/prices dejaba la tesis hambreada
     # cuando la ingesta por lotes ocupaba los threads (7476 mensajes).
-    command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "2", "-Q", "thesis"]
+    # Hilos por env (THESIS_WORKER_THREADS, defecto 2): el barrido nocturno del
+    # universo (3-dic-2026) midio ~40-45 tesis/hora con 2 hilos (2-3 min por
+    # tesis), asi que los hilos son el techo de cobertura. Limite razonable: 3
+    # (4 como maximo). Medido 3-dic: worker-thesis 352 MB de 1 GiB con 2 hilos.
+    # Limites de este servicio: memory 1536M, cpus 0.50 y pool de BD 4+2 (con
+    # 4 hilos ya no hay holgura). El worker default con 6 hilos llego a su
+    # limite de 3G (OOM de cgroup, 24-oct). Subir de 1 en 1 y mirar el RSS del
+    # contenedor tras ~1 h de cola llena antes del siguiente paso.
+    command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${THESIS_WORKER_THREADS:-2}", "-Q", "thesis"]
     environment:
       GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       <<: [*app-env, *worker-db-env, *llm-env]
+      # Autopublicacion guardada de las `final` del barrido (defecto activo;
+      # 0/false/off/no la apaga). La ejecuta el job de tesis, o sea este worker.
+      THESIS_SWEEP_AUTOPUBLISH: ${THESIS_SWEEP_AUTOPUBLISH:-1}
       # Ready reservations match threads; delayed retries stay in Redis.
-      dramatiq_queue_prefetch: "2"
+      dramatiq_queue_prefetch: "${THESIS_WORKER_THREADS:-2}"
       dramatiq_delay_queue_prefetch: "1"
       FMP_API_KEY: ${FMP_API_KEY:-}
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
@@ -802,7 +822,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 1024M
+          memory: 1536M
 
   worker-kpis:
     image: cavaai-backend:prod
