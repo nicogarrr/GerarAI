@@ -327,6 +327,57 @@ def sign_mismatched_numbers(answer: str, context_text: str) -> list[float]:
     return flipped
 
 
+_CURRENCY_AFTER_RE = re.compile(
+    r"\s*(?:(€|eur\b|euros?\b)|(\$|usd\b|d[óo]lar(?:es)?\b)|(gbp\b)|(gbx\b))",
+    re.IGNORECASE,
+)
+
+
+def _currency_class(text: str, end: int) -> str | None:
+    match = _CURRENCY_AFTER_RE.match(text, end)
+    if not match:
+        return None
+    if match.group(1):
+        return "EUR"
+    if match.group(2):
+        return "USD"
+    if match.group(3):
+        return "GBP"
+    return "GBX"
+
+
+def currency_mismatched_numbers(answer: str, context_text: str) -> list[float]:
+    """Cifras con divisa explicita que anclan por valor pero con OTRA divisa.
+
+    ``unit_mismatched_numbers`` trata €/$/gbp como una sola clase «moneda»:
+    «40 $» ancla contra un contexto «40 €». Aqui una cifra con divisa
+    explicita debe encontrar el mismo valor con la MISMA divisa en el contexto.
+    Si el valor no ancla con ninguna divisa ya lo cuenta
+    ``unit_mismatched_numbers`` y no se repite aqui. COTA SUPERIOR: «$» y
+    «dólar» se leen como USD aunque puedan ser otra divisa dolar (AUD,
+    CAD...), y un contexto que repite el valor sin divisa no ancla; NO
+    endurecer la aceptacion con esta funcion tal cual. Solo MIDE: devuelve
+    valores, nunca texto.
+    """
+    anchored: list[tuple[float, str]] = []
+    for match in _NUMBER_RE.finditer(context_text or ""):
+        value = _parse_number(match.group(0))
+        currency = _currency_class(context_text, match.end())
+        if value is not None and currency:
+            anchored.append((abs(value), currency))
+    loose = []
+    for match in _NUMBER_RE.finditer(answer or ""):
+        value = _parse_number(match.group(0))
+        currency = _currency_class(answer, match.end())
+        if value is None or not currency:
+            continue
+        target = abs(value)
+        if not any(abs(target - c) <= max(0.011, 0.005 * c) for c, _cur in anchored):
+            continue  # sin anclaje de valor: ya lo cuenta unit_mismatched_numbers
+        if not any(cur == currency and abs(target - c) <= max(0.011, 0.005 * c) for c, cur in anchored):
+            loose.append(value)
+    return loose
+
 def unanchored_months(answer: str, context_text: str) -> list[int]:
     """Meses de la respuesta que el contexto no menciona.
 
@@ -806,6 +857,15 @@ async def answer_personal_question(
                            len(flipped), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_signos_fallo")
+    try:
+        wrong_currency = currency_mismatched_numbers(text, context_text)
+        if wrong_currency:
+            # Cota superior ($/dolar leido como USD, valor repetido sin divisa):
+            # grep «divisa_no_anclada».
+            logger.warning("cerebro personal: divisa_no_anclada n=%s modelo=%s",
+                           len(wrong_currency), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_divisas_fallo")
     return _response(text, ctx, intent, model=getattr(resp, "model", None) or "llm",
                      trace={**base_trace, "generated": True, "provider_calls": 1, "grounding": "ok"},
                      confidence=0.75)
