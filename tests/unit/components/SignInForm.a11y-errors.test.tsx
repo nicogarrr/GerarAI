@@ -74,4 +74,43 @@ describe('SignInForm: errores accesibles', () => {
         expect(await screen.findByText('Bienvenido de nuevo')).toBeInTheDocument();
         expect(screen.queryByRole('alert')).toBeNull();
     });
+
+    it('excepción en el login: alerta y foco en la contraseña', async () => {
+        mockSignIn.mockRejectedValueOnce(new Error('red caída'));
+        render(<SignInForm passwordResetAvailable={false} />);
+        fireEvent.change(screen.getByLabelText('Email'), { target: { value: EMAIL } });
+        fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: PASSWORD } });
+        fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('red caída');
+        await waitFor(() => expect(screen.getByLabelText('Contraseña')).toHaveFocus());
+    });
+
+    it('excepción en el código 2FA: alerta y foco en el código', async () => {
+        mockSignIn.mockResolvedValue({ success: false, twoFactorRequired: true });
+        mockVerify.mockRejectedValueOnce(new Error('totp caído'));
+        render(<SignInForm passwordResetAvailable={false} />);
+        await submitCredentials();
+        await screen.findByText('Verificación en dos pasos');
+        fireEvent.change(screen.getByLabelText('Código de autenticación'), { target: { value: '123456' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Verificar y entrar' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Verificación fallida');
+        expect(alert).toHaveTextContent('totp caído');
+        await waitFor(() => expect(screen.getByLabelText('Código de autenticación')).toHaveFocus());
+    });
+
+    it('reintentar el código 2FA quita la alerta vieja mientras verifica', async () => {
+        mockSignIn.mockResolvedValue({ success: false, twoFactorRequired: true });
+        mockVerify.mockResolvedValueOnce({ success: false, error: 'Código caducado' });
+        render(<SignInForm passwordResetAvailable={false} />);
+        await submitCredentials();
+        await screen.findByText('Verificación en dos pasos');
+        fireEvent.change(screen.getByLabelText('Código de autenticación'), { target: { value: '123456' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Verificar y entrar' }));
+        await screen.findByRole('alert');
+        mockVerify.mockReturnValueOnce(new Promise(() => {}));
+        fireEvent.click(screen.getByRole('button', { name: 'Verificar y entrar' }));
+        await waitFor(() => expect(mockVerify).toHaveBeenCalledTimes(2));
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
 });
