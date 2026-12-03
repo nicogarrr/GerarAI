@@ -537,3 +537,21 @@ def test_wiring_usa_factoria_tesis_go_y_compendio_si_disabled(context, monkeypat
     result = svc.maybe_news_narrative_sections(db, company, [ITEM], now=NOW)
     # Config Go inválida = compendio factual honesto, nunca narrativa de bridge.
     assert result is not None and llamadas
+
+
+def test_compendio_no_enseña_iso_ni_codigos_internos():
+    """«(Yahoo Finance, 2026-11-29, fecha: source)» era ISO cruda y un código interno."""
+    from datetime import UTC, datetime
+
+    from app.services.thesis_news_narrative import compendio_factual, origen_fecha_es
+
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    items = [{"id": 1, "date": "2026-11-29T10:00:00+00:00", "title": "NVDA sube", "source": "Yahoo Finance",
+              "url": "https://example.test/a", "date_source": "source"}]
+    text = "\n".join(compendio_factual(items, now)[0]["parrafos"])
+    assert "29 nov 2026" in text
+    assert "2026-11-29" not in text
+    assert "fecha: source" not in text
+    assert "fecha de la fuente" in text
+    assert origen_fecha_es("ingested_at_fallback").startswith("fecha de ingesta")
+    assert "_" not in origen_fecha_es("algo_raro")
