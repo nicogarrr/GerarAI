@@ -236,7 +236,10 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
                                                 <TableCell className="whitespace-nowrap p-0 tabular-nums md:table-cell md:px-3 md:py-2 md:text-right">
                                                     <span className="block text-xs font-normal text-gray-500 md:hidden">{t('insider.feed.colShares')}</span>
                                                     {f.formatNumber(tx.shares ?? null, { maximumFractionDigits: 0 })}
-                                                    {note ? <span className="block text-xs font-normal text-gray-500">{note}</span> : null}
+                                                    {/* whitespace-normal: la celda fuerza nowrap para el numero, pero la nota
+                                                        «{n} tramos · precio medio» (143px medido a 375px, 3-dic-2026)
+                                                        supera la columna de ~136px y se cortaba. */}
+                                                    {note ? <span className="block whitespace-normal text-xs font-normal text-gray-500">{note}</span> : null}
                                                 </TableCell>
                                                 <TableCell className="whitespace-nowrap p-0 tabular-nums md:table-cell md:px-3 md:py-2 md:text-right">
                                                     <span className="block text-xs font-normal text-gray-500 md:hidden">{t('insider.feed.colPrice')}</span>
