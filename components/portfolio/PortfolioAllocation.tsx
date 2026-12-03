@@ -124,7 +124,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
                                 {item.symbol === CASH_SLICE_SYMBOL ? (
                                     <span className="text-sm text-gray-300">{ti('portfolio.allocation.cash')}</span>
                                 ) : (
-                                    <Link
+                                    <Link prefetch={false}
                                         href={`/research/${item.symbol}`}
                                         className="inline-flex min-h-[44px] min-w-[44px] items-center text-sm text-gray-300 truncate hover:text-teal-300 transition-colors"
                                     >

@@ -107,7 +107,7 @@ const TransactionRow = memo(function TransactionRow({ tx, userId, deleting, setC
           <div>
             <div className="flex items-center gap-2">
               <CompanyLogo ticker={tx.symbol} name={tx.symbol} className="size-7 shrink-0 rounded-md" />
-              <Link
+              <Link prefetch={false}
                 href={`/research/${tx.symbol}`}
                 className="inline-flex min-h-[44px] items-center font-bold text-gray-200 hover:text-teal-300 transition-colors"
               >
@@ -236,14 +236,14 @@ export default function PortfolioTransactions({ transactions, userId, page, erro
           </label>
           <Button type="submit" variant="outline" className="min-h-11 md:min-h-9">{ti('portfolio.transactions.filterSubmit')}</Button>
           {filtered ? (
-            <Button asChild variant="ghost" className="min-h-11 md:min-h-9"><Link href={transactionsHref(undefined)}>{ti('portfolio.transactions.filterClear')}</Link></Button>
+            <Button asChild variant="ghost" className="min-h-11 md:min-h-9"><Link prefetch={false} href={transactionsHref(undefined)}>{ti('portfolio.transactions.filterClear')}</Link></Button>
           ) : null}
         </form>
       ) : null}
       {page && page.total > 0 ? <nav aria-label={ti('portfolio.transactions.navAria')} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-gray-400">
         <span>{transactions.length ? `${f.formatNumber(page.offset + 1)}-${f.formatNumber(page.offset + transactions.length)} ${ti('portfolio.transactions.of')} ${f.formatNumber(page.total)}` : `0 ${ti('portfolio.transactions.of')} ${f.formatNumber(page.total)}`}</span>
-        {page.offset > 0 ? <Button asChild variant="outline" className="min-h-11"><Link href={transactionsHref(filters, Math.max(0, page.offset - 50))}>{ti('portfolio.transactions.prev')}</Link></Button> : null}
-        {page.offset + transactions.length < page.total ? <Button asChild variant="outline" className="min-h-11"><Link href={transactionsHref(filters, page.offset + 50)}>{ti('portfolio.transactions.next')}</Link></Button> : null}
+        {page.offset > 0 ? <Button asChild variant="outline" className="min-h-11"><Link prefetch={false} href={transactionsHref(filters, Math.max(0, page.offset - 50))}>{ti('portfolio.transactions.prev')}</Link></Button> : null}
+        {page.offset + transactions.length < page.total ? <Button asChild variant="outline" className="min-h-11"><Link prefetch={false} href={transactionsHref(filters, page.offset + 50)}>{ti('portfolio.transactions.next')}</Link></Button> : null}
       </nav> : null}
       <CardContent className="p-0 flex-1 overflow-hidden">
         {error ? (
@@ -275,14 +275,14 @@ export default function PortfolioTransactions({ transactions, userId, page, erro
                 <>
                   <p className="text-gray-500 text-sm mb-4">{ti('portfolio.transactions.emptyFiltered')}</p>
                   <Button asChild variant="outline" className="min-h-11">
-                    <Link href={transactionsHref(undefined)}>{ti('portfolio.transactions.filterClear')}</Link>
+                    <Link prefetch={false} href={transactionsHref(undefined)}>{ti('portfolio.transactions.filterClear')}</Link>
                   </Button>
                 </>
               ) : (
                 <>
                   <p className="text-gray-500 text-sm mb-4">{ti('portfolio.transactions.emptyPage')}</p>
                   <Button asChild variant="outline" className="min-h-11">
-                    <Link href={transactionsHref(filters)}>{ti('portfolio.transactions.firstPage')}</Link>
+                    <Link prefetch={false} href={transactionsHref(filters)}>{ti('portfolio.transactions.firstPage')}</Link>
                   </Button>
                 </>
               )

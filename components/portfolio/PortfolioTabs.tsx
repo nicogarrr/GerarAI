@@ -423,10 +423,10 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         <p className="min-w-0 flex-1 basis-60 text-sm font-medium text-gray-300">
                             {ti('portfolio.tabs.riskLinksTitle')}
                         </p>
-                        <Link className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/portfolio/intelligence">
+                        <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/portfolio/intelligence">
                             <Activity aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.tabs.riskLinkIntelligence')}
                         </Link>
-                        <Link className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/risk">
+                        <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/risk">
                             <Gauge aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.tabs.riskLinkExposures')}
                         </Link>
                     </div>
