@@ -115,7 +115,7 @@ def update_catalysts(
             for item in kept
             if not (
                 str(item.get("source") or "") == "earnings_calendar"
-                and str(item.get("label") or "").startswith("Próximos resultados")
+                and str(item.get("label") or "") == "Próximos resultados"
             )
         ]
         kept.append(_real_catalyst(row))

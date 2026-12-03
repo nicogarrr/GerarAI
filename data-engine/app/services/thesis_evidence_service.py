@@ -1427,6 +1427,10 @@ class ThesisEvidenceService:
             "next_date": nxt.get("date"),
             "time": nxt.get("time"),
             "eps_forecast": nxt.get("eps_forecast"),
+            # El calendario NASDAQ no publica si la fecha esta confirmada: se
+            # propaga lo que traiga el payload (normalmente None = desconocido)
+            # y el consumidor no puede presentarla como firme.
+            "confirmed": nxt.get("confirmed"),
         }
 
     # -- 5b. transcripcion -------------------------------------------------------

@@ -852,6 +852,11 @@ def _revenue_series_conflict(
     return None
 
 
+def _earnings_label(confirmed: object) -> str:
+    """Firme solo con fecha confirmada; False o None (desconocido) = estimado."""
+    return "Próximos resultados" if confirmed is True else "Próximos resultados (estimado)"
+
+
 class ThesisService:
     def __init__(self) -> None:
         self.valuation_service = ValuationService()
@@ -1873,10 +1878,12 @@ class ThesisService:
 
         if earnings.get("status") == "ok" and earnings.get("next_date"):
             item: dict = {
-                "label": "Próximos resultados",
+                "label": _earnings_label(earnings.get("confirmed")),
                 "date": earnings.get("next_date"),
                 "source": "earnings_calendar",
             }
+            if earnings.get("confirmed") is not None:
+                item["confirmed"] = bool(earnings["confirmed"])
             if earnings.get("time"):
                 item["time"] = earnings["time"]
             if earnings.get("eps_forecast") is not None:
@@ -1903,10 +1910,12 @@ class ThesisService:
                 )
                 if next_earnings is not None:
                     e_item: dict = {
-                        "label": "Próximos resultados",
+                        "label": _earnings_label(next_earnings.confirmed),
                         "date": next_earnings.event_date.isoformat(),
                         "source": "earnings_calendar",
                     }
+                    if next_earnings.confirmed is not None:
+                        e_item["confirmed"] = bool(next_earnings.confirmed)
                     if next_earnings.session:
                         e_item["time"] = next_earnings.session
                     if next_earnings.fiscal_label:
