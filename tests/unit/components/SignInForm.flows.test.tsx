@@ -43,11 +43,14 @@ describe('SignInForm: flujos de entrada', () => {
         await waitFor(() => expect(push).toHaveBeenCalledWith('/portfolio'));
     });
 
-    it('error del backend: toast con su mensaje, sin navegar', async () => {
+    it('error del backend: alerta en pantalla con su mensaje, sin navegar', async () => {
         mockSignIn.mockResolvedValue({ success: false, error: 'Credenciales incorrectas' });
         render(<SignInForm passwordResetAvailable={false} />);
         await submitCredentials();
-        await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('No se pudo iniciar sesión', { description: 'Credenciales incorrectas' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('No se pudo iniciar sesión');
+        expect(alert).toHaveTextContent('Credenciales incorrectas');
+        expect(mockToastError).not.toHaveBeenCalled();
         expect(push).not.toHaveBeenCalled();
     });
 
@@ -55,19 +58,19 @@ describe('SignInForm: flujos de entrada', () => {
         mockSignIn.mockResolvedValue({ success: false });
         render(<SignInForm passwordResetAvailable={false} />);
         await submitCredentials();
-        await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('No se pudo iniciar sesión', { description: 'Email o contraseña no válidos.' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Email o contraseña no válidos.');
     });
 
     it('excepción: mensaje del Error; lo que no es Error sale como inesperado', async () => {
         mockSignIn.mockRejectedValueOnce(new Error('red caída'));
         const { unmount } = render(<SignInForm passwordResetAvailable={false} />);
         await submitCredentials();
-        await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('No se pudo iniciar sesión', { description: 'red caída' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('red caída');
         unmount();
         mockSignIn.mockRejectedValueOnce('503 pelado');
         render(<SignInForm passwordResetAvailable={false} />);
         await submitCredentials();
-        await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('No se pudo iniciar sesión', { description: 'Ha ocurrido un error inesperado. Inténtalo de nuevo.' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Ha ocurrido un error inesperado. Inténtalo de nuevo.');
     });
 
     it('cuenta pendiente: pantalla de estado, no el toast genérico; y se puede volver', async () => {
@@ -115,11 +118,13 @@ describe('SignInForm: verificación en dos pasos', () => {
         expect(refresh).toHaveBeenCalled();
     });
 
-    it('código rechazado: toast de verificación fallida con el motivo', async () => {
+    it('código rechazado: alerta de verificación fallida con el motivo', async () => {
         mockVerify.mockResolvedValue({ success: false, error: 'Código caducado' });
         await reachTwoFactor();
         await submitCode();
-        await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('Verificación fallida', { description: 'Código caducado' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Verificación fallida');
+        expect(alert).toHaveTextContent('Código caducado');
         expect(push).not.toHaveBeenCalled();
     });
 
@@ -127,10 +132,10 @@ describe('SignInForm: verificación en dos pasos', () => {
         mockVerify.mockResolvedValue({ success: false });
         await reachTwoFactor();
         await submitCode();
-        await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('Verificación fallida', { description: 'Código de autenticación no válido.' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Código de autenticación no válido.');
         mockVerify.mockRejectedValueOnce(new Error('totp caído'));
         await submitCode();
-        await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('Verificación fallida', { description: 'totp caído' }));
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('totp caído'));
     });
 
     it('mientras verifica, el botón queda deshabilitado con el texto de progreso', async () => {

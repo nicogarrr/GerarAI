@@ -6,7 +6,6 @@ import InputField from '@/components/forms/InputField';
 import FooterLink from '@/components/forms/FooterLink';
 import {signInWithEmail, verifyTwoFactorTotp} from "@/lib/actions/auth.actions";
 import {emailFieldValidation} from "@/lib/validation/email";
-import {toast} from "sonner";
 import {useRouter} from "next/navigation";
 import Link from "next/link";
 import React, {useState} from "react";
@@ -29,6 +28,12 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
     const [accountNotice, setAccountNotice] = useState<PendingAccountState | null>(null);
     const [pendingCredentials, setPendingCredentials] = useState<{ email: string; password: string } | null>(null);
     const [isVerifying, setIsVerifying] = useState(false);
+    // El fallo se queda en pantalla como alerta (un toast desaparece antes de poder leerlo y de reintentar).
+    const [formError, setFormError] = useState<{ title: string; description: string } | null>(null);
+    const failWith = (title: string, description: string, fieldId: string) => {
+        setFormError({ title, description });
+        document.getElementById(fieldId)?.focus();
+    };
     // Sin JS aún no hay onSubmit: un submit nativo haría GET con email y
     // contraseña en la URL. Botón deshabilitado hasta hidratar + method="post".
     const [hydrated, setHydrated] = useState(false);
@@ -47,6 +52,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
     });
 
     const onSubmit = async (data: SignInFormData) => {
+        setFormError(null);
         try {
             const result = await signInWithEmail(data);
             if (result.success) {
@@ -67,18 +73,15 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                 setAccountNotice(noticeState);
                 return;
             }
-            toast.error(t('auth.signIn.failedTitle'), {
-                description: result.error ?? t('auth.signIn.invalidCredentials'),
-            });
+            failWith(t('auth.signIn.failedTitle'), result.error ?? t('auth.signIn.invalidCredentials'), 'password');
         } catch (e) {
-            toast.error(t('auth.signIn.failedTitle'), {
-                description: e instanceof Error ? e.message : t('auth.signIn.unexpectedError')
-            })
+            failWith(t('auth.signIn.failedTitle'), e instanceof Error ? e.message : t('auth.signIn.unexpectedError'), 'password');
         }
     }
 
     const onVerifyTotp = async (totpCode: string) => {
         if (!pendingCredentials) return;
+        setFormError(null);
         setIsVerifying(true);
         try {
             const result = await verifyTwoFactorTotp({
@@ -91,13 +94,9 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                 router.refresh();
                 return;
             }
-            toast.error(t('auth.twoFactor.failedTitle'), {
-                description: result.error ?? t('auth.twoFactor.invalidCode'),
-            });
+            failWith(t('auth.twoFactor.failedTitle'), result.error ?? t('auth.twoFactor.invalidCode'), 'totpCode');
         } catch (e) {
-            toast.error(t('auth.twoFactor.failedTitle'), {
-                description: e instanceof Error ? e.message : t('auth.twoFactor.unexpectedError')
-            })
+            failWith(t('auth.twoFactor.failedTitle'), e instanceof Error ? e.message : t('auth.twoFactor.unexpectedError'), 'totpCode');
         } finally {
             setIsVerifying(false);
         }
@@ -137,6 +136,14 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                                         }}
                                     />
 
+
+                    {formError ? (
+                        <div id="sign-in-error" role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
+                            <p className="font-medium">{formError.title}</p>
+                            <p className="mt-1">{formError.description}</p>
+                        </div>
+                    ) : null}
+
                     <Button type="submit" disabled={!hydrated || isVerifying} className="brand-btn w-full mt-5">
                         {isVerifying ? t('auth.twoFactor.verifying') : t('auth.twoFactor.submit')}
                     </Button>
@@ -147,6 +154,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                         onClick={() => {
                             setTwoFactorRequired(false);
                             setPendingCredentials(null);
+                            setFormError(null);
                         }}
                     >
                         {t('auth.twoFactor.back')}
@@ -189,6 +197,14 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                         >
                             {t('auth.signIn.forgotLink')}
                         </Link>
+                    </div>
+                ) : null}
+
+
+                {formError ? (
+                    <div id="sign-in-error" role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
+                        <p className="font-medium">{formError.title}</p>
+                        <p className="mt-1">{formError.description}</p>
                     </div>
                 ) : null}
 
