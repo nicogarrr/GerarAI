@@ -520,44 +520,47 @@ def resolved_snapshot_counts(
         ).all()
         return {int(cid): int(n) for cid, n in rows}
 
-    own_count = func.sum(case((entity.tenant_id == tenant_id, 1), else_=0))
-    pub_cond = (
-        and_(entity.tenant_id != tenant_id, *public_where)
-        if public_where
-        else (entity.tenant_id != tenant_id)
-    )
-    public_count = func.sum(case((pub_cond, 1), else_=0))
-    ok_expr = (
-        func.sum(case((and_(pub_cond, ok_column == "ok"), 1), else_=0))
-        if ok_column is not None
-        else public_count
-    )
-    latest = func.max(entity.updated_at)
-
-    rows = db.execute(
-        select(entity.company_id, entity.tenant_id, own_count, public_count, ok_expr, latest)
-        .where(entity.company_id.in_(company_ids))
-        .group_by(entity.company_id, entity.tenant_id)
+    # Dos pasos (medido por el piloto en prod, 3 dic: 91% de las filas leidas eran de OTROS
+    # tenants y solo sirven si el tenant activo tiene 0 propias). Mismo resultado que la
+    # agregacion unica: propio si > 0; el donante solo se calcula para las empresas sin propias.
+    own_rows = db.execute(
+        select(entity.company_id, func.count())
+        .where(entity.company_id.in_(company_ids), entity.tenant_id == tenant_id)
+        .group_by(entity.company_id)
         .execution_options(include_all_tenants=True)
     ).all()
+    own_by_company: dict[int, int] = {int(cid): int(n) for cid, n in own_rows}
+    missing = [cid for cid in company_ids if int(cid) not in own_by_company]
 
-    own_by_company: dict[int, int] = {}
     donor_best: dict[int, tuple[tuple[int, int, float, tuple[int, Any]], int]] = {}
-    for cid, tid, own_n, pub_n, ok_n, upd in rows:
-        cid_int = int(cid)
-        if tid == tenant_id:
-            own_val = int(own_n or 0)
-            if own_val > 0:
-                own_by_company[cid_int] = own_val
-            continue
-        if tid is None:
-            continue
-        pub_val = int(pub_n or 0)
-        if pub_val <= 0:
-            continue
-        rank = _donor_rank_key(int(ok_n or 0), pub_val, upd, tid)
-        if cid_int not in donor_best or rank < donor_best[cid_int][0]:
-            donor_best[cid_int] = (rank, pub_val)
+    if missing:
+        pub_cond = (
+            and_(entity.tenant_id != tenant_id, *public_where)
+            if public_where
+            else (entity.tenant_id != tenant_id)
+        )
+        public_count = func.sum(case((pub_cond, 1), else_=0))
+        ok_expr = (
+            func.sum(case((and_(pub_cond, ok_column == "ok"), 1), else_=0))
+            if ok_column is not None
+            else public_count
+        )
+        latest = func.max(entity.updated_at)
+        rows = db.execute(
+            select(entity.company_id, entity.tenant_id, public_count, ok_expr, latest)
+            .where(entity.company_id.in_(missing), entity.tenant_id != tenant_id)
+            .group_by(entity.company_id, entity.tenant_id)
+            .execution_options(include_all_tenants=True)
+        ).all()
+        for cid, tid, pub_n, ok_n, upd in rows:
+            # tenant_id != T en SQL ya excluye los NULL (antes se saltaban aqui).
+            cid_int = int(cid)
+            pub_val = int(pub_n or 0)
+            if pub_val <= 0:
+                continue
+            rank = _donor_rank_key(int(ok_n or 0), pub_val, upd, tid)
+            if cid_int not in donor_best or rank < donor_best[cid_int][0]:
+                donor_best[cid_int] = (rank, pub_val)
 
     return {
         int(cid): (
