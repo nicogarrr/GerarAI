@@ -108,4 +108,9 @@ describe('BrainLibraryAnswer: línea de citación y enlaces', () => {
         const strong = document.querySelector('strong');
         expect(strong?.textContent).toBe('Margen de seguridad: ');
     });
+
+    it('autor con espacios internos se pinta intacto, sin recortar ni colapsar', () => {
+        render(<BrainLibraryAnswer result={result(cite({ author: 'Warren Buffett' }))} />);
+        expect(screen.getByText(/Warren Buffett · Carta 1984/)).toBeTruthy();
+    });
 });
