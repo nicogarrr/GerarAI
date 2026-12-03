@@ -625,3 +625,25 @@ def test_budget_estimate_and_record_use_unknown_literal_without_provider_model(d
     # or "unknown" en budget.record: la fila de presupuesto escribe «unknown».
     rows = db.query(BudgetUsage).filter_by(workflow="chat_personal").all()
     assert rows and all(r.model == "unknown" for r in rows)
+
+
+def test_budget_estimate_and_record_use_provider_model_and_tokens(db, monkeypatch):
+    """Con modelo en el proveedor: estimate_cost_eur y budget.record reciben
+    ese modelo (no otro attr ni None) y la fila fija token_count."""
+    from app.models.entities import BudgetUsage
+    from app.services.budget import BudgetController
+
+    seen = {}
+    orig_estimate = BudgetController.estimate_cost_eur
+
+    def spy_estimate(model, input_tokens, output_tokens):
+        seen["args"] = (model, input_tokens, output_tokens)
+        return orig_estimate(model, input_tokens, output_tokens)
+
+    monkeypatch.setattr(BudgetController, "estimate_cost_eur", staticmethod(spy_estimate))
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera) y un 7 % de riesgo extra.")
+    resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.model == "echo-model"
+    assert seen["args"] == ("echo-model", 100, 40)
+    rows = db.query(BudgetUsage).filter_by(workflow="chat_personal").all()
+    assert rows and all(r.model == "echo-model" and r.token_count == 140 for r in rows)
