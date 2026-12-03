@@ -85,3 +85,55 @@ def test_resolve_ciks_paridad_extranjero_red_y_fantasma(monkeypatch):
     assert db.query(Company).filter_by(ticker="NOC").one().cik == "0009999999"
     assert db.query(Company).filter_by(ticker="FRGN").one().cik is None
     db.close()
+
+
+def test_resolve_ciks_sin_bolsa_exige_nombre_compatible(monkeypatch):
+    """Bolsa vacía: el CIK solo se escribe si la razón social SEC casa.
+
+    PRIM sin bolsa declarada resolvería al CIK de Perimeter por ticker pelado
+    y ese CIK quedaría en la ficha, donde la ingesta SEC y la tesis lo darían
+    por bueno (misma clase de bug que AI/C3.ai en review_theses).
+    """
+    engine, db = _session(0)
+    db.add(
+        Company(
+            ticker="PRM", name="PRIM, S.A.", exchange="", currency="EUR", cik=None,
+            sector="T", industry="T", company_type="standard", valuation_model="standard_dcf",
+        )
+    )
+    db.add(
+        Company(
+            ticker="PERI", name="Perimeter Solutions, S.A.", exchange="", currency="USD", cik=None,
+            sector="T", industry="T", company_type="standard", valuation_model="standard_dcf",
+        )
+    )
+    db.commit()
+    monkeypatch.setattr(
+        insider_monitor, "_cik_for_ticker_named",
+        lambda ticker, name, client=None: "0001880319" if ticker == "PERI" else None,
+    )
+    monkeypatch.setattr(
+        insider_monitor, "_cik_for_ticker",
+        lambda ticker, client=None: "0001880319",
+    )
+    resolved = insider_monitor.resolve_ciks(db, ["PRM", "PERI"], client=None)
+    assert resolved == {"PERI": "0001880319"}
+    assert db.query(Company).filter_by(ticker="PRM").one().cik is None
+    assert db.query(Company).filter_by(ticker="PERI").one().cik == "0001880319"
+    db.close()
+
+
+def test_cik_for_ticker_named_exige_titulo_y_nombre_compatible(monkeypatch):
+    """La guarda compartida: sin título SEC o con nombre incompatible, no hay CIK."""
+    import app.services.insider_service as insider_service
+
+    monkeypatch.setattr(insider_service, "_cik_for_ticker", lambda ticker, client=None: "0001880319")
+    monkeypatch.setattr(
+        insider_service, "_CIK_TITLE_CACHE", {"0001880319": "Perimeter Solutions, Inc."}
+    )
+    assert insider_service._cik_for_ticker_named("PRM", "PRIM, S.A.") is None
+    assert insider_service._cik_for_ticker_named("PRM", "Perimeter Solutions SA") == "0001880319"
+    monkeypatch.setattr(insider_service, "_CIK_TITLE_CACHE", {})
+    assert insider_service._cik_for_ticker_named("PRM", "Perimeter Solutions SA") is None
+    monkeypatch.setattr(insider_service, "_cik_for_ticker", lambda ticker, client=None: None)
+    assert insider_service._cik_for_ticker_named("PRM", "Perimeter Solutions SA") is None
