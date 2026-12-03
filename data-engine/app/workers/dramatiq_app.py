@@ -5143,9 +5143,14 @@ def collect_analyst_estimates(
 
 
 # Presupuesto por corrida de review_theses: una tesis por empresa con LLM;
-# cortar a los 6 min deja 4 min de margen hasta el TimeLimit por defecto para
-# la tesis en vuelo. El resto sigue en una continuacion con cursor.
+# el presupuesto se comprueba ENTRE empresas, asi que el tiempo maximo de la
+# corrida es presupuesto + una tesis en vuelo. Con el TimeLimit por defecto de
+# Dramatiq (10 min) solo quedaban 4 min para esa tesis y la primera tesis de
+# un tenant tarda ~241 s (prod, compose_thesis): 20 de 338 corridas murieron por
+# TimeLimitExceeded. El limite explicito deja margen de sobra; el presupuesto
+# sigue cortando el barrido y el resto sigue en una continuacion con cursor.
 REVIEW_THESES_BUDGET_SECONDS = 360
+REVIEW_THESES_TIME_LIMIT_MS = 1_800_000
 
 
 @dramatiq.actor(max_retries=1, time_limit=300_000)
@@ -5165,7 +5170,7 @@ def backfill_watchlist_theses(tenant_id: int | None = None, user_id: str | None 
         return _handle_actor_error("backfill_watchlist_theses", exc, tenant_id=tenant_id)
 
 
-@dramatiq.actor(max_retries=1)
+@dramatiq.actor(max_retries=1, time_limit=REVIEW_THESES_TIME_LIMIT_MS)
 @_coalesce_on_success("review_theses", 20 * 3600, ("tenant_id", "ticker"))
 def review_theses(
     tenant_id: int | None = None,
