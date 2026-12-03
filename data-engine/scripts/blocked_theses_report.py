@@ -18,6 +18,7 @@ Uso (dry-run: solo lee y escribe el informe):
 Salida: JSON con totales por estado, causas agrupadas, acciones y la lista de
 empresas. Pensado para priorizar datos, no para publicar nada.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -141,13 +142,13 @@ def build_report(
     tickers: set[str] | None = None,
     limit: int | None = None,
 ) -> dict:
+    # Primero la ultima version por empresa SIN filtrar estado; el estado se
+    # filtra despues. Filtrar antes dejaba ver una v1 draft de una empresa ya
+    # regenerada y publicada en v2 (causa vieja, bloqueo inexistente).
     stmt = (
         select(ThesisVersion, Company)
         .join(Company, Company.id == ThesisVersion.company_id)
-        .where(
-            ThesisVersion.tenant_id == tenant_id,
-            ThesisVersion.status.in_(statuses),
-        )
+        .where(ThesisVersion.tenant_id == tenant_id)
         .order_by(Company.ticker, ThesisVersion.version.desc())
     )
     if tickers:
@@ -157,6 +158,7 @@ def build_report(
     latest: dict[int, tuple[ThesisVersion, Company]] = {}
     for thesis, company in rows:
         latest.setdefault(int(company.id), (thesis, company))
+    latest = {key: pair for key, pair in latest.items() if pair[0].status in statuses}
 
     items: list[dict] = []
     for thesis, company in sorted(latest.values(), key=lambda pair: str(pair[1].ticker)):
