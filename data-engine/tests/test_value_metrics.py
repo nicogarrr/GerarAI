@@ -221,6 +221,15 @@ def test_cli_happy_path_prints_json(engine, monkeypatch, capsys):
     assert '"holdings_total": 1' in out
     assert '"holdings_with_published_thesis": 1' in out
     assert '"holdings_with_decision_fields": 1' in out
+    import json
+
+    payload = json.loads(out)
+    # Contrato plano de #6430: sin anidar tras anadir --universe
+    assert set(payload) == {
+        "holdings_total",
+        "holdings_with_published_thesis",
+        "holdings_with_decision_fields",
+    }
 
 
 # ------------------------- universe_metrics -------------------------
@@ -272,7 +281,15 @@ def test_universe_alerts_delivered_in_window_only(engine):
     now = datetime(2026, 12, 3, tzinfo=UTC)
     with _db(engine) as db:
         for i, (status, days) in enumerate(
-            [("delivered", 1), ("delivered", 2), ("delivered", 40), ("failed", 1)]
+            [
+                ("delivered", 1),
+                ("delivered", 2),
+                ("delivered", 40),
+                ("failed", 1),
+                ("delivered", 29),  # borde interior
+                ("delivered", 30),  # borde exacto: la ventana es inclusiva (>=)
+                ("delivered", 31),  # borde exterior
+            ]
         ):
             db.add(
                 AlertDelivery(
@@ -286,7 +303,8 @@ def test_universe_alerts_delivered_in_window_only(engine):
             )
         db.flush()
         u = vm.universe_metrics(db, now=now)
-        assert u.alerts_delivered_30d == 2
+        # 1, 2, 29 y 30 (borde inclusivo) dentro; 31 y 40 fuera; failed no cuenta
+        assert u.alerts_delivered_30d == 4
 
 
 def test_universe_positions_watch_and_track_record(engine):
@@ -298,6 +316,7 @@ def test_universe_positions_watch_and_track_record(engine):
         p = _portfolio(db, 1)
         _position(db, 1, p.id, 1, 3)
         _position(db, 1, p.id, 2, 0)
+        _position(db, 1, p.id, 3, -5)  # corto: quantity <> 0 cuenta
         db.add(WatchItem(tenant_id=1, symbol="AAPL"))
         db.add(WatchItem(tenant_id=2, symbol="MSFT"))
         t1 = _thesis(db, 1, 1, status="published")
@@ -322,9 +341,19 @@ def test_universe_positions_watch_and_track_record(engine):
                 thesis_published_at=datetime(2026, 11, 1, tzinfo=UTC),
             )
         )
+        # La MISMA tesis published con fila en dos tenants cuenta una vez (distinct)
+        db.add(
+            ThesisRealizedReturn(
+                tenant_id=2,
+                company_id=1,
+                ticker="AAPL",
+                thesis_version_id=t1.id,
+                thesis_published_at=datetime(2026, 11, 1, tzinfo=UTC),
+            )
+        )
         db.flush()
         u = vm.universe_metrics(db)
-        assert u.open_positions == 1
+        assert u.open_positions == 2  # larga + corta; la cerrada no
         assert u.watch_items == 2
         # track record solo de la published con fila (la final no cuenta)
         assert u.published_theses_with_track_record == 1
