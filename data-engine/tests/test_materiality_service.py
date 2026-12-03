@@ -346,3 +346,85 @@ def test_evento_concreto_o_termino_critico_si_abren_revision():
     assert not any("titular generico" in reason for reason in concrete.reasons)
     critical = _assess_with_weight("Trading halt announced for Materiality Generic (MATGEN).")
     assert critical.requires_update is True
+
+
+# Un titular por frase castellana nueva: si se quita cualquiera, falla su caso.
+_ES_CASOS = [
+    ("La dilución de los accionistas preocupa en MATGEN", "dilution"),
+    ("Una dilución accionarial inesperada en MATGEN", "dilution"),
+    ("Analistas ven dilutivo el nuevo plan de MATGEN", "dilution"),
+    ("MATGEN lanza una oferta de acciones", "dilution"),
+    ("MATGEN prepara una oferta publica de acciones", "dilution"),
+    ("MATGEN cierra una colocación de acciones entre inversores", "dilution"),
+    ("Telefónica anuncia una ampliación de capital de 2.000 millones", "dilution"),
+    ("Nvidia presenta resultados trimestrales por encima de lo previsto", "earnings"),
+    ("MATGEN publica sus resultados anuales", "earnings"),
+    ("MATGEN avanza los resultados financieros del año", "earnings"),
+    ("Los ingresos de explotación de MATGEN suben", "earnings"),
+    ("Los ingresos trimestrales de MATGEN crecen un 20%", "earnings"),
+    ("MATGEN bate con una cifra de ingresos récord", "earnings"),
+    ("Amazon registra un beneficio neto récord en el tercer trimestre", "earnings"),
+    ("Los beneficios trimestrales de MATGEN caen", "earnings"),
+    ("MATGEN gana más beneficio por acción de lo esperado", "earnings"),
+    ("El margen operativo de MATGEN mejora", "earnings"),
+    ("El margen bruto de MATGEN cae", "earnings"),
+    ("El margen neto de MATGEN se estrecha", "earnings"),
+    ("MATGEN publica una previsión de resultados para el año", "earnings"),
+    ("MATGEN publica una previsión de ingresos para el año", "earnings"),
+    ("MATGEN recorta sus previsiones de resultados", "earnings"),
+    ("Meta eleva sus previsiones de ingresos para el cuarto trimestre", "earnings"),
+    ("La CNMV suspende la cotización de MATGEN", "regulatory"),
+    ("El regulador financiero estudia a MATGEN", "regulatory"),
+    ("El regulador bancario multa a MATGEN", "regulatory"),
+    ("Cambio regulatorio golpea a MATGEN", "regulatory"),
+    ("Nueva norma regulatoria para MATGEN", "regulatory"),
+    ("Abren una investigación de la fiscalía sobre MATGEN", "regulatory"),
+    ("Investigación antimonopolio contra MATGEN", "regulatory"),
+    ("Rocket Lab consigue un nuevo contrato con la Fuerza Espacial", "contract"),
+    ("MATGEN firma un contrato de suministro a cinco años", "contract"),
+    ("MATGEN gana un contrato de defensa", "contract"),
+    ("MATGEN eleva su cartera de pedidos", "contract"),
+    ("Gran adjudicación de contrato para MATGEN", "contract"),
+    ("MATGEN suma nuevos clientes", "contract"),
+    ("Apple aprueba un programa de recompra de acciones", "capital_allocation"),
+    ("MATGEN anuncia un dividendo extraordinario", "capital_allocation"),
+    ("MATGEN sube su dividendo trimestral", "capital_allocation"),
+    ("MATGEN mantiene su dividendo anual", "capital_allocation"),
+    ("MATGEN prepara la escisión de su filial", "capital_allocation"),
+    ("MATGEN aprueba la escisión de la filial europea", "capital_allocation"),
+    ("MATGEN cierra una venta de activos", "capital_allocation"),
+]
+
+# Polisemia castellana: palabras corrientes fuera de contexto bursatil.
+_ES_RUIDO = [
+    "Los ingresos hospitalarios aumentan en Madrid por la gripe",
+    "MATGEN gana terreno al margen de la polémica",
+    "La previsión meteorológica para el martes",
+    "Los beneficios fiscales de la reforma de la vivienda",
+    "Investigación científica sobre el comportamiento de los gatos",
+    "El regulador de la liga sanciona al árbitro",
+    "Un contrato de alquiler en el centro de Madrid",
+    "El dividendo de goles en la liga se dispara",
+]
+
+
+def test_titulares_reales_en_castellano_abren_revision_y_el_generico_no():
+    for headline, event in _ES_CASOS:
+        result = _assess_with_weight(headline)
+        assert event in result.matched_event_types, headline
+        assert result.requires_update is True, headline
+    generico = _assess_with_weight("Nvidia sube un 3% en bolsa este martes")
+    assert generico.matched_event_types == [] and generico.requires_update is False
+
+
+def test_castellano_polisemico_no_abre_revision():
+    for headline in _ES_RUIDO:
+        result = _assess_with_weight(headline)
+        assert result.matched_event_types == [], headline
+        assert result.requires_update is False, headline
+
+
+def test_castellano_sin_falsos_amigos():
+    # "sec"/"margen" no deben casar dentro de otras palabras.
+    result = _assess_with_weight("La seccion de opinion comenta el marginal avance de la bolsa")
+    assert result.matched_event_types == []
