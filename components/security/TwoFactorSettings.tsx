@@ -66,7 +66,7 @@ export default function TwoFactorSettings({ initiallyEnabled }: Props) {
         try {
             const result = await enableTwoFactorTotp({ password });
             if (!result.success || !result.data?.totpURI) {
-                toast.error(t('security.twoFactor.enableFailed'), { description: result.error ?? t('security.twoFactor.tryAgain') });
+                passwordForm.setError('password', { type: 'server', message: `${t('security.twoFactor.enableFailed')} ${result.error ?? t('security.twoFactor.tryAgain')}` }, { shouldFocus: true });
                 return;
             }
             setSetup({
@@ -84,7 +84,7 @@ export default function TwoFactorSettings({ initiallyEnabled }: Props) {
         try {
             const result = await activateTwoFactorTotp({ totpCode });
             if (!result.success) {
-                toast.error(t('security.twoFactor.verifyFailed'), { description: result.error ?? t('security.twoFactor.invalidCode') });
+                totpForm.setError('totpCode', { type: 'server', message: `${t('security.twoFactor.verifyFailed')} ${result.error ?? t('security.twoFactor.invalidCode')}` }, { shouldFocus: true });
                 return;
             }
             setSetup(null);
@@ -101,7 +101,7 @@ export default function TwoFactorSettings({ initiallyEnabled }: Props) {
         try {
             const result = await disableTwoFactor({ password });
             if (!result.success) {
-                toast.error(t('security.twoFactor.disableFailed'), { description: result.error ?? t('security.twoFactor.tryAgain') });
+                passwordForm.setError('password', { type: 'server', message: `${t('security.twoFactor.disableFailed')} ${result.error ?? t('security.twoFactor.tryAgain')}` }, { shouldFocus: true });
                 return;
             }
             setEnabled(false);
