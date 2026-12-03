@@ -146,7 +146,8 @@ export default function ImportIBKRButton({ userId }: ImportIBKRButtonProps) {
             if (!notifyImportResult(result, ti, f)) return;
             router.refresh();
         } catch (error) {
-            showErrorToast(error);
+            // La vía Flex no pide nada al usuario: el Reintentar repite tal cual.
+            showErrorToast(error, { onRetry: handleImport });
         } finally {
             // Small delay to allow the page to refresh
             setTimeout(() => setIsImporting(false), 1000);
