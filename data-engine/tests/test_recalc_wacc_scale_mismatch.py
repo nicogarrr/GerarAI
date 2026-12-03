@@ -286,20 +286,24 @@ def test_fallo_de_proveedor_se_anota_y_sigue(db: Session, monkeypatch, capsys):
 def test_pares_con_created_at_empatado_se_deduplican(db: Session):
     """Dos runs del mismo par con created_at identico empatan el max: el
     join los devuelve dos veces y sin dedup se recalcularia dos veces."""
-    t1, _t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
-    instante = datetime.now(UTC) - timedelta(hours=3)
-    db.add(
-        CalculatedMetric(
-            tenant_id=t1.id, company_id=co_a.id, metric="wacc", value=None,
-            unit="decimal", period="2026-11-29", status="unavailable",
-            formula="wacc",
-            calculation_trace={"missing_inputs": MISMATCH},
-            created_at=instante,
+    t1, _t2, _a, _b, _e, _f = _seed_scenario(db)
+    co_g = _company(db, "PENDG")
+    instante = datetime.now(UTC) - timedelta(minutes=5)  # el mas reciente
+    for periodo in ("2026-11-27", "2026-11-28"):
+        db.add(
+            CalculatedMetric(
+                tenant_id=t1.id, company_id=co_g.id, metric="wacc", value=None,
+                unit="decimal", period=periodo, status="unavailable",
+                formula="wacc",
+                calculation_trace={"missing_inputs": MISMATCH},
+                created_at=instante,
+            )
         )
-    )
+    _fact(db, t1.id, co_g.id, "market_cap", "derived", "USD")
+    _fact(db, t1.id, co_g.id, "total_debt", "SEC", "USD")
     db.commit()
     pairs = find_pending_pairs(db)
-    assert pairs.count((t1.id, co_a.id)) == 1
+    assert pairs.count((t1.id, co_g.id)) == 1
 
 
 def _patch_solo_proveedores(monkeypatch):
