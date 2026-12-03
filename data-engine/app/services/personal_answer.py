@@ -304,6 +304,29 @@ def _months_of(text: str, full_re=_MONTH_FULL_RE) -> set[int]:
     return {m for m in found if m is not None}
 
 
+def sign_mismatched_numbers(answer: str, context_text: str) -> list[float]:
+    """Cifras con unidad de la respuesta cuyo SIGNO contradice el contexto.
+
+    Las guardas anclan en absoluto a proposito (un coste «-7 EUR» ancla
+    «7 EUR»); eso deja pasar un giro de direccion («sube un 8 %» contra un
+    contexto «-8 %»). Una cifra con unidad solo se marca si su valor CON
+    signo no ancla pero su negacion si. COTA SUPERIOR: el mismo absoluto
+    con otro signo puede ser legitimo (costes, pesos); NO endurecer la
+    aceptacion con esta funcion tal cual. Solo MIDE: devuelve valores,
+    nunca texto.
+    """
+    allowed = numbers_in(context_text)
+    flipped = []
+    for value, has_unit in _numbers_with_unit(answer):
+        if not has_unit or value == 0:
+            continue
+        if any(abs(value - c) <= max(0.011, 0.005 * abs(c)) for c in allowed):
+            continue
+        if any(abs(-value - c) <= max(0.011, 0.005 * abs(c)) for c in allowed):
+            flipped.append(value)
+    return flipped
+
+
 def unanchored_months(answer: str, context_text: str) -> list[int]:
     """Meses de la respuesta que el contexto no menciona.
 
@@ -775,6 +798,14 @@ async def answer_personal_question(
                            len(loose_months), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_meses_fallo")
+    try:
+        flipped = sign_mismatched_numbers(text, context_text)
+        if flipped:
+            # Cota superior (costes/pesos con signo legitimo): grep «signo_no_anclado».
+            logger.warning("cerebro personal: signo_no_anclado n=%s modelo=%s",
+                           len(flipped), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_signos_fallo")
     return _response(text, ctx, intent, model=getattr(resp, "model", None) or "llm",
                      trace={**base_trace, "generated": True, "provider_calls": 1, "grounding": "ok"},
                      confidence=0.75)
