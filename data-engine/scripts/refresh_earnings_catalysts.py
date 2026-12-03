@@ -15,6 +15,7 @@ Uso (dry-run por defecto):
 
 Salida: JSON con empresas, tesis actualizadas, fechas encontradas y motivos.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -70,8 +71,11 @@ def _future_earnings(db, ticker: str, today: date) -> EarningsDate | None:
 
 
 def _real_catalyst(row: EarningsDate) -> dict:
+    # Sin fecha confirmada (False o None) la etiqueta no puede afirmar un
+    # "Próximos resultados" firme: se marca "(estimado)".
+    label = "Próximos resultados" if row.confirmed is True else "Próximos resultados (estimado)"
     item: dict = {
-        "label": "Próximos resultados",
+        "label": label,
         "date": row.event_date.isoformat(),
         "source": "earnings_calendar",
         "source_label": row.source_label or row.source,
@@ -109,8 +113,10 @@ def update_catalysts(
         kept = [
             item
             for item in kept
-            if not (str(item.get("source") or "") == "earnings_calendar"
-                    and str(item.get("label") or "") == "Próximos resultados")
+            if not (
+                str(item.get("source") or "") == "earnings_calendar"
+                and str(item.get("label") or "").startswith("Próximos resultados")
+            )
         ]
         kept.append(_real_catalyst(row))
         if kept == existing:
@@ -185,9 +191,7 @@ def main() -> None:
             return
 
         result = refresh_earnings_dates(db, today=today, companies=companies)
-        updated = update_catalysts(
-            db, tenant_id=args.tenant, companies=companies, today=today
-        )
+        updated = update_catalysts(db, tenant_id=args.tenant, companies=companies, today=today)
         if updated:
             db.commit()
         print(
