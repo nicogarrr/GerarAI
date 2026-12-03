@@ -230,6 +230,18 @@ def _quantize(value: Decimal) -> Decimal:
 # ratio extremo entre capitalizacion y deuda es estructura de capital real
 # (una mega-cap casi sin deuda), NO un error de unidades.
 _ABSOLUTE_AMOUNT_SOURCES = frozenset({"yfinance", "Finnhub", "SEC", "FMP"})
+# "derived" (el market_cap de respaldo de derived_market_cap_service) NO esta
+# en la lista: su escala depende de la base de acciones usada. Es absoluto
+# cuando las acciones son el recuento reportado, o cuando el cruce
+# net_income/eps_diluted usa hechos de fuentes absolutas (SEC/FMP); si el
+# cruce es de hechos ESEF, su escala ix:nonFraction no se conserva y el cap
+# la hereda (falso aceptado medido por auditor 3-dic-2026: cap 1e7 real
+# ~1e10 entrando al WACC como ok con peso de equity ~0,2 %). La decision se
+# toma por empresa en _derived_cap_has_absolute_basis y entra por el param
+# derived_equity_is_absolute de _capital_scale_conflict. Sin ese chequeo un
+# cap derivado + deuda SEC (ambos USD absolutos) rechazaba el WACC por
+# etiqueta: 1014 de 1054 capital_amounts_scale_mismatch medidos en prod
+# (3-dic-2026) eran ese falso rechazo. ESEF sigue fuera en todos los casos.
 
 
 # Rango plausible de una beta de MERCADO. Fuera de el el fact no es una beta:
@@ -294,7 +306,47 @@ def _gated_input(
     }
 
 
-def _capital_scale_conflict(equity_fact: FinancialFact, debt_fact: FinancialFact) -> bool:
+def _derived_cap_has_absolute_basis(db: Session, company) -> bool:
+    """True si el market_cap derivado de esta empresa se apoya en acciones
+    de escala verificable.
+
+    El cap derivado es precio (absoluto) x acciones. Las acciones salen del
+    recuento reportado (absoluto) o, en su defecto, del cruce
+    net_income/eps_diluted del mismo ejercicio
+    (derived_market_cap_service._shares_outstanding, basis
+    "derived_net_income_over_eps"): ese cruce solo conserva la escala si
+    AMBOS hechos vienen de una fuente de importes absolutos; ESEF no la
+    conserva. La base no esta persistida en financial_facts (no hay columna
+    y anadirla requiere migracion, no autorizada), asi que se re-deriva en
+    el momento del chequeo: ventana de estacionariedad acotada porque el
+    cap derivado se recalcula con la misma base en cada refresco.
+    """
+    from app.services.derived_market_cap_service import (
+        _latest_fact,
+        _shares_outstanding,
+    )
+
+    shares = _shares_outstanding(db, company)
+    if shares is None:
+        return False
+    if shares[1].startswith("reported_shares_outstanding"):
+        return True
+    eps = _latest_fact(db, company, "eps_diluted")
+    income = _latest_fact(db, company, "net_income")
+    return (
+        eps is not None
+        and income is not None
+        and eps.source_type in _ABSOLUTE_AMOUNT_SOURCES
+        and income.source_type in _ABSOLUTE_AMOUNT_SOURCES
+    )
+
+
+def _capital_scale_conflict(
+    equity_fact: FinancialFact,
+    debt_fact: FinancialFact,
+    *,
+    derived_equity_is_absolute: bool = False,
+) -> bool:
     """True si equity y debt no son comparables para el WACC.
 
     Fail-closed, en este orden:
@@ -304,10 +356,13 @@ def _capital_scale_conflict(equity_fact: FinancialFact, debt_fact: FinancialFact
       comparable si cada una expresa otra moneda.
     - Ambas fuentes absolutas y misma unidad: comparables a cualquier
       ratio (una mega-cap casi sin deuda supera 100x de forma real).
-    - Cualquier otra combinacion (ESEF sin escala persistida, o
-      provenance incierta): conflicto siempre, a cualquier magnitud.
-      Un ratio razonable no demuestra unidades compatibles; el atajo
-      del 100x dejaba pasar mezclas no verificables.
+      Un equity "derived" solo cuenta como absoluto cuando el llamador
+      verifico su base de acciones con _derived_cap_has_absolute_basis
+      (derived_equity_is_absolute=True); por defecto NO lo es.
+    - Cualquier otra combinacion (ESEF sin escala persistida, derived
+      sin base verificada, o provenance incierta): conflicto siempre, a
+      cualquier magnitud. Un ratio razonable no demuestra unidades
+      compatibles; el atajo del 100x dejaba pasar mezclas no verificables.
 
     Nunca se deduce un factor de escala ni de divisa: si no son
     comparables, el metodo queda unavailable en vez de publicar un WACC
@@ -321,8 +376,11 @@ def _capital_scale_conflict(equity_fact: FinancialFact, debt_fact: FinancialFact
         and equity_fact.unit != debt_fact.unit
     ):
         return True
+    equity_absolute = equity_fact.source_type in _ABSOLUTE_AMOUNT_SOURCES or (
+        equity_fact.source_type == "derived" and derived_equity_is_absolute
+    )
     if (
-        equity_fact.source_type in _ABSOLUTE_AMOUNT_SOURCES
+        equity_absolute
         and debt_fact.source_type in _ABSOLUTE_AMOUNT_SOURCES
         and equity_fact.unit == debt_fact.unit
     ):
@@ -1489,7 +1547,15 @@ class MetricCalculationService:
                 best_tax_trace = tax_trace
                 best_gated = gated
                 continue
-            if _capital_scale_conflict(facts["equity_value"], facts["total_debt"]):
+            equity_fact = facts["equity_value"]
+            if _capital_scale_conflict(
+                equity_fact,
+                facts["total_debt"],
+                derived_equity_is_absolute=(
+                    equity_fact.source_type == "derived"
+                    and _derived_cap_has_absolute_basis(db, company)
+                ),
+            ):
                 # market_cap viene de market data en unidades absolutas;
                 # total_debt ESEF puede llegar escalado (scale no se conserva).
                 # Sumarlos sin reconciliar daba Dw ~= 1,5e-6 en un emisor
