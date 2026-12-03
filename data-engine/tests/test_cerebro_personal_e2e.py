@@ -601,3 +601,27 @@ def test_unanchored_months_year_edge_cases():
     assert unm("nov 2026", "hito en octubre") == [11]
     # El lookbehind (?<!\w) evita que «septiembre2026» o «xoct 2026» anclen.
     assert unm("xoct 2026", "hito en octubre") == []
+
+def test_budget_estimate_and_record_use_unknown_literal_without_provider_model(db, monkeypatch):
+    """Sin modelo en el proveedor: estimate_cost_eur y budget.record reciben el
+    literal «unknown» (no otro texto) y la respuesta aceptada fija model=«llm»."""
+    from app.models.entities import BudgetUsage
+    from app.services.budget import BudgetController
+
+    seen = {}
+    orig_estimate = BudgetController.estimate_cost_eur
+
+    def spy_estimate(model, input_tokens, output_tokens):
+        seen["model"] = model
+        return orig_estimate(model, input_tokens, output_tokens)
+
+    monkeypatch.setattr(BudgetController, "estimate_cost_eur", staticmethod(spy_estimate))
+    provider = NoModelEchoProvider(reply="ASTS pesa 40,0 % (cartera) y un 7 % de riesgo extra.")
+    resp = _ask(db, "¿qué riesgo tengo?", provider)
+    # or "llm" del return de _response (observable en ChatResponse.model).
+    assert resp.model == "llm"
+    # or "unknown" en estimate_cost_eur.
+    assert seen["model"] == "unknown"
+    # or "unknown" en budget.record: la fila de presupuesto escribe «unknown».
+    rows = db.query(BudgetUsage).filter_by(workflow="chat_personal").all()
+    assert rows and all(r.model == "unknown" for r in rows)
