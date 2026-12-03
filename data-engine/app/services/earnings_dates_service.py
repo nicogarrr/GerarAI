@@ -251,6 +251,10 @@ def refresh_earnings_dates(
             skipped.append(ticker)
         if _us_listed(company):
             us.add(ticker)
+    # Cerrar la transaccion de lectura antes de salir a la red: con 353
+    # empresas el refresco tarda y Postgres mataba la conexion por
+    # idle_in_transaction_session_timeout. No hay escrituras propias aun.
+    db.rollback()
     try:
         yahoo = yahoo_fetcher(yahoo_symbols) if yahoo_symbols else {}
     except Exception as exc:  # noqa: BLE001 - una fuente caida nunca tira la otra
