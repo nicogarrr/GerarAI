@@ -34,6 +34,24 @@ describe('Restablecer contraseña: errores accesibles', () => {
         expect(next).toHaveFocus();
     });
 
+    it('en éxito no se llama a focus() (el campo se deshabilita y se redirige)', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            mocks.resetPasswordWithToken.mockResolvedValue({ success: true, message: 'Contraseña actualizada.' });
+            render(<ResetPasswordForm token="tok123" linkError={false} />);
+            const next = screen.getByLabelText('Contraseña nueva');
+            fireEvent.change(next, { target: { value: 'abcdefgh' } });
+            fireEvent.change(screen.getByLabelText('Repite la contraseña nueva'), { target: { value: 'abcdefgh' } });
+            const focus = vi.spyOn(HTMLInputElement.prototype, 'focus');
+            await act(async () => { fireEvent.submit(next.closest('form') as HTMLFormElement); });
+            expect(screen.getByRole('status')).toHaveTextContent('Contraseña actualizada.');
+            expect(focus).not.toHaveBeenCalled();
+            focus.mockRestore();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('sin error la contraseña nueva solo enlaza su pista y la repetición no enlaza nada', () => {
         render(<ResetPasswordForm token="tok123" linkError={false} />);
         const hint = document.getElementById('reset-new-password-hint');
