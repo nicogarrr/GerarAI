@@ -393,6 +393,47 @@ def unanchored_months(answer: str, context_text: str) -> list[int]:
     return sorted(_months_of(answer) - context_months)
 
 
+# Atribucion superlativa de peso: «tu mayor posicion/peso es TICKER». Estrecho
+# a proposito (solo «mayor posicion»/«mayor peso»): «mayor riesgo» no es una
+# afirmacion de peso y queda fuera; la primera sigla tras la frase se toma
+# como el ticker atribuido. COTA SUPERIOR declarada en superlative_weight_mismatch.
+_SUPERLATIVE_WEIGHT_RE = re.compile(
+    r"\bmayor (?:posición|peso)\b[^.\n]{0,40}?(\b[A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?\b)"
+)
+# Lineas de posicion del pack: «- ASTS (AST SpaceMobile), peso 40,0 %, ...».
+_PACK_WEIGHT_RE = re.compile(
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) \([^)]*\), peso ([\d.,]+) %"
+)
+
+
+def superlative_weight_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos como «mayor posicion/peso» sin serlo en el contexto.
+
+    Las guardas anclan cifras y siglas una a una, pero no la ATRIBUCION:
+    «tu mayor posicion es BN con un 40,0 %» pasa con un pack donde BN pesa
+    un 25,0 % y ASTS un 40,0 %. Cada afirmacion «mayor posicion/peso ... TICKER»
+    se contrasta con las lineas de posicion del pack: el ticker atribuido debe
+    tener el peso maximo (con la tolerancia de redondeo de siempre, que cubre
+    empates). Un ticker atribuido que el pack no pesa no se juzga aqui (si es
+    ajeno ya lo cuenta la serie de siglas). COTA SUPERIOR: el patron es
+    estrecho (otros ordenes de frase no se miden: se mide de menos), y un pack
+    sin lineas de posicion no ancla. Solo MIDE: devuelve siglas, nunca texto.
+    """
+    weights: dict[str, float] = {}
+    for match in _PACK_WEIGHT_RE.finditer(context_text or ""):
+        value = _parse_number(match.group(2))
+        if value is not None:
+            weights[match.group(1)] = value
+    if not weights:
+        return []
+    top = max(weights.values())
+    loose = []
+    for match in _SUPERLATIVE_WEIGHT_RE.finditer(answer or ""):
+        ticker = match.group(1)
+        if ticker in weights and top - weights[ticker] > max(0.011, 0.005 * top):
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -876,6 +917,15 @@ async def answer_personal_question(
                            len(flipped), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_signos_fallo")
+    try:
+        wrong_top = superlative_weight_mismatch(text, context_text)
+        if wrong_top:
+            # Cota superior (patron estrecho, pack sin posiciones no ancla):
+            # grep «superlativo_no_anclado».
+            logger.warning("cerebro personal: superlativo_no_anclado n=%s modelo=%s",
+                           len(wrong_top), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_superlativos_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
