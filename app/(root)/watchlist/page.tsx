@@ -688,8 +688,8 @@ export default async function WatchlistPage({
                             </TableHeader>
                             <TableBody className="block space-y-3 xl:table-row-group xl:space-y-0">
                                 {displayStocks.map((baseStock, index) => streamEntry(baseStock, index, (stock) => (
-                                    <WatchlistEntry as="tr" symbol={stock.symbol} key={stock.symbol} className="block rounded-xl border border-gray-700/60 bg-gray-900/60 p-3 xl:table-row xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:p-0 xl:transition-colors xl:hover:bg-gray-800/30">
-                                        <TableCell className="block min-w-0 xl:table-cell">
+                                    <WatchlistEntry as="tr" symbol={stock.symbol} key={stock.symbol} className="grid grid-cols-2 gap-x-3 gap-y-2 max-xl:[&>td]:p-0 rounded-xl border border-gray-700/60 bg-gray-900/60 p-3 xl:table-row xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:p-0 xl:transition-colors xl:hover:bg-gray-800/30">
+                                        <TableCell className="col-span-2 block min-w-0 xl:col-span-1 xl:table-cell">
                                             <div className="flex min-w-0 items-center gap-3">
                                                 <CompanyLogo ticker={stock.quoteSymbol ?? stock.symbol} loading="lazy" name={stock.name} className="size-11 shrink-0 rounded-lg xl:size-10" />
                                                 <div className="min-w-0 flex-1">

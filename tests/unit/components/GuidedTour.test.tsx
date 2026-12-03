@@ -14,6 +14,9 @@ vi.mock('next/navigation', () => ({
     useSearchParams: () => currentParams,
 }));
 
+const openBrain = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/brain/open-brain', () => ({ openBrain }));
+
 import GuidedTour from '@/components/GuidedTour';
 import { tourDoneKey } from '@/lib/home/tour-state';
 
@@ -21,6 +24,7 @@ describe('GuidedTour', () => {
     beforeEach(() => {
         window.localStorage.clear();
         push.mockClear();
+        openBrain.mockClear();
         currentParams = new URLSearchParams();
         currentPathname = '/inicio';
     });
@@ -36,6 +40,21 @@ describe('GuidedTour', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
         expect(screen.getByText('Paso 2 de 6')).toBeInTheDocument();
         expect(push).toHaveBeenCalledWith('/discover');
+    });
+
+    it('el paso Cerebro abre el chat del Cerebro al llegar y ningún otro paso lo hace', () => {
+        render(<GuidedTour userId="u1" />);
+        const next = () => fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+        next();
+        next();
+        expect(screen.getByText('Paso 3 de 6')).toBeInTheDocument();
+        expect(openBrain).not.toHaveBeenCalled();
+        next();
+        expect(screen.getByText('Paso 4 de 6')).toBeInTheDocument();
+        expect(openBrain).toHaveBeenCalledTimes(1);
+        next();
+        expect(screen.getByText('Paso 5 de 6')).toBeInTheDocument();
+        expect(openBrain).toHaveBeenCalledTimes(1);
     });
 
     it('«Saltar tour» oculta y persiste la marca por usuario', () => {
