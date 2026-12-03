@@ -142,3 +142,17 @@ def test_short_token_lado_inverso_no_rechaza_q6():
         company_name="IBM International Holdings", exchange="BME", sec_entity_name="IBM Corp"
     ) is None
     assert sec_name_related_to_card("IBM Corp", "IBM") is True
+
+
+def test_q6_pin_related_token_ambiguo_en_ambas_direcciones():
+    """Pin fino del mutante Q6 (auditor 2, backlog #6662): la sigla-token
+    ambigua queda rechazada en AMBAS direcciones del helper, no solo como
+    ficha corta dentro de la razón social SEC."""
+    from app.services.company_identity_verification import sec_name_related_to_card
+    assert sec_name_related_to_card("AI", "C3.ai, Inc.") is False
+    assert sec_name_related_to_card("C3.ai, Inc.", "AI") is False
+    assert sec_name_related_to_card("IT", "Illinois Tool Works Inc.") is False
+    assert sec_name_related_to_card("Illinois Tool Works Inc.", "IT") is False
+    # Y el legítimo sigue pasando en ambas direcciones
+    assert sec_name_related_to_card("Banco Bilbao Vizcaya Argentaria, S.A.", "BBVA") is True
+    assert sec_name_related_to_card("BBVA", "Banco Bilbao Vizcaya Argentaria, S.A.") is True
