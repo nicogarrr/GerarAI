@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -28,7 +29,7 @@ def _entries(script, ids=None):
 
 def _ok(script, entry):
     suffix = Path(entry.inbox_filename).suffix
-    return 200, ("application/pdf" if suffix == ".pdf" else "text/html; charset=utf-8"), b"x"
+    return 200, ("application/pdf" if suffix == ".pdf" else "text/html; charset=utf-8"), b"x", ""
 
 
 def test_link_only_entries_are_never_in_the_plan(script):
@@ -81,7 +82,7 @@ def test_robots_refusal_blocks_the_request(script, tmp_path):
 def test_bad_responses_are_failed_not_saved(script, tmp_path, response):
     entries = _entries(script, {"sec-etfs"})  # espera html
     result = script.fetch_missing(
-        entries, tmp_path, http_get=lambda u: response, robots_ok=lambda u: True, sleep=lambda s: None
+        entries, tmp_path, http_get=lambda u: (*response, ""), robots_ok=lambda u: True, sleep=lambda s: None
     )
     assert result["failed"] == ["sec-etfs"]
     assert not (tmp_path / entries[0].inbox_filename).exists()
@@ -93,7 +94,7 @@ def test_http_scheme_is_refused(script, tmp_path):
     result = script.fetch_missing(
         entries,
         tmp_path,
-        http_get=lambda u: (200, "text/html", b"x"),
+        http_get=lambda u: (200, "text/html", b"x", ""),
         robots_ok=lambda u: True,
         sleep=lambda s: None,
     )
@@ -106,9 +107,181 @@ def test_same_host_requests_are_spaced(script, tmp_path):
     script.fetch_missing(
         entries,
         tmp_path,
-        http_get=lambda u: (200, "text/html", b"x"),
+        http_get=lambda u: (200, "text/html", b"x", ""),
         robots_ok=lambda u: True,
         sleep=waits.append,
         delay_s=1.0,
     )
     assert len(waits) == 1 and 0 < waits[0] <= 1.0
+
+
+def _run_one(script, tmp_path, get, robots=lambda u: True):
+    entries = _entries(script, {"sec-etfs"})
+    result = script.fetch_missing(entries, tmp_path, http_get=get, robots_ok=robots, sleep=lambda s: None)
+    return entries[0], result
+
+
+def test_redirect_to_http_is_refused_and_not_followed(script, tmp_path):
+    seen = []
+
+    def get(url):
+        seen.append(url)
+        return 301, "", b"", "http://www.investor.gov/elsewhere"
+
+    entry, result = _run_one(script, tmp_path, get)
+    assert result["refused"] == [entry.id] and len(seen) == 1
+    assert not (tmp_path / entry.inbox_filename).exists()
+
+
+def test_redirect_to_another_host_is_refused(script, tmp_path):
+    seen = []
+
+    def get(url):
+        seen.append(url)
+        return 302, "", b"", "https://evil.example/x.html"
+
+    entry, result = _run_one(script, tmp_path, get)
+    assert result["refused"] == [entry.id] and len(seen) == 1
+
+
+def test_redirect_hop_is_checked_against_robots(script, tmp_path):
+    entries = _entries(script, {"sec-etfs"})
+    first = entries[0].meta.source_uri
+    checked = []
+
+    def robots(url):
+        checked.append(url)
+        return url == first
+
+    def get(url):
+        return 301, "", b"", "/otra-ruta.html"
+
+    result = script.fetch_missing(entries, tmp_path, http_get=get, robots_ok=robots, sleep=lambda s: None)
+    assert result["refused"] == ["sec-etfs"] and len(checked) == 2
+
+
+def test_same_host_https_redirect_is_followed_and_saved(script, tmp_path):
+    entries = _entries(script, {"sec-etfs"})
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        if len(calls) == 1:
+            return 301, "", b"", "/nueva.html"
+        return 200, "text/html", b"ok", ""
+
+    result = script.fetch_missing(
+        entries, tmp_path, http_get=get, robots_ok=lambda u: True, sleep=lambda s: None
+    )
+    assert result["fetched"] == ["sec-etfs"] and calls[1].endswith("/nueva.html")
+
+
+def test_redirect_loop_fails_closed(script, tmp_path):
+    calls = []
+
+    def loop(url):
+        calls.append(url)
+        return 302, "", b"", url
+
+    entry, result = _run_one(script, tmp_path, loop)
+    assert len(calls) == script.MAX_REDIRECTS + 1
+    assert result["failed"] == [entry.id] and not (tmp_path / entry.inbox_filename).exists()
+
+
+def test_body_over_the_cap_is_not_saved(script, tmp_path, monkeypatch):
+    monkeypatch.setattr(script, "MAX_BYTES", 10)
+    entry, result = _run_one(script, tmp_path, lambda url: (200, "text/html", b"x" * 11, ""))
+    assert result["failed"] == [entry.id]
+    entry, result = _run_one(script, tmp_path, lambda url: (200, "text/html", b"x" * 10, ""))
+    assert result["fetched"] == [entry.id]
+
+
+def test_main_without_flags_is_a_dry_run_and_touches_nothing(script, tmp_path, monkeypatch, capsys):
+    def boom(*a, **k):
+        raise AssertionError("no debe tocar red ni BD")
+
+    monkeypatch.setattr(script, "_real_http_get", boom)
+    monkeypatch.setattr(script, "_real_robots_ok", boom)
+    monkeypatch.setattr(script, "ingest_official_sources", boom)
+    monkeypatch.setattr("sys.argv", ["x", "--owner-tenant", "2", "--inbox", str(tmp_path)])
+    script.main()
+    out = json.loads(capsys.readouterr().out)
+    assert out["dry_run"] is True and len(out["plan"]) == 16 and "fetch" not in out
+    assert not list(tmp_path.iterdir())
+
+
+def test_main_fetch_exits_nonzero_when_something_is_refused(script, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(script, "_real_robots_ok", lambda u: False)
+    monkeypatch.setattr(script, "_real_http_get", lambda u: (_ for _ in ()).throw(AssertionError("red")))
+    monkeypatch.setattr("sys.argv", ["x", "--owner-tenant", "2", "--inbox", str(tmp_path), "--fetch"])
+    with pytest.raises(SystemExit) as exc:
+        script.main()
+    assert exc.value.code == 1
+    assert json.loads(capsys.readouterr().out)["dry_run"] is False
+
+
+@pytest.fixture
+def pdb():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models.entities import Base
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+
+
+def _src(entry, tenant, status="queued"):
+    from app.models.knowledge_rag import KnowledgeRagSource
+
+    return KnowledgeRagSource(
+        tenant_id=tenant,
+        sha256=entry.id.ljust(64, "0")[:64],
+        title=entry.id,
+        source_uri=entry.meta.source_uri,
+        filename=entry.inbox_filename,
+        language="es",
+        doc_type="guide",
+        corpus="evergreen",
+        rights=entry.rights,
+        status=status,
+        warnings=[],
+    )
+
+
+def test_index_pending_indexes_private_and_public_with_their_own_tenant(script, pdb, tmp_path):
+    entries = _entries(script, {"sec-etfs", "cnmv-guia-etf"})
+    pub, priv = entries[0], entries[1]
+    assert pub.id == "sec-etfs" or priv.id == "sec-etfs"
+    for e in entries:
+        (tmp_path / e.inbox_filename).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / e.inbox_filename).write_bytes(b"x")
+    pdb.add_all([_src(pub, None), _src(priv, 2)])
+    pdb.commit()
+    tenants = {}
+
+    def index_fn(db, source_id, path):
+        tenants[source_id] = db.info.get("tenant_id")
+        return {"status": "indexed"}
+
+    out = script.index_pending(pdb, entries, tmp_path, index_fn=index_fn, max_mb=5)
+    assert len(out["indexed"]) == 2 and not out["errors"] and not out["not_in_queue"]
+    by_title = {i["title"]: tenants[i["source_id"]] for i in out["indexed"]}
+    assert by_title["cnmv-guia-etf"] == 2 and by_title["sec-etfs"] is None
+    assert "tenant_id" not in pdb.info
+
+
+def test_index_pending_reports_what_is_not_queued_and_errors(script, pdb, tmp_path):
+    entries = _entries(script, {"sec-etfs", "cnmv-guia-etf", "sec-fund-fees"})
+    by_id = {e.id: e for e in entries}
+    (tmp_path / by_id["cnmv-guia-etf"].inbox_filename).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / by_id["cnmv-guia-etf"].inbox_filename).write_bytes(b"x")
+    pdb.add_all([_src(by_id["cnmv-guia-etf"], 2), _src(by_id["sec-etfs"], None, status="indexed")])
+    pdb.commit()
+    out = script.index_pending(
+        pdb, entries, tmp_path, index_fn=lambda *a: (_ for _ in ()).throw(RuntimeError("x")), max_mb=5
+    )
+    assert out["not_in_queue"] == ["sec-fund-fees"]  # el ya indexado no cuenta como fallo
+    assert [e["title"] for e in out["errors"]] == ["cnmv-guia-etf"] and not out["indexed"]
