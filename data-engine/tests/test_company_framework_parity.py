@@ -7,6 +7,7 @@ import pytest
 
 from app.models import Company
 from app.services.company_framework import resolve_company_framework
+from app.services.declared_input_service import DeclaredInputService
 from app.services.driver_operating_model import FORMULAS, DriverOperatingModel
 
 
@@ -153,3 +154,39 @@ def test_asts_keeps_space_network_and_its_eight_inputs() -> None:
         "price_per_gb",
     )
     assert len(FORMULAS["space_network"].inputs) == 8
+
+
+def _nvda() -> Company:
+    return _company(
+        "NVDA",
+        company_type="ai_big_tech",
+        industry="Semiconductors",
+        tags=["ai", "semiconductors", "quality"],
+    )
+
+
+def test_semiconductor_industry_is_not_saas_despite_the_ai_tag() -> None:
+    """NVDA: «Datos que faltan» pedia metricas SaaS (arpu, arr, cloud_cost)."""
+    assert "ai" in _nvda().factor_tags
+    assert resolve_company_framework(_nvda()).key == "generic_fcf"
+
+
+def test_semiconductor_tag_alone_is_not_saas() -> None:
+    company = _company("ZZSEMI", industry="Unknown", tags=["semiconductors", "ai"])
+    assert resolve_company_framework(company).key == "generic_fcf"
+
+
+def test_semiconductor_equipment_industry_is_not_saas() -> None:
+    company = _company("ZZEQ", industry="Semiconductor Equipment & Materials", tags=["ai"])
+    assert resolve_company_framework(company).key == "generic_fcf"
+
+
+def test_nvda_missing_inputs_do_not_ask_for_saas_metrics() -> None:
+    required = DeclaredInputService.required_inputs(resolve_company_framework(_nvda()))
+    assert required
+    assert not {"arpu", "arr", "cloud_cost", "retention", "customers"} & set(required)
+
+
+def test_real_saas_keeps_the_software_ai_framework() -> None:
+    company = _company("ZZSAAS", company_type="software_ai", industry="Software", tags=["ai", "software"])
+    assert resolve_company_framework(company).key == "software_ai"
