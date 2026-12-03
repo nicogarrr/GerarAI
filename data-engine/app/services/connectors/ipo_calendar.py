@@ -108,19 +108,22 @@ def _unique_deals(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     # Sin dealID, la fila ``upcoming`` (fecha PREVISTA) y la ``priced`` (fecha
     # real) de la misma salida no comparten fecha y quedaban las dos: la salida
     # ya fijada (p. ej. RACV) seguia en "proximas" con una fecha pasada. Un
-    # ``upcoming`` sin dealID con el mismo simbolo y empresa que un ``priced``
-    # es esa misma salida. Entre ``upcoming`` no se funde nada.
+    # ``upcoming`` sin dealID con el mismo simbolo y empresa (no vacia) que un
+    # ``priced`` es esa misma salida. Sin empresa no hay prueba de identidad:
+    # coincidir solo en simbolo no basta. Entre ``upcoming`` no se funde nada.
     priced_names = {
         (e["symbol"], (e["company"] or "").strip().lower())
         for e in events
         if e.get("status") == "priced" and e["symbol"]
     }
     for event in sorted(events, key=lambda e: 0 if e.get("status") == "priced" else 1):
+        company = (event["company"] or "").strip().lower()
         if (
             event.get("status") == "upcoming"
             and not event.get("deal_id")
             and event["symbol"]
-            and (event["symbol"], (event["company"] or "").strip().lower()) in priced_names
+            and company
+            and (event["symbol"], company) in priced_names
         ):
             continue
         key = event.get("deal_id") or (event["symbol"], event["company"], event["date"])

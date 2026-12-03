@@ -67,3 +67,39 @@ def test_unrelated_upcoming_without_deal_id_survives():
         {'deal_id': None, 'symbol': None, 'company': 'Racv Corp', 'date': '2026-12-11', 'status': 'upcoming'},
     ]
     assert len(ipo._unique_deals(events)) == 3
+
+
+def test_same_symbol_distinct_company_is_not_merged():
+    """D1: mismo simbolo y empresa distinta no es la misma salida."""
+    events = [
+        {'deal_id': None, 'symbol': 'RACV', 'company': 'Racv Corp', 'date': '2026-11-20', 'status': 'priced'},
+        {'deal_id': None, 'symbol': 'RACV', 'company': 'Racv Holdings', 'date': '2026-11-27', 'status': 'upcoming'},
+    ]
+    assert len(ipo._unique_deals(events)) == 2
+
+
+def test_upcoming_with_deal_id_survives_unidentified_priced_twin():
+    """D2: un upcoming CON dealID nunca se descarta, aunque coincida todo."""
+    events = [
+        {'deal_id': None, 'symbol': 'ABC', 'company': 'Example', 'date': '2026-11-20', 'status': 'priced'},
+        {'deal_id': 'deal-9', 'symbol': 'ABC', 'company': 'Example', 'date': '2026-11-27', 'status': 'upcoming'},
+    ]
+    assert len(ipo._unique_deals(events)) == 2
+
+
+def test_empty_company_does_not_merge_by_symbol_alone():
+    """Empresa vacia en ambos lados: coincidir solo en simbolo no prueba nada."""
+    events = [
+        {'deal_id': None, 'symbol': 'RACV', 'company': '', 'date': '2026-11-20', 'status': 'priced'},
+        {'deal_id': None, 'symbol': 'RACV', 'company': None, 'date': '2026-11-27', 'status': 'upcoming'},
+    ]
+    assert len(ipo._unique_deals(events)) == 2
+
+
+def test_statusless_twin_of_priced_deal_is_preserved():
+    """Sin status no se puede clasificar la fila: se conserva."""
+    events = [
+        {'deal_id': None, 'symbol': 'RACV', 'company': 'Racv Corp', 'date': '2026-11-20', 'status': 'priced'},
+        {'deal_id': None, 'symbol': 'RACV', 'company': 'Racv Corp', 'date': '2026-11-27'},
+    ]
+    assert len(ipo._unique_deals(events)) == 2
