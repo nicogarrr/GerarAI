@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import tenant_filters
 from app.models import CalculatedMetric, Company
 from app.services.inferred_input_service import InferredInputService, pick_rate_pair
 from app.valuation.adr_ratios import table_adr_ratio
@@ -43,12 +44,20 @@ def traceable_wacc(
     The valuation engines must prefer it over the tag-based policy default so
     the same company is not discounted at 10% and 6.2% depending on which
     module answers.
+
+    ``calculated_metrics`` es TenantOwned pero la empresa es global: sin el
+    predicado explícito, una sesión sin tenant (o un criteria perdido) leía
+    el WACC más reciente de CUALQUIER tenant (sonda medida: 0,12 del tenant
+    2 en vez del 0,07 propio). Segunda capa obligatoria según
+    app/core/tenancy.py: con tenant en sesión el resultado es idéntico; sin
+    tenant y auth obligatoria falla cerrado en vez de leer cruzado.
     """
     conditions = [
         CalculatedMetric.company_id == company.id,
         CalculatedMetric.metric == "wacc",
         CalculatedMetric.status == "ok",
         CalculatedMetric.value.is_not(None),
+        *tenant_filters(db, CalculatedMetric),
     ]
     if as_of is not None:
         # Con cutoff, un WACC calculado DESPUES de esa fecha es lookahead.
