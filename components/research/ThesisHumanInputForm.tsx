@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { parseLocalizedNumberDetailed } from '@/lib/format';
 import { submitThesisHumanInput } from '@/lib/actions/research.actions';
 import { Button } from '@/components/ui/button';
@@ -12,12 +12,16 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Solo el valor numérico se valida en cliente: ese error se marca en su campo; los del servidor no apuntan a un campo.
+  const [valueInvalid, setValueInvalid] = useState(false);
+  const valueRef = useRef<HTMLInputElement>(null);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
     setPending(true);
     setError(null);
+    setValueInvalid(false);
     setMessage(null);
     try {
       const formData = new FormData(event.currentTarget);
@@ -29,6 +33,8 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
         setError(parsedValue.error === 'ambiguous'
           ? t('research.thesisHumanInput.ambiguous')
           : t('research.thesisHumanInput.invalid'));
+        setValueInvalid(true);
+        valueRef.current?.focus();
         setPending(false);
         return;
       }
@@ -68,7 +74,17 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
           <label className="text-xs text-gray-300">{t('research.thesisHumanInput.value')}
             {/* type="text" (no "number"): el input numérico rechaza la coma
                 decimal es-ES; inputMode conserva el teclado numérico. */}
-            <input name="value" type="text" inputMode="decimal" required className={inputClass} />
+            <input
+              ref={valueRef}
+              name="value"
+              type="text"
+              inputMode="decimal"
+              required
+              className={inputClass}
+              aria-invalid={valueInvalid || undefined}
+              aria-describedby={valueInvalid ? 'thesis-human-input-error' : undefined}
+              onChange={() => { if (valueInvalid) { setValueInvalid(false); setError(null); } }}
+            />
           </label>
         </div>
         <label className="block text-xs text-gray-300">{t('research.thesisHumanInput.source')}
@@ -79,7 +95,7 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
         </label>
         <Button type="submit" disabled={pending}>{pending ? t('research.thesisHumanInput.saving') : t('research.thesisHumanInput.save')}</Button>
         {message ? <p role="status" className="text-sm text-teal-300">{message}</p> : null}
-        {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
+        {error ? <p id="thesis-human-input-error" role="alert" className="text-sm text-red-300">{error}</p> : null}
       </form>
     </details>
   );
