@@ -47,6 +47,11 @@ export const BACKEND_ERROR_THESIS_KEY_LITERALS = [
   'errors.backendThesis.generationFailedRef',
 ] as const;
 
+export const BACKEND_ERROR_ADMISSION_KEY_LITERALS = [
+  'errors.backendAdmission.concurrentTenant',
+  'errors.backendAdmission.capacityBusy',
+] as const;
+
 /** Mensaje exacto del motor (en minúsculas) → clave de diccionario. */
 const VALIDATION_MESSAGES: [string, ValidationKey][] = [
   ['currency must be a currency code such as eur, usd or gbp', 'currencyCode'],
@@ -65,6 +70,7 @@ const VALIDATION_MESSAGES: [string, ValidationKey][] = [
 // el recuento de literales.
 const validationTexts: { [key: string]: string } = esErrors.backendValidation;
 const thesisTexts: { [key: string]: string } = esErrors.backendThesis;
+const admissionTexts: { [key: string]: string } = esErrors.backendAdmission;
 
 const GENERIC = 'No se pudo completar la operación. Inténtalo de nuevo.';
 const ENGINE_DOWN = 'El motor de análisis no responde ahora mismo. Reintenta en unos segundos.';
@@ -92,9 +98,6 @@ const EXACT: Record<string, string> = {
   'year must be between 2000 and 2200': 'El año debe estar entre 2000 y 2200.',
   'fiscal_year must be between 2000 and 2200': 'El año fiscal debe estar entre 2000 y 2200.',
   'rate limit exceeded': 'Demasiadas peticiones. Espera un momento y reintenta.',
-  // Compuerta de admision del motor (429/503): hay otras consultas en curso, no es una caida.
-  'too many concurrent tenant requests': 'Hay varias consultas en curso. Espera unos segundos y reintenta.',
-  'database request capacity busy': 'El motor está atendiendo muchas consultas a la vez. Espera unos segundos y reintenta.',
   'quantity must be positive and price cannot be negative': 'La cantidad debe ser positiva y el precio no puede ser negativo.',
   'fees cannot be negative': 'Las comisiones no pueden ser negativas.',
   'authentication backend unavailable': 'El servicio de autenticación no está disponible ahora mismo. Reintenta en unos segundos.',
@@ -108,6 +111,10 @@ for (const [message, key] of VALIDATION_MESSAGES) EXACT[message] = validationTex
 
 // Huecos de tesis (2026-11-14), también desde el diccionario.
 EXACT['expert team is off'] = thesisTexts.expertTeamOff;
+
+// Compuerta de admision del motor (429/503): hay otras consultas en curso, no es una caida.
+EXACT['too many concurrent tenant requests'] = admissionTexts.concurrentTenant;
+EXACT['database request capacity busy'] = admissionTexts.capacityBusy;
 
 /** Sujeto de «X not found» → español. */
 const NOT_FOUND_SUBJECT: Record<string, string> = {

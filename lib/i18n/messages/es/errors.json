@@ -97,5 +97,9 @@
     "title": "título",
     "text": "texto",
     "operator": "operador"
+  },
+  "backendAdmission": {
+    "concurrentTenant": "Hay varias consultas en curso. Espera unos segundos y reintenta.",
+    "capacityBusy": "El motor está atendiendo muchas consultas a la vez. Espera unos segundos y reintenta."
   }
 }
