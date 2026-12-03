@@ -1427,3 +1427,9 @@ def test_field_figure_probe_judges_stuck_pct_on_fundamental():
     )
     assert _fieldm("El margen de FCF de META es del 12,5% segun las cuentas reportadas.", facts) == ["que_sabemos"]
     assert _fieldm("El margen de FCF de META es del 25,0% segun las cuentas reportadas.", facts) == []
+
+
+def test_field_figure_probe_ignores_last_price_form():
+    # Cota declarada: «ultimo precio registrado» no es etiqueta del paquete
+    # (la fecha se interpone entre etiqueta y cifra): no se mide.
+    assert _fieldm("El ultimo precio registrado de META fue 999.00 USD el 3 de diciembre de 2026.") == []
