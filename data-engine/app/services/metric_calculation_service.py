@@ -202,6 +202,10 @@ METRIC_DEFINITIONS: dict[str, MetricFormula] = {
 }
 
 
+# |ROIC| > 200 % = fuera de rango fiable (denominador casi nulo).
+ROIC_MAX_RELIABLE_ABS = Decimal("2")
+
+
 @dataclass
 class MetricResult:
     metric: str
@@ -587,6 +591,11 @@ class MetricCalculationService:
             reason = "zero_or_invalid_denominator"
         elif denominator < 0 and metric in POSITIVE_DENOMINATOR_METRICS:
             reason = "non_positive_denominator"
+        elif metric in {"roic", "roic_adjusted"} and abs(numerator / denominator) > ROIC_MAX_RELIABLE_ABS:
+            # Capital invertido cercano a cero (o negativo con NOPAT alto) da
+            # ROIC de miles de %: no es una lectura fiable, es un artefacto del
+            # denominador. Se declara «sin dato», nunca el cociente.
+            reason = "roic_out_of_reliable_range"
         else:
             reason = None
         if reason is not None:
