@@ -6,7 +6,7 @@ import { changeDirection, changeToneClass } from '@/lib/format';
 import type { Metadata } from 'next';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { getWatchlistState, getWatchlistEntryData, getWatchlistMonitor, type WatchlistEntryData, type WatchlistMonitorItem } from '@/lib/actions/watchlist.actions';
+import { getWatchlistState, getWatchlistThesisCoverage, getWatchlistEntryData, getWatchlistMonitor, type WatchlistEntryData, type WatchlistMonitorItem } from '@/lib/actions/watchlist.actions';
 import { getResearchCompaniesBasics, getResearchCompanyBasics, type ResearchCompanyBasics } from '@/lib/actions/market-workspace.actions';
 import { getProfile } from '@/lib/actions/finnhub.actions';
 import { isTickerNotFound } from '@/lib/watchlist/lookup-status';
@@ -163,7 +163,7 @@ export default async function WatchlistPage({
     const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, na: NA } = await getFormat();
     // A9: tipos de la cartera para convertir el objetivo de analistas de un ADR
     // (USD) a la divisa de la fila, como ya hace Cartera.
-    const [{ items: watchlistItems, unavailable }, query, { fxRates, baseCurrency }] = await Promise.all([getWatchlistState(), searchParams, getPortfolioFxContext(userId)]);
+    const [{ items: watchlistItems, unavailable }, query, { fxRates, baseCurrency }, { coverage: thesisCoverage }] = await Promise.all([getWatchlistState(), searchParams, getPortfolioFxContext(userId), getWatchlistThesisCoverage()]);
     const requestedPage = /^\d+$/.test(query.page ?? '') ? Number(query.page) : 1;
     const totalPages = Math.max(1, Math.ceil(watchlistItems.length / PAGE_SIZE));
     const page = Math.min(totalPages, Math.max(1, Number.isSafeInteger(requestedPage) ? requestedPage : 1));
@@ -602,6 +602,12 @@ export default async function WatchlistPage({
                 </Card>
             ) : (
                 <>
+                    {thesisCoverage && thesisCoverage.evaluated > 0 ? (
+                        <p className="mb-2 text-xs text-gray-400">
+                            {t('watchlist.page.thesisCoverage', { covered: thesisCoverage.covered, evaluated: thesisCoverage.evaluated, pct: thesisCoverage.coverage_pct })}
+                            {thesisCoverage.generating > 0 ? t('watchlist.page.thesisCoverageGenerating', { count: thesisCoverage.generating }) : null}
+                        </p>
+                    ) : null}
                     <nav aria-label={t('watchlist.page.pagesNav')} className="flex flex-nowrap items-center justify-between gap-2 text-xs text-gray-400">
                         <WatchlistCount symbols={watchlistItems.map((item) => item.symbol)} page={page} totalPages={totalPages} />
                         {/* Ordenar también sin cabeceras de tabla (móvil/tablet con tarjetas): menú de enlaces, sin JS. */}

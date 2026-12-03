@@ -74,6 +74,22 @@ export async function getWatchlist(): Promise<{ symbol: string; addedAt: Date }[
     return (await getWatchlistState()).items;
 }
 
+type ThesisCoverage = components['schemas']['ThesisCoverageOut'];
+
+// Cobertura agregada de tesis de los valores seguidos: la métrica visible al
+// entrar («tesis de SUS valores al entrar», aprobado 1-dic-2026).
+export async function getWatchlistThesisCoverage(): Promise<{ coverage: ThesisCoverage | null; unavailable: boolean }> {
+    try {
+        await getUserId();
+        const coverage = await researchRequest<ThesisCoverage>('/api/watchlist/thesis-coverage');
+        if (!coverage || typeof coverage.coverage_pct !== 'number') return { coverage: null, unavailable: true };
+        return { coverage, unavailable: false };
+    } catch (error) {
+        console.error('getWatchlistThesisCoverage error:', error);
+        return { coverage: null, unavailable: true };
+    }
+}
+
 // Añadir a watchlist
 export async function addToWatchlist(symbol: string, company?: string): Promise<WatchlistMutationResult> {
     try {

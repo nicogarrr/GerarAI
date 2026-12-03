@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.models import WatchItem, WorkflowRun
+from app.models import Company, Position, ThesisVersion, WatchItem, WorkflowRun
 from app.services.thesis_job_service import (
     WORKFLOW_NAME,
     _lock_generation,
@@ -13,6 +13,14 @@ from app.services.thesis_job_service import (
 )
 
 DAILY_LIMIT = 20
+
+# Las primeras empresas que sigue un tenant son su experiencia de entrada
+# (valor de cliente aprobado 1-dic-2026: «tesis de SUS valores al entrar»):
+# su tesis se encola al momento, sin esperar al tope diario ni al barrido
+# nocturno. Acotado: como mucho N generaciones extra por tenant.
+ONBOARDING_PRIORITY_LIMIT = 20
+
+ACTIVE_RUN_STATUSES = {"queued", "running", "retrying", "dispatch_failed"}
 
 
 def enqueue_tracked_analysis(db: Session, ticker: str) -> None:
@@ -34,7 +42,7 @@ def enqueue_tracked_analysis(db: Session, ticker: str) -> None:
     if latest is not None:
         created = latest.created_at
         created = created.replace(tzinfo=UTC) if created.tzinfo is None else created.astimezone(UTC)
-        if latest.status in {"queued", "running", "retrying", "dispatch_failed"} or created.date() == now.date():
+        if latest.status in ACTIVE_RUN_STATUSES or created.date() == now.date():
             return
     count = db.scalar(select(func.count()).select_from(WorkflowRun).where(
         WorkflowRun.workflow_name == WORKFLOW_NAME,
@@ -42,9 +50,117 @@ def enqueue_tracked_analysis(db: Session, ticker: str) -> None:
         WorkflowRun.input_payload['tracked'].as_boolean().is_(True),
         WorkflowRun.created_at >= now.replace(hour=0, minute=0, second=0, microsecond=0),
     )) or 0
-    if count >= DAILY_LIMIT:
+    if count >= DAILY_LIMIT and ticker.strip().upper() not in _onboarding_priority_symbols(db, tenant):
         return
     enqueue_generation(db, ticker, request_id=f'tracked:{now.date()}', tracked=True)
+
+
+def _onboarding_priority_symbols(db: Session, tenant) -> set[str]:
+    """Los primeros N simbolos seguidos por el tenant (watchlist o cartera)."""
+    candidates: list[tuple[str, object]] = []
+    for symbol, created in db.execute(
+        select(WatchItem.symbol, WatchItem.created_at).where(WatchItem.tenant_id == tenant)
+    ):
+        candidates.append((symbol.strip().upper(), created))
+    for ticker, created in db.execute(
+        select(Company.ticker, Position.created_at)
+        .join(Company, Company.id == Position.company_id)
+        .where(Position.tenant_id == tenant, Position.quantity != 0)
+    ):
+        candidates.append((ticker.strip().upper(), created))
+    candidates.sort(key=lambda item: (item[1] is None, item[1], item[0]))
+    ordered: list[str] = []
+    for symbol, _created in candidates:
+        if symbol not in ordered:
+            ordered.append(symbol)
+    return set(ordered[:ONBOARDING_PRIORITY_LIMIT])
+
+
+def _latest_thesis_states(db: Session, tenant, company_ids: list[int]) -> dict[int, tuple]:
+    """(status, created_at) de la ultima version de tesis de cada empresa."""
+    if not company_ids:
+        return {}
+    ranked = select(
+        ThesisVersion.company_id,
+        ThesisVersion.status,
+        ThesisVersion.created_at,
+        func.row_number().over(
+            partition_by=ThesisVersion.company_id, order_by=desc(ThesisVersion.version)
+        ).label("rank_"),
+    ).where(
+        ThesisVersion.tenant_id == tenant,
+        ThesisVersion.company_id.in_(company_ids),
+    ).subquery()
+    return {
+        row.company_id: (row.status, row.created_at)
+        for row in db.execute(select(ranked).where(ranked.c.rank_ == 1)).all()
+    }
+
+
+def thesis_coverage(db: Session) -> dict:
+    """Cobertura de tesis de los valores seguidos por el tenant, agregada y visible.
+
+    covered: la ultima version de tesis existe y no es «datos insuficientes»
+    (cualquier otro estado cuenta, igual que en el backfill nocturno).
+    generating: sin tesis cubierta pero con una corrida activa. El resto,
+    pending. Las filas pausadas no cuentan en el denominador: el usuario
+    decidio pausar su analisis.
+    """
+    empty = {
+        "followed": 0, "paused": 0, "evaluated": 0, "covered": 0,
+        "generating": 0, "insufficient_data": 0, "pending": 0, "coverage_pct": 0.0,
+    }
+    tenant = db.info.get("tenant_id")
+    if tenant is None:
+        return empty
+    items = list(db.scalars(select(WatchItem).where(WatchItem.tenant_id == tenant)).all())
+    if not items:
+        return empty
+    paused_symbols = {item.symbol for item in items if not item.auto_analysis_enabled}
+    symbols = [item.symbol for item in items if item.symbol not in paused_symbols]
+    companies = {
+        c.ticker: c.id
+        for c in db.scalars(select(Company).where(Company.ticker.in_(symbols or [-1]))).all()
+    }
+    latest_thesis = _latest_thesis_states(db, tenant, list(companies.values()))
+    ticker_expr = WorkflowRun.input_payload['ticker'].as_string()
+    ranked_runs = select(
+        ticker_expr.label("ticker"),
+        WorkflowRun.status,
+        func.row_number().over(partition_by=ticker_expr, order_by=desc(WorkflowRun.id)).label("rank_"),
+    ).where(
+        WorkflowRun.tenant_id == tenant,
+        WorkflowRun.workflow_name == WORKFLOW_NAME,
+        ticker_expr.in_(symbols or ['__none__']),
+    ).subquery()
+    active_tickers = {
+        row.ticker
+        for row in db.execute(select(ranked_runs).where(ranked_runs.c.rank_ == 1)).all()
+        if row.status in ACTIVE_RUN_STATUSES
+    }
+    covered = generating = insufficient = pending = 0
+    for symbol in symbols:
+        state = latest_thesis.get(companies.get(symbol))
+        has_thesis = state is not None and state[0] != "insufficient_data"
+        if has_thesis:
+            covered += 1
+        elif symbol in active_tickers:
+            generating += 1
+        elif state is not None:
+            insufficient += 1
+        else:
+            pending += 1
+    evaluated = len(symbols)
+    return {
+        "followed": len(items),
+        "paused": len(paused_symbols),
+        "evaluated": evaluated,
+        "covered": covered,
+        "generating": generating,
+        "insufficient_data": insufficient,
+        "pending": pending,
+        "coverage_pct": round(100.0 * covered / evaluated, 1) if evaluated else 0.0,
+    }
 
 
 def tracked_statuses(db: Session, tickers: list[str]) -> dict[str, dict]:
@@ -134,8 +250,6 @@ def backfill_watchlist_theses(db: Session, *, limit: int = DAILY_LIMIT) -> dict:
     Una fila pausada (auto_analysis_enabled=False) queda fuera de esta pasada;
     no cancela trabajos ya encolados o en ejecucion.
     """
-    from app.models import Company, ThesisVersion
-
     if db.info.get("tenant_id") is None:
         return {"status": "skipped", "reason": "sin tenant"}
     tenant = db.info["tenant_id"]
@@ -150,21 +264,7 @@ def backfill_watchlist_theses(db: Session, *, limit: int = DAILY_LIMIT) -> dict:
     companies = {
         c.ticker: c.id for c in db.scalars(select(Company).where(Company.ticker.in_(symbols))).all()
     }
-    ranked = select(
-        ThesisVersion.company_id,
-        ThesisVersion.status,
-        ThesisVersion.created_at,
-        func.row_number().over(
-            partition_by=ThesisVersion.company_id, order_by=desc(ThesisVersion.version)
-        ).label("rank_"),
-    ).where(
-        ThesisVersion.tenant_id == tenant,
-        ThesisVersion.company_id.in_(list(companies.values()) or [-1]),
-    ).subquery()
-    latest = {
-        row.company_id: (row.status, row.created_at)
-        for row in db.execute(select(ranked).where(ranked.c.rank_ == 1)).all()
-    }
+    latest = _latest_thesis_states(db, tenant, list(companies.values()))
     enqueued: list[str] = []
     skipped: dict[str, str] = {}
     for symbol in symbols:

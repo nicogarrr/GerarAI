@@ -61,7 +61,9 @@
       "shortcut": "You can also open search with Ctrl+K from any screen.",
       "searchCta": "Go to stock search"
     },
-    "pagesNav": "Watchlist pages",
+    "thesisCoverage": "Theses on your companies: {covered} of {evaluated} covered ({pct}%)",
+      "thesisCoverageGenerating": " · {count} generating now",
+      "pagesNav": "Watchlist pages",
     "sortBy": "Sort",
     "prev": "Previous",
     "next": "Next",

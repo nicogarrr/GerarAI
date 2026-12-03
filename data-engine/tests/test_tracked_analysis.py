@@ -202,3 +202,136 @@ def test_backfill_empty_unauthenticated_limit_and_deduplicated(monkeypatch):
         monkeypatch.setattr(tracked, 'enqueue_tracked_analysis', lambda *a: None)
         assert tracked.backfill_watchlist_theses(db)['skipped'] == {'ANY': 'deduplicado'}
     engine.dispose()
+
+
+def _watch(db, symbol, tenant=1, created=None, paused=False):
+    from app.models import WatchItem
+
+    item = WatchItem(tenant_id=tenant, symbol=symbol, auto_analysis_enabled=not paused)
+    if created is not None:
+        item.created_at = created
+    db.add(item)
+    db.commit()
+
+
+def test_onboarding_priority_bypasses_daily_cap_for_first_followed(monkeypatch):
+    """Los primeros simbolos seguidos no esperan al cupo diario (1-dic-2026)."""
+    from datetime import timedelta
+
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Tenant(id=1, external_id='t1'))
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        calls = []
+
+        def enqueue(db, ticker, **kwargs):
+            calls.append(ticker)
+            db.add(WorkflowRun(tenant_id=1, workflow_name=WORKFLOW_NAME, status='succeeded',
+                               input_payload={'ticker': ticker, 'tracked': True}))
+            db.commit()
+
+        monkeypatch.setattr(tracked, 'enqueue_generation', enqueue)
+        monkeypatch.setattr(tracked, 'DAILY_LIMIT', 1)
+        monkeypatch.setattr(tracked, 'ONBOARDING_PRIORITY_LIMIT', 2)
+        now = datetime.now(UTC)
+        _watch(db, 'AAA', created=now - timedelta(days=2))
+        _watch(db, 'BBB', created=now - timedelta(days=1))
+        _watch(db, 'CCC', created=now)
+        tracked.enqueue_tracked_analysis(db, 'AAA')   # llena el cupo (1/1)
+        tracked.enqueue_tracked_analysis(db, 'BBB')   # onboarding n.2: pasa aunque el cupo este lleno
+        tracked.enqueue_tracked_analysis(db, 'CCC')   # tercera seguida: ya no es prioritaria
+        tracked.enqueue_tracked_analysis(db, 'ZZZ')   # no seguida: cupo normal
+        assert calls == ['AAA', 'BBB']
+    engine.dispose()
+
+
+def test_onboarding_priority_includes_portfolio_only_symbols(monkeypatch):
+    """Un valor solo en cartera (sin watchlist) tambien entra en la prioridad."""
+    from datetime import timedelta
+
+    from app.models import Position
+
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Tenant(id=1, external_id='t1'))
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        calls = []
+        monkeypatch.setattr(tracked, 'enqueue_generation', lambda db, ticker, **kw: calls.append(ticker))
+        monkeypatch.setattr(tracked, 'DAILY_LIMIT', 0)
+        monkeypatch.setattr(tracked, 'ONBOARDING_PRIORITY_LIMIT', 1)
+        now = datetime.now(UTC)
+        zz = _company(db, 'ZZ')
+        db.add(Position(tenant_id=1, company_id=zz.id, quantity=0,
+                        created_at=now - timedelta(days=3)))  # sin posicion: no cuenta
+        pp = _company(db, 'PP')
+        db.add(Position(tenant_id=1, company_id=pp.id, quantity=5,
+                        created_at=now - timedelta(days=2)))
+        _watch(db, 'AAA', created=now - timedelta(days=1))
+        _watch(db, 'PP', created=now)  # duplicado watchlist+cartera: cuenta una vez
+        db.commit()
+        tracked.enqueue_tracked_analysis(db, 'AAA')   # watchlist pero segunda en antiguedad
+        tracked.enqueue_tracked_analysis(db, 'PP')    # cartera: la mas antigua con posicion
+        tracked.enqueue_tracked_analysis(db, 'ZZ')    # cantidad cero: no es prioritaria
+        assert calls == ['PP']
+    engine.dispose()
+
+
+def test_thesis_coverage_agrega_estados_visibles():
+    """La metrica distingue cubierta / generando / insuficiente / pendiente y excluye pausadas."""
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add_all([Tenant(id=1, external_id='t1'), Tenant(id=2, external_id='t2')])
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        cov, gen, ins = _company(db, 'COV'), _company(db, 'GEN'), _company(db, 'INS')
+        _thesis(db, cov, 'final', 1)
+        _thesis(db, ins, 'insufficient_data', 1)
+        _thesis(db, gen, 'insufficient_data', 1)  # tesis vieja, pero hay corrida activa: generando
+        db.add(WorkflowRun(tenant_id=1, workflow_name=WORKFLOW_NAME, status='queued',
+                           input_payload={'ticker': 'GEN', 'tracked': True}))
+        db.add(WorkflowRun(tenant_id=1, workflow_name=WORKFLOW_NAME, status='succeeded',
+                           input_payload={'ticker': 'PEN', 'tracked': True}))
+        db.commit()
+        for symbol in ('COV', 'GEN', 'INS', 'PEN'):
+            _watch(db, symbol)
+        _watch(db, 'PAU', paused=True)  # pausada: fuera del denominador
+        # otro usuario con su propia cobertura: no contamina
+        other = _company(db, 'OTH')
+        db.info.update(tenant_id=2, user_id='u2')
+        _thesis(db, other, 'final', 1)
+        _watch(db, 'OTH', tenant=2)
+        db.info.update(tenant_id=1, user_id='u1')
+
+        out = tracked.thesis_coverage(db)
+        assert out == {'followed': 5, 'paused': 1, 'evaluated': 4, 'covered': 1,
+                       'generating': 1, 'insufficient_data': 1, 'pending': 1,
+                       'coverage_pct': 25.0}
+        db.info.update(tenant_id=2, user_id='u2')
+        assert tracked.thesis_coverage(db)['coverage_pct'] == 100.0
+        db.add(Tenant(id=3, external_id='t3'))
+        db.commit()
+        db.info.update(tenant_id=3, user_id='u3')
+        assert tracked.thesis_coverage(db)['followed'] == 0  # sin seguidos: todo a cero
+        db.info.clear()
+        assert tracked.thesis_coverage(db)['evaluated'] == 0
+    engine.dispose()
+
+
+def test_thesis_coverage_route_devuelve_el_agregado():
+    from app.api.routes.watchlist import watchlist_thesis_coverage
+
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Tenant(id=1, external_id='t1'))
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        _watch(db, 'AAA')
+        out = watchlist_thesis_coverage(db)
+        assert out['followed'] == 1 and out['pending'] == 1 and out['coverage_pct'] == 0.0
+    engine.dispose()

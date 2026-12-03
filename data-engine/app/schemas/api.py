@@ -2170,6 +2170,18 @@ class WatchlistAnalysisStateOut(BaseModel):
     missing_inputs: list[str] | None = None
 
 
+class ThesisCoverageOut(BaseModel):
+    """Cobertura agregada de tesis de los valores seguidos (visible al entrar)."""
+    followed: int
+    paused: int
+    evaluated: int
+    covered: int
+    generating: int
+    insufficient_data: int
+    pending: int
+    coverage_pct: float
+
+
 class WatchlistItemOut(BaseModel):
     auto_analysis_enabled: bool = True
     id: int
