@@ -321,3 +321,32 @@ def test_merge_caps_new_events_and_keeps_non_mapping_entries():
     assert merged[0] == "texto heredado"
     assert [item.external_id for item in added] == ["soon", "middle"]
     assert len(merged) == 3
+
+def test_retryable_429_retries_once_without_sleeping_in_tests(monkeypatch):
+    calls: list[int] = []
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(pc.time, "sleep", lambda _seconds: None)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = pc._request_json(client, "POST", pc.USASPENDING_URL, source="test", body={})
+    assert result == {"ok": True}
+    assert len(calls) == 2
+
+
+def test_non_retryable_400_fails_fast(monkeypatch):
+    calls: list[int] = []
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(400, json={"detail": "bad"})
+
+    monkeypatch.setattr(pc.time, "sleep", lambda _seconds: None)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(pc.PublicContractsError, match="HTTP 400"):
+            pc._request_json(client, "POST", pc.USASPENDING_URL, source="test", body={})
+    assert len(calls) == 1

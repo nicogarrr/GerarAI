@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -413,6 +414,22 @@ def _http_client(client: httpx.Client | None) -> Iterator[httpx.Client]:
         yield owned
 
 
+RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+RETRY_BACKOFF_SECONDS = 1.0
+MAX_RETRY_AFTER_SECONDS = 10.0
+
+
+def _retry_delay(response: httpx.Response, attempt: int) -> float:
+    """Retry-After del servidor si es razonable; si no, backoff lineal acotado."""
+    raw = response.headers.get("Retry-After", "").strip()
+    if raw:
+        try:
+            return max(0.0, min(float(raw), MAX_RETRY_AFTER_SECONDS))
+        except ValueError:
+            pass
+    return min(RETRY_BACKOFF_SECONDS * attempt, MAX_RETRY_AFTER_SECONDS)
+
+
 def _request_json(
     client: httpx.Client,
     method: str,
@@ -421,12 +438,20 @@ def _request_json(
     source: str,
     body: Mapping[str, Any] | None = None,
 ) -> Mapping[str, Any]:
-    try:
-        response = client.request(method, url, json=body)
-    except httpx.HTTPError as exc:
-        raise PublicContractsError(f"{source}: error de red: {exc}") from exc
-    if response.status_code != 200:
-        raise PublicContractsError(f"{source}: HTTP {response.status_code}")
+    last_status: int | None = None
+    for attempt in (1, 2):
+        try:
+            response = client.request(method, url, json=body)
+        except httpx.HTTPError as exc:
+            raise PublicContractsError(f"{source}: error de red: {exc}") from exc
+        if response.status_code == 200:
+            break
+        last_status = response.status_code
+        if response.status_code not in RETRYABLE_STATUS_CODES or attempt == 2:
+            raise PublicContractsError(f"{source}: HTTP {response.status_code}")
+        time.sleep(_retry_delay(response, attempt))
+    else:  # pragma: no cover - el bucle siempre rompe o lanza
+        raise PublicContractsError(f"{source}: HTTP {last_status}")
     if len(response.content) > MAX_RESPONSE_BYTES:
         raise PublicContractsError(f"{source}: respuesta demasiado grande")
     try:
