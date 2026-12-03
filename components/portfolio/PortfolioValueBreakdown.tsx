@@ -51,6 +51,9 @@ export function PortfolioValueBreakdown({ summary }: { summary: PortfolioSummary
                     <dd className="mt-1 break-words text-xl font-bold text-white sm:text-2xl">{f.formatMoney(totalValue, baseCurrency)}</dd>
                 </div>
             </dl>
+            {summary.valuedAt ? (
+                <p className="mt-3 text-xs text-gray-500" data-testid="portfolio-valued-at">{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })}</p>
+            ) : null}
             {status === 'incomplete_fx' && <p className="mt-3 text-xs text-amber-300">{ti('portfolio.breakdown.incompleteFx')}</p>}
         </div>
     );

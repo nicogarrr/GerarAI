@@ -17683,6 +17683,17 @@
             "title": "Cash Native",
             "type": "object"
           },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
           "data_as_of": {
             "anyOf": [
               {

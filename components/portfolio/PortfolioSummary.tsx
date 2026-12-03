@@ -77,6 +77,11 @@ export default function PortfolioSummary({ summary }: Props) {
               : ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
           </p>
         )}
+        {!nothingYet && summary.valuedAt ? (
+          <p className="text-xs text-gray-500 mt-1" data-testid="portfolio-valued-at">
+            {ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })}
+          </p>
+        ) : null}
       </div>
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-blue-500/40 transition-colors">

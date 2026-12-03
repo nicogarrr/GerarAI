@@ -594,6 +594,7 @@ def portfolio_summary(db: Session = Depends(get_db)) -> dict:
         "valuation_dates_differ": risk.get("valuation_dates_differ", False),
         "valuation_hold": risk.get("valuation_hold", []),
         "provenance": risk.get("provenance"),
+        "computed_at": risk.get("computed_at"),
     }
 
 
