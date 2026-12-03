@@ -69,6 +69,23 @@ export default function PlanSetupDialog({
     const [open, setOpen] = useState(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // Campo escalar con error (las filas de reparto se anuncian solo con el aviso).
+    const [errorField, setErrorField] = useState<'plan-monthly' | 'plan-currency' | 'plan-horizon' | null>(null);
+    const fieldFail = (message: string, field: 'plan-monthly' | 'plan-currency' | 'plan-horizon') => {
+        setError(message);
+        setErrorField(field);
+        document.getElementById(field)?.focus();
+    };
+    const fieldA11y = (field: 'plan-monthly' | 'plan-currency' | 'plan-horizon') => (errorField === field
+        ? { 'aria-invalid': true as const, 'aria-describedby': 'plan-setup-error' }
+        : {});
+    // Cerrar por cualquier vía (Cancelar, Esc, clic fuera, guardado) limpia el
+    // error: reabrir no debe mostrar un aviso de un intento anterior.
+    const closeDialog = () => {
+        setOpen(false);
+        setError(null);
+        setErrorField(null);
+    };
     // Capability del backend: sin ella el contrato de divisa no existe (flag OFF).
     const currencyEnabled = initial?.currency_contract_enabled === true;
     const [currency, setCurrency] = useState(() => asText(initial?.monthly_contribution_currency).toUpperCase());
@@ -104,20 +121,21 @@ export default function PlanSetupDialog({
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         setError(null);
+        setErrorField(null);
 
         const monthlyContribution = parseLocalizedNumber(monthly, locale);
         if (monthlyContribution === null || monthlyContribution <= 0) {
-            setError(t('plan.setup.errorMonthly'));
+            fieldFail(t('plan.setup.errorMonthly'), 'plan-monthly');
             return;
         }
         if (currencyEnabled && !currency) {
-            setError(currencyRequiredError);
+            fieldFail(currencyRequiredError, 'plan-currency');
             return;
         }
         // parseInt truncaba "30,5" a 30 en silencio: solo se aceptan enteros exactos (F388).
         const horizonYears = /^\d+$/.test(horizon.trim()) ? Number(horizon.trim()) : Number.NaN;
         if (!Number.isInteger(horizonYears) || horizonYears < 1 || horizonYears > 80) {
-            setError(t('plan.setup.errorHorizon'));
+            fieldFail(t('plan.setup.errorHorizon'), 'plan-horizon');
             return;
         }
         const allocations: PlanTargetInput[] = [];
@@ -175,7 +193,7 @@ export default function PlanSetupDialog({
                 return;
             }
             toast.success(t('plan.setup.savedToast'));
-            setOpen(false);
+            closeDialog();
             router.refresh();
             onSaved?.();
         } catch (exc) {
@@ -192,7 +210,7 @@ export default function PlanSetupDialog({
     };
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(next) => { if (next) setOpen(true); else closeDialog(); }}>
             <DialogTrigger asChild>
                 <Button type="button" className="gap-2">
                     <Target className="h-4 w-4" />
@@ -214,6 +232,7 @@ export default function PlanSetupDialog({
                             <Label htmlFor="plan-monthly" className="text-gray-300">{currencyEnabled ? t('plan.setup.monthlyLabel') : t('plan.setup.monthlyLabelEur')}</Label>
                             <Input
                                 id="plan-monthly"
+                                {...fieldA11y('plan-monthly')}
                                 inputMode="decimal"
                                 value={monthly}
                                 onChange={(e) => setMonthly(e.target.value)}
@@ -237,6 +256,7 @@ export default function PlanSetupDialog({
                             <Label htmlFor="plan-horizon" className="text-gray-300">{t('plan.setup.horizonLabel')}</Label>
                             <Input
                                 id="plan-horizon"
+                                {...fieldA11y('plan-horizon')}
                                 inputMode="numeric"
                                 value={horizon}
                                 onChange={(e) => setHorizon(e.target.value)}
@@ -253,7 +273,7 @@ export default function PlanSetupDialog({
                                 id="plan-currency"
                                 value={currency}
                                 onChange={(e) => setCurrency(e.target.value)}
-                                aria-invalid={error === currencyRequiredError}
+                                {...fieldA11y('plan-currency')}
                                 className="h-11 w-full rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-100 sm:h-9 sm:text-sm"
                             >
                                 <option value="" disabled>{t('plan.setup.currencyPlaceholder')}</option>
@@ -337,11 +357,11 @@ export default function PlanSetupDialog({
                     </div>
 
                     {error ? (
-                        <p className="text-sm text-red-300" role="alert">{error}</p>
+                        <p id="plan-setup-error" className="text-sm text-red-300" role="alert">{error}</p>
                     ) : null}
 
                     <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={() => setOpen(false)} className="border-gray-600 text-gray-300">
+                        <Button type="button" variant="outline" onClick={closeDialog} className="border-gray-600 text-gray-300">
                             {t('plan.setup.cancel')}
                         </Button>
                         <Button type="submit" disabled={pending}>
