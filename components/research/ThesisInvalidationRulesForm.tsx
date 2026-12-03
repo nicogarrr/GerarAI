@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { saveThesisInvalidationRules } from '@/lib/actions/research.actions';
 import { Button } from '@/components/ui/button';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -39,17 +39,31 @@ export default function ThesisInvalidationRulesForm({
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Campo al que apunta el error de validación (aria-invalid + aria-describedby + foco).
+  const [errorField, setErrorField] = useState<'threshold' | 'name' | null>(null);
+  const errorId = useId();
+  const thresholdRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const persist = async (next: ThesisInvalidationRule[]) => {
     if (pending) return;
     setPending(true);
     setError(null);
+    setErrorField(null);
     setMessage(null);
-    const result = await saveThesisInvalidationRules(ticker, next);
+    let result: Awaited<ReturnType<typeof saveThesisInvalidationRules>>;
+    try {
+      result = await saveThesisInvalidationRules(ticker, next);
+    } catch {
+      // Sin esto, un fallo de red dejaba el formulario bloqueado en «Guardando…» para siempre.
+      setPending(false);
+      setError(t('research.thesisInvalidation.saveFailed'));
+      return false;
+    }
     setPending(false);
     if (!result.ok) {
       setError(result.error);
-      return;
+      return false;
     }
     setRules(next);
     setMessage(
@@ -59,18 +73,24 @@ export default function ThesisInvalidationRulesForm({
           ? t('research.thesisInvalidation.savedOne')
           : t('research.thesisInvalidation.savedMany', { count: result.count }),
     );
+    return true;
   };
 
   const add = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const value = parseThreshold(threshold);
+    setErrorField(null);
     if (value === null) {
       setError(t('research.thesisInvalidation.thresholdInvalid'));
+      setErrorField('threshold');
+      thresholdRef.current?.focus();
       return;
     }
     const fullMetric = metric === CUSTOM_METRIC_PREFIX ? `${CUSTOM_METRIC_PREFIX}${customMetric.trim()}` : metric;
     if (fullMetric === CUSTOM_METRIC_PREFIX) {
       setError(t('research.thesisInvalidation.metricNameRequired'));
+      setErrorField('name');
+      nameRef.current?.focus();
       return;
     }
     const rule: ThesisInvalidationRule = {
@@ -79,9 +99,10 @@ export default function ThesisInvalidationRulesForm({
       threshold: value,
       description: description.trim() || null,
     };
-    await persist([...rules, rule]);
-    setThreshold('');
-    setDescription('');
+    if (await persist([...rules, rule])) {
+      setThreshold('');
+      setDescription('');
+    }
   };
 
   const remove = (index: number) => persist(rules.filter((_, i) => i !== index));
@@ -129,7 +150,7 @@ export default function ThesisInvalidationRulesForm({
           </label>
           {metric === CUSTOM_METRIC_PREFIX ? (
             <label className="col-span-2 text-xs text-gray-300 sm:col-span-1">{t('research.thesisInvalidation.name')}
-              <input value={customMetric} onChange={(e) => setCustomMetric(e.target.value)} maxLength={120} placeholder="roic" className={inputClass} />
+              <input ref={nameRef} aria-invalid={errorField === 'name' || undefined} aria-describedby={errorField === 'name' ? errorId : undefined} value={customMetric} onChange={(e) => setCustomMetric(e.target.value)} maxLength={120} placeholder="roic" className={inputClass} />
             </label>
           ) : null}
           <label className="text-xs text-gray-300">{t('research.thesisInvalidation.operator')}
@@ -140,7 +161,7 @@ export default function ThesisInvalidationRulesForm({
             </select>
           </label>
           <label className="text-xs text-gray-300">{t('research.thesisInvalidation.threshold')}
-            <input value={threshold} onChange={(e) => setThreshold(e.target.value)} inputMode="decimal" required placeholder="-10" className={inputClass} />
+            <input ref={thresholdRef} aria-invalid={errorField === 'threshold' || undefined} aria-describedby={errorField === 'threshold' ? errorId : undefined} value={threshold} onChange={(e) => setThreshold(e.target.value)} inputMode="decimal" required placeholder="-10" className={inputClass} />
           </label>
           <label className="col-span-2 text-xs text-gray-300 sm:col-span-4">{t('research.thesisInvalidation.description')}
             <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} placeholder={t('research.thesisInvalidation.descriptionPlaceholder')} className={inputClass} />
@@ -152,7 +173,7 @@ export default function ThesisInvalidationRulesForm({
         </form>
       </details>
       {message ? <p className="mt-2 text-xs text-teal-300" role="status">{message}</p> : null}
-      {error ? <p className="mt-2 text-xs text-red-300" role="alert">{error}</p> : null}
+      {error ? <p id={errorId} className="mt-2 text-xs text-red-300" role="alert">{error}</p> : null}
     </div>
   );
 }

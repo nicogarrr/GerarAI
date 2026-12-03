@@ -64,4 +64,46 @@ describe('Thesis invalidation criteria local interaction', () => {
         await act(async () => finish({ ok: true, count: 2 }));
         expect(screen.getByRole('button', { name: 'Guardar criterio' })).toBeEnabled();
     });
+    it('un umbral inválido se enlaza al campo, lo marca y le da el foco; corregirlo quita el enlace', async () => {
+        mocks.save.mockResolvedValue({ ok: true, count: 1 });
+        render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[]} />); open();
+        const threshold = screen.getByLabelText('Umbral');
+        fireEvent.change(threshold, { target: { value: 'abc' } }); submit();
+        const alert = screen.getByRole('alert');
+        expect(threshold).toHaveAttribute('aria-invalid', 'true');
+        expect(threshold.getAttribute('aria-describedby')).toBe(alert.id);
+        expect(threshold).toHaveFocus();
+        fireEvent.change(threshold, { target: { value: '5' } }); submit();
+        expect(await screen.findByRole('status')).toHaveTextContent('Se vigila 1 criterio');
+        expect(threshold).not.toHaveAttribute('aria-invalid');
+        expect(threshold).not.toHaveAttribute('aria-describedby');
+    });
+    it('un nombre de métrica vacío apunta al campo Nombre, no al umbral', () => {
+        render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[]} />); open();
+        fireEvent.change(screen.getByLabelText('Métrica'), { target: { value: 'metrica:' } });
+        fireEvent.change(screen.getByLabelText('Umbral'), { target: { value: '1' } }); submit();
+        const name = screen.getByLabelText('Nombre');
+        expect(name).toHaveAttribute('aria-invalid', 'true');
+        expect(name.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+        expect(name).toHaveFocus();
+        expect(screen.getByLabelText('Umbral')).not.toHaveAttribute('aria-invalid');
+    });
+    it('si la acción lanza, no se queda bloqueado: alerta, botón libre y el umbral escrito se conserva', async () => {
+        mocks.save.mockRejectedValueOnce(new Error('red'));
+        render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[]} />); open();
+        fireEvent.change(screen.getByLabelText('Umbral'), { target: { value: '7' } });
+        await act(async () => { submit(); });
+        expect(screen.getByRole('alert')).toHaveTextContent('No se pudo guardar el criterio');
+        expect(screen.getByRole('button', { name: 'Guardar criterio' })).toBeEnabled();
+        expect(screen.getByLabelText('Umbral')).toHaveValue('7');
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+    it('un fallo devuelto por la acción también conserva el umbral escrito', async () => {
+        mocks.save.mockResolvedValueOnce({ ok: false, error: 'No disponible' });
+        render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[]} />); open();
+        fireEvent.change(screen.getByLabelText('Umbral'), { target: { value: '7' } });
+        await act(async () => { submit(); });
+        expect(screen.getByRole('alert')).toHaveTextContent('No disponible');
+        expect(screen.getByLabelText('Umbral')).toHaveValue('7');
+    });
 });
