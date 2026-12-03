@@ -88,3 +88,13 @@ def test_license_is_tied_to_host():
             known = [h for h in _HOST_RIGHTS if host == h or host.endswith("." + h)]
             assert len(known) == 1, s["id"]
             assert s["rights"] == _HOST_RIGHTS[known[0]], s["id"]
+
+
+def test_investor_gov_entries_cite_sec_evidence_and_attribution():
+    entries = [s for s in _sources() if urlparse(s["source_uri"]).hostname.endswith("investor.gov")]
+    assert len(entries) == 9
+    for s in entries:
+        assert s["license_basis_url"] == "https://www.sec.gov/about/privacy-information", s["id"]
+        assert s["author"] == "SEC OIEA", s["id"]
+        assert any("SEC" in c and "OIEA" in c for c in s["conditions"]), s["id"]
+        assert "inferencia" in s["license_basis_note"].lower(), s["id"]
