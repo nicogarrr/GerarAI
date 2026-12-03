@@ -925,6 +925,65 @@ def sections_with_unanchored_small_figures(parsed, facts: list[dict]) -> list[st
     return loose
 
 
+_MONTH_NAMES = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+# Mismas reglas que el cerebro personal (personal_answer): nombre completo solo
+# en minusculas en la SALIDA (un mes con mayuscula es falso negativo declarado:
+# se mide de menos, nunca de mas); el paquete de hechos se compara con
+# IGNORECASE. Abreviatura solo con ano de 4 cifras pegado («1 oct 2026»): sin
+# ano, «el mar 3 metros» o el «may» ingles no son mes. COTA SUPERIOR conocida:
+# «may 2026» en ingles (modal + ano) sigue contando; NO endurecer tal cual.
+_MONTH_FULL_RE = re.compile(r"\b(?:" + "|".join(_MONTH_NAMES) + r")\b")
+_MONTH_FULL_CI_RE = re.compile(r"\b(?:" + "|".join(_MONTH_NAMES) + r")\b", re.IGNORECASE)
+_YEAR = r"(?:19|20)\d\d"
+_MONTH_ABBR_RE = re.compile(
+    r"(?<!\w)(ene|feb|mar|abr|may|jun|jul|ago|sep|sept|oct|nov|dic)\.?(?=\s+" + _YEAR + r"(?!\d))",
+    re.IGNORECASE,
+)
+
+
+def _month_index(token: str) -> int | None:
+    # Los grupos que recibe (nombre completo o abreviatura) nunca traen el punto.
+    prefix = token.lower()[:3]
+    for index, name in enumerate(_MONTH_NAMES, 1):
+        if name.startswith(prefix):
+            return index
+    return None
+
+
+def _months_of(text: str, full_re=_MONTH_FULL_RE) -> set[int]:
+    found = {_month_index(m.group(0)) for m in full_re.finditer(text or "")}
+    for match in _MONTH_ABBR_RE.finditer(text or ""):
+        found.add(_month_index(match.group(1)))
+    return {m for m in found if m is not None}
+
+
+def sections_with_unanchored_months(parsed, facts: list[dict]) -> list[str]:
+    """Ids de seccion con un mes que el paquete de hechos no menciona.
+
+    La guarda de cifras no ve las fechas en palabra: «en noviembre» pasaria
+    aunque el paquete hablara de «octubre». Reglas del cerebro personal:
+    nombre completo en minusculas en la salida (un mes con mayuscula es falso
+    negativo declarado: se mide de menos, nunca de mas), el paquete ancla con
+    IGNORECASE y la abreviatura solo cuenta con ano pegado. COTA SUPERIOR:
+    casos como el «may 2026» ingles cuentan como mes; NO endurecer la
+    aceptacion con esta funcion tal cual. Solo MIDE: devuelve ids y nunca
+    contenido. Ancla contra todo el paquete (no por seccion).
+    """
+    pack: set[int] = set()
+    for fact in facts:
+        pack |= _months_of(fact["texto"], _MONTH_FULL_CI_RE) | _months_of(fact["fuente"], _MONTH_FULL_CI_RE)
+    loose: list[str] = []
+    for item in parsed["secciones"]:
+        for parrafo in item["parrafos"]:
+            if _months_of(_strip_markup(parrafo.strip())) - pack:
+                loose.append(item["id"])
+                break
+    return loose
+
+
 _PROMPT = get_prompt("thesis_deep_narrative", allow_remote=False)
 _SYSTEM = _PROMPT.text
 
@@ -1171,6 +1230,14 @@ def maybe_deep_narrative(
                 logger.warning(
                     "narrativa extensa: cifra_unidad_no_anclada secciones=%s modelo=%s",
                     unit_loose,
+                    response.model,
+                )
+            loose_months = sections_with_unanchored_months(parsed, facts)
+            if loose_months:
+                # Medicion: grep «mes_no_anclado».
+                logger.warning(
+                    "narrativa extensa: mes_no_anclado secciones=%s modelo=%s",
+                    loose_months,
                     response.model,
                 )
             loose = sections_with_uncited_figures(parsed, facts)
