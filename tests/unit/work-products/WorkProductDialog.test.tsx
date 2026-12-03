@@ -6,8 +6,11 @@ vi.mock('@/lib/actions/work-products.actions', () => ({ generateWorkProduct: h.g
 vi.mock('@/lib/toast', () => ({ showErrorToast: h.showError }));
 vi.mock('sonner', () => ({ toast: { success: h.success } }));
 vi.mock('@/components/search/TickerSearchInput', () => ({
-    TickerSearchInput: (props: { id?: string; value: string; onValueChange: (v: string) => void }) => (
-        <input id={props.id} value={props.value} onChange={(e) => props.onValueChange(e.target.value)} />
+    TickerSearchInput: (props: { id?: string; value: string; onValueChange: (v: string) => void; onSelect?: (stock: { symbol: string; name: string }) => void }) => (
+        <>
+            <input id={props.id} value={props.value} onChange={(e) => props.onValueChange(e.target.value)} />
+            <button type="button" onClick={() => props.onSelect?.({ symbol: 'AAPL', name: 'Apple' })}>Elegir sugerencia</button>
+        </>
     ),
 }));
 import { Dialog } from '@/components/ui/dialog';
@@ -102,6 +105,20 @@ describe('WorkProductDialog: fallo de generación', () => {
         fireEvent.keyDown(screen.getByRole('combobox', { name: 'Tipo de documento' }), { key: 'ArrowDown' });
         fireEvent.click(await screen.findByRole('option', { name: 'Tesis completa' }));
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('elegir una sugerencia limpia la alerta y Reintentar usa ese ticker', async () => {
+        h.generate.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue({ markdown: 'doc' });
+        setup();
+        generate();
+        await screen.findByRole('alert');
+        await waitFor(() => expect(h.showError).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Elegir sugerencia' }));
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        const retry = h.showError.mock.calls[0][1].onRetry as () => void;
+        await retry();
+        await waitFor(() => expect(h.generate).toHaveBeenCalledTimes(2));
+        expect(h.generate.mock.calls[1][0]).toMatchObject({ ticker: 'AAPL' });
     });
 
     it('éxito: sin alerta y con toast de confirmación', async () => {
