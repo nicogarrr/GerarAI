@@ -351,6 +351,24 @@ def _fact_counts(db, tenant_id):
             db.info["tenant_id"] = previo
 
 
+def _cap_sources(db, tenant_id, company_id):
+    previo = db.info.pop("tenant_id", None)
+    db.info["tenant_id"] = tenant_id
+    try:
+        return sorted(
+            db.scalars(
+                select(FinancialFact.source_type).where(
+                    FinancialFact.company_id == company_id,
+                    FinancialFact.metric == "market_cap",
+                )
+            ).all()
+        )
+    finally:
+        db.info.pop("tenant_id", None)
+        if previo is not None:
+            db.info["tenant_id"] = previo
+
+
 def _wacc_rows(db, tenant_id, company_id):
     # El hook do_orm_execute filtra por db.info["tenant_id"]: hay que fijar
     # el tenant consultado o las filas de otro tenant quedan ocultas. Se
@@ -406,6 +424,11 @@ def test_integracion_recalcula_de_verdad_y_no_toca_al_resto(db, monkeypatch):
         assert ultimo.calculation_trace is None or MISMATCH[0] not in (
             ultimo.calculation_trace.get("missing_inputs") or []
         )
+    # Efecto documentado (auditor): el cap yfinance queda como el hecho
+    # mas reciente y refresh_derived_market_cap BORRA el derivado previo
+    # (sin precio fresco no lo reescribe). Es la regla del barrido.
+    for t in (t1_id, t2_id):
+        assert _cap_sources(db, t, a_id) == ["yfinance"]
     # Fuera de la seleccion: ni un run nuevo ni un hecho nuevo.
     for t, c in [
         (t1_id, b_id), (t2_id, b_id), (t1_id, e_id), (t1_id, f_id)
