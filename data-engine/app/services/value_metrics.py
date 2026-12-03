@@ -84,18 +84,22 @@ def tenant_coverage(db: Session, tenant_id: int) -> TenantCoverage:
     if not held:
         return TenantCoverage(0, 0, 0)
     published = db.execute(
-        select(ThesisVersion).where(
+        select(ThesisVersion)
+        .where(
             ThesisVersion.tenant_id == tenant_id,
             ThesisVersion.company_id.in_(sorted(held)),
             ThesisVersion.status == "published",
         )
+        .order_by(ThesisVersion.company_id, ThesisVersion.version.desc())
     ).scalars()
-    with_published = 0
-    with_decision = 0
+    # Cuenta EMPRESAS distintas, no versiones: con 2 published de la misma
+    # empresa los contadores nunca superan holdings_total. La decision se
+    # evalua sobre la published mas reciente (la que veria el usuario).
+    latest_by_company: dict[int, ThesisVersion] = {}
     for thesis in published:
-        with_published += 1
-        if _is_decision_complete(thesis):
-            with_decision += 1
+        latest_by_company.setdefault(thesis.company_id, thesis)
+    with_published = len(latest_by_company)
+    with_decision = sum(1 for thesis in latest_by_company.values() if _is_decision_complete(thesis))
     return TenantCoverage(len(held), with_published, with_decision)
 
 
