@@ -434,6 +434,52 @@ def superlative_weight_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(ticker)
     return loose
 
+# Atribucion extrema de P&L: «tu peor/mejor posicion es TICKER». Mismo patron
+# estrecho que _SUPERLATIVE_WEIGHT_RE: la primera sigla tras la frase es el
+# ticker atribuido; otros ordenes de frase no se miden.
+_EXTREME_PNL_RE = re.compile(
+    r"\b(peor|mejor) posición\b[^.\n]{0,40}?(\b[A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?\b)"
+)
+# Lineas de posicion del pack con P&L en %: «- ONDS (...), peso 4,0 %, valor
+# 400,00 EUR, P&L -200,00 EUR (-33,3 %), ...». Sin P&L no hay par para ese ticker.
+_PACK_PNL_RE = re.compile(
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) \([^)]*\), peso [\d.,]+ %, valor [\d.,]+ EUR, "
+    r"P&L [+-]?[\d.,]+ EUR \(([+-]?[\d.,]+) %\)"
+)
+
+
+def extreme_pnl_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos como «peor/mejor posicion» sin serlo en el contexto.
+
+    Mismo hueco de atribucion que ``superlative_weight_mismatch`` pero sobre el
+    P&L % de cada posicion: «tu peor posicion es ASTS con un P&L de -33,3 %»
+    pasa las guardas con un pack donde el -33,3 % es de ONDS y ASTS va +60,0 %.
+    «peor» contrasta contra el minimo y «mejor» contra el maximo, con la
+    tolerancia de redondeo habitual (cubre empates). Un ticker sin P&L en el
+    pack no se juzga aqui. COTA SUPERIOR: patron estrecho (se mide de menos) y
+    el P&L % del pack ya viene firmado, asi que la comparacion es directa;
+    NO endurecer la aceptacion con esta funcion tal cual. Solo MIDE: devuelve
+    siglas, nunca texto.
+    """
+    pnls: dict[str, float] = {}
+    for match in _PACK_PNL_RE.finditer(context_text or ""):
+        value = _parse_number(match.group(2))
+        if value is not None:
+            pnls[match.group(1)] = value
+    if not pnls:
+        return []
+    top = max(pnls.values())
+    bottom = min(pnls.values())
+    loose = []
+    for match in _EXTREME_PNL_RE.finditer(answer or ""):
+        ticker = match.group(2)
+        if ticker not in pnls:
+            continue
+        gap = (pnls[ticker] - bottom) if match.group(1) == "peor" else (top - pnls[ticker])
+        if gap > max(0.011, 0.005 * abs(top if match.group(1) == "mejor" else bottom)):
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -926,6 +972,15 @@ async def answer_personal_question(
                            len(wrong_top), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_superlativos_fallo")
+    try:
+        wrong_extreme = extreme_pnl_mismatch(text, context_text)
+        if wrong_extreme:
+            # Cota superior (patron estrecho, pack sin P&L no ancla):
+            # grep «extremo_pnl_no_anclado».
+            logger.warning("cerebro personal: extremo_pnl_no_anclado n=%s modelo=%s",
+                           len(wrong_extreme), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_extremos_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
