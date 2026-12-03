@@ -130,3 +130,59 @@ def test_choice_skips_client_when_credit_not_active(monkeypatch):
         jev_choice_or_none(name="g", text="t", instructions="i", criteria=CRITERIA)
     )
     assert out is None
+
+
+class _ScriptedClient:
+    """Devuelve decisiones prefijadas, en orden, una por llamada."""
+
+    def __init__(self, decisions):
+        self.decisions = list(decisions)
+
+    async def classify(self, text, name=None, instructions=None, criteria=None):
+        return self.decisions.pop(0)
+
+
+def test_choice_rejects_out_of_range_and_non_finite_confidence(monkeypatch):
+    _activo(
+        monkeypatch,
+        _ScriptedClient(
+            [_Decision("signal", 1.5), _Decision("signal", -0.1), _Decision("signal", float("nan"))]
+        ),
+    )
+    for _ in range(3):
+        out = asyncio.run(
+            jev_choice_or_none(name="g", text="t", instructions="i", criteria=CRITERIA)
+        )
+        assert out is None
+
+
+def test_choice_rejects_unknown_label(monkeypatch):
+    _activo(monkeypatch, _ScriptedClient([_Decision("etiqueta_inventada", 0.99)]))
+    out = asyncio.run(
+        jev_choice_or_none(name="g", text="t", instructions="i", criteria=CRITERIA)
+    )
+    assert out is None
+
+
+def test_kpi_flags_skip_systemone_when_credit_not_activo(monkeypatch):
+    # Con credito no activo no se pregunta: si se preguntara, el stub
+    # filtraria chunks y la salida ya no seria None.
+    monkeypatch.setattr(
+        jev_gates, "credit_status", lambda: {"status": "fallback_proveedor_alternativo"}
+    )
+    monkeypatch.setattr(
+        jev_gates,
+        "build_client",
+        lambda: _Client(answers={"chunk_0": {"choice": "noise", "confidence": 0.99}}),
+    )
+    assert asyncio.run(kpi_chunk_keep_flags(["a"])) is None
+
+
+def test_choice_credit_cut_states_do_not_consult_jev(monkeypatch):
+    for state in ("fallback_proveedor_alternativo", "estado_no_disponible", "desactivado_sin_credito"):
+        monkeypatch.setattr(jev_gates, "credit_status", lambda s=state: {"status": s})
+        monkeypatch.setattr(jev_gates, "build_client", lambda: _Client())
+        out = asyncio.run(
+            jev_choice_or_none(name="g", text="t", instructions="i", criteria=CRITERIA)
+        )
+        assert out is None
