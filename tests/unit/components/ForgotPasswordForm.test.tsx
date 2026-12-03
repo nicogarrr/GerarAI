@@ -60,6 +60,11 @@ describe('ForgotPasswordForm: con SMTP configurado', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('El email es obligatorio');
         expect(requestPasswordReset).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(screen.getByLabelText('Email de la cuenta'));
+        // Pin del marcado de error en el campo (auditor 1, #6613): mata los
+        // mutantes «sin aria-invalid» y «aria-invalid siempre».
+        const input = screen.getByLabelText('Email de la cuenta');
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(input).toHaveAttribute('aria-describedby', 'forgot-result');
     });
 
     it('email con formato inválido muestra «Introduce un email válido» (ES) y no llama a la acción', async () => {
@@ -68,6 +73,9 @@ describe('ForgotPasswordForm: con SMTP configurado', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Introduce un email válido');
         expect(requestPasswordReset).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(screen.getByLabelText('Email de la cuenta'));
+        const input = screen.getByLabelText('Email de la cuenta');
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(input).toHaveAttribute('aria-describedby', 'forgot-result');
     });
 
     it('envía el email a la acción y muestra el mensaje como status, no alert', async () => {
@@ -78,6 +86,8 @@ describe('ForgotPasswordForm: con SMTP configurado', () => {
         fillEmailAndSubmit('nico@ejemplo.com');
         expect(await screen.findByRole('status')).toHaveTextContent('Si ese email tiene cuenta, recibirás un enlace.');
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        // En éxito el campo no queda marcado como inválido.
+        expect(screen.getByLabelText('Email de la cuenta')).not.toHaveAttribute('aria-invalid');
         expect(requestPasswordReset).toHaveBeenCalledWith('nico@ejemplo.com');
         expect(screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })).not.toBeDisabled();
     });
