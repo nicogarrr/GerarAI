@@ -900,6 +900,91 @@ def sections_with_unit_mismatched_figures(parsed, facts: list[dict]) -> list[str
     return loose
 
 
+# Atribucion campo-cifra: la guarda dura ancla cada cifra contra el paquete
+# ENTERO, no contra su campo: «el escenario base del modelo es 600.00 USD»
+# pasa con un paquete donde 600.00 es el escenario pesimista y el base es
+# 800.00. El paquete imprime cada etiqueta con su cifra (plantillas
+# deterministas), asi que la relacion campo-cifra es medible.
+# «ultimo precio registrado» queda fuera a proposito: la fecha del cierre
+# se interpone entre la etiqueta y el precio y la cifra mas cercana no es
+# el precio. Estrecho a proposito: solo las etiquetas exactas del paquete.
+_FIELD_LABELS = (
+    "escenario base",
+    "escenario pesimista",
+    "escenario optimista",
+    "valor esperado",
+    "margen de seguridad",
+    "crecimiento de ingresos",
+)
+_FIELD_LABEL_RE = re.compile(r"\b(" + "|".join(_FIELD_LABELS) + r")\b", re.IGNORECASE)
+# Corte de frase para «la cifra mas cercana tras la etiqueta»: punto seguido
+# de espacio o salto de linea (los decimales en-US «800.00» no llevan espacio).
+_SENTENCE_CUT_RE = re.compile(r"\.\s|\n")
+
+
+def _nearest_figure_norm(text: str, start: int) -> str | None:
+    """Canonica de la primera cifra no ambigua de la frase que abre ``start``."""
+    cut = _SENTENCE_CUT_RE.search(text, start)
+    segment = text[start: cut.start() if cut else len(text)]
+    for match in _NUMBER_RE.finditer(segment):
+        surface = _surface_key(match.group(0))
+        if surface and _AMBIGUOUS_SURFACE_RE.match(surface):
+            continue  # superficie ambigua: nunca decide (regla del modulo)
+        norm = _norm_number(match.group(0))
+        if norm is not None:
+            return norm
+    return None
+
+
+def sections_with_field_mismatched_figures(parsed, facts: list[dict]) -> list[str]:
+    """Ids de seccion con una etiqueta del paquete seguida de una cifra ajena.
+
+    Mismo hueco de atribucion que las sondas del cerebro personal pero
+    campo-cifra: «el escenario base del modelo es 600.00 USD» pasa con un
+    paquete donde 600.00 es el pesimista y el base es 800.00 (la guarda dura
+    ancla la cifra contra el paquete entero). Cada etiqueta conocida de la
+    salida se contrasta con la cifra de ESA etiqueta en el paquete: solo se
+    juzga cuando la etiqueta tiene cifra en el paquete y la cifra mas
+    cercana en la frase de la salida difiere (misma normalizacion
+    ``_norm_number``; superficies ambiguas nunca deciden). COTA SUPERIOR:
+    patron estrecho (solo las etiquetas exactas del paquete: parafraisis
+    como «precio base» no se miden, se mide de menos), una etiqueta sin
+    cifra en el paquete (p.ej. «Escenario pesimista (bear) N/D») no ancla,
+    «ultimo precio registrado» no se mide (la fecha se interpone) y la
+    frase corta en punto-espacio o salto de linea. Solo MIDE: devuelve ids
+    de seccion, nunca contenido. Ancla contra todo el paquete.
+    """
+    pack: dict[str, str] = {}
+    for fact in facts:
+        for field in (fact["texto"], fact["fuente"]):
+            for match in _FIELD_LABEL_RE.finditer(field):
+                label = match.group(1).lower()
+                if label in pack:
+                    continue
+                norm = _nearest_figure_norm(field, match.end())
+                if norm is not None:
+                    pack[label] = norm
+    if not pack:
+        return []
+    loose: list[str] = []
+    for item in parsed["secciones"]:
+        for parrafo in item["parrafos"]:
+            text = _strip_markup(parrafo.strip())
+            mismatched = False
+            for match in _FIELD_LABEL_RE.finditer(text):
+                label = match.group(1).lower()
+                if label not in pack:
+                    continue
+                norm = _nearest_figure_norm(text, match.end())
+                if norm is not None and norm != pack[label]:
+                    mismatched = True
+                    break
+            if mismatched:
+                loose.append(item["id"])
+                break
+    return loose
+
+
 def sections_with_unanchored_small_figures(parsed, facts: list[dict]) -> list[str]:
     """Ids de seccion con un entero 0-12 con % o moneda que ningun hecho trae igual.
 
@@ -1332,6 +1417,14 @@ def maybe_deep_narrative(
                 logger.warning(
                     "narrativa extensa: divisa_no_anclada secciones=%s modelo=%s",
                     mismatched_currency,
+                    response.model,
+                )
+            mismatched_fields = sections_with_field_mismatched_figures(parsed, facts)
+            if mismatched_fields:
+                # Medicion: grep «campo_cifra_no_anclada».
+                logger.warning(
+                    "narrativa extensa: campo_cifra_no_anclada secciones=%s modelo=%s",
+                    mismatched_fields,
                     response.model,
                 )
             # Va la ultima a proposito: si lanzara, las series de cifras y

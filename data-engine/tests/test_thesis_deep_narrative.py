@@ -1247,3 +1247,74 @@ def test_currency_mismatch_log_does_not_change_acceptance_and_has_no_content(con
         assert _call(context, Provider(payload=out)) is not None
     msgs = [r.getMessage() for r in caplog.records if "divisa_no_anclada" in r.getMessage()]
     assert msgs == ["narrativa extensa: divisa_no_anclada secciones=['como_se_construye'] modelo=deepseek-v4.1-flash"]
+
+
+def _fieldm(paragraph, facts=None):
+    facts = facts or _facts()
+    parsed = {"secciones": [{"id": "que_sabemos", "fact_ids": ["fH"], "parrafos": [paragraph]}]}
+    return svc.sections_with_field_mismatched_figures(parsed, facts)
+
+
+def test_field_figure_probe_crossed_scenarios_are_measured():
+    # El 600.00 es el escenario pesimista del paquete; el base es 800.00.
+    assert _fieldm("El escenario base del modelo es 600.00 USD por accion segun el motor interno.") == ["que_sabemos"]
+    assert _fieldm("El escenario pesimista es 800.00 USD por accion segun el motor interno de la tesis.") == ["que_sabemos"]
+    # Atribuciones correctas anclan, con cualquiera de las dos superficies numericas.
+    assert _fieldm("El escenario base del modelo es 800.00 USD por accion segun el motor interno.") == []
+    assert _fieldm("El escenario base del modelo es 800,00 USD por accion segun el motor interno.") == []
+    assert _fieldm("El margen de seguridad es del 9,1 % segun el motor interno de esta tesis.") == []
+    assert _fieldm("El crecimiento de ingresos exigido es del 12,5 % anual segun el modelo interno.") == []
+
+
+def test_field_figure_probe_narrow_pattern_and_no_anchor_cases():
+    # La cifra mas cercana decide: la primera de la frase tras la etiqueta.
+    assert _fieldm("El escenario base es 800.00 USD y el pesimista queda lejos de 600.00 USD hoy.") == []
+    # Etiqueta sin cifra en la frase: no se juzga.
+    assert _fieldm("El valor esperado registrado en esta tesis sigue siendo provisional y prudente.") == []
+    # Parafrasis fuera del patron estrecho: no se miden.
+    assert _fieldm("El precio base del modelo es 600.00 USD por accion segun el motor interno.") == []
+    assert _fieldm("El margen de seguridad de la valoracion queda en terreno positivo y prudente.") == []
+    # Etiqueta sin cifra en el paquete: no ancla.
+    facts_nd = [{"id": "fH", "texto": "Escenario pesimista (bear) N/D. Sin dato.", "fuente": "s"}]
+    assert _fieldm("El escenario pesimista es 800.00 USD por accion segun el motor interno.", facts_nd) == []
+    # Paquete sin etiquetas: no ancla.
+    facts_no = [{"id": "fH", "texto": "Sin etiquetas conocidas aqui.", "fuente": "s"}]
+    assert _fieldm("El escenario base es 600.00 USD por accion segun el motor interno.", facts_no) == []
+    # La etiqueta del paquete se reconoce con cualquier capitalizacion.
+    assert _fieldm("El ESCENARIO BASE del modelo es 800.00 USD por accion segun el motor interno.") == []
+
+
+def test_field_figure_log_does_not_change_acceptance_and_has_no_content(context, caplog):
+    import logging
+
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][0]["parrafos"][0] = (
+        "Meta Platforms cotiza a 733.12 USD frente a un escenario base del modelo de 600.00 USD "
+        "por accion, con un rango que va del escenario pesimista de 800.00 USD al optimista de "
+        "950.00 USD y un valor esperado de 810.00 USD. Ese cruce deja un margen de seguridad "
+        "del 9,1 % respecto del valor esperado registrado en esta tesis, siempre con los "
+        "supuestos del motor interno."
+    )
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=out)) is not None
+    msgs = [r.getMessage() for r in caplog.records if "campo_cifra_no_anclada" in r.getMessage()]
+    assert msgs == ["narrativa extensa: campo_cifra_no_anclada secciones=['que_sabemos'] modelo=deepseek-v4.1-flash"]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=_model_output(facts))) is not None
+    assert not [r for r in caplog.records if "campo_cifra_no_anclada" in r.getMessage()]
+
+
+def test_field_figure_measurement_reports_each_section_once():
+    facts = _facts()
+    parsed = {"secciones": [
+        {"id": "que_sabemos", "fact_ids": ["fH"], "parrafos": [
+            "El escenario base es 600.00 USD por accion segun el motor interno de la tesis.",
+            "El escenario pesimista es 800.00 USD por accion segun el motor interno de hoy.",
+        ]},
+        {"id": "lo_que_no_sabemos", "fact_ids": ["fH"], "parrafos": [
+            "El valor esperado es 600.00 USD por accion segun el motor interno de la tesis.",
+        ]},
+    ]}
+    assert svc.sections_with_field_mismatched_figures(parsed, facts) == ["que_sabemos", "lo_que_no_sabemos"]
