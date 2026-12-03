@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Base, CashBalance, Transaction
+from app.models.entities import Base, CashBalance, PortfolioDailySnapshot, Transaction
 from app.services.portfolio_snapshot_service import (
     CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS,
     PortfolioSnapshotService,
@@ -171,6 +171,38 @@ def test_relink_respects_stored_unexplained_delta(db):
     PortfolioSnapshotService().capture(db, as_of=YESTERDAY)
     assert last.daily_return is None
     assert last.cumulative_twr is None
+
+
+def test_relink_of_blocked_snapshot_with_clean_previous_stays_blocked(db):
+    """El relink respeta el bloqueo almacenado aunque la foto previa (un
+    backfill posterior) este limpia y tenga TWR: sin la guarda de
+    unexplained_cash_delta almacenado, el relink recalcularia un retorno
+    falso del +10 %."""
+    cash = _cash(db, 1000, TODAY - timedelta(days=4))
+    PortfolioSnapshotService().capture(db, as_of=TODAY - timedelta(days=4))
+    cash.as_of = TODAY - timedelta(days=3)
+    db.commit()
+    clean = PortfolioSnapshotService().capture(db, as_of=TODAY - timedelta(days=3))
+    assert clean.daily_return == Decimal("0")
+    cash.balance = Decimal("1100")
+    cash.as_of = TODAY
+    db.commit()
+    blocked = PortfolioSnapshotService().capture(db, as_of=TODAY)
+    assert blocked.metadata_["unexplained_cash_delta"] is True
+    assert blocked.daily_return is None
+
+    # Backfill entre ambas, con la caja sin cambios: foto limpia con TWR.
+    cash.balance = Decimal("1000")
+    cash.as_of = TODAY - timedelta(days=2)
+    db.commit()
+    backfill = PortfolioSnapshotService().capture(db, as_of=TODAY - timedelta(days=2))
+    assert backfill.cumulative_twr is not None
+
+    db.expire_all()
+    reloaded = db.scalar(select(PortfolioDailySnapshot).where(PortfolioDailySnapshot.snapshot_date == TODAY))
+    assert reloaded.metadata_["unexplained_cash_delta"] is True
+    assert reloaded.daily_return is None
+    assert reloaded.cumulative_twr is None
 
 
 # --- obsolescencia del cash_carried_forward ---------------------------------
