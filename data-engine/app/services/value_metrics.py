@@ -24,7 +24,26 @@ discrimina; queda anotado para no confundir al lector del JSON.
 
 CLI (solo lectura, imprime JSON para docs/value/metrics-AAAA-MM-DD.json):
 
-    python -m app.services.value_metrics TENANT_ID
+    python -m app.services.value_metrics TENANT_ID [--universe]
+
+Con ``--universe`` imprime ademas los conteos globales de los bloques
+universe/trust/action/learning del metrics JSON. Definiciones validadas
+contra entities.py (dic 2026):
+
+- published/final: ``thesis_versions`` GLOBALES (todas las tenants), como el
+  bloque universe del metrics JSON.
+- ``companies_with_decision_fields_real``: empresas cuya published MAS
+  RECIENTE es decision-completa (misma regla que la cobertura propia).
+  La parte «inferida» (catalizadores por cadencia SEC/IR/earnings) NO sale
+  de columnas: es etiquetado del curador y se queda fuera a proposito.
+- ``claims_with_source_quality_known``: claims con ``source_quality``
+  distinto de 'unknown'. Es un hecho de columna; el mapeo a
+  ``trust.claims_with_source» del JSON lo decide el curador.
+- ``alerts_delivered_30d``: ``alert_deliveries`` con status 'delivered' en
+  la ventana (literal verificado en notification_service.py).
+- ``open_positions``: posiciones con quantity <> 0 de TODOS los tenants.
+- ``published_theses_with_track_record``: published con fila en
+  ``thesis_realized_returns`` (join por thesis_version_id).
 """
 
 from __future__ import annotations
@@ -32,16 +51,20 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, union
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
+    AlertDelivery,
+    Claim,
     Company,
     Position,
     ThesisVersion,
     WatchItem,
 )
+from app.models.thesis_realized_return import ThesisRealizedReturn
 
 
 @dataclass(frozen=True)
@@ -103,15 +126,123 @@ def tenant_coverage(db: Session, tenant_id: int) -> TenantCoverage:
     return TenantCoverage(len(held), with_published, with_decision)
 
 
+@dataclass(frozen=True)
+class UniverseMetrics:
+    """Conteos globales del scorecard; nombres = hecho de columna medido."""
+
+    companies: int
+    published_theses: int
+    companies_with_published_thesis: int
+    final_theses_pending: int
+    companies_with_final_thesis_pending: int
+    companies_with_decision_fields_real: int
+    claims: int
+    claims_with_source_quality_known: int
+    alerts_delivered_30d: int
+    open_positions: int
+    watch_items: int
+    published_theses_with_track_record: int
+
+
+def universe_metrics(db: Session, *, now: datetime | None = None) -> UniverseMetrics:
+    """Conteos globales (universe/trust/action/learning). Sin escrituras."""
+    now = now or datetime.now(UTC)
+    window_start = now - timedelta(days=30)
+
+    companies = db.scalar(select(func.count(Company.id))) or 0
+    published_theses = (
+        db.scalar(select(func.count(ThesisVersion.id)).where(ThesisVersion.status == "published")) or 0
+    )
+    companies_with_published = (
+        db.scalar(
+            select(func.count(func.distinct(ThesisVersion.company_id))).where(
+                ThesisVersion.status == "published"
+            )
+        )
+        or 0
+    )
+    final_pending = (
+        db.scalar(select(func.count(ThesisVersion.id)).where(ThesisVersion.status == "final")) or 0
+    )
+    companies_with_final_pending = (
+        db.scalar(
+            select(func.count(func.distinct(ThesisVersion.company_id))).where(ThesisVersion.status == "final")
+        )
+        or 0
+    )
+
+    # Decision-completa real por empresa, sobre la published mas reciente.
+    published_rows = db.execute(
+        select(ThesisVersion)
+        .where(ThesisVersion.status == "published")
+        .order_by(ThesisVersion.company_id, ThesisVersion.version.desc())
+    ).scalars()
+    latest_by_company: dict[int, ThesisVersion] = {}
+    for thesis in published_rows:
+        latest_by_company.setdefault(thesis.company_id, thesis)
+    decision_real = sum(1 for thesis in latest_by_company.values() if _is_decision_complete(thesis))
+
+    claims_total = db.scalar(select(func.count(Claim.id))) or 0
+    claims_source_known = (
+        db.scalar(select(func.count(Claim.id)).where(Claim.source_quality != "unknown")) or 0
+    )
+
+    alerts_delivered = (
+        db.scalar(
+            select(func.count(AlertDelivery.id)).where(
+                AlertDelivery.status == "delivered",
+                AlertDelivery.created_at >= window_start,
+            )
+        )
+        or 0
+    )
+    open_positions = db.scalar(select(func.count(Position.id)).where(Position.quantity != 0)) or 0
+    watch_items = db.scalar(select(func.count(WatchItem.id))) or 0
+
+    track_record = (
+        db.scalar(
+            select(func.count(func.distinct(ThesisRealizedReturn.thesis_version_id)))
+            .join(ThesisVersion, ThesisRealizedReturn.thesis_version_id == ThesisVersion.id)
+            .where(ThesisVersion.status == "published")
+        )
+        or 0
+    )
+
+    return UniverseMetrics(
+        companies=companies,
+        published_theses=published_theses,
+        companies_with_published_thesis=companies_with_published,
+        final_theses_pending=final_pending,
+        companies_with_final_thesis_pending=companies_with_final_pending,
+        companies_with_decision_fields_real=decision_real,
+        claims=claims_total,
+        claims_with_source_quality_known=claims_source_known,
+        alerts_delivered_30d=alerts_delivered,
+        open_positions=open_positions,
+        watch_items=watch_items,
+        published_theses_with_track_record=track_record,
+    )
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("uso: python -m app.services.value_metrics TENANT_ID", file=sys.stderr)
+    args = [a for a in argv[1:] if a != "--universe"]
+    want_universe = "--universe" in argv[1:]
+    if len(args) != 1:
+        print("uso: python -m app.services.value_metrics TENANT_ID [--universe]", file=sys.stderr)
         return 2
     from app.core.database import SessionLocal
 
     with SessionLocal() as db:
-        coverage = tenant_coverage(db, int(argv[1]))
-    print(json.dumps(asdict(coverage), ensure_ascii=False))
+        coverage = tenant_coverage(db, int(args[0]))
+        if want_universe:
+            payload: dict[str, object] = {
+                "tenant": asdict(coverage),
+                "universe": asdict(universe_metrics(db)),
+            }
+        else:
+            # Contrato de la primera version: JSON plano del tenant.
+            payload = asdict(coverage)
+    print(json.dumps(payload, ensure_ascii=False))
     return 0
 
 
