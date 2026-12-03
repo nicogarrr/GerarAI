@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next';
 
+import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { siteUrl } from '@/lib/config/site';
 
 /**
@@ -25,11 +26,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'weekly',
       priority: 0.9,
     },
-    {
-      url: `${base}/precios`,
-      changeFrequency: 'monthly',
-      priority: 0.8,
-    },
+    ...(isPricingPageEnabled()
+      ? [{
+          url: `${base}/precios`,
+          changeFrequency: 'monthly' as const,
+          priority: 0.8,
+        }]
+      : []),
     {
       url: `${base}/metodologia`,
       changeFrequency: 'monthly',
