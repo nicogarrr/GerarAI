@@ -54,9 +54,13 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     const inicio = ROUTE_AREAS['/inicio'];
     expect(inicio).toContain('home');
     expect(inicio).toContain('portfolio');
-    // Las claves de research que usa /inicio viven en researchShared: research.json (27 KB gzip) no se descarga.
     expect(inicio).toContain('researchShared');
-    expect(inicio).not.toContain('research');
+    // /inicio sí descarga research.json (42 KB gzip): muestra el valor justo
+    // canónico (CanonicalFairValueInline, en el resumen y en las posiciones de
+    // cartera) y sus textos research.canonicalFairValue.* + fairValueModelWarnings
+    // viven solo en research.json (#6307). Lo que no necesita son las áreas de
+    // secciones ajenas a lo que pinta.
+    expect(inicio).toContain('research');
     expect(inicio).not.toContain('taxes');
     expect(inicio).not.toContain('landing');
     expect(ROUTE_AREAS['/']).toContain('landing');
@@ -130,17 +134,21 @@ describe('LocaleProvider en producción (navegador): carga por área', () => {
 
   it('en /inicio espera a sus áreas antes de pintar y no pide las de otras secciones', async () => {
     const { LocaleProvider, useT, hasSpanishAreas, loads } = await setup('/inicio');
-    expect(hasSpanishAreas(['home'])).toBe(false);
+    // La sonda usa portfolio: home ya viene precargada al evaluar el módulo
+    // del navegador, porque el 404 de la app (que cualquier ruta puede
+    // servir) monta el layout autenticado con el GuidedTour (#6328), cuyos
+    // textos home.tour.* hacen que 'home' sea área de cada ruta.
+    expect(hasSpanishAreas(['portfolio'])).toBe(false);
     expect(hasSpanishAreas(['common'])).toBe(true);
     function Probe() {
       const t = useT();
-      return <span>{t('home.metadata.title')}</span>;
+      return <span>{t('portfolio.holdings.title')}</span>;
     }
     await act(async () => {
       render(<Suspense fallback={<span>cargando</span>}><LocaleProvider locale="es"><Probe /></LocaleProvider></Suspense>);
     });
-    expect(await screen.findByText('GerarAI · Research OS de inversión')).toBeInTheDocument();
-    expect(loads).toContain('home');
+    expect(await screen.findByText('Posiciones actuales')).toBeInTheDocument();
+    expect(loads).toContain('portfolio');
     expect(loads).not.toContain('taxes');
     expect(hasSpanishAreas(['taxes'])).toBe(false);
   });
