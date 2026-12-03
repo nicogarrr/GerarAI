@@ -258,16 +258,22 @@ class WaccInputService:
         # ausentes y se reportan en "missing".
         market = await self._yfinance_market_inputs(self._yahoo_symbol(company))
         if market:
+            yahoo_symbol = self._yahoo_symbol(company)
             market_document = self._source_document(
                 db,
                 company,
                 source_type="yfinance",
                 title=f"Yahoo Finance market inputs {as_of}",
+                # URL real y enlazable de la fuente (QA movil 3-dic-2026:
+                # /research/sources mostraba estas filas con URL N/D sin
+                # explicacion). Los datos salen de yfinance Ticker.info,
+                # cuya pagina publica es la ficha de cotizacion.
+                source_url=f"https://finance.yahoo.com/quote/{yahoo_symbol}",
                 metadata={
                     "source": "yfinance Ticker.info",
                     "date": as_of,
                     "ticker": company.ticker,
-                    "yahoo_symbol": self._yahoo_symbol(company),
+                    "yahoo_symbol": yahoo_symbol,
                     "fields": sorted(market.keys()),
                 },
             )
@@ -336,12 +342,14 @@ class WaccInputService:
         source_type: str,
         title: str,
         metadata: dict,
+        source_url: str | None = None,
     ) -> Document:
         return get_or_create_source_document(
             db,
             company,
             title=title,
             source_type=source_type,
+            source_url=source_url,
             metadata=metadata,
             published_at=datetime.now(UTC),
         )
