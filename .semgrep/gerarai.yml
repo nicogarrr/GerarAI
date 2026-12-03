@@ -61,6 +61,7 @@
 #   services/connectors/uk_pdmr_tracefour.py: connector to a fixed public data API
 #   services/connectors/yahoo.py: connector to a fixed public data API
 #   services/corpus_ingestion_service.py: fund-letter sites; scraped links are regex-pinned to the same host
+#   services/clinical_catalysts_service.py: hosts fijos (clinicaltrials.gov, api.fda.gov, data.sec.gov, www.sec.gov) como constantes del modulo, sin redirects, sin URLs de usuario; fijado por tests/test_fixed_host_http_clients.py (#6355)
 #   services/earnings_dates_service.py: fixed market-data hosts
 #   services/energy_flows.py: fixed public data API
 #   services/etf_holdings.py: fixed ETF issuer pages; links regex-pinned per issuer
@@ -75,6 +76,7 @@
 #   services/market_observation_service.py: fixed market-data host
 #   services/money_flows.py: fixed public data API
 #   services/notification_service.py: Telegram API + operator-configured webhook from settings (not user input)
+#   services/public_contracts_service.py: hosts fijos (usaspending.gov, ted.europa.eu, contractsfinder.service.gov.uk) como constantes, follow_redirects=False, sin URLs de usuario; fijado por tests/test_fixed_host_http_clients.py (#6355)
 #   services/public_fetch.py: the SSRF-safe fetcher itself
 #   services/sec_bottleneck_filings.py: SEC fixed host
 #   services/short_positions_service.py: regulator fixed host
@@ -149,6 +151,7 @@ rules:
     - /data-engine/app/services/connectors/subtel.py
     - /data-engine/app/services/connectors/uk_pdmr_tracefour.py
     - /data-engine/app/services/connectors/yahoo.py
+    - /data-engine/app/services/clinical_catalysts_service.py
     - /data-engine/app/services/corpus_ingestion_service.py
     - /data-engine/app/services/earnings_dates_service.py
     - /data-engine/app/services/energy_flows.py
@@ -165,6 +168,7 @@ rules:
     - /data-engine/app/services/money_flows.py
     - /data-engine/app/services/politician_trades.py
     - /data-engine/app/services/notification_service.py
+    - /data-engine/app/services/public_contracts_service.py
     - /data-engine/app/services/public_fetch.py
     - /data-engine/app/services/sec_bottleneck_filings.py
     - /data-engine/app/services/short_positions_service.py
