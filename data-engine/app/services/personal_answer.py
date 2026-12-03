@@ -441,10 +441,12 @@ _EXTREME_PNL_RE = re.compile(
     r"\b(peor|mejor) posición\b[^.\n]{0,40}?(\b[A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?\b)"
 )
 # Lineas de posicion del pack con P&L en %: «- ONDS (...), peso 4,0 %, valor
-# 400,00 EUR, P&L -200,00 EUR (-33,3 %), ...». Sin P&L no hay par para ese ticker.
+# 400,00 EUR, P&L -200,00 EUR (-33,3 %), ...». La divisa es la base de la
+# cartera (money_es imprime el codigo tal cual); la retroreferencia exige la
+# MISMA en valor y P&L, y «¿divisa?» no casa. Sin P&L no hay par para ese ticker.
 _PACK_PNL_RE = re.compile(
-    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) \([^)]*\), peso [\d.,]+ %, valor [\d.,]+ EUR, "
-    r"P&L [+-]?[\d.,]+ EUR \(([+-]?[\d.,]+) %\)"
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) \([^)]*\), peso [\d.,]+ %, valor [\d.,]+ ([A-Z]{3}), "
+    r"P&L [+-]?[\d.,]+ \2 \(([+-]?[\d.,]+) %\)"
 )
 
 
@@ -463,7 +465,7 @@ def extreme_pnl_mismatch(answer: str, context_text: str) -> list[str]:
     """
     pnls: dict[str, float] = {}
     for match in _PACK_PNL_RE.finditer(context_text or ""):
-        value = _parse_number(match.group(2))
+        value = _parse_number(match.group(3))
         if value is not None:
             pnls[match.group(1)] = value
     if not pnls:
