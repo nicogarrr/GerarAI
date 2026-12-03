@@ -20,9 +20,33 @@ import { describe, expect, it } from 'vitest';
 const src = (p: string) => readFileSync(p, 'utf8');
 
 describe('zona táctil de enlaces inline', () => {
-    it('los tickers de nuevas posiciones 13F de la watchlist llegan a 32 px sin cambiar el ritmo', () => {
+    it('los tickers de nuevas posiciones 13F de la watchlist llegan a 32 px de alto y >=29 px de ancho sin cambiar el ritmo', () => {
+        // Alto 32 px deliberado (paso de fila 28 px). Ancho: medido en prod a
+        // 375px (3-dic-2026) los tickers de 2 letras (BN, CB, KO, MA) quedaban
+        // en 17 px, por debajo del mínimo WCAG 2.5.8 (24 px) que el propio
+        // comentario del componente cita; -mx-1.5/px-1.5 suma 12 px de zona
+        // táctil dentro del gap-3 sin mover el texto.
         const s = src('components/watchlist/New13fSection.tsx');
-        expect(s).toContain('className="-my-1.5 shrink-0 py-1.5 font-mono text-sm font-bold text-gray-200"');
+        expect(s).toContain('className="-mx-1.5 -my-1.5 shrink-0 px-1.5 py-1.5 font-mono text-sm font-bold text-gray-200"');
+        expect(s).not.toContain('className="-my-1.5 shrink-0 py-1.5 font-mono text-sm font-bold text-gray-200"');
+    });
+
+    it('el ticker de cada fila de la watchlist cruza el mínimo WCAG de 24 px efectivos (23-42 px medidos en prod, 3-dic-2026)', () => {
+        // Medido en prod a 375px: el enlace del ticker tenía min-h-11 pero
+        // min-w-0: CB 24 px, KO 25, BN 26, MA 28, ADI 32, CPT 34, KKR 37,
+        // INTC 42 de ancho. -mr-5/pr-5 NO da 44 px efectivos: medido por el
+        // auditor con elementFromPoint, la campana vecina (h-11 w-11,
+        // posterior en el DOM) recibe el toque sobre los 20 px de padding.
+        // El efecto real: el gap-1 (4 px) deja de ser zona muerta y pasa al
+        // enlace (CB 23 -> 26 px): todos los tickers cruzan el mínimo WCAG
+        // 2.5.8 de 24 px. Se elige este arreglo porque NO mueve nada:
+        // campana en x idéntica en las 12 filas, medido con estilos
+        // equivalentes inyectados en prod (capturas antes/después
+        // idénticas). z-10 en el enlace descartado: robaría 16 px de la
+        // campana.
+        const s = src('app/(root)/watchlist/page.tsx');
+        expect(s).toContain('className="flex min-h-11 min-w-0 items-center truncate text-base font-bold text-gray-200 transition-colors hover:text-blue-400 xl:min-h-0 -mr-5 pr-5 xl:-mr-0 xl:pr-0"');
+        expect(s).not.toContain('min-w-11 items-center truncate text-base font-bold');
     });
 
     it('el nombre de empresa del screener amplía su zona con el pseudo-elemento (mismo destino que el ticker)', () => {

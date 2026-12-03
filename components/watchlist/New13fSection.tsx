@@ -17,9 +17,12 @@ export default async function New13fSection({ promise, t }: {
             <ul className="mt-2 space-y-2">
                 {rows.map(row => <li key={row.ticker} className="flex min-w-0 items-baseline gap-3">
                     {/* Táctil: la fila mide 28 px de paso (texto 20 + hueco 8), así que 44 px
-                        solaparía el ticker vecino. -my-1.5/py-1.5 da 32 px (WCAG 2.5.8 pide 24)
-                        sin cambiar el ritmo visual. */}
-                    <Link href={`/research/${encodeURIComponent(row.ticker)}`} className="-my-1.5 shrink-0 py-1.5 font-mono text-sm font-bold text-gray-200">{row.ticker}</Link>
+                        solaparía el ticker vecino. -my-1.5/py-1.5 da 32 px de alto sin cambiar
+                        el ritmo visual. Ancho: medido en prod a 375px (3-dic-2026), los tickers
+                        de 2 letras (BN, CB, KO, MA) quedaban en 17 px, por debajo del mínimo
+                        WCAG 2.5.8 (24 px) que esta nota cita; -mx-1.5/px-1.5 suma 12 px de área
+                        táctil (>=29 px) dentro del gap-3 sin mover el texto. */}
+                    <Link href={`/research/${encodeURIComponent(row.ticker)}`} className="-mx-1.5 -my-1.5 shrink-0 px-1.5 py-1.5 font-mono text-sm font-bold text-gray-200">{row.ticker}</Link>
                     <New13fSummary data={row} />
                 </li>)}
             </ul>
