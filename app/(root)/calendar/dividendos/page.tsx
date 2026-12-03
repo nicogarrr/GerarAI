@@ -90,7 +90,7 @@ export default async function DividendCalendarPage({
         </p>
       ) : null}
 
-      <form action="/calendar/dividendos" className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-800 bg-surface-1 p-4" method="get">
+      <form aria-label={ti('calendar.dividends.filterFormAria')} action="/calendar/dividendos" className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-800 bg-surface-1 p-4" method="get">
         <div className="flex flex-col gap-1">
           <label className="text-xs font-semibold uppercase tracking-wide text-gray-500" htmlFor="dividends-desde">
             {ti('calendar.dividends.rangeFrom')}

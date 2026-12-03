@@ -154,7 +154,8 @@
     "paymentDate": "Paid: {date}",
     "companyMissing": "Company unnamed in the source",
     "source": "NASDAQ (public calendar)",
-    "footnote": "Amounts as published by NASDAQ, without currency or withholding taxes; they may change. Each row links to the company page."
+    "footnote": "Amounts as published by NASDAQ, without currency or withholding taxes; they may change. Each row links to the company page.",
+    "filterFormAria": "Filter the dividend calendar"
   },
   "subscription": {
     "offlineFeature": "Calendar subscription",

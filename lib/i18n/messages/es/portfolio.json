@@ -628,7 +628,8 @@
     "title": "Estrés histórico",
     "companyLabel": "Compañía",
     "analyze": "Analizar",
-    "myPortfolio": "Mi cartera"
+    "myPortfolio": "Mi cartera",
+    "filterFormAria": "Analizar el estrés histórico de una empresa"
   },
   "intelligence": {
     "metaTitle": "Inteligencia de cartera",
@@ -791,7 +792,8 @@
     "contributionCapNote": "Mostrando las {shown} posiciones de mayor contribución al resultado (valor absoluto) de {total}.",
     "attributionCapNote": "Mostrando las {shown} posiciones de mayor peso de {total}.",
     "showAllPositions": "Mostrar las {total} posiciones",
-    "showTopPositions": "Mostrar solo las {cap} mayores"
+    "showTopPositions": "Mostrar solo las {cap} mayores",
+    "filterFormAria": "Cambiar los años del análisis"
   },
   "ledgerRejection": {
     "deleteInsufficient": "No se puede borrar: una venta posterior se quedaría sin acciones. Borra o corrige antes esa venta.",
