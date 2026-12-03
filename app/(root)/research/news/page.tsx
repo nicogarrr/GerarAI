@@ -71,7 +71,7 @@ export default async function ResearchNewsPage({ searchParams }: PageProps) {
           <AlertTriangle aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('research.analyzeTitle')}</h2>
         </div>
-        <MutationForm action={submitAnalyzeNews} className="grid gap-3" resetOnSuccess successMessage={t('research.analyzeSuccess')}>
+        <MutationForm aria-label={t('research.analyzeFormAria')} action={submitAnalyzeNews} className="grid gap-3" resetOnSuccess successMessage={t('research.analyzeSuccess')}>
           <div className="grid gap-2">
             <label className="text-sm font-semibold text-gray-400" htmlFor="text">
               {t('research.analyzeTextLabel')}
@@ -107,7 +107,7 @@ export default async function ResearchNewsPage({ searchParams }: PageProps) {
           <AlertTriangle aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('research.ingestTitle')}</h2>
         </div>
-        <MutationForm action={submitIngestFeed} className="grid gap-3" resetOnSuccess successMessage={t('research.ingestSuccess')}>
+        <MutationForm aria-label={t('research.ingestFormAria')} action={submitIngestFeed} className="grid gap-3" resetOnSuccess successMessage={t('research.ingestSuccess')}>
           <div className="grid gap-2 sm:grid-cols-[160px_1fr] sm:items-center">
             <label className="text-sm font-semibold text-gray-400" htmlFor="feed-source">
               {t('research.sourceLabel')}
