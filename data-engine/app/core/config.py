@@ -470,6 +470,9 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     # Destinatarios separados por comas.
     alert_email_to: str | None = None
+    # URL publica para el CTA de los correos (p. ej. https://gerarai.duckdns.org).
+    # Vacia = el correo se manda sin boton, nunca con un enlace inventado.
+    app_url: str = ""
     # Los destinos GLOBALES (ALERT_EMAIL_TO por SMTP, ALERT_EMAIL_WEBHOOK_URL,
     # ALERT_PUSH_WEBHOOK_URL y el TELEGRAM_CHAT_ID de aprobacion de tesis) son
     # del propietario: con varios usuarios, solo las alertas de SU cuenta

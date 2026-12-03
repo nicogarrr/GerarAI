@@ -210,7 +210,17 @@ def emit_digest_alert(db: Session, digest: PortfolioMoveDigest, as_of: date) -> 
                    "coverage": cobertura_resumen, "digest_coverage": digest.coverage,
                    "rule_version": VERSION,
                    "price_source": "yfinance", "as_of": as_of.isoformat(),
-                   "positions_sampled_at": sampled.isoformat()},
+                   "positions_sampled_at": sampled.isoformat(),
+                   "digest_generated_at": sampled.isoformat(),
+                   "language": "en" if en else "es",
+                   # Lista compacta para la tabla del correo. No se guardan
+                   # noticias ni fundamentales aquí: solo lo que pinta el
+                   # resumen diario, con su estado y variación.
+                   "digest_items": [
+                       {"ticker": item.get("ticker"), "pct": item.get("price_change_pct"),
+                        "status": item.get("status")}
+                       for item in items if isinstance(item, dict)
+                   ]},
     )
     try:
         with db.begin_nested():
