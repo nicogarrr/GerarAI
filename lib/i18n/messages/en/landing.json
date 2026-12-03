@@ -1,6 +1,7 @@
 {
   "nav": {
     "methodology": "Methodology",
+    "pricing": "Pricing",
     "help": "Help",
     "privacy": "Privacy",
     "terms": "Terms",
@@ -105,6 +106,64 @@
     "metaDescription": "Choose a new password for your GerarAI account.",
     "h1": "New password",
     "body": "The link expires and can only be used once. Saving it will sign out your open sessions."
+  },
+  "precios": {
+    "metaTitle": "Pricing",
+    "metaDescription": "GerarAI plans: sourced research, traceable decisions and tax reporting. Private beta, no charge yet.",
+    "eyebrow": "Private beta",
+    "h1": "Clear plans to invest with criteria",
+    "lead": "GerarAI is in an invitation-only beta. These are the planned plans for when we open paid access; nothing is charged today.",
+    "billingNote": "Prices in euros, VAT not included. No lock-in. Billing is not active.",
+    "popular": "Most chosen",
+    "perMonth": "/month",
+    "free": {
+      "name": "Free",
+      "price": "€0",
+      "tagline": "To try the methodology and the public library.",
+      "features": {
+        "f1": "Company pages with official data and OFFICIAL / INFERRED / NO_DATA labels",
+        "f2": "Public library of theses and letters",
+        "f3": "Demo portfolio, watchlist and in-app alerts",
+        "f4": "Daily portfolio summary in the app"
+      },
+      "cta": "Request access"
+    },
+    "inversor": {
+      "name": "Investor",
+      "price": "€9",
+      "tagline": "To run your real portfolio with traceable decisions.",
+      "features": {
+        "f1": "Everything in Free",
+        "f2": "Full theses, catalysts and fair value",
+        "f3": "Email and Telegram alerts",
+        "f4": "Spanish IRPF tax report, Modelo 720 and advisor pack",
+        "f5": "Up to 3 portfolios and comparator"
+      },
+      "cta": "I want the Investor plan"
+    },
+    "pro": {
+      "name": "Pro",
+      "price": "€12",
+      "tagline": "For investors who need history and exports.",
+      "features": {
+        "f1": "Everything in Investor",
+        "f2": "CSV and PDF exports",
+        "f3": "Full version and change history",
+        "f4": "Direct email support"
+      },
+      "cta": "I want the Pro plan"
+    },
+    "faqTitle": "Frequently asked questions",
+    "faq": {
+      "q1": "When will I be charged?",
+      "a1": "Not yet. The beta is free and invitation-only. When paid access opens we will notify everyone on the list in advance.",
+      "q2": "Can I change or cancel?",
+      "a2": "Yes. The planned plans are monthly with no lock-in; you can change or cancel from your account.",
+      "q3": "What happens to my data if I leave?",
+      "a3": "You can export it and delete your account at any time. The privacy policy details retention periods and legal exceptions."
+    },
+    "requestTitle": "Join the beta list",
+    "requestBody": "Leave your email and the plan you are interested in. We will write when there is room."
   },
   "metodologia": {
     "chartsAttribution": "Charts built with TradingView Lightweight Charts™ · Copyright (c) 2025 TradingView, Inc. ·",

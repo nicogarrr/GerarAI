@@ -1,6 +1,7 @@
 {
   "nav": {
     "methodology": "Metodología",
+    "pricing": "Precios",
     "help": "Ayuda",
     "privacy": "Privacidad",
     "terms": "Términos",
@@ -105,6 +106,64 @@
     "metaDescription": "Elige una nueva contraseña para tu cuenta de GerarAI.",
     "h1": "Nueva contraseña",
     "body": "El enlace caduca y solo se puede usar una vez. Al guardarla se cerrarán las sesiones abiertas."
+  },
+  "precios": {
+    "metaTitle": "Precios",
+    "metaDescription": "Planes de GerarAI: investigación con fuentes, decisiones trazables y fiscalidad. Beta privada, sin cobro activo.",
+    "eyebrow": "Beta privada",
+    "h1": "Planes claros para invertir con criterio",
+    "lead": "GerarAI está en beta por invitación. Estos son los planes previstos para cuando abramos el acceso de pago; hoy no se cobra nada.",
+    "billingNote": "Precios en euros, IVA no incluido. Sin permanencia. El cobro no está activo.",
+    "popular": "El más elegido",
+    "perMonth": "/mes",
+    "free": {
+      "name": "Gratis",
+      "price": "0 €",
+      "tagline": "Para probar la metodología y la biblioteca pública.",
+      "features": {
+        "f1": "Fichas con datos oficiales y etiquetas OFICIAL / INFERIDO / SIN_DATOS",
+        "f2": "Biblioteca pública de tesis y cartas",
+        "f3": "Cartera demo, watchlist y alertas in-app",
+        "f4": "Resumen diario de tu cartera en la app"
+      },
+      "cta": "Solicitar acceso"
+    },
+    "inversor": {
+      "name": "Inversor",
+      "price": "9 €",
+      "tagline": "Para llevar tu cartera real con decisiones trazables.",
+      "features": {
+        "f1": "Todo lo del plan Gratis",
+        "f2": "Tesis completas, catálisis y valor justo",
+        "f3": "Alertas por email y Telegram",
+        "f4": "Informe fiscal IRPF, Modelo 720 y pack asesor",
+        "f5": "Hasta 3 carteras y comparador"
+      },
+      "cta": "Quiero el plan Inversor"
+    },
+    "pro": {
+      "name": "Pro",
+      "price": "12 €",
+      "tagline": "Para inversores que necesitan histórico y exportaciones.",
+      "features": {
+        "f1": "Todo lo del plan Inversor",
+        "f2": "Exportaciones CSV y PDF",
+        "f3": "Histórico completo de versiones y cambios",
+        "f4": "Soporte directo por email"
+      },
+      "cta": "Quiero el plan Pro"
+    },
+    "faqTitle": "Preguntas frecuentes",
+    "faq": {
+      "q1": "¿Cuándo se cobra?",
+      "a1": "Todavía no. La beta es gratuita y por invitación. Cuando abramos el acceso de pago avisaremos con antelación a quienes estén en la lista.",
+      "q2": "¿Puedo cambiar o cancelar?",
+      "a2": "Sí. Los planes previstos son mensuales y sin permanencia; podrás cambiar o cancelar desde tu cuenta.",
+      "q3": "¿Qué pasa con mis datos si no continúo?",
+      "a3": "Puedes exportarlos y borrar la cuenta cuando quieras. La política de privacidad detalla los plazos y las excepciones legales."
+    },
+    "requestTitle": "Entra en la lista de la beta",
+    "requestBody": "Déjanos tu email y el plan que te interesa. Te escribiremos cuando haya plaza."
   },
   "metodologia": {
     "chartsAttribution": "Gráficos construidos con TradingView Lightweight Charts™ · Copyright (c) 2025 TradingView, Inc. ·",

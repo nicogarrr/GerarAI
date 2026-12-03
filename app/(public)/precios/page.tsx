@@ -1,0 +1,164 @@
+import type { Metadata } from 'next';
+
+import AccessRequestForm from '@/components/forms/AccessRequestForm';
+import { getT } from '@/lib/i18n/server';
+import type { TranslationKey } from '@/lib/i18n/t';
+
+export const dynamic = 'force-dynamic';
+
+type PlanId = 'free' | 'inversor' | 'pro';
+
+const PLAN_FEATURES: Record<PlanId, TranslationKey[]> = {
+    free: [
+        'landing.precios.free.features.f1',
+        'landing.precios.free.features.f2',
+        'landing.precios.free.features.f3',
+        'landing.precios.free.features.f4',
+    ],
+    inversor: [
+        'landing.precios.inversor.features.f1',
+        'landing.precios.inversor.features.f2',
+        'landing.precios.inversor.features.f3',
+        'landing.precios.inversor.features.f4',
+        'landing.precios.inversor.features.f5',
+    ],
+    pro: [
+        'landing.precios.pro.features.f1',
+        'landing.precios.pro.features.f2',
+        'landing.precios.pro.features.f3',
+        'landing.precios.pro.features.f4',
+    ],
+};
+
+export async function generateMetadata(): Promise<Metadata> {
+    const t = await getT();
+    return {
+        title: t('landing.precios.metaTitle'),
+        description: t('landing.precios.metaDescription'),
+        alternates: { canonical: '/precios' },
+    };
+}
+
+export default async function PricingPage() {
+    const t = await getT();
+    const plans: Array<{
+        id: PlanId;
+        popular?: boolean;
+        name: string;
+        tagline: string;
+        price: string;
+        cta: string;
+        features: string[];
+    }> = [
+        {
+            id: 'free',
+            name: t('landing.precios.free.name'),
+            tagline: t('landing.precios.free.tagline'),
+            price: t('landing.precios.free.price'),
+            cta: t('landing.precios.free.cta'),
+            features: PLAN_FEATURES.free.map((key) => t(key)),
+        },
+        {
+            id: 'inversor',
+            popular: true,
+            name: t('landing.precios.inversor.name'),
+            tagline: t('landing.precios.inversor.tagline'),
+            price: t('landing.precios.inversor.price'),
+            cta: t('landing.precios.inversor.cta'),
+            features: PLAN_FEATURES.inversor.map((key) => t(key)),
+        },
+        {
+            id: 'pro',
+            name: t('landing.precios.pro.name'),
+            tagline: t('landing.precios.pro.tagline'),
+            price: t('landing.precios.pro.price'),
+            cta: t('landing.precios.pro.cta'),
+            features: PLAN_FEATURES.pro.map((key) => t(key)),
+        },
+    ];
+    const faq = [
+        { q: t('landing.precios.faq.q1'), a: t('landing.precios.faq.a1') },
+        { q: t('landing.precios.faq.q2'), a: t('landing.precios.faq.a2') },
+        { q: t('landing.precios.faq.q3'), a: t('landing.precios.faq.a3') },
+    ];
+
+    return (
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-5xl px-4 py-12">
+            <p className="inline-flex rounded-full border border-teal-800/70 bg-teal-950/30 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-teal-200">
+                {t('landing.precios.eyebrow')}
+            </p>
+            <h1 className="mt-4 text-3xl font-bold text-gray-100 sm:text-4xl">{t('landing.precios.h1')}</h1>
+            <p className="mt-4 max-w-3xl text-base leading-7 text-gray-300">{t('landing.precios.lead')}</p>
+
+            <div className="mt-10 grid gap-5 lg:grid-cols-3">
+                {plans.map(({ id, popular, name, tagline, price, cta, features }) => (
+                    <section
+                        key={id}
+                        aria-labelledby={`plan-${id}`}
+                        className={`relative flex flex-col rounded-2xl border p-6 ${
+                            popular
+                                ? 'border-teal-700/80 bg-teal-950/20 shadow-lg shadow-teal-950/20'
+                                : 'border-gray-800 bg-surface-1'
+                        }`}
+                    >
+                        {popular ? (
+                            <p className="absolute -top-3 left-6 rounded-full bg-teal-500 px-3 py-1 text-xs font-bold text-gray-950">
+                                {t('landing.precios.popular')}
+                            </p>
+                        ) : null}
+                        <h2 id={`plan-${id}`} className="text-lg font-semibold text-gray-100">
+                            {name}
+                        </h2>
+                        <p className="mt-1 text-sm leading-6 text-gray-400">{tagline}</p>
+                        <p className="mt-5 flex items-baseline gap-1">
+                            <span className="text-4xl font-bold text-gray-100">{price}</span>
+                            <span className="text-sm text-gray-400">{t('landing.precios.perMonth')}</span>
+                        </p>
+                        <ul className="mt-5 flex-1 space-y-3 text-sm leading-6 text-gray-300">
+                            {features.map((feature) => (
+                                <li key={feature} className="flex gap-2">
+                                    <span aria-hidden="true" className="mt-0.5 text-teal-300">✓</span>
+                                    <span>{feature}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        <a
+                            href="#solicitar"
+                            className={`mt-6 inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold ${
+                                popular
+                                    ? 'bg-teal-500 text-gray-950 hover:bg-teal-400'
+                                    : 'border border-gray-700 text-gray-100 hover:border-gray-500'
+                            }`}
+                        >
+                            {cta}
+                        </a>
+                    </section>
+                ))}
+            </div>
+
+            <p className="mt-5 text-xs leading-5 text-gray-500">{t('landing.precios.billingNote')}</p>
+
+            <section className="mt-14" aria-labelledby="precios-faq">
+                <h2 id="precios-faq" className="text-xl font-semibold text-gray-100">
+                    {t('landing.precios.faqTitle')}
+                </h2>
+                <div className="mt-4 space-y-3">
+                    {faq.map(({ q, a }) => (
+                        <details key={q} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <summary className="cursor-pointer text-sm font-semibold text-gray-100">{q}</summary>
+                            <p className="mt-2 text-sm leading-6 text-gray-400">{a}</p>
+                        </details>
+                    ))}
+                </div>
+            </section>
+
+            <section id="solicitar" className="mt-14 grid gap-8 rounded-2xl border border-gray-800 bg-surface-1 p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                <div>
+                    <h2 className="text-xl font-semibold text-gray-100">{t('landing.precios.requestTitle')}</h2>
+                    <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.precios.requestBody')}</p>
+                </div>
+                <AccessRequestForm showPlanSelect defaultPlan="inversor" />
+            </section>
+        </main>
+    );
+}

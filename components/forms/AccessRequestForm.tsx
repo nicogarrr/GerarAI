@@ -10,7 +10,13 @@ import { useT } from '@/lib/i18n/client';
  * Formulario "Pedir acceso" (registro cerrado). El campo `honeypot` va oculto a
  * las personas: si un bot lo rellena, el servidor responde bien y no guarda nada.
  */
-export default function AccessRequestForm() {
+type AccessRequestFormProps = {
+    /** En /precios el visitante elige plan; el texto viaja dentro de la nota. */
+    showPlanSelect?: boolean;
+    defaultPlan?: 'free' | 'inversor' | 'pro';
+};
+
+export default function AccessRequestForm({ showPlanSelect = false, defaultPlan = 'inversor' }: AccessRequestFormProps) {
     const t = useT();
     const [pending, setPending] = useState(false);
     const [done, setDone] = useState<string | null>(null);
@@ -24,13 +30,30 @@ export default function AccessRequestForm() {
             return;
         }
         const form = new FormData(event.currentTarget);
+        const note = String(form.get('note') ?? '');
+        const plan = showPlanSelect ? String(form.get('plan') ?? defaultPlan) : null;
+        const planLabel =
+            plan === 'free'
+                ? t('auth.accessRequest.planFree')
+                : plan === 'pro'
+                  ? t('auth.accessRequest.planPro')
+                  : plan === 'inversor'
+                    ? t('auth.accessRequest.planInversor')
+                    : null;
+        // El plan va delante: si la nota es larga, se recorta la nota, no el plan.
+        const noteWithPlan = planLabel
+            ? `${t('auth.accessRequest.planNote', { plan: planLabel })}${note.trim() ? `\n${note}` : ''}`.slice(
+                  0,
+                  ACCESS_REQUEST_LIMITS.noteMax,
+              )
+            : note;
         setPending(true);
         setError(null);
         try {
             const result = await requestAccess({
                 name: form.get('name'),
                 email: form.get('email'),
-                note: form.get('note'),
+                note: noteWithPlan,
                 honeypot: form.get('website'),
             });
             if (result.ok) setDone(result.message);
@@ -60,6 +83,16 @@ export default function AccessRequestForm() {
                 <label htmlFor="ar-email" className="form-label mb-2 block">{t('auth.accessRequest.emailLabel')}</label>
                 <input id="ar-email" name="email" type="email" required maxLength={ACCESS_REQUEST_LIMITS.emailMax} autoComplete="email" className="form-input block w-full" aria-invalid={error?.field === 'email'} />
             </div>
+            {showPlanSelect ? (
+                <div>
+                    <label htmlFor="ar-plan" className="form-label mb-2 block">{t('auth.accessRequest.planLabel')}</label>
+                    <select id="ar-plan" name="plan" defaultValue={defaultPlan} className="form-input block w-full">
+                        <option value="free">{t('auth.accessRequest.planFree')}</option>
+                        <option value="inversor">{t('auth.accessRequest.planInversor')}</option>
+                        <option value="pro">{t('auth.accessRequest.planPro')}</option>
+                    </select>
+                </div>
+            ) : null}
             <div>
                 <label htmlFor="ar-note" className="form-label mb-2 block">{t('auth.accessRequest.noteLabel')}</label>
                 <textarea id="ar-note" name="note" rows={5} maxLength={ACCESS_REQUEST_LIMITS.noteMax} placeholder={t('auth.accessRequest.notePlaceholder')} className="form-input block min-h-36 overflow-y-auto w-full resize-y" aria-invalid={error?.field === 'note'} />
