@@ -9,6 +9,15 @@ const open = () => fireEvent.click(screen.getByText('Añadir criterio medible'))
 const submit = () => fireEvent.submit(screen.getByRole('button', { name: 'Guardar criterio' }).closest('form')!);
 beforeEach(() => vi.clearAllMocks());
 
+describe('Thesis invalidation criteria touch targets', () => {
+    it('el botón Quitar tiene altura táctil en móvil (medido 16px a 375px en prod, 3-dic-2026)', () => {
+        render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[rule]} />);
+        const removeButton = screen.getByRole('button', { name: /Quitar/ });
+        expect(removeButton).toHaveClass('min-h-[44px]');
+        expect(removeButton).toHaveClass('sm:min-h-0');
+    });
+});
+
 describe('Thesis invalidation criteria local interaction', () => {
     it('explains the empty state and validates threshold before calling the action', () => {
         render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[]} />); open();

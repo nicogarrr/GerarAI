@@ -125,7 +125,7 @@ export default function ThesisInvalidationRulesForm({
                 type="button"
                 onClick={() => remove(index)}
                 disabled={pending}
-                className="shrink-0 text-xs text-gray-500 underline hover:text-red-300 disabled:opacity-50"
+                className="min-h-[44px] shrink-0 text-xs text-gray-500 underline hover:text-red-300 disabled:opacity-50 sm:min-h-0"
                 aria-label={t('research.thesisInvalidation.removeAria', { rule: describeInvalidationRule(rule, locale) })}
               >
                 {t('research.thesisInvalidation.remove')}
