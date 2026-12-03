@@ -112,9 +112,21 @@ _COMMON_WORD_TICKERS = {
 _FINANCE_WORDS = re.compile(
     r"^(stocks?|shares?|equity|earnings|dividends?|guidance|ipo|trading|trades?|traded|halted|"
     r"buybacks?|repurchase|upgrade[sd]?|downgrade[sd]?|analysts?|revenue|quarterly|eps|"
-    r"acciones|bolsa|resultados|dividendo)$",
+    r"results?|profits?|premarket|postmarket|afterhours|"
+    r"acciones|bolsa|resultados|dividendo|beneficios?|ganancias)$",
     flags=re.IGNORECASE,
 )
+# Verbos de movimiento de precio: solo cuentan como contexto con una cifra
+# (numero, % o divisa) en la ventana de proximidad. Sueltos colaban basura:
+# «TREE FALLS ON POWER LINE», «HOME PRICES FALL IN OCTOBER», «COST OF LIVING
+# RISES AGAIN» (diferencial medido en PR: recall 6/20 -> 19/20 en titulares
+# tipo mercado, basura 20/20 a cero con la cifra exigida).
+_MOVEMENT_WORDS = re.compile(
+    r"^(rises|rose|falls?|fell|jumps?|surges?|drops?|gains?|slumps?|slides|"
+    r"rallies|soars|plunges|tumbles|sube|suben|cae|caen|repunt[ao]n?)$",
+    flags=re.IGNORECASE,
+)
+_NUMERIC_TOKEN = re.compile(r"^[+\-]?[$€£]?\d[\d.,]*%?$")
 _TARGET_ANCHOR = re.compile(r"^(price|precio)$", flags=re.IGNORECASE)
 # «target» suelto NO es evidencia: «CB Target J. Cobbins» (cornerback de
 # fútbol americano) vinculaba una noticia deportiva a Chubb (CB). Solo vale la
@@ -144,10 +156,17 @@ def _near_finance_word(ticker: str, text: str) -> bool:
         if w != ticker:
             continue
         lo, hi = max(0, i - _PROXIMITY_WORDS), min(len(words), i + _PROXIMITY_WORDS + 1)
-        for j, x in enumerate(words[lo:hi], start=lo):
+        window = words[lo:hi]
+        has_numeric = any(
+            k != i and (_NUMERIC_TOKEN.match(y) or "%" in y or "$" in y)
+            for k, y in enumerate(window, start=lo)
+        )
+        for j, x in enumerate(window, start=lo):
             if j == i:
                 continue
             if _FINANCE_WORDS.match(x):
+                return True
+            if has_numeric and _MOVEMENT_WORDS.match(x):
                 return True
             # «target»/«objetivo» solo cuenta como locución financiera:
             #  - «price target» / «precio objetivo» (ancla delante),

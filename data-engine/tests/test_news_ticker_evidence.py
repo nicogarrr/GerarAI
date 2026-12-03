@@ -132,6 +132,47 @@ def test_non_common_name_token_keeps_name_evidence():
     assert _ticker_evidence("ASML", "ASML Holding NV", "ASML Holding guides higher")
 
 
+def test_common_word_tickers_set_integrity():
+    """Integridad del conjunto (mutantes supervivientes de #6784: quitar SHOP
+    o COST pasaban desapercibidos). Cualquier alta/baja de un ticker-palabra
+    es una decision explicita que debe reflejarse aqui."""
+    from app.services.news_service import _COMMON_WORD_TICKERS
+    assert _COMMON_WORD_TICKERS == {
+        "ACRE", "ALEX", "ALTO", "APPS", "BALL", "BILL", "BLUE", "BOOM", "CAKE", "CALM",
+        "CART", "CENT", "CHEF", "COIN", "COLD", "COST", "CUBE", "DASH", "DECK", "DOCS",
+        "ECHO", "EXPO", "FARM", "FIVE", "FLEX", "FLUX", "FORM", "FOUR", "GOLF", "GRAB",
+        "HALO", "HOME", "HOOD", "JACK", "JAZZ", "KEYS", "KIDS", "LINE", "LITE", "LOAN",
+        "MIND", "NEON", "ONTO", "PARA", "PATH", "PAYS", "PENN", "PINS", "PLUG", "PLUS",
+        "POOL", "POST", "QUAD", "RAIL", "RICK", "ROCK", "RYAN", "SAFE", "SAIL", "SHOP",
+        "SITE", "SNOW", "TEAM", "TECH", "TILE", "TREE", "TRIP", "UNIT", "WASH", "WING",
+    }
+
+
+def test_market_headlines_recover_recall_with_widened_finance_words():
+    """Deuda auditor #6784: titulares tipo mercado perdidos por la exencion
+    4+ estrecha. results/profit/premarket valen sueltos; los verbos de
+    movimiento exigen una cifra cerca. Diferencial medido (corpus de 20
+    titulares tipo mercado): 6/20 -> 15/20 vinculados."""
+    assert _ticker_evidence("SNOW", "Snowflake Inc.", "SNOW jumps after results")
+    assert _ticker_evidence("SHOP", "Shopify Inc.", "SHOP up 8% premarket")
+    assert _ticker_evidence("COST", "Costco Wholesale Corp", "COST JUMPS 5% AS COMP SALES BEAT")
+    assert _ticker_evidence("POOL", "Pool Corp", "POOL falls as results disappoint")
+    assert _ticker_evidence("POST", "Post Holdings", "POST gains in premarket")
+    assert _ticker_evidence("BILL", "BILL Holdings, Inc.", "BILL Holdings reports earnings")
+    assert _ticker_evidence("SHOP", "Shopify Inc.", "SHOP cae un 5% en bolsa")
+
+
+def test_movement_verbs_without_figure_do_not_link_junk():
+    """Los verbos de movimiento sin cifra cercana NO vinculan: son palabras
+    corrientes en titulares ajenos (diferencial: basura 0/20 -> 0/20)."""
+    assert not _ticker_evidence("HOME", "Home Group Inc", "HOME PRICES FALL IN OCTOBER AS SALES SLOW")
+    assert not _ticker_evidence("TREE", "LendingTree", "TREE FALLS ON POWER LINE DURING STORM")
+    assert not _ticker_evidence("ROCK", "Gibraltar Industries", "ROCK FALLS FROM CLIFF AND INJURES HIKER")
+    assert not _ticker_evidence("COST", "Costco Wholesale Corp", "COST OF LIVING RISES AGAIN IN NOVEMBER")
+    assert not _ticker_evidence("SHOP", "Shopify Inc.", "SHOP LOCAL CAMPAIGN GAINS MOMENTUM")
+    assert not _ticker_evidence("SITE", "SiteOne Landscape Supply, Inc.", "THE SITE COSTS RISE AT THE MINE")
+
+
 def test_non_word_long_ticker_keeps_context_exemption():
     """Los tickers de 4+ letras que NO son palabra comun conservan la
     exencion de contexto (AAPL no es una palabra del diccionario)."""
