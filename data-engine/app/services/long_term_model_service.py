@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import tenant_filters
 from app.models import (
     CalculatedMetric,
     Company,
@@ -80,6 +81,10 @@ def _servable_latest_metric(
         .where(
             CalculatedMetric.company_id == company_id,
             CalculatedMetric.metric == metric,
+            # Segunda capa TenantOwned (mismo patron que traceable_wacc,
+            # #6495): la empresa es global y sin el predicado una sesion sin
+            # criteria serviria el ultimo run de CUALQUIER tenant.
+            *tenant_filters(db, CalculatedMetric),
         )
         .order_by(
             desc(CalculatedMetric.fiscal_year),
