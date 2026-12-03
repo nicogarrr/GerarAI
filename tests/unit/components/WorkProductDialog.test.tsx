@@ -41,6 +41,23 @@ describe('WorkProductDialog', () => {
         expect(generateWorkProduct).toHaveBeenCalledWith({ product_type: 'one_page_memo', ticker: 'sap.de', years: 20 });
     });
 
+    it.each([['-5', 1], ['0', 10]])('años %s caen al suelo del rango (%s)', async (entrada, esperado) => {
+        generateWorkProduct.mockResolvedValue({ markdown: '# Doc' });
+        render(<WorkProductDialog />);
+        fireEvent.change(screen.getByLabelText(/Años/), { target: { value: entrada } });
+        fireEvent.click(boton());
+        await waitFor(() => expect(generateWorkProduct).toHaveBeenCalled());
+        expect(generateWorkProduct).toHaveBeenCalledWith({ product_type: 'one_page_memo', ticker: null, years: esperado });
+    });
+
+    it('al generarse con éxito se anuncia con toast.success', async () => {
+        generateWorkProduct.mockResolvedValue({ markdown: '# Doc' });
+        render(<WorkProductDialog />);
+        fireEvent.click(boton());
+        await waitFor(() => expect(screen.getByTestId('markdown-viewer')).toBeInTheDocument());
+        expect(toastSuccess).toHaveBeenCalledTimes(1);
+    });
+
     it('ticker vacío o de solo espacios viaja como null; años no numéricos caen a 10', async () => {
         generateWorkProduct.mockResolvedValue({ markdown: '# Doc' });
         render(<WorkProductDialog />);
