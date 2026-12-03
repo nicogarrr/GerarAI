@@ -124,6 +124,39 @@ def test_quantitative_citations_are_added_only_by_code():
     assert ITEM["url"] in citation
 
 
+def _news_con_origen(date_source):
+    return svc.news_context([dict(ITEM, date_source=date_source)], NOW)
+
+
+def _cita(result):
+    return result[0]["parrafos"][1]
+
+
+def test_validate_output_citations_use_spanish_date_not_raw_iso():
+    citation = _cita(svc.validate_output(output(), NEWS))
+    assert "Fecha registrada: 8 oct 2026" in citation
+    assert "2026-10-08" not in citation
+    assert "T10:00:00" not in citation
+
+
+@pytest.mark.parametrize(("date_source", "etiqueta"), [
+    ("source", "fecha de la fuente"),
+    ("gdelt_first_seen", "primera detección GDELT"),
+    ("ingested_at_fallback", "fecha de ingesta: la fuente no publica la suya"),
+    ("no verificado", "fecha no verificada"),
+])
+def test_validate_output_citations_translate_date_origin(date_source, etiqueta):
+    citation = _cita(svc.validate_output(output(), _news_con_origen(date_source)))
+    assert f"({etiqueta})" in citation
+    assert f"({date_source})" not in citation
+
+
+def test_validate_output_citations_unknown_origin_falls_back_to_unverified():
+    citation = _cita(svc.validate_output(output(), _news_con_origen("scraper_interno_v3")))
+    assert "(origen de la fecha no verificado)" in citation
+    assert "scraper_interno_v3" not in citation
+
+
 @pytest.mark.parametrize("edit", [
     lambda x: x.update(extra="99"),
     lambda x: x["cambio"].update(evidence_ids=["news:99"]),
