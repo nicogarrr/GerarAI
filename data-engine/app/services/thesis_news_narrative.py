@@ -25,6 +25,7 @@ from app.models.entities import Company, NewsEvent
 from app.services import thesis_news_cache
 from app.services.async_bridge import run_from_any_context
 from app.services.budget import BudgetController
+from app.services.display_es import fecha_es
 from app.services.llm_output_guard import complete_guarded, inspect_text
 from app.services.llm_proposal_runner import paid_model_risk
 from app.services.llm_proposal_service import _TransientRetryProvider
@@ -110,6 +111,20 @@ _RAZONES_COMPENDIO = {
 }
 
 
+# Etiquetas visibles de news.metadata.date_source: el valor crudo («source»,
+# «ingested_at_fallback») nunca se enseña al usuario.
+_ORIGEN_FECHA = {
+    "source": "fecha de la fuente",
+    "gdelt_first_seen": "primera detección GDELT",
+    "ingested_at_fallback": "fecha de ingesta: la fuente no publica la suya",
+    "no verificado": "fecha no verificada",
+}
+
+
+def origen_fecha_es(valor: object) -> str:
+    return _ORIGEN_FECHA.get(str(valor), "origen de la fecha no verificado")
+
+
 def compendio_factual(items: list[dict], now: datetime, razon: str | None = None) -> list[dict]:
     """Enumeración factual de la evidencia reciente cuando la narrativa LLM
     está apagada por configuración (THESIS_NARRATIVE_LLM_ENABLED != "1").
@@ -126,10 +141,10 @@ def compendio_factual(items: list[dict], now: datetime, razon: str | None = None
         + "). No es una interpretación.",
     ]
     for row in headlines:
-        fecha = str(row.get("fecha") or "")[:10] or "fecha no disponible"
+        fecha = fecha_es(str(row.get("fecha") or "")[:10]) if row.get("fecha") else "fecha no disponible"
         linea = f"- {row['titulo']} ({row['medio']}, {fecha}"
         if row.get("origen_fecha") and row["origen_fecha"] != "no verificado":
-            linea += f", fecha: {row['origen_fecha']}"
+            linea += f", {origen_fecha_es(row['origen_fecha'])}"
         linea += ")"
         if row.get("url"):
             linea += f" {row['url']}"
@@ -236,7 +251,7 @@ def validate_output(raw: dict, headlines: list[dict]) -> list[dict]:
             raise ValueError("cantidad_en_prosa_llm")
         citations = [
             f"Evidencia {n}: {h['titulo']}. Medio: {h['medio']}. "
-            f"Fecha registrada: {h['fecha']} ({h['origen_fecha']}). "
+            f"Fecha registrada: {fecha_es(h['fecha'])} ({origen_fecha_es(h['origen_fecha'])}). "
             f"Fuente: {_canonical_url(h['url']) or 'N/D (enlace original no disponible)'}."
             for n, h in enumerate(cited, start=1)
         ]
