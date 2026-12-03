@@ -192,17 +192,6 @@ def test_dataset_only_references_fixtures_that_exist():
 
 def test_dataset_families_and_scenarios_are_known():
     from evals.ingest.harness import SCENARIOS
-
-    dataset = json.loads(DATASET.read_text(encoding="utf-8"))
-    for case in dataset["cases"]:
-        assert case["family"] in FAMILY_SOURCE_TYPES, case["id"]
-        assert case["scenario"] in SCENARIOS, case["id"]
-        assert case["expected"]["tolerance"] is not None, case["id"]
-        assert isinstance(case["expected"]["as_of"], str), case["id"]
-
-
-def test_dataset_families_and_scenarios_are_known():
-    from evals.ingest.harness import SCENARIOS
     from evals.ingest.ingest_gates import NON_SKIPPABLE_GATES
 
     # Un control negativo que quita una clave declarada a proposito (la

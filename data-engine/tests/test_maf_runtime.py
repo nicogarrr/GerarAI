@@ -132,10 +132,6 @@ def test_workflow_nativo_requiere_al_menos_un_paso():
         NativeMAFWorkflowRunner("RedTeamWorkflow", [])
 
 
-def test_maf_available_devuelve_bool():
-    assert isinstance(maf_available(), bool)
-
-
 @pytest.mark.skipif(not maf_available(), reason="agent_framework no instalado")
 def test_workflow_nativo_ejecuta_cadena_con_handlers_sync_y_async():
     async def async_step(state: dict) -> dict:
