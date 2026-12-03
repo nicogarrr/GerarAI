@@ -230,6 +230,13 @@ def _scale_fact(value, source_type, unit="USD"):
         # (el caso original: cap absoluto + debt escalado).
         ("200000000", "300", "yfinance", "ESEF", True),
         ("200000000", "30000000", "yfinance", "ESEF", True),
+        # Market cap derivado (precio x acciones, absoluto) + deuda SEC:
+        # el caso dominante de prod (988/1054 medido 3-dic-2026, co 1670:
+        # mc 57,8M derived, deuda 72,6M SEC, ambos USD). Falso rechazo por
+        # etiqueta: ambas magnitudes son absolutas.
+        ("57800000", "72600000", "derived", "SEC", False),
+        # El cap derivado NO rescata ESEF: su escala sigue sin persistirse.
+        ("200000000", "30000000", "derived", "ESEF", True),
     ],
 )
 def test_capital_scale_guard(equity, debt, equity_src, debt_src, expected):
@@ -246,12 +253,20 @@ def test_capital_scale_guard_fails_closed_on_currency_mismatch():
 
     Dos fuentes absolutas con unidades monetarias distintas no son
     comparables a ningun ratio: el WACC queda unavailable antes que
-    sumar dolares con euros.
+    sumar dolares con euros. Tambien con el cap derivado: la divisa de
+    los estados no es la de cotizacion (prod: EUR/USD, USD/CNY).
     """
     assert (
         _capital_scale_conflict(
             _scale_fact("10000", "yfinance", unit="USD"),
             _scale_fact("3000", "SEC", unit="EUR"),
+        )
+        is True
+    )
+    assert (
+        _capital_scale_conflict(
+            _scale_fact("10000", "derived", unit="USD"),
+            _scale_fact("3000", "SEC", unit="CNY"),
         )
         is True
     )

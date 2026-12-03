@@ -229,7 +229,14 @@ def _quantize(value: Decimal) -> Decimal:
 # (yfinance, Finnhub) y hechos SEC/FMP. Entre ellas, con la misma unidad, un
 # ratio extremo entre capitalizacion y deuda es estructura de capital real
 # (una mega-cap casi sin deuda), NO un error de unidades.
-_ABSOLUTE_AMOUNT_SOURCES = frozenset({"yfinance", "Finnhub", "SEC", "FMP"})
+_ABSOLUTE_AMOUNT_SOURCES = frozenset({"yfinance", "Finnhub", "SEC", "FMP", "derived"})
+# "derived" es el market_cap de respaldo (derived_market_cap_service): precio
+# de cierre absoluto x acciones en circulacion, ajustado por splits y con la
+# divisa de la compania; absoluto por construccion, nunca escalado. Sin el en
+# la lista, un cap derivado + deuda SEC (ambos USD absolutos) rechazaba el
+# WACC por etiqueta: 1014 de 1054 capital_amounts_scale_mismatch medidos en
+# prod (3-dic-2026) eran este falso rechazo. ESEF sigue fuera: su escala
+# ix:nonFraction no se conserva y es irreducible.
 
 
 # Rango plausible de una beta de MERCADO. Fuera de el el fact no es una beta:
