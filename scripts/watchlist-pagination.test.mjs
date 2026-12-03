@@ -15,7 +15,7 @@ test('watchlist quotes only its bounded visible page', () => {
     // todo antes de ordenar (await sobre entryPromises).
     assert.match(source, /const initialStock = \(item: \(typeof pageItems\)\[number\]/);
     assert.match(source, /: pageItems\.map\(\(item, index\) => initialStock\(item, basicsList\[index\] \?\? null\)\)/);
-    assert.match(source, /metricSort\s*\?\s*await Promise\.all\(entryPromises\.map/);
+    assert.match(source, /metricSort\s*\?\s*await ssr\.measure\('entries', \(\) => Promise\.all\(entryPromises\.map/);
     assert.match(source, /<EntryRowStream\s+promise=\{entryPromises\[index\]\}/);
     assert.doesNotMatch(source, /watchlistItems\.map\(async/);
     assert.match(source, /Number\.isSafeInteger\(requestedPage\)/);

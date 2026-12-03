@@ -1,3 +1,4 @@
+import { createSsrTimer } from '@/lib/home/ssr-timing';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
@@ -152,18 +153,20 @@ export default async function WatchlistPage({
 }: {
     searchParams: Promise<{ page?: string; sort?: string; dir?: string }>;
 }) {
+    // Solo observabilidad (lib/home/ssr-timing.ts): atribuye el TTFB de la página.
+    const ssr = createSsrTimer();
     // Señales DCA (watchlist + cartera) en paralelo con el resto de la página.
     const dcaPromise = getDcaSignals();
     // userId para el alta de «Registrar compra» (misma sesión cacheada por
     // petición que usan las acciones de esta página).
-    const { id: userId } = await requireAuthenticatedUser();
+    const { id: userId } = await ssr.measure('auth', () => requireAuthenticatedUser());
     const new13fPromise = getWatchlistNew13f();
     // Idioma elegido en Ajustes: textos y formatos (fechas, números) por locale.
-    const [t, locale] = await Promise.all([getT(), getLocale()]);
-    const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, na: NA } = await getFormat();
+    const [t, locale] = await ssr.measure('i18n', () => Promise.all([getT(), getLocale()]));
+    const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, na: NA } = await ssr.measure('format', () => getFormat());
     // A9: tipos de la cartera para convertir el objetivo de analistas de un ADR
     // (USD) a la divisa de la fila, como ya hace Cartera.
-    const [{ items: watchlistItems, unavailable }, query, { fxRates, baseCurrency }, { coverage: thesisCoverage }] = await Promise.all([getWatchlistState(), searchParams, getPortfolioFxContext(userId), getWatchlistThesisCoverage()]);
+    const [{ items: watchlistItems, unavailable }, query, { fxRates, baseCurrency }, { coverage: thesisCoverage }] = await Promise.all([ssr.measure('state', () => getWatchlistState()), searchParams, ssr.measure('fx', () => getPortfolioFxContext(userId)), ssr.measure('coverage', () => getWatchlistThesisCoverage())]);
     const requestedPage = /^\d+$/.test(query.page ?? '') ? Number(query.page) : 1;
     const totalPages = Math.max(1, Math.ceil(watchlistItems.length / PAGE_SIZE));
     const page = Math.min(totalPages, Math.max(1, Number.isSafeInteger(requestedPage) ? requestedPage : 1));
@@ -217,7 +220,7 @@ export default async function WatchlistPage({
     // símbolo y carga (20+ round trips; oleada de 16 medida en prod a ~0,9 s,
     // 2026-10-30). Si el backend aún no sirve el agregado (despliegue
     // escalonado front/back) se mantiene la oleada por símbolo.
-    const batchedBasics = await getResearchCompaniesBasics(pageSymbols);
+    const batchedBasics = await ssr.measure('basics', () => getResearchCompaniesBasics(pageSymbols));
     const basicsPromises = pageItems.map((item) => {
         const symbol = item.symbol.trim().toUpperCase();
         return batchedBasics
@@ -273,7 +276,7 @@ export default async function WatchlistPage({
     // Default/symbol order streams monitor-only decorations. Explicit metric
     // order keeps the previous wait, especially earnings ordering. Basics remain
     // a document dependency; this does not claim to remove their latency.
-    const [datedChanges, monitorData, basicsList] = await Promise.all([metricSort ? datedChangesPromise : Promise.resolve({} as DatedMap), metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending' } as MonitorData), Promise.all(basicsPromises)]);
+    const [datedChanges, monitorData, basicsList] = await ssr.measure('dated-monitor-basics', () => Promise.all([metricSort ? datedChangesPromise : Promise.resolve({} as DatedMap), metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending' } as MonitorData), Promise.all(basicsPromises)]));
 
     // Construye la fila con la entrada ya resuelta. Precio y divisa del
     // LISTADO REAL (master), nunca del ticker desnudo: Finnhub free lo
@@ -320,7 +323,7 @@ export default async function WatchlistPage({
         entryPromises.map((promise, index) => promise.then((settled) => buildStock(pageItems[index], basicsList[index] ?? null, settled, {}))),
     );
     const watchlistStocks: WatchlistStock[] = metricSort
-        ? await Promise.all(entryPromises.map((promise, index) => promise.then((settled) => buildStock(pageItems[index], basicsList[index] ?? null, settled, datedChanges))))
+        ? await ssr.measure('entries', () => Promise.all(entryPromises.map((promise, index) => promise.then((settled) => buildStock(pageItems[index], basicsList[index] ?? null, settled, datedChanges)))))
         : pageItems.map((item, index) => initialStock(item, basicsList[index] ?? null));
 
     const metricValue = (stock: WatchlistStock): number | string | null => {
@@ -546,6 +549,10 @@ export default async function WatchlistPage({
                 <StocksStream promise={entriesStocksPromise} render={(stocks) => wrap(marketCapLegendFor(stocks))} />
             </Suspense>
         );
+
+    // Los Suspense de abajo hacen streaming despues: esto cubre solo lo que bloquea el primer byte.
+    const ssrLine = ssr.line('/watchlist', null);
+    if (ssrLine) console.info(ssrLine);
 
     return (
         <WatchlistMembership key={watchlistItems.map((item) => item.symbol).sort().join('|')}>

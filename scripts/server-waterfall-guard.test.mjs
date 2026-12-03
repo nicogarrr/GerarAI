@@ -9,10 +9,10 @@ function assertWatchlistParallelStreaming(watchlist) {
     assert.doesNotMatch(watchlist, /await fetchDatedChanges/);
     assert.doesNotMatch(watchlist, /await getWatchlistMonitor/);
     // #3255 (A9) añade el contexto FX de la cartera en el mismo Promise.all: sigue en paralelo.
-    assert.match(watchlist, /Promise\.all\(\[getWatchlistState\(\), searchParams(, getPortfolioFxContext\(userId\))?(, getWatchlistThesisCoverage\(\))?\]\)/);
+    assert.match(watchlist, /Promise\.all\(\[(ssr\.measure\('state', \(\) => getWatchlistState\(\)\)|getWatchlistState\(\)), searchParams(, (ssr\.measure\('fx', \(\) => getPortfolioFxContext\(userId\)\)|getPortfolioFxContext\(userId\)))?(, (ssr\.measure\('coverage', \(\) => getWatchlistThesisCoverage\(\)\)|getWatchlistThesisCoverage\(\)))?\]\)/);
     // Las lecturas SE LANZAN como promesas compartidas antes de su join: si
     // volvieran a crearse tras un await o dentro del join, vuelve la cadena.
-    const state = watchlist.indexOf('getWatchlistState(), searchParams');
+    const state = watchlist.indexOf('getWatchlistState()), searchParams');
     const datedStart = watchlist.indexOf('const datedChangesPromise = fetchDatedChanges(');
     const monitorStart = watchlist.indexOf('const monitorPromise = getWatchlistMonitor(');
     const join = watchlist.indexOf('const [datedChanges, monitorData');
@@ -26,13 +26,13 @@ function assertWatchlistParallelStreaming(watchlist) {
     const first = Math.min(datedStart, monitorStart);
     const second = Math.max(datedStart, monitorStart);
     assert.doesNotMatch(watchlist.slice(first, second), /await\s/, 'no puede haber un await entre el lanzamiento de dated changes y el de monitor');
-    const basicsStart = watchlist.indexOf('await getResearchCompaniesBasics(');
+    const basicsStart = watchlist.indexOf("await ssr.measure('basics', () => getResearchCompaniesBasics(");
     assert.ok(basicsStart === -1 || (datedStart < basicsStart && monitorStart < basicsStart), 'dated changes y monitor deben lanzarse antes del await del batch de basics');
     // Default/symbol order streams monitor decorations. Every explicit metric
     // sort (including earnings) still joins the same already-started monitor.
     assert.match(watchlist, /const metricSort = sort !== 'added' && sort !== 'symbol';/);
     assert.match(watchlist, /case 'earnings': return stock\.monitor\?\.next_earnings_date \?\? null;/);
-    assert.match(watchlist, /await Promise\.all\(\[metricSort \? datedChangesPromise : Promise\.resolve\(\{\} as DatedMap\), metricSort \? monitorPromise : Promise\.resolve\(\{ items: \{\}, earningsStatus: 'pending' \} as MonitorData\), Promise\.all\(basicsPromises\)\]\)/);
+    assert.match(watchlist, /await ssr\.measure\('dated-monitor-basics', \(\) => Promise\.all\(\[metricSort \? datedChangesPromise : Promise\.resolve\(\{\} as DatedMap\), metricSort \? monitorPromise : Promise\.resolve\(\{ items: \{\}, earningsStatus: 'pending' \} as MonitorData\), Promise\.all\(basicsPromises\)\]\)\)/);
     assert.match(watchlist, /<MonitorStockStream promise=\{monitorPromise\} render=\{render\}/);
 }
 
@@ -57,9 +57,9 @@ test('waterfall guard rejects monitor and sorting regressions', () => {
 
 test('research starts user context before awaiting the dashboard', () => {
     const ctx = research.indexOf('const userContext');
-    const dash = research.indexOf('await getResearchDashboard()');
+    const dash = research.indexOf("await ssr.measure('dashboard', () => getResearchDashboard())");
     assert.ok(ctx > 0 && dash > ctx);
-    assert.match(research, /await userContext/);
+    assert.match(research, /await ssr\.measure\('user-context', \(\) => userContext\)/);
 });
 
 
