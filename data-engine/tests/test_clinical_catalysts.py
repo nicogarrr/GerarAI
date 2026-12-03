@@ -444,3 +444,300 @@ def test_openfda_url_only_accepts_https_letters():
     assert "accessdata.fda.gov" in url
     secure = {"application_docs": [{"url": "https://www.accessdata.fda.gov/carta.pdf", "type": "Letter"}]}
     assert cc._openfda_url("NDA020776", secure) == "https://www.accessdata.fda.gov/carta.pdf"
+
+
+# ---------------------------------------------------------------------------
+# Helpers puros y errores cerrados (huecos de la medición de cobertura)
+# ---------------------------------------------------------------------------
+
+
+def test_parse_iso_date_accepts_only_real_dates():
+    assert cc._parse_iso_date("2027-06-01").isoformat() == "2027-06-01"
+    assert cc._parse_iso_date("31 de junio") is None
+    assert cc._parse_iso_date(20270601) is None
+    assert cc._parse_iso_date(None) is None
+
+
+def test_parse_openfda_date_accepts_both_formats_and_rejects_garbage():
+    assert cc._parse_openfda_date("20260601").isoformat() == "2026-06-01"
+    assert cc._parse_openfda_date("2026-06-01").isoformat() == "2026-06-01"
+    assert cc._parse_openfda_date("99/99/9999") is None
+    assert cc._parse_openfda_date("20261340") is None
+    assert cc._parse_openfda_date("") is None
+    assert cc._parse_openfda_date(None) is None
+
+
+def test_cik_digits_rejects_non_digits_and_overlong():
+    assert cc._cik_digits("320193") == "0000320193"
+    assert cc._cik_digits("12A") is None
+    assert cc._cik_digits("") is None
+    assert cc._cik_digits(None) is None
+    assert cc._cik_digits("12345678901") is None
+
+
+def test_request_json_network_error_fails_closed_with_source():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("sin red")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(cc.ClinicalCatalystsSourceError, match="error de red") as excinfo:
+            cc._request_json(client, "https://clinicaltrials.gov/api", source="test", headers={})
+    assert excinfo.value.source == "test"
+
+
+def test_request_json_non_json_and_non_dict_root_fail_closed():
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b"<html>"))
+    ) as client:
+        with pytest.raises(cc.ClinicalCatalystsSourceError, match="respuesta no JSON"):
+            cc._request_json(client, "https://clinicaltrials.gov/api", source="test", headers={})
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=[1, 2]))
+    ) as client:
+        with pytest.raises(cc.ClinicalCatalystsSourceError, match="sin objeto ra"):
+            cc._request_json(client, "https://clinicaltrials.gov/api", source="test", headers={})
+
+
+def test_inactive_status_and_malformed_nct_do_not_enter():
+    payload = {"studies": [_study(status="COMPLETED"), _study(nct="XX1234567"), _study(nct="NC1234567")]}
+    assert cc.parse_clinical_trials(payload, "Pfizer", today=TODAY) == []
+
+
+# ---------------------------------------------------------------------------
+# Cliente propio: paginación y cierre
+# ---------------------------------------------------------------------------
+
+
+class _FakeOwnedClient:
+    """Sustituto de httpx.Client para las rutas que crean y cierran el cliente."""
+
+    instances: list["_FakeOwnedClient"] = []
+
+    def __init__(self, handler, **kwargs):
+        self.handler = handler
+        self.requests: list[httpx.Request] = []
+        self.closed = False
+        _FakeOwnedClient.instances.append(self)
+
+    def get(self, url, params=None, headers=None):
+        request = httpx.Request("GET", url, params=params, headers=headers)
+        self.requests.append(request)
+        response = self.handler(request)
+        response.request = request
+        return response
+
+    def close(self):
+        self.closed = True
+
+
+def _own_httpx(monkeypatch, handler) -> None:
+    _FakeOwnedClient.instances = []
+    monkeypatch.setattr(
+        cc.httpx, "Client", lambda **kwargs: _FakeOwnedClient(handler, **kwargs)
+    )
+
+
+def test_fetch_clinical_trials_paginates_with_token_and_closes_owned_client(monkeypatch):
+    pages = iter(
+        [
+            {"studies": [_study(nct="NCT00000001")], "nextPageToken": "P2"},
+            {"studies": [_study(nct="NCT00000002")]},
+        ]
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=next(pages))
+
+    _own_httpx(monkeypatch, handler)
+    items = cc.fetch_clinical_trials("Pfizer Inc.", today=TODAY)
+    (fake,) = _FakeOwnedClient.instances
+    assert len(fake.requests) == 2
+    assert "pageToken" not in fake.requests[0].url.params
+    assert fake.requests[1].url.params["pageToken"] == "P2"
+    assert {item["external_id"] for item in items} == {"NCT00000001", "NCT00000002"}
+    assert fake.closed is True
+
+
+def test_fetch_clinical_trials_respects_max_pages_even_with_token(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"studies": [_study()], "nextPageToken": "P2"})
+
+    _own_httpx(monkeypatch, handler)
+    items = cc.fetch_clinical_trials("Pfizer Inc.", today=TODAY, max_pages=1)
+    (fake,) = _FakeOwnedClient.instances
+    assert len(fake.requests) == 1
+    assert len(items) == 1
+    assert fake.closed is True
+
+
+# ---------------------------------------------------------------------------
+# openFDA: bordes del parser y del fetch
+# ---------------------------------------------------------------------------
+
+
+def test_openfda_url_falls_back_to_overview_without_digits():
+    url = cc._openfda_url("NDA", {})
+    assert url == "https://www.accessdata.fda.gov/scripts/cder/daf/"
+    assert "ApplNo=" in cc._openfda_url("NDA020776", {})
+
+
+def test_openfda_results_not_a_list_fails_closed():
+    with pytest.raises(cc.ClinicalCatalystsSourceError, match="falta la lista results"):
+        cc.parse_openfda_approvals({"results": {"no": "lista"}}, "Pfizer", today=TODAY)
+
+
+def test_openfda_skips_empty_application_number_and_non_ap_submissions():
+    approved = TODAY.strftime("%Y%m%d")
+    payload = {
+        "results": [
+            {
+                "sponsor_name": "PFIZER",
+                "application_number": "",
+                "products": [{"brand_name": "DAYPRO"}],
+                "submissions": [
+                    {
+                        "submission_type": "ORIG",
+                        "submission_number": "9",
+                        "submission_status": "AP",
+                        "submission_status_date": approved,
+                    }
+                ],
+            },
+            {
+                "sponsor_name": "PFIZER",
+                "application_number": "NDA020776",
+                "products": [{"brand_name": "DAYPRO"}],
+                "submissions": [
+                    {
+                        "submission_type": "ORIG",
+                        "submission_number": "1",
+                        "submission_status": "DN",
+                        "submission_status_date": approved,
+                    }
+                ],
+            },
+        ]
+    }
+    assert cc.parse_openfda_approvals(payload, "Pfizer", today=TODAY) == []
+
+
+def test_openfda_brand_search_continues_past_empty_brands_and_falls_back():
+    approved = TODAY.strftime("%Y%m%d")
+
+    def payload_with(products):
+        return {
+            "results": [
+                {
+                    "sponsor_name": "PFIZER",
+                    "application_number": "NDA020776",
+                    "products": products,
+                    "submissions": [
+                        {
+                            "submission_type": "ORIG",
+                            "submission_number": "1",
+                            "submission_status": "AP",
+                            "submission_status_date": approved,
+                        }
+                    ],
+                }
+            ]
+        }
+
+    (item,) = cc.parse_openfda_approvals(
+        payload_with([{"brand_name": ""}, {"brand_name": "DAYPRO"}]), "Pfizer", today=TODAY
+    )
+    assert item["title"] == "DAYPRO"
+    (item,) = cc.parse_openfda_approvals(payload_with([{}]), "Pfizer", today=TODAY)
+    assert item["title"] == "NDA020776"
+
+
+def test_fetch_openfda_empty_query_name_makes_no_request():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("no debe llamar a la API sin nombre consultable")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert cc.fetch_openfda_approvals("!!!", client=client, today=TODAY) == []
+
+
+def test_fetch_openfda_closes_owned_client(monkeypatch):
+    payload = _brand_payload(sponsor="PFIZER", approved=TODAY.strftime("%Y%m%d"))
+    _own_httpx(monkeypatch, lambda request: httpx.Response(200, json=payload))
+    items = cc.fetch_openfda_approvals("Pfizer Inc.", today=TODAY)
+    (fake,) = _FakeOwnedClient.instances
+    assert len(items) == 1
+    assert fake.closed is True
+
+
+# ---------------------------------------------------------------------------
+# SEC 8-K: URLs, CIK y esquema
+# ---------------------------------------------------------------------------
+
+
+def test_sec_filing_url_without_accession_or_primary_document():
+    assert "browse-edgar" in cc._sec_filing_url("320193", "", "a.htm")
+    url = cc._sec_filing_url("320193", "0001-26-000001", "")
+    assert url.endswith("/Archives/edgar/data/320193/000126000001/")
+    assert "a.htm" in cc._sec_filing_url("320193", "0001-26-000001", "a.htm")
+
+
+def test_parse_sec_8k_invalid_cik_and_column_drift_fail_closed():
+    with pytest.raises(cc.ClinicalCatalystsSourceError, match="CIK no válido"):
+        cc.parse_sec_8k_events(_submissions_payload(), "12A", today=TODAY)
+    payload = _submissions_payload()
+    payload["filings"]["recent"]["items"] = "1.01"
+    with pytest.raises(cc.ClinicalCatalystsSourceError, match="falta filings.recent.items"):
+        cc.parse_sec_8k_events(payload, "320193", today=TODAY)
+
+
+def test_fetch_sec_8k_invalid_cik_raises_before_any_request():
+    with pytest.raises(cc.ClinicalCatalystsSourceError, match="sin CIK"):
+        cc.fetch_sec_8k_events("12A", today=TODAY, throttle=lambda: None)
+
+
+def test_fetch_sec_8k_closes_owned_client(monkeypatch):
+    _own_httpx(monkeypatch, lambda request: httpx.Response(200, json=_submissions_payload()))
+    items = cc.fetch_sec_8k_events("320193", today=TODAY, throttle=lambda: None)
+    (fake,) = _FakeOwnedClient.instances
+    assert items
+    assert fake.closed is True
+
+
+# ---------------------------------------------------------------------------
+# Colector y mezcla
+# ---------------------------------------------------------------------------
+
+
+def test_collector_marks_openfda_ok_and_sec_skipped_without_cik():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "api.fda.gov" in str(request.url):
+            return httpx.Response(200, json={"results": []})
+        return httpx.Response(200, json={"studies": []})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = cc.collect_company_catalysts(
+            "Pfizer Inc.", cik=None, client=client, today=TODAY
+        )
+    assert result["sources"][cc.SOURCE_CLINICALTRIALS] == "ok"
+    assert result["sources"][cc.SOURCE_OPENFDA] == "ok"
+    assert result["sources"][cc.SOURCE_SEC_8K] == "skipped"
+    assert result["errors"] == []
+
+
+def test_merge_dedupes_existing_non_clinical_and_caps_new_trials():
+    earnings = {"source": "earnings", "label": "Resultados Q1", "date": "2026-05-01"}
+    existing = [earnings, dict(earnings)]
+    fresh = [
+        {
+            "source": cc.SOURCE_CLINICALTRIALS,
+            "external_id": f"NCT0000000{i}",
+            "label": f"Ensayo {i}",
+            "date": "2027-06-01",
+        }
+        for i in range(3)
+    ]
+    kept, added = cc.merge_clinical_trial_catalysts(
+        existing, fresh, today=TODAY, max_new=2
+    )
+    assert kept.count(earnings) == 1
+    assert len(added) == 2
+    assert len(kept) == 3
