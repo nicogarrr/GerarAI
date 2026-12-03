@@ -1,14 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { saveTaxDeclarant, type TaxCustodyEntity, type TaxDeclarant } from '@/lib/actions/taxes.actions';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { spanishTaxIdWarning } from '@/lib/nif';
 import { showErrorToast } from '@/lib/toast';
+import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
 
 const FIELDS = [
     { key: 'apellidos_nombre', label: 'settings.tax.fields.fullName', autoComplete: 'name' },
@@ -54,11 +55,22 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
     const [entities, setEntities] = useState<Record<string, TaxCustodyEntity>>(initial.custody_entities);
     const [dates, setDates] = useState<Record<string, string>>(initial.first_acquisition_dates);
     const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const alertRef = useRef<HTMLParagraphElement>(null);
+    const locale = useLocale();
+    // Reintentar desde el toast debe guardar los valores actuales, no los del
+    // render que falló (el usuario pudo editar entre el fallo y el Reintentar).
+    const doSaveRef = useRef<() => Promise<void>>(async () => {});
+
+    // El fallo de guardado no es de un campo concreto: el foco va a la alerta.
+    useEffect(() => {
+        if (error) alertRef.current?.focus();
+    }, [error]);
     // Aviso suave (no bloquea el guardado: puede ser un NIF extranjero).
     const nifWarning = spanishTaxIdWarning(values.nif);
 
-    async function submit(event: React.FormEvent<HTMLFormElement>) {
-        event.preventDefault();
+    async function doSave() {
+        setError(null);
         setBusy(true);
         try {
             const saved = await saveTaxDeclarant({
@@ -81,10 +93,21 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
             setDates(saved.first_acquisition_dates);
             toast.success(t('settings.tax.saved'));
         } catch (cause) {
-            showErrorToast(cause);
+            // Aviso persistente siempre; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
+            setError(getFriendlyErrorMessage(cause, { locale }));
+            const kind = classifyError(cause);
+            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void doSaveRef.current() });
         } finally {
             setBusy(false);
         }
+    }
+    useEffect(() => {
+        doSaveRef.current = doSave;
+    });
+
+    function submit(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        void doSave();
     }
 
     return (
@@ -103,7 +126,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                             className="h-11"
                             autoComplete={field.autoComplete}
                             disabled={busy}
-                            onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                            onChange={(event) => { setError(null); setValues((current) => ({ ...current, [field.key]: event.target.value })); }}
                             value={values[field.key]}
                         />
                         {field.key === 'nif' && nifWarning ? (
@@ -118,7 +141,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                     <select
                         className="h-11 w-full rounded-lg border border-gray-600 bg-transparent px-3 text-base sm:text-sm"
                         disabled={busy}
-                        onChange={(event) => setFiled(event.target.value)}
+                        onChange={(event) => { setError(null); setFiled(event.target.value); }}
                         value={filed}
                     >
                         {FILED.map((option) => <option className="bg-gray-900" key={option.value} value={option.value}>{t(option.label)}</option>)}
@@ -148,7 +171,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                                                 placeholder={t('settings.tax.countryPlaceholder')}
                                                 disabled={busy}
                                                 maxLength={2}
-                                                onChange={(event) => setCustody((current) => ({ ...current, [key]: event.target.value }))}
+                                                onChange={(event) => { setError(null); setCustody((current) => ({ ...current, [key]: event.target.value })); }}
                                                 value={custody[key] ?? ''}
                                             />
                                         </label>
@@ -162,7 +185,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                                                     <Input
                                                         className="h-11"
                                                         disabled={busy}
-                                                        onChange={(event) => setDates((current) => ({ ...current, [key]: event.target.value }))}
+                                                        onChange={(event) => { setError(null); setDates((current) => ({ ...current, [key]: event.target.value })); }}
                                                         type="date"
                                                         value={dates[key] ?? ''}
                                                     />
@@ -174,10 +197,13 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                                                     <Input
                                                         className="h-11"
                                                         disabled={busy}
-                                                        onChange={(event) => setEntities((current) => ({
-                                                            ...current,
-                                                            [key]: { ...(current[key] ?? EMPTY_ENTITY), [field.key]: event.target.value },
-                                                        }))}
+                                                        onChange={(event) => {
+                                                            setError(null);
+                                                            setEntities((current) => ({
+                                                                ...current,
+                                                                [key]: { ...(current[key] ?? EMPTY_ENTITY), [field.key]: event.target.value },
+                                                            }));
+                                                        }}
                                                         value={entity[field.key]}
                                                     />
                                                 </label>
@@ -191,6 +217,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                     </fieldset>
                 </details>
             ) : null}
+            {error ? <p id="tax-declarant-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
             <Button disabled={busy} type="submit">{busy ? t('settings.common.saving') : t('settings.common.save')}</Button>
         </form>
     );
