@@ -39,6 +39,9 @@ contra entities.py (dic 2026):
 - ``claims_with_source_quality_known``: claims con ``source_quality``
   distinto de 'unknown'. Es un hecho de columna; el mapeo a
   ``trust.claims_with_source» del JSON lo decide el curador.
+- ``claims_with_evidence``: claims distintos con al menos una fila en
+  ``claim_evidence`` (la otra lectura posible de «con fuente»: evidencia
+  materializada, no solo etiqueta de calidad).
 - ``alerts_delivered_30d``: ``alert_deliveries`` con status 'delivered' en
   la ventana (literal verificado en notification_service.py).
 - ``open_positions``: posiciones con quantity <> 0 de TODOS los tenants.
@@ -59,6 +62,7 @@ from sqlalchemy.orm import Session
 from app.models.entities import (
     AlertDelivery,
     Claim,
+    ClaimEvidence,
     Company,
     Position,
     ThesisVersion,
@@ -138,6 +142,7 @@ class UniverseMetrics:
     companies_with_decision_fields_real: int
     claims: int
     claims_with_source_quality_known: int
+    claims_with_evidence: int
     alerts_delivered_30d: int
     open_positions: int
     watch_items: int
@@ -186,6 +191,7 @@ def universe_metrics(db: Session, *, now: datetime | None = None) -> UniverseMet
     claims_source_known = (
         db.scalar(select(func.count(Claim.id)).where(Claim.source_quality != "unknown")) or 0
     )
+    claims_with_evidence = db.scalar(select(func.count(func.distinct(ClaimEvidence.claim_id)))) or 0
 
     alerts_delivered = (
         db.scalar(
@@ -217,6 +223,7 @@ def universe_metrics(db: Session, *, now: datetime | None = None) -> UniverseMet
         companies_with_decision_fields_real=decision_real,
         claims=claims_total,
         claims_with_source_quality_known=claims_source_known,
+        claims_with_evidence=claims_with_evidence,
         alerts_delivered_30d=alerts_delivered,
         open_positions=open_positions,
         watch_items=watch_items,
