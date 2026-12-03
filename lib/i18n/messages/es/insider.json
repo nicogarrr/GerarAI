@@ -19,6 +19,7 @@
     "placeholder": "Buscar por ticker o empresa",
     "submit": "Buscar"
   },
+  "searchFormAria": "Buscar un valor",
   "partialRead": "Lectura parcial: una de las fuentes no respondió. Reintenta la búsqueda.",
   "technicalDetail": "Detalle técnico: {detail}",
   "loadError": "No se pudieron cargar las señales de {ticker}. Reintenta más tarde.",
@@ -244,6 +245,7 @@
       "onTime": "Más puntuales"
     },
     "search": "Buscar político o estado",
+    "searchFormAria": "Buscar políticos",
     "searchButton": "Buscar",
     "unavailable": "{chamber}: no disponible. {reason}",
     "senateReason": "La web del Senado (eFD) bloquea el acceso automatizado al aceptar sus condiciones.",

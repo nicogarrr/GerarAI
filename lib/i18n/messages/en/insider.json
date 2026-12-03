@@ -19,6 +19,7 @@
     "placeholder": "Search by ticker or company",
     "submit": "Search"
   },
+  "searchFormAria": "Search for a ticker",
   "partialRead": "Partial read: one of the sources did not respond. Try the search again.",
   "technicalDetail": "Technical detail: {detail}",
   "loadError": "Could not load insider signals for {ticker}. Try again later.",
@@ -244,6 +245,7 @@
       "onTime": "Most punctual"
     },
     "search": "Search politician or state",
+    "searchFormAria": "Search politicians",
     "searchButton": "Search",
     "unavailable": "{chamber}: unavailable. {reason}",
     "senateReason": "The Senate site (eFD) blocks automated access when accepting its terms.",

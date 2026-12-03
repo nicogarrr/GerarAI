@@ -13,6 +13,13 @@ vi.mock('@/lib/actions/research.actions', () => ({
 
 import ThesisHumanInputForm from '@/components/research/ThesisHumanInputForm';
 
+// Convive en la ficha con otros forms: sin nombre no es landmark «form» (#6627).
+it('el formulario se anuncia con su nombre «Aportar un supuesto humano»', () => {
+    render(<ThesisHumanInputForm ticker="AAPL" />);
+    fireEvent.click(screen.getByText('Aportar un supuesto humano'));
+    expect(screen.getByRole('form', { name: 'Aportar un supuesto humano' })).toBeInTheDocument();
+});
+
 function fillForm(value: string) {
     render(<ThesisHumanInputForm ticker="AAPL" />);
     fireEvent.click(screen.getByText('Aportar un supuesto humano'));

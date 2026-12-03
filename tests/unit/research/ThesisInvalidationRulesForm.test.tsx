@@ -10,6 +10,16 @@ const submit = () => fireEvent.submit(screen.getByRole('button', { name: 'Guarda
 beforeEach(() => vi.clearAllMocks());
 
 describe('Thesis invalidation criteria touch targets', () => {
+describe('nombre accesible del formulario de criterios', () => {
+    // Convive en la ficha con el form de supuesto humano y el de ficha
+    // verificada: sin nombre no se expone como landmark «form» (#6627).
+    it('se anuncia como «Añadir criterio de invalidación»', () => {
+        render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[rule]} />);
+        open();
+        expect(screen.getByRole('form', { name: 'Añadir criterio de invalidación' })).toBeInTheDocument();
+    });
+});
+
     it('el botón Quitar tiene altura táctil en móvil (medido 16px a 375px en prod, 3-dic-2026)', () => {
         render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[rule]} />);
         const removeButton = screen.getByRole('button', { name: /Quitar/ });
