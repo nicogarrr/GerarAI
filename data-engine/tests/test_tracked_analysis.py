@@ -335,3 +335,65 @@ def test_thesis_coverage_route_devuelve_el_agregado():
         out = watchlist_thesis_coverage(db)
         assert out['followed'] == 1 and out['pending'] == 1 and out['coverage_pct'] == 0.0
     engine.dispose()
+
+
+def test_sweep_universe_encola_solo_sin_version_con_tope_y_exclusiones(monkeypatch):
+    from datetime import timedelta
+
+    from app.models import WatchItem
+
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add_all([Tenant(id=1, external_id='t1'), Tenant(id=2, external_id='t2')])
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        calls = []
+
+        def enqueue(db, ticker, **kwargs):
+            calls.append((ticker, kwargs))
+            return object(), True
+
+        monkeypatch.setattr(tracked, 'enqueue_generation', enqueue)
+        done, fresh, recent, paused, delisted, a, b = (_company(db, t) for t in
+                                                       ('DONE', 'FRESH', 'RECENT', 'PAUSED', 'GONE', 'AAA', 'BBB'))
+        delisted.delisted_at = datetime.now(UTC)
+        _thesis(db, done, 'insufficient_data', 1)
+        db.add(WatchItem(tenant_id=1, symbol='PAUSED', auto_analysis_enabled=False))
+        db.add(WorkflowRun(tenant_id=1, workflow_name=WORKFLOW_NAME, status='succeeded',
+                           input_payload={'ticker': 'RECENT'}, created_at=datetime.now(UTC) - timedelta(days=1)))
+        db.add(WorkflowRun(tenant_id=1, workflow_name=WORKFLOW_NAME, status='failed',
+                           input_payload={'ticker': 'FRESH'}, created_at=datetime.now(UTC) - timedelta(days=5)))
+        db.commit()
+        db.info.update(tenant_id=2, user_id='u2')
+        db.add(WorkflowRun(tenant_id=2, workflow_name=WORKFLOW_NAME, status='succeeded',
+                           input_payload={'ticker': 'AAA'}, created_at=datetime.now(UTC)))
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        out = tracked.sweep_universe_theses(db, limit=3)
+        assert out['enqueued'] == ['FRESH', 'AAA', 'BBB']
+        assert all(k['request_id'].startswith('universe:') and not k.get('tracked') for _t, k in calls)
+        calls.clear()
+        assert tracked.sweep_universe_theses(db, limit=1)['enqueued'] == ['FRESH']
+        assert tracked.sweep_universe_theses(db, limit=0) == {'status': 'skipped', 'reason': 'desactivado'}
+        # otro tenant sin seguimiento: nada
+        db.info.update(tenant_id=2, user_id='u2')
+        assert tracked.sweep_universe_theses(db, limit=5) == {'status': 'skipped', 'reason': 'sin seguimiento'}
+        db.info.clear()
+        assert tracked.sweep_universe_theses(db, limit=5) == {'status': 'skipped', 'reason': 'sin tenant'}
+    engine.dispose()
+
+
+def test_sweep_limit_env(monkeypatch):
+    monkeypatch.delenv('THESIS_UNIVERSE_SWEEP_LIMIT', raising=False)
+    assert tracked._sweep_limit() == 200
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_LIMIT', '50')
+    assert tracked._sweep_limit() == 50
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_LIMIT', '0')
+    assert tracked._sweep_limit() == 0
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_LIMIT', '-4')
+    assert tracked._sweep_limit() == 0
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_LIMIT', 'abc')
+    assert tracked._sweep_limit() == 200
+    monkeypatch.setenv('THESIS_UNIVERSE_SWEEP_LIMIT', '  ')
+    assert tracked._sweep_limit() == 200
