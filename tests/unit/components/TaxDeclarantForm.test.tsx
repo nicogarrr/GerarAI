@@ -20,6 +20,8 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+import { showErrorToast } from '@/lib/toast';
+
 const INITIAL = {
   apellidos_nombre: '',
   nif: '',
@@ -73,5 +75,96 @@ describe('TaxDeclarantForm: aviso suave de NIF', () => {
     expect(screen.getByRole('status').textContent).toContain('extranjero');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(saveTaxDeclarant).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('TaxDeclarantForm: fallo de guardado', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('fallo genérico: alerta persistente con foco, sin toast', async () => {
+    vi.mocked(saveTaxDeclarant).mockRejectedValue(new Error('Fallo'));
+    render(<TaxDeclarantForm initial={INITIAL as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Fallo');
+    expect(alert).toHaveAttribute('tabindex', '-1');
+    expect(document.activeElement).toBe(alert);
+    expect(showErrorToast).not.toHaveBeenCalled();
+  });
+
+  it.each([['Failed to fetch'], ['Failed to find Server Action']])('fallo accionable (%s): alerta y un toast con Reintentar funcional', async (message) => {
+    vi.mocked(saveTaxDeclarant).mockRejectedValueOnce(new Error(message)).mockResolvedValue(SAVED as never);
+    render(<TaxDeclarantForm initial={INITIAL as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+    const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry as () => void;
+    await retry();
+    await waitFor(() => expect(saveTaxDeclarant).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('Reintentar guarda los valores actuales, no los del render que falló', async () => {
+    vi.mocked(saveTaxDeclarant).mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue(SAVED as never);
+    render(<TaxDeclarantForm initial={INITIAL as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+    // Edición posterior al fallo: limpia la alerta, pero el toast sigue vivo.
+    fireEvent.change(nifInput(), { target: { value: '12345678Z' } });
+    const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry as () => void;
+    await retry();
+    await waitFor(() => expect(saveTaxDeclarant).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(saveTaxDeclarant).mock.calls[1][0]).toMatchObject({ nif: '12345678Z' });
+  });
+
+  it('excepción duplicada (causa informativa): alerta y un único toast', async () => {
+    vi.mocked(saveTaxDeclarant).mockRejectedValue(new Error('Alert already exists'));
+    render(<TaxDeclarantForm initial={INITIAL as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+  });
+
+  it('la alerta se limpia al editar un campo', async () => {
+    vi.mocked(saveTaxDeclarant).mockRejectedValue(new Error('Fallo'));
+    render(<TaxDeclarantForm initial={INITIAL as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    fireEvent.change(nifInput(), { target: { value: '12345678Z' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('la alerta se limpia al cambiar «presentaste el 720»', async () => {
+    vi.mocked(saveTaxDeclarant).mockRejectedValue(new Error('Fallo'));
+    render(<TaxDeclarantForm initial={INITIAL as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    fireEvent.change(screen.getByLabelText('Presentaste el 720 en ejercicios anteriores'), { target: { value: 'true' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('la alerta se limpia al editar la custodia de una partida', async () => {
+    vi.mocked(saveTaxDeclarant).mockRejectedValue(new Error('Fallo'));
+    render(<TaxDeclarantForm initial={{ ...INITIAL, partidas: ['ES0000000000'] } as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    fireEvent.change(screen.getByLabelText('País de custodia de ES0000000000'), { target: { value: 'GB' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('la alerta se limpia al editar la fecha o la entidad de una partida', async () => {
+    vi.mocked(saveTaxDeclarant).mockRejectedValue(new Error('Fallo'));
+    render(<TaxDeclarantForm initial={{ ...INITIAL, partidas: ['ES0000000000'] } as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    fireEvent.change(screen.getByLabelText('Primera adquisición'), { target: { value: '2024-01-15' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    vi.mocked(saveTaxDeclarant).mockRejectedValue(new Error('Fallo'));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    fireEvent.change(screen.getByLabelText('Entidad depositaria'), { target: { value: 'Banco' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
