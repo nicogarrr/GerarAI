@@ -53,7 +53,7 @@ def test_legacy_redis_result_without_period_context_is_not_reused(monkeypatch):
     redis = FakeRedis({'cavaai:earnings-materials:TSLA|2026-07-22': json.dumps(service._result('ok'))})
     monkeypatch.setattr(service, '_materials_redis', lambda: redis)
     class MissingSEC:
-        async def cik_for_ticker(self, ticker):
+        async def cik_for_ticker(self, ticker, entity_name=None, exchange=None):
             return None
     event = {'ticker': 'TSLA', 'date': '2026-07-22', 'fiscal_label': 'Mar/2026', 'confirmed': True}
     result = asyncio.run(service.materials_for_events([event], date(2026, 7, 24), sec=MissingSEC()))

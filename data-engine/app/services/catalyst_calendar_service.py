@@ -354,7 +354,9 @@ def company_listings_by_ticker(db: Session, tickers: set[str]) -> dict[str, tupl
     if not tickers:
         return {}
     rows = db.scalars(
-        select(Company).where(Company.ticker.in_(sorted(tickers))).order_by(Company.id)
+        select(Company)
+        .where(Company.ticker.in_(sorted({str(t).upper() for t in tickers})))
+        .order_by(Company.id)
     ).all()
     listings: dict[str, tuple[str | None, str | None]] = {}
     for c in rows:

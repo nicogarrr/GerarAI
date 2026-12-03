@@ -213,6 +213,7 @@ def _fake_catalyst_common(monkeypatch, held, held_us, watch_us, watch_all):
     monkeypatch.setattr(catalyst_service, "held_tickers", lambda db_: (held, held_us))
     monkeypatch.setattr(catalyst_service, "watchlist_us_tickers", lambda db_, us: watch_us)
     monkeypatch.setattr(catalyst_service, "watchlist_tickers", lambda db_, h: watch_all)
+    monkeypatch.setattr(catalyst_service, "company_listings_by_ticker", lambda db_, us: {})
     monkeypatch.setattr(catalyst_service, "pending_actions", lambda db_, s, e: [])
     monkeypatch.setattr(catalyst_service, "upcoming_dividend_records", lambda db_, t, s, e: [])
 
@@ -240,7 +241,7 @@ def test_catalysts_con_us_cruza_conectores(db, monkeypatch):
     async def fake_dividends(start, end):
         return {"status": "ok", "events": [], "errors": []}
 
-    async def fake_filings(tickers, start, end, budget_seconds):
+    async def fake_filings(tickers, start, end, budget_seconds, listings=None):
         return {
             "status": "ok",
             "events": [{"date": "2026-03-06", "type": "filing_deadline", "ticker": "AAPL"}],

@@ -131,7 +131,7 @@ def test_unknown_usd_homonym_is_rejected_by_the_name_check(db, monkeypatch):
     c.ticker, c.name, c.exchange, c.currency, c.cik = 'PRM', 'PRIM, S.A.', 'UNKNOWN', 'USD', None
     db.commit()
     class _Fake:
-        async def cik_for_ticker(self, ticker, entity_name=None):
+        async def cik_for_ticker(self, ticker, entity_name=None, exchange=None):
             return '0000000077'
         async def company_facts(self, cik):
             return {'cik': 77, 'entityName': 'Perimeter Solutions, Inc.', 'facts': {}}

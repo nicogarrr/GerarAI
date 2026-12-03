@@ -26,6 +26,17 @@ from dataclasses import dataclass, field
 _US_EXCHANGE_MARKERS = ("NASDAQ", "NYSE", "NEW YORK STOCK", "NYSE AMERICAN", "NYSE ARCA", "BATS", "CBOE", "IEX")
 
 # Coletillas societarias sin valor distintivo, en varios idiomas.
+# Coletillas societarias que NO aportan su inicial a una sigla. A
+# diferencia de ``_LEGAL_SUFFIXES`` (que también descarta «group» o
+# «international» como tokens distintivos), aquí «Group» e «International»
+# SÍ son contenido: son la G y la I de IAG.
+_ACRONYM_SUFFIXES = {
+    "inc", "corp", "corporation", "co", "company", "ltd", "llc", "lp", "llp",
+    "plc", "sa", "saa", "sab", "sapi", "cv", "se", "nv", "ag", "spa", "srl",
+    "bv", "gmbh", "sas", "sarl", "sl", "ab", "asa", "oyj", "pcl", "ltda",
+}
+
+
 _LEGAL_SUFFIXES = {
     "inc", "corp", "corporation", "co", "company", "ltd", "llc", "lp", "plc",
     "sa", "saa", "sab", "sapi", "cv", "se", "nv", "ag", "spa", "srl", "bv",
@@ -88,27 +99,30 @@ def name_carries_identity(name: str | None, ticker: str | None) -> bool:
 
 
 def _acronym_of(short: str, long_name: str) -> bool:
-    """``short`` es sigla del nombre largo: sus letras son iniciales, EN ORDEN,
-    de los tokens con contenido del largo.
+    """``short`` es la sigla EXACTA del nombre largo: sus letras son las
+    iniciales de TODOS los tokens con contenido del largo (las coletillas
+    societarias no aportan; «International»/«Group» sí: son la I y la G de
+    IAG).
 
-    «BBVA» lo es de «Banco Bilbao Vizcaya Argentaria, S.A.» e «IAG» de
-    «International Consolidated Airlines Group» (subsecuencia de iniciales:
-    las siglas reales a veces se saltan palabras). Se exigen 2+ letras y solo
-    se ignoran los tokens de una letra (las coletillas societarias APORTAN su
-    inicial: «International» es la I de IAG). «PRIM» NO es sigla de
-    «Perimeter Solutions»: no hay subsecuencia posible.
+    «BBVA» lo es de «Banco Bilbao Vizcaya Argentaria, S.A.». Reglas
+    anti-falso-aceptado (un falso aceptado es peor que un falso rechazo):
+
+    - mínimo 3 letras («IT» no puede ser sigla de «Illinois Tool Works»:
+      sobra la W);
+    - la sigla no puede ser un token del nombre («ai» es un token de
+      «C3.ai», no su sigla: una ficha «AI»/«AI» NO es C3.ai);
+    - sin saltos: si sobra o falta una inicial de contenido, no es sigla.
     """
     letters = _norm_text(short).replace(" ", "")
-    if len(letters) < 2 or not letters.isalpha():
+    if len(letters) < 3 or not letters.isalpha():
+        return False
+    tokens = _norm_text(long_name).split()
+    if letters in tokens:
         return False
     initials = "".join(
-        t[0] for t in _norm_text(long_name).split() if len(t) > 1
+        t[0] for t in tokens if len(t) > 1 and t not in _ACRONYM_SUFFIXES
     )
-    pos = 0
-    for ch in initials:
-        if pos < len(letters) and ch == letters[pos]:
-            pos += 1
-    return pos == len(letters)
+    return letters == initials
 
 
 def sec_name_related_to_card(sec_name: str, card_name: str | None) -> bool:
@@ -121,9 +135,28 @@ def sec_name_related_to_card(sec_name: str, card_name: str | None) -> bool:
     card = (card_name or "").strip()
     if not (sec_name or "").strip() or not card:
         return False
+    # Un nombre de UNA palabra corta que es un token de la otra razón social
+    # no prueba identidad: «AI» es una palabra de «C3.ai, Inc.», no su sigla,
+    # y «IT» no es «Illinois Tool Works». Solo se rechaza cuando el otro lado
+    # aporta más contenido («IBM»/«IBM Corp» sigue valiendo).
+    if _short_token_inside(card, sec_name) or _short_token_inside(sec_name, card):
+        return False
     if names_compatible(sec_name, card):
         return True
     return _acronym_of(card, sec_name) or _acronym_of(sec_name, card)
+
+
+def _short_token_inside(short: str, long_name: str) -> bool:
+    """``short`` es una sola palabra de <=4 letras que aparece como token de
+    contenido de ``long_name``, que aporta más tokens de contenido."""
+    token = _norm_text(short)
+    if not token or " " in token or len(token) > 4:
+        return False
+    content = [
+        t for t in _norm_text(long_name).split()
+        if len(t) > 1 and t not in _LEGAL_SUFFIXES
+    ]
+    return token in content and len(content) > 1
 
 
 def is_us_exchange(exchange: str | None) -> bool:
