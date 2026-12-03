@@ -105,8 +105,12 @@ def test_competitor_and_generic_terms_are_rejected():
     apple = SimpleNamespace(ticker="AAPL", name="Apple Inc", exchange="NASDAQ")
     assert label_google(ConnectorResult(source="rss", items=list(items)), ASTS, _ticker_evidence_level).items == []
     assert label_google(ConnectorResult(source="rss", items=list(items)), SPCX, _ticker_evidence_level).items == []
-    # Una sola palabra generica de nombre no basta ("Apple" sin ticker).
-    assert label_google(ConnectorResult(source="rss", items=list(items)), apple, _ticker_evidence_level).items == []
+    # PR-D: la palabra-marca distintiva («Apple») si cita a la empresa, en linea
+    # con _company_terms; las dos primeras no la citan y siguen fuera. El coste
+    # aceptado: contenido no financiero que menciona la marca («Apple pie") en un
+    # carril no autoritativo queda vinculado, igual que ya hacia el filtro de carril.
+    labeled_apple = label_google(ConnectorResult(source="rss", items=list(items)), apple, _ticker_evidence_level).items
+    assert [i.title for i in labeled_apple] == ["Apple pie recipe"]
 
 
 def test_deadline_is_checked_before_and_after_each_unit_and_marks_truncated():

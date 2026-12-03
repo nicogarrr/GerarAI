@@ -265,6 +265,107 @@ def test_dedup_and_competitor_filter_ignore_injected_prefix(db):
     assert second.skipped_duplicates == 1
 
 
+def test_gdelt_single_word_brand_citation_links(db):
+    """PR-D: la marca llana de una palabra («Nvidia», «Tesla», «Apple»,
+    «Amazon» de «Amazon.com») es cita valida en carriles no autoritativos;
+    sin ella, esas empresas dejaban de vincular sus propias noticias tras
+    #6778 (regresion medida: TSLA/NVDA/AAPL/AMZN no vinculaban titulares
+    que las citaban por nombre)."""
+    nvda = _company(db, "NVDA", "NVIDIA Corporation")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="NVDA",
+            title="Nvidia unveils new chip for data centers",
+            text=None,
+            source="feed",
+            url="https://wire.test/nvda-chip",
+        ),
+        connector="gdelt",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker == nvda.ticker
+
+
+def test_gdelt_four_letter_brand_links(db):
+    """PR-D: la guarda es len>=4, no >=5: marcas de 4 letras («Ikea»)
+    tambien son cita valida (mata el mutante len>=5). «Dell» no sirve de
+    ejemplo: es apellido/palabra frecuente y NO vale suelta."""
+    ikea = _company(db, "IKEA", "IKEA Group AB")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="IKEA",
+            title="Ikea launches a new furniture line",
+            text=None,
+            source="feed",
+            url="https://wire.test/ikea-furniture",
+        ),
+        connector="gdelt",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker == ikea.ticker
+
+
+def test_gdelt_common_word_brand_still_needs_proximity(db):
+    """PR-D no reabre la puerta a palabras comunes: «Alto» (Alto Ingredients)
+    en un titular en mayusculas sin proximidad financiera no vincula."""
+    _company(db, "ALTO", "Alto Ingredients, Inc.")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="ALTO",
+            title="ALTO DESEMPLEO EN LA REGION DURANTE EL TERCER TRIMESTRE",
+            text=None,
+            source="feed",
+            url="https://wire.test/alto-junk",
+        ),
+        connector="rss",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker is None
+
+
+def test_gdelt_name_noise_word_does_not_cite(db):
+    """PR-D: las palabras de relleno del nombre legal («Corporation», «Inc»)
+    nunca son cita; sin la guarda _NAME_NOISE, cualquier titular con
+    «Corporation» vincularia a cualquier empresa."""
+    _company(db, "NVDA", "NVIDIA Corporation")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="NVDA",
+            title="THE CORPORATION ANNOUNCES LEADERSHIP CHANGES",
+            text=None,
+            source="feed",
+            url="https://wire.test/nvda-noise",
+        ),
+        connector="gdelt",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker is None
+
+
+def test_gdelt_ambiguous_name_word_does_not_cite(db):
+    """PR-D: una palabra del nombre que esta en _AMBIGUOUS_TICKERS («Good»
+    de Good Times Restaurants) tampoco vale suelta; sin la guarda,
+    «GOOD MORNING...» vincularia a GTIM."""
+    _company(db, "GTIM", "Good Times Restaurants Inc.")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="GTIM",
+            title="GOOD MORNING AMERICA REVEALS ITS FALL RECIPES",
+            text=None,
+            source="feed",
+            url="https://wire.test/gtim-junk",
+        ),
+        connector="gdelt",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker is None
+
+
 def test_rss_brkb_headline_citing_berkshire_still_links(db):
     """La nota RSS que cita a Berkshire Hathaway si se vincula (repro prod: KETV)."""
     brkb = _company(db, "BRK.B", "Berkshire Hathaway Inc.")

@@ -5,7 +5,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.models.entities import Base, Company
+from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
 from app.services.news_service import NewsService, _ticker_evidence
+from app.services.ticker_news_lane import company_mentioned
 
 
 @pytest.fixture
@@ -249,3 +251,70 @@ def test_cpt_visa_headline_does_not_link_to_camden():
 
 def test_cpt_shares_verb_is_not_reit_context():
     assert not _ticker_evidence("CPT", "Camden Property Trust", "She shares her CPT experience for F-1 students")
+
+
+# ---------------------------------------------------------------------------
+# PR-D (corregido): palabra-marca unica = SOLO el primer token distintivo del
+# nombre legal y SOLO si no es palabra frecuente del ingles (o excepcion de
+# marca sin otro significado). Sonda del auditor 3-dic-2026: 11 falsos/15.
+# ---------------------------------------------------------------------------
+
+_BRAND_PROBE_FALSE = [
+    ("AAL", "American Airlines Group Inc.", "American voters head to polls on Tuesday"),
+    ("GM", "General Motors Company", "General strike hits ports"),
+    ("FSLR", "First Solar, Inc.", "First quarter growth slows in Europe"),
+    ("UAL", "United Airlines Holdings, Inc.", "United Nations warns on climate"),
+    ("GPN", "Global Payments Inc.", "Global markets mixed as traders await data"),
+    ("NEE", "NextEra Energy, Inc.", "Energy prices rise in Europe"),
+    ("ET", "Energy Transfer LP", "Energy prices rise in Europe"),
+    ("TGT", "Target Corporation", "Target date funds gain popularity"),
+    ("MS", "Morgan Stanley", "Morgan Freeman narrates new film"),
+    ("JPM", "JPMorgan Chase & Co.", "Chase the dream: a travel guide"),
+    ("ROST", "Ross Stores, Inc.", "Stores close across the high street"),
+    ("COST", "Costco Wholesale Corporation", "Wholesale prices drop"),
+    ("DIS", "The Walt Disney Company", "Walt Whitman reading tonight"),
+    # Apellido que es marca pero tambien persona: no se exceptúa (igual que
+    # morgan/walt); la frase «Ford Motor» o el ticker con evidencia siguen citando.
+    ("F", "Ford Motor Company", "Ford unveils a new truck"),
+]
+
+_BRAND_PROBE_TRUE = [
+    ("TSLA", "Tesla Inc", "Tesla deliveries fall short"),
+    ("NVDA", "NVIDIA Corporation", "Nvidia unveils new chip"),
+    ("AMZN", "Amazon.com Inc", "Amazon orders 120 more Blue Origin launches"),
+    ("AAPL", "Apple Inc", "Apple unveils a new laptop"),
+    ("MSFT", "Microsoft Corporation", "Microsoft unveils new Copilot features"),
+    # Trade-off aceptado (main/auditor 3-dic-2026): «apple» y «snowflake».
+    ("AAPL", "Apple Inc", "Apple pie recipe"),
+    ("SNOW", "Snowflake Inc.", "Snowflake patterns on windows"),
+    # Frontera len>=4: marcas de 4 letras tambien citan («Ikea»).
+    ("IKEA", "IKEA Group AB", "Ikea launches new furniture line"),
+]
+
+
+@pytest.mark.parametrize("ticker,name,title", _BRAND_PROBE_FALSE)
+def test_dictionary_name_word_does_not_cite(ticker, name, title):
+    company = Company(ticker=ticker, name=name)
+    assert not company_mentioned(company, title, _ticker_evidence)
+
+
+@pytest.mark.parametrize("ticker,name,title", _BRAND_PROBE_TRUE)
+def test_brand_name_word_cites(ticker, name, title):
+    company = Company(ticker=ticker, name=name)
+    assert company_mentioned(company, title, _ticker_evidence)
+
+
+def test_second_distinctive_token_does_not_cite_alone():
+    """Solo el PRIMER token distintivo: «Zylophone» de «American Zylophone»
+    no vale suelto (mata el mutante que acepta cualquier palabra del nombre)."""
+    company = Company(ticker="AMZY", name="American Zylophone Corp")
+    assert not company_mentioned(company, "Zylophone demand cools", _ticker_evidence)
+
+
+def test_brand_exceptions_are_minimal_and_frequent():
+    """Las excepciones de marca deben estar en la lista de frecuentes (si no,
+    la excepcion sobra) y ser exactamente las documentadas."""
+    from app.services.ticker_news_lane import _BRAND_NAME_WORDS
+
+    assert {"amazon", "apple", "expedia", "microsoft", "nvidia", "paypal"} == _BRAND_NAME_WORDS
+    assert all(word in FREQUENT_ENGLISH_WORDS for word in _BRAND_NAME_WORDS)

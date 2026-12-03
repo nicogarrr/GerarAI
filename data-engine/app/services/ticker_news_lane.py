@@ -27,6 +27,7 @@ from urllib.parse import quote_plus
 from app.core.errors import redact_secrets
 from app.services.company_alias_sources import MAX_SEARCH_TERMS, SEARCH_WINDOW, AliasTerm, alias_hit
 from app.services.connectors.base import ConnectorItem, ConnectorResult
+from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
 
 US_EXCHANGE_RE = re.compile(r"NASDAQ|NYSE|AMEX|ARCA|BATS|CBOE", re.IGNORECASE)
 # Empresas seguidas de cerca: siempre entran en el carril rapido.
@@ -130,6 +131,52 @@ _NAME_NOISE = frozenset({
     "inc", "corp", "corporation", "co", "company", "ltd", "plc", "sa", "nv", "ag",
     "the", "group", "holdings", "holding", "limited", "sme", "s.a.",
 })
+
+# Marcas que SI valen como palabra unica aunque esten en
+# FREQUENT_ENGLISH_WORDS (su frecuencia se debe a la propia empresa, no a un
+# uso comun del ingles). Criterio: la palabra no tiene otro significado en
+# el diccionario. «amazon» y «apple» si lo tienen (rio/fruta): se mantienen
+# por decision explicita (main, 3-dic-2026) con el coste aceptado de que
+# «Amazon rainforest...» o «Apple pie recipe» vinculen en carriles no
+# autoritativos. NO entran apellidos que son marca pero tambien personas
+# (morgan, walt, ford, disney, dell, marriott, hilton: «Morgan Freeman
+# narrates...» no debe vincular a MS) ni palabras con doble significado
+# (delta, zoom, oracle, intel, adobe, nike, target, chase...).
+_BRAND_NAME_WORDS = frozenset({
+    "amazon", "apple", "expedia", "microsoft", "nvidia", "paypal",
+})
+
+# Siglas que son palabras o abreviaturas comunes: solo vinculan con cashtag,
+# «(NYSE: X)» o el nombre distintivo de la empresa; el contexto no basta.
+# (Viven aqui y no en news_service para que company_mentioned pueda
+# consultarlas sin import circular.)
+_AMBIGUOUS_TICKERS = {
+    "A", "ALL", "IT", "ON", "ARE", "FOR", "AI", "EU", "UK", "US", "FED", "GDP", "CEO", "CFO", "NHS",
+    "T", "F", "C", "V", "K", "D", "NOW", "ONE", "TWO", "WELL", "REAL", "LOVE", "BIG", "CAT", "HAS",
+    "SO", "BE", "BY", "AN", "AS", "AT", "DO", "GO", "IF", "IN", "OR", "TV", "PM", "AM", "MAN", "OUT",
+    "NEW", "OLD", "TOP", "LOW", "HIGH", "FAST", "GOOD", "BEST", "CASH", "FUN", "PLAY", "SEE", "CAN",
+}
+
+# Tickers del catalogo real (1.096 tickers de 4+ letras, 3-dic-2026) que son
+# palabras comunes del diccionario (cruce con el top-10k del ingles por
+# frecuencia; presentes tambien palabras corrientes del espanol: ALTO, PARA,
+# ECHO). Para estas, la sigla suelta en mayusculas NO basta: un titular en
+# mayusculas convierte cualquier palabra en «ticker» («... MILL SITE FOR ..."
+# vinculado a SiteOne; «HEAVY SNOW ..." a Snowflake). Se exige proximidad
+# financiera (_near_finance_word), igual que a los tickers de 2-3 letras.
+# Excluidas del cruce por NO ser palabra de diccionario (marca o jerga; el
+# name-token ya las cubre): ALOT, CDNA, CNET, COMM, DELL, EBAY, GOOGLE, META,
+# MRNA. Y por estar ya en _AMBIGUOUS_TICKERS (mas estrictas: siempre exigen
+# cashtag/bolsa/nombre): CASH, FAST, LOVE, PLAY, WELL.
+_COMMON_WORD_TICKERS = {
+    "ACRE", "ALEX", "ALTO", "APPS", "BALL", "BILL", "BLUE", "BOOM", "CAKE", "CALM",
+    "CART", "CENT", "CHEF", "COIN", "COLD", "COST", "CUBE", "DASH", "DECK", "DOCS",
+    "ECHO", "EXPO", "FARM", "FIVE", "FLEX", "FLUX", "FORM", "FOUR", "GOLF", "GRAB",
+    "HALO", "HOME", "HOOD", "JACK", "JAZZ", "KEYS", "KIDS", "LINE", "LITE", "LOAN",
+    "MIND", "NEON", "ONTO", "PARA", "PATH", "PAYS", "PENN", "PINS", "PLUG", "PLUS",
+    "POOL", "POST", "QUAD", "RAIL", "RICK", "ROCK", "RYAN", "SAFE", "SAIL", "SHOP",
+    "SITE", "SNOW", "TEAM", "TECH", "TILE", "TREE", "TRIP", "UNIT", "WASH", "WING",
+}
 _TICKER_RE = re.compile(r"^[A-Z]{1,5}$")
 # Paginas de datos que Google News/Yahoo mezclan con la prensa: fichas de
 # precio, cotizaciones de opciones, tokens cripto, perfiles. No son noticias.
@@ -402,6 +449,30 @@ def company_mentioned(company, text: str, evidence_level, aliases: Sequence[Alia
     phrase = _name_phrase(getattr(company, "name", None))
     if phrase:
         terms.append(phrase)
+    # Palabra-marca unica como cita (PR-D): la prensa cita a la empresa por
+    # su marca de una palabra («Tesla deliveries fall short») y sin esta via
+    # esas empresas dejaban de vincular sus propias noticias al endurecerse
+    # el vinculo por feed (#6778). Solo vale el PRIMER token distintivo del
+    # nombre legal y solo si no es palabra comun del ingles
+    # (FREQUENT_ENGLISH_WORDS): la sonda del auditor (3-dic-2026) midio 11
+    # falsos/15 titulares genericos cuando valia cualquier palabra del
+    # nombre («American voters head to polls» -> AAL, «General strike hits
+    # ports» -> GM, «Walt Whitman reading tonight» -> DIS). Las palabras
+    # comunes del nombre siguen citando por la frase de 2+ palabras
+    # (_name_phrase: «American Airlines») o por ticker con evidencia.
+    words = [
+        w for w in re.split(r"\W+", getattr(company, "name", "") or "")
+        if w and w.lower() not in _NAME_NOISE
+    ]
+    brand = words[0] if words else None
+    if (
+        brand is not None
+        and len(brand) >= 4
+        and brand.upper() not in _COMMON_WORD_TICKERS
+        and brand.upper() not in _AMBIGUOUS_TICKERS
+        and (brand.lower() in _BRAND_NAME_WORDS or brand.lower() not in FREQUENT_ENGLISH_WORDS)
+    ):
+        terms.append(brand)
     return any(
         re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", text, flags=re.IGNORECASE)
         for term in terms
