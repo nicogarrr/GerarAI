@@ -1087,4 +1087,51 @@ def test_unanchored_months_measurement_failure_keeps_figure_series(context, capl
     assert result is not None and result["sections"]
     msgs = [r.getMessage() for r in caplog.records]
     assert any("cifra_no_citada_en_seccion" in m for m in msgs)
-    assert any("medicion_cifras_fallo" in m for m in msgs)
+    # Mensaje de error exacto: fija el literal, el modelo y sus argumentos.
+    assert "narrativa extensa: medicion_cifras_fallo modelo=deepseek-v4.1-flash" in msgs
+
+
+def _unt(paragraph, facts=None):
+    facts = facts or _facts()
+    parsed = {"secciones": [{"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": [paragraph]}]}
+    return svc.sections_with_unanchored_tickers(parsed, facts)
+
+
+def test_unanchored_tickers_flagged_and_anchored():
+    facts = [{"id": "fH", "texto": "META cotiza a 733.12 USD.", "fuente": "s"}]
+    # La sigla del paquete ancla (texto o fuente); la ajena se marca.
+    assert _unt("META registra un cruce razonable segun esta tesis provisional.", facts) == []
+    assert _unt("ASTS aparece de repente en el analisis de esta tesis provisional.", facts) == ["como_se_construye"]
+    in_fuente = [{"id": "fH", "texto": "Sin siglas en el texto.", "fuente": "Memo ASTS 2026"}]
+    assert _unt("ASTS anclada en la fuente del hecho de esta tesis provisional.", in_fuente) == []
+
+
+def test_unanchored_tickers_acronyms_are_known_upper_bound():
+    # Cota superior declarada: un acronimo financiero que el paquete no trae
+    # literalmente cuenta como sigla no anclada; NO endurecer con esta serie.
+    facts = [{"id": "fH", "texto": "Sin siglas en el texto.", "fuente": "s"}]
+    assert _unt("Este DCF inverso exige crecimiento segun el registro de la tesis.", facts) == ["como_se_construye"]
+    facts_dcf = [{"id": "fH", "texto": "Valoracion por DCF inverso.", "fuente": "s"}]
+    assert _unt("Este DCF inverso exige crecimiento segun el registro de la tesis.", facts_dcf) == []
+
+
+def test_unanchored_tickers_reports_each_section_once_and_strips_markup():
+    facts = [{"id": "fH", "texto": "Sin siglas en el texto.", "fuente": "s"}]
+    assert _unt("Cruce de <b>ASTS</b> segun el registro de esta tesis provisional.", facts) == ["como_se_construye"]
+    parsed = {"secciones": [
+        {"id": "que_sabemos", "fact_ids": ["fH"], "parrafos": ["ASTS y GOOG segun el registro.", "AMZN segun el registro."]},
+        {"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": ["texto sin siglas en el registro de la tesis."]},
+    ]}
+    assert svc.sections_with_unanchored_tickers(parsed, facts) == ["que_sabemos"]
+
+
+def test_unanchored_tickers_log_does_not_change_acceptance_and_has_no_content(context, caplog):
+    import logging
+
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][1]["parrafos"] = ["Con los supuestos de este modelo, la comparacion con ASTS ilustra la exigencia de crecimiento registrada, interpretada en el marco Advertising / attention platform del motor interno de valoracion."]
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=out)) is not None
+    msgs = [r.getMessage() for r in caplog.records if "ticker_no_anclado" in r.getMessage()]
+    assert msgs == ["narrativa extensa: ticker_no_anclado secciones=['como_se_construye'] modelo=deepseek-v4.1-flash"]

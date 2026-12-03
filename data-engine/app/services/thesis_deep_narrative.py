@@ -984,6 +984,32 @@ def sections_with_unanchored_months(parsed, facts: list[dict]) -> list[str]:
     return loose
 
 
+# Mismo regex de ticker que el cerebro personal (personal_answer).
+_TICKER_RE = re.compile(r"\b[A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?\b")
+
+
+def sections_with_unanchored_tickers(parsed, facts: list[dict]) -> list[str]:
+    """Ids de seccion con una sigla en mayusculas que el paquete no trae.
+
+    Las cifras estan ancladas una a una, pero un nombre en mayusculas
+    («ASTS» en una tesis de META) pasaria todas las guardas duras. COTA
+    SUPERIOR: los acronimos financieros (DCF, EPS, USD…) cuentan como sigla
+    si el paquete no los trae literalmente; NO endurecer la aceptacion con
+    esta funcion tal cual. Solo MIDE: devuelve ids y nunca contenido.
+    Ancla contra todo el paquete (no por seccion).
+    """
+    pack: set[str] = set()
+    for fact in facts:
+        pack |= set(_TICKER_RE.findall(fact["texto"])) | set(_TICKER_RE.findall(fact["fuente"]))
+    loose: list[str] = []
+    for item in parsed["secciones"]:
+        for parrafo in item["parrafos"]:
+            if any(t not in pack for t in _TICKER_RE.findall(_strip_markup(parrafo.strip()))):
+                loose.append(item["id"])
+                break
+    return loose
+
+
 _PROMPT = get_prompt("thesis_deep_narrative", allow_remote=False)
 _SYSTEM = _PROMPT.text
 
@@ -1240,14 +1266,22 @@ def maybe_deep_narrative(
                     loose,
                     response.model,
                 )
-            # Va la ultima a proposito: si lanzara, las series de cifras de
-            # esta corrida ya quedaron registradas (reserva de auditoria).
             loose_months = sections_with_unanchored_months(parsed, facts)
             if loose_months:
                 # Medicion: grep «mes_no_anclado».
                 logger.warning(
                     "narrativa extensa: mes_no_anclado secciones=%s modelo=%s",
                     loose_months,
+                    response.model,
+                )
+            # Va la ultima a proposito: si lanzara, las series de cifras y
+            # meses de esta corrida ya quedaron registradas.
+            loose_tickers = sections_with_unanchored_tickers(parsed, facts)
+            if loose_tickers:
+                # Medicion: grep «ticker_no_anclado».
+                logger.warning(
+                    "narrativa extensa: ticker_no_anclado secciones=%s modelo=%s",
+                    loose_tickers,
                     response.model,
                 )
         except Exception:  # noqa: BLE001 - medir nunca rompe una narrativa aceptada
