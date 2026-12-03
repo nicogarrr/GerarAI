@@ -65,6 +65,16 @@ describe('paginateAll', () => {
         await expect(paginateAll(fetchPage, 5, key)).rejects.toThrow(/página repetida/);
     });
 
+    it('repetición en página corta: la guarda va antes que el cierre por página corta', async () => {
+        // Página final corta cuyo primer elemento ya abrió la primera página:
+        // si el return de página corta se moviese antes de la guarda, esto
+        // devolvería contenido duplicado rotulado como índice completo.
+        const fetchPage = vi.fn(async (offset: number) =>
+            offset === 0 ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'F'],
+        );
+        await expect(paginateAll(fetchPage, 5, key)).rejects.toThrow(/página repetida/);
+    });
+
     it('fallo de red en una oleada: el error viaja, no se traga', async () => {
         const fetchPage = vi.fn(async (offset: number) => {
             if (offset === 0) return ['A', 'B', 'C', 'D', 'E'];
