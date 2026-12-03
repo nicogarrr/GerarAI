@@ -282,7 +282,9 @@ def test_non_positive_tangible_is_skipped(world):
                 FinancialFact.period == "2026-09-30:Q3",
             )
         ).all():
-            row.value = Decimal("1200")
+            # tangible = 1000 - 950 - 50 = 0 exactamente: mata tambien el
+            # mutante «< 0» que deja pasar el cero.
+            row.value = Decimal("950")
         db.commit()
         db.info["tenant_id"] = 2
         company = db.get(Company, company_id)
@@ -410,3 +412,15 @@ def test_standalone_quarters_annualize_x4(world):
     (rote,) = _rote_row(engine, company_id)
     assert float(rote.value) == pytest.approx(200 / 800, abs=1e-6)
     assert ":rote=ni_x4/avg_tb" in rote.source_type
+
+
+def test_annual_and_q1_income_formulas(script):
+    """Anual -> ni; Q1 -> ni_x4; Q2 sin año parseable -> x4 sin verificar."""
+    from types import SimpleNamespace
+
+    annual = SimpleNamespace(fiscal_quarter=None, value=Decimal("80"), period="2025", fiscal_year=2025)
+    assert script._annualized_income(None, 1, annual) == (80.0, "ni")
+    q1 = SimpleNamespace(fiscal_quarter="Q1", value=Decimal("10"), period="2026-03-31:Q1", fiscal_year=None)
+    assert script._annualized_income(None, 1, q1) == (40.0, "ni_x4")
+    q2 = SimpleNamespace(fiscal_quarter="Q2", value=Decimal("20"), period="unknown", fiscal_year=None)
+    assert script._annualized_income(None, 1, q2) == (80.0, "ni_x4_sin_verificar_ytd")
