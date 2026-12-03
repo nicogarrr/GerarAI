@@ -393,6 +393,24 @@ def unanchored_months(answer: str, context_text: str) -> list[int]:
     return sorted(_months_of(answer) - context_months)
 
 
+_CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
+
+
+def unanchored_years(answer: str, context_text: str) -> list[int]:
+    """Anos de la respuesta que el contexto no menciona.
+
+    Los anos 1990-2100 son triviales para la guarda de cifras (``_trivial``)
+    y ``unanchored_months`` solo mide meses: «en octubre 2027» ancla el
+    mes y cuela el ano. Cada ano de 4 cifras de la respuesta debe aparecer
+    en el contexto. COTA SUPERIOR: la cabecera del pack («a 2026-12-03»)
+    siempre trae el ano en curso y cualquier ano del contexto ancla (fechas
+    de cierre, DCA, ejercicios fiscales); un ano en palabras («este ano»)
+    no se mide. Se mide de menos, nunca de mas. Solo MIDE: devuelve anos,
+    nunca texto.
+    """
+    context_years = {int(y) for y in _CENTURY_YEAR_RE.findall(context_text or "")}
+    return sorted({int(y) for y in _CENTURY_YEAR_RE.findall(answer or "")} - context_years)
+
 def ungrounded_tickers(answer: str, context_text: str) -> list[str]:
     return sorted({t for t in _TICKER_RE.findall(answer or "") if t not in context_text})
 
@@ -858,6 +876,15 @@ async def answer_personal_question(
                            len(flipped), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_signos_fallo")
+    try:
+        loose_years = unanchored_years(text, context_text)
+        if loose_years:
+            # Cota superior (la cabecera del pack trae el ano en curso):
+            # grep «anyo_no_anclado».
+            logger.warning("cerebro personal: anyo_no_anclado n=%s modelo=%s",
+                           len(loose_years), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_anyos_fallo")
     try:
         wrong_currency = currency_mismatched_numbers(text, context_text)
         if wrong_currency:
