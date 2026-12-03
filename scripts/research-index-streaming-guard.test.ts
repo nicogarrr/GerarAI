@@ -30,3 +30,13 @@ test('BackendOffline sigue inline dentro de la sección', () => {
   assert.match(section, /if \(isBackendUnavailableError\(error\)\)/);
   assert.match(section, /<BackendOffline/);
 });
+
+test('el lote de precios datados se lanza antes de esperar los snapshots (sin cascada)', () => {
+  const section = src.slice(src.indexOf('async function ResearchIndexSection'));
+  const dated = section.indexOf('const datedPromise: Promise<DatedMap> = sliceTickers.length');
+  const snapshots = section.indexOf('await loadSnapshots(snapshotsToRead)');
+  assert.ok(dated > -1 && snapshots > -1, 'ambos puntos existen');
+  assert.ok(dated < snapshots, 'fetchDatedChanges en vuelo ANTES del await de snapshots: 12,6 s + 7,3 s serie');
+  assert.ok(section.indexOf('const sliceTickers =') < dated, 'depende solo de los tickers de la página');
+  assert.match(section, /<PricedCompanyGrid datedPromise=\{datedPromise\}/);
+});
