@@ -29,15 +29,16 @@ def needs_e5_prefixes(model: str) -> bool:
 
 
 class Embedder(Protocol):
+    # Cuerpos de Protocol: nunca se ejecutan, solo definen firmas (no medibles).
     dims: int
 
-    def dense_docs(self, texts: list[str]) -> list[list[float]]: ...
+    def dense_docs(self, texts: list[str]) -> list[list[float]]: ...  # pragma: no cover
 
-    def dense_query(self, text: str) -> list[float]: ...
+    def dense_query(self, text: str) -> list[float]: ...  # pragma: no cover
 
-    def sparse_docs(self, texts: list[str]) -> list[SparseEmbedding]: ...
+    def sparse_docs(self, texts: list[str]) -> list[SparseEmbedding]: ...  # pragma: no cover
 
-    def sparse_query(self, text: str) -> SparseEmbedding: ...
+    def sparse_query(self, text: str) -> SparseEmbedding: ...  # pragma: no cover
 
 
 class LocalEmbedder:
