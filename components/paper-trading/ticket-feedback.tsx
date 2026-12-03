@@ -12,7 +12,7 @@ import { useState } from 'react';
 /** Error de validación local ligado a los valores con los que se calculó:
  *  en cuanto el usuario edita cualquier campo la clave cambia y deja de
  *  mostrarse, sin efectos ni renders en cascada. */
-export type TicketField = 'symbol' | 'name' | 'strike' | 'expiry' | 'quantity' | 'price' | 'executed';
+export type TicketField = 'symbol' | 'name' | 'strike' | 'expiry' | 'quantity' | 'price' | 'executed' | 'new' | 'old';
 export type FieldInvalid = { key: string; message: string; field?: TicketField } | null;
 
 /** Mensaje de validacion vigente: solo si la clave de campos no ha cambiado. */

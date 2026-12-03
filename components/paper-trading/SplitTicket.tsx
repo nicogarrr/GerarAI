@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { paperTradingMessage, paperTradingReason } from '@/lib/paper-trading/messages-en';
 import { clientOrderIdAfter, type DemoStateView, type SubmitSplit } from './submit';
-import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid } from './ticket-feedback';
+import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid, type TicketField } from './ticket-feedback';
 
 function newClientOrderId(): string {
     return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -40,6 +40,11 @@ export function SplitTicket({ submitSplit, disabled, account = null }: { submitS
 
     const fieldKey = JSON.stringify([symbol, ratioNew, ratioOld, executedAtLocal]);
     const validationError = invalidMessage(invalid, fieldKey);
+    // El campo con error se marca y se enlaza con el mensaje mientras el error siga vigente.
+    const invalidField = validationError ? (invalid?.field ?? null) : null;
+    const fieldA11y = (field: TicketField) => (invalidField === field
+        ? { 'aria-invalid': true as const, 'aria-describedby': `${uid}-error` }
+        : {});
     const held = account ? account.positions.filter((p) => p.kind === 'accion').map((p) => p.instrumentKey.replace(/^A:/, '')) : [];
 
     async function onSubmit(event: React.FormEvent) {
@@ -50,12 +55,15 @@ export function SplitTicket({ submitSplit, disabled, account = null }: { submitS
         const n = Number(ratioNew);
         const o = Number(ratioOld);
         const executedAt = new Date(executedAtLocal).getTime();
-        const fail = (message: string) => setInvalid({ key: fieldKey, message });
-        if (!sym) return fail(ti('paperTrading.split.symbolRequired'));
-        if (!Number.isInteger(n) || !Number.isInteger(o) || n < 1 || o < 1 || n > 1000 || o > 1000) return fail(ti('paperTrading.split.ratioInvalid'));
-        if (n === o) return fail(ti('paperTrading.split.ratioSame'));
-        if (!Number.isFinite(executedAt)) return fail(ti('paperTrading.split.dateRequired'));
-        if (executedAt > Date.now()) return fail(ti('paperTrading.split.dateFuture'));
+        const fail = (message: string, field: TicketField) => {
+            setInvalid({ key: fieldKey, message, field });
+            document.getElementById(`${uid}-${field}`)?.focus();
+        };
+        if (!sym) return fail(ti('paperTrading.split.symbolRequired'), 'symbol');
+        if (!Number.isInteger(n) || !Number.isInteger(o) || n < 1 || o < 1 || n > 1000 || o > 1000) return fail(ti('paperTrading.split.ratioInvalid'), !Number.isInteger(n) || n < 1 || n > 1000 ? 'new' : 'old');
+        if (n === o) return fail(ti('paperTrading.split.ratioSame'), 'new');
+        if (!Number.isFinite(executedAt)) return fail(ti('paperTrading.split.dateRequired'), 'executed');
+        if (executedAt > Date.now()) return fail(ti('paperTrading.split.dateFuture'), 'executed');
         setInvalid(null);
         setSubmitError(null);
         setPending(true);
@@ -84,24 +92,24 @@ export function SplitTicket({ submitSplit, disabled, account = null }: { submitS
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <div className="space-y-1.5">
                     <Label htmlFor={`${uid}-symbol`}>{ti('paperTrading.split.symbolLabel')}</Label>
-                    <Input style={{ minHeight: 44 }} id={`${uid}-symbol`} value={symbol} onChange={(e) => setSymbol(e.target.value)} list={`${uid}-held`} autoCapitalize="characters" required />
+                    <Input style={{ minHeight: 44 }} {...fieldA11y('symbol')} id={`${uid}-symbol`} value={symbol} onChange={(e) => setSymbol(e.target.value)} list={`${uid}-held`} autoCapitalize="characters" required />
                     <datalist id={`${uid}-held`}>{held.map((h) => <option key={h} value={h} />)}</datalist>
                 </div>
                 <div className="space-y-1.5">
                     <Label htmlFor={`${uid}-new`}>{ti('paperTrading.split.newLabel')}</Label>
-                    <Input style={{ minHeight: 44 }} id={`${uid}-new`} value={ratioNew} onChange={(e) => setRatioNew(e.target.value)} inputMode="numeric" required />
+                    <Input style={{ minHeight: 44 }} {...fieldA11y('new')} id={`${uid}-new`} value={ratioNew} onChange={(e) => setRatioNew(e.target.value)} inputMode="numeric" required />
                 </div>
                 <div className="space-y-1.5">
                     <Label htmlFor={`${uid}-old`}>{ti('paperTrading.split.oldLabel')}</Label>
-                    <Input style={{ minHeight: 44 }} id={`${uid}-old`} value={ratioOld} onChange={(e) => setRatioOld(e.target.value)} inputMode="numeric" required />
+                    <Input style={{ minHeight: 44 }} {...fieldA11y('old')} id={`${uid}-old`} value={ratioOld} onChange={(e) => setRatioOld(e.target.value)} inputMode="numeric" required />
                 </div>
                 <div className="space-y-1.5">
                     <Label htmlFor={`${uid}-executed`}>{ti('paperTrading.split.dateLabel')}</Label>
-                    <Input style={{ minHeight: 44 }} id={`${uid}-executed`} type="datetime-local" value={executedAtLocal} onChange={(e) => setExecutedAtLocal(e.target.value)} required />
+                    <Input style={{ minHeight: 44 }} {...fieldA11y('executed')} id={`${uid}-executed`} type="datetime-local" value={executedAtLocal} onChange={(e) => setExecutedAtLocal(e.target.value)} required />
                 </div>
             </div>
             <p className="text-xs text-gray-500">{ti('paperTrading.split.note')}</p>
-            <TicketFeedbackMessages validationError={validationError} submitError={submitError} notice={notice} duplicate={duplicate} />
+            <TicketFeedbackMessages errorId={`${uid}-error`} validationError={validationError} submitError={submitError} notice={notice} duplicate={duplicate} />
             <Button type="submit" variant="outline" disabled={disabled || pending}>
                 {pending ? ti('paperTrading.split.submitPending') : ti('paperTrading.split.submit')}
             </Button>
