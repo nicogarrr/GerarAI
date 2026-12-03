@@ -70,6 +70,8 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
     const nifWarning = spanishTaxIdWarning(values.nif);
 
     async function doSave() {
+        // El Reintentar del toast puede llegar con un guardado en curso.
+        if (busy) return;
         setError(null);
         setBusy(true);
         try {

@@ -118,6 +118,21 @@ describe('TaxDeclarantForm: fallo de guardado', () => {
     expect(vi.mocked(saveTaxDeclarant).mock.calls[1][0]).toMatchObject({ nif: '12345678Z' });
   });
 
+  it('Reintentar con un guardado en curso no duplica el envío', async () => {
+    let resolveSecond!: (v: unknown) => void;
+    vi.mocked(saveTaxDeclarant).mockRejectedValueOnce(new Error('Failed to fetch')).mockReturnValueOnce(new Promise((r) => { resolveSecond = r as (v: unknown) => void; }));
+    render(<TaxDeclarantForm initial={INITIAL as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('alert');
+    await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(saveTaxDeclarant).toHaveBeenCalledTimes(2));
+    const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry as () => void;
+    await retry();
+    expect(saveTaxDeclarant).toHaveBeenCalledTimes(2);
+    resolveSecond(SAVED);
+  });
+
   it('excepción duplicada (causa informativa): alerta y un único toast', async () => {
     vi.mocked(saveTaxDeclarant).mockRejectedValue(new Error('Alert already exists'));
     render(<TaxDeclarantForm initial={INITIAL as never} />);
