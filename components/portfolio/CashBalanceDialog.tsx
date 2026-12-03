@@ -89,6 +89,14 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
         return () => { active = false; };
     }, [open, currency, f, t, reloadKey]);
 
+    // Cerrar por cualquier vía (Cancelar, Esc, guardado) deja el formulario sin
+    // marcas de error: reabrir no debe apuntar a un mensaje que ya no existe.
+    function close() {
+        setOpen(false);
+        setError(null);
+        setAmountInvalid(false);
+    }
+
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setError(null);
@@ -111,7 +119,7 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
             toast.success(t('portfolio.cashBalance.saved', {
                 amount: f.formatMoney(result.balance, result.currency),
             }));
-            setOpen(false);
+            close();
             setAmount('');
             setMode('set');
             router.refresh();
@@ -123,7 +131,7 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
     }
 
     return (
-        <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setError(null); }}>
+        <Dialog open={open} onOpenChange={(next) => { if (next) setOpen(true); else close(); }}>
             <DialogTrigger asChild>
                 <Button type="button" variant="outline" className="gap-2">
                     <Wallet aria-hidden="true" className="h-4 w-4" />
@@ -214,7 +222,7 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
                         </div>
                     ) : null}
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+                        <Button type="button" variant="outline" onClick={close} disabled={pending}>
                             {t('common.actions.cancel')}
                         </Button>
                         <Button type="submit" disabled={pending || loading}>

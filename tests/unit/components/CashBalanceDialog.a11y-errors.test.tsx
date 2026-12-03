@@ -46,4 +46,42 @@ describe('Saldo de caja: errores accesibles', () => {
         expect(getPortfolioCashBalances).toHaveBeenCalledTimes(2);
         expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
     });
+
+    it('un error de guardado no ofrece Reintentar', async () => {
+        savePortfolioCash.mockResolvedValue({ ok: false, message: 'No se pudo guardar.' });
+        render(<CashBalanceDialog baseCurrency="EUR" />);
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        fireEvent.change(await screen.findByLabelText(/saldo total/i), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: /guardar saldo/i }));
+        await screen.findByRole('alert');
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    });
+
+    it('tras un reintento correcto, un error de guardado posterior no arrastra el Reintentar', async () => {
+        getPortfolioCashBalances.mockRejectedValueOnce(new Error('x')).mockResolvedValue([]);
+        savePortfolioCash.mockResolvedValue({ ok: false, message: 'No se pudo guardar.' });
+        render(<CashBalanceDialog baseCurrency="EUR" />);
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(getPortfolioCashBalances).toHaveBeenCalledTimes(2));
+        fireEvent.change(await screen.findByLabelText(/saldo total/i), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: /guardar saldo/i }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar.');
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    });
+
+    it('cerrar con Cancelar y reabrir no deja aria-invalid ni describedby huérfano', async () => {
+        render(<CashBalanceDialog baseCurrency="EUR" />);
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        fireEvent.change(await screen.findByLabelText(/saldo total/i), { target: { value: 'mañana' } });
+        fireEvent.click(screen.getByRole('button', { name: /guardar saldo/i }));
+        await screen.findByRole('alert');
+        fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        const amount = await screen.findByLabelText(/saldo total/i);
+        expect(amount).not.toHaveAttribute('aria-invalid');
+        expect(amount).not.toHaveAttribute('aria-describedby');
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
 });
