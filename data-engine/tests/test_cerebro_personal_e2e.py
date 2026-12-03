@@ -1129,3 +1129,79 @@ def test_sector_claim_measurement_failure_never_breaks_the_answer(db, caplog, mo
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_sectores_fallo" in msgs
+
+
+def test_watchlist_cheapest_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import watchlist_cheapest_mismatch as wcm
+
+    pack = ("- KKR (KKR & Co.), cierre 120,00 USD (24 oct 2026), valor justo 160,00 USD (Tesis publicada v2), margen de seguridad +25,0 %.\n"
+            "- POOL (Pool Corporation), cierre 300,00 USD (24 oct 2026), valor justo 400,00 USD (Tesis publicada v2), margen de seguridad +25,0 %.\n"
+            "- AAPL (Apple), cierre 260,00 USD (24 oct 2026), valor justo 200,00 USD (Tesis publicada v2), margen de seguridad -30,0 %.\n"
+            "- IBRX: aún sin ficha en GerarAI (sin precio ni valor justo); nivel DCA 1X DCA.")
+    # Atribución falsa: AAPL no es lo más barato (margen -30,0 %).
+    assert wcm("Lo más barato de tu watchlist es AAPL con un margen del +25,0 %.", pack) == ["AAPL"]
+    assert wcm("La más barata de tu watchlist es AAPL.", pack) == ["AAPL"]
+    # Empate al margen máximo: KKR y POOL anclan.
+    assert wcm("Lo más barato es KKR.", pack) == []
+    assert wcm("Lo más barato es POOL.", pack) == []
+    # Ticker sin margen parseable en el pack: no se juzga aquí.
+    assert wcm("Lo más barato es IBRX.", pack) == []
+    # Pack sin líneas de margen: no ancla.
+    assert wcm("Lo más barato es AAPL.", "sin watchlist aquí") == []
+    # Borde exacto de la tolerancia (0,5 % de 100 = 0,5): > marca, = no.
+    edge = ("- KKR (KKR & Co.), margen de seguridad +100,0 %.\n"
+            "- AAPL (Apple), margen de seguridad +99,5 %.")
+    assert wcm("Lo más barato es AAPL.", edge) == []
+    over = ("- KKR (KKR & Co.), margen de seguridad +100,0 %.\n"
+            "- AAPL (Apple), margen de seguridad +99,4 %.")
+    assert wcm("Lo más barato es AAPL.", over) == ["AAPL"]
+    # Máximo negativo: el mejor margen es el menos malo.
+    neg = ("- AAA (A), margen de seguridad -5,0 %.\n"
+           "- BBB (B), margen de seguridad -30,0 %.")
+    assert wcm("Lo más barato es BBB.", neg) == ["BBB"]
+    assert wcm("Lo más barato es AAA.", neg) == []
+    # Un ticker sin margen en el pack NO frena el escaneo del resto.
+    assert wcm("Lo más barato es IBRX y la más barata es AAPL.", pack) == ["AAPL"]
+    # Variantes fuera del patrón estrecho: no se miden.
+    assert wcm("Lo más caro de tu watchlist es AAPL.", pack) == []
+    assert wcm("El mejor margen es el de AAPL.", pack) == []
+    assert wcm("Lo más barato es Pool Corporation.", pack) == []
+
+
+def test_watchlist_cheapest_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Lo más barato de tu watchlist es AAPL con un margen de seguridad del +25,0 % (watchlist).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué está barato de mi watchlist?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "barato_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: barato_no_anclado n=1 modelo=echo-model"]
+
+
+def test_watchlist_cheapest_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="Lo más barato de tu watchlist es AAPL con un margen de seguridad del +25,0 % (watchlist).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué está barato de mi watchlist?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "barato_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: barato_no_anclado n=1 modelo=llm"]
+
+
+def test_watchlist_cheapest_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "watchlist_cheapest_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_barato_fallo" in msgs
