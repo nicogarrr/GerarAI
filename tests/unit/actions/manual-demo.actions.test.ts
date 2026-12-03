@@ -1305,6 +1305,7 @@ describe('registerManualDemoSplit', () => {
             ['razón no entera', { ratioNew: 1.5 }, 'ratioNew'],
             ['razón fuera de rango', { ratioNew: 1001 }, 'ratioNew'],
             ['split 1:1', { ratioNew: 1, ratioOld: 1 }, 'ratioNew'],
+            ['split 2:2 (1:1 con otra razón)', { ratioNew: 2, ratioOld: 2 }, 'ratioNew'],
             ['fecha futura', { executedAt: NOW + 3_600_000 }, 'executedAt'],
             ['sin fecha', { executedAt: undefined }, 'executedAt'],
         ])('%s -> fallo de validación en el campo %s', async (_n, over, field) => {
@@ -1329,6 +1330,27 @@ describe('registerManualDemoSplit', () => {
             fillSource: 'manual-simulado', rejectReason: null, requestPayload: null,
         });
         expect(doc.executedAt).toEqual(new Date(NOW));
+    });
+
+    it('posición abierta solo en OTRO símbolo -> rechazo: el filtro mira el símbolo del split', async () => {
+        state = stateWith(100000, 0, [
+            { instrumentKey: 'A:MSFT', name: 'Microsoft', kind: 'accion', currency: 'USD', quantity: 5, avgCost: 300, realizedPnl: 0 },
+        ]);
+        const m = await load();
+        const result = await m.registerManualDemoSplit(splitOrder());
+        expect(result).toMatchObject({ ok: true, outcome: 'rejected' });
+        expect((result as { reason: string }).reason).toContain('No hay posición abierta en AAPL');
+        expect(tradeCreate.mock.calls[0][0][0].status).toBe('rejected');
+    });
+
+    it('posición del símbolo con cantidad 0 -> rechazo: no hay nada que ajustar', async () => {
+        state = stateWith(100000, 0, [
+            { instrumentKey: 'A:AAPL', name: 'Apple', kind: 'accion', currency: 'EUR', quantity: 0, avgCost: 100, realizedPnl: 0 },
+        ]);
+        const m = await load();
+        const result = await m.registerManualDemoSplit(splitOrder());
+        expect(result).toMatchObject({ ok: true, outcome: 'rejected' });
+        expect((result as { reason: string }).reason).toContain('No hay posición abierta en AAPL');
     });
 
     it('sin posición abierta en esa fecha -> rechazo con snapshot comparable y la versión intacta', async () => {
@@ -1397,6 +1419,30 @@ describe('registerManualDemoSplit', () => {
             tradeFindOne.mockImplementation(() => chainOf({ ...storedSplit, splitNew: 3, name: 'Split AAPL 3:1' }));
             const m = await load();
             expect(await m.registerManualDemoSplit(splitOrder())).toMatchObject({ ok: false, field: 'clientOrderId' });
+        });
+
+        it('carrera real por el catch: sin fila previa, clave duplicada al insertar y mismo payload -> duplicate', async () => {
+            withAapl();
+            tradeFindOne
+                .mockImplementationOnce(() => chainOf(null)) // comprobación previa: aún no hay fila
+                .mockImplementation(() => chainOf(storedSplit)); // tras el 11000 ya ganó el otro
+            tradeCreate.mockRejectedValue({ code: 11000 });
+            const m = await load();
+            const result = await m.registerManualDemoSplit(splitOrder());
+            expect(result).toMatchObject({ ok: true, outcome: 'duplicate', reason: null });
+            expect(tradeCreate).toHaveBeenCalled();
+        });
+
+        it('carrera real por el catch: clave duplicada con OTRO payload -> PayloadConflictError desde el catch', async () => {
+            withAapl();
+            tradeFindOne
+                .mockImplementationOnce(() => chainOf(null))
+                .mockImplementation(() => chainOf({ ...storedSplit, splitNew: 3, name: 'Split AAPL 3:1' }));
+            tradeCreate.mockRejectedValue({ code: 11000 });
+            const m = await load();
+            const result = await m.registerManualDemoSplit(splitOrder());
+            expect(result).toMatchObject({ ok: false, field: 'clientOrderId' });
+            expect(tradeCreate).toHaveBeenCalled();
         });
     });
 });
