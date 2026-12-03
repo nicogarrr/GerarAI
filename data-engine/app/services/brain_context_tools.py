@@ -850,6 +850,11 @@ def answer_context_question(
     # «nivel/zona de compra» nombra el nivel DCA, no es una orden de compra.
     if _ORDER_RE.search(_DCA_RE.sub(" ", question)):
         return None
+    from app.services.options_chat import options_answer
+
+    options = options_answer(question)
+    if options is not None:
+        return options
     if _DCA_RE.search(question):
         # «¿Qué es el DCA?» pide la definición, no tus niveles guardados (antes
         # contestaba «Niveles DCA guardados…» o «Sin nivel DCA»).
