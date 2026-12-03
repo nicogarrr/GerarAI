@@ -144,6 +144,19 @@ def test_dry_run_reports_but_does_not_write(env, script_module):
     assert db.get(ThesisVersion, final.id).catalysts in (None, [])
 
 
+def test_dry_run_releases_the_read_transaction_between_companies(env, script_module):
+    """Un barrido de 210 empresas no puede quedarse en una transacción abierta.
+
+    Con idle_in_transaction_session_timeout, la conexión se cerraba a mitad de
+    la pasada. El dry-run debe soltar la transacción de lectura por empresa.
+    """
+    db, _company, _published, _final, _draft = env
+    script_module.run(
+        db, tenant_id=2, source="usaspending", confirm=False, today=TODAY, fetcher=_fetcher
+    )
+    assert db.in_transaction() is False
+
+
 def test_second_confirmed_run_is_idempotent(env, script_module):
     db, _company, _published, _final, _draft = env
     first = script_module.run(

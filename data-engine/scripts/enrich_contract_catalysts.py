@@ -121,47 +121,58 @@ def run(
     updated: list[dict] = []
     unchanged: list[dict] = []
     errors: list[dict] = []
-    touched = False
 
     for company in ordered:
         ticker = str(company.ticker or "")
         try:
             contracts = fetcher(source, str(company.name or ""), today)
+            for status in ("published", "final"):
+                entry = latest.get((int(company.id), status))
+                if entry is None:
+                    continue
+                thesis, _company = entry
+                existing = list(thesis.catalysts or [])
+                merged, added = merge_contract_catalysts(
+                    existing,
+                    contracts,
+                    today=today,
+                )
+                row = {
+                    "ticker": ticker,
+                    "thesis_id": thesis.id,
+                    "version": thesis.version,
+                    "status": status,
+                    "catalysts_before": len(existing),
+                    "catalysts_after": len(merged),
+                    "added": len(added),
+                    "events": [_event_summary(item) for item in added],
+                }
+                if merged == existing:
+                    unchanged.append(row)
+                    continue
+                updated.append(row)
+                if confirm:
+                    thesis.catalysts = merged
         except PublicContractsError as exc:
+            db.rollback()
             errors.append({"ticker": ticker, "error": str(exc)})
             continue
+        except Exception as exc:  # noqa: BLE001 - una empresa rota no frena el lote
+            db.rollback()
+            errors.append({"ticker": ticker, "error": f"{type(exc).__name__}: {exc}"[:300]})
+            continue
 
-        for status in ("published", "final"):
-            entry = latest.get((int(company.id), status))
-            if entry is None:
-                continue
-            thesis, _company = entry
-            existing = list(thesis.catalysts or [])
-            merged, added = merge_contract_catalysts(
-                existing,
-                contracts,
-                today=today,
-            )
-            row = {
-                "ticker": ticker,
-                "thesis_id": thesis.id,
-                "version": thesis.version,
-                "status": status,
-                "catalysts_before": len(existing),
-                "catalysts_after": len(merged),
-                "added": len(added),
-                "events": [_event_summary(item) for item in added],
-            }
-            if merged == existing:
-                unchanged.append(row)
-                continue
-            updated.append(row)
+        # Cada empresa cierra su transaccion: el barrido completo tarda mas que
+        # idle_in_transaction_session_timeout y una sola transaccion abierta
+        # durante horas mata la conexion a mitad (visto con 210 empresas).
+        try:
             if confirm:
-                thesis.catalysts = merged
-                touched = True
-
-    if confirm and touched:
-        db.commit()
+                db.commit()
+            else:
+                db.rollback()
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            errors.append({"ticker": ticker, "error": f"commit: {type(exc).__name__}: {exc}"[:300]})
 
     return {
         "source": source,
