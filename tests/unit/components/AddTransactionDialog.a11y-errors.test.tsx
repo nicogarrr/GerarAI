@@ -14,8 +14,8 @@ vi.mock('@/components/ui/dialog', () => ({
 }));
 // Buscador sin resultados (proveedor caído o ticker no cubierto): solo texto.
 vi.mock('@/components/search/TickerSearchInput', () => ({
-    TickerSearchInput: ({ value, onValueChange }: { value: string; onValueChange: (v: string) => void }) => (
-        <input aria-label="buscador" value={value} onChange={(e) => onValueChange(e.target.value)} />
+    TickerSearchInput: ({ id, value, onValueChange, invalid, describedBy }: { id?: string; value: string; onValueChange: (v: string) => void; invalid?: boolean; describedBy?: string }) => (
+        <input id={id} aria-label="buscador" aria-invalid={invalid || undefined} aria-describedby={invalid ? describedBy : undefined} value={value} onChange={(e) => onValueChange(e.target.value)} />
     ),
 }));
 import AddTransactionDialog from '@/components/portfolio/AddTransactionDialog';
@@ -74,5 +74,28 @@ describe('Nueva inversión: errores accesibles', () => {
     it('la etiqueta «Tipo de operación» apunta a un control real', () => {
         render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
         expect(screen.getByLabelText('Tipo de operación')).toBeInTheDocument();
+    });
+
+    it('sin símbolo: el buscador queda inválido, enlazado con su mensaje y con el foco', async () => {
+        addTransaction.mockReset();
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '1' } });
+        fireEvent.change(screen.getByLabelText(/^Precio/), { target: { value: '10' } });
+        fireEvent.submit(screen.getByLabelText('Cantidad').closest('form')!);
+        const search = screen.getByLabelText('buscador');
+        await waitFor(() => expect(search).toHaveAttribute('aria-invalid', 'true'));
+        const message = document.getElementById(search.getAttribute('aria-describedby')!);
+        expect(message).toHaveAttribute('role', 'alert');
+        expect(message?.textContent?.length).toBeGreaterThan(3);
+        expect(search).toHaveFocus();
+        expect(addTransaction).not.toHaveBeenCalled();
+    });
+
+    it('con símbolo válido y otro campo inválido el foco no va al buscador', async () => {
+        addTransaction.mockReset();
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        submitWithSymbol('0', '10');
+        await waitFor(() => expect(screen.getByLabelText('Cantidad')).toHaveFocus());
+        expect(screen.getByLabelText('buscador')).not.toHaveAttribute('aria-invalid', 'true');
     });
 });
