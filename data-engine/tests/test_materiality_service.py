@@ -346,3 +346,53 @@ def test_evento_concreto_o_termino_critico_si_abren_revision():
     assert not any("titular generico" in reason for reason in concrete.reasons)
     critical = _assess_with_weight("Trading halt announced for Materiality Generic (MATGEN).")
     assert critical.requires_update is True
+
+
+# Un titular por palabra clave castellana: si se quita cualquiera, falla su caso.
+_ES_CASOS = [
+    ("La dilución preocupa a los accionistas de MATGEN", "dilution"),
+    ("Analistas ven dilutivo el nuevo plan de MATGEN", "dilution"),
+    ("MATGEN lanza una oferta de acciones", "dilution"),
+    ("MATGEN prepara una oferta publica de acciones", "dilution"),
+    ("MATGEN cierra una colocación de acciones entre inversores", "dilution"),
+    ("Telefónica anuncia una ampliación de capital de 2.000 millones", "dilution"),
+    ("Nvidia presenta resultados trimestrales por encima de lo previsto", "earnings"),
+    ("MATGEN publica sus resultados anuales", "earnings"),
+    ("MATGEN avanza los resultados financieros del año", "earnings"),
+    ("Los ingresos de MATGEN crecen un 20%", "earnings"),
+    ("Amazon registra un beneficio neto récord en el tercer trimestre", "earnings"),
+    ("Los beneficios de MATGEN caen", "earnings"),
+    ("El margen de MATGEN mejora", "earnings"),
+    ("MATGEN publica una previsión para el año", "earnings"),
+    ("La CNMV suspende la cotización de MATGEN", "regulatory"),
+    ("El regulador estudia a MATGEN", "regulatory"),
+    ("Cambio regulatorio golpea a MATGEN", "regulatory"),
+    ("Nueva norma regulatoria para MATGEN", "regulatory"),
+    ("La regulación afecta a MATGEN", "regulatory"),
+    ("Una investigación sobre MATGEN", "regulatory"),
+    ("La aprobación de MATGEN llega por fin", "regulatory"),
+    ("Rocket Lab consigue un nuevo contrato con la Fuerza Espacial", "contract"),
+    ("MATGEN eleva su cartera de pedidos", "contract"),
+    ("Gran adjudicación para MATGEN", "contract"),
+    ("El Gobierno adjudica a MATGEN el programa", "contract"),
+    ("MATGEN suma nuevos clientes", "contract"),
+    ("Apple aprueba un programa de recompra de acciones", "capital_allocation"),
+    ("MATGEN anuncia un dividendo extraordinario", "capital_allocation"),
+    ("MATGEN prepara la escisión de su filial", "capital_allocation"),
+    ("MATGEN cierra una venta de activos", "capital_allocation"),
+]
+
+
+def test_titulares_reales_en_castellano_abren_revision_y_el_generico_no():
+    for headline, event in _ES_CASOS:
+        result = _assess_with_weight(headline)
+        assert event in result.matched_event_types, headline
+        assert result.requires_update is True, headline
+    generico = _assess_with_weight("Nvidia sube un 3% en bolsa este martes")
+    assert generico.matched_event_types == [] and generico.requires_update is False
+
+
+def test_castellano_sin_falsos_amigos():
+    # "sec"/"margen" no deben casar dentro de otras palabras.
+    result = _assess_with_weight("La seccion de opinion comenta el marginal avance de la bolsa")
+    assert result.matched_event_types == []
