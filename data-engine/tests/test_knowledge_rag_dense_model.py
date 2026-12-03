@@ -195,3 +195,29 @@ def test_retrieval_usa_dense_query_e_ingesta_dense_docs(tmp_path) -> None:
         assert res.citations
     assert spy.calls[0] == "docs"
     assert "query" in spy.calls
+
+
+def test_sparse_docs_y_query_con_modelo_falso(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app.services.knowledge_rag.embedding import LocalEmbedder, SparseEmbedding
+
+    fake_sparse = SimpleNamespace(
+        embed=lambda texts: iter(
+            [SimpleNamespace(indices=(1, 2), values=(0.5, 0.25)) for _ in texts]
+        ),
+        query_embed=lambda text: iter([SimpleNamespace(indices=(7,), values=(1.5,))]),
+    )
+    monkeypatch.setattr(
+        "app.services.knowledge_rag.embedding._cached_model", lambda *args: fake_sparse
+    )
+    embedder = LocalEmbedder()
+    docs = embedder.sparse_docs(["uno", "dos"])
+    assert docs == [
+        SparseEmbedding(indices=[1, 2], values=[0.5, 0.25]),
+        SparseEmbedding(indices=[1, 2], values=[0.5, 0.25]),
+    ]
+    assert all(isinstance(d, SparseEmbedding) for d in docs)
+    query = embedder.sparse_query("consulta")
+    assert query == SparseEmbedding(indices=[7], values=[1.5])
+    assert isinstance(query.indices, list) and isinstance(query.values, list)
