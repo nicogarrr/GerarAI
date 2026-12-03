@@ -44,12 +44,24 @@ def sec_eligible(company: Company) -> bool:
     que la razon social de la SEC case con la ficha (is_foreign_listing trata
     «UNKNOWN» como bolsa no US), y un homonimo se rechaza y retira. La bolsa
     vacia NO entra: sin bolsa declarada esa comprobacion de nombre no corre.
+
+    En ese tercer caso tampoco entra una ficha cuyo nombre es el propio
+    ticker (altas masivas UNKNOWN de prod, 50 de 208: KEY, AHH...): sin razon
+    social no hay evidencia de identidad con la que el filtro de nombre pueda
+    verificar nada, asi que el camino SEC se cierra (fail closed; sus hechos
+    existentes se conservan, ver needs_sec_identity_audit). Con CIK propio la
+    identidad ya es explicita y no hace falta el nombre; y una ficha en bolsa
+    US declarada resuelve en su propio mercado, sin riesgo de homonimo
+    cruzado.
     """
     # Do not send a bare European ticker to the US registry as its US namesake.
     exchange = (company.exchange or "").strip().upper()
     return bool(company.cik) or (
         company.currency == "USD"
-        and (bool(_US_EXCHANGE_RE.search(exchange)) or exchange == "UNKNOWN")
+        and (
+            bool(_US_EXCHANGE_RE.search(exchange))
+            or (exchange == "UNKNOWN" and card_name_carries_identity(company))
+        )
     )
 
 
