@@ -545,6 +545,10 @@ class Settings(BaseSettings):
     # donde la acción queda como script de ops
     # (scripts/invalidate_market_cache.py). Env: CACHE_GLOBAL_INVALIDATION_ENABLED.
     cache_global_invalidation_enabled: bool | None = None
+    # Diagnostico de heap (tracemalloc): apagado por defecto. Activarlo es
+    # decision de despliegue; exige ademas un token (>=32 chars).
+    memory_diagnostics_enabled: bool = False
+    memory_diagnostics_token: str | None = Field(default=None, repr=False, min_length=32)
     langfuse_public_key: str | None = Field(default=None, repr=False)
     langfuse_secret_key: str | None = Field(default=None, repr=False)
     langfuse_host: str = "https://cloud.langfuse.com"
