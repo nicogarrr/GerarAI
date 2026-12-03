@@ -48,6 +48,14 @@ THESIS_PHASES: tuple[str, ...] = (
 )
 
 
+def uses_free_refresh(payload: dict | None) -> bool:
+    """Corridas con refresco gratis de financieros antes de generar (SEC/ESEF por
+    el camino aprobado, Yahoo en huecos) y evidencia solo almacenada: las de
+    seguimiento (watchlist/cartera) y las del barrido del universo."""
+    payload = payload or {}
+    return bool(payload.get("tracked") or payload.get("universe_sweep"))
+
+
 def idempotency_key_for(ticker: str, force: bool, request_id: str | None = None) -> str:
     key = f"thesis-gen:{ticker.upper()}:{bool(force)}"
     if request_id:
@@ -94,7 +102,7 @@ def _earlier_active_run(db: Session, run: WorkflowRun, ticker: str, force: bool)
 
 def enqueue_generation(
     db: Session, ticker: str, force: bool = False, request_id: str | None = None,
-    *, tracked: bool = False,
+    *, tracked: bool = False, universe_sweep: bool = False,
 ) -> tuple[WorkflowRun, bool]:
     """Return a durable run, re-dispatching an unclaimed run when necessary.
 
@@ -110,6 +118,10 @@ def enqueue_generation(
     payload: dict = {"ticker": ticker.upper(), "force": bool(force), "attempt": 1}
     if tracked:
         payload["tracked"] = True
+    if universe_sweep:
+        # Barrido nocturno del universo: no cuenta en el DAILY_LIMIT de la
+        # watchlist (eso mira «tracked»), pero SI usa el mismo refresco gratis.
+        payload["universe_sweep"] = True
     if tenant_id is not None:
         payload["tenant_id"] = int(tenant_id)
     if user_id is not None:
@@ -383,7 +395,7 @@ def job_payload(run: WorkflowRun) -> dict:
             for s in steps
         ]
         current = next((s.step_name for s in reversed(steps) if s.status == "running"), None)
-    tracked = bool((run.input_payload or {}).get("tracked"))
+    tracked = uses_free_refresh(run.input_payload)
     result = run.result_payload
     if isinstance(result, dict) and "progress" in result and run.status != "succeeded":
         result = {k: v for k, v in result.items() if k != "progress"} or None
@@ -896,7 +908,7 @@ def run_thesis_job(run_id: int) -> None:
                 db.rollback()
             financial_refresh = None
             kwargs = {}
-            if payload.get("tracked"):
+            if uses_free_refresh(payload):
                 from app.services.async_bridge import run_from_any_context
                 from app.services.company_resolver import resolve_company
                 from app.services.tracked_financial_refresh import refresh_free_financials
@@ -1009,7 +1021,7 @@ def run_thesis_job(run_id: int) -> None:
 
                 run_thesis_experts_after_commit(
                     db, payload["ticker"],
-                    ran_before=bool(_settings().expert_team_enabled and not payload.get("tracked")),
+                    ran_before=bool(_settings().expert_team_enabled and not uses_free_refresh(payload)),
                 )
             except (Exception, TimeLimitExceeded):  # noqa: BLE001 - la tesis ya está confirmada
                 logger.warning("equipo de expertos omitido tras la tesis %s", thesis.id)

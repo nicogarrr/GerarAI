@@ -1067,3 +1067,87 @@ def test_run_job_sin_llm_no_emite_resumen(monkeypatch, caplog):
     with caplog.at_level(logging.INFO, logger=jobs.logger.name):
         jobs.run_thesis_job(run.id)
     assert not [r for r in caplog.records if r.getMessage().startswith("thesis.llm_summary")]
+
+
+def test_universe_sweep_worker_uses_free_refresh_like_tracked(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    calls = []
+
+    async def refresh(db, company):
+        calls.append("sec")
+        return {"status": "ok", "provider": "SEC", "facts_imported": 3}
+
+    monkeypatch.setitem(sys.modules, "app.services.tracked_financial_refresh", SimpleNamespace(refresh_free_financials=refresh))
+
+    def generate(self, db, ticker, force_new_version=False, phase_callback=None, **kwargs):
+        calls.append("thesis")
+        assert kwargs["stored_evidence_only"] is True
+        return _fake_generate()(self, db, ticker, force_new_version, phase_callback)
+
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        stored.input_payload = {**stored.input_payload, "universe_sweep": True}
+        db.commit()
+    jobs.run_thesis_job(run.id)
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert calls == ["sec", "thesis"]
+        assert "tracked" not in stored.input_payload
+        assert stored.result_payload["financial_refresh"]["facts_imported"] == 3
+
+
+def test_uses_free_refresh_and_payload_marks():
+    assert jobs.uses_free_refresh({"tracked": True}) is True
+    assert jobs.uses_free_refresh({"universe_sweep": True}) is True
+    assert jobs.uses_free_refresh({"tracked": False, "universe_sweep": False}) is False
+    assert jobs.uses_free_refresh({"ticker": "X"}) is False
+    assert jobs.uses_free_refresh(None) is False
+
+
+def test_enqueue_universe_sweep_marks_payload_without_tracked(monkeypatch):
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    with SessionLocal() as db:
+        sweep, created = jobs.enqueue_generation(db, "ZZZZ", False, "universe:x", universe_sweep=True)
+        assert created
+        assert sweep.input_payload["universe_sweep"] is True
+        assert "tracked" not in sweep.input_payload
+        plain, _ = jobs.enqueue_generation(db, "YYYY", False, "plain:x")
+        assert "universe_sweep" not in plain.input_payload
+
+
+def _ran_before_for(monkeypatch, extra_payload, ticker="AAPL"):
+    import sys
+    from types import SimpleNamespace
+
+    import app.services.thesis_service as thesis_module
+    from app.core.config import get_settings
+
+    seen = []
+
+    async def refresh(db, company):
+        return {"status": "ok"}
+
+    monkeypatch.setitem(sys.modules, "app.services.tracked_financial_refresh", SimpleNamespace(refresh_free_financials=refresh))
+    monkeypatch.setattr(thesis_module, "run_thesis_experts_after_commit", lambda db, ticker, ran_before: seen.append(ran_before))
+    monkeypatch.setattr(ThesisService, "generate", lambda self, db, ticker, force_new_version=False, phase_callback=None, **kw: _fake_generate()(self, db, ticker, force_new_version, phase_callback))
+    settings = get_settings()
+    monkeypatch.setattr(settings, "expert_team_enabled", True, raising=False)
+    run, _ = _enqueue_without_dispatch(monkeypatch, ticker=ticker)
+    if extra_payload:
+        with SessionLocal() as db:
+            stored = db.get(WorkflowRun, run.id)
+            stored.input_payload = {**stored.input_payload, **extra_payload}
+            db.commit()
+    jobs.run_thesis_job(run.id)
+    return seen
+
+
+def test_expertos_ran_before_solo_si_no_hay_refresco_gratis(monkeypatch):
+    # Con refresco gratis (tracked o barrido) los expertos NO corrieron antes de valorar.
+    assert _ran_before_for(monkeypatch, {"tracked": True}) == [False]
+    assert _ran_before_for(monkeypatch, {"universe_sweep": True}, "MSFT") == [False]
+    assert _ran_before_for(monkeypatch, {}, "NVDA") == [True]
