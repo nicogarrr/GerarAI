@@ -144,6 +144,14 @@ describe('SotpBreakdownView', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('el título del acordeón envuelve en vez de cortarse en móvil (QA 375px, 3-dic-2026)', () => {
+    render(<SotpBreakdownView data={data} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" />);
+    const toggle = within(screen.getByTestId('sotp-notices-accordion')).getByRole('button', { name: /Estado y avisos del modelo/ });
+    const titleSpan = Array.from(toggle.querySelectorAll('span')).find((s) => s.textContent === 'Estado y avisos del modelo');
+    expect(titleSpan).toHaveClass('break-words');
+    expect(titleSpan).not.toHaveClass('truncate');
+  });
+
   it('el borrado del modelo guardado exige confirmación antes de mutar', async () => {
    m.remove.mockResolvedValue({ ok: true });
    const saved = { ...data, origin: 'saved' } as SotpResponse;

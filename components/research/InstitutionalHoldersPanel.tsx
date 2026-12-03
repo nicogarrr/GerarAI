@@ -33,9 +33,11 @@ function Row({ holder, intl, t, mode }: { holder: InstitutionalHolder; intl: str
     <li className="flex flex-col gap-1 border-b border-gray-800/70 py-2 last:border-0">
       <div className="flex items-baseline justify-between gap-3">
         {holder.filing_url ?? holder.prev_filing_url ? (
-          <a className="flex min-h-11 min-w-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={(holder.filing_url ?? holder.prev_filing_url) as string} rel="noopener noreferrer" target="_blank"><span className="truncate">{holder.name}</span></a>
+          <a className="flex min-h-11 min-w-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={(holder.filing_url ?? holder.prev_filing_url) as string} rel="noopener noreferrer" target="_blank">{/* break-words: truncate cortaba nombres de fondos (medido en prod a 375px, 3-dic-2026:
+              «VANGUARD TOTAL STOCK MARKET INDEX FUND» perdía ~95px sin forma de leerlo entero en móvil). */}
+          <span className="break-words">{holder.name}</span></a>
         ) : (
-          <span className="min-w-0 truncate text-sm font-medium text-gray-100">{holder.name}</span>
+          <span className="min-w-0 break-words text-sm font-medium text-gray-100">{holder.name}</span>
         )}
         <span className="shrink-0 text-sm tabular-nums text-gray-100">
           {mode === 'top' ? compactShares(holder.shares, intl) : compactShares(holder.change, intl, true)}

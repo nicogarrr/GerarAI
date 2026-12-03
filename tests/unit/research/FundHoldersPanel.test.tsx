@@ -131,3 +131,13 @@ it('fondos sin enlace al dataset conservan la atribución de la SEC', () => {
   expect(screen.queryByRole('link', { name: 'SEC Form N-PORT Data Sets' })).not.toBeInTheDocument();
   expect(screen.getByTestId('fondos')).toHaveTextContent('SEC Form N-PORT Data Sets');
 });
+
+it('el nombre del fondo envuelve en vez de cortarse: legible entero en móvil (QA 375px, 3-dic-2026)', () => {
+  render(<FundHoldersPanel data={data} locale="es" />);
+  const linked = screen.getByRole('link', { name: 'Big Index Fund' }).querySelector('span');
+  expect(linked).toHaveClass('break-words');
+  expect(linked).not.toHaveClass('truncate');
+  const plain = screen.getByText('Theme ETF');
+  expect(plain).toHaveClass('break-words');
+  expect(plain).not.toHaveClass('truncate');
+});
