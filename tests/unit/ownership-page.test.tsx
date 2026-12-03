@@ -141,9 +141,11 @@ const holdingsMixed = (): ManagerHoldings => {
     }));
     rows.splice(10, 0, { ...holdingsRow(96), name_of_issuer: 'HI-B', value_usd_thousands: 9000 });
     rows.splice(51, 0, { ...holdingsRow(97), name_of_issuer: 'HI-A', value_usd_thousands: 9000 });
+    // Un NULL declarado ANTES que un ZERO: si un nulo contara como 0, la
+    // estabilidad lo pondría delante del cero y el orden esperado fallaría.
     rows.push({ ...holdingsRow(98), name_of_issuer: 'ZERO-A', value_usd_thousands: 0 });
-    rows.push({ ...holdingsRow(99), name_of_issuer: 'ZERO-B', value_usd_thousands: 0 });
-    rows.push({ ...holdingsRow(100), name_of_issuer: 'NULL-A', value_usd_thousands: null });
+    rows.push({ ...holdingsRow(99), name_of_issuer: 'NULL-A', value_usd_thousands: null });
+    rows.push({ ...holdingsRow(100), name_of_issuer: 'ZERO-B', value_usd_thousands: 0 });
     rows.push({ ...holdingsRow(101), name_of_issuer: 'NULL-B', value_usd_thousands: null });
     return {
         cik: '0001350694',
@@ -180,7 +182,7 @@ describe('página de participaciones: orden y nulos del cap (mezcla)', () => {
             ...Array.from({ length: 40 }, (_, i) => `F-${String(i + 11).padStart(3, '0')}`),
             'HI-A',
             ...Array.from({ length: 45 }, (_, i) => `F-${String(i + 51).padStart(3, '0')}`),
-            'ZERO-A', 'ZERO-B', 'NULL-A', 'NULL-B',
+            'ZERO-A', 'NULL-A', 'ZERO-B', 'NULL-B',
         ]);
     });
 });
@@ -272,9 +274,11 @@ const changesMixed = (): ManagerChanges => {
     }));
     rows.splice(10, 0, { ...changeRow(96), name_of_issuer: 'HI-B', value_usd_thousands_latest: 9000, value_usd_thousands_previous: 100 });
     rows.splice(51, 0, { ...changeRow(97), name_of_issuer: 'HI-A', value_usd_thousands_latest: 9000, value_usd_thousands_previous: 100 });
+    // Un NULL declarado ANTES que un ZERO: si la variación desconocida
+    // contara como 0, la estabilidad la pondría delante y fallaría el orden.
     rows.push({ ...changeRow(98), name_of_issuer: 'ZERO-A', value_usd_thousands_latest: 0, value_usd_thousands_previous: 0 });
-    rows.push({ ...changeRow(99), name_of_issuer: 'ZERO-B', value_usd_thousands_latest: 0, value_usd_thousands_previous: 0 });
-    rows.push({ ...changeRow(100), name_of_issuer: 'NULL-A', value_usd_thousands_latest: null, value_usd_thousands_previous: null });
+    rows.push({ ...changeRow(99), name_of_issuer: 'NULL-A', value_usd_thousands_latest: null, value_usd_thousands_previous: null });
+    rows.push({ ...changeRow(100), name_of_issuer: 'ZERO-B', value_usd_thousands_latest: 0, value_usd_thousands_previous: 0 });
     rows.push({ ...changeRow(101), name_of_issuer: 'NULL-B', value_usd_thousands_latest: null, value_usd_thousands_previous: null });
     return {
         cik: '0001350694',
@@ -311,7 +315,7 @@ describe('página de participaciones: orden y nulos del cap de movimientos (mezc
             ...Array.from({ length: 40 }, (_, i) => `F-${String(i + 11).padStart(3, '0')}`),
             'HI-A',
             ...Array.from({ length: 45 }, (_, i) => `F-${String(i + 51).padStart(3, '0')}`),
-            'ZERO-A', 'ZERO-B', 'NULL-A', 'NULL-B',
+            'ZERO-A', 'NULL-A', 'ZERO-B', 'NULL-B',
         ]);
     });
 });
