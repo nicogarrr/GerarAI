@@ -17,7 +17,8 @@
     "exporting": "Exporting...",
     "exportCta": "Export journal",
     "preview": "Preview",
-    "success": "Export complete: {filename}"
+    "success": "Export complete: {filename}",
+    "emptyYear": "No data for {year}: no transactions, positions, contributions or decisions that year. No file was downloaded."
   },
   "obsidian": {
     "title": "Theses for Obsidian",

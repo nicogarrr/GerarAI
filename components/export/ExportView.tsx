@@ -20,6 +20,34 @@ import { useT } from '@/lib/i18n/client';
 
 const YEAR_RANGE = 10;
 
+/**
+ * Veracidad: un año sin operaciones, posiciones, aportaciones ni decisiones
+ * produce un archivo vacío (CSV solo con la cabecera, JSON con las cuatro
+ * listas a cero — medido en data-engine/app/api/routes/export.py). Detectarlo
+ * aquí permite decirlo y no descargar, en vez de celebrar un archivo vacío.
+ * Forma desconocida (JSON que no parsea, listas ausentes): se conserva el
+ * comportamiento actual, nunca se bloquea una descarga legítima.
+ */
+function isEmptyExport(content: string, format: ExportFormat): boolean {
+    if (format === 'csv') {
+        // El engine escribe UTF-8 con BOM y siempre la misma cabecera de 8
+        // columnas: vacío es exactamente «archivo sin filas o solo cabecera».
+        // Una sola línea con otro contenido NO es vacío (nunca se bloquea
+        // una descarga legítima aunque llegue en una forma no prevista).
+        const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim() !== '');
+        return lines.length === 0 || (lines.length === 1 && lines[0] === 'type,date,ticker,value1,value2,value3,value4,value5');
+    }
+    try {
+        const data: unknown = JSON.parse(content);
+        if (typeof data !== 'object' || data === null) return false;
+        const record = data as Record<string, unknown>;
+        return ['transactions', 'positions', 'plan_contributions', 'journal_entries']
+            .every((key) => Array.isArray(record[key]) && (record[key] as unknown[]).length === 0);
+    } catch {
+        return false;
+    }
+}
+
 export default function ExportView() {
     const t = useT();
     // El año civil depende del reloj del navegador: leerlo en el render hace
@@ -35,6 +63,10 @@ export default function ExportView() {
     const [format, setFormat] = useState<ExportFormat>('csv');
     const [loading, setLoading] = useState(false);
     const [preview, setPreview] = useState<string | null>(null);
+    // Año cuya exportación salió vacía (null = no hay aviso). Se limpia al
+    // cambiar de año/formato y al reintentar: el aviso siempre habla del año
+    // que acaba de exportarse.
+    const [emptyYear, setEmptyYear] = useState<number | null>(null);
     // Reintentar desde el toast debe exportar año/formato actuales, no los
     // del render que falló (el usuario pudo cambiarlos entre el fallo y Reintentar).
     const exportRef = useRef<() => Promise<void>>(async () => {});
@@ -49,8 +81,13 @@ export default function ExportView() {
         if (loading) return;
         setLoading(true);
         setPreview(null);
+        setEmptyYear(null);
         try {
             const result = await exportJournal(selectedYear, format);
+            if (isEmptyExport(result.content, format)) {
+                setEmptyYear(selectedYear);
+                return;
+            }
             const blob = new Blob([result.content], { type: result.contentType });
             downloadBlob(result.filename, blob);
 
@@ -83,7 +120,7 @@ export default function ExportView() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
                     <div className="space-y-2">
                         <Label htmlFor="export-year" className="text-gray-300">{t('export.journal.yearLabel')}</Label>
-                        <Select value={String(selectedYear)} onValueChange={(value) => setYear(Number(value))}>
+                        <Select value={String(selectedYear)} onValueChange={(value) => { setYear(Number(value)); setEmptyYear(null); }}>
                             <SelectTrigger id="export-year" className="border-gray-700/80 bg-surface-2 tabular-nums text-gray-100">
                                 <SelectValue />
                             </SelectTrigger>
@@ -99,7 +136,7 @@ export default function ExportView() {
 
                     <div className="space-y-2">
                         <Label htmlFor="export-format" className="text-gray-300">{t('export.journal.formatLabel')}</Label>
-                        <Select value={format} onValueChange={(value) => setFormat(value as ExportFormat)}>
+                        <Select value={format} onValueChange={(value) => { setFormat(value as ExportFormat); setEmptyYear(null); }}>
                             <SelectTrigger id="export-format" className="border-gray-700/80 bg-surface-2 text-gray-100">
                                 <SelectValue />
                             </SelectTrigger>
@@ -123,6 +160,12 @@ export default function ExportView() {
                     )}
                     {loading ? t('export.journal.exporting') : t('export.journal.exportCta')}
                 </Button>
+
+                {emptyYear !== null && (
+                    <p role="status" className="mt-4 max-w-md text-sm text-amber-300">
+                        {t('export.journal.emptyYear', { year: emptyYear })}
+                    </p>
+                )}
 
                 {preview !== null && (
                     <div className="mt-6">
