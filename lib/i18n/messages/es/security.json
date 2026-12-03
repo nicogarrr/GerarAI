@@ -39,7 +39,10 @@
     "cancel": "Cancelar",
     "confirmToDisable": "Para desactivar 2FA, confirma tu contraseña:",
     "disabling": "Desactivando…",
-    "disable": "Desactivar 2FA"
+    "disable": "Desactivar 2FA",
+    "enableFormAria": "Activar la verificación en dos pasos",
+    "activateFormAria": "Confirmar el código de verificación",
+    "disableFormAria": "Desactivar la verificación en dos pasos"
   },
   "privacy": {
     "exported": "Exportación descargada",
@@ -60,7 +63,8 @@
     "currentPassword": "Contraseña actual (reautenticación)",
     "understood": "Entiendo que esta acción es irreversible y que no se puede deshacer.",
     "deleting": "Borrando cuenta…",
-    "deleteButton": "Borrar cuenta y todos mis datos"
+    "deleteButton": "Borrar cuenta y todos mis datos",
+    "deleteFormAria": "Borrar mi cuenta"
   },
   "page": {
     "metaTitle": "Seguridad",
@@ -98,6 +102,7 @@
     "changed": "Contraseña cambiada. Las demás sesiones se han cerrado.",
     "tooManyAttempts": "Demasiados intentos. Espera un momento antes de volver a intentarlo.",
     "checkCurrent": "No se pudo cambiar la contraseña. Revisa que la actual sea correcta.",
-    "changeFailed": "No se pudo cambiar la contraseña. Inténtalo de nuevo."
+    "changeFailed": "No se pudo cambiar la contraseña. Inténtalo de nuevo.",
+    "formAria": "Cambiar contraseña"
   }
 }

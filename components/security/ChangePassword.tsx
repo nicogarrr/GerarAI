@@ -50,7 +50,7 @@ export default function ChangePassword() {
     };
 
     return (
-        <form className="space-y-4" method="post" onSubmit={onSubmit}>
+        <form className="space-y-4" method="post" onSubmit={onSubmit} aria-label={t('security.password.formAria')}>
             <div>
                 <Label htmlFor="current-password">{t('security.password.currentLabel')}</Label>
                 <Input

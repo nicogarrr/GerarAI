@@ -112,7 +112,7 @@ export default function PrivacySettings({ email }: { email: string }) {
                     </div>
                 </div>
 
-                <form className="mt-5 space-y-4" method="post" onSubmit={handleDelete}>
+                <form className="mt-5 space-y-4" method="post" onSubmit={handleDelete} aria-label={t('security.privacy.deleteFormAria')}>
                     <div>
                         <Label className="block break-words leading-6" htmlFor="delete-confirmation">
                             {t('security.privacy.typeToConfirmBefore')} <span className="block font-mono text-gray-200 [overflow-wrap:anywhere]">{email}</span> {t('security.privacy.typeToConfirmAfter')}

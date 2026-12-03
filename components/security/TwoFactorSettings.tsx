@@ -151,7 +151,7 @@ export default function TwoFactorSettings({ initiallyEnabled }: Props) {
             )}
 
             {!enabled && !setup && (
-                <form method="post" onSubmit={passwordForm.handleSubmit(handleEnable)} className="space-y-4 rounded-lg border border-gray-800 p-5">
+                <form method="post" onSubmit={passwordForm.handleSubmit(handleEnable)} className="space-y-4 rounded-lg border border-gray-800 p-5" aria-label={t('security.twoFactor.enableFormAria')}>
                     <p className="text-sm text-gray-300">{t('security.twoFactor.confirmToEnable')}</p>
                     <InputField
                         name="password"
@@ -217,7 +217,7 @@ export default function TwoFactorSettings({ initiallyEnabled }: Props) {
                         </Button>
                     </div>
 
-                    <form method="post" onSubmit={totpForm.handleSubmit(handleActivate)} className="space-y-4 pt-2">
+                    <form method="post" onSubmit={totpForm.handleSubmit(handleActivate)} className="space-y-4 pt-2" aria-label={t('security.twoFactor.activateFormAria')}>
                         <p className="text-sm text-gray-300 font-medium">{t('security.twoFactor.step3')}</p>
                         <InputField
                             name="totpCode"
@@ -246,7 +246,7 @@ export default function TwoFactorSettings({ initiallyEnabled }: Props) {
             )}
 
             {enabled && (
-                <form method="post" onSubmit={passwordForm.handleSubmit(handleDisable)} className="space-y-4 rounded-lg border border-gray-800 p-5">
+                <form method="post" onSubmit={passwordForm.handleSubmit(handleDisable)} className="space-y-4 rounded-lg border border-gray-800 p-5" aria-label={t('security.twoFactor.disableFormAria')}>
                     <p className="text-sm text-gray-300">{t('security.twoFactor.confirmToDisable')}</p>
                     <InputField
                         name="password"

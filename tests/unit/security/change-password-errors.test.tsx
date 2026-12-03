@@ -54,3 +54,15 @@ describe('Cambio de contraseña: errores accesibles', () => {
         expect(hint).toHaveTextContent(/8/);
     });
 });
+
+// /security monta varios forms a la vez (3-dic-2026, prod 375px): el de 2FA,
+// el de cambio de contraseña y el de borrado/exportación convivían sin nombre
+// accesible y un lector de pantalla los anunciaba como «formulario»
+// indistinguibles (mismo arreglo que #6618 en /settings).
+
+describe('nombre accesible del formulario', () => {
+    it('el form de contraseña se anuncia con su nombre', () => {
+        render(<ChangePassword />);
+        expect(screen.getByRole('form', { name: 'Cambiar contraseña' })).toBeInTheDocument();
+    });
+});
