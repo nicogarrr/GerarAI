@@ -143,7 +143,7 @@ _NAME_NOISE = frozenset({
 # narrates...» no debe vincular a MS) ni palabras con doble significado
 # (delta, zoom, oracle, intel, adobe, nike, target, chase...).
 _BRAND_NAME_WORDS = frozenset({
-    "amazon", "apple", "expedia", "microsoft", "nvidia", "paypal",
+    "amazon", "apple", "expedia", "microsoft", "nvidia", "paypal", "verizon",
 })
 
 # Siglas que son palabras o abreviaturas comunes: solo vinculan con cashtag,

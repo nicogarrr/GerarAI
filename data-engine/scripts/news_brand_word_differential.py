@@ -47,6 +47,7 @@ LEGIT = [
     ("SPOT", "Spotify Technology S.A.", "Spotify expands podcast lineup"),
     ("CRM", "Salesforce, Inc.", "Salesforce unveils agent platform"),
     ("UBER", "Uber Technologies, Inc.", "Uber expands shuttle service"),
+    ("VZ", "Verizon Communications Inc.", "Verizon outage hits users"),
     # Trade-off aceptado (fijado a proposito):
     ("AAPL", "Apple Inc", "Apple pie recipe"),
     ("SNOW", "Snowflake Inc.", "Snowflake patterns on windows"),
