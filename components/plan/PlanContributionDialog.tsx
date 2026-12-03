@@ -40,18 +40,26 @@ const esFallbackT: PlanT = (key) => {
     return typeof node === 'string' ? node : key;
 };
 
+type ContributionProblem = { field: 'date' | 'amount'; key: ContributionErrorKey };
+
+/** Primer problema del formulario y el campo al que pertenece. */
+function contributionProblem(input: { date: string; amount: number | null; today: string }): ContributionProblem | null {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { field: 'date', key: 'plan.contribution.errorDateMissing' };
+    if (input.date > input.today) return { field: 'date', key: 'plan.contribution.errorDateFuture' };
+    if (input.amount === null || !Number.isFinite(input.amount) || input.amount < 0.01) {
+        return { field: 'amount', key: 'plan.contribution.errorAmountMin' };
+    }
+    if (input.amount > 10_000_000) return { field: 'amount', key: 'plan.contribution.errorAmountMax' };
+    return null;
+}
+
 /** Valida el formulario de aportación; devuelve el error traducido o null. */
 export function contributionFormError(
     input: { date: string; amount: number | null; today: string },
     t: PlanT = esFallbackT,
 ): string | null {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return t('plan.contribution.errorDateMissing');
-    if (input.date > input.today) return t('plan.contribution.errorDateFuture');
-    if (input.amount === null || !Number.isFinite(input.amount) || input.amount < 0.01) {
-        return t('plan.contribution.errorAmountMin');
-    }
-    if (input.amount > 10_000_000) return t('plan.contribution.errorAmountMax');
-    return null;
+    const problem = contributionProblem(input);
+    return problem ? t(problem.key) : null;
 }
 
 /**
@@ -74,6 +82,8 @@ export default function PlanContributionDialog({
     const [open, setOpen] = useState(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // Campo al que pertenece el error de validación (null: error de guardado).
+    const [errorField, setErrorField] = useState<'date' | 'amount' | null>(null);
     const [date, setDate] = useState(() => todayLocal());
     const [amount, setAmount] = useState(() =>
         typeof defaultAmount === 'number' && defaultAmount > 0 ? f.formatNumberForInput(defaultAmount) : '',
@@ -85,12 +95,15 @@ export default function PlanContributionDialog({
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         const parsed = parseLocalizedNumber(amount, locale);
-        const problem = contributionFormError({ date, amount: parsed, today: todayLocal() }, t);
+        const problem = contributionProblem({ date, amount: parsed, today: todayLocal() });
         if (problem) {
-            setError(problem);
+            setError(t(problem.key));
+            setErrorField(problem.field);
+            document.getElementById(`contribution-${problem.field}`)?.focus();
             return;
         }
         setError(null);
+        setErrorField(null);
         setPending(true);
         try {
             const result = await addPlanContribution({ date, amount: parsed as number, currency, note: note.trim() });
@@ -103,13 +116,15 @@ export default function PlanContributionDialog({
             setOpen(false);
             setNote('');
             router.refresh();
+        } catch {
+            setError(t('plan.contribution.saveFailed'));
         } finally {
             setPending(false);
         }
     };
 
     return (
-        <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setError(null); }}>
+        <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) { setError(null); setErrorField(null); } }}>
             <DialogTrigger asChild>
                 {/* h-auto + whitespace-normal: «Registrar aportación» en nowrap medía
                     ~213px de min-content y, dentro del EmptyState (p-8) de RecordList,
@@ -131,11 +146,11 @@ export default function PlanContributionDialog({
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label htmlFor="contribution-date" className="text-gray-300">{t('plan.contribution.dateLabel')}</Label>
-                            <Input id="contribution-date" type="date" value={date} max={todayLocal()} onChange={(e) => setDate(e.target.value)} />
+                            <Input id="contribution-date" aria-invalid={errorField === 'date' || undefined} aria-describedby={errorField === 'date' ? 'contribution-error' : undefined} type="date" value={date} max={todayLocal()} onChange={(e) => setDate(e.target.value)} />
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="contribution-amount" className="text-gray-300">{t('plan.contribution.amountLabel')}</Label>
-                            <Input id="contribution-amount" inputMode="decimal" autoComplete="off" placeholder={t('plan.contribution.amountPlaceholder')} value={amount} onChange={(e) => setAmount(e.target.value)} />
+                            <Input id="contribution-amount" aria-invalid={errorField === 'amount' || undefined} aria-describedby={errorField === 'amount' ? 'contribution-error' : undefined} inputMode="decimal" autoComplete="off" placeholder={t('plan.contribution.amountPlaceholder')} value={amount} onChange={(e) => setAmount(e.target.value)} />
                         </div>
                     </div>
                     <div className="space-y-1.5">
@@ -153,7 +168,7 @@ export default function PlanContributionDialog({
                         <Label htmlFor="contribution-note" className="text-gray-300">{t('plan.contribution.noteLabel')}</Label>
                         <Input id="contribution-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('plan.contribution.notePlaceholder')} />
                     </div>
-                    {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
+                    {error ? <p id="contribution-error" role="alert" className="text-sm text-red-400">{error}</p> : null}
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="outline" onClick={() => setOpen(false)}>{t('plan.contribution.cancel')}</Button>
                         <Button type="submit" disabled={pending}>{pending ? t('plan.contribution.saving') : t('plan.contribution.save')}</Button>
