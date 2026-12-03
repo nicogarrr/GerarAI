@@ -33,7 +33,14 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.schemas import ChatResponse
-from app.services.user_context import _THESIS_RATING_ES, UserContext, _pct_en, build_user_context, pct_es
+from app.services.user_context import (
+    _THESIS_RATING_ES,
+    _THESIS_STATUS_ES,
+    UserContext,
+    _pct_en,
+    build_user_context,
+    pct_es,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -670,6 +677,52 @@ def thesis_rating_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(ticker)
     return loose
 
+# Atribucion de estado de tesis: «TICKER ... estado ETIQUETA». Mismo hueco
+# que el rating: «tu tesis de POOL esta en estado borrador» pasa con un pack
+# donde POOL esta publicada. Estrecho a proposito: la sigla va primero y el
+# estado tras la palabra «estado»; solo se juzgan etiquetas canonicas
+# (las de _THESIS_STATUS_ES).
+_STATUS_CLAIM_RE = re.compile(
+    r"\b([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?)\b[^.\n]{0,40}?\bestado ([a-záéíóúñ]+(?: [a-záéíóúñ]+)?)"
+)
+# El pack ya dice «- POOL v2: estado publicada, rating compra; ...»: se reusa
+# la misma linea que _PACK_RATING_RE capturando el estado en lugar del rating.
+_PACK_STATUS_RE = re.compile(
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) v\d+: estado ([^,;]+), rating "
+)
+_KNOWN_STATUSES = frozenset(_THESIS_STATUS_ES.values())
+
+
+def thesis_status_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos a un estado de tesis que el pack les niega.
+
+    Mismo hueco de atribucion que ``thesis_rating_mismatch`` pero sobre el
+    estado: «tu tesis de POOL esta en estado borrador» pasa con un pack donde
+    POOL esta publicada (el estado es texto libre para las guardas). Cada par
+    «TICKER ... estado ETIQUETA» se contrasta con las lineas de tesis del
+    pack: la etiqueta solo se juzga si es canonica (``_KNOWN_STATUSES``) y el
+    ticker tiene tesis en el pack con un estado distinto. COTA SUPERIOR:
+    patron estrecho (orden estado-delante, «esta publicada» sin la palabra
+    estado y plurales no se miden: se mide de menos), etiquetas fuera del
+    vocabulario canonico no se juzgan y un pack sin lineas de tesis no
+    ancla. Solo MIDE: devuelve siglas, nunca texto.
+    """
+    statuses: dict[str, str] = {}
+    for match in _PACK_STATUS_RE.finditer(context_text or ""):
+        statuses[match.group(1)] = match.group(2).strip()
+    if not statuses:
+        return []
+    loose = []
+    for match in _STATUS_CLAIM_RE.finditer(answer or ""):
+        ticker, label = match.group(1), match.group(2)
+        if label not in _KNOWN_STATUSES and " " in label:
+            # «estado borrador y ...»: la codicia de la 2.ª palabra arrastra la
+            # conjuncion; se prueba con la primera antes de descartar.
+            label = label.split(" ", 1)[0]
+        if ticker in statuses and label in _KNOWN_STATUSES and statuses[ticker] != label:
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -1207,6 +1260,15 @@ async def answer_personal_question(
                            len(wrong_rating), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_ratings_fallo")
+    try:
+        wrong_status = thesis_status_mismatch(text, context_text)
+        if wrong_status:
+            # Cota superior (patron estrecho, pack sin tesis no ancla):
+            # grep «estado_tesis_no_anclado».
+            logger.warning("cerebro personal: estado_tesis_no_anclado n=%s modelo=%s",
+                           len(wrong_status), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_estados_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:

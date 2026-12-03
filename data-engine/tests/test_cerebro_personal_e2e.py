@@ -1392,3 +1392,72 @@ def test_thesis_rating_measurement_failure_never_breaks_the_answer(db, caplog, m
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_ratings_fallo" in msgs
+
+
+def test_thesis_status_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import thesis_status_mismatch as tsm
+
+    pack = ("- POOL v2: estado publicada, rating compra; valor esperado 400,00 USD.\n"
+            "- ASTS v2: estado publicada, rating compra; valor esperado 60,00 USD.\n"
+            "- KKR v1: estado en revisión, rating mantener; sin criterios de invalidación escritos.")
+    # Atribuciones falsas: POOL y ASTS están publicadas.
+    assert tsm("Tu tesis de POOL está en estado borrador.", pack) == ["POOL"]
+    assert tsm("ASTS está en estado desactualizada.", pack) == ["ASTS"]
+    assert tsm("KKR está en estado borrador.", pack) == ["KKR"]
+    # Atribución falsa con etiqueta multi-palabra: pinea que la coa de la
+    # conjunción no rompe etiquetas canónicas de dos palabras.
+    assert tsm("ASTS está en estado en revisión.", pack) == ["ASTS"]
+    # Atribuciones correctas anclan, incluida la multi-palabra.
+    assert tsm("POOL está en estado publicada.", pack) == []
+    assert tsm("KKR está en estado en revisión.", pack) == []
+    # La conjunción tras la etiqueta no la ensucia.
+    assert tsm("POOL está en estado borrador y ASTS está en estado borrador.", pack) == ["POOL", "ASTS"]
+    assert tsm("KKR está en estado en revisión y POOL está en estado borrador.", pack) == ["POOL"]
+    # Ticker sin tesis en el pack: no se juzga aquí.
+    assert tsm("GOOG está en estado borrador.", pack) == []
+    # Etiqueta fuera del vocabulario canónico: no se juzga aquí.
+    assert tsm("POOL está en estado de gracia.", pack) == []
+    # Pack sin líneas de tesis: no ancla.
+    assert tsm("POOL está en estado borrador.", "sin tesis aquí") == []
+    # Variantes fuera del patrón estrecho: no se miden.
+    assert tsm("El estado de POOL es borrador.", pack) == []
+    assert tsm("Tu cartera está en buen estado.", pack) == []
+
+
+def test_thesis_status_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Tu tesis de POOL está en estado borrador, aún no publicada (tesis).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿cuándo se invalidan mis tesis?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "estado_tesis_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: estado_tesis_no_anclado n=1 modelo=echo-model"]
+
+
+def test_thesis_status_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="Tu tesis de POOL está en estado borrador, aún no publicada (tesis).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿cuándo se invalidan mis tesis?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "estado_tesis_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: estado_tesis_no_anclado n=1 modelo=llm"]
+
+
+def test_thesis_status_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "thesis_status_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_estados_fallo" in msgs
