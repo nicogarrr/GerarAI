@@ -168,17 +168,49 @@ def absorb(group: StoryGroup, event: NewsEvent) -> None:
     group.coverage.append({"source": event.source, "url": event.url, "title": original_headline(event)})
 
 
+# Ráfagas multilingües de agencia: la misma nota de prensa sale en varios
+# idiomas con el mismo emisor en el mismo minuto (medido en prod 3-dic-2026:
+# Business Wire publicó «Think on Your Feet/Jazz» en 6 idiomas con dos
+# timestamps exactos, 20:14:00 x4 y 20:27:00 x2, y la firma por tokens no
+# los agrupaba: entre idiomas solo sobreviven marcas cortas, <7 chars).
+# Empresa + fuente + minuto es cita inequívoca de la misma historia; fuera
+# de ese trio el riesgo de juntar historias distintas es real (ráfaga de
+# titulares distintos del mismo wire), así que la regla no se relaja.
+# Fuentes excluidas: SEC acepta varios forms distintos de la misma empresa
+# en el mismo minuto (y guarda la fecha a medianoche) y «manual»/«seed» son
+# entradas humanas o de siembra, no ráfagas de agencia.
+_WIRE_BURST_EXCLUDED_SOURCES = frozenset({"SEC", "manual", "seed", "test", "dummy", "placeholder"})
+
+
+def _wire_burst_key(event: NewsEvent, company: Company | None) -> tuple | None:
+    """(empresa, fuente, minuto) de una posible ráfaga multilingüe, o None.
+
+    Solo con empresa atribuida: en el carril macro (sin empresa) el mismo
+    minuto y fuente sí puede juntar historias distintas, y las filas de
+    agencia sin empresa ni siquiera salen en portada.
+    """
+    if company is None:
+        return None
+    source = (event.source or "").strip()
+    if not source or source in _WIRE_BURST_EXCLUDED_SOURCES:
+        return None
+    return (company.id, source, event.date.replace(second=0, microsecond=0))
+
+
 def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
     """Grupo del mismo emisor (o mismo carril) cuya firma declara la misma historia."""
     lane = (event.metadata_ or {}).get("news_lane")
     key = (company.id if company else None, "macro" if lane == "macro" else "empresa")
     text_key = exact_key(original_headline(event))
+    wire_key = _wire_burst_key(event, company)
     for group in groups:
         if group.key != key:
             continue
         if text_key and group.text_key == text_key and abs(group.event.date - event.date) <= WINDOW:
             return group
         if same_story(group.signature, sig, group.event.date, event.date):
+            return group
+        if wire_key is not None and _wire_burst_key(group.event, group.company) == wire_key:
             return group
     return None
 
@@ -221,6 +253,7 @@ class StoryClusterIndex:
         self.groups: list[StoryGroup] = []
         self._by_token: dict[str, set[int]] = {}
         self._literal: dict[tuple, dict[str, list[int]]] = {}
+        self._wire: dict[tuple, list[int]] = {}
 
     def add(self, group: StoryGroup) -> int:
         """Inserta y devuelve la posición del grupo (la usa ``("story", i)``)."""
@@ -230,17 +263,23 @@ class StoryClusterIndex:
             self._by_token.setdefault(token, set()).add(idx)
         if group.text_key:
             self._literal.setdefault(group.key, {}).setdefault(group.text_key, []).append(idx)
+        wire_key = _wire_burst_key(group.event, group.company)
+        if wire_key is not None:
+            self._wire.setdefault(wire_key, []).append(idx)
         return idx
 
     def find(self, event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
         lane = (event.metadata_ or {}).get("news_lane")
         key = (company.id if company else None, "macro" if lane == "macro" else "empresa")
         text_key = exact_key(original_headline(event))
+        wire_key = _wire_burst_key(event, company)
         candidates: set[int] = set()
         for token in sig:
             candidates.update(self._by_token.get(token, ()))
         if text_key:
             candidates.update(self._literal.get(key, {}).get(text_key, ()))
+        if wire_key is not None:
+            candidates.update(self._wire.get(wire_key, ()))
         for idx in sorted(candidates):
             group = self.groups[idx]
             if group.key != key:
@@ -248,5 +287,7 @@ class StoryClusterIndex:
             if text_key and group.text_key == text_key and abs(group.event.date - event.date) <= WINDOW:
                 return group
             if same_story(group.signature, sig, group.event.date, event.date):
+                return group
+            if wire_key is not None and _wire_burst_key(group.event, group.company) == wire_key:
                 return group
         return None

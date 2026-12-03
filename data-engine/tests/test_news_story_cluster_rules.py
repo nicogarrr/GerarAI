@@ -11,7 +11,10 @@ from app.services.news_headline_translation import fingerprint, original_headlin
 from app.services.news_story_cluster import (
     CONTAINMENT_MIN,
     JACCARD_MIN,
+    StoryClusterIndex,
+    StoryGroup,
     _company_tokens,
+    absorb,
     distinctive,
     event_signature,
     exact_key,
@@ -190,3 +193,114 @@ class TestEventSignature:
         assert original_headline(event) == "Solo titular original disponible"
         sig = event_signature(event, None)
         assert "titular" in sig and "original" in sig
+
+
+class TestRafagaMultilingueMismoMinuto:
+    """PR-E: la misma nota de agencia en N idiomas (mismo emisor, mismo
+    minuto, misma empresa) se agrupa aunque las firmas por tokens no se
+    toquen entre idiomas. Caso real prod 3-dic-2026: Business Wire publicó
+    «Think on Your Feet/Jazz» en 6 idiomas con dos timestamps exactos."""
+
+    TITULARES_2014 = [
+        "Think on Your Feet® presenta Jazz, un nuevo instructor de comunicación de IA",
+        "Think on Your Feet® apresenta o Jazz, novo instrutor de comunicação por IA",
+        "Think on Your Feet® lance Jazz, un nouveau coach de communication par IA",
+        "Think on Your Feet® stellt „Jazz“ vor, einen neuen KI-Kommunikationscoach",
+    ]
+    TITULARES_2027 = [
+        "Samenvatting: Think on Your Feet® introduceert Jazz, een nieuwe AI-communicatiecoach",
+        "Riassunto: Think on Your Feet® presenta Jazz, un nuovo coach di comunicazione basato sull'IA",
+    ]
+
+    def _company(self) -> Company:
+        return Company(
+            id=7, ticker="TYOF", name="Think on Your Feet Inc.", exchange="NASDAQ",
+            currency="USD", company_type="holding", valuation_model="unassigned",
+        )
+
+    def _wire_event(self, title: str, date: datetime, source: str = "Business Wire") -> NewsEvent:
+        return NewsEvent(
+            tenant_id=1, company_id=self._company().id, title=title, source=source,
+            url="https://example.com/wire", date=date,
+            metadata_={"connector": "rss", "date_source": "source"},
+        )
+
+    def _cluster(self, events: list[NewsEvent], company: Company) -> int:
+        index = StoryClusterIndex()
+        visibles = 0
+        for event in events:
+            sig = event_signature(event, company)
+            group = index.find(event, company, sig)
+            if group is not None:
+                absorb(group, event)
+            else:
+                index.add(StoryGroup(event=event, company=company, signature=sig, text_key=exact_key(original_headline(event))))
+                visibles += 1
+        return visibles
+
+    def test_seis_idiomas_dos_rafagas_quedan_en_dos_filas(self):
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        events = [self._wire_event(t, base) for t in self.TITULARES_2014]
+        events += [self._wire_event(t, base.replace(minute=27)) for t in self.TITULARES_2027]
+        # Sin la regla: 6 filas (firmas disjuntas entre idiomas). Con ella: 2.
+        assert self._cluster(events, company) == 2
+
+    def test_distinto_minuto_no_agrupa(self):
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        events = [
+            self._wire_event("Think on Your Feet® presenta Jazz", base),
+            self._wire_event("Think on Your Feet® stellt Jazz vor", base.replace(minute=15)),
+        ]
+        assert self._cluster(events, company) == 2
+
+    def test_distinta_fuente_no_agrupa(self):
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        events = [
+            self._wire_event("Think on Your Feet® presenta Jazz", base, source="Business Wire"),
+            self._wire_event("Think on Your Feet® stellt Jazz vor", base, source="PR Newswire"),
+        ]
+        assert self._cluster(events, company) == 2
+
+    def test_sec_mismo_minuto_no_agrupa(self):
+        # EDGAR acepta forms distintos de la misma empresa en el mismo
+        # minuto (y guarda medianoche): dos forms distintos no son una
+        # ráfaga multilingüe. Titulares sin solape de tokens para aislar
+        # la regla de ráfaga de la de similitud de firma.
+        company = self._company()
+        base = NOW.replace(hour=0, minute=0, second=0, microsecond=0)
+        events = [
+            self._wire_event("Declaración de participación (SCHEDULE 13G)", base, source="SEC"),
+            self._wire_event("Informe anual (10-K)", base, source="SEC"),
+        ]
+        assert self._cluster(events, company) == 2
+
+    def test_sin_empresa_no_agrupa_aunque_sean_mismo_minuto_y_fuente(self):
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        events = [self._wire_event(t, base) for t in self.TITULARES_2014[:2]]
+        for event in events:
+            event.company_id = None
+        index = StoryClusterIndex()
+        visibles = 0
+        for event in events:
+            sig = event_signature(event, None)
+            group = index.find(event, None, sig)
+            if group is not None:
+                absorb(group, event)
+            else:
+                index.add(StoryGroup(event=event, company=None, signature=sig, text_key=exact_key(original_headline(event))))
+                visibles += 1
+        assert visibles == 2
+
+    def test_manual_mismo_minuto_no_agrupa(self):
+        # Entradas humanas rapidas sobre la misma empresa no son ráfaga.
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        events = [
+            self._wire_event("Inventario fisico completado", base, source="manual"),
+            self._wire_event("Visita al cliente principal", base, source="manual"),
+        ]
+        assert self._cluster(events, company) == 2
