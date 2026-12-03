@@ -40,4 +40,54 @@ describe('Alta: foco al primer campo inválido', () => {
         await waitFor(() => expect(screen.getByText('El nombre es obligatorio')).toBeInTheDocument());
         expect(document.activeElement).toBe(screen.getByLabelText('Nombre completo'));
     });
+
+    // Un caso por campo del FIELD_FOCUS_ORDER (auditor 1, #6611): con todos
+    // los anteriores válidos y solo ese inválido, el foco va a ESE campo.
+    // Mata cualquier errata en su selector y cualquier swap de orden.
+    // country no tiene caso: es inalcanzable como inválido (ver componente).
+    it.each([
+        {
+            caso: 'username inválido (vacío)',
+            rellenar: (f: (label: string, value: string) => void) => f('Nombre completo', 'QA Nombre'),
+            esperado: 'Nombre de usuario',
+        },
+        {
+            caso: 'email inválido (formato)',
+            rellenar: (f: (label: string, value: string) => void) => {
+                f('Nombre completo', 'QA Nombre');
+                f('Nombre de usuario', 'qa_foco');
+            },
+            esperado: 'Email',
+        },
+        {
+            caso: 'password inválida (corta)',
+            rellenar: (f: (label: string, value: string) => void) => {
+                f('Nombre completo', 'QA Nombre');
+                f('Nombre de usuario', 'qa_foco');
+                f('Email', 'qa@example.com');
+                f('Contraseña', 'corta');
+            },
+            esperado: 'Contraseña',
+        },
+        {
+            caso: 'solo términos sin marcar',
+            rellenar: (f: (label: string, value: string) => void) => {
+                f('Nombre completo', 'QA Nombre');
+                f('Nombre de usuario', 'qa_foco');
+                f('Email', 'qa@example.com');
+                f('Contraseña', 'super-secreta-1');
+            },
+            esperado: null, // el checkbox se localiza por rol, no por label
+        },
+    ])('con $caso, el foco va a ese campo', async ({ rellenar, esperado }) => {
+        render(<SignUpForm signUpOpen />);
+        const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+        rellenar(fill);
+        if (esperado === 'Email') fill('Email', 'no-es-un-email');
+        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0));
+        const objetivo = esperado === null ? screen.getByRole('checkbox') : screen.getByLabelText(esperado);
+        expect(document.activeElement).toBe(objetivo);
+        expect(signUpWithEmail).not.toHaveBeenCalled();
+    });
 });

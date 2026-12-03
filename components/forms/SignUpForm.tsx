@@ -66,7 +66,9 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
         { name: 'username', selector: '#username' },
         { name: 'email', selector: '#email' },
         { name: 'password', selector: '#password' },
-        { name: 'country', selector: '.country-select-trigger' },
+        // country no está: es inalcanzable como inválido (default 'ES',
+        // required y la UI no permite vaciarlo), así que ningún test podría
+        // matar un mutante en su selector.
         { name: 'acceptTerms', selector: '#acceptTerms' },
     ];
     const onInvalid = (formErrors: FieldErrors<SignUpFormData>) => {
