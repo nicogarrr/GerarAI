@@ -16,30 +16,33 @@ const lineWith = (needle: string): string[] =>
     source.split('\n').filter((line) => line.includes(needle));
 
 describe('/screeners: cada formulario lleva su nombre accesible en la línea de su acción', () => {
+    // Pines contiguos (reserva del auditor 3 en #6639): el aria-label va
+    // pegado a la etiqueta que abre el form y delante de su action; un
+    // toContain suelto no cazaría un movimiento del atributo si alguien
+    // compactara la línea (form y botón pueden acabar compartiéndola).
     it('criba ad hoc (GET)', () => {
-        const lines = lineWith('method="get">');
+        const lines = lineWith("<form aria-label={t('screener.screens.adhocFormAria')} className");
         expect(lines).toHaveLength(1);
-        expect(lines[0]).toContain("aria-label={t('screener.screens.adhocFormAria')}");
     });
 
     it('edición de criba guardada (interpola el nombre)', () => {
-        const lines = lineWith('updateSavedScreenResult');
-        expect(lines.some((line) => line.includes("aria-label={t('screener.screens.updateFormAria', { name: screen.name })}"))).toBe(true);
+        const lines = lineWith("<MutationForm aria-label={t('screener.screens.updateFormAria', { name: screen.name })} action={updateSavedScreenResult}");
+        expect(lines).toHaveLength(1);
     });
 
     it('borrado de criba guardada (interpola el nombre)', () => {
-        const lines = lineWith('deleteSavedScreen');
-        expect(lines.some((line) => line.includes("aria-label={t('screener.screens.deleteFormAria', { name: screen.name })}"))).toBe(true);
+        const lines = lineWith("<MutationForm aria-label={t('screener.screens.deleteFormAria', { name: screen.name })} action={deleteSavedScreen}");
+        expect(lines).toHaveLength(1);
     });
 
     it('guardar criba nueva', () => {
-        const lines = lineWith('createSavedScreenResult');
-        expect(lines.some((line) => line.includes("aria-label={t('screener.screens.createFormAria')}"))).toBe(true);
+        const lines = lineWith("<MutationForm aria-label={t('screener.screens.createFormAria')} action={createSavedScreenResult}");
+        expect(lines).toHaveLength(1);
     });
 
     it('métrica personalizada', () => {
-        const lines = lineWith('createCustomMetricResult');
-        expect(lines.some((line) => line.includes("aria-label={t('screener.screens.metricFormAria')}"))).toBe(true);
+        const lines = lineWith("<MutationForm aria-label={t('screener.screens.metricFormAria')} action={createCustomMetricResult}");
+        expect(lines).toHaveLength(1);
     });
 });
 
