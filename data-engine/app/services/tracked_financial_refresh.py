@@ -7,7 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
-from app.services.company_identity_verification import is_foreign_listing, name_carries_identity, sec_identity_mismatch
+from app.services.company_identity_verification import (
+    is_foreign_listing,
+    name_carries_identity,
+    sec_identity_mismatch,
+)
 from app.services.connectors.sec import SECClient
 from app.services.financial_ingestion_service import FinancialIngestionService
 

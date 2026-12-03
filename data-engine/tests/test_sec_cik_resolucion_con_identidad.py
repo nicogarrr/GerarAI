@@ -178,6 +178,7 @@ def _company(db, *, ticker="PRM", name="PRIM, S.A.", exchange="BME", cik=None):
     db.add(company)
     db.commit()
     return company
+    return company
 
 
 def test_materiales_pasan_nombre_y_bolsa():
@@ -230,16 +231,22 @@ def test_listings_por_ticker_con_desempate_por_id(db):
         SimpleNamespace(ticker="DUP", name="Segunda, S.A.", exchange="NASDAQ"),
     ]
 
+    statements = []
+
     class _Result:
         def all(self):
             return rows
 
     class _FakeDb:
-        def scalars(self, _stmt):
+        def scalars(self, stmt):
+            statements.append(stmt)
             return _Result()
 
     listings = catalyst.company_listings_by_ticker(_FakeDb(), {"DUP"})
     assert listings == {"DUP": ("Primera, S.A.", "BME")}
+    # El desempate gana el id menor: la consulta ordena por id (sin el
+    # ORDER BY el ganador sería azar).
+    assert "ORDER BY" in str(statements[0]).upper()
     assert catalyst.company_listings_by_ticker(db, set()) == {}
 
 
@@ -323,6 +330,48 @@ def test_insider_sin_titulo_sec_fail_closed(monkeypatch):
     monkeypatch.setattr(insider_service, "_CIK_TITLE_CACHE", {})
     out = insider_service.get_signals_for_ticker("PRM", entity_name="PRIM, S.A.", exchange="BME")
     assert out["status"] == "unavailable"
+
+
+# -- Ruta de escritura: la bolsa llega al resolver (mutante M10 sobrevivia) -----
+
+
+def test_ingesta_pasa_bolsa_de_la_ficha_al_resolver(db, monkeypatch):
+    """La ingesta SEC (escritura) pasa la bolsa de la ficha a cik_for_ticker:
+    sin ella la puerta «solo no-US» no existe y PRM de PRIM, S.A. escribiría
+    los hechos de Perimeter."""
+    from app.services import financial_ingestion_service as ingestion
+
+    captura = {}
+
+    class _Fake:
+        async def cik_for_ticker(self, ticker, entity_name=None, exchange=None):
+            captura.update(ticker=ticker, entity_name=entity_name, exchange=exchange)
+            return None
+
+    monkeypatch.setattr(ingestion, "SECClient", _Fake)
+    company = _company(db, ticker="PRM", name="PRIM, S.A.", exchange="BME")
+    with pytest.raises(RuntimeError, match="Sin CIK"):
+        asyncio.run(
+            ingestion.FinancialIngestionService().refresh_from_sec(db=db, company=company)
+        )
+    assert captura == {"ticker": "PRM", "entity_name": "PRIM, S.A.", "exchange": "BME"}
+
+
+def test_tracked_refresh_pasa_bolsa_de_la_ficha_al_resolver(db, monkeypatch):
+    """Misma garantía en la retirada de homónimos del refresco rastreado."""
+    from app.services import tracked_financial_refresh as tracked
+
+    captura = {}
+
+    class _Fake:
+        async def cik_for_ticker(self, ticker, entity_name=None, exchange=None):
+            captura.update(ticker=ticker, entity_name=entity_name, exchange=exchange)
+            return None
+
+    monkeypatch.setattr(tracked, "SECClient", _Fake)
+    company = _company(db, ticker="PRM", name="PRIM, S.A.", exchange="BME")
+    assert asyncio.run(tracked.retire_sec_homonym_facts(db, company)) is False
+    assert captura == {"ticker": "PRM", "entity_name": "PRIM, S.A.", "exchange": "BME"}
 
 
 # -- Cableado ruta -> servicio (los mutantes M-K y M-L sobrevivian) -------------
