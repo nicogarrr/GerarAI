@@ -38,7 +38,7 @@ import { DecisionLessonsSection } from '@/components/research/sections/DecisionL
 import { SectionLoadError } from '@/components/research/sections/SectionLoadError';
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
-import { DividendSnapshotWithKeyStats, dividendSkeletonHeightClass } from '@/components/research/DividendSnapshotWithKeyStats';
+import { DividendSnapshotWithKeyStats, dividendSkeletonHeightPx, DIVIDEND_SKELETON_CLASS } from '@/components/research/DividendSnapshotWithKeyStats';
 import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
@@ -49,7 +49,7 @@ import { getProfile } from '@/lib/actions/finnhub.actions';
 import { resolveUnknownListingIdentity } from '@/lib/research/unknown-listing';
 import { checkCompanyIdentity, openVerifiedFicha } from '@/lib/actions/company-identity.actions';
 import { drainRejection } from '@/lib/research/drain-rejection';
-import { cache, Suspense, type ComponentProps } from 'react';
+import { cache, Suspense, type ComponentProps, type CSSProperties } from 'react';
 import { redirect } from 'next/navigation';
 import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
 import {
@@ -1263,7 +1263,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               retira del overview; motor, datos y vista Modelo intactos. */}
           <CompanyPositionPanel context={holdingContext} locale={locale} />
         </div>
-        <Suspense fallback={<div className={`${dividendSkeletonHeightClass(glanceDividends)} animate-pulse rounded-xl border border-gray-800 bg-surface-1`} />}>
+        <Suspense fallback={<div className={`${DIVIDEND_SKELETON_CLASS} animate-pulse rounded-xl border border-gray-800 bg-surface-1`} style={{ '--dividend-skeleton-h': `${dividendSkeletonHeightPx(glanceDividends)}px` } as CSSProperties} />}>
           <DividendSnapshotWithKeyStats
             currency={company.currency}
             dividends={glanceDividends}

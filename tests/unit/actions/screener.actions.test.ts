@@ -104,6 +104,8 @@ describe('getFairValueReading: la misma cifra en todas las páginas', () => {
         researchRequest.mockResolvedValue({ value: 185.5, source: 'tesis', label: 'Tesis publicada v3', publishable: true, as_of: '2026-10-20' });
         expect(await getFairValueReading('AAPL')).toEqual({
             value: 185.5, publishable: true, source: 'tesis', label: 'Tesis publicada v3', asOf: '2026-10-20',
+            // Contrato canónico (#6307): divisa, frescura y método siempre presentes.
+            currency: null, stale: false, method: null,
         });
         expect(researchRequest).toHaveBeenCalledWith('/api/valuation/AAPL/fair-value', { cache: 'no-store' });
     });
@@ -126,7 +128,16 @@ describe('getFairValueReading: la misma cifra en todas las páginas', () => {
         researchRequest.mockResolvedValue({ value: 42, source: 'motor_orientativo' });
         expect(await getFairValueReading('AAPL')).toEqual({
             value: 42, publishable: false, source: 'motor_orientativo', label: 'Valor justo', asOf: null,
+            currency: null, stale: false, method: null,
         });
+    });
+
+    it('conserva divisa, método y frescura del contrato canónico (#6307)', async () => {
+        researchRequest.mockResolvedValue({ value: 200, source: 'motor', currency: ' USD ', stale: true, method_label: 'DCF (3 etapas)', method: 'dcf' });
+        expect(await getFairValueReading('AAPL')).toMatchObject({ currency: 'USD', stale: true, method: 'DCF (3 etapas)' });
+        // Sin method_label se usa method; sin ninguno, null.
+        researchRequest.mockResolvedValue({ value: 200, source: 'motor', method: 'multiples' });
+        expect(await getFairValueReading('AAPL')).toMatchObject({ method: 'multiples', stale: false, currency: null });
     });
 
     it('fallo de red -> null', async () => {

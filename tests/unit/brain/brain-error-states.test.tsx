@@ -23,7 +23,7 @@ vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction 
 vi.mock('@/lib/actions/knowledge-chat.actions', () => ({ askKnowledge: vi.fn(), askKnowledgeResult }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => null }));
 vi.mock('@/components/brain/BrainGuideAnswer', () => ({ BrainGuideAnswer: () => <div data-testid="guide-answer" /> }));
-vi.mock('@/components/brain/BrainLibraryAnswer', () => ({ BrainLibraryAnswer: () => null }));
+vi.mock('@/components/brain/BrainLibraryAnswer', () => ({ BrainLibraryAnswer: () => <div data-testid="library-answer" /> }));
 vi.mock('react-markdown', () => ({ default: ({ children }: { children: string }) => <div>{children}</div> }));
 
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
@@ -138,6 +138,21 @@ describe('GlobalBrainPanel: errores del modo guía (ticker)', () => {
         expect(await screen.findByText('La pregunta debe tener entre 3 y 2000 caracteres.')).toBeInTheDocument();
         expect(askResearchAssistantAction).not.toHaveBeenCalled();
     });
+
+    it('pregunta de más de 2000 caracteres no llama al asistente y avisa de la longitud', async () => {
+        await openGuide();
+        await send('a'.repeat(2001));
+        expect(await screen.findByText('La pregunta debe tener entre 3 y 2000 caracteres.')).toBeInTheDocument();
+        expect(askResearchAssistantAction).not.toHaveBeenCalled();
+    });
+
+    it('pregunta de 2000 caracteres justos sí llama al asistente', async () => {
+        askResearchAssistantAction.mockResolvedValue({ answer: 'Respuesta guía' });
+        await openGuide();
+        await send('a'.repeat(2000));
+        expect(await screen.findByTestId('guide-answer')).toBeInTheDocument();
+        expect(askResearchAssistantAction).toHaveBeenCalled();
+    });
 });
 
 describe('GlobalBrainPanel: errores del modo biblioteca', () => {
@@ -167,5 +182,26 @@ describe('GlobalBrainPanel: errores del modo biblioteca', () => {
         await openLibrary();
         await send('¿Qué dice Buffett de las deudas?');
         expect(await screen.findByText('No se pudo consultar la biblioteca. Inténtalo de nuevo.')).toBeInTheDocument();
+    });
+
+    it('un error cuyo mensaje menciona la sesión se muestra tal cual', async () => {
+        askKnowledgeResult.mockRejectedValue(new Error('Tu sesión no llegó al servidor de la biblioteca'));
+        await openLibrary();
+        await send('¿Qué dice Buffett de las deudas?');
+        expect(await screen.findByText('Tu sesión no llegó al servidor de la biblioteca')).toBeInTheDocument();
+    });
+
+    it('respuesta ok sin texto ni mensaje: el resultado va a BrainLibraryAnswer y el aviso de reserva queda en el contenido', async () => {
+        askKnowledgeResult.mockResolvedValue({ ok: true, answer: { status: 'sin_datos', retrieval: 'solo_texto', message: null, answers: [] } });
+        await openLibrary();
+        await send('¿Qué dice Buffett de las deudas?');
+        // El panel pinta la respuesta estructurada…
+        expect(await screen.findByTestId('library-answer')).toBeInTheDocument();
+        // …y el texto de reserva «Sin datos en la biblioteca.» viaja en el
+        // contenido del mensaje: es lo que copia el botón Copiar.
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.assign(navigator, { clipboard: { writeText } });
+        fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('Sin datos en la biblioteca.'));
     });
 });

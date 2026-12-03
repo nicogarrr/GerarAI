@@ -111,7 +111,7 @@ describe('generateEnhancedProPicksWithRun', () => {
     it('sin run: runAsOf y passedCount null (la página no inventa la fecha del dato)', async () => {
         getLatestFunnelPicks.mockResolvedValue(null);
         const result = await generateEnhancedProPicksWithRun();
-        expect(result).toEqual({ picks: [], runAsOf: null, passedCount: null });
+        expect(result).toEqual({ picks: [], runAsOf: null, passedCount: null, shared: false });
     });
 
     it('sortBy momentum usa la categoría, no el score global', async () => {
