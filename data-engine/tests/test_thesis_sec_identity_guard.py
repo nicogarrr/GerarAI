@@ -269,3 +269,127 @@ def test_companyfacts_doc_title_uses_uppercase_ticker(db, monkeypatch):
         Document.company_id == company.id, Document.source_type == "SEC"))
     assert doc.title == "SEC XBRL companyfacts - ACME"
 
+
+
+def test_card_cik_nombre_acortado_mismo_emisor_ingests(db, monkeypatch):
+    """El arreglo real (reserva auditor 3, #6442): «BBVA» con su CIK correcto
+    y entityName «Banco Bilbao Vizcaya Argentaria, S.A.» es el MISMO emisor;
+    sin el atajo la guarda de nombre lo rechazaba y la tesis se quedaba sin
+    hechos. La sigla cubre EXACTAMENTE las iniciales de contenido."""
+    company = _company(db, "BBVA", "BBVA", exchange="BME", cik="0000842180")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik: _gaap_payload(842180, "Banco Bilbao Vizcaya Argentaria, S.A."),
+    )
+
+    block = service._ingest_fundamentals(db, company, "0000842180")
+
+    assert block["status"] == "ok"
+    assert block["identity_verified"] is True
+    assert not block.get("identity_rejected")
+    assert _sec_rows(db, company) == (1, 1)
+
+
+def test_card_cik_contaminado_homonimo_rechazado(db, monkeypatch):
+    """Fallo reproducido por el auditor sobre la v1 del atajo: ficha PRM/PRIM
+    (BME) con cik=0001880319 (el de Perimeter, contaminación previa) y
+    entityName «Perimeter Solutions, Inc.». La razón social de la SEC es
+    COMPLETAMENTE DISTINTA (ni nombre acortado ni sigla): el atajo no se
+    aplica y no se escribe ni hecho ni documento."""
+    company = _company(db, "PRM", "PRIM, S.A.", exchange="BME", cik="0001880319")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik: _gaap_payload(1880319, "Perimeter Solutions, Inc."),
+    )
+
+    block = service._ingest_fundamentals(db, company, "0001880319")
+
+    assert block["status"] == "pending"
+    assert block["identity_rejected"] is True
+    assert _sec_rows(db, company) == (0, 0)
+
+
+@pytest.mark.parametrize(("ticker", "cik", "entity"), [
+    ("AI", "0001577526", "C3.ai, Inc."),  # «ai» es un token de «C3.ai», no su sigla
+    ("IT", "0000540826", "Illinois Tool Works Inc."),  # sigla de 2 letras, sobra la W
+])
+def test_card_cik_sigla_ambigua_rechazada(db, monkeypatch, ticker, cik, entity):
+    """Falsos aceptados del NO-FAV del auditor 3: ficha name==ticker con el
+    CIK de un homónimo US y una «sigla» que es un token de la razón social
+    SEC o una subsecuencia de 2 letras. Un falso aceptado es peor que un
+    falso rechazo: el atajo NO se aplica aunque el CIK venga en la ficha."""
+    company = _company(db, ticker, ticker, exchange="BME", cik=cik)
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik, e=entity, c=int(cik): _gaap_payload(c, e),
+    )
+
+    block = service._ingest_fundamentals(db, company, cik)
+
+    assert block["status"] == "pending"
+    assert block["identity_rejected"] is True
+    assert _sec_rows(db, company) == (0, 0)
+
+
+def test_sin_cik_en_ficha_no_hay_atajo_mutante_q2(db, monkeypatch):
+    """Fija el mutante Q2 del auditor: quitar la condición company_cik del
+    atajo lo dejaba pasar. Ficha «BBVA» SIN cik (el CIK llega resuelto solo
+    por ticker, identidad NO probada): la sigla casa perfectamente, pero sin
+    CIK contrastado en la ficha NO hay atajo: fail closed.
+    """
+    company = _company(db, "BBVA", "BBVA", exchange="BME")  # cik=None
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik: _gaap_payload(842180, "Banco Bilbao Vizcaya Argentaria, S.A."),
+    )
+
+    block = service._ingest_fundamentals(db, company, "0000842180")
+
+    assert block["status"] == "pending"
+    assert block["identity_rejected"] is True
+    assert _sec_rows(db, company) == (0, 0)
+
+
+def test_sigla_por_subsecuencia_ya_no_basta_iag(db, monkeypatch):
+    """Regla del NO-FAV: la sigla debe cubrir TODAS las iniciales de
+    contenido. «IAG» se salta la C de «International Consolidated Airlines
+    Group»: con una ficha name==ticker ya no hay atajo (falso rechazo
+    aceptado; la ficha necesita su nombre completo para el contraste)."""
+    company = _company(db, "IAG", "IAG", exchange="BME", cik="0001222222")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik: _gaap_payload(1222222, "International Consolidated Airlines Group, S.A."),
+    )
+
+    block = service._ingest_fundamentals(db, company, "0001222222")
+
+    assert block["status"] == "pending"
+    assert block["identity_rejected"] is True
+    assert _sec_rows(db, company) == (0, 0)
+
+
+@pytest.mark.parametrize(("ticker", "name", "exchange", "cik", "entity"), [
+    ("META", "Meta", "BME", "0001326801", "Meta Platforms, Inc."),
+    ("F", "Ford", "XETRA", "0000037996", "Ford Motor Co"),
+])
+def test_nombre_real_corto_mismo_emisor_ingests(db, monkeypatch, ticker, name, exchange, cik, entity):
+    """Reserva medida del auditor 2 sobre v3: una ficha de UNA palabra corta
+    cuyo nombre es el PRIMER token de la razón social SEC sí es el mismo
+    emisor (Meta/Ford). Rechazarlo dejaba la ficha sin refresco SEC."""
+    company = _company(db, ticker, name, exchange=exchange, cik=cik)
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik, e=entity, c=int(cik): _gaap_payload(c, e),
+    )
+
+    block = service._ingest_fundamentals(db, company, cik)
+
+    assert block["status"] == "ok"
+    assert block["identity_verified"] is True
+    assert _sec_rows(db, company) == (1, 1)

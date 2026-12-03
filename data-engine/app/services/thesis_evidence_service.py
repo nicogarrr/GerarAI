@@ -44,7 +44,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import redact_secrets
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact, MarketPrice, NewsEvent, Transcript
-from app.services.company_identity_verification import sec_identity_mismatch
+from app.services.company_identity_verification import sec_identity_mismatch, sec_name_related_to_card
 from app.services.connectors import earnings_calendar as earnings_calendar_connector
 from app.services.connectors import sec_edgar as sec_edgar_connector
 from app.services.connectors.finnhub import FinnhubClient
@@ -633,11 +633,26 @@ class ThesisEvidenceService:
         # completa (refresh_from_sec, #4528: sec_identity_mismatch). Si no
         # casa, no se escribe ni hecho ni documento y el bundle marca el CIK
         # como rechazado para que tampoco entren sus filings.
+        sec_name = str((facts_payload or {}).get("entityName") or "")
         identity_problem = sec_identity_mismatch(
             company_name=getattr(company, "name", None),
             exchange=getattr(company, "exchange", None),
-            sec_entity_name=str((facts_payload or {}).get("entityName") or ""),
+            sec_entity_name=sec_name,
         )
+        # Con CIK explícito en la ficha (ya contrastado contra el payload
+        # justo arriba) la guarda se relaja SOLO para nombres acortados del
+        # mismo emisor («BBVA» con su CIK correcto y entityName «Banco Bilbao
+        # Vizcaya Argentaria, S.A.»: reserva del auditor 3 sobre #6442). El
+        # atajo NO se aplica cuando la razón social de la SEC es
+        # completamente distinta (PRM de PRIM -> Perimeter) ni cuando la
+        # sigla es ambigua («AI» es token de «C3.ai», «IT» de «Illinois Tool
+        # Works»: rechazados por sec_name_related_to_card; un falso aceptado
+        # es peor que un falso rechazo). Sin CIK en la ficha (CIK resuelto
+        # por ticker, identidad NO probada) no hay atajo: fail closed.
+        if identity_problem and company_cik and sec_name_related_to_card(
+            sec_name, getattr(company, "name", None)
+        ):
+            identity_problem = None
         if identity_problem:
             return {
                 **_pending(
