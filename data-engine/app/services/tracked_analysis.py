@@ -388,7 +388,9 @@ def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
         symbol = ticker.strip().upper()
         if symbol in recent or symbol in paused:
             continue
-        run, _created = enqueue_generation(db, symbol, request_id=f"universe:{now.date()}")
+        run, _created = enqueue_generation(
+            db, symbol, request_id=f"universe:{now.date()}", universe_sweep=True
+        )
         if run is not None:
             enqueued.append(symbol)
     logger.info("barrido universo tesis tenant=%s encoladas=%d tope=%d", tenant, len(enqueued), cap)

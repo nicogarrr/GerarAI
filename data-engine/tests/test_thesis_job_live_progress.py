@@ -18,12 +18,12 @@ from app.models.entities import WorkflowRun
 from app.services import thesis_job_service as svc
 
 
-def _run(status="running", result=None, steps=None, tracked=False):
+def _run(status="running", result=None, steps=None, tracked=False, sweep=False):
     return SimpleNamespace(
         id=7,
         workflow_name=svc.WORKFLOW_NAME,
         status=status,
-        input_payload={"ticker": "POOL", "force": True, "tracked": tracked},
+        input_payload={"ticker": "POOL", "force": True, "tracked": tracked, "universe_sweep": sweep},
         steps=steps or [],
         result_payload=result,
         error_class=None,
@@ -169,3 +169,8 @@ def test_publicacion_cercada_por_inicio_y_terminal_no_sobrescribe():
         assert row.result_payload == {"version": 3}
         db.delete(row)
         db.commit()
+
+
+def test_total_de_fases_incluye_refresco_si_barrido_del_universo():
+    assert svc.job_payload(_run(result=LIVE, sweep=True))["total_phases"] == 8
+    assert svc.job_payload(_run(result=LIVE))["total_phases"] == 7

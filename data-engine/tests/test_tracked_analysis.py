@@ -373,7 +373,8 @@ def test_sweep_universe_encola_solo_sin_version_con_tope_y_exclusiones(monkeypat
         db.info.update(tenant_id=1, user_id='u1')
         out = tracked.sweep_universe_theses(db, limit=3)
         assert out['enqueued'] == ['FRESH', 'AAA', 'BBB']
-        assert all(k['request_id'].startswith('universe:') and not k.get('tracked') for _t, k in calls)
+        assert all(k['request_id'].startswith('universe:') and not k.get('tracked') and k.get('universe_sweep') is True
+                   for _t, k in calls)
         calls.clear()
         assert tracked.sweep_universe_theses(db, limit=1)['enqueued'] == ['FRESH']
         assert tracked.sweep_universe_theses(db, limit=0) == {'status': 'skipped', 'reason': 'desactivado'}
