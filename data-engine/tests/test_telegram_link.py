@@ -265,6 +265,9 @@ def test_confirm_conflict_rolls_back_in_a_fresh_session(db_file):
     receive_bot_link(db, token_of(start), chat_id="999")
     with pytest.raises(HTTPException):
         confirm_link(db, start["challenge_id"], "999")
+    # Sonda: si faltara el rollback, el INSERT fallido seguiria pendiente y
+    # este commit reventaria con el mismo IntegrityError.
+    db.commit()
     from sqlalchemy.orm import Session
 
     fresh = Session(engine)
@@ -302,7 +305,9 @@ def test_confirm_race_leaves_no_binding_and_no_confirmation(db_file, monkeypatch
     with pytest.raises(HTTPException) as exc:
         confirm_link(db, start["challenge_id"], "777")
     assert exc.value.status_code == 409
-    # Si el rollback faltara, la vinculacion seguiria adelante tras el 409.
+    # claimed es None: no hay nada pendiente y el rollback solo libera la
+    # transaccion, asi que quitarlo es un mutante equivalente. Estos asserts
+    # fijan el estado final observable tras el 409.
     from sqlalchemy.orm import Session
 
     fresh = Session(engine)
