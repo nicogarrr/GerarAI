@@ -83,5 +83,9 @@ describe('MarketIndicesGrid', () => {
         expect(value).not.toBeNull();
         expect(value!.className).toContain('max-sm:text-sm');
         expect(value!.className).toContain('truncate');
+        // En /discover la tarjeta útil mide ~115px (surface-card con p-5): solo
+        // text-sm no bastaba (121px medido); gap y px también bajan en <sm.
+        expect(container.querySelector('ul')!.className).toContain('max-sm:gap-2');
+        expect(container.querySelector('li')!.className).toContain('max-sm:px-2');
     });
 });

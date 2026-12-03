@@ -10,13 +10,17 @@ test.skip(!runUiE2E, "Set E2E_UI_RUN=1 to run browser tests.");
 // guarda. Con truncate, scrollWidth > clientWidth significa ellipsis visible.
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
-test("las tarjetas de mercado no eliden el valor a 375px", async ({ page }) => {
-  await page.goto("/inicio");
-  const region = page.getByRole("region", { name: /mercado/i });
+async function expectNoElidedValue(
+  page: import("@playwright/test").Page,
+  path: string,
+  regionName: RegExp,
+) {
+  await page.goto(path);
+  const region = page.getByRole("region", { name: regionName });
   await expect(region).toBeVisible();
   const values = region.locator("li p.font-mono.text-base");
   const count = await values.count();
-  expect(count, "sin tarjetas de mercado en Inicio").toBeGreaterThan(0);
+  expect(count, `sin tarjetas de mercado en ${path}`).toBeGreaterThan(0);
   for (let i = 0; i < count; i++) {
     const m = await values.nth(i).evaluate((el) => ({
       client: el.clientWidth,
@@ -25,7 +29,17 @@ test("las tarjetas de mercado no eliden el valor a 375px", async ({ page }) => {
     }));
     expect(
       m.scroll,
-      `valor elidido a 375px: "${m.text}" (${m.scroll}>${m.client})`,
+      `${path}: valor elidido a 375px: "${m.text}" (${m.scroll}>${m.client})`,
     ).toBeLessThanOrEqual(m.client + 1);
   }
+}
+
+test("las tarjetas de mercado no eliden el valor a 375px en Inicio", async ({ page }) => {
+  await expectNoElidedValue(page, "/inicio", /^mercado$/i);
+});
+
+// La misma tarjeta en /discover va dentro de una surface-card con p-5: la caja
+// útil baja a ~115px y aquí ni a 14px cabía la Nasdaq (121px, medido en prod).
+test("las tarjetas de mercado no eliden el valor a 375px en Descubrir", async ({ page }) => {
+  await expectNoElidedValue(page, "/discover", /hoy en el mercado/i);
 });

@@ -46,7 +46,11 @@ export function MarketIndicesGrid({
         );
     }
     return (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        // max-sm:gap-2 + max-sm:px-2 (abajo): en /discover la tarjeta útil mide
+        // ~115px a 375px (va dentro de una surface-card con p-5) y ni a 14px cabía
+        // «24.689,01 ptos.» (121px, medido en prod el 3 dic 2026). Con gap 8px y
+        // px 8px la tarjeta sube a ~129px y entra; en Inicio queda más holgura.
+        <ul className="grid grid-cols-2 gap-3 max-sm:gap-2 sm:grid-cols-3 xl:grid-cols-6">
             {rows.map((index) => {
                 const change = Number.isFinite(index.changePercent) ? index.changePercent : null;
                 // F152: la divisa se deriva de la unidad declarada por el
@@ -59,7 +63,7 @@ export function MarketIndicesGrid({
                     ? fmt.formatMarketDate(index.priceAsOf * 1000, { day: 'numeric', month: 'short' })
                     : null;
                 return (
-                    <li key={index.symbol} className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3.5 transition-colors hover:border-gray-600/80">
+                    <li key={index.symbol} className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3.5 max-sm:px-2 transition-colors hover:border-gray-600/80">
                         <p className="truncate text-xs font-medium text-gray-400" title={marketIndexName(index, locale)}>
                             {marketIndexName(index, locale)}
                         </p>
