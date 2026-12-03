@@ -137,7 +137,7 @@ def test_common_word_tickers_set_integrity():
     o COST pasaban desapercibidos). Cualquier alta/baja de un ticker-palabra
     es una decision explicita que debe reflejarse aqui."""
     from app.services.news_service import _COMMON_WORD_TICKERS
-    assert _COMMON_WORD_TICKERS == {
+    assert {
         "ACRE", "ALEX", "ALTO", "APPS", "BALL", "BILL", "BLUE", "BOOM", "CAKE", "CALM",
         "CART", "CENT", "CHEF", "COIN", "COLD", "COST", "CUBE", "DASH", "DECK", "DOCS",
         "ECHO", "EXPO", "FARM", "FIVE", "FLEX", "FLUX", "FORM", "FOUR", "GOLF", "GRAB",
@@ -145,7 +145,7 @@ def test_common_word_tickers_set_integrity():
         "MIND", "NEON", "ONTO", "PARA", "PATH", "PAYS", "PENN", "PINS", "PLUG", "PLUS",
         "POOL", "POST", "QUAD", "RAIL", "RICK", "ROCK", "RYAN", "SAFE", "SAIL", "SHOP",
         "SITE", "SNOW", "TEAM", "TECH", "TILE", "TREE", "TRIP", "UNIT", "WASH", "WING",
-    }
+    } == _COMMON_WORD_TICKERS
 
 
 def test_market_headlines_recover_recall_with_widened_finance_words():
@@ -163,14 +163,29 @@ def test_market_headlines_recover_recall_with_widened_finance_words():
 
 
 def test_movement_verbs_without_figure_do_not_link_junk():
-    """Los verbos de movimiento sin cifra cercana NO vinculan: son palabras
-    corrientes en titulares ajenos (diferencial: basura 0/20 -> 0/20)."""
+    """Los verbos de movimiento sin cifra de mercado (% o divisa) cercana NO
+    vinculan: son palabras corrientes en titulares ajenos, incluso con
+    numeros desnudos (NO-FAV auditor: «TREE FALLS ON 2 HOMES»).
+    Diferencial completo: scripts/news_finance_words_differential.py."""
     assert not _ticker_evidence("HOME", "Home Group Inc", "HOME PRICES FALL IN OCTOBER AS SALES SLOW")
     assert not _ticker_evidence("TREE", "LendingTree", "TREE FALLS ON POWER LINE DURING STORM")
     assert not _ticker_evidence("ROCK", "Gibraltar Industries", "ROCK FALLS FROM CLIFF AND INJURES HIKER")
     assert not _ticker_evidence("COST", "Costco Wholesale Corp", "COST OF LIVING RISES AGAIN IN NOVEMBER")
     assert not _ticker_evidence("SHOP", "Shopify Inc.", "SHOP LOCAL CAMPAIGN GAINS MOMENTUM")
     assert not _ticker_evidence("SITE", "SiteOne Landscape Supply, Inc.", "THE SITE COSTS RISE AT THE MINE")
+    # Numeros desnudos NO son cifra de mercado:
+    assert not _ticker_evidence("TREE", "LendingTree", "TREE FALLS ON 2 HOMES")
+    assert not _ticker_evidence("BALL", "Ball Corporation", "BALL DROPS AT 12:00 DURING CEREMONY")
+    assert not _ticker_evidence("SNOW", "Snowflake Inc.", "SNOW FALLS ACROSS 12 STATES")
+
+
+def test_whole_common_name_loses_link_without_proximity():
+    """Trade-off ELEGIDO (pin, auditor #6788): cuando todo token del nombre
+    es palabra comun o ruido («BILL Holdings») y no hay proximidad
+    financiera, el titular no vincula. Se prefiere perder «BILL Holdings
+    launches new product» a admitir la palabra comun como nombre."""
+    assert not _ticker_evidence("BILL", "BILL Holdings, Inc.", "BILL Holdings launches new product")
+    assert _ticker_evidence("BILL", "BILL Holdings, Inc.", "BILL Holdings reports earnings")
 
 
 def test_non_word_long_ticker_keeps_context_exemption():

@@ -116,22 +116,22 @@ _FINANCE_WORDS = re.compile(
     r"acciones|bolsa|resultados|dividendo|beneficios?|ganancias)$",
     flags=re.IGNORECASE,
 )
-# Verbos de movimiento de precio: solo cuentan como contexto con una cifra
-# (numero, % o divisa) en la ventana de proximidad. Sueltos colaban basura:
-# «TREE FALLS ON POWER LINE», «HOME PRICES FALL IN OCTOBER», «COST OF LIVING
-# RISES AGAIN» (diferencial medido en PR: recall 6/20 -> 19/20 en titulares
-# tipo mercado, basura 20/20 a cero con la cifra exigida).
+# Verbos de movimiento de precio: solo cuentan como contexto con una CIFRA
+# DE MERCADO (% o divisa: «5%», «$300») en la ventana de proximidad. Sueltos
+# colaban basura («TREE FALLS ON POWER LINE», «HOME PRICES FALL IN OCTOBER»)
+# y con numero desnudo tambien («TREE FALLS ON 2 HOMES», «BALL DROPS AT
+# 12:00», «SNOW FALLS ACROSS 12 STATES» — NO-FAV auditor, 3-dic-2026).
 _MOVEMENT_WORDS = re.compile(
     r"^(rises|rose|falls?|fell|jumps?|surges?|drops?|gains?|slumps?|slides|"
     r"rallies|soars|plunges|tumbles|sube|suben|cae|caen|repunt[ao]n?)$",
     flags=re.IGNORECASE,
 )
-_NUMERIC_TOKEN = re.compile(r"^[+\-]?[$€£]?\d[\d.,]*%?$")
+_FIGURE_TOKEN = re.compile(r"^[+\-]?([$€£]\d[\d.,]*|\d[\d.,]*%)$")
 _TARGET_ANCHOR = re.compile(r"^(price|precio)$", flags=re.IGNORECASE)
 # «target» suelto NO es evidencia: «CB Target J. Cobbins» (cornerback de
 # fútbol americano) vinculaba una noticia deportiva a Chubb (CB). Solo vale la
 # locución «price target» / «precio objetivo».
-_WORD = re.compile(r"[\w$&.\-]+")
+_WORD = re.compile(r"[\w$&.\-%]+")  # % dentro del token: «5%» es cifra de mercado, no «5»
 _PROXIMITY_WORDS = 3
 
 EVIDENCE_STRONG = 3  # cashtag o «(NYSE: X)»
@@ -157,8 +157,8 @@ def _near_finance_word(ticker: str, text: str) -> bool:
             continue
         lo, hi = max(0, i - _PROXIMITY_WORDS), min(len(words), i + _PROXIMITY_WORDS + 1)
         window = words[lo:hi]
-        has_numeric = any(
-            k != i and (_NUMERIC_TOKEN.match(y) or "%" in y or "$" in y)
+        has_figure = any(
+            k != i and _FIGURE_TOKEN.match(y)
             for k, y in enumerate(window, start=lo)
         )
         for j, x in enumerate(window, start=lo):
@@ -166,7 +166,7 @@ def _near_finance_word(ticker: str, text: str) -> bool:
                 continue
             if _FINANCE_WORDS.match(x):
                 return True
-            if has_numeric and _MOVEMENT_WORDS.match(x):
+            if has_figure and _MOVEMENT_WORDS.match(x):
                 return True
             # «target»/«objetivo» solo cuenta como locución financiera:
             #  - «price target» / «precio objetivo» (ancla delante),
