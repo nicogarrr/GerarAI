@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -225,9 +225,20 @@ def refresh_earnings_dates(
     today: date | None = None,
     yahoo_fetcher: Callable[[dict[str, str]], dict] = fetch_yahoo_dates,
     nasdaq_fetcher: Callable[[set[str], date], dict] = fetch_nasdaq_dates,
+    companies: Iterable[Company] | None = None,
 ) -> dict[str, Any]:
     today = today or datetime.now(UTC).date()
     followed = followed_companies(db)
+    if companies is not None:
+        # La generación de tesis y los catálisis necesitan el calendario de
+        # TODAS las empresas publicadas, no solo cartera/watchlist. El
+        # llamador pasa las Company ya seleccionadas; el resto del refresco
+        # (merge Yahoo/NASDAQ, borrado de automáticas futuras) no cambia.
+        followed = {
+            str(company.ticker).upper(): {"company": company, "origin": "published"}
+            for company in companies
+            if company.ticker
+        }
     yahoo_symbols: dict[str, str] = {}
     us: set[str] = set()
     skipped: list[str] = []
