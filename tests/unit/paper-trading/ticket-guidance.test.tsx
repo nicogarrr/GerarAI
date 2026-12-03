@@ -24,7 +24,9 @@ describe('la guía del ticket: saldo y posición reales, nunca inventados', () =
         render(<LocaleProvider locale="en"><OrderTicket submitFill={vi.fn()} account={account} /></LocaleProvider>);
         fireEvent.click(screen.getByRole('button', { name: 'Select Microsoft' }));
         fireEvent.click(screen.getByRole('button', { name: /USD/ }));
-        expect(screen.getByText(/Available cash/)).toBeInTheDocument();
+        // Cifra real de ESA divisa: 500 USD, no el saldo EUR (reserva auditor #6573).
+        expect(screen.getByText(/Available cash: \$500\.00/)).toBeInTheDocument();
+        expect(screen.queryByText(/Available cash: €1,000\.00/)).toBeNull();
         expect(screen.getByText(/Position in USD: 2/)).toBeInTheDocument();
         expect(screen.queryByText(/No position in/)).toBeNull();
     });
@@ -42,5 +44,8 @@ describe('la guía del ticket: saldo y posición reales, nunca inventados', () =
         fireEvent.click(screen.getByRole('button', { name: 'Select Microsoft' }));
         fireEvent.click(screen.getByRole('button', { name: /EUR/ }));
         expect(screen.getByText(/No position in EUR/)).toBeInTheDocument();
+        // Cifra real de ESA divisa: 1.000 EUR, no el saldo USD (reserva auditor #6573).
+        expect(screen.getByText(/Available cash: €1,000\.00/)).toBeInTheDocument();
+        expect(screen.queryByText(/Available cash: \$500\.00/)).toBeNull();
     });
 });
