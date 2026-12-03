@@ -31,6 +31,7 @@ export default function ResetPasswordForm({
     const [hydrated, setHydrated] = useState(false);
     useEffect(() => { setHydrated(true); }, []);
     const newPasswordRef = useRef<HTMLInputElement>(null);
+    const confirmPasswordRef = useRef<HTMLInputElement>(null);
     const errorDescribedBy = message && isError ? 'reset-result' : undefined;
 
     if (!token || linkError) {
@@ -40,8 +41,6 @@ export default function ResetPasswordForm({
             </AuthFormNotice>
         );
     }
-
-    const confirmPasswordRef = useRef<HTMLInputElement>(null);
 
     const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
