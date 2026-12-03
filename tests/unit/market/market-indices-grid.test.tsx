@@ -74,4 +74,14 @@ describe('MarketIndicesGrid', () => {
         expect(screen.getByText('Fecha N/D')).toBeInTheDocument();
         expect(screen.getAllByText(/Sesión del /)).toHaveLength(2);
     });
+
+    it('el valor cabe en móvil: baja a text-sm solo en <sm y conserva truncate de guarda', async () => {
+        const { container } = await grid({ indices: [index('NDX', { price: 24689.01 })] });
+        // A 375px la tarjeta útil mide ~136px y «24.689,01 ptos.» a 16px son ~138px
+        // (la Nasdaq quedaba «24.689,01 pto…», medido en prod el 3 dic 2026).
+        const value = container.querySelector('p.font-mono.text-base');
+        expect(value).not.toBeNull();
+        expect(value!.className).toContain('max-sm:text-sm');
+        expect(value!.className).toContain('truncate');
+    });
 });
