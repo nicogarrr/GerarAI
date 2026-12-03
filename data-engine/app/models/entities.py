@@ -904,6 +904,16 @@ class Document(TenantOwnedMixin, Base, TimestampMixin):
             "tenant_id", "created_at",
             postgresql_where=text("CAST(metadata ->> 'kpi_deferred' AS VARCHAR) IS NOT NULL"),
         ),
+        # Migracion 0151: SubPlan NOT IN del donante de hechos (shared_public_fundamentals).
+        Index(
+            "ix_documents_private",
+            "id",
+            postgresql_where=text(
+                "retention_tombstoned_at IS NOT NULL OR lower(source_type) IN ("
+                "'chat', 'dummy', 'external_thesis', 'inferred', 'manual', 'manual_transcript', "
+                "'manual_upload', 'own_thesis', 'personal_note', 'placeholder', 'seed', 'test', 'user')"
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

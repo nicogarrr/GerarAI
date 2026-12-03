@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, bindparam, case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.sql_chunks import sql_in_chunks
@@ -78,12 +78,22 @@ OFFICIAL_PUBLIC_DOCUMENT_SOURCE_TYPES: tuple[str, ...] = (
 
 
 def _private_document_ids_subquery():
+    """Ids de documentos privados/tombstoned (NOT IN de public_financial_fact_filter).
+
+    La lista de tipos va como literal en el SQL (literal_execute, orden estable): asi
+    PG puede demostrar que el predicado implica el de ix_documents_private (indice
+    parcial, migracion 0151) tambien con parametros $n de psycopg3 y planes genericos.
+    Mismo predicado y mismos resultados que antes.
+    """
+    types = bindparam(
+        "private_document_types", sorted(PRIVATE_DOCUMENT_SOURCE_TYPES), expanding=True, literal_execute=True
+    )
     return select(Document.id).where(
         or_(
             Document.retention_tombstoned_at.is_not(None),
             and_(
                 Document.source_type.is_not(None),
-                func.lower(Document.source_type).in_(PRIVATE_DOCUMENT_SOURCE_TYPES),
+                func.lower(Document.source_type).in_(types),
             ),
         )
     )
