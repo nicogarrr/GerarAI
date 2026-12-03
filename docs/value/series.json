@@ -22,17 +22,17 @@
     },
     {
       "as_of": "2026-12-02",
-      "score": 51.5,
+      "score": 56,
       "dimensions": {
         "cobertura": 7.3,
-        "decisión": 0.7,
-        "confianza": 100,
-        "acción": 80,
+        "decisión": 6.7,
+        "confianza": 99.6,
+        "acción": 100,
         "aprendizaje": 97.5,
         "experiencia": 81.3
       },
-      "cents_session": 7.3,
-      "gross_eur_month": 0.59,
+      "cents_session": 46.6,
+      "gross_eur_month": 3.73,
       "first_thesis_generation_seconds": 161,
       "user_coverage_pct": {
         "new_user": null,
@@ -40,14 +40,46 @@
       },
       "delta": {
         "vs": "2026-12-01",
-        "score": 6.4,
-        "cents_session": 4.8,
+        "score": 10.9,
+        "cents_session": 44.1,
         "dimensions": {
           "cobertura": 7.3,
-          "decisión": 0.7,
+          "decisión": 6.7,
+          "confianza": -0.4,
+          "acción": 20,
+          "aprendizaje": 47.5,
+          "experiencia": 0
+        }
+      }
+    },
+    {
+      "as_of": "2026-12-03",
+      "score": 57,
+      "dimensions": {
+        "cobertura": 9.4,
+        "decisión": 8.9,
+        "confianza": 99.6,
+        "acción": 100,
+        "aprendizaje": 98.5,
+        "experiencia": 81.3
+      },
+      "cents_session": 60.5,
+      "gross_eur_month": 4.84,
+      "first_thesis_generation_seconds": 161,
+      "user_coverage_pct": {
+        "new_user": null,
+        "owner": 29.2
+      },
+      "delta": {
+        "vs": "2026-12-02",
+        "score": 1,
+        "cents_session": 13.9,
+        "dimensions": {
+          "cobertura": 2.1,
+          "decisión": 2.2,
           "confianza": 0,
           "acción": 0,
-          "aprendizaje": 47.5,
+          "aprendizaje": 1,
           "experiencia": 0
         }
       }
