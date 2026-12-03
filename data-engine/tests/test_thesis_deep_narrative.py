@@ -1025,8 +1025,11 @@ def test_unanchored_months_year_edge_cases():
     assert _unm("Hito en nov 20265 segun el registro de esta tesis.", facts) == []
     assert _unm("Hito en nov 3026 segun el registro de esta tesis.", facts) == []
     assert _unm("Hito en nov 2026 segun el registro de esta tesis.", facts) == ["como_se_construye"]
-    # El lookbehind (?<!\w) evita que «xoct 2026» ancle.
-    assert _unm("Hito en xoct 2026 segun el registro de esta tesis.", facts) == []
+    # El lookbehind (?<!\w) evita que «xoct 2026» cuente como mes; el paquete
+    # no debe traer ese mes, o el test no discrimina (anclaria igual).
+    sin_meses = [{"id": "fH", "texto": "Sin meses.", "fuente": "s"}]
+    assert _unm("Hito en xoct 2026 segun el registro de esta tesis.", sin_meses) == []
+    assert _unm("Hito en oct 2026 segun el registro de esta tesis.", sin_meses) == ["como_se_construye"]
 
 
 def test_unanchored_months_ignores_known_false_positive_shapes():
@@ -1038,6 +1041,12 @@ def test_unanchored_months_ignores_known_false_positive_shapes():
 
 def test_unanchored_months_reports_each_section_once_and_strips_markup():
     facts = [{"id": "fH", "texto": "Sin meses.", "fuente": "s"}]
+    # Sin _strip_markup, «__noviembre__» no tendria frontera de palabra (el
+    # guion bajo es \w) y el mes se perderia: fijo el caso del enfasis con _.
+    assert _unm("Cobro en __noviembre__ segun el registro de esta tesis.", facts) == ["como_se_construye"]
+    # El enfasis simple «_noviembre_» NO lo quita _strip_markup (solo **, __
+    # y `): el mes se pierde igual. Falso negativo declarado, se mide de menos.
+    assert _unm("Cobro en _noviembre_ segun el registro de esta tesis.", facts) == []
     parsed = {"secciones": [
         {"id": "que_sabemos", "fact_ids": ["fH"], "parrafos": ["Cobro en <b>noviembre</b> segun el registro.", "Y en diciembre segun el registro."]},
         {"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": ["Texto sin mes alguno en el registro."]},
@@ -1059,3 +1068,23 @@ def test_unanchored_months_log_does_not_change_acceptance_and_has_no_content(con
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
         assert _call(context, Provider(payload=_model_output(facts))) is not None
     assert not [r for r in caplog.records if "mes_no_anclado" in r.getMessage()]
+
+
+def test_unanchored_months_measurement_failure_keeps_figure_series(context, caplog, monkeypatch):
+    """La medicion de meses va la ultima: si lanza, la serie
+    cifra_no_citada_en_seccion de esta corrida ya quedo registrada."""
+    import logging
+
+    def boom(_parsed, _facts):
+        raise RuntimeError("fallo de medicion de meses")
+
+    monkeypatch.setattr(svc, "sections_with_unanchored_months", boom)
+    facts = _facts()
+    loose = _model_output(facts)
+    loose["secciones"][0]["fact_ids"] = ["fJ", "fK"]  # dispara cifra_no_citada_en_seccion
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        result = _call(context, Provider(payload=loose))
+    assert result is not None and result["sections"]
+    msgs = [r.getMessage() for r in caplog.records]
+    assert any("cifra_no_citada_en_seccion" in m for m in msgs)
+    assert any("medicion_cifras_fallo" in m for m in msgs)

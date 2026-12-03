@@ -1232,20 +1232,22 @@ def maybe_deep_narrative(
                     unit_loose,
                     response.model,
                 )
-            loose_months = sections_with_unanchored_months(parsed, facts)
-            if loose_months:
-                # Medicion: grep «mes_no_anclado».
-                logger.warning(
-                    "narrativa extensa: mes_no_anclado secciones=%s modelo=%s",
-                    loose_months,
-                    response.model,
-                )
             loose = sections_with_uncited_figures(parsed, facts)
             if loose:
                 # Medicion para decidir el endurecimiento: grep «cifra_no_citada_en_seccion».
                 logger.warning(
                     "narrativa extensa: cifra_no_citada_en_seccion secciones=%s modelo=%s",
                     loose,
+                    response.model,
+                )
+            # Va la ultima a proposito: si lanzara, las series de cifras de
+            # esta corrida ya quedaron registradas (reserva de auditoria).
+            loose_months = sections_with_unanchored_months(parsed, facts)
+            if loose_months:
+                # Medicion: grep «mes_no_anclado».
+                logger.warning(
+                    "narrativa extensa: mes_no_anclado secciones=%s modelo=%s",
+                    loose_months,
                     response.model,
                 )
         except Exception:  # noqa: BLE001 - medir nunca rompe una narrativa aceptada
