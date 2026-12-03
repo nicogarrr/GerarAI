@@ -5,6 +5,8 @@
  * detalle en el title/aria-label. Nunca se completa un hueco con otra cifra.
  */
 
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
+
 function positive(value: number | null | undefined): value is number {
     return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
@@ -46,4 +48,30 @@ export function analystUpsidePct(
 ): number | null {
     if (!positive(target) || !positive(price)) return null;
     return (target / price - 1) * 100;
+}
+
+/**
+ * Mínimo y máximo de 52 semanas en la MISMA unidad que el precio de la fila.
+ * El monitor del backend manda los extremos en la unidad del listado (Londres:
+ * «GBX», peniques) y la fila lleva el precio ya en la unidad mayor (GBP):
+ * compararlos tal cual daba -99,1 % en CGEO.L (45,15 frente a 5.020).
+ * Sin unidad declarada se mantiene el comportamiento de siempre (misma unidad
+ * que el precio). Si las divisas difieren, o hay subunidad sin divisa de fila
+ * para anclarla, no hay base verificable: null y la UI pinta N/D.
+ */
+export function rangeInPriceUnit(
+    low: number | null | undefined,
+    high: number | null | undefined,
+    rangeCurrency: string | null | undefined,
+    priceCurrency: string | null | undefined,
+): { low: number | null; high: number | null } {
+    if (!rangeCurrency) return { low: low ?? null, high: high ?? null };
+    const range = chartPriceUnit(rangeCurrency);
+    if (!range) return { low: null, high: null };
+    const price = priceCurrency ? chartPriceUnit(priceCurrency) : null;
+    if (!price) return range.divisor === 1 ? { low: low ?? null, high: high ?? null } : { low: null, high: null };
+    if (price.currency !== range.currency) return { low: null, high: null };
+    const factor = price.divisor / range.divisor;
+    const scale = (value: number | null | undefined) => (typeof value === 'number' && Number.isFinite(value) ? value * factor : null);
+    return { low: scale(low), high: scale(high) };
 }
