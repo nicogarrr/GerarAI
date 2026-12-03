@@ -106,9 +106,13 @@ describe('two-factor settings behaviour', () => {
         enable.mockResolvedValue(response);
         render(<TwoFactorSettings initiallyEnabled={false} />);
         await submitPassword('security.twoFactor.enable');
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('security.twoFactor.enableFailed', {
-            description: response.error ?? 'security.twoFactor.tryAgain',
-        }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(`security.twoFactor.enableFailed ${response.error ?? 'security.twoFactor.tryAgain'}`);
+        const field = screen.getByLabelText('security.twoFactor.passwordLabel');
+        expect(field).toHaveAttribute('aria-invalid', 'true');
+        expect(field).toHaveAttribute('aria-describedby', alert.id);
+        expect(field).toHaveFocus();
+        expect(toast.error).not.toHaveBeenCalled();
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'security.twoFactor.enable' })).toBeEnabled();
     });
@@ -124,9 +128,13 @@ describe('two-factor settings behaviour', () => {
         activate.mockResolvedValueOnce({ success: false });
         await beginSetup();
         await submitCode();
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('security.twoFactor.verifyFailed', {
-            description: 'security.twoFactor.invalidCode',
-        }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('security.twoFactor.verifyFailed security.twoFactor.invalidCode');
+        const field = screen.getByLabelText('security.twoFactor.codeLabel');
+        expect(field).toHaveAttribute('aria-invalid', 'true');
+        expect(field).toHaveAttribute('aria-describedby', alert.id);
+        expect(field).toHaveFocus();
+        expect(toast.error).not.toHaveBeenCalled();
         expect(screen.getByRole('img')).toBeVisible();
         expect(screen.queryByText('security.twoFactor.enabledStatus')).not.toBeInTheDocument();
         await submitCode();
@@ -148,13 +156,18 @@ describe('two-factor settings behaviour', () => {
         disable.mockResolvedValueOnce({ success: false, error: 'synthetic wrong password' });
         render(<TwoFactorSettings initiallyEnabled />);
         await submitPassword('security.twoFactor.disable');
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('security.twoFactor.disableFailed', {
-            description: 'synthetic wrong password',
-        }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('security.twoFactor.disableFailed synthetic wrong password');
+        const field = screen.getByLabelText('security.twoFactor.passwordLabel');
+        expect(field).toHaveAttribute('aria-invalid', 'true');
+        expect(field).toHaveAttribute('aria-describedby', alert.id);
+        expect(field).toHaveFocus();
+        expect(toast.error).not.toHaveBeenCalled();
         expect(screen.getByText('security.twoFactor.enabledStatus')).toBeVisible();
         expect(screen.getByRole('button', { name: 'security.twoFactor.disable' })).toBeEnabled();
         await submitPassword('security.twoFactor.disable');
         await screen.findByRole('button', { name: 'security.twoFactor.enable' });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(screen.queryByText('security.twoFactor.enabledStatus')).not.toBeInTheDocument();
         expect(toast.success).toHaveBeenCalledWith('security.twoFactor.disabledToast');
     });
