@@ -326,6 +326,83 @@ def _eligible_versions(db: Session) -> list[ThesisVersion]:
     return out
 
 
+def _score_company(
+    db: Session,
+    company_id: int,
+    items: list[ThesisVersion],
+    *,
+    existing: dict[Any, ThesisRealizedReturn],
+    tickers: dict[int, str],
+    today: date,
+    now: datetime,
+    tenant_id: int | None,
+) -> tuple[int, int, int]:
+    """Puntua las versiones de UNA empresa. Devuelve (creadas, actualizadas, sin cambios)."""
+    created = updated = unchanged = 0
+    start = min(issue_day(v) for v in items)
+    end = max(add_months(issue_day(v), MAX_HORIZON_MONTHS) for v in items) + timedelta(days=HORIZON_WINDOW_DAYS)
+    prices = _load_prices(db, company_id, start, min(end, today))
+    for v in items:
+        fv, fv_source = fair_value_of(v)
+        issue = issue_day(v)
+        consensus_check = _consensus_from_version(v)
+        scored = score_version(issue=issue, fair_value=fv, stored_price=_f(v.current_price),
+                               prices=prices, today=today, consensus_at_issue=consensus_check)
+        horizons = scored["horizons"]
+        judgement, j_horizon, outcome, counts, reason = _judgement(horizons)
+        payload = {"entry": [scored["entry_date"], scored["entry_price"], scored["entry_status"]],
+                   "horizons": horizons, "outcome": outcome}
+        if _consensus_mean(consensus_check) is not None:
+            payload["consensus_at_issue"] = consensus_check
+        fp = _fingerprint(payload)
+        row = existing.get(v.id)
+        if row is not None and row.price_fingerprint == fp:
+            unchanged += 1
+            continue
+        entry_price = scored["entry_price"]
+        values = dict(
+            company_id=company_id,
+            ticker=(tickers.get(company_id) or "")[:20],
+            thesis_version=v.version,
+            thesis_published_at=v.created_at,
+            thesis_status=v.status,
+            entry_date=date.fromisoformat(scored["entry_date"]) if scored["entry_date"] else None,
+            entry_price=Decimal(str(entry_price)) if entry_price is not None else None,
+            entry_price_status=scored["entry_status"],
+            entry_price_rule=f"primer cierre en o tras el día de la tesis (≤{ENTRY_WINDOW_DAYS} d)",
+            fair_value_at_entry=Decimal(str(round(fv, 6))) if fv is not None else None,
+            fair_value_source=fv_source,
+            upside_at_entry=(Decimal(str(round(fv / entry_price - 1, 6)))
+                             if fv is not None and entry_price else None),
+            holding_horizon_days=(add_months(issue, MAX_HORIZON_MONTHS) - issue).days,
+            holding_horizon_source="fv_6m_12m",
+            judgement_horizon=j_horizon,
+            judgement_status=judgement,
+            horizons=horizons,
+            outcome=outcome,
+            outcome_definition_version=OUTCOME_DEFINITION_VERSION,
+            verdict_reason=reason,
+            counts_toward_hit_rate=counts,
+            price_fingerprint=fp,
+            computed_at=now,
+        )
+        if row is None:
+            row = ThesisRealizedReturn(thesis_version_id=v.id, tenant_id=tenant_id, revisions=[],
+                                       metadata_={}, revision=1, **values)
+            db.add(row)
+            existing[v.id] = row
+            created += 1
+        else:
+            previous = {"revision": row.revision, "horizons": row.horizons, "outcome": row.outcome,
+                        "computed_at": row.computed_at.isoformat() if row.computed_at else None}
+            row.revisions = ([*(row.revisions or []), previous])[-MAX_REVISIONS:]
+            row.revision = (row.revision or 1) + 1
+            for key, value in values.items():
+                setattr(row, key, value)
+            updated += 1
+    return created, updated, unchanged
+
+
 def refresh_track_record(db: Session, *, today: date | None = None) -> dict[str, Any]:
     """Rellena/actualiza las filas del tenant de la sesión. Idempotente."""
     today = today or datetime.now(UTC).date()
@@ -347,71 +424,30 @@ def refresh_track_record(db: Session, *, today: date | None = None) -> dict[str,
     created = updated = unchanged = 0
     now = datetime.now(UTC)
     tenant_id = session_tenant_id(db)
+    errors: list[dict[str, Any]] = []
     for company_id, items in by_company.items():
-        start = min(issue_day(v) for v in items)
-        end = max(add_months(issue_day(v), MAX_HORIZON_MONTHS) for v in items) + timedelta(days=HORIZON_WINDOW_DAYS)
-        prices = _load_prices(db, company_id, start, min(end, today))
-        for v in items:
-            fv, fv_source = fair_value_of(v)
-            issue = issue_day(v)
-            consensus_check = _consensus_from_version(v)
-            scored = score_version(issue=issue, fair_value=fv, stored_price=_f(v.current_price),
-                                   prices=prices, today=today, consensus_at_issue=consensus_check)
-            horizons = scored["horizons"]
-            judgement, j_horizon, outcome, counts, reason = _judgement(horizons)
-            payload = {"entry": [scored["entry_date"], scored["entry_price"], scored["entry_status"]],
-                       "horizons": horizons, "outcome": outcome}
-            if _consensus_mean(consensus_check) is not None:
-                payload["consensus_at_issue"] = consensus_check
-            fp = _fingerprint(payload)
-            row = existing.get(v.id)
-            if row is not None and row.price_fingerprint == fp:
-                unchanged += 1
-                continue
-            entry_price = scored["entry_price"]
-            values = dict(
-                company_id=company_id,
-                ticker=(tickers.get(company_id) or "")[:20],
-                thesis_version=v.version,
-                thesis_published_at=v.created_at,
-                thesis_status=v.status,
-                entry_date=date.fromisoformat(scored["entry_date"]) if scored["entry_date"] else None,
-                entry_price=Decimal(str(entry_price)) if entry_price is not None else None,
-                entry_price_status=scored["entry_status"],
-                entry_price_rule=f"primer cierre en o tras el día de la tesis (≤{ENTRY_WINDOW_DAYS} d)",
-                fair_value_at_entry=Decimal(str(round(fv, 6))) if fv is not None else None,
-                fair_value_source=fv_source,
-                upside_at_entry=(Decimal(str(round(fv / entry_price - 1, 6)))
-                                 if fv is not None and entry_price else None),
-                holding_horizon_days=(add_months(issue, MAX_HORIZON_MONTHS) - issue).days,
-                holding_horizon_source="fv_6m_12m",
-                judgement_horizon=j_horizon,
-                judgement_status=judgement,
-                horizons=horizons,
-                outcome=outcome,
-                outcome_definition_version=OUTCOME_DEFINITION_VERSION,
-                verdict_reason=reason,
-                counts_toward_hit_rate=counts,
-                price_fingerprint=fp,
-                computed_at=now,
-            )
-            if row is None:
-                row = ThesisRealizedReturn(thesis_version_id=v.id, tenant_id=tenant_id, revisions=[],
-                                           metadata_={}, revision=1, **values)
-                db.add(row)
-                existing[v.id] = row
-                created += 1
-            else:
-                previous = {"revision": row.revision, "horizons": row.horizons, "outcome": row.outcome,
-                            "computed_at": row.computed_at.isoformat() if row.computed_at else None}
-                row.revisions = ([*(row.revisions or []), previous])[-MAX_REVISIONS:]
-                row.revision = (row.revision or 1) + 1
-                for key, value in values.items():
-                    setattr(row, key, value)
-                updated += 1
+        # Cada empresa en su SAVEPOINT y su commit: un precio o una versión raros
+        # de una empresa ya no hacen rollback de todo el lote (antes un solo
+        # commit al final: una excepcion dejaba sin fila a todas las published).
+        try:
+            with db.begin_nested():
+                c, u, n = _score_company(db, company_id, items, existing=existing, tickers=tickers,
+                                         today=today, now=now, tenant_id=tenant_id)
+        except Exception as exc:  # noqa: BLE001 - aislar la empresa y seguir con el resto
+            errors.append({"company_id": company_id, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
+            for v in items:
+                row = existing.get(v.id)
+                if row is not None and row not in db:
+                    existing.pop(v.id, None)
+            continue
+        created += c
+        updated += u
+        unchanged += n
+        db.commit()
     db.commit()
-    return {"status": "ok", "versions": len(versions), "created": created, "updated": updated,
-            "unchanged": unchanged, "today": today.isoformat()}
+    return {"status": "partial" if errors else "ok", "versions": len(versions), "created": created,
+            "updated": updated, "unchanged": unchanged, "errors": errors[:20], "errors_count": len(errors),
+            "today": today.isoformat()}
 
 
 # --------------------------------------------------------------------------- lectura

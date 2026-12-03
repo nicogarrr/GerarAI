@@ -201,6 +201,47 @@ def test_job_rellena_es_idempotente_y_un_precio_posterior_no_reescribe():
     assert payload["first_maturity_date"] == "2026-04-05"  # primer vencimiento: el 3M
 
 
+def test_un_fallo_en_una_empresa_no_tira_el_lote_y_se_informa(monkeypatch):
+    """Antes: un solo commit final; una excepcion dejaba sin fila a TODAS las published."""
+    init_db()
+    with SessionLocal() as db:
+        tenant_id = _tenant(db, "tr-aislado")
+        good = _company(db, f"TG{uuid4().hex[:4].upper()}")
+        bad = _company(db, f"TB{uuid4().hex[:4].upper()}")
+        _prices(db, good.id, ISSUE, 220, lambda i: 100 + i * 0.1)
+        _prices(db, bad.id, ISSUE, 220, lambda i: 100 + i * 0.1)
+        db.add_all([_version(good.id, tenant_id, ISSUE, "130", 1), _version(bad.id, tenant_id, ISSUE, "130", 1)])
+        db.commit()
+        good_id, bad_id = good.id, bad.id
+
+    real = svc._load_prices
+
+    def flaky(db, company_id, start, end):
+        if company_id == bad_id:
+            raise RuntimeError("precio roto")
+        return real(db, company_id, start, end)
+
+    monkeypatch.setattr(svc, "_load_prices", flaky)
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        out = svc.refresh_track_record(db, today=date(2026, 7, 20))
+    assert out["status"] == "partial"
+    assert out["created"] == 1 and out["errors_count"] == 1
+    assert out["errors"][0]["company_id"] == bad_id and "precio roto" in out["errors"][0]["error"]
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        rows = db.scalars(select(ThesisRealizedReturn).where(ThesisRealizedReturn.tenant_id == tenant_id)).all()
+        assert [r.company_id for r in rows] == [good_id]
+
+    # Arreglado el fallo, el siguiente run crea la fila que faltaba y no toca la ya hecha.
+    monkeypatch.setattr(svc, "_load_prices", real)
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        again = svc.refresh_track_record(db, today=date(2026, 7, 20))
+    assert again["status"] == "ok" and again["created"] == 1 and again["unchanged"] == 1
+    assert again["errors_count"] == 0
+
+
 # ------------------------------------------------------------------ API
 
 
