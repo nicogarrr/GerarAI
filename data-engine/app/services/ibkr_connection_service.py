@@ -5,19 +5,19 @@ import asyncio
 import re
 from collections.abc import Callable
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import wraps
 from threading import Lock
-from typing import Concatenate, ParamSpec, TypeVar
+from typing import Concatenate, NamedTuple, ParamSpec, TypeVar
 
 # XML externo (servicio web de IBKR): defusedxml solo para PARSEAR.
 from defusedxml import ElementTree as DefusedElementTree
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.llm_settings_crypto import decrypt_api_key, encrypt_api_key
-from app.models import IBKRConnection, IBKRSyncReceipt
+from app.models import IBKRConnection, IbkrRawRow, IBKRSyncReceipt
 from app.services.connectors.ibkr import IBKRFlexClient, IBKRFlexError
 from app.services.ibkr_import_service import (
     _PNL_NOT_READY_MESSAGE,
@@ -216,7 +216,18 @@ def check_report(xml: str, account_id: str) -> date:
     if _statement_identity_blockers(root, expected_account_id=account_id, max_age_days=5):
         raise SyncError("report", "La cuenta o la fecha del extracto no coincide. Selecciona una sola cuenta y un extracto reciente en IBKR.")
     statement = next(e for e in root.iter() if e.tag.rsplit('}', 1)[-1] == "FlexStatement")
-    report_date = date.fromisoformat(statement.attrib["toDate"].split(';', 1)[0]) if '-' in statement.attrib["toDate"] else datetime.strptime(statement.attrib["toDate"].split(';', 1)[0], "%Y%m%d").date()
+
+    def _day(raw: str) -> date:
+        raw = raw.split(';', 1)[0]
+        return date.fromisoformat(raw) if '-' in raw else datetime.strptime(raw, "%Y%m%d").date()
+
+    report_date = _day(statement.attrib["toDate"])
+    # Informe de rango (curacion de huecos): las filas de posiciones y caja
+    # pueden venir fechadas en cualquier dia del periodo pedido; se acepta
+    # cualquier reportDate dentro de [fromDate, toDate]. Sin fromDate, el
+    # periodo es un dia y la guardia queda como antes (== toDate).
+    raw_from = statement.attrib.get("fromDate")
+    from_date = _day(raw_from) if raw_from else report_date
     tags = {e.tag.rsplit('}', 1)[-1] for e in statement.iter()}
     if not {"OpenPositions", "CashReport"}.issubset(tags):
         raise SyncError("report", "La consulta debe incluir Open Positions y Cash Report, también cuando estén vacíos.")
@@ -228,19 +239,88 @@ def check_report(xml: str, account_id: str) -> date:
         raw = element.attrib.get("reportDate") or element.attrib.get("asOfDate") or element.attrib.get("toDate")
         if not raw:
             raise SyncError("report", "Incluye la fecha del informe en posiciones y caja para no mezclar fechas.")
-        value = raw.split(';', 1)[0]
-        if value not in {report_date.isoformat(), report_date.strftime("%Y%m%d")}:
+        try:
+            element_date = _day(raw)
+        except ValueError:
+            raise SyncError("report", "Las posiciones y la caja tienen fechas distintas. Revisa la consulta Flex.") from None
+        if not from_date <= element_date <= report_date:
             raise SyncError("report", "Las posiciones y la caja tienen fechas distintas. Revisa la consulta Flex.")
     return report_date
 
 
-async def download(token: str, query_id: str) -> str:
+# Maximo de dias que IBKR Flex Web Service acepta en una peticion con rango.
+GAP_REQUEST_CAP_DAYS = 365
+
+
+def last_closed_business_day(today: date | None = None) -> date:
+    """Ultimo dia habil cerrado (lu-vi). Festivos no modelados: un to_date en
+    festivo devuelve un extracto vacio o un not_ready transitorio que el sync
+    ya reintenta; nunca un dato inventado."""
+    day = (today or date.today()) - timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+class GapRequestPlan(NamedTuple):
+    from_date: str | None
+    to_date: str | None
+    capped: bool
+
+
+def gap_request_plan(statement_date: date | None, *, today: date | None = None) -> GapRequestPlan:
+    """Rango a pedir para curar el hueco desde el ultimo extracto importado.
+
+    Sin extracto previo o sin hueco: sin fechas, la query usa su periodo por
+    defecto (comportamiento historico). Hueco mayor que GAP_REQUEST_CAP_DAYS (365, el maximo de IBKR):
+    sin fechas y ``capped=True``; lo cura el backfill historico, no el sync
+    diario, y el caller lo anota en el receipt o el log.
+    """
+    if statement_date is None:
+        return GapRequestPlan(None, None, False)
+    end = last_closed_business_day(today)
+    start = statement_date + timedelta(days=1)
+    if start > end:
+        return GapRequestPlan(None, None, False)
+    if (end - start).days + 1 > GAP_REQUEST_CAP_DAYS:
+        return GapRequestPlan(None, None, True)
+    return GapRequestPlan(start.strftime("%Y%m%d"), end.strftime("%Y%m%d"), False)
+
+
+def latest_imported_report_date(db: Session, tenant_id: int) -> date | None:
+    """Ultima fecha de extracto guardada en las filas crudas: ancla de huecos
+    del flujo global (sin IBKRConnection)."""
+    return db.scalar(
+        select(func.max(IbkrRawRow.report_date))
+        .where(
+            IbkrRawRow.tenant_id == tenant_id,
+            IbkrRawRow.report_date.is_not(None),
+        )
+        .execution_options(include_all_tenants=True)
+    )
+
+
+def note_receipt(db: Session, receipt_id: int | None, key: str, value: object) -> None:
+    """Anota un dato en el intento en curso; import_report conserva la clave."""
+    if receipt_id is None:
+        return
+    receipt = db.scalar(select(IBKRSyncReceipt).where(IBKRSyncReceipt.id == receipt_id))
+    if receipt is not None and receipt.result == "running":
+        counts = dict(receipt.counts or {})
+        counts[key] = value
+        receipt.counts = counts
+        db.flush()
+
+
+async def download(token: str, query_id: str, *, from_date: str | None = None, to_date: str | None = None) -> str:
     _msg = (
         "IBKR no pudo entregar el informe. Revisa token, caducidad, Query ID "
         "y restricciones de IP; si está preparándolo, prueba más tarde."
     )
     try:
-        return await asyncio.wait_for(IBKRFlexClient(token=token, query_id=query_id).fetch_latest_xml(), timeout=90)
+        return await asyncio.wait_for(
+            IBKRFlexClient(token=token, query_id=query_id).fetch_latest_xml(from_date, to_date), timeout=90,
+        )
     except TimeoutError:
         raise SyncError("timeout", _msg) from None
     except IBKRFlexError:

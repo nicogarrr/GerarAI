@@ -84,7 +84,7 @@ def test_imported_wire(monkeypatch) -> None:
         def configured(self) -> bool:
             return True
 
-        async def fetch_latest_xml(self) -> str:
+        async def fetch_latest_xml(self, from_date=None, to_date=None) -> str:
             return xml
 
     monkeypatch.setattr(portfolio_module, "IBKRFlexClient", ConfiguredClient)

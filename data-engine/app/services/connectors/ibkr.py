@@ -149,6 +149,9 @@ class IBKRFlexClient:
         reference_code = await self.request_statement(from_date, to_date)
         return await self.fetch_statement(reference_code)
 
-    async def fetch_latest_xml(self) -> str:
-        reference_code = await self.request_statement()
+    async def fetch_latest_xml(self, from_date: str | None = None, to_date: str | None = None) -> str:
+        """Sin fechas: el periodo por defecto de la query. Con fechas (yyyyMMdd,
+        ambas, rango <=366 dias y to_date ya cerrado): el rango pedido, para
+        curar huecos de dias sin extracto importado."""
+        reference_code = await self.request_statement(from_date, to_date)
         return await self.fetch_statement(reference_code)

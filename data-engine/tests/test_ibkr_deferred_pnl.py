@@ -106,7 +106,7 @@ def test_worker_deferred_pnl_retries_hourly_with_bounded_actor_budget(monkeypatc
                                ibkr_flex_complete_query_id='1', ibkr_flex_query_id='1')
     monkeypatch.setattr(config, 'get_settings', lambda: settings)
     monkeypatch.setattr(IBKRFlexClient, 'configured', lambda self: True)
-    async def fetch(self):
+    async def fetch(self, from_date=None, to_date=None):
         return DEFERRED
     monkeypatch.setattr(IBKRFlexClient, 'fetch_latest_xml', fetch)
     monkeypatch.setattr(worker, 'tenant_contexts', lambda: [(1, 'synthetic')])

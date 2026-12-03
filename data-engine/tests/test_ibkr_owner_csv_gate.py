@@ -47,7 +47,7 @@ def test_owner_wrong_account_or_statement_date_rejected_without_writes(monkeypat
         xml = f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="{account}" toDate="{day}"><Trade symbol="AAPL" tradeID="X" buySell="BUY" quantity="1" tradePrice="10" tradeDate="{day}" currency="USD"/></FlexStatement></FlexStatements></FlexQueryResponse>'
         class Client:
             def configured(self): return True
-            async def fetch_latest_xml(self): return xml
+            async def fetch_latest_xml(self, from_date=None, to_date=None): return xml
         monkeypatch.setattr(portfolio, 'IBKRFlexClient', Client)
         with pytest.raises(HTTPException) as exc:
             if mode == 'xml': portfolio.import_ibkr_xml(portfolio.IBKRXmlImportRequest(xml=xml), db)

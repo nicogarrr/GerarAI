@@ -1995,8 +1995,21 @@ def sync_ibkr_flex() -> dict[str, Any]:
     user_id = next((uid for tid, uid in tenant_contexts() if tid == tenant_id), None)
     if user_id is None:
         return {"actor": "sync_ibkr_flex", "status": "skipped", "reason": "tenant_not_active"}
+    # Ancla de huecos del flujo global: ultima fecha de extracto en las filas
+    # crudas. Sesion corta y cerrada ANTES de la descarga (pool 5+10).
+    from app.core.database import SessionLocal
+    from app.services.ibkr_connection_service import gap_request_plan, latest_imported_report_date
+
+    with SessionLocal() as anchor_db:
+        anchor = latest_imported_report_date(anchor_db, tenant_id)
+    plan = gap_request_plan(anchor)
+    if plan.capped:
+        logger.warning(
+            "sync_ibkr_flex: hueco superior a %s dias; se pide solo el periodo por defecto",
+            365,
+        )
     try:
-        xml_text = _run(client.fetch_latest_xml())
+        xml_text = _run(client.fetch_latest_xml(plan.from_date, plan.to_date))
     except Exception as exc:  # noqa: BLE001 - IBKRFlexError ya viene sin token
         return _handle_actor_error("sync_ibkr_flex", exc)
     try:
@@ -6062,7 +6075,11 @@ def sync_one_tenant_ibkr(tenant_id: int, user_id: str) -> dict[str, Any]:
                 try:
                     token, query_id, account_id, revision = ibkr.credentials(db, get_settings())
                     receipt_id = ibkr.start_receipt(db, revision=revision, origin="scheduled")
-                    xml = _run(ibkr.download(token, query_id))
+                    row = ibkr.connection(db)
+                    plan = ibkr.gap_request_plan(row.statement_date if row else None)
+                    if plan.capped:
+                        ibkr.note_receipt(db, receipt_id, "gap_request_capped", True)
+                    xml = _run(ibkr.download(token, query_id, from_date=plan.from_date, to_date=plan.to_date))
                     return ibkr.import_report(db, xml, account_id, revision, receipt_id=receipt_id)
                 except Exception as exc:
                     kind = ibkr.error_kind(exc)
