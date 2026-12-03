@@ -26,6 +26,15 @@ describe('UserDropdown', () => {
         expect(within(menu).getByText(LONG_EMAIL).className).toContain('truncate');
     });
 
+    it('los items del menu llegan a 44px en movil (max-sm:min-h-11; QA 2026-12-03: 268x32)', async () => {
+        render(<UserDropdown user={{ id: 'u1', name: 'Browser Analyst', email: 'a@b.es' } as never} />);
+        fireEvent.keyDown(screen.getByRole('button'), { key: 'Enter' });
+        const menu = await screen.findByRole('menu');
+        const items = within(menu).getAllByRole('menuitem');
+        expect(items).toHaveLength(5);
+        for (const item of items) expect(item.className).toContain('max-sm:min-h-11');
+    });
+
     it('el nombre accesible es exacto en es y en: sin espacio antes de la coma', () => {
         // El nombre accesible sale de shell.user.menuLabel interpolada en UN
         // span sr-only; con spans hermanos Chromium metia un espacio y quedaba
