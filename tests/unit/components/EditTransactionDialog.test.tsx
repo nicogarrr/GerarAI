@@ -15,6 +15,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { toast } from 'sonner';
+import { createTranslator } from '@/lib/i18n/translate';
 import EditTransactionDialog from '@/components/portfolio/EditTransactionDialog';
 
 const base = {
@@ -89,6 +90,17 @@ describe('EditTransactionDialog rechazo del ledger', () => {
         expect(await within(dialog).findByRole('alert')).toHaveTextContent('No puedes vender más de lo que tienes.');
         expect(toast.error).not.toHaveBeenCalled();
         expect(dialog).toBeInTheDocument();
+    });
+
+    it('un rechazo sin motivo usa el mensaje genérico traducido', async () => {
+        updateTransaction.mockResolvedValueOnce({ success: false });
+        const dialog = await open({ ...base });
+        await act(async () => {
+            fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar cambios' }).closest('form')!);
+        });
+        const alert = await within(dialog).findByRole('alert');
+        expect(alert).toHaveTextContent(createTranslator('es')('portfolio.editTransaction.toastError'));
+        expect(alert.textContent!.trim().length).toBeGreaterThan(5);
     });
 
     it('mientras se reintenta el aviso anterior desaparece', async () => {
