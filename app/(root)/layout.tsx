@@ -15,10 +15,12 @@ import { redirect } from "next/navigation";
 import { AppError } from "@/lib/types/errors";
 import { ACCOUNT_PENDING_CODE, ACCOUNT_REJECTED_CODE } from "@/lib/auth/account-approval";
 import { cuentaPendienteHref } from "@/lib/auth/pending-account";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirectToSignIn } from "@/lib/auth/sign-in-redirect";
 import React from "react";
 import { getT } from "@/lib/i18n/server";
+import { createSsrTimer, MW_START_HEADER } from "@/lib/home/ssr-timing";
+import { REQUESTED_PATH_HEADER } from "@/lib/auth/safe-redirect";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -48,7 +50,12 @@ async function getLayoutUser(): Promise<User> {
 }
 
 const Layout = async ({ children }: { children: React.ReactNode }) => {
-    const [user, t] = await Promise.all([getLayoutUser(), getT()]);
+    // Solo observabilidad (lib/home/ssr-timing.ts): atribuye el TTFB del documento.
+    const ssr = createSsrTimer();
+    const [user, t] = await Promise.all([
+        ssr.measure('auth', getLayoutUser),
+        ssr.measure('i18n', getT),
+    ]);
     // Las populares del buscador NO se esperan aqui: resolverlas antes del
     // primer byte retrasaba el TTFB de CADA pagina autenticada (llamada
     // Finnhub/DB) aunque el usuario nunca abriese el buscador. SearchCommand
@@ -56,9 +63,15 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // resto de la sesion; el header se monta una sola vez igualmente.
     // Primera visita (sin cookie) = menu expandido. Solo se pliega cuando el
     // usuario lo eligio explicitamente ('1').
-    const collapsed = await cookies().then(
+    const collapsed = await ssr.measure('cookies', () => cookies().then(
         (jar) => jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1',
+    ));
+    const requestHeaders = await headers();
+    const logLine = ssr.line(
+        (requestHeaders.get(REQUESTED_PATH_HEADER) ?? '').split('?')[0],
+        requestHeaders.get(MW_START_HEADER),
     );
+    if (logLine) console.info(logLine);
 
     return (
         <div className="flex min-h-dvh flex-col text-gray-300">
