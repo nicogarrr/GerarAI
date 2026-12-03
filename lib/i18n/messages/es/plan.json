@@ -58,7 +58,8 @@
     "suggestions": "Sugerencias",
     "next_contribution": "Próxima aportación",
     "next_contribution_currency": "Divisa de la próxima aportación",
-    "next_contribution_basis": "Base de la próxima aportación"
+    "next_contribution_basis": "Base de la próxima aportación",
+    "underweight_gaps": "Huecos de infraponderación"
   },
   "contributionKeys": {
     "id": "Identificador",

@@ -58,7 +58,8 @@
     "suggestions": "Suggestions",
     "next_contribution": "Next contribution",
     "next_contribution_currency": "Next contribution currency",
-    "next_contribution_basis": "Next contribution basis"
+    "next_contribution_basis": "Next contribution basis",
+    "underweight_gaps": "Underweight gaps"
   },
   "contributionKeys": {
     "id": "Identifier",
