@@ -72,6 +72,43 @@ describe('SotpAgentsButton: vigilancia del trabajo', () => {
         expect(refresh).not.toHaveBeenCalled();
     });
 
+    it('desmontar con un sondeo en vuelo RECHAZADO: no se reprograma ningún reintento', async () => {
+        startSotpAgentsJob.mockResolvedValue({ status: 'running', result: null });
+        const { unmount } = render(<SotpAgentsButton ticker="ACME" hasProposal={false} />);
+        await act(async () => { fireEvent.click(screen.getByRole('button')); });
+        await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+        let falla!: (e: Error) => void;
+        getLatestSotpAgentsJob.mockReturnValueOnce(new Promise((_, reject) => { falla = reject; }));
+        await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+        expect(getLatestSotpAgentsJob).toHaveBeenCalledTimes(1);
+        unmount();
+        // El rechazo llega tras desmontar: la reprogramación también está vedada.
+        await act(async () => { falla(new Error('red caída')); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(40000); });
+        expect(getLatestSotpAgentsJob).toHaveBeenCalledTimes(1);
+    });
+
+    it('el backoff tiene tope de 30 s: el quinto intento sale a los 30 s clavados, ni antes ni más tarde', async () => {
+        await lanzarEnMarcha();
+        getLatestSotpAgentsJob.mockRejectedValue(new Error('backend caído'));
+        // Fallos seguidos: reintentos a 4, 8 y 16 s (sondeos en 4, 12 y 28 s).
+        await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+        expect(getLatestSotpAgentsJob).toHaveBeenCalledTimes(1);
+        await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+        expect(getLatestSotpAgentsJob).toHaveBeenCalledTimes(2);
+        await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
+        expect(getLatestSotpAgentsJob).toHaveBeenCalledTimes(3);
+        // El cuarto fallo (sondeo en t=32 s) pediría 32 s: el tope lo deja en 30.
+        await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
+        expect(getLatestSotpAgentsJob).toHaveBeenCalledTimes(4);
+        // 17 s después aún no hay sondeo (un tope de 29 s lo habría soltado ya)...
+        await act(async () => { await vi.advanceTimersByTimeAsync(17000); });
+        expect(getLatestSotpAgentsJob).toHaveBeenCalledTimes(4);
+        // ...y al cumplir los 30 s clavados, sí (sin tope saldría a los 32; a los 62,5 s no puede haber salido).
+        await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+        expect(getLatestSotpAgentsJob).toHaveBeenCalledTimes(5);
+    });
+
     it('sin trabajo en marcha no hay vigilancia: el botón en reposo no sondea', async () => {
         render(<SotpAgentsButton hasProposal={false} ticker="AAPL" />);
         await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
