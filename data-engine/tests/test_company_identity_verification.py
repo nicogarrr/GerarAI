@@ -84,3 +84,14 @@ def test_us_exchange_detection():
     assert not is_us_exchange("BOLSA MEXICANA DE VALORES")
     assert not is_us_exchange("LONDON STOCK EXCHANGE")
     assert not is_us_exchange(None)
+
+
+def test_single_distinctive_token_is_not_identity_proof():
+    # Reserva del auditor (dry-run #6415): un token distintivo solo no prueba
+    # identidad cuando el otro nombre añade tokens distintivos.
+    assert not names_compatible("Santander Consumer USA Holdings Inc", "Santander")
+    assert not names_compatible("Santander", "Banco Santander, S.A.")
+    # Sigla única exacta: las coletillas no cuentan como tokens distintivos.
+    assert names_compatible("ASML HOLDING NV", "ASML")
+    # Clase de acción tampoco: «class» no es token distintivo de emisor.
+    assert names_compatible("Alphabet Inc.", "Alphabet Inc Class A")

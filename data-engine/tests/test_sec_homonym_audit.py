@@ -145,3 +145,38 @@ def test_backfill_candidates_include_only_foreign_suspects_with_sec_facts(db):
     ids = backfill._candidate_ids(db, now=now, limit=100)
     assert suspect.id in ids and eligible_us.id in ids and with_cik.id in ids
     assert clean.id not in ids
+
+
+def test_card_named_like_its_ticker_is_not_audited(db, monkeypatch):
+    """name == ticker (altas masivas UNKNOWN de prod: KEY, AHH...): la ficha no
+    aporta evidencia de identidad; retirar legitimos es peor que no limpiar."""
+    company = _company(db, "KEY", "KEY", exchange="UNKNOWN", currency="USD")
+    _seed_sec(db, company)
+    assert not svc.needs_sec_identity_audit(db, company)  # sin evidencia de identidad no se audita
+    calls: list[str] = []
+    _fake(monkeypatch, "KeyCorp", calls=calls)
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "emisor_no_sec"
+    assert len(_facts(db, company, "SEC")) == 1
+    assert calls == []  # ni siquiera resuelve: no hay nombre con el que contrastar
+
+
+def test_backfill_candidates_skip_cards_named_like_their_ticker(db):
+    now = datetime(2026, 12, 3, 1, 0, tzinfo=UTC)
+    unnamed = _company(db, "KEY", "KEY", exchange="UNKNOWN", currency="USD")
+    _seed_sec(db, unnamed)
+    named = _company(db, "PRM", "PRIM, S.A.")
+    _seed_sec(db, named)
+    ids = backfill._candidate_ids(db, now=now, limit=100)
+    assert named.id in ids
+    assert unnamed.id not in ids
+
+
+def test_retire_called_directly_with_ticker_named_card_touches_nothing(db, monkeypatch):
+    company = _company(db, "AHH", "AHH", exchange="UNKNOWN", currency="USD")
+    _seed_sec(db, company)
+    calls: list[str] = []
+    _fake(monkeypatch, "Armada Hoffler Properties, Inc.", calls=calls)
+    assert asyncio.run(svc.retire_sec_homonym_facts(db, company)) is False
+    assert calls == []
+    assert len(_facts(db, company, "SEC")) == 1

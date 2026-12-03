@@ -168,7 +168,16 @@ def _candidate_ids(db: Session, *, now: datetime, limit: int) -> list[int]:
     # Fichas no elegibles (sin CIK, bolsa no US) que aun guardan hechos SEC:
     # entran para la auditoria de homonimos de refresh_free_financials, que
     # retira los hechos de otro emisor (PRIM/Perimeter) y no escribe nada nuevo.
-    suspects = [c for c in companies if not sec_eligible(c) and not c.cik and is_foreign_listing(c.exchange)]
+    suspects = [
+        c
+        for c in companies
+        if not sec_eligible(c)
+        and not c.cik
+        and is_foreign_listing(c.exchange)
+        # name == ticker no aporta evidencia de identidad: la auditoria no
+        # puede probar homonimo y retirar legitimos es peor que no limpiar.
+        and (c.name or "").strip().upper() != (c.ticker or "").strip().upper()
+    ]
     with_sec = set(db.scalars(select(FinancialFact.company_id).where(
         FinancialFact.company_id.in_([c.id for c in suspects]),
         FinancialFact.source_type == "SEC",

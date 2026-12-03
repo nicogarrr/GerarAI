@@ -50,6 +50,18 @@ def has_sec_facts(db: Session, company: Company) -> bool:
     )))
 
 
+def card_name_carries_identity(company: Company) -> bool:
+    """La razon social de la ficha aporta evidencia DISTINTA del ticker.
+
+    Con name == ticker (altas masivas sin nombre: 50 de las 208 fichas UNKNOWN
+    de prod, 3-dic-2026: KEY, AHH, AIHS...) la comparacion de nombres no puede
+    probar que unos hechos son de OTRO emisor, y retirar legitimos es peor que
+    no limpiar: la auditoria no toca esas fichas hasta que alguien las nombre.
+    """
+    name = (getattr(company, "name", "") or "").strip().upper()
+    return bool(name) and name != (getattr(company, "ticker", "") or "").strip().upper()
+
+
 def needs_sec_identity_audit(db: Session, company: Company) -> bool:
     """Ficha no elegible para SEC (sin CIK, listado fuera de EE. UU.) que aun
     guarda hechos SEC: pudieron entrar antes de la guarda de homonimos (#4528,
@@ -58,6 +70,7 @@ def needs_sec_identity_audit(db: Session, company: Company) -> bool:
     return (
         not company.cik
         and is_foreign_listing(company.exchange)
+        and card_name_carries_identity(company)
         and has_sec_facts(db, company)
     )
 
@@ -65,7 +78,10 @@ def needs_sec_identity_audit(db: Session, company: Company) -> bool:
 async def retire_sec_homonym_facts(db: Session, company: Company) -> bool:
     """Retira los hechos SEC de la ficha SOLO si la SEC prueba que son de otro
     emisor (razon social incompatible con la ficha). Fail closed: sin CIK para
-    el ticker, error de red o nombre compatible no se toca nada."""
+    el ticker, error de red, nombre compatible o ficha cuyo nombre es el propio
+    ticker (sin evidencia de identidad) no se toca nada."""
+    if not card_name_carries_identity(company):
+        return False
     ticker = company.ticker.upper()
     try:
         sec = SECClient()

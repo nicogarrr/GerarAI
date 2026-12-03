@@ -30,6 +30,8 @@ _LEGAL_SUFFIXES = {
     "inc", "corp", "corporation", "co", "company", "ltd", "llc", "lp", "plc",
     "sa", "saa", "sab", "sapi", "cv", "se", "nv", "ag", "spa", "srl", "bv",
     "de", "the", "group", "holdings", "holding", "international", "intl",
+    # «class» es marcador de clase de acción (Alphabet Inc Class A), no de emisor.
+    "class",
 }
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -60,6 +62,13 @@ def names_compatible(sec_name: str, provider_name: str) -> bool:
         return False
     overlap = a & b
     shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    if len(shorter) == 1 and len(longer) >= 2:
+        # Un solo token distintivo no prueba identidad cuando el otro nombre
+        # añade tokens distintivos: «Santander» casa igual con «Banco
+        # Santander» que con «Santander Consumer USA Holdings» (reserva del
+        # auditor, dry-run #6415). No afecta a sigla-única exacta (ASML vs
+        # ASML HOLDING NV: ambos lados quedan en {asml} tras las coletillas).
+        return False
     if shorter and shorter <= longer:
         return True
     return bool(overlap) and len(overlap) >= 2 and len(overlap) >= (2 * min(len(a), len(b)) + 2) // 3
