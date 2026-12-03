@@ -14,6 +14,7 @@ describe('Thesis invalidation criteria touch targets', () => {
         render(<ThesisInvalidationRulesForm ticker="TEST" initialRules={[rule]} />);
         const removeButton = screen.getByRole('button', { name: /Quitar/ });
         expect(removeButton).toHaveClass('min-h-[44px]');
+        expect(removeButton).toHaveClass('min-w-[44px]');
         expect(removeButton).toHaveClass('sm:min-h-0');
     });
 });
