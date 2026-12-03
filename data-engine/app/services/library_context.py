@@ -284,7 +284,9 @@ def _phrases(expanded: str) -> list[str]:
     return [english for spanish, english in _ES_EN_TERMS if english in expanded and " " in english]
 
 
-def retrieve_library_context(db: Session, question: str, limit: int = 3, *, vector: bool = True) -> list[dict]:
+def retrieve_library_context(
+    db: Session, question: str, limit: int = 3, *, vector: bool = True, lexical_fallback: bool = False
+) -> list[dict]:
     tenant_id = db.info.get("tenant_id")
     if type(tenant_id) is not int or tenant_id <= 0:
         return []
@@ -296,7 +298,7 @@ def retrieve_library_context(db: Session, question: str, limit: int = 3, *, vect
         # Pregunta por un autor concreto: sus fragmentos van primero.
         own = lexical_library_context(db, question, authors=investors, limit=limit)
         contexts = (own + [c for c in contexts if c["id"] not in {o["id"] for o in own}])[:limit] if own else contexts
-    elif not contexts and not vector:
+    elif not contexts and (not vector or lexical_fallback):
         contexts = lexical_library_context(db, question, authors=[], limit=limit)
     return contexts
 
