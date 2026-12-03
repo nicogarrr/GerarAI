@@ -68,4 +68,11 @@ describe('Thesis audio lifecycle with mocked HTTP', () => {
         const second = render(<ThesisAudioPlayer ticker="TEST" version={1} />); second.unmount();
         await act(async () => finish(reply('ready'))); expect(second.container).toBeEmptyDOMElement();
     });
+    it('si la publicada visible es de otro workspace lo dice, sin ofrecer generar', async () => {
+        fetchMock.mockResolvedValue(reply('missing', { hasKey: false }));
+        render(<ThesisAudioPlayer ticker="A/B" version={null} sharedPublishedVersion={9} />); await act(async () => {});
+        expect(screen.getByText(/la tesis publicada que ves \(v9\) es de otro workspace/)).toBeVisible();
+        expect(screen.queryByText(/aún no hay tesis publicada/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
 });

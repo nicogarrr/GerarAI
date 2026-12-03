@@ -13,7 +13,7 @@ type AudioState = 'loading' | 'ready' | 'pending' | 'missing' | 'unpublished' | 
  * un botón lo pide; mientras se genera se consulta el estado cada 5 s.
  * Nunca se pinta un reproductor sin audio detrás.
  */
-export default function ThesisAudioPlayer({ ticker, version }: { ticker: string; version: number | null }) {
+export default function ThesisAudioPlayer({ ticker, version, sharedPublishedVersion = null }: { ticker: string; version: number | null; sharedPublishedVersion?: number | null }) {
     const t = useT();
     const base = `/api/thesis/${encodeURIComponent(ticker)}/audio`;
     const query = version === null ? '' : `?version=${version}`;
@@ -81,7 +81,7 @@ export default function ThesisAudioPlayer({ ticker, version }: { ticker: string;
             ) : state === 'missing' ? (
                 <Button disabled={requesting} onClick={generate} type="button" variant="outline">{t('research.thesisAudio.generate')}</Button>
             ) : state === 'unpublished' ? (
-                <span className="text-sm text-gray-400">{t('research.thesisAudio.unpublished')}</span>
+                <span className="text-sm text-gray-400">{sharedPublishedVersion === null ? t('research.thesisAudio.unpublished') : t('research.thesisAudio.unpublishedShared', { version: sharedPublishedVersion })}</span>
             ) : state === 'error' ? (
                 <>
                     <span className="text-sm text-red-300">{t('research.thesisAudio.failed')}</span>

@@ -1499,6 +1499,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           <ThesisExportMenu
             hasPublished={data.historyDetail.history.some((entry) => entry.status === 'published')}
             latestDraftVersion={data.historyDetail.history.filter((entry) => entry.status !== 'published').map((entry) => entry.version).reduce((a, b) => Math.max(a, b), 0) || null}
+            sharedPublishedVersion={data.thesis?.shared && data.thesis.status === 'published' ? data.thesis.version : null}
             ticker={ticker}
           />
           {/* El informe tipo analista tenía contenido real (escenarios, TIR,
@@ -1516,6 +1517,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           <Badge variant="outline">{t('research.fichaClaimsCount', { count: data.claims.length })}</Badge>
         </div>
         <ThesisAudioPlayer
+          sharedPublishedVersion={data.thesis?.shared && data.thesis.status === 'published' ? data.thesis.version : null}
           ticker={ticker}
           version={data.historyDetail.history.filter((entry) => entry.status === 'published').reduce<number | null>((a, entry) => (a === null ? entry.version : Math.max(a, entry.version)), null)}
         />
