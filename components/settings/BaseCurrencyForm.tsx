@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,8 +14,9 @@ import {
     savePortfolioBaseCurrency,
     type PortfolioCurrencySettings,
 } from '@/lib/actions/portfolio-settings.actions';
-import { useFormat, useT } from '@/lib/i18n/client';
+import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { showErrorToast } from '@/lib/toast';
+import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
 
 // Divisas con tipo de referencia diario del BCE.
 const CURRENCIES = [
@@ -36,19 +37,31 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
     const [saved, setSaved] = useState(initialCurrency);
     const [currency, setCurrency] = useState(initialCurrency);
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const alertRef = useRef<HTMLParagraphElement>(null);
+    const locale = useLocale();
     const known = CURRENCIES.some((option) => option.value === currency);
     const fx = initial.fx_source;
     const t = useT();
     const { formatDate } = useFormat();
 
+    // El fallo de guardado no es del select: el foco va a la alerta.
+    useEffect(() => {
+        if (error) alertRef.current?.focus();
+    }, [error]);
+
     const save = async () => {
+        setError(null);
         setSaving(true);
         try {
             const result = await savePortfolioBaseCurrency(currency);
             setSaved(result.base_currency);
             toast.success(t('settings.currency.saved', { currency: result.base_currency }));
-        } catch (error) {
-            showErrorToast(error);
+        } catch (cause) {
+            // Aviso persistente siempre; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
+            setError(getFriendlyErrorMessage(cause, { locale }));
+            const kind = classifyError(cause);
+            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void save() });
         } finally {
             setSaving(false);
         }
@@ -59,7 +72,7 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
             <div className="flex flex-wrap items-end gap-3">
                 <label className="flex flex-col gap-1 text-sm text-gray-300">
                     {t('settings.currency.label')}
-                    <Select value={currency} onValueChange={setCurrency}>
+                    <Select value={currency} onValueChange={(value) => { setCurrency(value); setError(null); }}>
                         <SelectTrigger className="w-64 data-[size=default]:h-11" aria-label={t('settings.currency.label')}>
                             <SelectValue placeholder="EUR" />
                         </SelectTrigger>
@@ -75,6 +88,7 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
                     {saving ? t('settings.common.saving') : t('settings.common.save')}
                 </Button>
             </div>
+            {error ? <p id="base-currency-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
             <details className="text-xs text-gray-400">
                 <summary className="min-h-11 cursor-pointer py-3 text-teal-300">{t('settings.currency.howTitle')}</summary>
                 <p className="pb-2 leading-relaxed">

@@ -30,11 +30,31 @@ describe('base currency save control',()=>{
   expect(screen.getByRole('button',{name:'Guardar'})).toBeDisabled();expect(mocks.error).not.toHaveBeenCalled();
  });
  it('failed save retains unsaved selection, exposes error and permits retry',async()=>{
-  const error=Error('Sin conexión');mocks.save.mockRejectedValueOnce(error).mockResolvedValueOnce({id:1,name:'Main',base_currency:'USD',is_default:true});
+  mocks.save.mockRejectedValueOnce(new Error('Fallo')).mockResolvedValueOnce({id:1,name:'Main',base_currency:'USD',is_default:true});
   render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
-  await waitFor(()=>expect(mocks.error).toHaveBeenCalledWith(error));
+  const alert=await screen.findByRole('alert');expect(alert).toHaveTextContent('Fallo');expect(mocks.error).not.toHaveBeenCalled();
+  expect(alert).toHaveAttribute('tabindex','-1');expect(document.activeElement).toBe(alert);
   expect(screen.getByRole('combobox')).toHaveTextContent('USD');expect(screen.getByRole('button',{name:'Guardar'})).toBeEnabled();expect(mocks.success).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Guardar'}));await waitFor(()=>expect(mocks.success).toHaveBeenCalledOnce());
-  expect(mocks.save).toHaveBeenCalledTimes(2);expect(screen.getByRole('button',{name:'Guardar'})).toBeDisabled();
+  expect(mocks.save).toHaveBeenCalledTimes(2);expect(screen.getByRole('button',{name:'Guardar'})).toBeDisabled();expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+ });
+ it.each([['Failed to fetch'],['Failed to find Server Action']])('actionable failure (%s): alert plus one toast with retry',async message=>{
+  mocks.save.mockRejectedValueOnce(new Error(message)).mockResolvedValueOnce({id:1,name:'Main',base_currency:'USD',is_default:true});
+  render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
+  await screen.findByRole('alert');await waitFor(()=>expect(mocks.error).toHaveBeenCalledTimes(1));
+  const retry=mocks.error.mock.calls[0][1].onRetry as()=>void;await retry();
+  await waitFor(()=>expect(mocks.success).toHaveBeenCalledOnce());expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+ });
+ it('duplicate exception (informative cause): alert plus one toast',async()=>{
+  mocks.save.mockRejectedValue(new Error('Alert already exists'));
+  render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
+  await screen.findByRole('alert');await waitFor(()=>expect(mocks.error).toHaveBeenCalledTimes(1));
+ });
+ it('alert clears when the currency changes',async()=>{
+  mocks.save.mockRejectedValue(new Error('Fallo'));
+  render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
+  await screen.findByRole('alert');
+  fireEvent.keyDown(screen.getByRole('combobox',{name:'Divisa base'}),{key:'ArrowDown'});fireEvent.click(await screen.findByRole('option',{name:'GBP · Libra esterlina'}));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
  });
 });
