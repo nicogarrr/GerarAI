@@ -210,3 +210,21 @@ describe('two-factor settings behaviour', () => {
         expect(await screen.findByRole('img')).toBeVisible();
     });
 });
+
+// /security monta varios forms a la vez (3-dic-2026, prod 375px): el de 2FA,
+// el de cambio de contraseña y el de borrado/exportación convivían sin nombre
+// accesible y un lector de pantalla los anunciaba como «formulario»
+// indistinguibles (mismo arreglo que #6618 en /settings).
+
+describe('nombre accesible de los formularios 2FA', () => {
+    // useT es identidad en esta suite (mock de cabecera): el nombre accesible
+    // es la clave i18n; la cadena ES la fijan las suites con locale real.
+    it('el form de activación se anuncia con su nombre (2FA desactivado)', () => {
+        render(<TwoFactorSettings initiallyEnabled={false} />);
+        expect(screen.getByRole('form', { name: 'security.twoFactor.enableFormAria' })).toBeInTheDocument();
+    });
+    it('el form de desactivación se anuncia con su nombre (2FA activado)', () => {
+        render(<TwoFactorSettings initiallyEnabled={true} />);
+        expect(screen.getByRole('form', { name: 'security.twoFactor.disableFormAria' })).toBeInTheDocument();
+    });
+});

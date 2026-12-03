@@ -137,3 +137,16 @@ it('submitting without the checkbox warns and does not delete', () => {
     expect(toastError).toHaveBeenCalledTimes(1);
     expect(del).not.toHaveBeenCalled();
 });
+
+// /security monta varios forms a la vez (3-dic-2026, prod 375px): el de 2FA,
+// el de cambio de contraseña y el de borrado/exportación convivían sin nombre
+// accesible y un lector de pantalla los anunciaba como «formulario»
+// indistinguibles (mismo arreglo que #6618 en /settings).
+
+it('el formulario de borrado se anuncia con su nombre en es y en', () => {
+    const { unmount } = render(<LocaleProvider locale="es"><PrivacySettings email="a@b.c" /></LocaleProvider>);
+    expect(screen.getByRole('form', { name: 'Borrar mi cuenta' })).toBeInTheDocument();
+    unmount();
+    render(<LocaleProvider locale="en"><PrivacySettings email="a@b.c" /></LocaleProvider>);
+    expect(screen.getByRole('form', { name: 'Delete my account' })).toBeInTheDocument();
+});
