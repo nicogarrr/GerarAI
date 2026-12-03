@@ -47,6 +47,7 @@ export function ThesisDecisionCard({
   locale = DEFAULT_LOCALE,
   compact = false,
   ticker,
+  livePrice = null,
 }: {
   thesis: DecisionThesis;
   model: { publishable: boolean } | null | undefined;
@@ -55,6 +56,12 @@ export function ThesisDecisionCard({
   /** Variante de una pantalla para móvil: veredicto y cifras, sin listas. */
   compact?: boolean;
   ticker?: string;
+  /**
+   * Cotización viva de la cabecera (misma lectura). Si llega y su divisa es la
+   * de la ficha, «Precio actual» es esta y el margen se recalcula con ella; si
+   * no, la tarjeta rotula el precio y el margen como de la tesis, con su fecha.
+   */
+  livePrice?: { price: number; currency: string } | null;
 }) {
   if (!canShowThesisText(thesis, model)) return null;
   const t = createTranslator(locale);
@@ -64,10 +71,31 @@ export function ThesisDecisionCard({
     return fmt.formatMoney(value, currency);
   };
   const expected = money(thesis.expected_value);
-  const price = money(thesis.current_price);
-  const margin = thesis.margin_of_safety != null
+  const reviewed = thesis.created_at ? fmt.formatMarketDate(thesis.created_at) : null;
+  const live = livePrice && Number.isFinite(livePrice.price) && livePrice.price > 0
+    && isValidCurrencyCode(currency) && livePrice.currency.toUpperCase() === currency.toUpperCase()
+    ? livePrice
+    : null;
+  const expectedNumber = thesis.expected_value != null ? Number(thesis.expected_value) : NaN;
+  const thesisPrice = money(thesis.current_price);
+  const thesisMargin = thesis.margin_of_safety != null
     ? marginOfSafetyDisplay(thesis.margin_of_safety, thesis.base_value, locale)
     : fmt.na;
+  // Margen estándar (V - P) / V (misma fórmula que el motor) con el precio vivo.
+  const liveMargin = live && Number.isFinite(expectedNumber) && expectedNumber > 0
+    ? marginOfSafetyDisplay((expectedNumber - live.price) / expectedNumber, expectedNumber, locale)
+    : null;
+  const price = live ? fmt.formatMoney(live.price, live.currency) : thesisPrice;
+  const margin = live ? (liveMargin ?? fmt.na) : thesisMargin;
+  const priceLabel = live
+    ? t('research.thesisDecision.price')
+    : reviewed ? t('research.thesisDecision.priceAtThesis', { date: reviewed }) : t('research.thesisDecision.priceThesis');
+  const marginLabel = live || !reviewed
+    ? t('research.thesisDecision.margin')
+    : t('research.thesisDecision.marginAtThesis', { date: reviewed });
+  const thesisSnapshotNote = live && reviewed && thesisPrice !== price
+    ? t('research.thesisDecision.snapshotNote', { date: reviewed, price: thesisPrice, margin: thesisMargin })
+    : null;
   const rating = thesis.rating && RATING_KEYS[thesis.rating]
     ? t(RATING_KEYS[thesis.rating])
     : thesis.rating?.replaceAll('_', ' ') ?? null;
@@ -76,7 +104,6 @@ export function ThesisDecisionCard({
     .filter((item): item is string => Boolean(item))
     .slice(0, 3);
   const invalidations = (thesis.invalidation_criteria ?? []).map(text).filter((item): item is string => Boolean(item)).slice(0, 3);
-  const reviewed = thesis.created_at ? fmt.formatMarketDate(thesis.created_at) : null;
 
   return (
     <section
@@ -103,14 +130,17 @@ export function ThesisDecisionCard({
           <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{expected}</dd>
         </div>
         <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{t('research.thesisDecision.price')}</dt>
+          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{priceLabel}</dt>
           <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{price}</dd>
         </div>
         <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{t('research.thesisDecision.margin')}</dt>
+          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{marginLabel}</dt>
           <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{margin}</dd>
         </div>
       </dl>
+      {thesisSnapshotNote ? (
+        <p className="mt-2 text-xs text-gray-500" data-testid="thesis-decision-snapshot-note">{thesisSnapshotNote}</p>
+      ) : null}
       {/* auto-fit+minmax(14rem): a xl la tarjeta queda a ~297px (xl:grid-cols-2
           de la zona de tesis) y md:grid-cols-2 fijo daba columnas de ~106px —
           se leía, pero cada ítem partía casi cada palabra (medido en prod a

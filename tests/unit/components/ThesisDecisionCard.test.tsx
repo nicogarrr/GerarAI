@@ -125,3 +125,39 @@ describe('ThesisDecisionCard', () => {
         });
     });
 });
+
+describe('ThesisDecisionCard: un solo precio actual por ficha', () => {
+    const msft = { ...thesis, expected_value: '500', current_price: '506.24', base_value: '480', margin_of_safety: '-0.0125' };
+
+    it('con cotización viva, «Precio actual» y el margen salen del precio vivo y no del de la tesis', () => {
+        render(<ThesisDecisionCard thesis={msft} model={{ publishable: true }} currency="USD" locale="es" livePrice={{ price: 468.12, currency: 'USD' }} />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).toHaveTextContent('Precio actual');
+        expect(card).toHaveTextContent(/468,12/);
+        // (500 - 468,12) / 500 = 6,4 %
+        expect(card).toHaveTextContent(/6,4/);
+        // La cifra de la tesis solo aparece rotulada con su fecha.
+        const note = screen.getByTestId('thesis-decision-snapshot-note');
+        expect(note).toHaveTextContent(/506,24/);
+        expect(note).toHaveTextContent(/Al generar la tesis/);
+        const currentCell = screen.getByText('Precio actual').closest('div');
+        expect(currentCell).toHaveTextContent(/468,12/);
+        expect(currentCell).not.toHaveTextContent(/506,24/);
+    });
+
+    it('sin cotización viva, el precio y el margen se rotulan como de la tesis, nunca «Precio actual»', () => {
+        render(<ThesisDecisionCard thesis={msft} model={{ publishable: true }} currency="USD" locale="es" />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).not.toHaveTextContent('Precio actual');
+        expect(card).toHaveTextContent(/Precio al /);
+        expect(card).toHaveTextContent(/Margen al /);
+        expect(card).toHaveTextContent(/506,24/);
+    });
+
+    it('una cotización en otra divisa no se mezcla con las cifras de la tesis', () => {
+        render(<ThesisDecisionCard thesis={msft} model={{ publishable: true }} currency="USD" locale="es" livePrice={{ price: 430, currency: 'EUR' }} />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).not.toHaveTextContent('Precio actual');
+        expect(card).not.toHaveTextContent(/430/);
+    });
+});

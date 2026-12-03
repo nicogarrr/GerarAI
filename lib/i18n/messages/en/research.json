@@ -164,6 +164,10 @@
     "link": "How we did"
   },
   "thesisDecision": {
+    "priceAtThesis": "Price on {date}",
+    "priceThesis": "Thesis price",
+    "marginAtThesis": "Margin on {date}",
+    "snapshotNote": "When the thesis was written ({date}): price {price}, margin {margin}.",
     "title": "Decision summary",
     "expected": "Expected value",
     "price": "Current price",
