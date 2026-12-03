@@ -529,6 +529,54 @@ def sector_claim_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(name)
     return loose
 
+# Atribucion de «lo mas barato» de la watchlist: el margen de seguridad mas
+# alto. Las guardas anclan la cifra y la sigla, pero no la ATRIBUCION: «lo mas
+# barato de tu watchlist es AAPL con un margen del +25,0 %» pasa con un pack
+# donde AAPL tiene -30,0 % y el +25,0 % es de KKR/POOL. Estrecho a proposito
+# (solo «mas barat[oa]»): la primera sigla tras la frase es el ticker
+# atribuido; «mejor margen» u otros ordenes no se miden.
+_CHEAPEST_RE = re.compile(
+    r"\bm[aá]s barat[oa]\b[^.\n]{0,40}?(\b[A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?\b)"
+)
+# Lineas de watchlist del pack con margen parseable: «- KKR (KKR & Co.),
+# cierre 120,00 USD (24 oct 2026), valor justo 160,00 USD (Tesis publicada
+# v2), margen de seguridad +25,0 %, ...». Sin «margen de seguridad X %» no
+# hay par para ese ticker («margen no calculado», «sin valor justo»).
+_PACK_MOS_RE = re.compile(
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) \([^)]*\), .*?margen de seguridad ([+-]?[\d.,]+) %"
+)
+
+
+def watchlist_cheapest_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos como «lo mas barato» de la watchlist sin serlo.
+
+    Mismo hueco de atribucion que ``superlative_weight_mismatch`` pero sobre
+    el margen de seguridad de cada valor de la watchlist: «lo mas barato de
+    tu watchlist es AAPL con un margen del +25,0 %» pasa las guardas con un
+    pack donde AAPL tiene -30,0 % y el +25,0 % es de KKR/POOL. El ticker
+    atribuido debe tener el margen maximo del pack (con la tolerancia de
+    redondeo de siempre, que cubre empates). Un ticker sin margen parseable
+    en el pack no se juzga aqui. COTA SUPERIOR: patron estrecho (solo «mas
+    barat[oa]»; «mejor margen» o nombres de compania no se miden: se mide de
+    menos), un margen maximo negativo compara contra su valor absoluto y un
+    pack sin lineas de margen no ancla. Solo MIDE: devuelve siglas, nunca
+    texto.
+    """
+    margins: dict[str, float] = {}
+    for match in _PACK_MOS_RE.finditer(context_text or ""):
+        value = _parse_number(match.group(2))
+        if value is not None:
+            margins[match.group(1)] = value
+    if not margins:
+        return []
+    top = max(margins.values())
+    loose = []
+    for match in _CHEAPEST_RE.finditer(answer or ""):
+        ticker = match.group(1)
+        if ticker in margins and top - margins[ticker] > max(0.011, 0.005 * abs(top)):
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -1039,6 +1087,15 @@ async def answer_personal_question(
                            len(wrong_sector), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_sectores_fallo")
+    try:
+        wrong_cheap = watchlist_cheapest_mismatch(text, context_text)
+        if wrong_cheap:
+            # Cota superior (patron estrecho, pack sin margenes no ancla):
+            # grep «barato_no_anclado».
+            logger.warning("cerebro personal: barato_no_anclado n=%s modelo=%s",
+                           len(wrong_cheap), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_barato_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
