@@ -74,8 +74,28 @@ describe('interacciones del formulario LLM', () => {
         mocks.saveLlmSettings.mockRejectedValueOnce(new Error('fallo'));
         const { container } = render(<LlmSettingsForm initial={base} />);
         fireEvent.submit(container.querySelector('form')!);
-        await waitFor(() => expect(mocks.showErrorToast).toHaveBeenCalled());
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('fallo');
+        expect(mocks.showErrorToast).not.toHaveBeenCalled();
         expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    });
+
+    it('el aviso de fallo al guardar se limpia al reintentar con éxito', async () => {
+        mocks.saveLlmSettings.mockRejectedValueOnce(new Error('fallo')).mockResolvedValueOnce({ ...base, source: 'tenant', status: 'tenant' });
+        const { container } = render(<LlmSettingsForm initial={base} />);
+        fireEvent.submit(container.querySelector('form')!);
+        await screen.findByRole('alert');
+        fireEvent.submit(container.querySelector('form')!);
+        await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('un fallo de red se explica con el mensaje de conexión, no con el texto técnico', async () => {
+        mocks.saveLlmSettings.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        const { container } = render(<LlmSettingsForm initial={base} />);
+        fireEvent.submit(container.querySelector('form')!);
+        const alert = await screen.findByRole('alert');
+        expect(alert).not.toHaveTextContent('Failed to fetch');
     });
 
     // Shape completo de LlmTestResult (espejo del helper result() de
