@@ -13,7 +13,7 @@ const response = (overrides: Partial<AssistantResponse> = {}): AssistantResponse
 
 describe('BrainGuideAnswer: aristas que la respuesta feliz no toca', () => {
     it('modo exploración: la cabecera nombra exploración, no empresa', () => {
-        render(<BrainGuideAnswer result={response({ mode: 'exploration' })} />);
+        render(<BrainGuideAnswer result={response({ mode: 'exploration' as never })} />);
         expect(screen.getByText(/exploración/)).toBeTruthy();
     });
 
@@ -72,7 +72,7 @@ describe('BrainGuideAnswer: aristas que la respuesta feliz no toca', () => {
     });
 
     it('sección con clave desconocida se declara sin clasificar', () => {
-        render(<BrainGuideAnswer result={response({ sections: [{ key: 'nueva_clave', body: 'Texto.', citation_ids: [] }] })} />);
+        render(<BrainGuideAnswer result={response({ sections: [{ key: 'nueva_clave' as never, body: 'Texto.', citation_ids: [] }] })} />);
         expect(screen.getByText('Sección sin clasificar')).toBeTruthy();
     });
 
