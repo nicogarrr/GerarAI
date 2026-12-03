@@ -191,3 +191,31 @@ def test_journal_scoped_to_named_company_and_empty_case(db):
     resp = answer_data_question(db, "¿Qué decisiones tomé con UBER en el diario?")
     assert resp is not None
     assert "No hay entradas en tu diario de decisiones de UBER." in resp.answer
+
+
+def test_one_answer_never_carries_two_unlabelled_weights_for_the_largest_position(db):
+    """Auditoria 3 dic 2026: «28,1 %» (bullet) y «16,4 %» (panel) en la misma respuesta.
+
+    Bases distintas y legitimas: el analisis pesa solo posiciones valoradas; el
+    panel de riesgo pesa sobre el patrimonio total con caja. Con caja, las dos
+    cifras difieren y cada una debe declarar su base.
+    """
+    from app.models.entities import CashBalance
+
+    big, small = _company(db, "BIG"), _company(db, "SMALL")
+    db.add(Position(tenant_id=1, company_id=big.id, quantity=Decimal("1"), average_cost=Decimal("1"),
+                    currency="EUR", base_currency="EUR", market_value=Decimal("800")))
+    db.add(Position(tenant_id=1, company_id=small.id, quantity=Decimal("1"), average_cost=Decimal("1"),
+                    currency="EUR", base_currency="EUR", market_value=Decimal("200")))
+    db.add(CashBalance(tenant_id=1, currency="EUR", balance=Decimal("1000"), as_of=date.today()))
+    db.commit()
+    resp = asyncio.run(ChatService().answer(db, "¿Qué riesgos tiene mi cartera?", "portfolio", None))
+    # Posiciones: 800 / 1000 = 80 %. Patrimonio con caja: 800 / 2000 = 40,0 %.
+    assert "Mayor posición: BIG con 80 % de la cartera valorada (solo posiciones, sin caja)." in resp.answer
+    assert "Concentración (panel de riesgo, sobre el patrimonio total, caja incluida): la mayor posición pesa 40,0 %" in resp.answer
+    # Ninguna de las dos cifras aparece sin su base.
+    for line in resp.answer.splitlines():
+        if "80 %" in line and "Mayor posición" in line:
+            assert "sin caja" in line
+        if "40,0 %" in line and "mayor posición pesa" in line:
+            assert "caja incluida" in line

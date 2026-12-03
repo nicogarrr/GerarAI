@@ -90,11 +90,11 @@ def test_analysis_in_english(en, question):
     resp = _ask(en, question)
     assert resp.llm_trace["path"] == "portfolio_analysis"
     assert resp.answer.startswith("Figures calculated from your saved positions (data as of Oct 30, 2026)")
-    assert "- Largest position: UBER with 47.1% of the valued portfolio." in resp.answer
+    assert "- Largest position: UBER with 47.1% of the valued portfolio (positions only, cash excluded)." in resp.answer
     assert "- Largest weights: UBER 47.1%, MSFT 35.3%, ASTS 17.6%." in resp.answer
     assert "- By sector: no sector 100%." in resp.answer
     assert "UBER is over 20% of the portfolio (severity high)." in resp.answer
-    assert "Concentration: the largest position weighs 47.1% and the top 5 100.0%." in resp.answer
+    assert "Concentration (risk panel, over total assets, cash included): the largest position weighs 47.1% and the top 5 100.0%." in resp.answer
     for spanish in ("Cifras", "posición", "cartera", "gravedad", "Concentración", "sin sector"):
         assert spanish not in resp.answer
 
@@ -120,3 +120,30 @@ def test_risk_alert_messages_in_english():
         "El saldo neto de caja, convertido a EUR, es negativo (saldo negativo en USD (-10.00))"
     ) == "The net cash balance, converted to EUR, is negative (negative balance in USD (-10.00))"
     assert _risk_alert_en("otra regla") == "otra regla"
+
+
+def _with_margin_cash(session):
+    from app.models.entities import CashBalance
+
+    session.add(CashBalance(tenant_id=1, currency="EUR", balance=Decimal("-500"), as_of=date(2026, 10, 30)))
+    session.commit()
+    return session
+
+
+def test_negative_cash_labels_concentration_on_positions_not_total_en(en):
+    """Con caja negativa (margen) el panel pesa sobre las posiciones: la etiqueta lo dice."""
+    resp = _ask(_with_margin_cash(en), "How concentrated is my portfolio?")
+    assert (
+        "Concentration (risk panel, over the value of the positions, negative cash excluded): "
+        "the largest position weighs 47.1% and the top 5 100.0%."
+    ) in resp.answer
+    assert "cash included" not in resp.answer
+
+
+def test_negative_cash_labels_concentration_on_positions_not_total_es(es):
+    resp = _ask(_with_margin_cash(es), "¿Qué riesgos tiene mi cartera?")
+    assert (
+        "Concentración (panel de riesgo, sobre el valor de las posiciones, sin la caja negativa): "
+        "la mayor posición pesa 47,1 % y las 5 mayores 100,0 %."
+    ) in resp.answer
+    assert "caja incluida" not in resp.answer

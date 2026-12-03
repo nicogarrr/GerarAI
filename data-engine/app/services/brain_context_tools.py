@@ -425,17 +425,24 @@ def portfolio_risk_lines(
                 lines.append(f"- {alert.get('message')} (gravedad {severity}).")
         else:
             lines.append("Panel de riesgo: ninguna regla incumplida (peso > 20 %, pre-FCF > 10 %, margen).")
+        # El panel pesa sobre el patrimonio total con caja (o sobre posiciones si
+        # hay caja negativa); el analisis de arriba pesa solo posiciones valoradas.
+        # Dos bases legitimas: cada cifra lleva la suya para que una respuesta no
+        # lleve dos porcentajes sin rotular para el mismo dato.
+        gross_basis = dashboard.get("weight_basis") == "gross_equity"
         if english:
+            basis = "over the value of the positions, negative cash excluded" if gross_basis else "over total assets, cash included"
             lines.append(
                 # nosemgrep: gerarai-money-none-to-zero -- texto; dashboard trae siempre los pesos cuando hay posiciones (risk_service)
-                f"Concentration: the largest position weighs {_pct_en(float(dashboard.get('top_1_weight') or 0))} "
+                f"Concentration (risk panel, {basis}): the largest position weighs {_pct_en(float(dashboard.get('top_1_weight') or 0))} "
                 # nosemgrep: gerarai-money-none-to-zero -- texto; dashboard trae siempre los pesos cuando hay posiciones (risk_service)
                 f"and the top 5 {_pct_en(float(dashboard.get('top_5_weight') or 0))}."
             )
         else:
+            basis = "sobre el valor de las posiciones, sin la caja negativa" if gross_basis else "sobre el patrimonio total, caja incluida"
             lines.append(
                 # nosemgrep: gerarai-money-none-to-zero -- contexto de texto para el LLM; dashboard trae siempre los pesos cuando hay posiciones (risk_service)
-                f"Concentración: la mayor posición pesa {_pct(float(dashboard.get('top_1_weight') or 0))} "
+                f"Concentración (panel de riesgo, {basis}): la mayor posición pesa {_pct(float(dashboard.get('top_1_weight') or 0))} "
                 # nosemgrep: gerarai-money-none-to-zero -- contexto de texto para el LLM; dashboard trae siempre los pesos cuando hay posiciones (risk_service)
                 f"y las 5 mayores {_pct(float(dashboard.get('top_5_weight') or 0))}."
             )
