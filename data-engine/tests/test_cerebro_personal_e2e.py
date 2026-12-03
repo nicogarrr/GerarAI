@@ -575,3 +575,29 @@ def test_unit_mismatch_gbx_is_currency_not_percent():
 
     assert um("coste de 3 GBX", "coste 3 %") == [3.0]
     assert um("coste de 3 GBX", "coste 3 GBP") == []
+
+
+def test_unanchored_months_context_matches_case_insensitively():
+    from app.services.personal_answer import unanchored_months as unm
+
+    # El CONTEXTO ancla con IGNORECASE: «Octubre 2026» o «MARZO» anclan el
+    # mes en minusculas de la respuesta. La respuesta sigue en minusculas.
+    assert unm("El hito llega en octubre.", "Próximo hito en Octubre 2026.") == []
+    assert unm("Cobro en marzo.", "El dividendo de MARZO ya está.") == []
+    # La respuesta con mayuscula no se detecta (falso negativo declarado:
+    # se mide de menos, nunca de mas; «Marzo» como nombre propio no es mes).
+    assert unm("Cobro en Marzo.", "El dividendo de abril ya está.") == []
+    # «Mayo S.A.» en el contexto ancla mayo: solo se mide de menos.
+    assert unm("Cobro en mayo.", "Pago a Mayo S.A. pendiente.") == []
+
+
+def test_unanchored_months_year_edge_cases():
+    from app.services.personal_answer import unanchored_months as unm
+
+    # El ano debe ser 19xx/20xx de exactamente 4 cifras: sin (?!\d), «nov 20265»
+    # anclaria «nov» por el prefijo «2026»; sin la clase, «nov 3026» anclaria.
+    assert unm("nov 20265", "hito en octubre") == []
+    assert unm("nov 3026", "hito en octubre") == []
+    assert unm("nov 2026", "hito en octubre") == [11]
+    # El lookbehind (?<!\w) evita que «septiembre2026» o «xoct 2026» anclen.
+    assert unm("xoct 2026", "hito en octubre") == []
