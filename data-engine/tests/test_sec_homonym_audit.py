@@ -180,3 +180,10 @@ def test_retire_called_directly_with_ticker_named_card_touches_nothing(db, monke
     assert asyncio.run(svc.retire_sec_homonym_facts(db, company)) is False
     assert calls == []
     assert len(_facts(db, company, "SEC")) == 1
+
+
+def test_empty_name_card_is_not_sec_eligible(db):
+    """Reserva auditor 1 (#6470): quitar bool(name) de card_name_carries_identity
+    sobrevivía; nombre vacío + UNKNOWN+USD sin CIK no debe entrar en SEC."""
+    company = _company(db, "EPT", "", exchange="UNKNOWN", currency="USD")
+    assert not svc.sec_eligible(company)

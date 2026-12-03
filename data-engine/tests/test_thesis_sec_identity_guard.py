@@ -252,3 +252,50 @@ def test_collect_with_verified_ticker_cik_keeps_filings(db, monkeypatch):
     service.collect(db, company)
 
     assert filings_seen == ["0000000777"]
+
+
+def test_card_cik_skips_name_guard(db, monkeypatch):
+    """Reserva auditor 3 (#6442): con CIK en la ficha (ya contrastado contra el
+    payload) la razón social no vuelve a filtrar: «BBVA» con su CIK correcto y
+    entityName «Banco Bilbao Vizcaya Argentaria, S.A.» es el mismo emisor."""
+    company = _company(db, "BBVA", "BBVA", exchange="BME", cik="0000842180")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik: _gaap_payload(842180, "Banco Bilbao Vizcaya Argentaria, S.A."),
+    )
+
+    block = service._ingest_fundamentals(db, company, "0000842180")
+
+    assert block["status"] == "ok"
+    assert block["identity_verified"] is True
+    assert not block.get("identity_rejected")
+    assert _sec_rows(db, company) == (1, 1)
+
+
+def test_collect_with_card_cik_keeps_filings_when_companyfacts_fails(db, monkeypatch):
+    """M6 (reserva auditor 3): quitar `cik_from_card or` de sec_identity_proven
+    sobrevivía. Con CIK en la ficha los filings entran aunque companyfacts
+    falle esa corrida (sin identity_verified del bloque de fundamentales)."""
+    company = _company(db, "BBVA", "BBVA", exchange="BME", cik="0000842180")
+    service = ThesisEvidenceService()
+    _isolate_collect(service, monkeypatch)
+
+    def _boom(_cik):
+        raise RuntimeError("EDGAR caído")
+
+    monkeypatch.setattr(service, "_fetch_company_facts", _boom)
+    monkeypatch.setattr(
+        "app.services.fundamentals_fallback.ingest_with_fallback",
+        lambda db, c, sec_block: sec_block,
+    )
+    monkeypatch.setattr("app.services.fundamentals_fallback.fill_bridge_gaps", lambda db, c: [])
+    filings_seen: list[str | None] = []
+    monkeypatch.setattr(
+        service, "_ingest_filings",
+        lambda db, c, cik: filings_seen.append(cik) or {"status": "pending"},
+    )
+
+    service.collect(db, company)
+
+    assert filings_seen == ["0000842180"]

@@ -516,6 +516,9 @@ class ThesisEvidenceService:
         # superado en _ingest_fundamentals) no entra NADA de la SEC: ni
         # hechos (arriba) ni filings (abajo). Fail closed ante homónimos: el
         # CIK rechazado no llega a filings porque no lleva identity_verified.
+        # Es deliberado (reserva del auditor 3 sobre #6442): si companyfacts
+        # cae con un CIK resuelto solo por ticker, ESA corrida se queda sin
+        # filings; la siguiente tesis reintenta la resolución completa.
         sec_identity_proven = cik_from_card or bool(fundamentals.get("identity_verified"))
         bundle["sources"]["market"] = self._ingest_market(db, company)
         bundle["sources"]["filings"] = self._ingest_filings(
@@ -628,15 +631,25 @@ class ThesisEvidenceService:
                 "SEC EDGAR companyfacts",
                 f"El CIK devuelto ({payload_cik}) no coincide con el de la ficha ({company_cik}); no se importan hechos.",
             )
-        # Mismo ticker, otro emisor: fuera de EE. UU. la razón social del
-        # payload tiene que casar con la ficha. MISMA regla que la ingesta
-        # completa (refresh_from_sec, #4528: sec_identity_mismatch). Si no
-        # casa, no se escribe ni hecho ni documento y el bundle marca el CIK
-        # como rechazado para que tampoco entren sus filings.
-        identity_problem = sec_identity_mismatch(
-            company_name=getattr(company, "name", None),
-            exchange=getattr(company, "exchange", None),
-            sec_entity_name=str((facts_payload or {}).get("entityName") or ""),
+        # Con CIK explícito en la ficha la identidad ya la fija ese CIK (el
+        # payload se ha contrastado con él justo arriba): la razón social no
+        # vuelve a filtrar. Sin ese atajo, una ficha legítima con nombre
+        # acortado («BBVA» con su CIK correcto y entityName «Banco Bilbao
+        # Vizcaya Argentaria, S.A.») se rechazaba y la tesis se quedaba sin
+        # hechos (reserva del auditor 3 sobre #6442). La guarda de nombre
+        # sigue mandando cuando el CIK se resolvió SOLO por ticker: MISMA
+        # regla que la ingesta completa (refresh_from_sec, #4528:
+        # sec_identity_mismatch); si no casa, no se escribe ni hecho ni
+        # documento y el bundle marca el CIK como rechazado para que tampoco
+        # entren sus filings.
+        identity_problem = (
+            None
+            if company_cik
+            else sec_identity_mismatch(
+                company_name=getattr(company, "name", None),
+                exchange=getattr(company, "exchange", None),
+                sec_entity_name=str((facts_payload or {}).get("entityName") or ""),
+            )
         )
         if identity_problem:
             return {
