@@ -79,16 +79,6 @@ describe('TaxDeclarantForm', () => {
         await waitFor(() => expect(screen.getByLabelText('País de custodia de ' + ISIN)).toHaveValue('IE'));
     });
 
-    it('un error del servidor muestra el toast de error y deja el formulario usable', async () => {
-        const boom = new Error('NIF no válido');
-        m.saveTaxDeclarant.mockRejectedValue(boom);
-        render(<TaxDeclarantForm initial={base} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-        await waitFor(() => expect(m.showErrorToast).toHaveBeenCalledWith(boom));
-        expect(m.toastSuccess).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Guardar' })).not.toBeDisabled();
-    });
-
     it('sin partidas no pinta la sección de custodia y no manda fechas', async () => {
         m.saveTaxDeclarant.mockResolvedValue({ ...base, partidas: [] });
         render(<TaxDeclarantForm initial={{ ...base, partidas: [] }} />);

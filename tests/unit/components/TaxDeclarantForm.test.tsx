@@ -21,6 +21,7 @@ vi.mock('sonner', () => ({
 }));
 
 import { showErrorToast } from '@/lib/toast';
+import { toast } from 'sonner';
 
 const INITIAL = {
   apellidos_nombre: '',
@@ -90,6 +91,11 @@ describe('TaxDeclarantForm: fallo de guardado', () => {
     expect(alert).toHaveAttribute('tabindex', '-1');
     expect(document.activeElement).toBe(alert);
     expect(showErrorToast).not.toHaveBeenCalled();
+    // Un fallo nunca anuncia éxito (mutante: toast.success dentro del catch).
+    // Cobertura trasladada del test retirado de SettingsForms.tax-currency.
+    expect(toast.success).not.toHaveBeenCalled();
+    // El finally devuelve busy=false: el formulario queda usable tras el fallo.
+    expect(screen.getByRole('button', { name: 'Guardar' })).not.toBeDisabled();
   });
 
   it.each([['Failed to fetch'], ['Failed to find Server Action']])('fallo accionable (%s): alerta y un toast con Reintentar funcional', async (message) => {
