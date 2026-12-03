@@ -371,3 +371,25 @@ def test_sigla_por_subsecuencia_ya_no_basta_iag(db, monkeypatch):
     assert block["status"] == "pending"
     assert block["identity_rejected"] is True
     assert _sec_rows(db, company) == (0, 0)
+
+
+@pytest.mark.parametrize(("ticker", "name", "exchange", "cik", "entity"), [
+    ("META", "Meta", "BME", "0001326801", "Meta Platforms, Inc."),
+    ("F", "Ford", "XETRA", "0000037996", "Ford Motor Co"),
+])
+def test_nombre_real_corto_mismo_emisor_ingests(db, monkeypatch, ticker, name, exchange, cik, entity):
+    """Reserva medida del auditor 2 sobre v3: una ficha de UNA palabra corta
+    cuyo nombre es el PRIMER token de la razón social SEC sí es el mismo
+    emisor (Meta/Ford). Rechazarlo dejaba la ficha sin refresco SEC."""
+    company = _company(db, ticker, name, exchange=exchange, cik=cik)
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik, e=entity, c=int(cik): _gaap_payload(c, e),
+    )
+
+    block = service._ingest_fundamentals(db, company, cik)
+
+    assert block["status"] == "ok"
+    assert block["identity_verified"] is True
+    assert _sec_rows(db, company) == (1, 1)

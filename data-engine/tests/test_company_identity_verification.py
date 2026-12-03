@@ -116,3 +116,29 @@ def test_class_suffix_pins_same_issuer_share_classes():
     # rechazaría en refrescos legítimos.
     assert names_compatible("Liberty Media Corp", "Liberty Class A")
     assert names_compatible("Zeta Global Holdings", "Zeta Class A Holdings")
+
+
+def test_short_token_no_principal_solo_hasta_4_letras_q5():
+    """Borde del límite, fijado (gap Q5 del auditor): 5+ letras ya no es
+    sigla ambigua aunque sea un token no principal; pasa por subconjunto."""
+    from app.services.company_identity_verification import sec_identity_mismatch
+    assert sec_identity_mismatch(
+        company_name="Zenit", exchange="BME", sec_entity_name="Acme Zenit Corp"
+    ) is None
+    # y con 4 letras no principal sigue rechazando
+    assert sec_identity_mismatch(
+        company_name="AI", exchange="BME", sec_entity_name="C3.ai, Inc."
+    ) is not None
+
+
+def test_short_token_lado_inverso_no_rechaza_q6():
+    """Lado inverso pineado (gap Q6 del auditor): la razón social SEC corta
+    dentro del nombre largo de la ficha no es objeción («IBM Corp» casa con
+    la ficha «IBM International Holdings»); y «IBM»/«IBM Corp» relacionados."""
+    from app.services.company_identity_verification import (
+        sec_identity_mismatch, sec_name_related_to_card,
+    )
+    assert sec_identity_mismatch(
+        company_name="IBM International Holdings", exchange="BME", sec_entity_name="IBM Corp"
+    ) is None
+    assert sec_name_related_to_card("IBM Corp", "IBM") is True

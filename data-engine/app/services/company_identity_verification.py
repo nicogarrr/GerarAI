@@ -148,7 +148,14 @@ def sec_name_related_to_card(sec_name: str, card_name: str | None) -> bool:
 
 def _short_token_inside(short: str, long_name: str) -> bool:
     """``short`` es una sola palabra de <=4 letras que aparece como token de
-    contenido de ``long_name``, que aporta más tokens de contenido."""
+    contenido NO PRINCIPAL de ``long_name``, que aporta más contenido.
+
+    El primer token de contenido es el nombre propio del emisor y sí prueba
+    identidad («Meta» ES «Meta Platforms, Inc.», «Ford» ES «Ford Motor Co»);
+    el ambiguo es el token corto NO inicial («ai» en «C3.ai»: la ficha «AI»
+    de Airtificial no es C3.ai). Borde medido por el auditor: 5+ letras ya
+    no se considera sigla ambigua y pasa por ``names_compatible``.
+    """
     token = _norm_text(short)
     if not token or " " in token or len(token) > 4:
         return False
@@ -156,7 +163,7 @@ def _short_token_inside(short: str, long_name: str) -> bool:
         t for t in _norm_text(long_name).split()
         if len(t) > 1 and t not in _LEGAL_SUFFIXES
     ]
-    return token in content and len(content) > 1
+    return token in content[1:] and len(content) > 1
 
 
 def is_us_exchange(exchange: str | None) -> bool:
