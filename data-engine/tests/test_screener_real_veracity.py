@@ -155,6 +155,10 @@ def test_refetch_items_market_cap_none_without_profile(monkeypatch):
 
     monkeypatch.setattr(screeners, "get_settings", lambda: _Settings())
     monkeypatch.setattr(screeners, "_load_universe_from_db", lambda: {})
+    # El limitador global de Finnhub (55 llamadas/60 s) es comportamiento de
+    # produccion ya cubierto en test_thin_routes_batch15; aqui el universo
+    # falso hace 70 reservas y el test esperaria ~60 s de reloj real.
+    monkeypatch.setattr(screeners, "_reserve_finnhub_call", lambda: 0.0)
     monkeypatch.setattr(screeners, "_load_screener_ratios", lambda **kwargs: {})
 
     quote_client = _FakeClient(
