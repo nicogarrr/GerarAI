@@ -6,11 +6,13 @@ El 720 y el país por ISIN necesitan el ISIN de la seguridad. La tabla
 a mano. Este backfill usa esa fuente ya ingerida, sin llamadas de red.
 
 Regla: solo se copia un ISIN cuando su prefijo de país coincide con el país de
-la bolsa de cotización de la Company. Así se evita el error típico de los ADR:
-BBVA cotiza en NYSE pero su fila de referencia trae el ISIN español de la
-acción ordinaria; con la regla de país se descarta. SAN (ADR) trae ISIN US y
-sí entra. Las bolsas desconocidas y los ISIN de longitud distinta de 12 se
-quedan fuera, con motivo.
+la bolsa de cotización de la Company Y su dígito de control Luhn es válido
+(la misma ``_valid_isin`` de app.services.identity_dry_run). Así se evita el
+error típico de los ADR: BBVA cotiza en NYSE pero su fila de referencia trae
+el ISIN español de la acción ordinaria; con la regla de país se descarta.
+SAN (ADR) trae ISIN US y sí entra. Las bolsas desconocidas, los ISIN de
+longitud distinta de 12 y los de checksum inválido se quedan fuera, con
+motivo.
 
 Uso (dry-run por defecto):
 
@@ -35,6 +37,7 @@ from sqlalchemy import or_, select  # noqa: E402
 from app.core.database import SessionLocal  # noqa: E402
 from app.models import Company  # noqa: E402
 from app.models.entities import InstrumentReference  # noqa: E402
+from app.services.identity_dry_run import _valid_isin  # noqa: E402
 
 # País de la bolsa de cotización. Las claves son los valores que hoy hay en
 # companies.exchange (verificado en producción); una bolsa desconocida no
@@ -103,6 +106,15 @@ def select_candidates(
             continue
         if not reference_isin:
             skipped.append({"ticker": ticker, "reason": "referencia sin ISIN"})
+            continue
+        if not _valid_isin(reference_isin):
+            skipped.append(
+                {
+                    "ticker": ticker,
+                    "reason": "ISIN con dígito de control inválido",
+                    "isin": reference_isin,
+                }
+            )
             continue
         if isin_country(reference_isin) != country:
             skipped.append(

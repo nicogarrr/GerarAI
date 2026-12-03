@@ -56,6 +56,9 @@ def world(script, explicit_scope_only):
             ("UNK", "UNKNOWN", None, "US0000000001"),
             ("DONE", "NEW YORK STOCK EXCHANGE, INC.", "US0000000002", "US0000000002"),
             ("NREF", "NASDAQ NMS - GLOBAL MARKET", None, None),
+            # Checksum inválido (AAT con el dígito de control cambiado):
+            # país correcto, pero el ISIN no pasa Luhn.
+            ("BADL", "NASDAQ NMS - GLOBAL MARKET", None, "US0240131048"),
         ]
         for ticker, exchange, isin, ref_isin in rows:
             company = Company(
@@ -106,6 +109,7 @@ def test_selects_only_country_matching_isin_and_skips_adr(world):
     assert "posible ADR/ordinaria" in reasons["BBVA"]
     assert "bolsa sin país" in reasons["UNK"]
     assert "referencia sin ISIN" in reasons["NREF"]
+    assert "dígito de control inválido" in reasons["BADL"]
     assert "DONE" not in reasons
 
 
@@ -126,4 +130,5 @@ def test_dry_run_does_not_write_and_confirm_fills_only_candidates(world):
     assert by_ticker["BBVA"] is None
     assert by_ticker["UNK"] is None
     assert by_ticker["NREF"] is None
+    assert by_ticker["BADL"] is None
     assert by_ticker["DONE"] == "US0000000002"
