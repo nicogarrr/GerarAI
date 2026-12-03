@@ -231,7 +231,7 @@ describe('SotpBreakdownView', () => {
    expect(m.errorToast).not.toHaveBeenCalled();
   });
 
-  it('con un borrado en curso, no se lanza otro (guarda de pending)', async () => {
+  it('doble clic en Eliminar con el borrado en curso: la mutación corre una sola vez', async () => {
    let resolve: (v: { ok: true }) => void = () => {};
    m.remove.mockReset();
    m.remove.mockImplementation(() => new Promise((r) => { resolve = r; }));
