@@ -1940,3 +1940,23 @@ def test_deriva_de_palabra_del_builder_dejaria_ciega_la_sonda(db):
     assert not list(pa._PACK_RATING_RE.finditer(drifted))
     drifted = text.replace("valor esperado ", "valor justo ")
     assert not list(pa._PACK_EXPECTED_VALUE_RE.finditer(drifted))
+
+
+# ------------------------------------------------ pin de diseño: adyacencia
+
+
+def test_weight_claim_exige_espacio_entre_sigla_y_verbo_y_entre_verbo_y_cifra(db):
+    """«TICKER pesa N %» adyacente con espacio: sigla pegada al verbo («ASTSpesa»)
+    o verbo pegado a la cifra («pesa25,0») es otra forma y no se mide."""
+    from app.services.personal_answer import weight_claim_mismatch as wcm
+
+    ctx = _render_real(db)
+    assert ctx.count("- ASTS (AST SpaceMobile), peso 40,0 %") == 1  # peso real de ASTS: 40,0
+    # Forma medida (testigo positivo): cifra ajena con espacios normales.
+    assert wcm("ASTS pesa 25,0 % en tu cartera.", ctx) == ["ASTS"]
+    # Cota «no se mide»: sigla pegada al verbo, y su par NO anclado con espacio.
+    assert wcm("ASTSpesa 25,0 % en tu cartera.", ctx) == []
+    # Cota «no se mide»: verbo pegado a la cifra.
+    assert wcm("ASTS pesa25,0 % en tu cartera.", ctx) == []
+    # Igual (cifra correcta) no se marca en ninguna forma.
+    assert wcm("ASTS pesa 40,0 % en tu cartera.", ctx) == []
