@@ -105,6 +105,7 @@ _AMS = datetime(2026, 10, 29, 16, 30, tzinfo=UTC)
         ("ASX", datetime(2026, 10, 29, 5, 11, tzinfo=UTC)),
         ("OMX Nordic Copenhagen", datetime(2026, 10, 29, 16, 0, tzinfo=UTC)),
         ("OMX NORDIC EXCHANGE COPENHAGEN A/S", datetime(2026, 10, 29, 16, 0, tzinfo=UTC)),
+        ("OMX NORDIC EXCHANGE COPENHAGEN", datetime(2026, 10, 29, 16, 0, tzinfo=UTC)),
         ("BATS EXCHANGE", _NY),
         ("Hong Kong Exchanges and Clearing", datetime(2026, 10, 29, 8, 10, tzinfo=UTC)),
     ],
