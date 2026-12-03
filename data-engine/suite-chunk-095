@@ -1,0 +1,8 @@
+tests/test_edgartools_13f_read_fallback.py
+tests/test_edgartools_client_bordes.py
+tests/test_edgartools_entity_one_pass.py
+tests/test_edgartools_facts.py
+tests/test_edgartools_facts_helpers.py
+tests/test_edgartools_ingestion_bordes.py
+tests/test_edgartools_offline.py
+tests/test_edgartools_ownership.py

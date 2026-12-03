@@ -1,0 +1,7 @@
+tests/test_0127_declared_input_values_migration.py
+tests/test_0129_value_drivers_migration.py
+tests/test_0130_analyst_notes_migration.py
+tests/test_0131_documents_ingest_idx.py
+tests/test_0132_dca_state_live_price.py
+tests/test_0133_watch_auto_analysis.py
+tests/test_0134_company_delisting_migration.py

@@ -1,0 +1,8 @@
+tests/test_insider_operations_missing_shares.py
+tests/test_insider_persistence.py
+tests/test_insider_publication_cutoff.py
+tests/test_insider_resolve_ciks_query_count.py
+tests/test_insider_routes_whole_file.py
+tests/test_insider_service_helpers.py
+tests/test_insider_signals.py
+tests/test_insider_summary.py

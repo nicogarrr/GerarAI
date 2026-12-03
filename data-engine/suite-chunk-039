@@ -1,0 +1,7 @@
+tests/test_chat_dca_definicion.py
+tests/test_chat_diario_ingles.py
+tests/test_chat_diario_recuento.py
+tests/test_chat_diversificacion_sin_cartera.py
+tests/test_chat_dividendos_cobrados_libro.py
+tests/test_chat_dividendos_cobrados_ticker.py
+tests/test_chat_dividendos_por_cobrar.py

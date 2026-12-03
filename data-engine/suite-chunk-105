@@ -1,0 +1,7 @@
+tests/test_expert_team_chat_broad.py
+tests/test_expert_team_chat_phrasings.py
+tests/test_expert_team_chat_summary.py
+tests/test_expert_team_chat_timeouts.py
+tests/test_expert_team_cifras_legibles.py
+tests/test_expert_team_citations.py
+tests/test_expert_team_concentration_veracity.py

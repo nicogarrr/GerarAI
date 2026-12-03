@@ -1,0 +1,7 @@
+tests/test_chat_synthesis_en_validation.py
+tests/test_chat_synthesis_service.py
+tests/test_chat_tax_sale_clause_intent.py
+tests/test_chat_telemetry.py
+tests/test_chat_tesis_ingles.py
+tests/test_chat_thesis_publication_gate.py
+tests/test_chat_ticker_and_deadline_fallback.py

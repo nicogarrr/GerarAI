@@ -1,0 +1,8 @@
+tests/test_sec_companyfacts_retire.py
+tests/test_sec_conflict_detection.py
+tests/test_sec_connector_title_es.py
+tests/test_sec_da_alcance_amplio.py
+tests/test_sec_da_mayor_en_mismo_filing.py
+tests/test_sec_dei_shares_ingestion.py
+tests/test_sec_document_jobs_gate.py
+tests/test_sec_document_published_at.py

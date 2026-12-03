@@ -1,0 +1,7 @@
+tests/test_share_capital_source_work.py
+tests/test_shared_fair_value_and_signals.py
+tests/test_shared_public_declared_inputs_6296.py
+tests/test_shared_public_fundamentals.py
+tests/test_shared_public_knowledge_library.py
+tests/test_shared_public_news_insider_boundary.py
+tests/test_shared_published_theses.py

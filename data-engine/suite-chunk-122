@@ -1,0 +1,10 @@
+tests/test_fx_oficial_gel_twd.py
+tests/test_fx_table_columns.py
+tests/test_fxnav_tipos_y_nav.py
+tests/test_gc_freeze_arranque.py
+tests/test_gc_pausa_intelligence.py
+tests/test_gdelt_circuit.py
+tests/test_gdelt_company_query.py
+tests/test_gdelt_edges.py
+tests/test_gdelt_health_429.py
+tests/test_gdelt_language_filter.py

@@ -1,0 +1,9 @@
+tests/test_sec_filing_title_es.py
+tests/test_sec_flujos_bordes.py
+tests/test_sec_fundamentals_backfill.py
+tests/test_sec_get_retry_contract.py
+tests/test_sec_global_quota.py
+tests/test_sec_helpers_bordes.py
+tests/test_sec_hf_mirror_sha1_contract.py
+tests/test_sec_hf_mirror_sync.py
+tests/test_sec_homonym_audit.py

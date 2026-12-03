@@ -1,0 +1,8 @@
+tests/test_tax_oversell_wash_deferral.py
+tests/test_tax_report_cross_tenant.py
+tests/test_tax_report_data_fingerprint.py
+tests/test_tax_report_service.py
+tests/test_tax_report_versioning.py
+tests/test_tax_sale_fx_cost_characterization.py
+tests/test_tax_savings_bands_history.py
+tests/test_tax_spanish_filing.py

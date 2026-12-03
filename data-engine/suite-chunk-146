@@ -1,0 +1,8 @@
+tests/test_intraday_positions_query.py
+tests/test_intraday_prices.py
+tests/test_investment_plan_service.py
+tests/test_investor_autosync.py
+tests/test_investor_incomplete_total.py
+tests/test_investor_overlap.py
+tests/test_investor_portfolio.py
+tests/test_investor_portfolio_sync_query_count.py

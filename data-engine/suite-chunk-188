@@ -1,0 +1,8 @@
+tests/test_news_feed_ticker_ambiguous_guard.py
+tests/test_news_future_close.py
+tests/test_news_headline_translation.py
+tests/test_news_identity.py
+tests/test_news_identity_url_like.py
+tests/test_news_ingest_branch_coverage.py
+tests/test_news_ingest_llm_deadline.py
+tests/test_news_invalid_close.py

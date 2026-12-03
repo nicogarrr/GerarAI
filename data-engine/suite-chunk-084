@@ -1,0 +1,8 @@
+tests/test_deposit_negative_price_rejected.py
+tests/test_depreciation_components.py
+tests/test_derived_facts_period_alignment.py
+tests/test_derived_market_cap.py
+tests/test_desde_hasta_message.py
+tests/test_deuda_corriente_total.py
+tests/test_deuda_neta_fuente_primaria.py
+tests/test_dev_compose_bindings.py

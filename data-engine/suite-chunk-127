@@ -1,0 +1,10 @@
+tests/test_house_ptr.py
+tests/test_house_ptr_bordes.py
+tests/test_house_ptr_budget_actor.py
+tests/test_huge_integer_params.py
+tests/test_hy4_default_routing.py
+tests/test_hy4_experts.py
+tests/test_hy4_guard.py
+tests/test_hy4_kpi_integration.py
+tests/test_hy4_library_jobs.py
+tests/test_hy4_library_route.py

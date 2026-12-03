@@ -1,0 +1,8 @@
+tests/test_router_contracts.py
+tests/test_rss_effective_source_url.py
+tests/test_rss_missing_channel.py
+tests/test_rss_publication_priority.py
+tests/test_rss_rdf_items.py
+tests/test_sale_hypothetical_gaps.py
+tests/test_sale_hypothetical_lot_dates.py
+tests/test_sale_hypothetical_qty_tras_precio.py

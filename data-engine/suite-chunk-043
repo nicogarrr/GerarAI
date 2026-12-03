@@ -1,0 +1,8 @@
+tests/test_chat_free_fallback.py
+tests/test_chat_fuentes_no_sec.py
+tests/test_chat_ganado_hoy.py
+tests/test_chat_ganado_mes.py
+tests/test_chat_ganado_ticker_vendido.py
+tests/test_chat_ganaria_vendiendo.py
+tests/test_chat_general_aproximadores.py
+tests/test_chat_general_doctrine_numbers.py

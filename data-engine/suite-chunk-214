@@ -1,0 +1,8 @@
+tests/test_portfolio_ledger_service.py
+tests/test_portfolio_manual_price_fx_limits.py
+tests/test_portfolio_minor_currency_unit.py
+tests/test_portfolio_moves.py
+tests/test_portfolio_moves_load_budget.py
+tests/test_portfolio_moves_query_count.py
+tests/test_portfolio_pdf_quote_missing.py
+tests/test_portfolio_positions_limit_offset.py

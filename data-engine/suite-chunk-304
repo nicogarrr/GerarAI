@@ -1,0 +1,8 @@
+tests/test_tracked_news_alerts.py
+tests/test_tracked_news_alerts_batch.py
+tests/test_tracked_news_dedup_querycount.py
+tests/test_tracked_stored_evidence.py
+tests/test_transaction_amount_bounds.py
+tests/test_transaction_batch.py
+tests/test_transaction_decimal_scale.py
+tests/test_transaction_fees_4dp.py

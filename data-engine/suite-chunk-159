@@ -1,0 +1,8 @@
+tests/test_ledger_fx_bce_historico.py
+tests/test_ledger_rebuild_quote_date_f366.py
+tests/test_ledger_venta_mismo_dia_orden_alta.py
+tests/test_library_context.py
+tests/test_library_context_lexical.py
+tests/test_library_context_query_count.py
+tests/test_library_doctrine_reach.py
+tests/test_library_es_page.py

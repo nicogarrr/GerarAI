@@ -1,0 +1,9 @@
+tests/test_thesis_follows.py
+tests/test_thesis_generate_branch_gaps.py
+tests/test_thesis_go_provider.py
+tests/test_thesis_graph.py
+tests/test_thesis_graph_approval.py
+tests/test_thesis_graph_impact_summary.py
+tests/test_thesis_graph_real_nodes.py
+tests/test_thesis_graph_service_persistence.py
+tests/test_thesis_helpers_branch_gaps.py

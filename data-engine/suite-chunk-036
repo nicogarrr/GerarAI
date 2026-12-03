@@ -1,0 +1,8 @@
+tests/test_chat_barato_riesgo_ingles.py
+tests/test_chat_calendario_dividendos.py
+tests/test_chat_capabilities_greeting.py
+tests/test_chat_cartera_ingles.py
+tests/test_chat_cartera_vacia.py
+tests/test_chat_cartera_vacia_recuento.py
+tests/test_chat_cash_plan_question.py
+tests/test_chat_cerebrodet_leads.py

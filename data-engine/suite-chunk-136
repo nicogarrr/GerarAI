@@ -1,0 +1,9 @@
+tests/test_ifrs_balance_sbc.py
+tests/test_ifrs_ebitda.py
+tests/test_implied_growth.py
+tests/test_import_commit_amount_bounds.py
+tests/test_import_currency_iso.py
+tests/test_import_gaps_6164.py
+tests/test_import_preview_ranges.py
+tests/test_importorskip_declared.py
+tests/test_in_app_alerts_persist.py

@@ -1,0 +1,8 @@
+tests/test_paper_trading_service_edges.py
+tests/test_pares_afinidad.py
+tests/test_parse_finite_decimal.py
+tests/test_parse_machine_decimal.py
+tests/test_parser_success_before_validation.py
+tests/test_partner_paid_users.py
+tests/test_partner_paid_users_rejection_fixtures.py
+tests/test_pb_cap_warnings.py

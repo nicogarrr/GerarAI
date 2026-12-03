@@ -1,0 +1,6 @@
+tests/test_recompute_fundamental_metrics.py
+tests/test_recompute_valuation_models.py
+tests/test_reconstruccion_cierres_por_dia.py
+tests/test_reconstruction_price_columns.py
+tests/test_reconstruction_unidad_una_vez.py
+tests/test_recopilador_company_documents_query_count.py

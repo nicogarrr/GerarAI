@@ -1,0 +1,8 @@
+tests/test_expert_team_plan_false_friends.py
+tests/test_expert_team_recopilador.py
+tests/test_expert_team_review.py
+tests/test_expert_team_summary_figures.py
+tests/test_expert_team_tax_estimate.py
+tests/test_expert_team_tax_hold.py
+tests/test_expert_team_thesis_history.py
+tests/test_expert_team_thesis_judge_timeout.py

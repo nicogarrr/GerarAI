@@ -1,0 +1,8 @@
+tests/test_fred_connector_series.py
+tests/test_fred_csv_series_identity.py
+tests/test_free_data_connectors.py
+tests/test_free_data_sources.py
+tests/test_fuentes3_enlace_filing.py
+tests/test_fuentes_no_sec_tesis.py
+tests/test_fuentes_textos_en_blanco.py
+tests/test_fund_holders.py

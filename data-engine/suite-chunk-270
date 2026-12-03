@@ -1,0 +1,8 @@
+tests/test_sotp_anuales_viejos.py
+tests/test_sotp_divisas.py
+tests/test_sotp_engine.py
+tests/test_sotp_passages_query_count.py
+tests/test_sotp_rules_bordes.py
+tests/test_sotp_spectrum_comparables.py
+tests/test_sotp_valuer_cobertura.py
+tests/test_sotp_valuer_passages_bordes.py

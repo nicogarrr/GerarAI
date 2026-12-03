@@ -1,0 +1,7 @@
+tests/test_thesis_history_memo.py
+tests/test_thesis_history_route.py
+tests/test_thesis_hitl_context.py
+tests/test_thesis_hypothesis_currency_metadata.py
+tests/test_thesis_indicative_positive_cash.py
+tests/test_thesis_inference_attempt_quota.py
+tests/test_thesis_insufficient_dedupe.py

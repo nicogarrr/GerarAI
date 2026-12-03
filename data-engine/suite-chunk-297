@@ -1,0 +1,8 @@
+tests/test_thesis_track_record_actor.py
+tests/test_thesis_track_record_consensus.py
+tests/test_thesis_useful_with_partial_data.py
+tests/test_thesis_v2.py
+tests/test_thesis_v2_anexos.py
+tests/test_thesis_v2_citas_literales.py
+tests/test_thesis_v2_context_loaders.py
+tests/test_thesis_v2_deadline.py

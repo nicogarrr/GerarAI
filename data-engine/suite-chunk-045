@@ -1,0 +1,9 @@
+tests/test_chat_invertido_directo.py
+tests/test_chat_investing_scope.py
+tests/test_chat_inyeccion.py
+tests/test_chat_irpf_venta.py
+tests/test_chat_key_facts.py
+tests/test_chat_latente_sin_cotizacion.py
+tests/test_chat_lecciones.py
+tests/test_chat_metric_answer.py
+tests/test_chat_mis_carteras.py

@@ -1,0 +1,8 @@
+tests/test_ingest_corpus_discoverers.py
+tests/test_ingest_duplicate_chunk_count.py
+tests/test_ingest_eval_contracts.py
+tests/test_ingest_eval_fixtures.py
+tests/test_ingest_evals.py
+tests/test_ingest_industry_peers.py
+tests/test_ingest_letters_corpus_actor.py
+tests/test_ingest_load_lab.py

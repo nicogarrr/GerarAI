@@ -1,0 +1,8 @@
+tests/test_chat_ventas_ticker_sin_ventas.py
+tests/test_chat_watchlist_ingles.py
+tests/test_ci_concurrency_main.py
+tests/test_ci_gate_needs_all_jobs.py
+tests/test_claim_drift.py
+tests/test_claim_intelligence_bordes.py
+tests/test_claim_intelligence_clasificacion.py
+tests/test_claim_intelligence_service.py

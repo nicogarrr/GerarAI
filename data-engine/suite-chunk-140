@@ -1,0 +1,8 @@
+tests/test_insider_alert_publication.py
+tests/test_insider_alerts.py
+tests/test_insider_cluster_amount_coverage.py
+tests/test_insider_clusters_work_budget.py
+tests/test_insider_db_release.py
+tests/test_insider_fallback_and_push_label_6297.py
+tests/test_insider_feed.py
+tests/test_insider_feed_future.py

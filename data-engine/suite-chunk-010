@@ -1,0 +1,7 @@
+tests/test_alert_event_dca_loss_regressions.py
+tests/test_alert_in_app_delivery.py
+tests/test_alert_price_ceiling.py
+tests/test_alert_price_direction_api.py
+tests/test_alert_price_trade_fallback.py
+tests/test_alert_rule_bordes.py
+tests/test_alert_rule_earnings_y_precio.py

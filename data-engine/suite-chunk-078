@@ -1,0 +1,8 @@
+tests/test_dca_db_history_columnas.py
+tests/test_dca_db_history_escala_por_unidad.py
+tests/test_dca_db_history_float.py
+tests/test_dca_direction_settings.py
+tests/test_dca_level_provider.py
+tests/test_dca_live_price.py
+tests/test_dca_manual_job.py
+tests/test_dca_manual_ok_has_summary.py

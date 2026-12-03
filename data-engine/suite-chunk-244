@@ -1,0 +1,8 @@
+tests/test_research_automation.py
+tests/test_research_narrative_fail_closed.py
+tests/test_research_os.py
+tests/test_research_session_ids.py
+tests/test_resilience.py
+tests/test_resolve_fx_minor_units.py
+tests/test_respaldo_holding_sin_consolidado.py
+tests/test_response_cache.py

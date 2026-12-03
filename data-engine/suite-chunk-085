@@ -1,0 +1,8 @@
+tests/test_diario_invisibles_y_condiciones.py
+tests/test_diario_margen_gbx.py
+tests/test_dilution_model.py
+tests/test_display_es_fecha_madrid.py
+tests/test_dividend_amount_finite.py
+tests/test_dividend_currency_iso.py
+tests/test_dividend_currency_mismatch.py
+tests/test_dividend_dedup_querycount.py

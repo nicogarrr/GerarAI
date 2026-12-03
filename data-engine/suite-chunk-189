@@ -1,0 +1,9 @@
+tests/test_news_jev_light_commit.py
+tests/test_news_lane_serialization.py
+tests/test_news_legacy_price_unit.py
+tests/test_news_literal_window.py
+tests/test_news_macro_lane_freshness.py
+tests/test_news_on_add.py
+tests/test_news_pagination.py
+tests/test_news_persisted_assessment.py
+tests/test_news_portada_dedupe_spam.py

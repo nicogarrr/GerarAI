@@ -1,0 +1,8 @@
+tests/test_memory_service.py
+tests/test_metric_calculation_query_count.py
+tests/test_micro_helpers_compartidos.py
+tests/test_middlewares_asgi_puro.py
+tests/test_midnight_chat_fiscal.py
+tests/test_midnight_dividends_calendar.py
+tests/test_midnight_portfolio.py
+tests/test_migrate_minio_to_garage.py

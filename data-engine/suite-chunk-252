@@ -1,0 +1,8 @@
+tests/test_schedule13dg_monitor_edges.py
+tests/test_schedule13dg_news.py
+tests/test_schedule13dg_persistence.py
+tests/test_schedule13dg_service.py
+tests/test_scheduler_coalesce_window_guard.py
+tests/test_scheduler_enqueue_helpers.py
+tests/test_scheduler_heartbeat.py
+tests/test_scheduler_jitter_guard.py

@@ -1,0 +1,8 @@
+tests/test_market_snapshot_latest.py
+tests/test_market_snapshot_tenancy.py
+tests/test_market_themes.py
+tests/test_market_themes_bordes.py
+tests/test_market_themes_future_observations.py
+tests/test_market_themes_nonblocking.py
+tests/test_market_yahoo_client.py
+tests/test_materiality_keywords.py

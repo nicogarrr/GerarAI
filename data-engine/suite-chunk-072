@@ -1,0 +1,8 @@
+tests/test_coverage_by_feature.py
+tests/test_coverage_gate_contracts.py
+tests/test_coverage_wiring.py
+tests/test_cross_tenant_new_endpoints.py
+tests/test_cross_tenant_probes.py
+tests/test_cross_tenant_probes_by_id.py
+tests/test_cross_tenant_service_sessions.py
+tests/test_csrf_fallback_secret.py

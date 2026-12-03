@@ -1,0 +1,8 @@
+tests/test_prompt_language.py
+tests/test_prompt_registry.py
+tests/test_properties_r3.py
+tests/test_propicks_api.py
+tests/test_propicks_dca_radar.py
+tests/test_propicks_fact_projection_parity.py
+tests/test_propicks_fact_work_budget.py
+tests/test_propicks_funnel.py

@@ -1,0 +1,8 @@
+tests/test_plan_drift_unpriced_position_f368.py
+tests/test_plan_drift_weights_edges.py
+tests/test_plan_due_installments.py
+tests/test_plan_madrid_month.py
+tests/test_plan_metrics_fx_f369.py
+tests/test_plan_monthly_currency.py
+tests/test_plan_objetivos_repetidos.py
+tests/test_plan_proactivity.py

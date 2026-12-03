@@ -1,0 +1,8 @@
+tests/test_calendar_feed.py
+tests/test_calendar_feed_confirmation.py
+tests/test_calendar_finite_numbers.py
+tests/test_calendar_madrid_today.py
+tests/test_calendar_market_bad_input.py
+tests/test_calendar_payload_shape.py
+tests/test_calendar_routes.py
+tests/test_calendar_routes_helpers.py

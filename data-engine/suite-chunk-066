@@ -1,0 +1,7 @@
+tests/test_company_framework_parity.py
+tests/test_company_framework_reit_referencia.py
+tests/test_company_guidance.py
+tests/test_company_guidance_bordes.py
+tests/test_company_identity_verification.py
+tests/test_company_master_ai_bio.py
+tests/test_company_master_stub_taxonomy.py

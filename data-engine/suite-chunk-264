@@ -1,0 +1,8 @@
+tests/test_security_headers.py
+tests/test_semgrep_direct_http_rule.py
+tests/test_semgrep_sin_ceros.py
+tests/test_service_error_payload_redaction.py
+tests/test_settings_language_route.py
+tests/test_settings_llm_usage_route.py
+tests/test_shadow_tracing.py
+tests/test_share_capital_service.py

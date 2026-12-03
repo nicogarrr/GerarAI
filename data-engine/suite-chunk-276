@@ -1,0 +1,9 @@
+tests/test_tax_cash_row_convention.py
+tests/test_tax_currency_ledger_cents.py
+tests/test_tax_declarant.py
+tests/test_tax_dgt_sale_fx.py
+tests/test_tax_dividend_count.py
+tests/test_tax_fifo_deferred_base_fx.py
+tests/test_tax_fifo_differential.py
+tests/test_tax_fx_bce_fecha.py
+tests/test_tax_holdings_quote_missing.py

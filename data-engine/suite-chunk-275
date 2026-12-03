@@ -1,0 +1,10 @@
+tests/test_stooq_boundary_health.py
+tests/test_stooq_ohlc_bounds.py
+tests/test_storage_audit_guard.py
+tests/test_subtel.py
+tests/test_subtel_news.py
+tests/test_supply_chain_contracts.py
+tests/test_tasas_base_pit.py
+tests/test_task_trace.py
+tests/test_tax_advisor_export.py
+tests/test_tax_cancelled_lot_review.py

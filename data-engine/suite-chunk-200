@@ -1,0 +1,8 @@
+tests/test_paper_costs_calibration_edges.py
+tests/test_paper_dividends_ticker_error.py
+tests/test_paper_feed.py
+tests/test_paper_feed_edges.py
+tests/test_paper_proposal_currency_subunit.py
+tests/test_paper_scoreboard_bins_corporate_action.py
+tests/test_paper_thesis_anchor.py
+tests/test_paper_trading.py

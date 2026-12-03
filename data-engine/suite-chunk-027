@@ -1,0 +1,8 @@
+tests/test_cache_global_invalidation_gate.py
+tests/test_cache_invalidation_deferred.py
+tests/test_cache_stats_reset_route.py
+tests/test_cached_dca_schedule_bordes.py
+tests/test_cached_portfolio_valuation_veracity.py
+tests/test_cached_service_data_edges.py
+tests/test_caja2_arrendamiento_total.py
+tests/test_caja2_de_tabla_html.py

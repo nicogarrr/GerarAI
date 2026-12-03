@@ -1,0 +1,8 @@
+tests/test_pre_revenue_terminal_fcf.py
+tests/test_pre_revenue_track_record.py
+tests/test_pre_revenue_valuation_bordes.py
+tests/test_preing2_catalizadores_comparables.py
+tests/test_preing2_inversiones_corto.py
+tests/test_preing3_acciones.py
+tests/test_preing3_comparables.py
+tests/test_preing_estimacion_propia.py

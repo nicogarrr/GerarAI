@@ -1,0 +1,7 @@
+tests/test_worker_propicks_prices_actor.py
+tests/test_worker_propicks_wrappers.py
+tests/test_worker_recompute_metrics.py
+tests/test_worker_refresh_esef_fundamentals.py
+tests/test_worker_refresh_macro_news.py
+tests/test_worker_refresh_news.py
+tests/test_worker_refresh_portfolio_prices_intraday.py

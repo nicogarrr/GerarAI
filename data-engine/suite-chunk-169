@@ -1,0 +1,6 @@
+tests/test_management_alignment_real_filings.py
+tests/test_management_alignment_shared_holding_auditor.py
+tests/test_management_credibility_bordes.py
+tests/test_management_credibility_service.py
+tests/test_management_import_batch.py
+tests/test_management_import_mutations.py

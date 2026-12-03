@@ -1,0 +1,9 @@
+tests/test_perf_guard_query_budgets.py
+tests/test_performance_benchmarks.py
+tests/test_performance_regression.py
+tests/test_period_bounds_contract.py
+tests/test_persisted_wacc_period_gate.py
+tests/test_personal_finance.py
+tests/test_pg_facts_reindex_guard.py
+tests/test_pg_load_ab.py
+tests/test_pip_audit_gate.py

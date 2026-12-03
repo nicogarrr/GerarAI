@@ -1,0 +1,8 @@
+tests/test_r5_esef_balance_corriente.py
+tests/test_r5_esef_fuente_por_ejercicio.py
+tests/test_r5_eu_esef_sbc.py
+tests/test_r5_eu_sector_no_oficial.py
+tests/test_r5_front2_consenso_motivo.py
+tests/test_r5_front2_ebitda_motivo.py
+tests/test_r5_perf2_confianza_transitoria.py
+tests/test_r5_perf2_lecturas_una_vez.py

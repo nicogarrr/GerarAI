@@ -1,0 +1,8 @@
+tests/test_chat_sale_audit_regressions.py
+tests/test_chat_sale_tax_half_price_en.py
+tests/test_chat_sale_tax_zero_qty.py
+tests/test_chat_seguimiento_consejo.py
+tests/test_chat_seguimiento_valor_justo.py
+tests/test_chat_service_deterministic.py
+tests/test_chat_sources_discipline.py
+tests/test_chat_superficie_valoracion.py

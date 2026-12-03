@@ -1,0 +1,7 @@
+tests/test_0030_migration_preexisting_data.py
+tests/test_0073_generic_headline_migration.py
+tests/test_0074_generic_headline_pattern.py
+tests/test_0079_fact_anchor_migration.py
+tests/test_0080_privacy_audit_migration.py
+tests/test_0081_tenant_llm_settings_migration.py
+tests/test_0083_dca_signal_migration.py

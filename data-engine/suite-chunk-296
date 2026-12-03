@@ -1,0 +1,8 @@
+tests/test_thesis_share_links.py
+tests/test_thesis_share_links_edges_6282.py
+tests/test_thesis_snapshot_consistency.py
+tests/test_thesis_soft_driver_gate.py
+tests/test_thesis_sources_fundamentals_copy.py
+tests/test_thesis_staleness.py
+tests/test_thesis_tickers.py
+tests/test_thesis_track_record.py

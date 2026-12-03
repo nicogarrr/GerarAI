@@ -1,0 +1,7 @@
+tests/test_portfolio_import_ibkr_xml_route.py
+tests/test_portfolio_intelligence_cpu.py
+tests/test_portfolio_intelligence_fx_attribution.py
+tests/test_portfolio_intelligence_math.py
+tests/test_portfolio_intelligence_numbers.py
+tests/test_portfolio_intelligence_route.py
+tests/test_portfolio_intelligence_service.py

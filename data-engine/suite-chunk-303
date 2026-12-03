@@ -1,0 +1,8 @@
+tests/test_timeline_insider_provenance.py
+tests/test_timeline_truncation.py
+tests/test_tir_sin_ceros_inventados.py
+tests/test_total_debt_composition.py
+tests/test_traceable_wacc_tenant_scope.py
+tests/test_tracked_analysis.py
+tests/test_tracked_evidence.py
+tests/test_tracked_financial_refresh.py

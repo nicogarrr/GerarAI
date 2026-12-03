@@ -1,0 +1,8 @@
+tests/test_workflow_truth.py
+tests/test_workflows_run_hardening.py
+tests/test_workflows_run_id_fallback.py
+tests/test_xbrl_extension_map.py
+tests/test_xbrl_ingestion_contracts.py
+tests/test_xirr_missing_cash_coverage.py
+tests/test_xirr_pyxirr_parity.py
+tests/test_yahoo_connector_symbol.py

@@ -1,0 +1,8 @@
+tests/test_chat_cuantas_acciones_tengo.py
+tests/test_chat_cuantas_empresas_tengo.py
+tests/test_chat_cuantas_operaciones.py
+tests/test_chat_cuantas_ventas.py
+tests/test_chat_cuanto_he_vendido.py
+tests/test_chat_cuanto_vale.py
+tests/test_chat_cuantos_recuentos.py
+tests/test_chat_daily_change.py

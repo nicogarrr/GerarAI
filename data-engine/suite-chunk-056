@@ -1,0 +1,9 @@
+tests/test_claim_scope_contracts.py
+tests/test_class_filer_branches.py
+tests/test_class_filer_eps.py
+tests/test_class_filer_https_only.py
+tests/test_class_shares_outstanding.py
+tests/test_clinical_catalysts.py
+tests/test_clinical_catalysts_script.py
+tests/test_cnmv.py
+tests/test_cnmv_allowlist.py

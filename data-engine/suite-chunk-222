@@ -1,0 +1,8 @@
+tests/test_preing_valoracion.py
+tests/test_price_freshness.py
+tests/test_price_freshness_listing.py
+tests/test_price_units_same_major_unit.py
+tests/test_primary_claim_verifier.py
+tests/test_primary_source_ingestion.py
+tests/test_principle_revision_blank.py
+tests/test_privacy_account_lifecycle.py

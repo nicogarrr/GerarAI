@@ -1,0 +1,8 @@
+tests/test_manager_holdings.py
+tests/test_manager_holdings_bordes.py
+tests/test_manager_holdings_missing_unit_ingestion.py
+tests/test_manager_holdings_split.py
+tests/test_manager_holdings_unit_comparison.py
+tests/test_manager_holdings_unknown.py
+tests/test_marco_version_rename.py
+tests/test_margin_non_finite.py

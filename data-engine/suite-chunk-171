@@ -1,0 +1,8 @@
+tests/test_margin_of_safety_standard.py
+tests/test_market_batch_deadline.py
+tests/test_market_calendar.py
+tests/test_market_candles.py
+tests/test_market_candles_numeric_integrity.py
+tests/test_market_candles_volume_null.py
+tests/test_market_change_future_close.py
+tests/test_market_change_invalid_close.py

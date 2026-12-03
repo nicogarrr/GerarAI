@@ -1,0 +1,7 @@
+tests/test_portfolio_deleted_trade_price.py
+tests/test_portfolio_dividends_query_count.py
+tests/test_portfolio_dividends_routes.py
+tests/test_portfolio_dividends_sync_route.py
+tests/test_portfolio_edit_keeps_fees.py
+tests/test_portfolio_edit_rebuild_flush.py
+tests/test_portfolio_fifo_reconciliation.py

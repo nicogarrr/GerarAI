@@ -1,0 +1,8 @@
+tests/test_chat_position_synonyms.py
+tests/test_chat_precio_viejo.py
+tests/test_chat_price_display.py
+tests/test_chat_proximos_resultados.py
+tests/test_chat_purchase_price_question.py
+tests/test_chat_que_acciones_tengo.py
+tests/test_chat_quota_misattribution.py
+tests/test_chat_ranking_peores.py

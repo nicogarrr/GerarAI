@@ -1,0 +1,9 @@
+tests/test_offline_run2_replay.py
+tests/test_opencode_http_bridge.py
+tests/test_opencode_usage.py
+tests/test_openfigi_bordes.py
+tests/test_openfigi_falsey_shape.py
+tests/test_ops_disk_scripts_guard.py
+tests/test_ops_metrics_reset_gate.py
+tests/test_options_education.py
+tests/test_otel_security_lock.py

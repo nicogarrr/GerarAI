@@ -1,0 +1,8 @@
+tests/test_thesis_data_freshness_material.py
+tests/test_thesis_data_freshness_tenant.py
+tests/test_thesis_debate.py
+tests/test_thesis_debate_publication_gate.py
+tests/test_thesis_deep_narrative.py
+tests/test_thesis_derived_diff.py
+tests/test_thesis_engine_stale.py
+tests/test_thesis_epub.py

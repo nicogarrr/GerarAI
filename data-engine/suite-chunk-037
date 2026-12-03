@@ -1,0 +1,8 @@
+tests/test_chat_cerebrodet_proveedor_caido.py
+tests/test_chat_cifras_del_usuario.py
+tests/test_chat_cifras_reescaladas.py
+tests/test_chat_company_en_bordes.py
+tests/test_chat_company_own_documents.py
+tests/test_chat_company_typos.py
+tests/test_chat_conversation_routing.py
+tests/test_chat_cross_ticker_guard.py

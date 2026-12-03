@@ -1,0 +1,7 @@
+tests/test_analyst_targets_codigos_i18n.py
+tests/test_analyst_targets_first_trade_date.py
+tests/test_analyst_targets_future_dates.py
+tests/test_analyst_targets_press.py
+tests/test_analyst_targets_route.py
+tests/test_analyst_targets_service.py
+tests/test_analyst_targets_singleflight.py

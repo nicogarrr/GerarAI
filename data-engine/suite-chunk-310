@@ -1,0 +1,8 @@
+tests/test_valgrandes_normalized_fcf.py
+tests/test_validate_not_valid_fks.py
+tests/test_validation_binary_body.py
+tests/test_validation_non_finite.py
+tests/test_valuation_cache_24h.py
+tests/test_valuation_call_cache.py
+tests/test_valuation_corporate_action_refresh.py
+tests/test_valuation_currency_golden.py

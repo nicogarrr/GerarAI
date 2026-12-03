@@ -1,0 +1,8 @@
+tests/test_alert_rule_eval_querycount.py
+tests/test_alert_rule_legacy_channels.py
+tests/test_alert_rule_news_masked.py
+tests/test_alert_rule_occurrence_f374.py
+tests/test_alert_rule_price_change.py
+tests/test_alert_rule_price_change_session_gap.py
+tests/test_alert_rule_service.py
+tests/test_alert_rules_retener_cargados.py

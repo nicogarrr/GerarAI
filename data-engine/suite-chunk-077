@@ -1,0 +1,9 @@
+tests/test_dca_actor_scheduler.py
+tests/test_dca_alert_defaults_off.py
+tests/test_dca_alert_low_vol.py
+tests/test_dca_alert_trim_note.py
+tests/test_dca_backtest.py
+tests/test_dca_backtest_edges.py
+tests/test_dca_backtest_history_cache.py
+tests/test_dca_backtest_pit.py
+tests/test_dca_backtest_pit_exits.py

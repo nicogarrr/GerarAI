@@ -1,0 +1,8 @@
+tests/test_company_names.py
+tests/test_company_names_common_forms.py
+tests/test_company_resolver.py
+tests/test_company_resolver_bfit_homonym.py
+tests/test_company_resolver_market_identity.py
+tests/test_company_snapshot_batch.py
+tests/test_company_snapshot_health.py
+tests/test_company_snapshot_in_portfolio.py

@@ -1,0 +1,8 @@
+tests/test_institutional_new_positions.py
+tests/test_instrument_migration.py
+tests/test_instrument_openfigi.py
+tests/test_instrument_reference.py
+tests/test_instrument_reference_edges.py
+tests/test_instrument_resolver.py
+tests/test_instrument_sync.py
+tests/test_integration_user_flows.py

@@ -1,0 +1,8 @@
+tests/test_chat_pantallas_fecha_madrid.py
+tests/test_chat_pendiente_de_cobrar.py
+tests/test_chat_per_multi_ticker.py
+tests/test_chat_perf_expert_team_order.py
+tests/test_chat_perf_filing_passages.py
+tests/test_chat_peso_liquidez.py
+tests/test_chat_plan_sin_posesivo.py
+tests/test_chat_plan_y_efectivo.py

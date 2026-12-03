@@ -1,0 +1,8 @@
+tests/test_market_opportunity_aggregation.py
+tests/test_market_opportunity_engine.py
+tests/test_market_price_currency_backfill.py
+tests/test_market_price_quote_unit_migration.py
+tests/test_market_query_bounds.py
+tests/test_market_quote.py
+tests/test_market_quote_numeric_integrity.py
+tests/test_market_quotes_batch.py

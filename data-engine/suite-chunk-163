@@ -1,0 +1,8 @@
+tests/test_llm_output_guard_citas_literales.py
+tests/test_llm_output_guard_empty_retry.py
+tests/test_llm_proposal_runner.py
+tests/test_llm_proposal_service.py
+tests/test_llm_provider.py
+tests/test_llm_readiness.py
+tests/test_llm_respaldo_solo_si_falla.py
+tests/test_llm_router.py

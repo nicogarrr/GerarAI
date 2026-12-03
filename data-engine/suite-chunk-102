@@ -1,0 +1,8 @@
+tests/test_etf_holdings.py
+tests/test_etf_holdings_bordes.py
+tests/test_etf_holdings_jedi.py
+tests/test_etf_invalid_equity_date.py
+tests/test_etf_invalid_weight.py
+tests/test_etf_jedi_resource_limits.py
+tests/test_etf_mixed_snapshot_dates.py
+tests/test_etf_unique_completeness.py

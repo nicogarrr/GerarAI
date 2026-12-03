@@ -1,0 +1,8 @@
+tests/test_owner_earnings_buffett.py
+tests/test_ownership_missing_money.py
+tests/test_ownership_read_behavior_boundaries.py
+tests/test_ownership_read_routes.py
+tests/test_ownership_routes_edges.py
+tests/test_ownership_sync_async.py
+tests/test_p1_financial_intelligence.py
+tests/test_pacing_429_pilot_fixes.py

@@ -1,0 +1,8 @@
+tests/test_analyst_press_estimates.py
+tests/test_analyst_press_estimates_bordes.py
+tests/test_analyst_press_estimates_recogida.py
+tests/test_analyst_press_sin_fecha.py
+tests/test_analyst_report.py
+tests/test_analyst_report_clases.py
+tests/test_analyst_report_deuda.py
+tests/test_analyst_targets_cache_ttl_6302.py

@@ -1,0 +1,8 @@
+tests/test_reported_nav_currency.py
+tests/test_reported_nav_engine.py
+tests/test_request_language.py
+tests/test_research_assistant.py
+tests/test_research_assistant_bilingual_rank.py
+tests/test_research_assistant_history.py
+tests/test_research_assistant_narrative.py
+tests/test_research_assistant_thesis_date_madrid.py

@@ -1,0 +1,8 @@
+tests/test_chat_named_attribution_guard.py
+tests/test_chat_natural_answer_polish.py
+tests/test_chat_natural_prose.py
+tests/test_chat_nombre_ambiguo_propio.py
+tests/test_chat_noticias_fecha_madrid.py
+tests/test_chat_operaciones_periodo.py
+tests/test_chat_operaciones_ticker.py
+tests/test_chat_opinion_compro_y_borradores.py

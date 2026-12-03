@@ -1,0 +1,8 @@
+tests/test_chat_general_educational.py
+tests/test_chat_general_es.py
+tests/test_chat_go_subscription_optin.py
+tests/test_chat_historia_varias_carteras.py
+tests/test_chat_history_llm.py
+tests/test_chat_holding_quote_missing.py
+tests/test_chat_hypothetical_sale_gain.py
+tests/test_chat_invertido_aporto.py

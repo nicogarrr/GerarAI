@@ -1,0 +1,7 @@
+tests/test_expert_team_thesis_open_run.py
+tests/test_expert_team_thesis_view.py
+tests/test_expert_team_tools_defensas.py
+tests/test_expert_team_tools_position.py
+tests/test_expert_team_tope_salida.py
+tests/test_expert_team_vendo_o_mantengo.py
+tests/test_expert_team_verdict_label.py

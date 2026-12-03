@@ -1,0 +1,8 @@
+tests/test_thesis_audio_service.py
+tests/test_thesis_audio_tenant_key.py
+tests/test_thesis_auto_ingest.py
+tests/test_thesis_bear_nd_fact_pack.py
+tests/test_thesis_by_version.py
+tests/test_thesis_catalysts_and_bulk_approve.py
+tests/test_thesis_catalysts_cross_tenant_6300.py
+tests/test_thesis_catalysts_edges_6269.py

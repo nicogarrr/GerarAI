@@ -1,0 +1,8 @@
+tests/test_insider_feed_totals.py
+tests/test_insider_filings_pagination.py
+tests/test_insider_filings_query_count.py
+tests/test_insider_fpi_label.py
+tests/test_insider_monitor.py
+tests/test_insider_monitor_bordes.py
+tests/test_insider_operations.py
+tests/test_insider_operations_future.py

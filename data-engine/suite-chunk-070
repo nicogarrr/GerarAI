@@ -1,0 +1,8 @@
+tests/test_connectors_ssrf.py
+tests/test_connectors_xml_entities.py
+tests/test_consenso_52_53_semanas.py
+tests/test_consensus_context.py
+tests/test_consensus_sanity.py
+tests/test_convergence_inference_cutoff.py
+tests/test_corporate_actions_dividends.py
+tests/test_corporate_actions_historical_split.py

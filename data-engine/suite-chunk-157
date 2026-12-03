@@ -1,0 +1,8 @@
+tests/test_kpi_consumer_health.py
+tests/test_kpi_deterministic.py
+tests/test_kpi_extraction_service.py
+tests/test_kpi_grounding_contracts.py
+tests/test_kpi_registry_duplicate_keys.py
+tests/test_kpi_registry_sync_querycount.py
+tests/test_langfuse_client.py
+tests/test_langfuse_env_contract.py

@@ -1,0 +1,7 @@
+tests/test_chat_unknown_ticker.py
+tests/test_chat_unsourced_business_guard.py
+tests/test_chat_variacion_dia_varias_carteras.py
+tests/test_chat_vender_todo_sin_cotizacion.py
+tests/test_chat_vendo_o_mantengo.py
+tests/test_chat_venta_pasada.py
+tests/test_chat_ventas_mas_de_20.py

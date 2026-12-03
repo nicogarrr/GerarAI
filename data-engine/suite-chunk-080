@@ -1,0 +1,9 @@
+tests/test_dca_reglas_propiedades.py
+tests/test_dca_run_error_redaction.py
+tests/test_dca_run_log.py
+tests/test_dca_settings_single_route.py
+tests/test_dca_signal_engine.py
+tests/test_dca_signal_service.py
+tests/test_dca_signals_api.py
+tests/test_dca_una_serie_por_ticker.py
+tests/test_dca_watch_card.py

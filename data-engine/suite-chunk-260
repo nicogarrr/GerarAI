@@ -1,0 +1,8 @@
+tests/test_sec_ifrs_40f.py
+tests/test_sec_ifrs_sin_minoritarios.py
+tests/test_sec_ingest_provenance.py
+tests/test_sec_instancia_filing.py
+tests/test_sec_interest_expense_neto.py
+tests/test_sec_net_debt_sin_deuda.py
+tests/test_sec_news_forms_13dg.py
+tests/test_sec_pacing_bordes.py

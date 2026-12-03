@@ -1,0 +1,7 @@
+tests/test_mutation_gaps_irpf_losses.py
+tests/test_mutation_gaps_modelo720_cash.py
+tests/test_mutation_gaps_modelo720_r3.py
+tests/test_mutation_gaps_paper_costs.py
+tests/test_mutation_gaps_paper_trading.py
+tests/test_mutation_gaps_portfolio_fx.py
+tests/test_mutation_gaps_portfolio_fx_r3.py

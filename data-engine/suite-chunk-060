@@ -1,0 +1,8 @@
+tests/test_companies_driver_terminal.py
+tests/test_companies_ensure_client_identity.py
+tests/test_companies_ensure_currency.py
+tests/test_companies_ensure_currency_subunit.py
+tests/test_companies_ensure_enrichment.py
+tests/test_companies_house.py
+tests/test_companies_house_cadena_limite.py
+tests/test_companies_house_cadena_psc.py

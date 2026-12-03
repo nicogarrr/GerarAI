@@ -1,0 +1,7 @@
+tests/test_transaction_import_bordes.py
+tests/test_transaction_import_chartsheet.py
+tests/test_transaction_import_csv.py
+tests/test_transaction_import_csv_encoding.py
+tests/test_transaction_import_currency.py
+tests/test_transaction_import_decimal_mark.py
+tests/test_transaction_import_excel_numbers.py

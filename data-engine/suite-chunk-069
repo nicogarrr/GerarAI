@@ -1,0 +1,8 @@
+tests/test_concurrency_races.py
+tests/test_config_cors_origins.py
+tests/test_conftest_failed_until_restore.py
+tests/test_conftest_global_state_restore.py
+tests/test_connector_health_recording.py
+tests/test_connector_http_failures_shared.py
+tests/test_connector_openfigi.py
+tests/test_connector_stooq.py

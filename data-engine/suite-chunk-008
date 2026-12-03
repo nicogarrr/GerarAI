@@ -1,0 +1,8 @@
+tests/test_13f_negative_share_count.py
+tests/test_13f_primera_sincronizacion.py
+tests/test_52w_range_split.py
+tests/test_6277_gap_edges.py
+tests/test_acciones_basico_diluido.py
+tests/test_acciones_escala.py
+tests/test_acciones_ultimo_informe.py
+tests/test_acierto_sin_exclusiones_silenciosas.py

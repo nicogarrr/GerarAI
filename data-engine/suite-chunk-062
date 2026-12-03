@@ -1,0 +1,8 @@
+tests/test_companies_search_basics.py
+tests/test_companies_search_fuzzy.py
+tests/test_companies_verify_identity.py
+tests/test_company_alias_bordes.py
+tests/test_company_alias_bordes2.py
+tests/test_company_alias_sources.py
+tests/test_company_calendar_dates.py
+tests/test_company_calendar_row_shape.py

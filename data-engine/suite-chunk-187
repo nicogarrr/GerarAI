@@ -1,0 +1,8 @@
+tests/test_net_debt_short_term_investments.py
+tests/test_news_aliases_asts.py
+tests/test_news_aliases_otros.py
+tests/test_news_aliases_personas.py
+tests/test_news_aliases_relacionadas.py
+tests/test_news_connector_provenance.py
+tests/test_news_dedup_batch.py
+tests/test_news_detect_ticker_prefilter.py

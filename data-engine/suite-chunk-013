@@ -1,0 +1,8 @@
+tests/test_alerts_patch_rule_gaps.py
+tests/test_alerts_queue.py
+tests/test_alerts_route_gaps.py
+tests/test_alerts_rules_crud_route.py
+tests/test_alerts_rules_legacy_rows.py
+tests/test_alerts_stub_defaults.py
+tests/test_alerts_telegram_status_route.py
+tests/test_alerts_telegram_subscriptions.py

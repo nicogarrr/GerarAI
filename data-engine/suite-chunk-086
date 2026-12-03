@@ -1,0 +1,7 @@
+tests/test_dividend_equity_guards.py
+tests/test_dividend_ingestion.py
+tests/test_dividend_minor_unit_currency.py
+tests/test_dividend_projection.py
+tests/test_dividend_projection_pending_pay.py
+tests/test_dividend_projection_same_slot.py
+tests/test_dividend_records_collapse.py

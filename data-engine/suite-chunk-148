@@ -1,0 +1,9 @@
+tests/test_ipo_calendar.py
+tests/test_ipo_calendar_cache.py
+tests/test_ipo_calendar_stale_revalidate.py
+tests/test_ipo_cross_month_dedup.py
+tests/test_ipo_date_status.py
+tests/test_ipo_payload_shape.py
+tests/test_ipo_row_contract.py
+tests/test_ipo_stale_notice.py
+tests/test_ir_content_guard.py

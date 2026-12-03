@@ -1,0 +1,10 @@
+tests/test_cnmv_ps_v3_coverage.py
+tests/test_cnmv_rows_without_tbody.py
+tests/test_cnmv_sec_health_wiring.py
+tests/test_cnmv_shorts_fetch_edges.py
+tests/test_cnmv_v4_audit.py
+tests/test_cnmv_v6_audit.py
+tests/test_coalesce_on_success.py
+tests/test_coherent_debt.py
+tests/test_coherent_wacc.py
+tests/test_colas_presupuesto_valoraciones.py

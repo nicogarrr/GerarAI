@@ -1,0 +1,8 @@
+tests/test_calendar_stale_notice.py
+tests/test_cambio_tesis_claims_propios.py
+tests/test_canonical_fair_value_consistency.py
+tests/test_capex_normalizacion_tope_margen_real.py
+tests/test_capex_outflow_sign.py
+tests/test_capm_point_in_time.py
+tests/test_cash_burn_base_rate.py
+tests/test_cash_delta_as_of.py

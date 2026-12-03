@@ -1,0 +1,9 @@
+tests/test_r5_tasa_base_divisa.py
+tests/test_r5_tesis2_sotp_porque.py
+tests/test_r5_valor3_per_meses_completos.py
+tests/test_r5_valor3_vj_sin_motivo.py
+tests/test_radar_scan_enqueued_once.py
+tests/test_rag_activation.py
+tests/test_rag_evals_contracts.py
+tests/test_rag_fastembed_breaker.py
+tests/test_rag_golden_dataset.py

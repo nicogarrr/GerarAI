@@ -1,0 +1,7 @@
+tests/test_cold_endpoints_skip_scan.py
+tests/test_comisiones_peniques_chat.py
+tests/test_command_injection_export.py
+tests/test_commodity_engine.py
+tests/test_commodity_sensitivity.py
+tests/test_common_sessions_row_count.py
+tests/test_companies_basics_query_count.py

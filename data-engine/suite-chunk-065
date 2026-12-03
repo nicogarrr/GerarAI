@@ -1,0 +1,8 @@
+tests/test_company_events_partial_coverage.py
+tests/test_company_events_service.py
+tests/test_company_filings_columns.py
+tests/test_company_filings_dates.py
+tests/test_company_filings_sec_caida_memoria.py
+tests/test_company_filings_shape.py
+tests/test_company_filings_time_budget.py
+tests/test_company_framework.py

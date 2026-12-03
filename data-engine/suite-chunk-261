@@ -1,0 +1,9 @@
+tests/test_sec_persist_validated_cik.py
+tests/test_sec_quarter_history_preservation.py
+tests/test_sec_quarterly_ingestion.py
+tests/test_sec_refresh_unchanged_skip.py
+tests/test_sec_resilience.py
+tests/test_sec_share_scale.py
+tests/test_sec_singleflight.py
+tests/test_sec_snapshot_mode.py
+tests/test_sec_tags_wacc_inputs.py

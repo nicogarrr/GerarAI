@@ -1,0 +1,7 @@
+tests/test_r5_perf2_tesis_hechos_en_bloque.py
+tests/test_r5_perf_comparables_sin_metricas.py
+tests/test_r5_perf_consenso_documento_una_vez.py
+tests/test_r5_perf_splits_una_vez.py
+tests/test_r5_salud_sector_desconocido.py
+tests/test_r5_sinsat_sin_satelites.py
+tests/test_r5_sotp_divisa_informes.py

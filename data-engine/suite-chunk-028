@@ -1,0 +1,9 @@
+tests/test_caja2_fail_closed.py
+tests/test_caja2_linkbase_embebido.py
+tests/test_caja_deuda_garantizada.py
+tests/test_caja_deuda_v1.py
+tests/test_caja_gestoras_sic.py
+tests/test_caja_saldos_viejos.py
+tests/test_calculated_metrics.py
+tests/test_calendar_dividend_zero.py
+tests/test_calendar_estimate_count.py

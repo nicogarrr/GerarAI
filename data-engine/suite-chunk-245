@@ -1,0 +1,8 @@
+tests/test_response_cache_gaps.py
+tests/test_resultado_operativo_derivado.py
+tests/test_resumen_diario_formato_es.py
+tests/test_resumen_diario_una_posicion.py
+tests/test_retention_service.py
+tests/test_retention_service_run.py
+tests/test_retired_storage_scripts.py
+tests/test_retitle_sec_news_es.py

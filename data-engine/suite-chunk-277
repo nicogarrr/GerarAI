@@ -1,0 +1,8 @@
+tests/test_tax_interest_0027.py
+tests/test_tax_irpf_filing.py
+tests/test_tax_loss_carry_estimate.py
+tests/test_tax_modelo720_cash_zero_flag.py
+tests/test_tax_modelo720_file.py
+tests/test_tax_modelo720_file_bordes.py
+tests/test_tax_modelo720_q4.py
+tests/test_tax_modelo720_service.py

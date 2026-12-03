@@ -1,0 +1,8 @@
+tests/test_company_catalog_invalidation.py
+tests/test_company_catalog_pin.py
+tests/test_company_catalog_query_count.py
+tests/test_company_changes_service.py
+tests/test_company_dividends_route.py
+tests/test_company_dividends_window_gaps.py
+tests/test_company_domicile.py
+tests/test_company_enrichment_service.py

@@ -1,0 +1,8 @@
+tests/test_chat_advice_not_order.py
+tests/test_chat_alert_request.py
+tests/test_chat_alertas_avisos_abiertos.py
+tests/test_chat_alertas_criterio_tesis.py
+tests/test_chat_alertas_reglas_legibles.py
+tests/test_chat_anio_no_es_cantidad.py
+tests/test_chat_average_cost_question.py
+tests/test_chat_barata_empresa_nombrada.py

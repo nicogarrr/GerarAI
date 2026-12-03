@@ -1,0 +1,8 @@
+tests/test_shorts_cache_timestamp.py
+tests/test_shorts_cached_date.py
+tests/test_shorts_interest_date.py
+tests/test_shorts_settlement_stale.py
+tests/test_sic_classification_lookup_sweep.py
+tests/test_sic_submissions_shape.py
+tests/test_single_flight_key_stats_history_6304.py
+tests/test_slow_query_bordes.py

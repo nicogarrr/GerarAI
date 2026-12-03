@@ -1,0 +1,9 @@
+tests/test_cnmv_invalid_percent_health.py
+tests/test_cnmv_mapping.py
+tests/test_cnmv_nod_connector.py
+tests/test_cnmv_nod_ingestion.py
+tests/test_cnmv_nod_v2_audit.py
+tests/test_cnmv_nod_v3_coverage.py
+tests/test_cnmv_ps_connector.py
+tests/test_cnmv_ps_ingestion.py
+tests/test_cnmv_ps_v2_audit.py

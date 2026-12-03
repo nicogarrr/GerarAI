@@ -1,0 +1,8 @@
+tests/test_sharpe_backtest_contract.py
+tests/test_sharpe_inference.py
+tests/test_short_async_redis.py
+tests/test_short_interest_connector.py
+tests/test_short_interest_connector_bordes.py
+tests/test_short_interest_numeric_integrity.py
+tests/test_short_positions_service_bordes.py
+tests/test_shorts_alert_formato_es.py

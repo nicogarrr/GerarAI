@@ -1,0 +1,7 @@
+tests/test_intelligence_cierres_por_core.py
+tests/test_intelligence_cierres_una_lectura.py
+tests/test_intelligence_correlaciones_sin_orm_en_bucle.py
+tests/test_intelligence_filas_por_posicion.py
+tests/test_intelligence_pipeline.py
+tests/test_intelligence_prior_close_lateral.py
+tests/test_intelligence_retornos_una_pasada.py

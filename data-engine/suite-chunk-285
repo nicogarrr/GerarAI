@@ -1,0 +1,9 @@
+tests/test_thesis_catalysts_gaps.py
+tests/test_thesis_change_identity.py
+tests/test_thesis_change_types.py
+tests/test_thesis_changes_feed.py
+tests/test_thesis_comments.py
+tests/test_thesis_consensus_edges.py
+tests/test_thesis_consensus_service.py
+tests/test_thesis_context_batch.py
+tests/test_thesis_crud_tenant.py

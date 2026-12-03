@@ -1,0 +1,7 @@
+tests/test_market_refresh.py
+tests/test_market_refresh_bordes.py
+tests/test_market_refresh_breaker_freshness.py
+tests/test_market_refresh_fecha_madrid.py
+tests/test_market_refresh_orquestacion_bordes.py
+tests/test_market_refresh_proveedores.py
+tests/test_market_refresh_providers_bordes.py

@@ -1,0 +1,8 @@
+tests/test_tesis_huecos_puente.py
+tests/test_tesis_metodos_alternativos.py
+tests/test_tesis_v2_hallazgos.py
+tests/test_text_clip.py
+tests/test_textos_en_blanco_lecciones_promesas.py
+tests/test_themes_return_finite.py
+tests/test_thesis_api_publication_gate.py
+tests/test_thesis_approval.py

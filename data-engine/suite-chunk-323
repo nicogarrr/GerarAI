@@ -1,0 +1,7 @@
+tests/test_worker_scan_dca_corpus_actors.py
+tests/test_worker_session_bespoke.py
+tests/test_worker_session_error_structured.py
+tests/test_worker_sync_ibkr_flex.py
+tests/test_worker_sync_official_closes.py
+tests/test_worker_ticker_news_universe.py
+tests/test_worker_uncovered_actors.py

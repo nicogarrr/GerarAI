@@ -1,0 +1,9 @@
+tests/fuzz/test_schemathesis_api.py
+tests/fuzz/test_schemathesis_r3.py
+tests/fuzz/test_schemathesis_stateful.py
+tests/property/test_prop_currency_units.py
+tests/property/test_prop_dca_engine.py
+tests/property/test_prop_irpf.py
+tests/property/test_prop_margin.py
+tests/property/test_prop_modelo720.py
+tests/property/test_prop_portfolio_returns.py

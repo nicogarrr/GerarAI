@@ -1,0 +1,8 @@
+tests/test_local_today_madrid.py
+tests/test_lock_torch_family.py
+tests/test_log_calendar_feed_token_redaction.py
+tests/test_log_redaction_bordes.py
+tests/test_log_redaction_filter.py
+tests/test_log_redaction_quoted_and_bare_tokens.py
+tests/test_log_secret_redaction.py
+tests/test_long_term_declared_inputs.py

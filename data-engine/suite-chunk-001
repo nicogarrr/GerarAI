@@ -1,0 +1,6 @@
+tests/property/test_prop_tax_fifo.py
+tests/property/test_prop_tax_fifo_conservation.py
+tests/property/test_prop_tearsheet_weights.py
+tests/property/test_prop_valuation_fair_value.py
+tests/release_thesis_matrix/test_matrix.py
+tests/test_0017_destructive_migration_documented.py

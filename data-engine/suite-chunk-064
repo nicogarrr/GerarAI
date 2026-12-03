@@ -1,0 +1,7 @@
+tests/test_company_enrichment_service_extra.py
+tests/test_company_enrichment_sic_fallback.py
+tests/test_company_eps_future_period.py
+tests/test_company_events_bordes.py
+tests/test_company_events_eps_identity.py
+tests/test_company_events_missing_calendar.py
+tests/test_company_events_numeric_values.py

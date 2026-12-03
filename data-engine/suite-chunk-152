@@ -1,0 +1,8 @@
+tests/test_key_stats_cached_earnings.py
+tests/test_key_stats_future_closes.py
+tests/test_key_stats_gaps.py
+tests/test_key_stats_invalid_values.py
+tests/test_key_stats_pence.py
+tests/test_knowledge_analysis.py
+tests/test_knowledge_bounds_abstention.py
+tests/test_knowledge_chat.py

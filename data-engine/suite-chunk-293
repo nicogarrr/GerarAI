@@ -1,0 +1,8 @@
+tests/test_thesis_pct_es.py
+tests/test_thesis_pdf_export.py
+tests/test_thesis_pending_inputs.py
+tests/test_thesis_pending_nd_without_base.py
+tests/test_thesis_pendings_sources.py
+tests/test_thesis_preclaim_failure.py
+tests/test_thesis_professional_fields.py
+tests/test_thesis_projection.py

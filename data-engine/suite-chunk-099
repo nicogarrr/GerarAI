@@ -1,0 +1,8 @@
+tests/test_error_tracking.py
+tests/test_escenarios_mecanicos_historial.py
+tests/test_esef.py
+tests/test_esef_apertura_dia_siguiente.py
+tests/test_esef_beneficio_atribuible.py
+tests/test_esef_connector_parsing.py
+tests/test_esef_cross_border_identity.py
+tests/test_esef_fact_quarantine.py

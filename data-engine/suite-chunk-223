@@ -1,0 +1,9 @@
+tests/test_privacy_bordes.py
+tests/test_privacy_dead_tables_purge.py
+tests/test_privacy_export_extended.py
+tests/test_privacy_routes.py
+tests/test_private_cache_tenant_fail_closed.py
+tests/test_prod_compose.py
+tests/test_prod_env_example_contract.py
+tests/test_prod_hardening.py
+tests/test_promesas_conciliar_sin_duplicar.py

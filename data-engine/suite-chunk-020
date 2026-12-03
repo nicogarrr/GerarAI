@@ -1,0 +1,8 @@
+tests/test_audit_hardening.py
+tests/test_audit_logs_route.py
+tests/test_auth_failure_limit_client_ip.py
+tests/test_auth_failure_limit_shared_ip.py
+tests/test_auth_principal_edge_cases.py
+tests/test_auth_redis_bounded_timeouts.py
+tests/test_auth_required_everywhere.py
+tests/test_auth_signature_input.py

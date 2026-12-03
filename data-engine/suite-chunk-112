@@ -1,0 +1,8 @@
+tests/test_fact_reporting_currency.py
+tests/test_fact_source_links.py
+tests/test_facts_source_link.py
+tests/test_fair_value_cache.py
+tests/test_fair_value_empty_thesis_import.py
+tests/test_fair_value_output_projection.py
+tests/test_fair_value_precedence.py
+tests/test_fair_value_projection.py

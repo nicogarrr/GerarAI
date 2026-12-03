@@ -1,0 +1,9 @@
+tests/test_dca_watch_card_huecos.py
+tests/test_dca_zone_visits.py
+tests/test_dcf_ciclicas_ciclo_medio.py
+tests/test_dcf_equity_bridge.py
+tests/test_dcf_fcf_margin_normalization.py
+tests/test_dcf_fcff.py
+tests/test_dcf_implied_growth_line.py
+tests/test_dcf_revenue_base_ttm.py
+tests/test_dcf_sbc_line.py

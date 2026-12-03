@@ -1,0 +1,7 @@
+tests/test_market_day_wiring.py
+tests/test_market_honesty_contracts.py
+tests/test_market_index_numeric_integrity.py
+tests/test_market_movers.py
+tests/test_market_observation_integrity.py
+tests/test_market_observation_query_count.py
+tests/test_market_observation_refresh_edges.py

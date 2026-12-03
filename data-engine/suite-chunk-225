@@ -1,0 +1,9 @@
+tests/test_propicks_gems.py
+tests/test_propicks_gems_eligible_work.py
+tests/test_propicks_gems_price_bound.py
+tests/test_propicks_momentum_asof_f370.py
+tests/test_propicks_momentum_batch.py
+tests/test_propicks_pg_lateral_branch.py
+tests/test_propicks_prices.py
+tests/test_propicks_radar_batch.py
+tests/test_propicks_radar_job.py

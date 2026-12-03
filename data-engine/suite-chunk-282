@@ -1,0 +1,8 @@
+tests/test_tenant_llm_unknown_provider.py
+tests/test_tenant_opencode_go.py
+tests/test_tenant_release_matrix.py
+tests/test_tenant_scoped_uniques.py
+tests/test_tenant_status_gate.py
+tests/test_terminal_document_projection.py
+tests/test_terminal_projection_review.py
+tests/test_tesis_fuentes_siempre.py

@@ -1,0 +1,9 @@
+tests/test_export_year_gaps.py
+tests/test_export_year_journal_dec31.py
+tests/test_extended_quote.py
+tests/test_extended_quote_listing_fallback.py
+tests/test_externa_queue.py
+tests/test_extract_document_kpis_actor.py
+tests/test_f352_revenue_tag_variants.py
+tests/test_f353_fiscal_calendar_change.py
+tests/test_f364_ibkr_duplicate_ids_in_file.py

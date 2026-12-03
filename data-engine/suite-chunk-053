@@ -1,0 +1,9 @@
+tests/test_chat_ticker_catalog.py
+tests/test_chat_ticker_global.py
+tests/test_chat_ticker_performance_gaps.py
+tests/test_chat_ticker_sin_sufijo.py
+tests/test_chat_total_deadline.py
+tests/test_chat_trade_order_subject.py
+tests/test_chat_ultima_compra.py
+tests/test_chat_ultima_venta.py
+tests/test_chat_ultimas_operaciones.py

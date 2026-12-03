@@ -1,0 +1,8 @@
+tests/test_chat_account_fees_cash.py
+tests/test_chat_account_history.py
+tests/test_chat_account_plan.py
+tests/test_chat_account_ranking.py
+tests/test_chat_account_saved_screens.py
+tests/test_chat_account_sell_all.py
+tests/test_chat_account_withholding.py
+tests/test_chat_account_year.py

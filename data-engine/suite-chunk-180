@@ -1,0 +1,9 @@
+tests/test_migration_contracts.py
+tests/test_migration_logging_survives.py
+tests/test_migrations.py
+tests/test_misc_connectors_health_wiring.py
+tests/test_moat_checklist.py
+tests/test_moat_classification.py
+tests/test_moat_evidence_traceability.py
+tests/test_moat_framework.py
+tests/test_moat_profile.py

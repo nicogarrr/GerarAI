@@ -1,0 +1,8 @@
+tests/test_thesis_valuation_basis_f394.py
+tests/test_thesis_votes.py
+tests/test_thesis_warning_only_controls.py
+tests/test_thesis_withhold_inferred.py
+tests/test_thesis_zone_query_batching.py
+tests/test_thin_routes_batch1.py
+tests/test_thin_routes_batch10.py
+tests/test_thin_routes_batch11.py

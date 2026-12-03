@@ -1,0 +1,9 @@
+tests/test_screener_real_veracity.py
+tests/test_screener_service.py
+tests/test_screener_vendors.py
+tests/test_screeners_lists_route.py
+tests/test_screeners_real_route.py
+tests/test_search_empty_account.py
+tests/test_sec_alcance_conceptos_distintos.py
+tests/test_sec_annual_anchors.py
+tests/test_sec_annual_duration_filter.py

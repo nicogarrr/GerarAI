@@ -1,0 +1,7 @@
+tests/test_0093_paper_trade_costs_migration.py
+tests/test_0094_paper_trade_corporate_actions_migration.py
+tests/test_0101_web_push_migration.py
+tests/test_0103_upgrade_bloqueos_prod.py
+tests/test_0114_fk_ondelete.py
+tests/test_0115_tenant_nullable.py
+tests/test_0117_fk_child_indexes.py

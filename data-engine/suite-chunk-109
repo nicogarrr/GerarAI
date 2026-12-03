@@ -1,0 +1,8 @@
+tests/test_expert_team_workflow.py
+tests/test_export_cash_transactions.py
+tests/test_export_contributions_complete.py
+tests/test_export_csv_control.py
+tests/test_export_diario_ordenado.py
+tests/test_export_exported_at_madrid.py
+tests/test_export_journal_csv.py
+tests/test_export_position_currency.py

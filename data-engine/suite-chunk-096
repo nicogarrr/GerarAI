@@ -1,0 +1,8 @@
+tests/test_edgartools_ownership_bordes.py
+tests/test_edgartools_snapshot_path_safety.py
+tests/test_edgartools_thirteenf_edges.py
+tests/test_edit_transaction_keeps_provenance.py
+tests/test_eight_k_date_provenance.py
+tests/test_eight_k_digest.py
+tests/test_eight_k_digest_query_count.py
+tests/test_email_alert_consent_boundaries.py

@@ -1,0 +1,7 @@
+tests/test_chat_portfolio_overview.py
+tests/test_chat_portfolio_questions.py
+tests/test_chat_portfolio_routing_gaps.py
+tests/test_chat_posicion_otra_singular.py
+tests/test_chat_posiciones_perdidas.py
+tests/test_chat_position_question_gaps.py
+tests/test_chat_position_risk_context.py

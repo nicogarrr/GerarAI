@@ -1,0 +1,8 @@
+tests/test_analyst_note_collector.py
+tests/test_analyst_note_collector_bordes.py
+tests/test_analyst_note_collector_puros.py
+tests/test_analyst_note_service.py
+tests/test_analyst_notes_api.py
+tests/test_analyst_notes_ranked_firms.py
+tests/test_analyst_passages_query_count.py
+tests/test_analyst_peer_work_count.py

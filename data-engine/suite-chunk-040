@@ -1,0 +1,7 @@
+tests/test_chat_dividends_named_company.py
+tests/test_chat_dividends_year.py
+tests/test_chat_doctrine_portfolio_mixed.py
+tests/test_chat_doctrine_sources_author_tokens.py
+tests/test_chat_draft_lead_and_fallback_error.py
+tests/test_chat_efectivo_alcanza.py
+tests/test_chat_efectivo_alcanza_divisas.py

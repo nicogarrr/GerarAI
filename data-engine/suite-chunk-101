@@ -1,0 +1,9 @@
+tests/test_esef_shares_import.py
+tests/test_esef_weekly_reingest.py
+tests/test_estimaciones_prensa_divisa.py
+tests/test_estimate_accuracy.py
+tests/test_estimate_accuracy_extreme.py
+tests/test_estimate_base_rates.py
+tests/test_estimate_base_rates_pit.py
+tests/test_etf_conflicting_weights.py
+tests/test_etf_future_snapshot.py

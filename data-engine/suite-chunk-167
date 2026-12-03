@@ -1,0 +1,8 @@
+tests/test_long_term_reverse_dcf_adr_fx.py
+tests/test_long_term_split_adjustment.py
+tests/test_long_term_zero_revenue_reverse_dcf.py
+tests/test_lse_paris_quote_currency.py
+tests/test_macro_calendar.py
+tests/test_macro_calendar_cache_freshness.py
+tests/test_macro_calendar_routes.py
+tests/test_macro_connectors_health_wiring.py

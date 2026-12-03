@@ -1,0 +1,7 @@
+tests/test_official_catalysts_bordes.py
+tests/test_official_catalysts_mencion_wire.py
+tests/test_official_closes_isolation.py
+tests/test_official_sources_manifest.py
+tests/test_offline_eval_fixtures.py
+tests/test_offline_eval_gates.py
+tests/test_offline_run1_replay.py

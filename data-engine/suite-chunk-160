@@ -1,0 +1,9 @@
+tests/test_library_like_literal.py
+tests/test_listing_currency.py
+tests/test_listing_delisting.py
+tests/test_llm_402_429_sin_reintento.py
+tests/test_llm_adapters_gaps.py
+tests/test_llm_availability.py
+tests/test_llm_background_quota_breaker.py
+tests/test_llm_base_gaps.py
+tests/test_llm_cache_rejected_eviction.py

@@ -1,0 +1,9 @@
+tests/test_refresh_rss_time_budget.py
+tests/test_regenerar_sin_modelo.py
+tests/test_rehearsal_build_workers.py
+tests/test_rehearsal_context.py
+tests/test_rehearsal_docker_build.py
+tests/test_rehearsal_guard.py
+tests/test_rehearsal_preflight.py
+tests/test_rehearsal_smoke.py
+tests/test_reindex_knowledge_library.py

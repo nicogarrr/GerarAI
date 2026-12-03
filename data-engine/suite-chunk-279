@@ -1,0 +1,10 @@
+tests/test_tax_treaties_and_isin.py
+tests/test_tax_treaty_ca.py
+tests/test_tax_treaty_cn_gb.py
+tests/test_tax_treaty_eu.py
+tests/test_tax_treaty_hk.py
+tests/test_tax_wash_sale_eur.py
+tests/test_tax_wash_sale_manual.py
+tests/test_tax_zero_cost_buy_flag.py
+tests/test_taxes_routes.py
+tests/test_tearsheet_drawdown_initial_wealth_f367.py

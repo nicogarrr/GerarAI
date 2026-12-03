@@ -1,0 +1,8 @@
+tests/test_knowledge_chat_retrieval.py
+tests/test_knowledge_collection_name.py
+tests/test_knowledge_corpus_ingest_async.py
+tests/test_knowledge_delete.py
+tests/test_knowledge_document_search.py
+tests/test_knowledge_document_ticker.py
+tests/test_knowledge_error_redaction.py
+tests/test_knowledge_extraction_actor.py

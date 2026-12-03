@@ -1,0 +1,9 @@
+tests/test_thesis_markdown_branch_gaps.py
+tests/test_thesis_memo.py
+tests/test_thesis_memo_es.py
+tests/test_thesis_memo_no_internal_routes.py
+tests/test_thesis_memo_terms_es.py
+tests/test_thesis_narrative_llm.py
+tests/test_thesis_news_input_cache.py
+tests/test_thesis_news_narrative.py
+tests/test_thesis_origin_oficial_inferido.py

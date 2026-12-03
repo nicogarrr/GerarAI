@@ -1,0 +1,8 @@
+tests/test_catalyst_basis_es.py
+tests/test_catalyst_calendar.py
+tests/test_catalyst_calendar_bordes.py
+tests/test_catalyst_column_alignment.py
+tests/test_catalyst_future_period.py
+tests/test_catalyst_inference_6298.py
+tests/test_catalyst_submissions_shape.py
+tests/test_catalysts_edgar_caido.py

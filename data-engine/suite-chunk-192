@@ -1,0 +1,8 @@
+tests/test_news_translation_bordes.py
+tests/test_news_translation_resumen_bordes.py
+tests/test_news_two_speed.py
+tests/test_no_exception_text_in_payloads.py
+tests/test_no_hardcoded_credentials.py
+tests/test_no_lookahead.py
+tests/test_nota_memoria_ambito_empresa.py
+tests/test_nota_tesis.py

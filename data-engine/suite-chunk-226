@@ -1,0 +1,8 @@
+tests/test_propicks_radar_quality.py
+tests/test_propicks_radar_route.py
+tests/test_propicks_radar_scan_actor.py
+tests/test_propicks_radar_store.py
+tests/test_propicks_review.py
+tests/test_propicks_roundtrip_nd.py
+tests/test_propicks_route_branches.py
+tests/test_propicks_run_detail_price_read.py

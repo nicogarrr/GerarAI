@@ -1,0 +1,8 @@
+tests/test_analyst_yahoo.py
+tests/test_analytics_endpoints.py
+tests/test_annual_fiscal_year_52_53.py
+tests/test_annual_report_exhibits.py
+tests/test_annual_report_exhibits_edges.py
+tests/test_annualization_short_window.py
+tests/test_arrendamientos_ifrs_sec.py
+tests/test_aseguradora_entradas_derivadas.py

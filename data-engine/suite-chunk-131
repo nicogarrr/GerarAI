@@ -1,0 +1,7 @@
+tests/test_ibkr_flex_amount_bounds.py
+tests/test_ibkr_flex_client.py
+tests/test_ibkr_flex_date_order.py
+tests/test_ibkr_flex_log_redaction.py
+tests/test_ibkr_flex_missing_date_notice.py
+tests/test_ibkr_flex_negative_price.py
+tests/test_ibkr_flex_non_share_rows.py

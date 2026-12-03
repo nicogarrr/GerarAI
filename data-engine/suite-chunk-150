@@ -1,0 +1,8 @@
+tests/test_issuer_reports_bordes.py
+tests/test_issuer_reports_multilingual.py
+tests/test_itu_listing_connector.py
+tests/test_itu_listing_connector_gaps.py
+tests/test_itu_record_parser.py
+tests/test_jev_alert_ingest.py
+tests/test_jev_decisions.py
+tests/test_jev_fallback_status.py

@@ -1,0 +1,9 @@
+tests/test_etf_vintage_regression.py
+tests/test_eval_cerebro_bench.py
+tests/test_eval_cerebro_harness.py
+tests/test_eval_gate_contracts.py
+tests/test_events_connectors_health_wiring.py
+tests/test_evidence_contract.py
+tests/test_evidence_evals.py
+tests/test_ex991_tables.py
+tests/test_excel_import_limit_message.py

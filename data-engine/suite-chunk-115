@@ -1,0 +1,8 @@
+tests/test_filing_yoy_service.py
+tests/test_filtro_estado_desconocido.py
+tests/test_financial_calculations.py
+tests/test_financial_health.py
+tests/test_financial_ingestion_compuestos_bordes.py
+tests/test_financial_ingestion_db_bordes.py
+tests/test_financial_ingestion_helpers.py
+tests/test_financial_ingestion_helpers_bordes.py

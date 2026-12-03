@@ -1,0 +1,8 @@
+tests/test_finnhub_profile_backfill.py
+tests/test_finnhub_profile_redis_edges.py
+tests/test_finnhub_universe_metrics.py
+tests/test_finra_file_date_match.py
+tests/test_finra_page_shape.py
+tests/test_fiscal_label_dei.py
+tests/test_fiscal_label_distinct_exercises.py
+tests/test_fixed_host_http_clients.py

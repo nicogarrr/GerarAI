@@ -1,0 +1,7 @@
+tests/test_shared_read_mutants_6244.py
+tests/test_shared_rules_and_email_dispatch_6297.py
+tests/test_shared_statements_private_sources.py
+tests/test_shareholder_irr.py
+tests/test_shareholder_irr_service.py
+tests/test_shareholder_irr_service_bordes.py
+tests/test_shareholder_irr_service_ramas.py

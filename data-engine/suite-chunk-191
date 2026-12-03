@@ -1,0 +1,9 @@
+tests/test_news_service.py
+tests/test_news_story_cluster.py
+tests/test_news_story_cluster_index.py
+tests/test_news_story_cluster_rules.py
+tests/test_news_summary_translation.py
+tests/test_news_tenant_company_date_index.py
+tests/test_news_ticker_evidence.py
+tests/test_news_ticker_filter.py
+tests/test_news_tickers_filter.py

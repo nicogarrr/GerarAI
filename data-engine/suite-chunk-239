@@ -1,0 +1,9 @@
+tests/test_recopilador_parcial.py
+tests/test_red_team_service.py
+tests/test_red_team_sin_avisos.py
+tests/test_redis_auth_clients.py
+tests/test_redis_caching.py
+tests/test_redis_client_shared.py
+tests/test_redis_no_retry_guard.py
+tests/test_redis_outage_503_logging.py
+tests/test_redis_retry_contract.py

@@ -1,0 +1,9 @@
+tests/test_esef_ingestion.py
+tests/test_esef_issuer_http_status.py
+tests/test_esef_issuer_mapping.py
+tests/test_esef_issuer_mapping_bordes.py
+tests/test_esef_issuer_pagination.py
+tests/test_esef_ixbrl.py
+tests/test_esef_rate_limit.py
+tests/test_esef_refresh_unchanged_skip.py
+tests/test_esef_shares.py

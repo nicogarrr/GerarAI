@@ -1,0 +1,8 @@
+tests/test_csrf_malformed_signature.py
+tests/test_csrf_protection.py
+tests/test_csrf_telegram_relay.py
+tests/test_currency_iso_codes.py
+tests/test_currency_ledger.py
+tests/test_currency_ledger_by_currency.py
+tests/test_currency_ledger_pence.py
+tests/test_custom_llm_egress_guard.py

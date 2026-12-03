@@ -1,0 +1,6 @@
+tests/test_0084_knowledge_document_ticker_migration.py
+tests/test_0085_thesis_invalidation_rules_migration.py
+tests/test_0086_journal_transaction_link_migration.py
+tests/test_0089_ibkr_connections_migration.py
+tests/test_0090_paper_proposal_currency_migration.py
+tests/test_0092_schedule13dg_migration.py

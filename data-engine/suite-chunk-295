@@ -1,0 +1,9 @@
+tests/test_thesis_rules_per_share_split.py
+tests/test_thesis_rules_split.py
+tests/test_thesis_run_guard.py
+tests/test_thesis_scenarios.py
+tests/test_thesis_sec_identity_guard.py
+tests/test_thesis_service_fields.py
+tests/test_thesis_shadow.py
+tests/test_thesis_shadow_edges.py
+tests/test_thesis_share_404_6282.py

@@ -1,0 +1,8 @@
+tests/test_corporate_actions_ratio_cero.py
+tests/test_corporate_actions_service.py
+tests/test_corporate_actions_split_scope.py
+tests/test_corporate_actions_veracity.py
+tests/test_corpus_ingestion_service.py
+tests/test_correlaciones_numpy_paridad.py
+tests/test_correlations_exact_cache.py
+tests/test_correlations_perf.py

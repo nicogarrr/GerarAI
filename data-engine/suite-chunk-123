@@ -1,0 +1,8 @@
+tests/test_gdelt_pacing.py
+tests/test_gdelt_payload_shape.py
+tests/test_gemini_interactive_fallback.py
+tests/test_generate_missing_theses_script.py
+tests/test_get_with_retry_contract.py
+tests/test_gitleaks_custom_rules.py
+tests/test_global_destination_owner_only.py
+tests/test_global_pacing_local_fallback_nonblocking.py

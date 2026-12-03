@@ -1,0 +1,7 @@
+tests/test_portfolio_positions_route.py
+tests/test_portfolio_prices_patch_route.py
+tests/test_portfolio_proactivity.py
+tests/test_portfolio_quality_company_budget.py
+tests/test_portfolio_quality_snapshot_work.py
+tests/test_portfolio_quote_missing.py
+tests/test_portfolio_quote_missing_two_trades.py

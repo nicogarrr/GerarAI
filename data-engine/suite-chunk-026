@@ -1,0 +1,8 @@
+tests/test_bridge_cash_currency.py
+tests/test_build_esef_snapshots.py
+tests/test_build_sec_snapshots.py
+tests/test_bulk_approve_theses_script.py
+tests/test_bulk_tenant_key_guard.py
+tests/test_ca_insider_ingestion.py
+tests/test_ca_insider_payload_shape.py
+tests/test_ca_uk_insiders_health_wiring.py

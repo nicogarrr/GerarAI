@@ -1,0 +1,8 @@
+tests/test_ebitda_componentes.py
+tests/test_ecb_history_csv_formato.py
+tests/test_ecb_history_nonfinite.py
+tests/test_ecb_history_sync_boundaries.py
+tests/test_ecb_minor_unit_aliases.py
+tests/test_ecb_shared_async_bridge.py
+tests/test_edgar_cik_validation.py
+tests/test_edgar_transport_shared.py

@@ -1,0 +1,7 @@
+tests/test_umbral_invalidacion_decimales.py
+tests/test_umbral_invalidacion_desborda.py
+tests/test_umbral_invalidacion_subdesborda.py
+tests/test_units_to_fraction.py
+tests/test_universal_search.py
+tests/test_universal_search_bordes.py
+tests/test_universal_search_bordes2.py

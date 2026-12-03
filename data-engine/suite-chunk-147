@@ -1,0 +1,9 @@
+tests/test_investor_profiles.py
+tests/test_investor_sync.py
+tests/test_investor_videos.py
+tests/test_investor_videos_stream_edges.py
+tests/test_investors.py
+tests/test_investors_aiterminal.py
+tests/test_investors_batched.py
+tests/test_investors_read_routes.py
+tests/test_investors_route_gaps.py

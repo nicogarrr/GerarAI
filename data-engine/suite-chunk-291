@@ -1,0 +1,8 @@
+tests/test_thesis_invalidation_rules.py
+tests/test_thesis_job_live_progress.py
+tests/test_thesis_job_redelivery.py
+tests/test_thesis_job_wacc_wiring.py
+tests/test_thesis_jobs.py
+tests/test_thesis_jobs_audio_route.py
+tests/test_thesis_knowledge_sync.py
+tests/test_thesis_margin_serialization.py

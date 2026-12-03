@@ -1,0 +1,8 @@
+tests/test_chat_ranking_sin_cotizacion.py
+tests/test_chat_realizado_todos_los_anos.py
+tests/test_chat_rejected_not_cached.py
+tests/test_chat_remember_note.py
+tests/test_chat_rentabilidad_este_anio.py
+tests/test_chat_retenciones_peniques.py
+tests/test_chat_riesgo_varias_carteras.py
+tests/test_chat_routing_biblioteca.py

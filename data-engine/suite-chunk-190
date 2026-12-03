@@ -1,0 +1,8 @@
+tests/test_news_portada_press_wire.py
+tests/test_news_position_change_cluster.py
+tests/test_news_public_marker.py
+tests/test_news_related_tickers.py
+tests/test_news_relevance.py
+tests/test_news_relevance_cap.py
+tests/test_news_relevance_noise.py
+tests/test_news_scoring_precision.py

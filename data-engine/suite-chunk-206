@@ -1,0 +1,8 @@
+tests/test_pit_exits.py
+tests/test_plan_contribution_blank_external_id.py
+tests/test_plan_contribution_currency.py
+tests/test_plan_contribution_future_date.py
+tests/test_plan_contribution_split.py
+tests/test_plan_cuota_centimos.py
+tests/test_plan_drift_edges.py
+tests/test_plan_drift_spanish_labels.py

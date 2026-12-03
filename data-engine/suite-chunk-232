@@ -1,0 +1,8 @@
+tests/test_queue_watchdog.py
+tests/test_queue_watchdog_bordes.py
+tests/test_quote_identifiers.py
+tests/test_quote_unit_consumers.py
+tests/test_r5_bugs3_alineacion_esef.py
+tests/test_r5_bugs3_esef_deuda_corriente.py
+tests/test_r5_datos_per_antiguedad.py
+tests/test_r5_dcf_inverso_plazo.py

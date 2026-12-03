@@ -1,0 +1,9 @@
+tests/test_dividend_row_contract.py
+tests/test_dividend_yield_quote_unit.py
+tests/test_dividend_yield_trade_fallback.py
+tests/test_divisa_base.py
+tests/test_docling_pipeline.py
+tests/test_docling_pipeline_bordes.py
+tests/test_docling_pipeline_caminos.py
+tests/test_document_ingest_exclusions.py
+tests/test_document_ingestion.py

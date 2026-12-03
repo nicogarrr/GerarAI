@@ -1,0 +1,9 @@
+tests/test_pb_cap_warnings_engines.py
+tests/test_pb_quote_currency.py
+tests/test_pdf_cartera_formato_es.py
+tests/test_pdf_fecha_informe.py
+tests/test_pdf_lazy_import.py
+tests/test_pdf_palabras_pegadas.py
+tests/test_pdmr_bonus_deferral.py
+tests/test_pdmr_monetary_quality.py
+tests/test_pdmr_offmarket_transfer.py

@@ -1,0 +1,7 @@
+tests/test_thesis_epub_bordes.py
+tests/test_thesis_evidence_branch_coverage.py
+tests/test_thesis_evidence_error_copy.py
+tests/test_thesis_evidence_existing_urls.py
+tests/test_thesis_evidence_ingest_query_count.py
+tests/test_thesis_evidence_lessor_revenue.py
+tests/test_thesis_evidence_pool_cash.py

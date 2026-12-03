@@ -1,0 +1,8 @@
+tests/test_sec_driver_mappings.py
+tests/test_sec_edgar_bordes.py
+tests/test_sec_esef_openfigi_health_wiring.py
+tests/test_sec_fact_anchor.py
+tests/test_sec_fact_anchor_bordes.py
+tests/test_sec_fact_bulk_insert.py
+tests/test_sec_filed_date_work_count.py
+tests/test_sec_filing_evidence.py

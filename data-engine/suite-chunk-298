@@ -1,0 +1,8 @@
+tests/test_thesis_v2_evidence_passages_query_count.py
+tests/test_thesis_v2_expertos.py
+tests/test_thesis_v2_experts_bordes.py
+tests/test_thesis_v2_guardia_cifras.py
+tests/test_thesis_v2_insiders_analistas.py
+tests/test_thesis_v2_peer_rows_query_count.py
+tests/test_thesis_v2_plazo.py
+tests/test_thesis_v2_reanudar.py

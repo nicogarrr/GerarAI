@@ -1,0 +1,9 @@
+tests/test_llm_call_logging.py
+tests/test_llm_cascade.py
+tests/test_llm_contracts_validation.py
+tests/test_llm_degraded_mode.py
+tests/test_llm_esfuerzo_por_seccion.py
+tests/test_llm_fallback_budget.py
+tests/test_llm_free_only_gate.py
+tests/test_llm_free_tier_breaker.py
+tests/test_llm_go_endpoint_defaults.py

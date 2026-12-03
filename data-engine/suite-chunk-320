@@ -1,0 +1,7 @@
+tests/test_worker_helper_branches.py
+tests/test_worker_house_ptr_ir_branches.py
+tests/test_worker_ibkr_sync_actors.py
+tests/test_worker_ingest_corporate_splits.py
+tests/test_worker_lease_and_retries.py
+tests/test_worker_lease_session_close.py
+tests/test_worker_prefetch_bounds.py

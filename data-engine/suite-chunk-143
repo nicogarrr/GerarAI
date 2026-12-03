@@ -1,0 +1,7 @@
+tests/test_insider_summary_no_dead_helpers.py
+tests/test_insider_summary_shared_public.py
+tests/test_insider_tranche_date.py
+tests/test_insider_tranche_incomplete_value.py
+tests/test_insiders_connectors_health_wiring.py
+tests/test_institutional_activity.py
+tests/test_institutional_holders.py

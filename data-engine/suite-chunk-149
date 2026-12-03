@@ -1,0 +1,10 @@
+tests/test_ir_effective_source_url.py
+tests/test_ir_enqueue_guard.py
+tests/test_ir_live_links.py
+tests/test_ir_url_from_profile.py
+tests/test_irr_caja_retenida.py
+tests/test_irr_minoritarios.py
+tests/test_irr_perdidas_recientes.py
+tests/test_irr_pit_backtest.py
+tests/test_irr_tipo_empresa.py
+tests/test_issuer_reports.py

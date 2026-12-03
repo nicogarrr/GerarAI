@@ -1,0 +1,8 @@
+tests/test_email_delivery.py
+tests/test_email_user_routing.py
+tests/test_embedder_failure_cache.py
+tests/test_embedder_warm.py
+tests/test_endpoint_latency_stats.py
+tests/test_energy_flow_numeric_integrity.py
+tests/test_energy_flow_payload_shape.py
+tests/test_energy_flows.py

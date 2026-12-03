@@ -1,0 +1,9 @@
+tests/test_macro_empty_source_health.py
+tests/test_macro_lane_recovery.py
+tests/test_macro_news.py
+tests/test_macro_reminders.py
+tests/test_maf_runtime.py
+tests/test_main_bootstrap.py
+tests/test_main_runtime_behavior.py
+tests/test_management_alignment.py
+tests/test_management_alignment_auditor.py

@@ -1,0 +1,8 @@
+tests/test_chat_empresas_en_perdidas_en.py
+tests/test_chat_empresas_que_sigo.py
+tests/test_chat_english_company.py
+tests/test_chat_english_dividends.py
+tests/test_chat_english_general.py
+tests/test_chat_english_overview.py
+tests/test_chat_english_portfolio_answers.py
+tests/test_chat_english_ranking_analysis.py
