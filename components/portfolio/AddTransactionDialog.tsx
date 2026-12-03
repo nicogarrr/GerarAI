@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DialogContent,
   DialogDescription,
@@ -43,6 +43,12 @@ function validSymbol(raw: string | null | undefined): string | null {
     : null;
 }
 
+/** El diálogo se queda montado al cerrar (conserva lo escrito) pero su contenido no: al desmontarse limpia los avisos de validación. */
+function OnContentUnmount({ cleanup }: { cleanup: () => void }) {
+  useEffect(() => cleanup, [cleanup]);
+  return null;
+}
+
 export default function AddTransactionDialog({ userId, onClose, initialSymbol, initialCompanyName, initialCurrency }: DialogProps) {
   const ti = useT();
   const locale = useLocale();
@@ -70,6 +76,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
 
   const [fieldErrors, setFieldErrors] = useState<TransactionFormErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
+  const clearFieldErrors = useCallback(() => setFieldErrors({}), []);
   // Un símbolo inválido deja el foco en el botón: llévalo al buscador (dentro de este formulario).
   useEffect(() => {
     if (fieldErrors.symbol) formRef.current?.querySelector<HTMLElement>('#symbol')?.focus();
@@ -149,6 +156,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
 
   return (
       <DialogContent className="bg-gray-900 border-gray-700 max-w-md max-h-[90dvh] overflow-y-auto">
+        <OnContentUnmount cleanup={clearFieldErrors} />
         <DialogHeader>
           <DialogTitle className="text-gray-100">{ti('portfolio.addTransaction.title')}</DialogTitle>
           <DialogDescription className="text-gray-400">
