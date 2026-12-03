@@ -101,6 +101,37 @@ def test_common_word_ticker_with_strong_or_name_evidence_still_links():
         "SiteOne Landscape Supply (SITE) reports third quarter results")
 
 
+def test_common_word_name_token_does_not_grant_name_evidence():
+    """Un token de nombre que es palabra comun no basta como nombre: en un
+    titular en mayusculas casa con la palabra corriente («ALTO DESEMPLEO»
+    contra «Alto» Ingredients). Exige proximidad financiera."""
+    assert not _ticker_evidence(
+        "ALTO", "Alto Ingredients, Inc.",
+        "ALTO DESEMPLEO EN LA REGION DURANTE EL TERCER TRIMESTRE")
+    assert not _ticker_evidence(
+        "BILL", "BILL Holdings, Inc.",
+        "BILL CLINTON SPEAKS AT THE CONVENTION TONIGHT")
+    assert not _ticker_evidence(
+        "ECHO", "Echo Global Logistics, Inc.",
+        "EL ECHO DE LAS PROTESTAS LLEGO A LA CAPITAL")
+
+
+def test_common_word_name_token_with_financial_proximity_still_links():
+    """La palabra comun del nombre vincula como contexto con proximidad
+    financiera, y otro token no comun del nombre sigue dando EVIDENCE_NAME."""
+    assert _ticker_evidence("ALTO", "Alto Ingredients, Inc.", "ALTO: Alto Ingredients stock rises")
+    assert _ticker_evidence("BILL", "BILL Holdings, Inc.", "BILL Holdings reports earnings")
+    assert _ticker_evidence("ECHO", "Echo Global Logistics, Inc.", "Echo Global Logistics (ECHO) shares fall")
+
+
+def test_non_common_name_token_keeps_name_evidence():
+    """Un token de nombre que NO es palabra comun sigue dando EVIDENCE_NAME
+    sin proximidad (Apple es palabra, pero APPLE no es ticker del catalogo
+    y no esta en el conjunto)."""
+    assert _ticker_evidence("AAPL", "Apple Inc", "AAPL: Apple unveils a new laptop")
+    assert _ticker_evidence("ASML", "ASML Holding NV", "ASML Holding guides higher")
+
+
 def test_non_word_long_ticker_keeps_context_exemption():
     """Los tickers de 4+ letras que NO son palabra comun conservan la
     exencion de contexto (AAPL no es una palabra del diccionario)."""

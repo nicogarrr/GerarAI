@@ -181,11 +181,23 @@ def _ticker_evidence_level(ticker: str, name: str | None, text: str) -> int:
         return 0 if fails_strict_name(ticker, text) else EVIDENCE_NAME
     if not re.search(rf"(?<![\w$]){tk}(?![\w])", text):
         return 0
+    common_word_name_matched = False
     for token in re.findall(r"[A-Za-z][A-Za-z.&'-]+", name or ""):
         if token.lower().strip(".") in _NAME_NOISE or len(token) < 4:
             continue
         if re.search(rf"\b{re.escape(token)}\b", text, flags=re.IGNORECASE):
+            # Token de nombre que es a su vez palabra comun («Alto» de Alto
+            # Ingredients, «Bill» de BILL Holdings, «Echo»): en un titular en
+            # mayusculas casa con la palabra corriente («ALTO DESEMPLEO...")
+            # y la rama de nombre vinculaba sin mas. Misma regla que para la
+            # sigla: vale como evidencia solo con proximidad financiera; si
+            # otro token NO comun del nombre tambien casa, ese decide.
+            if token.upper() in _COMMON_WORD_TICKERS:
+                common_word_name_matched = True
+                continue
             return EVIDENCE_NAME
+    if common_word_name_matched:
+        return EVIDENCE_CONTEXT if _near_finance_word(ticker, text) else 0
     if ticker.upper() in _AMBIGUOUS_TICKERS or len(ticker) == 1:
         return 0
     if len(ticker) >= 4:
