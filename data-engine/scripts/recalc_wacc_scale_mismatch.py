@@ -111,8 +111,9 @@ def pair_is_pending(db, tenant_id: int, company_id: int) -> bool:
 def find_pending_pairs(db) -> list[tuple[int, int]]:
     """Todos los pares (tenant_id, company_id) pendientes del recalculo.
 
-    Primero acota por el ultimo run de wacc (una consulta), luego verifica
-    el combo hecho a hecho solo en los candidatos.
+    Primero acota por el ultimo run de wacc (una consulta: ultimo run del
+    par unavailable con la razon en su trace), luego verifica el combo
+    cap/deuda hecho a hecho solo en los candidatos.
     """
     from sqlalchemy import String, cast, func, select
 
@@ -144,11 +145,13 @@ def find_pending_pairs(db) -> list[tuple[int, int]]:
             cast(CalculatedMetric.calculation_trace, String).like(f"%{MISMATCH_REASON}%"),
         )
     ).all()
-    return [
-        (int(tenant_id), int(company_id))
-        for tenant_id, company_id in rows
-        if pair_is_pending(db, int(tenant_id), int(company_id))
-    ]
+    pending = []
+    for tenant_id, company_id in rows:
+        cap = _latest_fact_for(db, int(tenant_id), int(company_id), "market_cap")
+        debt = _latest_fact_for(db, int(tenant_id), int(company_id), "total_debt")
+        if _combo_is_derived_sec_usd(cap, debt):
+            pending.append((int(tenant_id), int(company_id)))
+    return pending
 
 
 def recalc_pairs(

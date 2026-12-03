@@ -103,14 +103,19 @@ def _seed_scenario(db: Session):
     co_a = _company(db, "PENDA")
     co_b = _company(db, "PENDB")
     co_e = _company(db, "PENDE")
+    co_f = _company(db, "PENDF")
     # A: el caso dominante -> seleccionable.
     _wacc_run(db, t1.id, co_a.id, status="unavailable", missing=MISMATCH, age_h=1)
     _fact(db, t1.id, co_a.id, "market_cap", "derived", "USD")
     _fact(db, t1.id, co_a.id, "total_debt", "SEC", "USD")
-    # B: deuda ESEF -> no es falso rechazo, fuera.
+    # B: deuda ESEF (misma divisa) -> fuente distinta, no es falso rechazo.
     _wacc_run(db, t1.id, co_b.id, status="unavailable", missing=MISMATCH, age_h=1)
     _fact(db, t1.id, co_b.id, "market_cap", "derived", "USD")
-    _fact(db, t1.id, co_b.id, "total_debt", "ESEF", "EUR")
+    _fact(db, t1.id, co_b.id, "total_debt", "ESEF", "USD")
+    # F: deuda SEC pero en EUR (misma fuente) -> divisa cruzada, fuera.
+    _wacc_run(db, t1.id, co_f.id, status="unavailable", missing=MISMATCH, age_h=1)
+    _fact(db, t1.id, co_f.id, "market_cap", "derived", "USD")
+    _fact(db, t1.id, co_f.id, "total_debt", "SEC", "EUR")
     # C: la MISMA empresa A en otro tenant tambien pendiente -> seleccionable
     # (el par es (tenant, empresa), no la empresa).
     _wacc_run(db, t2.id, co_a.id, status="unavailable", missing=MISMATCH, age_h=1)
@@ -124,16 +129,16 @@ def _seed_scenario(db: Session):
     # E: unavailable por otro motivo -> fuera.
     _wacc_run(db, t1.id, co_e.id, status="unavailable", missing=["market_cap"], age_h=1)
     db.commit()
-    return t1, t2, co_a, co_b, co_e
+    return t1, t2, co_a, co_b, co_e, co_f
 
 
 def test_seleccion_solo_el_caso_dominante(db: Session):
-    t1, t2, co_a, _co_b, _co_e = _seed_scenario(db)
+    t1, t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
     assert sorted(find_pending_pairs(db)) == sorted([(t1.id, co_a.id), (t2.id, co_a.id)])
 
 
 def test_dry_run_no_llama_a_refresh(db: Session, monkeypatch):
-    t1, t2, co_a, _co_b, _co_e = _seed_scenario(db)
+    t1, t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
     llamadas = []
 
     async def _rec(self, db, company, *, shared=None):
@@ -154,7 +159,7 @@ def test_dry_run_no_llama_a_refresh(db: Session, monkeypatch):
 def test_recalculo_con_tenant_por_sesion(db: Session, monkeypatch):
     """Cada par se recalcula con SU tenant fijado en la sesion: las metricas
     son tenant-owned y un refresh con tenant ajeno escribiria cruzado."""
-    t1, t2, co_a, _co_b, _co_e = _seed_scenario(db)
+    t1, t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
     t1_id, t2_id, co_a_id = t1.id, t2.id, co_a.id  # la sesion se cierra dentro
     llamadas = []
 
@@ -176,7 +181,7 @@ def test_recalculo_con_tenant_por_sesion(db: Session, monkeypatch):
 def test_par_ya_ok_se_salta_en_el_recalculo(db: Session, monkeypatch):
     """Idempotencia: si entre la seleccion y la ejecucion el par quedo ok
     (la cola natural lo toco), no se recalcula."""
-    t1, _t2, co_a, _co_b, _co_e = _seed_scenario(db)
+    t1, _t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
     _wacc_run(db, t1.id, co_a.id, status="ok", missing=[], age_h=0)
     db.commit()
     llamadas = []
@@ -196,7 +201,7 @@ def test_par_ya_ok_se_salta_en_el_recalculo(db: Session, monkeypatch):
 
 
 def test_limit_acota_la_ejecucion(db: Session, monkeypatch):
-    t1, t2, co_a, _co_b, _co_e = _seed_scenario(db)
+    t1, t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
     llamadas = []
 
     async def _rec(self, db, company, *, shared=None):
