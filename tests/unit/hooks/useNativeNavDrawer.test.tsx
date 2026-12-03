@@ -91,6 +91,56 @@ describe('useNativeNavDrawer React wiring (not native focus/inert simulation)', 
         expect(dialog.open).toBe(false);
         expect(onClose).toHaveBeenCalledTimes(1);
     });
+    describe('cierre por fondo manual (Safari, sin closedby="any")', () => {
+        // jsdom no implementa closedBy: el fallback queda instalado por defecto.
+        // Rectángulo real para distinguir dentro/fuera (jsdom devuelve todo 0).
+        const rect = { left: 100, right: 300, top: 100, bottom: 400 } as DOMRect;
+        const down = (x: number, y: number) => act(() => { dialog.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y })); });
+        const up = (x: number, y: number) => act(() => { dialog.dispatchEvent(new MouseEvent('pointerup', { clientX: x, clientY: y })); });
+        beforeEach(() => { vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect); });
+
+        it('presión y suelta fuera cierran el drawer y propagan a React', () => {
+            renderHook(() => useNativeNavDrawer(options()));
+            down(50, 50);
+            up(50, 50);
+            expect(dialog.open).toBe(false);
+            expect(onClose).toHaveBeenCalledTimes(1);
+        });
+        it.each([
+            ['izquierda', 50, 150],
+            ['derecha', 350, 150],
+            ['arriba', 150, 50],
+            ['abajo', 150, 450],
+        ])('fuera por el borde %s con el resto dentro también cierra', (_borde, x, y) => {
+            renderHook(() => useNativeNavDrawer(options()));
+            down(x, y);
+            up(x, y);
+            expect(dialog.open).toBe(false);
+            expect(onClose).toHaveBeenCalledTimes(1);
+        });
+        it('presión fuera pero suelta dentro NO cierra (arrastre de selección)', () => {
+            renderHook(() => useNativeNavDrawer(options()));
+            down(50, 50);
+            up(150, 150);
+            expect(dialog.open).toBe(true);
+            expect(onClose).not.toHaveBeenCalled();
+        });
+        it('presión dentro y suelta fuera NO cierra (la intención manda en la presión)', () => {
+            renderHook(() => useNativeNavDrawer(options()));
+            down(150, 150);
+            up(50, 50);
+            expect(dialog.open).toBe(true);
+            expect(onClose).not.toHaveBeenCalled();
+        });
+        it('al desmontar se retiran los listeners del fallback', () => {
+            const { unmount } = renderHook(() => useNativeNavDrawer(options()));
+            unmount();
+            dialog.open = true;
+            down(50, 50);
+            up(50, 50);
+            expect(dialog.open).toBe(true);
+        });
+    });
     it('supports absent optional controls', () => {
         renderHook(() => useNativeNavDrawer({ ...options(), closeButtonRef: { current: null }, triggerRef: { current: null } }));
         act(() => { dialog.close(); });
