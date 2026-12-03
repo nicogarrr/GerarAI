@@ -36,6 +36,36 @@ describe('BrainLibraryAnswer: línea de citación y enlaces', () => {
         expect(screen.getByText('Original').closest('a')!.getAttribute('href')).toBe('https://example.com/carta.pdf#tabla');
     });
 
+    it('esquema peligroso aunque contenga http:// dentro: nunca llega al href', () => {
+        render(<BrainLibraryAnswer result={result(cite({ source_url: 'javascript:void(0)//https://example.com' }))} />);
+        expect(screen.queryByText('Original')).toBeNull();
+    });
+
+    it('http:// sin s es válido para el enlace original', () => {
+        render(<BrainLibraryAnswer result={result(cite({ source_url: 'http://example.com/carta.pdf', page_number: null }))} />);
+        expect(screen.getByText('Original').closest('a')!.getAttribute('href')).toBe('http://example.com/carta.pdf');
+    });
+
+    it('con ancla propia o sin página no se añade #page=; nunca sale #page=null', () => {
+        render(<BrainLibraryAnswer result={result(cite({ source_url: 'https://example.com/carta.pdf', page_number: null }))} />);
+        expect(screen.getByText('Original').closest('a')!.getAttribute('href')).toBe('https://example.com/carta.pdf');
+    });
+
+    it('el enlace original abre en pestaña nueva con rel="noreferrer"', () => {
+        render(<BrainLibraryAnswer result={result(cite({ source_url: 'https://example.com/carta.pdf' }))} />);
+        const a = screen.getByText('Original').closest('a')!;
+        expect(a.getAttribute('target')).toBe('_blank');
+        expect(a.getAttribute('rel')).toBe('noreferrer');
+    });
+
+    it('autor cadena vacía: comportamiento actual fijado (?? no la declara no registrada)', () => {
+        // Fija el comportamiento actual: solo null/undefined caen al autor no registrado.
+        // Si se decide que "" también lo sea, este test debe cambiar con esa decisión.
+        render(<BrainLibraryAnswer result={result(cite({ author: '' }))} />);
+        expect(screen.queryByText(/Autor no registrado/)).toBeNull();
+        expect(screen.getByText(/· Carta 1984/)).toBeTruthy();
+    });
+
     it('sin source_url válido no hay enlace original; el fragmento siempre enlaza al lector', () => {
         render(<BrainLibraryAnswer result={result(cite({ source_url: 'javascript:alert(1)' }))} />);
         expect(screen.queryByText('Original')).toBeNull();
