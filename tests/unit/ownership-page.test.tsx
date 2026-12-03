@@ -256,3 +256,59 @@ describe('página de participaciones: cap inicial de movimientos del gestor', ()
         expect(screen.queryByRole('link', { name: /Mostrar los/ })).not.toBeInTheDocument();
     });
 });
+
+/** 101 movimientos mezclados con el borde dentro del corte: 2 grandes
+    empatados no consecutivos, 95 de relleno (delta 5), 2 con delta cero real
+    y 2 con ambos valores nulos (variación desconocida). */
+const changesMixed = (): ManagerChanges => {
+    const rows: ManagerChanges['changes'] = Array.from({ length: 95 }, (_, i) => ({
+        ...changeRow(i + 1),
+        name_of_issuer: `F-${String(i + 1).padStart(3, '0')}`,
+        value_usd_thousands_latest: 5,
+        value_usd_thousands_previous: 0,
+    }));
+    rows.splice(10, 0, { ...changeRow(96), name_of_issuer: 'HI-B', value_usd_thousands_latest: 9000, value_usd_thousands_previous: 100 });
+    rows.splice(51, 0, { ...changeRow(97), name_of_issuer: 'HI-A', value_usd_thousands_latest: 9000, value_usd_thousands_previous: 100 });
+    rows.push({ ...changeRow(98), name_of_issuer: 'ZERO-A', value_usd_thousands_latest: 0, value_usd_thousands_previous: 0 });
+    rows.push({ ...changeRow(99), name_of_issuer: 'ZERO-B', value_usd_thousands_latest: 0, value_usd_thousands_previous: 0 });
+    rows.push({ ...changeRow(100), name_of_issuer: 'NULL-A', value_usd_thousands_latest: null, value_usd_thousands_previous: null });
+    rows.push({ ...changeRow(101), name_of_issuer: 'NULL-B', value_usd_thousands_latest: null, value_usd_thousands_previous: null });
+    return {
+        cik: '0001350694',
+        manager: 'Bridgewater Associates',
+        status: 'ok',
+        latest_report: '2026-09-30',
+        previous_report: '2026-06-30',
+        compared_accessions: null,
+        changes: rows,
+    };
+};
+
+describe('página de participaciones: orden y nulos del cap de movimientos (mezcla)', () => {
+    it('la vista acotada ordena por variación desc con empates estables y desconocidas al final, borde dentro del corte', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(null);
+        getManagerChanges.mockResolvedValue(changesMixed());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694' }) }));
+        expect(rowNames()).toEqual([
+            'HI-B', 'HI-A', // empate a 8900: orden de llegada (HI-B primero)
+            ...Array.from({ length: 95 }, (_, i) => `F-${String(i + 1).padStart(3, '0')}`),
+            'ZERO-A', 'ZERO-B', 'NULL-A', // desconocidas al final; NULL-B cae fuera
+        ]);
+    });
+
+    it('cambios=todos devuelve exactamente el orden de entrada, sin ordenar', async () => {
+        getOwnershipManagers.mockResolvedValue({ managers: [{ cik: '0001350694', name: 'Bridgewater Associates' }], limitations: [] });
+        getManagerHoldings.mockResolvedValue(null);
+        getManagerChanges.mockResolvedValue(changesMixed());
+        render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001350694', cambios: 'todos' }) }));
+        expect(rowNames()).toEqual([
+            ...Array.from({ length: 10 }, (_, i) => `F-${String(i + 1).padStart(3, '0')}`),
+            'HI-B',
+            ...Array.from({ length: 40 }, (_, i) => `F-${String(i + 11).padStart(3, '0')}`),
+            'HI-A',
+            ...Array.from({ length: 45 }, (_, i) => `F-${String(i + 51).padStart(3, '0')}`),
+            'ZERO-A', 'ZERO-B', 'NULL-A', 'NULL-B',
+        ]);
+    });
+});

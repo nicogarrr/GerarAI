@@ -92,9 +92,12 @@ const HOLDINGS_INITIAL_CAP = 100;
     (`?cambios=todos`): expandir una tabla no debe expandir la otra. */
 const CHANGES_INITIAL_CAP = 100;
 
-/** Variación absoluta de valor declarado de un movimiento 13F; los nulos
-    cuentan 0 para que queden al final al ordenar. */
+/** Variación absoluta de valor declarado de un movimiento 13F. Ambos valores
+    nulos = variación desconocida (-1): cae por debajo de un cero real, igual
+    que los nulos de posiciones. Un lado nulo cuenta 0 (una salida con valor
+    anterior conocido sí mide). */
 function changeValueDelta(row: ManagerChanges['changes'][number]): number {
+    if (row.value_usd_thousands_latest == null && row.value_usd_thousands_previous == null) return -1;
     return Math.abs((row.value_usd_thousands_latest ?? 0) - (row.value_usd_thousands_previous ?? 0));
 }
 
@@ -163,7 +166,7 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
         }
         if (changesRead.value) {
             // La tabla ya excluye «sin cambio»; el cap ordena por variación
-            // absoluta de valor declarado (nulas al final, estables).
+            // absoluta de valor declarado (desconocidas al final, estables).
             const moves = changesRead.value.changes.filter((c) => c.change !== 'unchanged');
             changesCapped = cambios !== 'todos' && moves.length > CHANGES_INITIAL_CAP;
             visibleChangeRows = changesCapped
