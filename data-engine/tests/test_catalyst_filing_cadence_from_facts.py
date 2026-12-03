@@ -69,3 +69,23 @@ def test_non_sec_facts_never_decide_a_date_even_from_another_tenant(env):  # noq
     env.db.info["tenant_id"] = env.tenant_id
     _fact(env, 20, source="manual", metric="assets")  # ni siquiera el propio tenant: solo SEC
     assert env.catalysts() == []
+
+
+def test_facts_of_another_company_never_count(env):  # noqa: F811
+    from app.models import Company
+
+    other = Company(ticker="OTRA", name="Otra", exchange="NYSE", currency="USD", sector="T", industry="T",
+                    company_type="stock", valuation_model="dcf", special_sources=[], special_risks=[],
+                    factor_tags=[])
+    env.db.add(other)
+    env.db.flush()
+    _fact(env, 10, company_id=other.id)  # SEC, reportado, reciente: pero de otra empresa
+    assert env.catalysts() == []
+
+
+def test_future_filed_dates_are_ignored_and_today_is_included(env):  # noqa: F811
+    _fact(env, -5)  # filed = hoy+5: no es un informe ya publicado
+    assert env.catalysts() == []
+    _fact(env, 0)  # filed = hoy: cuenta (borde <=)
+    [item] = env.catalysts()
+    assert item["date"] == (TODAY + timedelta(days=90)).isoformat()
