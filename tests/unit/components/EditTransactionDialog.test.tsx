@@ -56,6 +56,26 @@ describe('EditTransactionDialog símbolo inválido', () => {
     });
 });
 
+describe('EditTransactionDialog símbolo inválido con otro #symbol en la página', () => {
+    it('el foco va al buscador de su propio formulario', async () => {
+        const decoy = document.createElement('input');
+        decoy.id = 'symbol';
+        document.body.prepend(decoy);
+        try {
+            const dialog = await open({ ...base });
+            const own = dialog.querySelector<HTMLInputElement>('#symbol')!;
+            fireEvent.change(own, { target: { value: '' } });
+            await act(async () => {
+                fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar cambios' }).closest('form')!);
+            });
+            await waitFor(() => expect(own).toHaveFocus());
+            expect(decoy).not.toHaveFocus();
+        } finally {
+            decoy.remove();
+        }
+    });
+});
+
 describe('EditTransactionDialog comisiones', () => {
     beforeEach(() => updateTransaction.mockReset().mockResolvedValue(undefined));
 
