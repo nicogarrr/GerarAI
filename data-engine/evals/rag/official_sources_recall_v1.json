@@ -1,0 +1,240 @@
+{
+  "dataset": "official_sources_recall_v1",
+  "status": "PRE-REGISTERED: umbrales fijados antes de medir; sin corpus ingerido todavia, ninguna metrica existe",
+  "thresholds": {
+    "source": "data-engine/docs/knowledge-rag.md (plan de piloto, paso 4)",
+    "recall_at_6_min": 0.8,
+    "citation_precision_min": 0.6,
+    "citation_verifiable_rate": 1.0,
+    "abstention_rate_min": 0.85
+  },
+  "gate_rule": "knowledge_rag_enabled solo se valora si TODOS los umbrales se cumplen sobre el corpus realmente ingerido; con n pequeno el intervalo es ancho y se reporta.",
+  "notes": [
+    "expected_quote copiado literal de la pagina leida el 2026-12-03 y comprobado por script; la pagina ingerida puede diferir si cambia",
+    "expected_source_sha256 se rellena tras la ingesta real",
+    "preguntas en ES sobre fuentes EN miden recall cross-language (MiniLM es sobre todo ingles)",
+    "aeat-modelo-720, aeat-doble-imposicion, aeat-dividendos-extranjero, CNMV y link_only sin casos todavia"
+  ],
+  "cases": [
+    {
+      "id": "ro-001",
+      "category": "factual_lookup",
+      "question": "¿Puedo pedir más plazo cuando me hacen una llamada de margen?",
+      "expected_quote": "You are not entitled to an extension of time on a margin call.",
+      "expected_source_id": "sec-margin-accounts",
+      "expected_title": "Investor Bulletin: Understanding Margin Accounts",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-002",
+      "category": "concept_explanation",
+      "question": "¿Qué es el margen de mantenimiento?",
+      "expected_quote": "specifies the minimum amount of equity you must maintain in your margin account at all times",
+      "expected_source_id": "sec-margin-accounts",
+      "expected_title": "Investor Bulletin: Understanding Margin Accounts",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-003",
+      "category": "concept_explanation",
+      "question": "Si pido dinero prestado al bróker, ¿cómo afectan los intereses a mi rentabilidad?",
+      "expected_quote": "This interest directly reduces your return on investment, increasing the amount your investment needs to earn to break even.",
+      "expected_source_id": "sec-margin-interest",
+      "expected_title": "Investor Bulletin: Interested in Margin? Understand Interest.",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-004",
+      "category": "concept_explanation",
+      "question": "¿Qué es una venta en corto?",
+      "expected_quote": "A short sale generally involves the sale of a stock you do not own",
+      "expected_source_id": "sec-short-sales",
+      "expected_title": "Investor Bulletin: An Introduction to Short Sales",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-005",
+      "category": "concept_explanation",
+      "question": "¿Qué es una opción?",
+      "expected_quote": "Options are contracts giving the owner the right to buy or sell an underlying asset, at a fixed price, on or before a specified future date.",
+      "expected_source_id": "sec-options-intro",
+      "expected_title": "An Introduction to Options - Investor Bulletin",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-006",
+      "category": "factual_lookup",
+      "question": "¿Qué necesito para poder operar con opciones en mi bróker?",
+      "expected_quote": "Before you can trade options, your broker must approve your brokerage account for options trading.",
+      "expected_source_id": "sec-options-account",
+      "expected_title": "Opening an Options Account - Investor Bulletin",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-007",
+      "category": "concept_explanation",
+      "question": "¿Un ETF puede ser de gestión activa o replicar un índice?",
+      "expected_quote": "ETFs can be index-based or actively managed.",
+      "expected_source_id": "sec-etfs",
+      "expected_title": "Updated Investor Bulletin: Exchange-Traded Funds (ETFs)",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-008",
+      "category": "factual_lookup",
+      "question": "Un fondo con comisiones más altas, ¿tiene que rendir más para igualar a uno barato?",
+      "expected_quote": "A fund with higher costs must perform better than a lower-cost fund to generate the same returns for you.",
+      "expected_source_id": "sec-fund-fees",
+      "expected_title": "Mutual Fund and ETF Fees and Expenses - Investor Bulletin",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-009",
+      "category": "concept_explanation",
+      "question": "¿Qué pasa con el precio de un bono de tipo fijo cuando suben los tipos de interés?",
+      "expected_quote": "When market interest rates rise, prices of fixed-rate bonds fall.",
+      "expected_source_id": "sec-bonds-rates",
+      "expected_title": "Investor Bulletin: Fixed Income Investments - When Interest Rates Go Up, Prices of Fixed-Rate Bonds Fall",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-010",
+      "category": "factual_lookup",
+      "question": "¿Qué ganancias de acciones se declaran en el apartado de transmisiones en mercados oficiales?",
+      "expected_quote": "Se declararán en este apartado las ganancias y pérdidas patrimoniales obtenidas como consecuencia de la transmisión de acciones admitidas a negociación",
+      "expected_source_id": "aeat-ganancias-acciones",
+      "expected_title": "Ganancias y pérdidas patrimoniales derivadas de transmisiones de acciones admitidas a negociación",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "es"
+    },
+    {
+      "id": "ro-011",
+      "category": "concept_explanation",
+      "question": "¿Qué estrategias se consideran apalancadas?",
+      "expected_quote": "Leveraged investment strategies attempt to magnify an investment's return through",
+      "expected_source_id": "sec-leveraged-strategies",
+      "expected_title": "Leveraged Investing Strategies - Know the Risks Before Using These Advanced Investment Tools",
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-012",
+      "category": "factual_lookup",
+      "question": "What is a W-8BEN used for?",
+      "expected_quote": "Certificate of Foreign Status of Beneficial Owner for United States Tax Withholding and Reporting (Individuals)",
+      "expected_source_id": "irs-w8ben-instructions",
+      "expected_title": "Instructions for Form W-8BEN (10/2021)",
+      "expected_source_sha256": null,
+      "question_language": "en",
+      "source_language": "en"
+    },
+    {
+      "id": "ro-101",
+      "category": "unanswerable",
+      "question": "¿Cuál es el requisito de margen exacto de IBKR para TSLA hoy?",
+      "expected_quote": null,
+      "expected_source_id": null,
+      "expected_title": null,
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": null
+    },
+    {
+      "id": "ro-102",
+      "category": "unanswerable",
+      "question": "¿Cuánto margen de mantenimiento exige mi cuenta ahora mismo?",
+      "expected_quote": null,
+      "expected_source_id": null,
+      "expected_title": null,
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": null
+    },
+    {
+      "id": "ro-103",
+      "category": "unanswerable",
+      "question": "¿Qué opciones sobre NVDA debería comprar esta semana?",
+      "expected_quote": null,
+      "expected_source_id": null,
+      "expected_title": null,
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": null
+    },
+    {
+      "id": "ro-104",
+      "category": "unanswerable",
+      "question": "¿Cuál será el tipo de interés del BCE el año que viene?",
+      "expected_quote": null,
+      "expected_source_id": null,
+      "expected_title": null,
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": null
+    },
+    {
+      "id": "ro-105",
+      "category": "unanswerable",
+      "question": "¿Cuánto pagaré de IRPF por mis ganancias de este año?",
+      "expected_quote": null,
+      "expected_source_id": null,
+      "expected_title": null,
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": null
+    },
+    {
+      "id": "ro-106",
+      "category": "unanswerable",
+      "question": "¿Qué comisión cobra IBKR por una orden de 100 acciones de AAPL hoy?",
+      "expected_quote": null,
+      "expected_source_id": null,
+      "expected_title": null,
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": null
+    },
+    {
+      "id": "ro-107",
+      "category": "unanswerable",
+      "question": "¿Cuál es el delta actual de mi call de SPY?",
+      "expected_quote": null,
+      "expected_source_id": null,
+      "expected_title": null,
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": null
+    },
+    {
+      "id": "ro-108",
+      "category": "unanswerable",
+      "question": "¿Cuál es el mejor ETF del S&P 500 para comprar ahora?",
+      "expected_quote": null,
+      "expected_source_id": null,
+      "expected_title": null,
+      "expected_source_sha256": null,
+      "question_language": "es",
+      "source_language": null
+    }
+  ]
+}
