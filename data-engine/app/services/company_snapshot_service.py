@@ -322,16 +322,19 @@ class CompanySnapshotService:
                 # Semantica previa: base con payload dict, si no el primero con dict.
                 rest = [oid for oid, _ in items if oid != preferred[mid]]
                 more = CompanySnapshotService._output_payloads(db, rest) if rest else {}
-                chosen = next(
-                    (
-                        more[oid]
-                        for oid, scen in items
-                        if scen == "base" and isinstance(more.get(oid), dict)
-                    ),
-                    None,
-                ) or next(
-                    (more[oid] for oid, _ in items if isinstance(more.get(oid), dict)), None
-                )
+                # Misma semantica que antes: el primero base con payload dict;
+                # si no, el primero con payload dict. Un dict vacio ({}) es un
+                # dict valido: se compara con isinstance, nunca por veracidad.
+                chosen = None
+                for oid, scen in items:
+                    if scen == "base" and isinstance(more.get(oid), dict):
+                        chosen = more[oid]
+                        break
+                if chosen is None:
+                    for oid, _scen in items:
+                        if isinstance(more.get(oid), dict):
+                            chosen = more[oid]
+                            break
             if isinstance(chosen, dict):
                 out[mid] = chosen
         return out

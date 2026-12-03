@@ -10,6 +10,9 @@ modelo, para quedarse con una fila por empresa/modelo.
 
 from __future__ import annotations
 
+import random
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
@@ -109,9 +112,13 @@ def _model(db, tenant_id, company_id):
     return vm
 
 
-def _output(db, tenant_id, vm, scenario, payload):
-    db.add(ValuationOutput(tenant_id=tenant_id, valuation_model_id=vm.id, scenario=scenario, output_payload=payload))
+def _output(db, tenant_id, vm, scenario, payload, created_at=None):
+    row = ValuationOutput(tenant_id=tenant_id, valuation_model_id=vm.id, scenario=scenario, output_payload=payload)
+    if created_at is not None:
+        row.created_at = created_at
+    db.add(row)
     db.flush()
+    return row
 
 
 def test_engine_outputs_reads_payload_only_for_the_chosen_output(world):
@@ -178,3 +185,97 @@ def test_engine_outputs_own_model_never_reads_other_tenant_outputs(world):
     da.commit()
     # B pide el modelo de A como PROPIO: el filtro de tenant no debe devolver nada.
     assert CompanySnapshotService._engine_outputs_by_model(session_for(b), [(vm, False)]) == {}
+
+
+T0 = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def test_empty_dict_payload_is_a_valid_dict_and_wins_like_before(world):
+    """Defecto de la auditoria: `next(...) or next(...)` trataba {} como ausente."""
+    session_for, (a, _), (aaa, _), _ = world
+    db = session_for(a)
+    vm = _model(db, a, aaa)
+    _output(db, a, vm, "base", {}, T0 + timedelta(hours=2))
+    _output(db, a, vm, "bear", {"pick": "bear"}, T0 + timedelta(hours=1))
+    db.commit()
+    assert CompanySnapshotService._engine_outputs_by_model(db, [(vm, False)]) == {vm.id: {}}
+
+
+def test_empty_dict_found_in_the_fallback_branch_is_kept(world):
+    session_for, (a, _), (aaa, _), _ = world
+    db = session_for(a)
+    vm = _model(db, a, aaa)
+    _output(db, a, vm, "base", ["no dict"], T0 + timedelta(hours=3))   # elegido, no dict
+    _output(db, a, vm, "base", {}, T0 + timedelta(hours=2))            # base con dict vacio
+    _output(db, a, vm, "bull", {"pick": "bull"}, T0 + timedelta(hours=1))
+    db.commit()
+    assert CompanySnapshotService._engine_outputs_by_model(db, [(vm, False)]) == {vm.id: {}}
+
+
+def test_fallback_prefers_an_older_base_dict_over_a_newer_non_base_dict(world):
+    session_for, (a, _), (aaa, _), _ = world
+    db = session_for(a)
+    vm = _model(db, a, aaa)
+    _output(db, a, vm, "base", ["no dict"], T0 + timedelta(hours=3))
+    _output(db, a, vm, "bull", {"pick": "bull nuevo"}, T0 + timedelta(hours=2))
+    _output(db, a, vm, "base", {"pick": "base viejo"}, T0 + timedelta(hours=1))
+    db.commit()
+    assert CompanySnapshotService._engine_outputs_by_model(db, [(vm, False)])[vm.id]["pick"] == "base viejo"
+
+
+def test_ties_on_created_at_break_by_highest_id(world):
+    session_for, (a, _), (aaa, bbb), _ = world
+    db = session_for(a)
+    vm = _model(db, a, aaa)
+    _output(db, a, vm, "base", {"pick": "id bajo"}, T0)
+    _output(db, a, vm, "base", {"pick": "id alto"}, T0)
+    vm2 = _model(db, a, bbb)
+    _output(db, a, vm2, "bear", {"pick": "id bajo"}, T0)
+    _output(db, a, vm2, "bull", {"pick": "id alto"}, T0)
+    db.commit()
+    out = CompanySnapshotService._engine_outputs_by_model(db, [(vm, False), (vm2, False)])
+    assert out[vm.id]["pick"] == "id alto"
+    assert out[vm2.id]["pick"] == "id alto"
+
+
+def test_latest_published_thesis_ties_on_version_break_by_newest_created_at(world):
+    session_for, (a, b), (aaa, _), _ = world
+    for tenant, hours, summary in ((a, 1, "mas vieja"), (b, 5, "mas nueva")):
+        db = session_for(tenant)
+        db.add(ThesisVersion(
+            tenant_id=tenant, company_id=aaa, version=1, status="published", thesis_markdown="m",
+            executive_summary=summary, created_at=T0 + timedelta(hours=hours),
+        ))
+        db.commit()
+    shared, _ = CompanySnapshotService._published_theses_by_scope(session_for(a), [aaa])
+    assert shared[aaa].executive_summary == "mas nueva"
+
+
+def _reference_pick(items):
+    """Semantica ANTERIOR (main): items = [(scenario, payload)] ya ordenados created/id desc."""
+    chosen = next((p for sc, p in items if sc == "base" and isinstance(p, dict)), None)
+    if chosen is None:
+        chosen = next((p for _, p in items if isinstance(p, dict)), None)
+    return chosen if isinstance(chosen, dict) else None
+
+
+def test_differential_against_previous_semantics_on_random_datasets(world):
+    session_for, (a, _), (aaa, _), _ = world
+    rng = random.Random(6564)
+    payloads = [{}, {"k": 1}, ["x"], {"pick": "p"}]
+    for case in range(120):
+        db = session_for(a)
+        vm = _model(db, a, aaa)
+        rows = []
+        for n in range(rng.randint(1, 5)):
+            scenario = rng.choice(["base", "bear", "bull"])
+            payload = rng.choice(payloads)
+            # created_at con empates a proposito: el id desc los desempata.
+            created = T0 + timedelta(hours=rng.randint(0, 2))
+            row = _output(db, a, vm, scenario, payload, created)
+            rows.append((created, row.id, scenario, payload))
+        db.commit()
+        rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
+        expected = _reference_pick([(sc, p) for _, _, sc, p in rows])
+        got = CompanySnapshotService._engine_outputs_by_model(db, [(vm, False)]).get(vm.id)
+        assert got == expected, (case, rows)
