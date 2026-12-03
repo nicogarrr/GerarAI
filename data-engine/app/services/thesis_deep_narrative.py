@@ -852,6 +852,54 @@ def _figure_unit_pairs(text: str) -> set[tuple[str, str]]:
     return pairs
 
 
+def _scaled_unit_pairs(text: str) -> set[tuple[str, str]]:
+    """(valor comparable, clase) de cada cifra con unidad, escala en absoluto.
+
+    «4.000 millones» y «4 mil millones» son el mismo dato: la escala se
+    convierte a valor absoluto para que una conversion legitima no cuente
+    como desajuste. pct y moneda se comparan por (valor, clase). Las
+    limitaciones de ``_FIGURE_UNIT_RE`` (sin signo, sin divisa cruzada)
+    aplican igual aqui.
+    """
+    pairs: set[tuple[str, str]] = set()
+    for number, unit in _FIGURE_UNIT_RE.findall(text):
+        norm = _norm_number(number)
+        if norm is None:
+            continue
+        cls = _unit_class(unit)
+        if cls in {"millones", "mil millones"}:
+            # norm ya salio de _norm_number: siempre es un Decimal valido.
+            factor = Decimal(10) ** (6 if cls == "millones" else 9)
+            norm = format((Decimal(norm) * factor).normalize(), "f")
+            cls = "escala"
+        pairs.add((norm, cls))
+    return pairs
+
+
+def sections_with_unit_mismatched_figures(parsed, facts: list[dict]) -> list[str]:
+    """Ids de seccion con una cifra con unidad que el pack no trae con esa unidad.
+
+    La guarda dura ancla por valor: «4.000 %» pasaria con un pack que dice
+    «4.000 millones». Aqui TODA cifra con % / moneda / escala de la salida
+    debe encontrar en el pack el mismo valor con la misma clase de unidad
+    (la escala compara en absoluto: «4.000 millones» ancla «4 mil millones»).
+    Los enteros 0-12 con unidad tambien entran: solapan a proposito con la
+    serie «entero_pequeno_no_anclado», que sigue midiendo su subconjunto.
+    Solo MIDE: devuelve ids, nunca contenido. Ancla contra todo el paquete.
+    """
+    pack: set[tuple[str, str]] = set()
+    for fact in facts:
+        pack |= _scaled_unit_pairs(fact["texto"]) | _scaled_unit_pairs(fact["fuente"])
+    loose: list[str] = []
+    for item in parsed["secciones"]:
+        for parrafo in item["parrafos"]:
+            pairs = _scaled_unit_pairs(_strip_markup(parrafo.strip()))
+            if any(pair not in pack for pair in pairs):
+                loose.append(item["id"])
+                break
+    return loose
+
+
 def sections_with_unanchored_small_figures(parsed, facts: list[dict]) -> list[str]:
     """Ids de seccion con un entero 0-12 con % o moneda que ningun hecho trae igual.
 
@@ -1115,6 +1163,14 @@ def maybe_deep_narrative(
                 logger.warning(
                     "narrativa extensa: entero_pequeno_no_anclado secciones=%s modelo=%s",
                     small,
+                    response.model,
+                )
+            unit_loose = sections_with_unit_mismatched_figures(parsed, facts)
+            if unit_loose:
+                # Medicion para decidir el endurecimiento: grep «cifra_unidad_no_anclada».
+                logger.warning(
+                    "narrativa extensa: cifra_unidad_no_anclada secciones=%s modelo=%s",
+                    unit_loose,
                     response.model,
                 )
             loose = sections_with_uncited_figures(parsed, facts)

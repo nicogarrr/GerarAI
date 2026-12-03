@@ -811,7 +811,7 @@ def test_small_figure_log_does_not_change_acceptance_and_has_no_content(context,
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
         assert _call(context, Provider(payload=out)) is not None
     msgs = [r.getMessage() for r in caplog.records if "entero_pequeno_no_anclado" in r.getMessage()]
-    assert len(msgs) == 1 and "como_se_construye" in msgs[0] and "8 %" not in msgs[0]
+    assert msgs == ["narrativa extensa: entero_pequeno_no_anclado secciones=['como_se_construye'] modelo=deepseek-v4.1-flash"]
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
         assert _call(context, Provider(payload=_model_output(facts))) is not None
@@ -881,3 +881,90 @@ def test_small_figure_singular_units_count_and_tickers_do_not():
     assert _small("El coste registrado es de 8 USDT segun el modelo de esta tesis provisional.") == []
     assert _small("El coste registrado es de 8 EURO segun el modelo de esta tesis provisional.") == []
     assert _small("El coste registrado es de 8 USDollar segun el modelo de esta tesis provisional.") == []
+
+
+def _unitm(paragraph, facts=None):
+    facts = facts or _facts()
+    parsed = {"secciones": [{"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": [paragraph]}]}
+    return svc.sections_with_unit_mismatched_figures(parsed, facts)
+
+
+def test_unit_mismatch_flags_same_value_with_another_unit_class():
+    # El pack trae 800.00 USD: la guarda por valor acepta «800.00» siempre.
+    assert _unitm("El cruce registra 800.00 USD por accion segun el modelo de esta tesis provisional.") == []
+    assert _unitm("El mercado descuenta 800.00 millones segun el cruce registrado de esta tesis.") == ["como_se_construye"]
+    assert _unitm("El margen registrado es del 800.00 % segun el modelo de esta tesis provisional.") == ["como_se_construye"]
+
+
+def test_unit_mismatch_legit_scale_conversion_is_not_flagged():
+    facts = [{"id": "fH", "texto": "Deuda de 4.000 millones EUR.", "fuente": "Balance 2025"}]
+    assert _unitm("La deuda registrada es de 4 mil millones segun el balance de esta tesis.", facts) == []
+    assert _unitm("La deuda registrada es de 4.000 millones segun el balance de esta tesis.", facts) == []
+    assert _unitm("La deuda registrada es de 5 mil millones segun el balance de esta tesis.", facts) == ["como_se_construye"]
+    assert _unitm("La deuda registrada es de 4 millones segun el balance de esta tesis.", facts) == ["como_se_construye"]
+    in_fuente = [{"id": "fH", "texto": "Sin cifras.", "fuente": "Balance: 4.000 millones EUR"}]
+    assert _unitm("La deuda registrada es de 4 mil millones segun el balance de esta tesis.", in_fuente) == []
+
+
+def test_unit_mismatch_pct_words_and_cross_currency_underestimate():
+    facts = [{"id": "fH", "texto": "Margen del 45 por ciento.", "fuente": "s"}]
+    assert _unitm("El margen registrado es del 45 % segun el modelo de esta tesis provisional.", facts) == []
+    assert _unitm("El margen registrado es del 45 % segun el modelo de esta tesis provisional.") == ["como_se_construye"]
+    # Divisas distintas comparten clase «moneda»: el cruce USD/EUR no se mide aun.
+    usd = [{"id": "fH", "texto": "Coste de 8 USD por accion.", "fuente": "s"}]
+    assert _unitm("El coste registrado es de 8 EUR por accion segun el modelo de esta tesis.", usd) == []
+
+
+def test_unit_mismatch_ignores_figures_without_unit_and_strips_markup():
+    assert _unitm("Hay 3 supuestos y 2026 registros en la valoracion de esta tesis provisional.") == []
+    facts = [{"id": "fH", "texto": "Sin cifras.", "fuente": "s"}]
+    assert _unitm("El margen registrado es del <b>45</b> % segun el modelo de esta tesis provisional.", facts) == ["como_se_construye"]
+
+
+def test_unit_mismatch_reports_each_section_once():
+    facts = [{"id": "fH", "texto": "Sin cifras.", "fuente": "s"}]
+    parsed = {"secciones": [
+        {"id": "que_sabemos", "fact_ids": ["fH"], "parrafos": ["Margen del 45 % segun el registro.", "Otro del 46 % segun el registro."]},
+        {"id": "como_se_construye", "fact_ids": ["fH"], "parrafos": ["Texto limpio sin cifras con unidad alguna."]},
+    ]}
+    assert svc.sections_with_unit_mismatched_figures(parsed, facts) == ["que_sabemos"]
+
+
+def test_unit_mismatch_log_does_not_change_acceptance_and_has_no_content(context, caplog):
+    import logging
+
+    facts = _facts()
+    out = _model_output(facts)
+    out["secciones"][0]["parrafos"][0] += " El mercado descuenta 800.00 millones de capitalizacion segun el cruce registrado."
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=out)) is not None
+    msgs = [r.getMessage() for r in caplog.records if "cifra_unidad_no_anclada" in r.getMessage()]
+    assert msgs == ["narrativa extensa: cifra_unidad_no_anclada secciones=['que_sabemos'] modelo=deepseek-v4.1-flash"]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=_model_output(facts))) is not None
+    assert not [r for r in caplog.records if "cifra_unidad_no_anclada" in r.getMessage()]
+
+
+def test_unit_mismatch_measurement_failure_never_breaks_the_narrative(context, caplog, monkeypatch):
+    import logging
+
+    def boom(_parsed, _facts):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(svc, "sections_with_unit_mismatched_figures", boom)
+    facts = _facts()
+    with caplog.at_level(logging.ERROR, logger="app.services.thesis_deep_narrative"):
+        result = _call(context, Provider(payload=_model_output(facts)))
+    assert result is not None and result["sections"]
+    assert any("medicion_cifras_fallo" in r.getMessage() for r in caplog.records)
+
+
+def test_scaled_unit_pairs_pin_canonical_form_and_tag():
+    assert svc._scaled_unit_pairs("Deuda de 5 millones y margen del 45 %.") == {
+        ("5000000", "escala"), ("45", "pct"),
+    }
+    assert svc._scaled_unit_pairs("Deuda de 5 mil millones.") == {("5000000000", "escala")}
+    assert svc._scaled_unit_pairs("Coste de 8 USD.") == {("8", "moneda")}
+    # Una cifra malformada no frena el escaneo de las que vienen despues.
+    assert svc._scaled_unit_pairs("Datos 1.2.3 % y 45 %.") == {("45", "pct")}
