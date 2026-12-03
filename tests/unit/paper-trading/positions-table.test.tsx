@@ -162,4 +162,10 @@ describe('PositionsTable: estados que no son la fila feliz', () => {
         expect(screen.queryByText(/Vencida el/)).toBeNull();
         expect(screen.getByText('AST SpaceMobile')).toBeTruthy();
     });
+
+    it('badge de "vence hoy" sin fecha de contrato no pinta badge ni rompe la fila', () => {
+        view('es', [position({ kind: 'opcion', instrumentKey: 'O:ASTS 2026-01-16 C 10', optionBadge: 'vence-hoy', optionExpiry: null })]);
+        expect(screen.queryByText(/Vence hoy/)).toBeNull();
+        expect(screen.getByText('AST SpaceMobile')).toBeTruthy();
+    });
 });

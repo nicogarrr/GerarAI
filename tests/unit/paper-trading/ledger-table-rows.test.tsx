@@ -89,4 +89,23 @@ describe('LedgerTable: filas más allá del split', () => {
         expect(price.textContent).toContain('500');
         expect(price.textContent).not.toContain('1,08');
     });
+
+    it('rechazada con precio en la fila: N/D, nunca el precio de una orden que no se ejecutó', () => {
+        view('es', [row({ status: 'rejected', fillPrice: 10, executedAt: null, rejectReason: 'motivo' })]);
+        const tr = screen.getByText('SAN').closest('tr')!;
+        const price = tr.querySelectorAll('td')[3];
+        expect(price.textContent).toContain('N/D');
+        expect(price.textContent).not.toContain('10');
+    });
+
+    it('split sin splitOld: la celda de cantidad declara la razón desconocida (N:?), no inventa N:1', () => {
+        view('es', [row({ kind: 'split', splitNew: 2, splitOld: undefined, quantity: 2 })]);
+        const tr = screen.getByText('SAN').closest('tr')!;
+        expect(tr.querySelectorAll('td')[2].textContent).toContain('2:?');
+    });
+
+    it('split sin splitNew: el subtítulo declara la razón con la cantidad (split 4:1)', () => {
+        view('es', [row({ kind: 'split', splitNew: undefined, splitOld: 1, quantity: 4 })]);
+        expect(screen.getByText('split 4:1 (sin movimiento de efectivo)')).toBeTruthy();
+    });
 });
