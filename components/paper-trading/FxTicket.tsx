@@ -10,7 +10,7 @@ import { paperTradingMessage, paperTradingReason } from '@/lib/paper-trading/mes
 import { useRouter } from 'next/navigation';
 import type { Currency } from '@/lib/paper-trading/types';
 import { clientOrderIdAfter, parseEsNumber, type DemoStateView, type SubmitFx } from './submit';
-import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid } from './ticket-feedback';
+import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid, type TicketField } from './ticket-feedback';
 
 function newClientOrderId(): string {
     return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -49,6 +49,11 @@ export function FxTicket({ submitFx, disabled, account = null }: { submitFx: Sub
 
     const fieldKey = JSON.stringify([from, amount, rate, executedAtLocal]);
     const validationError = invalidMessage(invalid, fieldKey);
+    // El campo con error se marca y se enlaza con el mensaje mientras el error siga vigente.
+    const invalidField = validationError ? (invalid?.field ?? null) : null;
+    const fieldA11y = (field: TicketField) => (invalidField === field
+        ? { 'aria-invalid': true as const, 'aria-describedby': `${uid}-error` }
+        : {});
 
     const to: Currency = from === 'EUR' ? 'USD' : 'EUR';
     // Saldo real en la divisa ORIGEN (prop account); null sin cuenta: no se muestra.
@@ -65,29 +70,33 @@ export function FxTicket({ submitFx, disabled, account = null }: { submitFx: Sub
         event.preventDefault();
         setNotice(null);
         setDuplicate(null);
+        const fail = (message: string, field: TicketField) => {
+            setInvalid({ key: fieldKey, message, field });
+            document.getElementById(`${uid}-${field}`)?.focus();
+        };
         if (!Number.isFinite(parsedAmount)) {
-            setInvalid({ key: fieldKey, message: ti('paperTrading.fx.amountInvalid', { hint: numInputHint }) });
+            fail(ti('paperTrading.fx.amountInvalid', { hint: numInputHint }), 'amount');
             return;
         }
         if (parsedAmount <= 0) {
-            setInvalid({ key: fieldKey, message: ti('paperTrading.fx.amountPositive') });
+            fail(ti('paperTrading.fx.amountPositive'), 'amount');
             return;
         }
         if (!Number.isFinite(parsedRate)) {
-            setInvalid({ key: fieldKey, message: ti('paperTrading.fx.rateInvalid', { hint: numInputHint }) });
+            fail(ti('paperTrading.fx.rateInvalid', { hint: numInputHint }), 'rate');
             return;
         }
         if (parsedRate <= 0) {
-            setInvalid({ key: fieldKey, message: ti('paperTrading.fx.ratePositive') });
+            fail(ti('paperTrading.fx.ratePositive'), 'rate');
             return;
         }
         const executedAt = new Date(executedAtLocal).getTime();
         if (!Number.isFinite(executedAt)) {
-            setInvalid({ key: fieldKey, message: ti('paperTrading.fx.dateRequired') });
+            fail(ti('paperTrading.fx.dateRequired'), 'executed');
             return;
         }
         if (executedAt > Date.now()) {
-            setInvalid({ key: fieldKey, message: ti('paperTrading.fx.dateFuture') });
+            fail(ti('paperTrading.fx.dateFuture'), 'executed');
             return;
         }
         setInvalid(null);
@@ -152,6 +161,7 @@ export function FxTicket({ submitFx, disabled, account = null }: { submitFx: Sub
                     <Input
                         style={{ minHeight: 44 }}
                         className="placeholder:text-gray-500"
+                        {...fieldA11y('amount')}
                         id={`${uid}-amount`}
                         value={amount}
                         onChange={(event) => setAmount(event.target.value)}
@@ -167,6 +177,7 @@ export function FxTicket({ submitFx, disabled, account = null }: { submitFx: Sub
                     <Input
                         style={{ minHeight: 44 }}
                         className="placeholder:text-gray-500"
+                        {...fieldA11y('rate')}
                         id={`${uid}-rate`}
                         value={rate}
                         onChange={(event) => setRate(event.target.value)}
@@ -179,6 +190,7 @@ export function FxTicket({ submitFx, disabled, account = null }: { submitFx: Sub
                     <Label htmlFor={`${uid}-executed`}>{ti('paperTrading.fx.dateLabel')}</Label>
                     <Input
                         style={{ minHeight: 44 }}
+                        {...fieldA11y('executed')}
                         id={`${uid}-executed`}
                         type="datetime-local"
                         value={executedAtLocal}
@@ -205,6 +217,7 @@ export function FxTicket({ submitFx, disabled, account = null }: { submitFx: Sub
             </p>
 
             <TicketFeedbackMessages
+                errorId={`${uid}-error`}
                 validationError={validationError}
                 submitError={submitError}
                 notice={notice}
