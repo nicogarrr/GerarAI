@@ -263,3 +263,167 @@ def test_fact_link_q4_without_matching_derived_is_404(env, monkeypatch):
     res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:Q4")
     assert res.status_code == 404
     assert res.json()["detail"] == "Sin esa cifra guardada"
+
+
+def _second_company(db):
+    other = Company(
+        id=2,
+        ticker="OTRA",
+        name="Otra Corp",
+        exchange="NYSE",
+        currency="USD",
+        cik="999",
+        sector="Tech",
+        industry="Software",
+        company_type="mature",
+        valuation_model="standard_dcf",
+        factor_tags=[],
+    )
+    db.add(other)
+    db.commit()
+    return other
+
+
+def test_fact_link_never_reads_another_companys_fact(env):
+    client, db = env
+    _second_company(db)
+    _seed_fact(db, company_id=2, value=Decimal("777"))
+    # ACME no tiene la cifra; la de OTRA no puede salir por la ruta de ACME.
+    res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:FY")
+    assert res.status_code == 404
+
+
+def test_fact_link_q4_never_derives_from_another_companys_rows(env, monkeypatch):
+    client, db = env
+    _second_company(db)
+    _seed_fact(db, company_id=2, period="2025-12-31:FY")
+    import app.services.own_consensus as oc
+    import app.services.shared_public_fundamentals as spf
+
+    monkeypatch.setattr(spf, "shared_public_facts", lambda *a, **k: [])
+    seen = {}
+
+    def fake_actuals(rows, metric):
+        seen["rows"] = list(rows)
+        return {}
+
+    monkeypatch.setattr(oc, "actuals_from_facts", fake_actuals)
+    res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:Q4")
+    assert res.status_code == 404
+    # El barrido por metrica solo miro filas de ACME (ninguna).
+    assert seen["rows"] == []
+
+
+def test_fact_link_q4_operating_income_is_additive_too(env, monkeypatch):
+    client, _ = env
+    import app.services.own_consensus as oc
+    import app.services.sec_fact_anchor as sfa
+    import app.services.shared_public_fundamentals as spf
+
+    monkeypatch.setattr(spf, "shared_public_facts", lambda *a, **k: [])
+    q4 = SimpleNamespace(
+        derived=True, end=date(2025, 12, 31), value=88.0, url="https://x.test/doc",
+        formula="FY2025 - 9M2025",
+    )
+    monkeypatch.setattr(oc, "actuals_from_facts", lambda rows, metric: {"b": q4})
+    monkeypatch.setattr(sfa, "source_link", lambda **kw: {"anchor": None})
+    res = client.get(
+        "/api/companies/ACME/fact-source-link?metric=operating_income&period=2025-12-31:Q4"
+    )
+    assert res.status_code == 200
+    assert res.json()["value"] == 88.0
+
+
+def _patch_consensus(monkeypatch, cases):
+    import app.services.estimate_accuracy as ea
+    import app.services.own_consensus as oc
+
+    seen = {}
+
+    def fake_accuracy(db, company, tenant):
+        seen["tenant"] = tenant
+        return {"version": 1, "by_source": {}, "cases": cases, "measured_errors": {}}
+
+    monkeypatch.setattr(ea, "company_accuracy", fake_accuracy)
+    monkeypatch.setattr(
+        oc, "build_company_consensus", lambda db, company, tenant, measured_errors: {"cells": []}
+    )
+    return seen
+
+
+def test_own_consensus_uses_int_tenant_and_zero_otherwise(env, monkeypatch):
+    client, db = env
+    seen = _patch_consensus(monkeypatch, [])
+    db.info["tenant_id"] = 5
+    assert client.get("/api/companies/ACME/own-consensus").status_code == 200
+    assert seen["tenant"] == 5
+    db.info["tenant_id"] = "5"
+    assert client.get("/api/companies/ACME/own-consensus").status_code == 200
+    assert seen["tenant"] == 0
+
+
+def test_own_consensus_keeps_only_last_60_cases(env, monkeypatch):
+    client, _ = env
+    _patch_consensus(monkeypatch, list(range(70)))
+    body = client.get("/api/companies/ACME/own-consensus").json()
+    # Se devuelven los 60 mas recientes, no los 60 primeros.
+    assert body["accuracy"]["cases"] == list(range(10, 70))
+
+
+def test_fact_link_derived_fact_says_derived(env):
+    client, db = env
+    _seed_fact(db, accession_number=None, is_reported=False)
+    res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:FY")
+    body = res.json()
+    assert body["calc_type"] == "derived"
+
+
+def test_fact_link_non_numeric_cik_cannot_anchor(env):
+    client, db = env
+    _seed_fact(db)  # con accession
+    db.query(Company).filter_by(id=1).update({"cik": "ABC"})
+    db.commit()
+    res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:FY")
+    body = res.json()
+    assert body["reason"] == "sin filing de la SEC con el que anclar la cifra"
+    assert body["anchor"] is None
+
+
+def test_filing_document_receives_cik_without_leading_zeros(env, monkeypatch):
+    client, db = env
+    _seed_fact(db)  # company cik 0000123456
+    import app.services.sec_fact_anchor as sfa
+
+    seen = {}
+    monkeypatch.setattr(
+        estimates_route,
+        "_filing_document",
+        lambda cik, acc: seen.setdefault("cik", cik) or (None, None),
+    )
+    monkeypatch.setattr(sfa, "source_link", lambda **kw: {"anchor": None})
+    res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:FY")
+    assert res.status_code == 200
+    # Los ceros a la izquierda se quitan: EDGAR usa el entero.
+    assert seen["cik"] == "123456"
+
+
+def test_fact_link_falls_back_to_source_url_when_no_doc(env, monkeypatch):
+    client, db = env
+    _seed_fact(db)
+    import app.services.sec_fact_anchor as sfa
+
+    monkeypatch.setattr(
+        FinancialFact, "source_url", property(lambda self: "https://src.test/filing")
+    )
+    monkeypatch.setattr(estimates_route, "_filing_document", lambda cik, acc: (None, None))
+    seen = {}
+
+    def fake_link(**kw):
+        seen.update(kw)
+        return {"anchor": None}
+
+    monkeypatch.setattr(sfa, "source_link", fake_link)
+    res = client.get("/api/companies/ACME/fact-source-link?metric=revenue&period=2025-12-31:FY")
+    assert res.status_code == 200
+    # Sin documento principal, el enlace es la fuente guardada.
+    assert seen["doc_url"] == "https://src.test/filing"
