@@ -859,6 +859,12 @@ def answer_context_question(
         if definition is not None:
             return _response([definition], [], "local_educational")
         return dca_answer(db, tenant, resolve_company())
+    # Despues de DCA (gana si la pregunta nombra niveles DCA) y antes del resto.
+    from app.services.options_chat import options_answer
+
+    options = options_answer(question)
+    if options is not None:
+        return options
     # La tesis tiene su propia respuesta (margen/escenarios PUBLICADOS).
     if _ENGINE_RE.search(question) and not re.search(r"(?i)\btesis\b", question):
         company = resolve_company()
