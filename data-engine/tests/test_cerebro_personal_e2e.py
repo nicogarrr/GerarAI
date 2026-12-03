@@ -1461,3 +1461,66 @@ def test_thesis_status_measurement_failure_never_breaks_the_answer(db, caplog, m
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert "cerebro personal: medicion_estados_fallo" in msgs
+
+
+def test_expected_value_mismatch_flags_false_attribution_only():
+    from app.services.personal_answer import expected_value_mismatch as evm
+
+    pack = ("- POOL v2: estado publicada, rating compra; valor esperado 400,00 USD.\n"
+            "- ASTS v2: estado publicada, rating compra; valor esperado 60,00 USD.\n"
+            "- KKR v1: estado en revisión, rating mantener; sin criterios de invalidación escritos.")
+    # Atribución falsa: 400,00 es el valor de POOL; el de ASTS es 60,00.
+    assert evm("El valor esperado de ASTS es 400,00 USD.", pack) == ["ASTS"]
+    # Atribución correcta ancla.
+    assert evm("El valor esperado de POOL es 400,00 USD.", pack) == []
+    assert evm("El valor esperado de ASTS es 60,00 USD.", pack) == []
+    # La comparación es en céntimos: un céntimo de diferencia ya se mide.
+    assert evm("El valor esperado de ASTS es 60,01 USD.", pack) == ["ASTS"]
+    # Cifra sin decimales equivale a la misma cifra con ,00.
+    assert evm("El valor esperado de POOL es 400 USD.", pack) == []
+    # Ticker sin valor esperado en el pack: no ancla, no se juzga aquí.
+    assert evm("El valor esperado de KKR es 1.000,00 USD.", pack) == []
+    # Pack sin líneas de tesis con valor: no ancla.
+    assert evm("El valor esperado de POOL es 999,00 USD.", "sin tesis aquí") == []
+    # Variantes fuera del patrón estrecho: no se miden.
+    assert evm("ASTS tiene un valor esperado de 400,00 USD.", pack) == []
+    assert evm("El valor esperado de mi cartera es 400,00 USD.", pack) == []
+
+
+def test_expected_value_log_does_not_change_acceptance_and_has_no_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="El valor esperado de ASTS es 400,00 USD (tesis).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿cuándo se invalidan mis tesis?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "valor_esperado_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: valor_esperado_no_anclado n=1 modelo=echo-model"]
+
+
+def test_expected_value_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="El valor esperado de ASTS es 400,00 USD (tesis).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿cuándo se invalidan mis tesis?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "valor_esperado_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: valor_esperado_no_anclado n=1 modelo=llm"]
+
+
+def test_expected_value_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "expected_value_mismatch", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_valores_esperados_fallo" in msgs

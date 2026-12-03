@@ -723,6 +723,54 @@ def thesis_status_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(ticker)
     return loose
 
+# Atribucion de valor esperado de tesis: «valor esperado de TICKER es
+# 400,00 USD». La guarda numerica ancla la CIFRA en el contexto entero:
+# «el valor esperado de ASTS es 400,00 USD» pasa con un pack donde 400,00
+# es el valor de POOL y el de ASTS es 60,00. Estrecho a proposito: solo el
+# orden «valor esperado de TICKER ... CIFRA». La divisa no se juzga aqui
+# (la mide la sonda de divisas): se compara solo la cifra, en centimos.
+_EXPECTED_VALUE_CLAIM_RE = re.compile(
+    r"\bvalor esperado de ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?)\b[^.\n]{0,20}?"
+    r"(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)"
+)
+# Lineas de tesis del pack: «- POOL v2: estado publicada, rating compra;
+# valor esperado 400,00 USD; ...». Una tesis sin valor esperado no ancla.
+_PACK_EXPECTED_VALUE_RE = re.compile(
+    r"(?m)^- ([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?) v\d+: [^.\n]*?valor esperado "
+    r"(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?) [A-Z]{3}\b"
+)
+
+
+def expected_value_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos a un valor esperado que el pack les niega.
+
+    La guarda numerica ancla cifras en el contexto entero, no en la tesis:
+    «el valor esperado de ASTS es 400,00 USD» pasa con un pack donde 400,00
+    es el valor de POOL y el de ASTS es 60,00. Cada par «valor esperado de
+    TICKER ... CIFRA» se contrasta con las lineas de tesis del pack y solo
+    se juzga cuando ese ticker tiene valor esperado en el pack y la cifra
+    difiere en centimos. COTA SUPERIOR: patron estrecho (solo el orden
+    «valor esperado de TICKER»: «TICKER tiene un valor esperado de X» y
+    otros ordenes no se miden, se mide de menos), el hueco ticker-cifra no
+    esta pineado (cota {0,20}), la divisa no se juzga (la mide la sonda de
+    divisas) y un pack sin valor esperado para ese ticker no ancla. Solo
+    MIDE: devuelve siglas, nunca texto.
+    """
+    expected: dict[str, int] = {}
+    for match in _PACK_EXPECTED_VALUE_RE.finditer(context_text or ""):
+        value = _parse_number(match.group(2))
+        if value is not None:
+            expected[match.group(1)] = round(value * 100)
+    if not expected:
+        return []
+    loose = []
+    for match in _EXPECTED_VALUE_CLAIM_RE.finditer(answer or ""):
+        value = _parse_number(match.group(2))
+        ticker = match.group(1)
+        if value is not None and ticker in expected and expected[ticker] != round(value * 100):
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -1269,6 +1317,15 @@ async def answer_personal_question(
                            len(wrong_status), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_estados_fallo")
+    try:
+        wrong_expected = expected_value_mismatch(text, context_text)
+        if wrong_expected:
+            # Cota superior (patron estrecho, pack sin valor no ancla):
+            # grep «valor_esperado_no_anclado».
+            logger.warning("cerebro personal: valor_esperado_no_anclado n=%s modelo=%s",
+                           len(wrong_expected), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_valores_esperados_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
