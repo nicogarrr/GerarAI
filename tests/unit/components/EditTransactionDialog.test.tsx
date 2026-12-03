@@ -103,6 +103,15 @@ describe('EditTransactionDialog rechazo del ledger', () => {
         expect(alert.textContent!.trim().length).toBeGreaterThan(5);
     });
 
+    it('el foco pasa al aviso del rechazo', async () => {
+        updateTransaction.mockResolvedValueOnce({ success: false, error: 'Rechazado por el ledger.' });
+        const dialog = await open({ ...base });
+        await act(async () => {
+            fireEvent.submit(within(dialog).getByRole('button', { name: 'Guardar cambios' }).closest('form')!);
+        });
+        expect(await within(dialog).findByRole('alert')).toHaveFocus();
+    });
+
     it('mientras se reintenta el aviso anterior desaparece', async () => {
         let finish!: (value: unknown) => void;
         updateTransaction.mockResolvedValueOnce({ success: false, error: 'Rechazado por el ledger.' }).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));

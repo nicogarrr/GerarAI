@@ -121,4 +121,11 @@ describe('Nueva inversión: errores accesibles', () => {
         await waitFor(() => expect(screen.queryByText('Rechazado por el ledger.')).toBeNull());
         await act(async () => { finish(undefined); });
     });
+
+    it('el foco pasa al aviso del rechazo del ledger', async () => {
+        addTransaction.mockReset().mockResolvedValueOnce({ success: false, error: 'No puedes vender más de lo que tienes.' });
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        submitWithSymbol('1', '10');
+        expect(await screen.findByText('No puedes vender más de lo que tienes.')).toHaveFocus();
+    });
 });

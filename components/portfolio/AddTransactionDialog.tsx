@@ -78,6 +78,9 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
   const formRef = useRef<HTMLFormElement>(null);
   // Rechazo del ledger (p. ej. vender más de lo que tienes): se queda a la vista, un toast desaparece antes de poder corregir.
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const submitErrorRef = useRef<HTMLParagraphElement>(null);
+  // El botón Guardar queda con el foco: lleva el foco al motivo del rechazo para que no pase desapercibido.
+  useEffect(() => { if (submitError) submitErrorRef.current?.focus(); }, [submitError]);
   const clearFieldErrors = useCallback(() => { setFieldErrors({}); setSubmitError(null); }, []);
   // Un símbolo inválido deja el foco en el botón: llévalo al buscador (dentro de este formulario).
   useEffect(() => {
@@ -230,7 +233,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
             saveLabel={ti('portfolio.addTransaction.save')}
             loading={loading}
           />
-          {submitError ? <p role="alert" className="text-sm text-red-400">{submitError}</p> : null}
+          {submitError ? <p ref={submitErrorRef} tabIndex={-1} role="alert" className="text-sm text-red-400 outline-none">{submitError}</p> : null}
         </form>
       </DialogContent>
   );
