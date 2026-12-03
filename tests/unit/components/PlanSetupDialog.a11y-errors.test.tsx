@@ -46,6 +46,31 @@ describe('Plan: errores accesibles', () => {
         expect(field('plan-currency')).toHaveFocus();
     });
 
+    it('un segundo envío que falla por otra causa no arrastra la marca del primero', async () => {
+        await open();
+        fireEvent.change(field('plan-monthly'), { target: { value: '0' } });
+        save();
+        await screen.findByRole('alert');
+        expect(field('plan-monthly')).toHaveAttribute('aria-invalid', 'true');
+        fireEvent.change(field('plan-monthly'), { target: { value: '300' } });
+        fireEvent.click(screen.getByRole('button', { name: /añadir/i }));
+        fireEvent.change(screen.getByLabelText('Porcentaje objetivo 1'), { target: { value: '50' } });
+        save();
+        await waitFor(() => expect(screen.getByRole('alert').textContent).not.toMatch(/aportaci/i));
+        expect(field('plan-monthly')).not.toHaveAttribute('aria-invalid');
+        expect(field('plan-monthly')).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('el foco va a la aportación aunque estuviera en otro campo', async () => {
+        await open();
+        fireEvent.change(field('plan-monthly'), { target: { value: '0' } });
+        field('plan-horizon').focus();
+        expect(field('plan-horizon')).toHaveFocus();
+        save();
+        await screen.findByRole('alert');
+        expect(field('plan-monthly')).toHaveFocus();
+    });
+
     async function expectCleanAfterReopen(close: () => void) {
         await open();
         fireEvent.change(field('plan-monthly'), { target: { value: '0' } });
