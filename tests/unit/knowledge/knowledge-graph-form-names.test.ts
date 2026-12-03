@@ -15,13 +15,16 @@ describe('/knowledge-graph: los dos formularios llevan nombre accesible', () => 
     it('el form de sincronización (PageHeader)', () => {
         const lines = source.split('\n').filter((line) => line.includes('syncKnowledgeGraph}'));
         expect(lines).toHaveLength(1);
-        expect(lines[0]).toContain("aria-label={t('knowledgeGraph.page.syncFormAria')}");
+        // Contigüedad exigida: form y botón de submit comparten línea y un
+        // toContain suelto no protege un movimiento del atributo al Button
+        // (mutante medido por el auditor 2 en #6638).
+        expect(lines[0]).toContain("<MutationForm aria-label={t('knowledgeGraph.page.syncFormAria')}");
     });
 
     it('el form de filtro (vista sin nodo seleccionado)', () => {
         const lines = source.split('\n').filter((line) => line.includes('method="get"'));
         expect(lines).toHaveLength(1);
-        expect(lines[0]).toContain("aria-label={t('knowledgeGraph.page.filterFormAria')}");
+        expect(lines[0]).toContain("<form aria-label={t('knowledgeGraph.page.filterFormAria')}");
     });
 
     it('las claves existen en es y en', () => {
