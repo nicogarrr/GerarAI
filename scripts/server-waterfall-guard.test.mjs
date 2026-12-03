@@ -9,7 +9,7 @@ function assertWatchlistParallelStreaming(watchlist) {
     assert.doesNotMatch(watchlist, /await fetchDatedChanges/);
     assert.doesNotMatch(watchlist, /await getWatchlistMonitor/);
     // #3255 (A9) añade el contexto FX de la cartera en el mismo Promise.all: sigue en paralelo.
-    assert.match(watchlist, /Promise\.all\(\[getWatchlistState\(\), searchParams(, getPortfolioFxContext\(userId\))?\]\)/);
+    assert.match(watchlist, /Promise\.all\(\[getWatchlistState\(\), searchParams(, getPortfolioFxContext\(userId\))?(, getWatchlistThesisCoverage\(\))?\]\)/);
     // Las lecturas SE LANZAN como promesas compartidas antes de su join: si
     // volvieran a crearse tras un await o dentro del join, vuelve la cadena.
     const state = watchlist.indexOf('getWatchlistState(), searchParams');
