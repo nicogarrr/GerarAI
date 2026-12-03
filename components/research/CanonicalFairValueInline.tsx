@@ -68,18 +68,18 @@ export function CanonicalFairValueInline({
 
   const provenanceLabel =
     resolvedProvenance === 'OFICIAL'
-      ? t('research.canonicalFairValue.provOfficial')
+      ? t('researchShared.canonicalFairValue.provOfficial')
       : resolvedProvenance === 'INFERIDO'
-        ? t('research.canonicalFairValue.provInferred')
-        : t('research.canonicalFairValue.provNoData');
+        ? t('researchShared.canonicalFairValue.provInferred')
+        : t('researchShared.canonicalFairValue.provNoData');
 
   const statusText = !hasValue
-    ? t('research.canonicalFairValue.statusNoData')
+    ? t('researchShared.canonicalFairValue.statusNoData')
     : !publishable
-      ? t('research.canonicalFairValue.statusIndicative')
+      ? t('researchShared.canonicalFairValue.statusIndicative')
       : stale
-        ? t('research.canonicalFairValue.statusStale')
-        : t('research.canonicalFairValue.statusPublishable');
+        ? t('researchShared.canonicalFairValue.statusStale')
+        : t('researchShared.canonicalFairValue.statusPublishable');
 
   const badgeVariant: 'default' | 'outline' =
     hasValue && publishable && !stale ? 'default' : 'outline';
@@ -88,11 +88,11 @@ export function CanonicalFairValueInline({
     ? currency && isValidCurrencyCode(currency)
       ? formatPrice(value, currency)
       : unknownCurrencyText ?? formatNumber(value, { maximumFractionDigits: 2 })
-    : emptyLabel ?? t('research.canonicalFairValue.statusNoData');
+    : emptyLabel ?? t('researchShared.canonicalFairValue.statusNoData');
 
   const hasUpside = typeof upsidePct === 'number' && Number.isFinite(upsidePct);
   const formattedLabel = label ? valuationSummaryText(fairValueLabelText(label, locale), locale) : null;
-  const dateText = asOf ? formatMarketDate(asOf) : t('research.canonicalFairValue.noDate');
+  const dateText = asOf ? formatMarketDate(asOf) : t('researchShared.canonicalFairValue.noDate');
 
   return (
     <div
@@ -158,7 +158,7 @@ export function CanonicalFairValueInline({
           <span className="inline-flex items-center gap-1 text-amber-300">
             <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
             <span>
-              {t('research.canonicalFairValue.warningsCount', {
+              {t('researchShared.canonicalFairValue.warningsCount', {
                 count: formatNumber(warningItems.length, { maximumFractionDigits: 0 }),
               })}
             </span>
@@ -168,7 +168,7 @@ export function CanonicalFairValueInline({
 
       {!compact && warningItems.length > 0 ? (
         <FairValueWarnings
-          label={t('research.fairValueModelWarnings')}
+          label={t('researchShared.fairValueModelWarnings')}
           warnings={warningItems}
         />
       ) : null}

@@ -155,5 +155,17 @@
     "churn": "Tasa de cancelación",
     "capex": "Inversión de capital",
     "revenueGrowth3y": "Crecimiento de ingresos (3 años)"
-  }
+  },
+  "canonicalFairValue": {
+    "statusPublishable": "Publicable",
+    "statusIndicative": "Orientativo",
+    "statusStale": "Desactualizado",
+    "statusNoData": "Sin datos",
+    "provOfficial": "OFICIAL",
+    "provInferred": "INFERIDO",
+    "provNoData": "SIN_DATOS",
+    "noDate": "Fecha s/d",
+    "warningsCount": "{count} aviso(s)"
+  },
+  "fairValueModelWarnings": "Avisos del modelo de valor razonable"
 }
