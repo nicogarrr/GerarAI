@@ -54,6 +54,7 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
         await submitValidForm();
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent('Email ya registrado');
+        expect(alert).toHaveTextContent('No se pudo crear la cuenta');
         expect(alert).toHaveFocus();
         expect(toastError).not.toHaveBeenCalled();
         expect(replaceState).not.toHaveBeenCalled();
@@ -64,7 +65,8 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
         signUpWithEmail.mockResolvedValue({ success: false });
         await submitValidForm();
         const alert = await screen.findByRole('alert');
-        expect((alert.textContent ?? '').length).toBeGreaterThan(10);
+        expect(alert).toHaveTextContent('No hemos podido crear tu cuenta.');
+        expect(alert).toHaveTextContent('No se pudo crear la cuenta');
         expect(alert).toHaveFocus();
     });
 
@@ -80,7 +82,8 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
         signUpWithEmail.mockRejectedValue('fallo opaco');
         await submitValidForm();
         const alert = await screen.findByRole('alert');
-        expect((alert.textContent ?? '').length).toBeGreaterThan(10);
+        expect(alert).toHaveTextContent('Ha ocurrido un error inesperado. Inténtalo de nuevo.');
+        expect(alert).toHaveTextContent('No se pudo crear la cuenta');
         expect(alert).toHaveFocus();
     });
 
