@@ -205,6 +205,66 @@ def test_rss_brkb_junk_headline_does_not_link(db):
     assert result.events[0].ticker is None
 
 
+def test_ir_lane_keeps_authoritative_ticker_link(db):
+    """Deuda auditor #6778 (1): el IR propio de la empresa (connector=ir) es
+    carril autoritativo: vincula aunque el texto no la cite."""
+    msft = _company(db, "MSFT", "Microsoft Corporation")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="MSFT",
+            title="Actualizacion del programa de recompra",
+            text=None,
+            source="ir",
+            url="https://ir.test/msft-buyback",
+        ),
+        connector="ir",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker == msft.ticker
+
+
+def test_citation_in_body_only_still_links(db):
+    """Deuda auditor #6778 (2): la cita puede estar solo en el cuerpo; no
+    hace falta que este en el titular."""
+    msft = _company(db, "MSFT", "Microsoft Corporation")
+    result = _ingest(
+        db,
+        NewsFeedItem(
+            ticker="MSFT",
+            title="Quarterly update from a software giant",
+            text="Microsoft said revenue grew 12% in the quarter.",
+            source="feed",
+            url="https://wire.test/msft-body-citation",
+        ),
+        connector="gdelt",
+    )
+    assert result.created == 1
+    assert result.events[0].ticker == msft.ticker
+
+
+def test_dedup_and_competitor_filter_ignore_injected_prefix(db):
+    """Deuda auditor #6778 (3): el ticker que la ingesta antepone al texto
+    como contexto NO aporta empresa al dedup ni al filtro de competidor: un
+    item basura queda desvinculado (company=None) y la dedup opera sobre la
+    noticia sin vincular (la segunda llegada del mismo item es duplicado).
+    """
+    _company(db, "MSFT", "Microsoft Corporation")
+    item = NewsFeedItem(
+        ticker="MSFT",
+        title="Unrelated headline with no company mention at all",
+        text=None,
+        source="feed",
+        url="https://wire.test/unrelated-dedup",
+    )
+    first = _ingest(db, item, connector="gdelt")
+    assert first.created == 1
+    assert first.events[0].ticker is None
+    second = _ingest(db, item, connector="gdelt")
+    assert second.created == 0
+    assert second.skipped_duplicates == 1
+
+
 def test_rss_brkb_headline_citing_berkshire_still_links(db):
     """La nota RSS que cita a Berkshire Hathaway si se vincula (repro prod: KETV)."""
     brkb = _company(db, "BRK.B", "Berkshire Hathaway Inc.")
