@@ -25,13 +25,14 @@ from fastapi import Depends, HTTPException, Request
 from app.core.auth import ResearchPrincipal, get_research_principal
 from app.core.config import get_settings
 
-# POST que solo leen (consulta con cuerpo): la busqueda universal y los runs de
-# screener no escriben, pero duran 15-36 s. Con el slot retenido hasta la
+# POST que solo leen (consulta con cuerpo): la busqueda universal y el run ad hoc del
+# screener no escriben (el run de un filtro guardado SI escribe matches y
+# alertas: sigue siendo mutacion), pero duran 15-36 s. Con el slot retenido hasta la
 # respuesta, 8 peticiones del mismo tenant (front que reintenta, varias paginas)
 # agotaban el tope por tenant y el resto recibia 429 «Too many concurrent tenant
 # requests». Se tratan como lecturas: sin cola y con el slot liberado tras el
 # preflight. El pool de SQLAlchemy sigue siendo el limite duro.
-_READ_ONLY_POSTS = re.compile(r"^/api/(search|screeners/run|screeners/screens/\d+/run)/?$")
+_READ_ONLY_POSTS = re.compile(r"^/api/(search|screeners/run)/?$")
 
 
 def is_read_request(request: Request | None) -> bool:

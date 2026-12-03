@@ -91,7 +91,7 @@ def _post(path):
 
 
 @pytest.mark.parametrize("path", [
-    "/api/search", "/api/screeners/run", "/api/screeners/screens/12/run",
+    "/api/search", "/api/screeners/run",
 ])
 def test_read_only_posts_skip_the_queue_when_saturated(gate, path):
     """Busqueda universal y runs de screener no retienen slot (el 429 de QA)."""
@@ -107,6 +107,7 @@ def test_read_only_posts_skip_the_queue_when_saturated(gate, path):
 @pytest.mark.parametrize("path", [
     "/api/screeners/screens", "/api/screeners/custom-metrics",
     "/api/portfolio/trades", "/api/search/other", "/api/screeners/screens/x/run",
+    "/api/screeners/screens/12/run",  # run_saved escribe matches y alertas
 ])
 def test_other_posts_still_take_a_slot(gate, path):
     async def scenario():
@@ -123,4 +124,15 @@ def test_many_concurrent_searches_never_hit_the_tenant_cap(gate):
         assert gate.active == 0
         for g in gens:
             await _close(g)
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH", "put"])
+@pytest.mark.parametrize("path", ["/api/search", "/api/screeners/run"])
+def test_whitelisted_paths_with_other_verbs_are_mutations(gate, method, path):
+    async def scenario():
+        request = SimpleNamespace(method=method, url=SimpleNamespace(path=path))
+        gen, lease = await _admit(request)
+        assert isinstance(lease, AdmissionLease) and gate.active == 1
+        await _close(gen)
     asyncio.run(scenario())
