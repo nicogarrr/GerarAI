@@ -87,7 +87,9 @@ describe('ticket demo guiado (buscador de instrumento)', () => {
         assert.doesNotMatch(ticket, /Cantidad \(\{kindLabel\}\)<\/Label>/);
         assert.match(ticket, /pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-gray-500">\{kindLabel\}<\/span>/);
         // El sufijo queda asociado al input (auditor 21-oct-2026).
-        assert.match(ticket, /aria-describedby=\{`\$\{uid\}-quantity-unit`\}/);
+        // El componente añadió el id del error cuando el campo es inválido
+        // (mejora a11y): pinea ambas ramas del ternario y la asociación del error.
+        assert.match(ticket, /aria-describedby=\{invalidField === 'quantity' \? `\$\{uid\}-quantity-unit \$\{uid\}-error` : `\$\{uid\}-quantity-unit`\}/);
         assert.match(ticket, /<span id=\{`\$\{uid\}-quantity-unit`\} className="pointer-events-none/);
     });
 
