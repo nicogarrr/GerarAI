@@ -413,6 +413,72 @@ def test_wacc_derived_cap_de_ni_eps_sec_pasa(company_factory):
     assert result.status == "ok"
 
 
+def test_wacc_derived_cap_ni_sec_eps_esef_rechaza(company_factory):
+    """Cruce MIXTO: net_income de fuente absoluta pero eps_diluted ESEF.
+    Basta UN hecho sin escala para romper el cociente: rechaza. Mata el
+    mutante eps.source_type in _ABSOLUTE -> True."""
+    db, company = company_factory
+    _wacc_facts(
+        db,
+        company,
+        market_cap_source="derived",
+        total_debt_source="SEC",
+        market_cap="57800000",
+        total_debt="72600000",
+    )
+    db.add(_fact(company, "net_income", "5780000", PERIOD, 2025, None, source_type="SEC"))
+    db.add(_fact(company, "eps_diluted", "1.0", PERIOD, 2025, None, source_type="ESEF"))
+    db.commit()
+
+    result = MetricCalculationService().calculate(db, company, "wacc", persist=False)
+
+    assert result.status == "unavailable"
+    assert "capital_amounts_scale_mismatch" in " ".join(
+        result.calculation_trace.get("missing_inputs", [])
+    )
+
+
+def test_wacc_derived_cap_ni_esef_eps_sec_rechaza(company_factory):
+    """Cruce MIXTO simetrico: net_income ESEF con eps_diluted de fuente
+    absoluta: rechaza. Mata el mutante income.source_type in _ABSOLUTE ->
+    True."""
+    db, company = company_factory
+    _wacc_facts(
+        db,
+        company,
+        market_cap_source="derived",
+        total_debt_source="SEC",
+        market_cap="57800000",
+        total_debt="72600000",
+    )
+    db.add(_fact(company, "net_income", "5780000", PERIOD, 2025, None, source_type="ESEF"))
+    db.add(_fact(company, "eps_diluted", "1.0", PERIOD, 2025, None, source_type="SEC"))
+    db.commit()
+
+    result = MetricCalculationService().calculate(db, company, "wacc", persist=False)
+
+    assert result.status == "unavailable"
+    assert "capital_amounts_scale_mismatch" in " ".join(
+        result.calculation_trace.get("missing_inputs", [])
+    )
+
+
+def test_derived_cap_sin_base_recuperable_no_es_absoluta(company_factory):
+    """Cap derivado sin NINGUNA base de acciones recuperable (ni recuento
+    reportado ni cruce NI/EPS): la base no se puede verificar y el cap se
+    trata como NO absoluto (fail-closed). Mata el mutante
+    ``shares is None -> True``."""
+    from app.services.metric_calculation_service import (
+        _derived_cap_has_absolute_basis,
+    )
+
+    db, company = company_factory
+    db.add(_fact(company, "market_cap", "57800000", PERIOD, 2025, None, source_type="derived"))
+    db.commit()
+
+    assert _derived_cap_has_absolute_basis(db, company) is False
+
+
 # --------------------------------------------------------------------------
 # 3. El DCF no invierte el signo de una quema de caja
 # --------------------------------------------------------------------------
