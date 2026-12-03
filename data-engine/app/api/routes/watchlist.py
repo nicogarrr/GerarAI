@@ -29,6 +29,7 @@ from app.models import (
     WatchItem,
 )
 from app.schemas.api import (
+    ThesisCoverageOut,
     WatchlistAttentionThesisOut,
     WatchlistItemOut,
     WatchlistMetricsOut,
@@ -44,7 +45,11 @@ from app.services.derived_market_cap_service import DERIVED_SOURCE
 from app.services.earnings_dates_service import is_fresh
 from app.services.fair_value_service import resolve_fair_values
 from app.services.fundamentals_seed_service import enqueue_fundamentals_seed
-from app.services.tracked_analysis import enqueue_tracked_analysis, tracked_statuses
+from app.services.tracked_analysis import (
+    enqueue_tracked_analysis,
+    thesis_coverage,
+    tracked_statuses,
+)
 from app.valuation.relative_rank import engine_peer_ratios, relative_ranks, value_ratio
 
 router = APIRouter()
@@ -198,6 +203,12 @@ def upsert_watch_item(
     # Alta o cambio de ticker: el listado DCA cacheado incluye la watchlist.
     invalidate_dca_cache(db=db)
     return _payload(item)
+
+
+@router.get("/thesis-coverage", response_model=ThesisCoverageOut)
+def watchlist_thesis_coverage(db: Session = Depends(get_db)) -> dict:
+    """Cobertura de tesis de los valores seguidos: la metrica visible al entrar."""
+    return thesis_coverage(db)
 
 
 @router.delete("/{symbol}", status_code=204)
