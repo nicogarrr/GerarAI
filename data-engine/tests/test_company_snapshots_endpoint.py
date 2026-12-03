@@ -56,7 +56,9 @@ def test_batch_endpoint_40_tickers_bounded_queries(db: Session):
     assert set(response.snapshots) == set(tickers) | {"SAN"}
     assert response.missing == ["NOPE"]
     # 1 (IN exactos) + 1 (IN bases de alias) + ~13 del servicio: nunca ~40.
-    assert len(statements) <= 18, f"{len(statements)} queries para 40 tickers"
+    # 20 = 18 + 2 (conteos de facts y metrics en dos pasos: propias primero, donante solo para las
+    # que no tienen); sigue siendo constante, independiente del nº de tickers.
+    assert len(statements) <= 20, f"{len(statements)} queries para 40 tickers"
 
 
 def test_batch_endpoint_rejects_over_the_cap(db: Session):
