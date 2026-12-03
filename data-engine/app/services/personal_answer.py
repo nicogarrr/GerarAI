@@ -269,10 +269,15 @@ _MONTH_NAMES = (
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 )
-# Nombre completo solo en minusculas: «Julio»/«Mayo» con mayuscula son nombres
-# propios, no meses (en es-ES el mes va en minuscula; un mes al inicio de frase
-# con mayuscula se pierde: se mide de menos, nunca de mas).
+# Nombre completo solo en minusculas para la RESPUESTA: «Julio»/«Mayo» con
+# mayuscula son nombres propios, no meses (en es-ES el mes va en minuscula; un
+# mes al inicio de frase con mayuscula en la respuesta se pierde: falso
+# negativo declarado, se mide de menos, nunca de mas). El CONTEXTO se compara
+# con IGNORECASE: ahi un mes con mayuscula («Octubre 2026») si debe anclar,
+# porque el coste de contar «Mayo S.A.» como mes en el contexto es solo
+# medir de menos, nunca ensuciar el log con falsos positivos.
 _MONTH_FULL_RE = re.compile(r"\b(?:" + "|".join(_MONTH_NAMES) + r")\b")
+_MONTH_FULL_CI_RE = re.compile(r"\b(?:" + "|".join(_MONTH_NAMES) + r")\b", re.IGNORECASE)
 # Abreviatura solo con ano de 4 cifras pegado («1 oct 2026», «oct 2026»): sin
 # ano, «el mar 3 metros» o el «may» ingles no son mes. COTA SUPERIOR conocida:
 # «may 2026» en ingles (modal + ano) sigue contando; NO endurecer tal cual.
@@ -292,8 +297,8 @@ def _month_index(token: str) -> int | None:
     return None
 
 
-def _months_of(text: str) -> set[int]:
-    found = {_month_index(m.group(0)) for m in _MONTH_FULL_RE.finditer(text or "")}
+def _months_of(text: str, full_re=_MONTH_FULL_RE) -> set[int]:
+    found = {_month_index(m.group(0)) for m in full_re.finditer(text or "")}
     for match in _MONTH_ABBR_RE.finditer(text or ""):
         found.add(_month_index(match.group(1)))
     return {m for m in found if m is not None}
@@ -309,7 +314,7 @@ def unanchored_months(answer: str, context_text: str) -> list[int]:
     como el «may 2026» ingles (modal + ano) cuentan como mes; NO endurecer la
     aceptacion con esta funcion tal cual. Devuelve indices 1-12, nunca texto.
     """
-    context_months = _months_of(context_text)
+    context_months = _months_of(context_text, _MONTH_FULL_CI_RE)
     return sorted(_months_of(answer) - context_months)
 
 
