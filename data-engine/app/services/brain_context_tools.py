@@ -284,33 +284,7 @@ SHARPE_MAX_GAP_DAYS = 5
 SHARPE_EXTREME_DAILY_RETURN = 0.20  # aviso de calidad de datos, no un filtro: no se descarta nada
 
 
-def _sharpe_lines(metrics: dict, english: bool) -> list[str]:
-    """Sharpe por periodo con su incertidumbre; N/D si la muestra no llega al minimo."""
-    sharpe = metrics.get("sharpe")
-    caveats = metrics.get("sharpe_caveats") or {}
-    if not sharpe:
-        return []
-    n, minimum = sharpe["n_observations"], sharpe["minimum_observations_policy"]
-    fmt = _num_en if english else _num_es
-    if sharpe["status"] != "asymptotic_diagnostic":
-        reason = {
-            "insufficient_sample": (f"only {n} daily returns, minimum {minimum}" if english
-                                    else f"solo {n} rentabilidades diarias, mínimo {minimum}"),
-            "zero_variance": "no variation in the series" if english else "la serie no varía",
-            "degenerate_uncertainty": "uncertainty not estimable" if english else "incertidumbre no estimable",
-            "invalid_series": "invalid series" if english else "serie no válida",
-        }.get(sharpe["status"], sharpe["status"])
-        return [f"Sharpe: N/A ({reason})." if english else f"Sharpe: N/D ({reason})."]
-    low, high = sharpe["confidence_interval"]
-    if english:
-        line = (f"Sharpe per daily snapshot {fmt(sharpe['sharpe_per_period'])} (95% CI {fmt(low)} to {fmt(high)}, "
-                f"t {fmt(sharpe['t_statistic'], 2)}, {n} returns; not annualized, risk-free rate set to 0 explicitly). "
-                "Asymptotic diagnostic, not proof of skill.")
-    else:
-        line = (f"Sharpe por foto diaria {fmt(sharpe['sharpe_per_period'])} (IC 95 % {fmt(low)} a {fmt(high)}, "
-                f"t {fmt(sharpe['t_statistic'], 2)}, {n} rentabilidades; sin anualizar, tasa libre de riesgo 0 "
-                "explícita). Diagnóstico asintótico, no prueba de habilidad.")
-    lines = [line]
+def _sharpe_caution(caveats: dict, english: bool) -> list[str]:
     notes = []
     if caveats.get("positions_only"):
         notes.append(f"{caveats['positions_only']} snapshots reconstructed with positions only (no cash or dividends)"
@@ -333,9 +307,39 @@ def _sharpe_lines(metrics: dict, english: bool) -> list[str]:
     if caveats.get("max_gap_days", 0) > SHARPE_MAX_GAP_DAYS:
         notes.append(f"gap of up to {caveats['max_gap_days']} days between returns" if english
                      else f"hueco de hasta {caveats['max_gap_days']} días entre rentabilidades")
-    if notes:
-        lines.append(("Caution on the Sharpe: " if english else "Cautela con el Sharpe: ") + "; ".join(notes) + ".")
-    return lines
+    if not notes:
+        return []
+    return [("Caution on the Sharpe: " if english else "Cautela con el Sharpe: ") + "; ".join(notes) + "."]
+
+
+def _sharpe_lines(metrics: dict, english: bool) -> list[str]:
+    """Sharpe por periodo con su incertidumbre; N/D si la muestra no llega al minimo."""
+    sharpe = metrics.get("sharpe")
+    caveats = metrics.get("sharpe_caveats") or {}
+    if not sharpe:
+        return []
+    n, minimum = sharpe["n_observations"], sharpe["minimum_observations_policy"]
+    fmt = _num_en if english else _num_es
+    if sharpe["status"] != "asymptotic_diagnostic":
+        reason = {
+            "insufficient_sample": (f"only {n} daily returns, minimum {minimum}" if english
+                                    else f"solo {n} rentabilidades diarias, mínimo {minimum}"),
+            "zero_variance": "no variation in the series" if english else "la serie no varía",
+            "degenerate_uncertainty": "uncertainty not estimable" if english else "incertidumbre no estimable",
+            "invalid_series": "invalid series" if english else "serie no válida",
+        }.get(sharpe["status"], sharpe["status"])
+        nd = f"Sharpe: N/A ({reason})." if english else f"Sharpe: N/D ({reason})."
+        return [nd, *_sharpe_caution(caveats, english)]
+    low, high = sharpe["confidence_interval"]
+    if english:
+        line = (f"Sharpe per daily snapshot {fmt(sharpe['sharpe_per_period'])} (95% CI {fmt(low)} to {fmt(high)}, "
+                f"t {fmt(sharpe['t_statistic'], 2)}, {n} returns; not annualized, risk-free rate set to 0 explicitly). "
+                "Asymptotic diagnostic, not proof of skill.")
+    else:
+        line = (f"Sharpe por foto diaria {fmt(sharpe['sharpe_per_period'])} (IC 95 % {fmt(low)} a {fmt(high)}, "
+                f"t {fmt(sharpe['t_statistic'], 2)}, {n} rentabilidades; sin anualizar, tasa libre de riesgo 0 "
+                "explícita). Diagnóstico asintótico, no prueba de habilidad.")
+    return [line, *_sharpe_caution(caveats, english)]
 
 
 def _num_es(value: float, digits: int = 3) -> str:

@@ -165,3 +165,38 @@ def test_extreme_daily_returns_are_warned_not_dropped(db):
     text = _text(db)
     assert "2 rentabilidades diarias superiores a ±20 % (revisa los datos)" in text
     assert f"{MIN_OBSERVATIONS} rentabilidades;" in text  # no se descartan
+
+
+PROD_LIKE = [-0.0931, 0.0439, -0.0695, -0.3022, 0.4219, -0.1227, 0.1454, -0.0965, 0.1178]
+
+
+def test_nd_branch_still_prints_data_quality_warnings_without_any_figure_es(db):
+    _add(db, PROD_LIKE, step=1, meta={"reconstructed": True, "rows": (0, 1)})
+    text = _text(db)
+    assert "Sharpe: N/D (solo 9 rentabilidades diarias, mínimo 60)." in text
+    assert "Cautela con el Sharpe:" in text
+    assert "2 rentabilidades diarias superiores a ±20 % (revisa los datos)" in text
+    assert "2 snapshots reconstruidos" in text
+    for forbidden in ("IC 95", "Sharpe por foto diaria", "sin anualizar"):
+        assert forbidden not in text
+
+
+def test_nd_branch_still_prints_data_quality_warnings_without_any_figure_en(db):
+    _add(db, PROD_LIKE, step=1, meta={"reconstructed": True, "rows": (0, 1)})
+    text = _text(db, english=True)
+    assert "Sharpe: N/A (only 9 daily returns, minimum 60)." in text
+    assert "Caution on the Sharpe:" in text and "daily returns above ±20% (check the data)" in text
+    assert "2 reconstructed snapshots" in text
+    for forbidden in ("95% CI", "Sharpe per daily snapshot", "not annualized"):
+        assert forbidden not in text
+
+
+def test_nd_branch_exact_extreme_count(db):
+    _add(db, PROD_LIKE)
+    assert "2 rentabilidades diarias superiores a ±20 %" in _text(db)
+
+
+def test_clean_short_series_has_nd_and_no_caution(db):
+    _add(db, [0.004 if i % 3 else -0.003 for i in range(10)])
+    text = _text(db)
+    assert "Sharpe: N/D" in text and "Cautela con el Sharpe" not in text
