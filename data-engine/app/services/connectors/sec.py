@@ -394,7 +394,9 @@ class SECClient:
     async def ticker_map(self) -> dict:
         return await self._get_json(self.ticker_map_url)
 
-    async def cik_for_ticker(self, ticker: str, entity_name: str | None = None) -> str | None:
+    async def cik_for_ticker(
+        self, ticker: str, entity_name: str | None = None, exchange: str | None = None
+    ) -> str | None:
         ticker = ticker.upper()
         manifest_cik = sec_edgar.manifest_cik(ticker)
         if manifest_cik:
@@ -403,14 +405,34 @@ class SECClient:
         # (BRK.B): el match exacto nunca casa para esos emisores. El
         # fallback normalizado exige match único (fail closed).
         index = await self._ticker_index()
+        name = (entity_name or "").strip()
+        # El mapa ticker->CIK de la SEC es de símbolos de EE. UU.: para una
+        # ficha que cotiza en EE. UU. el match es correcto y NO se contrasta
+        # (nombres de ficha acortados o antiguos — «AAPL», «Facebook»,
+        # «P&G» — causaban falsos rechazos medidos, NO-FAV del auditor 3).
+        # La contaminación solo existe cuando la ficha es NO-US y su ticker
+        # colisiona con uno US (PRM de PRIM -> Perimeter): solo entonces el
+        # match se contrasta por razón social, y solo si el nombre aporta
+        # identidad distinta del ticker (name==ticker no prueba nada y
+        # rechazar legítimos es peor que no limpiar).
+        from app.services.company_identity_verification import (
+            is_foreign_listing,
+            name_carries_identity,
+        )
+
+        if name and is_foreign_listing(exchange) and name_carries_identity(name, ticker):
+            named = index.lookup_named(ticker, name)
+            if named is not None:
+                return named
+            return index.lookup_foreign_base(ticker, name)
         found = index.lookup(ticker)
         if found is not None:
             return found
         # Listado local de un emisor que presenta 40-F/20-F (índice por la
         # línea americana): solo con la razón social de la ficha para
         # contrastar la identidad (fail closed sin ella).
-        if entity_name:
-            return index.lookup_foreign_base(ticker, entity_name)
+        if name:
+            return index.lookup_foreign_base(ticker, name)
         return None
 
     async def _ticker_index(self) -> CikIndex:

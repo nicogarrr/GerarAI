@@ -254,13 +254,21 @@ def _result(status: str, **extra: Any) -> dict[str, Any]:
 
 
 async def resolve_materials(
-    *, sec: Any, ticker: str, event_date: date, fiscal_label: str | None, confirmed: bool | None
+    *, sec: Any, ticker: str, event_date: date, fiscal_label: str | None, confirmed: bool | None,
+    entity_name: str | None = None, exchange: str | None = None,
 ) -> dict[str, Any] | None:
     """Materiales del evento. ``None`` = resultado incompleto que no debe memorizarse."""
     if confirmed is False:
         return _result("sin_cobertura_sec")
     try:
-        cik = await sec.cik_for_ticker(ticker)
+        # Con nombre y bolsa de la ficha el CIK de una ficha NO-US se contrasta
+        # por razón social: un homónimo US del ticker nunca aporta sus
+        # materiales. Una ficha US (o sin identidad en el nombre) resuelve
+        # como siempre.
+        if entity_name:
+            cik = await sec.cik_for_ticker(ticker, entity_name=entity_name, exchange=exchange)
+        else:
+            cik = await sec.cik_for_ticker(ticker)
     except Exception as exc:  # noqa: BLE001 - fallo de transporte != ausencia
         logger.warning("materiales: cik %s fallo: %s", ticker, exc)
         return _result("no_disponible")
@@ -386,7 +394,8 @@ async def materials_for_events(events: list[dict[str, Any]], today: date, *, sec
         value = await resolve_materials(
             sec=sec, ticker=event["ticker"], event_date=date.fromisoformat(event["date"]),
             fiscal_label=(event.get("fiscal_label") or "").strip().casefold() or None,
-            confirmed=event.get("confirmed"),
+            confirmed=event.get("confirmed"), entity_name=event.get("company"),
+            exchange=event.get("exchange"),
         )
         if value is None:
             return

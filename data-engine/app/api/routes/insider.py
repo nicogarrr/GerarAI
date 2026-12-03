@@ -61,9 +61,29 @@ def insider_signals(
     notify: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> dict:
+    company_name = None
+    company_exchange = None
+    if not cik:
+        # Nombre y bolsa de la ficha para el contraste de identidad SEC del
+        # CIK resuelto por ticker: un homónimo US no aporta sus Form 4. El
+        # contraste es un extra: si la consulta no está disponible el
+        # endpoint sigue como antes (fail open aquí; el pipeline ya degrada).
+        try:
+            wanted = ticker.strip().upper()
+            company = db.scalars(
+                select(Company).where(Company.ticker == wanted).order_by(Company.id)
+            ).first()
+            if company:
+                company_name = str(company.name) if company.name else None
+                company_exchange = str(company.exchange) if company.exchange else None
+        except Exception:  # noqa: BLE001 - sin la ficha no hay contraste, no 500
+            company_name = None
+            company_exchange = None
     result = insider_service.get_signals_for_ticker(
         ticker,
         cik=cik,
+        entity_name=company_name,
+        exchange=company_exchange,
         limit=limit,
         db=db,
         tenant_id=db.info.get("tenant_id"),
