@@ -69,3 +69,22 @@ def test_link_only_hosts_are_never_ingested():
         host = urlparse(s["source_uri"]).hostname or ""
         if host.endswith(("finra.org", "theocc.com", "interactivebrokers.com")):
             assert s["policy"] == "link_only", s["id"]
+
+
+_HOST_RIGHTS = {
+    "investor.gov": "public_domain",
+    "irs.gov": "public_domain",
+    "agenciatributaria.gob.es": "open_license",
+    "cnmv.es": "private_use",
+}
+
+
+def test_license_is_tied_to_host():
+    # Cada host solo puede declarar su derecho conocido; un cambio de licencia
+    # (p. ej. public_domain -> open_license) debe fallar aqui.
+    for s in _sources():
+        host = urlparse(s["source_uri"]).hostname or ""
+        if s["policy"] == "ingest":
+            known = [h for h in _HOST_RIGHTS if host == h or host.endswith("." + h)]
+            assert len(known) == 1, s["id"]
+            assert s["rights"] == _HOST_RIGHTS[known[0]], s["id"]

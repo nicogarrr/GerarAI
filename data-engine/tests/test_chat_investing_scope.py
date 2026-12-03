@@ -134,3 +134,40 @@ def test_company_possessive_is_not_private_portfolio():
 ])
 def test_bare_or_user_possessive_still_abstains(question):
     assert svc._general_scope(question) == "abstain"
+
+
+@pytest.mark.parametrize("question", [
+    "Una empresa con mis acciones recompra sus acciones",
+    "Una empresa tu cartera y sus acciones",
+    "La compañía tus acciones y sus acciones",
+    "Una empresa nuestra sus acciones",
+    "Una empresa mía sus acciones",
+])
+def test_user_possessive_between_company_and_su_still_abstains(question):
+    assert svc._general_scope(question) == "abstain"
+
+
+@pytest.mark.parametrize("question", [
+    "¿Qué son los bonos del tesoro?",
+    "¿Qué son los bonos del estado?",
+])
+def test_treasury_bond_branch_is_investing_scope(question):
+    assert svc._general_scope(question) == "inferred"
+
+
+def test_treasury_bond_branch_needs_tesoro_or_estado():
+    assert svc._general_scope("¿Qué son los bonos del pueblo?") == "ordinary"
+
+
+def test_inflation_needs_an_investing_term_in_window():
+    # "inflación" suelta ya cuenta como financiera en _FIN_WORDS_RE; la ventana
+    # pertenece al vocabulario de inversión y se mide sobre esa regex.
+    rx = svc._INVESTING_WORDS_RE
+    assert rx.search("¿Cómo afecta la inflación a la cartera?")
+    assert not rx.search("¿Cómo afecta la inflación al precio del pan?")
+    assert rx.search("la inflación " + "x" * 20 + " y la bolsa")
+    # fuera de la ventana de 60 caracteres tras "inflación", el termino no cuenta
+    assert not rx.search("la inflación " + "x" * 70 + " y la bolsa")
+    # orden inverso: ventana de 40 caracteres
+    assert rx.search("la bolsa " + "x" * 20 + " inflación")
+    assert not rx.search("la bolsa " + "x" * 50 + " inflación")
