@@ -65,6 +65,7 @@ describe('registerManualDemoSplit', () => {
         if (r.ok) {
             assert.equal(r.outcome, 'filled');
             const pos = r.state.positions.find((p: { instrumentKey: string }) => p.instrumentKey === 'A:SAN');
+            assert.ok(pos);
             assert.equal(pos.quantity, 20);
             assert.equal(pos.avgCost, 4);
             assert.equal(r.state.cashEUR, 100_000 - 80);
@@ -85,7 +86,11 @@ describe('registerManualDemoSplit', () => {
         if (r.ok) assert.equal(r.outcome, 'rejected');
         const st = await actions.getManualDemoAccount();
         assert.equal(st.ok, true);
-        if (st.ok) assert.equal(st.state.positions.find((p: { instrumentKey: string }) => p.instrumentKey === 'A:SAN').quantity, 15);
+        if (st.ok) {
+            const pos = st.state.positions.find((p: { instrumentKey: string }) => p.instrumentKey === 'A:SAN');
+            assert.ok(pos);
+            assert.equal(pos.quantity, 15);
+        }
     });
 
     it('reintento con el mismo id y payload es duplicate; con otro payload, error', async () => {

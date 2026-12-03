@@ -2,13 +2,17 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/lib/i18n/client';
 import { SplitTicket } from '@/components/paper-trading/SplitTicket';
-import type { DemoStateView, SubmitResult } from '@/components/paper-trading/submit';
+import type { DemoStateView, SubmitResult, SubmitSplit } from '@/components/paper-trading/submit';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 const state = {} as DemoStateView;
 const ok = (outcome: 'filled' | 'rejected' | 'duplicate', reason: string | null = null): SubmitResult => ({ ok: true, outcome, reason, state });
 const setup = (submit: ReturnType<typeof vi.fn>, locale: 'es' | 'en' = 'en') => {
-    render(<LocaleProvider locale={locale}><SplitTicket submitSplit={submit} /></LocaleProvider>);
+    render(
+        <LocaleProvider locale={locale}>
+            <SplitTicket submitSplit={submit as unknown as SubmitSplit} />
+        </LocaleProvider>,
+    );
     const field = (re: RegExp) => screen.getByLabelText(re);
     return { field, send: async () => { await act(async () => { fireEvent.submit(screen.getByRole('form')); }); } };
 };
