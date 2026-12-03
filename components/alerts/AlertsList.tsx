@@ -332,17 +332,19 @@ export function AlertsList(props: Props) {
                                         type="button"
                                         aria-expanded={openGroups.has(entry.key)}
                                         aria-label={ti('alerts.view.groupOpenAria', { count: entry.alerts.length, symbol: entry.symbol })}
+                                        aria-describedby={`alert-group-summary-${entry.key}`}
                                         onClick={() => setOpenGroups((prev) => toggle(prev, entry.key))}
                                         className="flex min-h-[72px] w-full items-center justify-between gap-2 px-3 py-2 text-left"
                                     >
-                                        <span className="text-sm font-semibold text-gray-100">
+                                        <span id={`alert-group-summary-${entry.key}`} className="text-sm font-semibold text-gray-100">
                                             {[
                                                 ti('alerts.view.groupTitle', { symbol: entry.symbol, count: entry.alerts.length }),
                                                 groupCount(entry.alerts.filter(isFiredAlert).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
                                                 groupCount(entry.alerts.filter(isSnoozed).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
                                             ]
                                                 .filter(Boolean)
-                                                .join(' · ')}
+                                                .join(' · ')
+                                                .replace(/(\d+) /g, '$1\u00a0')}
                                         </span>
                                         <ChevronDown
                                             aria-hidden="true"

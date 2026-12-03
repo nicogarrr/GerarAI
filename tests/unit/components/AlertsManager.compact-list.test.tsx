@@ -67,6 +67,15 @@ describe('lista compacta de alertas', () => {
         expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas · 1 silenciada');
     });
 
+    it('a11y de la cabecera de grupo: recuentos como descripción y sin número huérfano', async () => {
+        await load();
+        const button = screen.getAllByRole('button', { name: 'Ver las 3 alertas de T17' })[0];
+        const described = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+        expect(described).toHaveTextContent('1 disparada');
+        expect(described?.textContent).toContain('3\u00a0alertas');
+        expect(described?.textContent).toContain('1\u00a0disparada');
+    });
+
     it('paginación: siguiente página enseña otras 10 y Anterior vuelve', async () => {
         await load();
         fireEvent.click(screen.getByRole('button', { name: 'Página siguiente: Lista de alertas' }));
