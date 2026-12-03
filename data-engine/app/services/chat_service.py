@@ -4288,7 +4288,7 @@ class ChatService:
         # umbral lexico (dos terminos juntos, una frase o una entidad) evita
         # traer fragmentos a un "hola".
         library_context = (
-            retrieve_library_context(db, question, vector=vector_chat)
+            retrieve_library_context(db, question, vector=vector_chat, lexical_fallback=True)
             if company is None or _is_doctrine_question(question or "")
             else []
         )

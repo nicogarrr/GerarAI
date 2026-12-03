@@ -38,7 +38,7 @@ def db():
 
 def test_vectorial_sin_hits_cae_a_lexico(db, monkeypatch):
     monkeypatch.setattr(RAGIndex, "search", lambda *a, **k: [])
-    rows = retrieve_library_context(db, QUESTION, vector=True)
+    rows = retrieve_library_context(db, QUESTION, vector=True, lexical_fallback=True)
     assert rows and "+202%" in rows[0]["text"]
 
 
@@ -47,7 +47,7 @@ def test_vectorial_que_falla_cae_a_lexico(db, monkeypatch):
         raise RuntimeError("qdrant caido")
 
     monkeypatch.setattr(RAGIndex, "search", unavailable)
-    rows = retrieve_library_context(db, QUESTION, vector=True)
+    rows = retrieve_library_context(db, QUESTION, vector=True, lexical_fallback=True)
     assert rows and "+202%" in rows[0]["text"]
 
 
@@ -61,11 +61,33 @@ def test_vectorial_con_hits_no_mezcla_lexico(db, monkeypatch):
         raise AssertionError("no debe consultar el lexico si el vectorial trajo contextos")
 
     monkeypatch.setattr(lib, "lexical_library_context", boom)
-    assert retrieve_library_context(db, QUESTION, vector=True)
+    assert retrieve_library_context(db, QUESTION, vector=True, lexical_fallback=True)
 
 
 def test_fallback_respeta_tenant_y_charla(db, monkeypatch):
     monkeypatch.setattr(RAGIndex, "search", lambda *a, **k: [])
-    assert retrieve_library_context(db, "hola", vector=True) == []
+    assert retrieve_library_context(db, "hola", vector=True, lexical_fallback=True) == []
     db.info["tenant_id"] = 2
+    assert retrieve_library_context(db, QUESTION, vector=True, lexical_fallback=True) == []
+
+
+def test_sin_lexical_fallback_el_vectorial_vacio_sigue_vacio(db, monkeypatch):
+    # Contexto de tesis (thesis_context) no pide el respaldo: comportamiento previo.
+    monkeypatch.setattr(RAGIndex, "search", lambda *a, **k: [])
     assert retrieve_library_context(db, QUESTION, vector=True) == []
+    assert retrieve_library_context(db, QUESTION, vector=False)
+
+
+def test_el_chat_pide_el_respaldo_lexical(db, monkeypatch):
+    import app.services.chat_service as chat
+
+    seen = {}
+
+    def spy(db, question, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(chat, "retrieve_library_context", spy)
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_CHAT", "1")
+    chat.ChatService(provider=object())._deterministic_answer(db, QUESTION, "portfolio", None)  # type: ignore[arg-type]
+    assert seen.get("lexical_fallback") is True and seen.get("vector") is True
