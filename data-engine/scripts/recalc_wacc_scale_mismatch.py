@@ -12,13 +12,31 @@ Uso:
     python data-engine/scripts/recalc_wacc_scale_mismatch.py --dry-run
     python data-engine/scripts/recalc_wacc_scale_mismatch.py [--limit N] [--sleep 2.0]
 
+Por par se ejecuta el mismo camino que el barrido de metricas
+(dramatiq_app recompute chunk), solo para la metrica wacc:
+WaccInputService.refresh -> refresh_derived_market_cap(ttl=None) ->
+MetricCalculationService.calculate(db, company, "wacc", persist=True) ->
+commit.
+
+Que ESCRIBE (no es un script de solo calculated_metrics):
+- financial_facts y source_documents de inputs de mercado (risk_free FRED,
+  ERP/premisas de politica, beta y market_cap yfinance) via refresh.
+- El market_cap yfinance (periodo = hoy) pasa a ser el hecho de cap mas
+  reciente y refresh_derived_market_cap BORRA el cap derivado previo por
+  vendor mas fresco (regla del servicio: no servir un valor viejo como
+  vigente). yfinance esta en _ABSOLUTE_AMOUNT_SOURCES, asi que el motor
+  lo acepta como absoluto; es el mismo comportamiento que el barrido.
+- Una fila NUEVA en calculated_metrics para la metrica wacc por par
+  (status ok si los inputs resultantes son coherentes; unavailable con la
+  razon honesta si no).
+
 Garantias:
 - Seleccion conservadora: ultimo run de wacc del par unavailable con
   capital_amounts_scale_mismatch en su trace, cap vigente 'derived'/USD y
   deuda vigente 'SEC'/USD. Los casos ESEF y de divisa cruzada NO se tocan:
   no son falso rechazo.
-- Idempotente: un par cuyo ultimo run ya es ok (p. ej. recalculado por la
-  cola natural despues del deploy) se salta.
+- Idempotente por el RUN, no por los hechos: un par cuyo ultimo run ya no
+  es mismatch (recalculado por este script o por la cola natural) se salta.
 - Topes de red: una empresa cada --sleep segundos (defecto 2 s) y cache
   compartida FRED/ERP entre llamadas (la serie y el ERP son globales; solo
   beta/cap van empresa a empresa).
@@ -146,11 +164,18 @@ def find_pending_pairs(db) -> list[tuple[int, int]]:
         )
     ).all()
     pending = []
+    seen: set[tuple[int, int]] = set()
     for tenant_id, company_id in rows:
-        cap = _latest_fact_for(db, int(tenant_id), int(company_id), "market_cap")
-        debt = _latest_fact_for(db, int(tenant_id), int(company_id), "total_debt")
+        pair = (int(tenant_id), int(company_id))
+        # Dos runs con created_at identico empatan el max y el join devuelve
+        # el par dos veces: se deduplica para no recalcularlo dos veces.
+        if pair in seen:
+            continue
+        seen.add(pair)
+        cap = _latest_fact_for(db, pair[0], pair[1], "market_cap")
+        debt = _latest_fact_for(db, pair[0], pair[1], "total_debt")
         if _combo_is_derived_sec_usd(cap, debt):
-            pending.append((int(tenant_id), int(company_id)))
+            pending.append(pair)
     return pending
 
 
@@ -170,10 +195,19 @@ def recalc_pairs(
     """
     from app.models import Company
     from app.services.async_bridge import run_from_any_context
+    from app.services.derived_market_cap_service import refresh_derived_market_cap
+    from app.services.metric_calculation_service import MetricCalculationService
     from app.services.wacc_input_service import WaccInputService
 
-    summary = {"candidates": len(pairs), "refreshed": 0, "skipped": 0, "failed": 0}
+    summary = {
+        "candidates": len(pairs),
+        "refreshed": 0,
+        "skipped": 0,
+        "failed": 0,
+        "statuses": {},
+    }
     shared: dict = {}
+    calc = MetricCalculationService()
     selected = pairs if limit is None else pairs[:limit]
     for tenant_id, company_id in selected:
         db = session_factory()
@@ -187,12 +221,23 @@ def recalc_pairs(
                 summary["refreshed"] += 1
                 continue
             try:
+                # El mismo orden que el barrido: inputs de mercado, respaldo
+                # de cap derivado y por ultimo el calculo persistido.
                 run_from_any_context(
                     WaccInputService().refresh(db, company, shared=shared),
                     timeout=120,
                 )
+                cap = refresh_derived_market_cap(db, company, ttl=None)
+                result = calc.calculate(db, company, "wacc", persist=True)
                 db.commit()
                 summary["refreshed"] += 1
+                status = result.status or "unknown"
+                statuses = summary["statuses"]
+                statuses[status] = statuses.get(status, 0) + 1
+                if cap.get("status") not in {"ok", "skipped"}:
+                    statuses["cap_" + str(cap.get("status"))] = (
+                        statuses.get("cap_" + str(cap.get("status")), 0) + 1
+                    )
             except Exception as exc:  # noqa: BLE001 - una empresa nunca para el barrido
                 db.rollback()
                 summary["failed"] += 1

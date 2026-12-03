@@ -13,9 +13,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 import app.core.database  # noqa: F401  (registra el hook do_orm_execute)
@@ -154,7 +155,34 @@ def test_dry_run_no_llama_a_refresh(db: Session, monkeypatch):
         pairs, dry_run=True, limit=None, sleep_s=0, session_factory=lambda: db
     )
     assert llamadas == []
-    assert summary == {"candidates": 2, "refreshed": 2, "skipped": 0, "failed": 0}
+    assert summary == {
+        "candidates": 2,
+        "refreshed": 2,
+        "skipped": 0,
+        "failed": 0,
+        "statuses": {},
+    }
+
+
+def _patch_post_refresh(monkeypatch, llamadas_cap=None):
+    """Tras el refresh, el barrido real deriva el cap y calcula el WACC:
+    en los tests de unidad se sustituyen para aislar el orquestador."""
+
+    def _cap(db, company, *, ttl=None):
+        if llamadas_cap is not None:
+            llamadas_cap.append((db.info.get("tenant_id"), company.id))
+        return {"status": "skipped", "reason": "vendor_market_cap_fresh"}
+
+    def _calc(self, db, company, metric, persist=True, **kw):
+        return SimpleNamespace(status="ok")
+
+    monkeypatch.setattr(
+        "app.services.derived_market_cap_service.refresh_derived_market_cap", _cap
+    )
+    monkeypatch.setattr(
+        "app.services.metric_calculation_service.MetricCalculationService.calculate",
+        _calc,
+    )
 
 
 def test_recalculo_con_tenant_por_sesion(db: Session, monkeypatch):
@@ -171,12 +199,14 @@ def test_recalculo_con_tenant_por_sesion(db: Session, monkeypatch):
     monkeypatch.setattr(
         "app.services.wacc_input_service.WaccInputService.refresh", _rec
     )
+    _patch_post_refresh(monkeypatch)
     pairs = [(t1_id, co_a_id), (t2_id, co_a_id)]
     summary = recalc_pairs(
         pairs, dry_run=False, limit=None, sleep_s=0, session_factory=lambda: db
     )
     assert sorted(llamadas) == sorted([(t1_id, co_a_id), (t2_id, co_a_id)])
     assert summary["refreshed"] == 2 and summary["failed"] == 0
+    assert summary["statuses"] == {"ok": 2}
 
 
 def test_par_ya_ok_se_salta_en_el_recalculo(db: Session, monkeypatch):
@@ -212,6 +242,7 @@ def test_limit_acota_la_ejecucion(db: Session, monkeypatch):
     monkeypatch.setattr(
         "app.services.wacc_input_service.WaccInputService.refresh", _rec
     )
+    _patch_post_refresh(monkeypatch)
     pairs = [(t1.id, co_a.id), (t2.id, co_a.id)]
     summary = recalc_pairs(
         pairs, dry_run=False, limit=1, sleep_s=0, session_factory=lambda: db
@@ -250,3 +281,137 @@ def test_fallo_de_proveedor_se_anota_y_sigue(db: Session, monkeypatch, capsys):
     )
     assert summary["failed"] == 2 and summary["refreshed"] == 0
     assert "TimeoutError" in capsys.readouterr().out
+
+
+def test_pares_con_created_at_empatado_se_deduplican(db: Session):
+    """Dos runs del mismo par con created_at identico empatan el max: el
+    join los devuelve dos veces y sin dedup se recalcularia dos veces."""
+    t1, _t2, co_a, _co_b, _co_e, _co_f = _seed_scenario(db)
+    instante = datetime.now(UTC) - timedelta(hours=3)
+    db.add(
+        CalculatedMetric(
+            tenant_id=t1.id, company_id=co_a.id, metric="wacc", value=None,
+            unit="decimal", period="2026-11-29", status="unavailable",
+            formula="wacc",
+            calculation_trace={"missing_inputs": MISMATCH},
+            created_at=instante,
+        )
+    )
+    db.commit()
+    pairs = find_pending_pairs(db)
+    assert pairs.count((t1.id, co_a.id)) == 1
+
+
+def _patch_solo_proveedores(monkeypatch):
+    """Frontera de red real: FRED, Damodaran y Yahoo. refresh, el cap
+    derivado y el calculo del WACC corren de verdad."""
+
+    class _Fred:
+        def configured(self):
+            return True
+
+        async def series(self, series_id, limit=10):
+            return {"observations": [{"date": "2026-09-21", "value": "4.25"}]}
+
+        async def series_csv(self, series_id, limit=10):
+            return {"observations": []}
+
+    async def _market(self, ticker):
+        return {"beta": Decimal("1.20"), "market_cap": Decimal("500000000")}
+
+    async def _no_erp(self, as_of):
+        return None
+
+    monkeypatch.setattr(
+        "app.services.wacc_input_service.FREDClient", lambda *a, **k: _Fred()
+    )
+    monkeypatch.setattr(
+        "app.services.wacc_input_service.WaccInputService._yfinance_market_inputs",
+        _market,
+    )
+    monkeypatch.setattr(
+        "app.services.wacc_input_service.WaccInputService._damodaran_implied_erp",
+        _no_erp,
+    )
+
+
+def _fact_counts(db, tenant_id):
+    previo = db.info.pop("tenant_id", None)
+    db.info["tenant_id"] = tenant_id
+    try:
+        return dict(
+            db.execute(
+                select(FinancialFact.company_id, func.count())
+                .group_by(FinancialFact.company_id)
+            ).all()
+        )
+    finally:
+        db.info.pop("tenant_id", None)
+        if previo is not None:
+            db.info["tenant_id"] = previo
+
+
+def _wacc_rows(db, tenant_id, company_id):
+    # El hook do_orm_execute filtra por db.info["tenant_id"]: hay que fijar
+    # el tenant consultado o las filas de otro tenant quedan ocultas. Se
+    # restaura al salir para no contaminar las consultas siguientes.
+    previo = db.info.pop("tenant_id", None)
+    db.info["tenant_id"] = tenant_id
+    try:
+        return db.scalars(
+            select(CalculatedMetric)
+            .where(
+                CalculatedMetric.tenant_id == tenant_id,
+                CalculatedMetric.company_id == company_id,
+                CalculatedMetric.metric == "wacc",
+            )
+            .order_by(CalculatedMetric.created_at, CalculatedMetric.id)
+        ).all()
+    finally:
+        db.info.pop("tenant_id", None)
+        if previo is not None:
+            db.info["tenant_id"] = previo
+
+
+def test_integracion_recalcula_de_verdad_y_no_toca_al_resto(db, monkeypatch):
+    """Sin mockear refresh ni el calculo: cada par pendiente acaba con una
+    fila wacc NUEVA (con el mismatch ya fuera de su trace) y ningun par
+    fuera de la seleccion cambia."""
+    t1, t2, co_a, co_b, co_e, co_f = _seed_scenario(db)
+    # La sesion se cierra dentro de recalc_pairs: ids capturados antes.
+    t1_id, t2_id = t1.id, t2.id
+    a_id, b_id, e_id, f_id = co_a.id, co_b.id, co_e.id, co_f.id
+    _patch_solo_proveedores(monkeypatch)
+    antes_runs = {
+        (t, c): len(_wacc_rows(db, t, c))
+        for t, c in [
+            (t1_id, a_id), (t2_id, a_id),
+            (t1_id, b_id), (t2_id, b_id),
+            (t1_id, e_id), (t1_id, f_id),
+        ]
+    }
+    antes_facts = {t: _fact_counts(db, t) for t in (t1_id, t2_id)}
+
+    pairs = find_pending_pairs(db)
+    assert sorted(pairs) == sorted([(t1_id, a_id), (t2_id, a_id)])
+    summary = recalc_pairs(
+        pairs, dry_run=False, limit=None, sleep_s=0, session_factory=lambda: db
+    )
+
+    assert summary["failed"] == 0 and summary["refreshed"] == 2
+    for t, c in [(t1_id, a_id), (t2_id, a_id)]:
+        rows = _wacc_rows(db, t, c)
+        assert len(rows) == antes_runs[(t, c)] + 1
+        ultimo = rows[-1]
+        assert ultimo.calculation_trace is None or MISMATCH[0] not in (
+            ultimo.calculation_trace.get("missing_inputs") or []
+        )
+    # Fuera de la seleccion: ni un run nuevo ni un hecho nuevo.
+    for t, c in [
+        (t1_id, b_id), (t2_id, b_id), (t1_id, e_id), (t1_id, f_id)
+    ]:
+        assert len(_wacc_rows(db, t, c)) == antes_runs[(t, c)]
+    for t in (t1_id, t2_id):
+        despues_facts = _fact_counts(db, t)
+        for c in (b_id, e_id, f_id):
+            assert despues_facts.get(c, 0) == antes_facts[t].get(c, 0)
