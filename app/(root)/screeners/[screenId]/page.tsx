@@ -115,8 +115,10 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
             <div className="mt-3 grid gap-2 md:grid-cols-2">
               {row.criteria.map((criterion, index) => (
                 <div className="flex flex-wrap items-baseline gap-2 rounded-md border border-gray-800 p-3 text-xs" key={index}>
-                  <span className={criterion.passed ? 'text-teal-300' : 'text-red-300'}>
-                    {criterion.passed ? t('screener.criterionPass') : t('screener.criterionFail')}
+                  {/* Sin dato (o no evaluable) no es incumplimiento: el motor devuelve
+                      passed=false en ambos casos y «NO CUMPLE» afirmaba algo que no se sabe. */}
+                  <span className={criterion.passed ? 'text-teal-300' : criterion.missing_fields?.length || criterion.status === 'unevaluable' ? 'text-amber-300' : 'text-red-300'}>
+                    {criterion.passed ? t('screener.criterionPass') : criterion.missing_fields?.length || criterion.status === 'unevaluable' ? t('screener.criterionNoData') : t('screener.criterionFail')}
                   </span>
                   <span className="text-gray-300">
                     {screenCriterionMetricLabel(criterion.left, locale)} {criterion.operator} {formatScreenCriterionRight(criterion.right, locale)}

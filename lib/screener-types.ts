@@ -28,6 +28,7 @@ export type ScreenResultRow = EngineScreenRow & {
     right_value?: string;
     passed: boolean;
     missing_fields?: string[];
+    status?: string;
   }>;
 };
 
