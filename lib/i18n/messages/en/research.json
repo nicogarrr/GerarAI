@@ -758,6 +758,7 @@
   "journal": {
     "title": "Decision journal",
     "recorded": "Decision recorded against the current thesis",
+    "formAria": "Log investment decision",
     "decision": "Decision",
     "rationale": "Reason for the decision",
     "rationalePh": "What evidence supports this decision",
@@ -773,9 +774,11 @@
     "confirmed": "Link confirmed manually",
     "marginHint": "Margin = fair value / execution price − 1",
     "unlinked": "Trade unlinked",
+    "unlinkFormAria": "Unlink the trade from the {decision} decision of {date}",
     "fixUnlink": "Fix / unlink",
     "unlink": "Unlink",
     "linked": "Decision linked to the trade",
+    "linkFormAria": "Link a trade to the {decision} decision of {date}",
     "unavailable": "The suggested trades are no longer available; none was linked.",
     "suggested": "Unconfirmed suggestion: a trade matches on company, side and date (up to 3 days later). Quantity and account are unknown, so it wasn't linked. Confirm it or leave the decision without a trade.",
     "ambiguous": "Several trades could match this decision, so none was linked. Pick the one that executed it, or leave the decision without a trade.",
@@ -785,6 +788,7 @@
     "link": "Link",
     "userNoTrade": "No trade, by your choice. It won't be linked automatically.",
     "markedNoTrade": "Decision marked as having no trade",
+    "noTradeFormAria": "Mark the {decision} decision of {date} as no trade",
     "noLink": "Don't link (no trade)",
     "versionAgainst": "Against {thesis} · {model}",
     "thesisVersion": "thesis v{version}",
@@ -810,6 +814,7 @@
   "expect": {
     "title": "Expectations vs reality",
     "compared": "Forecasts compared with the available facts",
+    "formAria": "Compare expectations with reality",
     "compareNow": "Compare now",
     "empty": "No saved comparisons. Only forecasts with both expected and actual data can be compared.",
     "noComparison": "No comparison: data missing",
@@ -1353,6 +1358,7 @@
   },
   "driverSection": {
     "created": "Assumption version created",
+    "formAria": "Create new assumption version",
     "newVersion": "New assumption version",
     "driverKey": "Driver key",
     "fiscalYear": "Fiscal year",
