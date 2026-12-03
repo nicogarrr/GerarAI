@@ -93,7 +93,9 @@ def tenant_for(entry: OfficialEntry, owner_tenant_id: int | None) -> int | None:
     if is_public_rights(entry.rights):
         return None
     if owner_tenant_id is None:
-        raise OfficialSourcePolicyError(f"{entry.id}: private_use requires the owner tenant, never the shared corpus")
+        raise OfficialSourcePolicyError(
+            f"{entry.id}: private_use requires the owner tenant, never the shared corpus"
+        )
     return owner_tenant_id
 
 
@@ -115,13 +117,17 @@ def ingest_official_sources(
 ) -> IngestReport:
     """Registra (queued) las entradas ingestables. No indexa ni descarga."""
     report = IngestReport([], [], [], [])
+    # Preflight: se valida y enruta TODO el lote antes de registrar nada, asi un
+    # lote mixto no deja fuentes publicas registradas si una privada no tiene dueno.
+    plan: list[tuple[OfficialEntry, int | None]] = []
     for raw in raw_sources:
         if raw.get("policy") != INGEST_POLICY:
             # link_only: se informa y no se toca; nunca llega a register_source.
             report.skipped_not_ingest.append(raw.get("id", "?"))
             continue
         entry = entry_from_manifest(raw)
-        tenant_id = tenant_for(entry, owner_tenant_id)
+        plan.append((entry, tenant_for(entry, owner_tenant_id)))
+    for entry, tenant_id in plan:
         try:
             path = resolve_inbox_path(inbox, entry.inbox_filename, max_mb)
         except InboxPathError:

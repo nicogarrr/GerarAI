@@ -1,8 +1,8 @@
 """Ingestor del manifiesto oficial: la politica se aplica en runtime."""
+
 from __future__ import annotations
 
 import copy
-import json
 from pathlib import Path
 
 import pytest
@@ -118,3 +118,14 @@ def test_link_only_policy_is_rejected_even_with_ingestable_rights():
     raw["policy"] = "link_only"
     with pytest.raises(OfficialSourcePolicyError):
         entry_from_manifest(raw)
+
+
+def test_mixed_batch_is_atomic_when_private_entry_has_no_owner(db, tmp_path):
+    raws = [_raw("sec-etfs"), _raw("cnmv-guia-etf")]
+    for raw in raws:
+        f = tmp_path / raw["inbox_filename"]
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(raw["id"])
+    with pytest.raises(OfficialSourcePolicyError):
+        ingest_official_sources(db, raw_sources=raws, inbox=tmp_path, owner_tenant_id=None)
+    assert db.scalars(select(KnowledgeRagSource)).first() is None
