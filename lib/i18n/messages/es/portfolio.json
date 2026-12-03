@@ -787,7 +787,11 @@
       "noRoot": "no converge con los flujos registrados",
       "default": "sin flujos suficientes en el registro de transacciones"
     },
-    "correlationsCapNote": "Mostrando las {shown} posiciones de mayor peso de {total}: una matriz mayor de 25×25 no se lee y el coste de pintarla crece con el cuadrado. Mismas posiciones en filas y columnas."
+    "correlationsCapNote": "Mostrando las {shown} posiciones de mayor peso de {total}: una matriz mayor de 25×25 no se lee y el coste de pintarla crece con el cuadrado. Mismas posiciones en filas y columnas.",
+    "contributionCapNote": "Mostrando las {shown} posiciones de mayor contribución al resultado (valor absoluto) de {total}.",
+    "attributionCapNote": "Mostrando las {shown} posiciones de mayor peso de {total}.",
+    "showAllPositions": "Mostrar las {total} posiciones",
+    "showTopPositions": "Mostrar solo las {cap} mayores"
   },
   "ledgerRejection": {
     "deleteInsufficient": "No se puede borrar: una venta posterior se quedaría sin acciones. Borra o corrige antes esa venta.",
