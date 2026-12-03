@@ -5,6 +5,8 @@ earnings/transcripcion en error, lista de noticias por materialidad,
 seccion Pendiente de fuentes y los detalles por tipo de fuente.
 """
 
+import pytest
+
 from app.models import Company
 from app.services.thesis_service import ThesisService
 
@@ -42,7 +44,7 @@ def test_earnings_markdown_ok_with_time_and_eps_and_transcript_ok():
         "earnings": {"status": "ok", "next_date": "2026-07-01", "time": "after_market", "eps_forecast": 1.25},
         "transcript": {"status": "ok", "title": "Call 1T26", "period": "1T26"},
     })
-    assert "Próximos resultados: 2026-07-01" in md
+    assert "Próximos resultados (estimado): 2026-07-01" in md
     assert "EPS estimado 1.25" in md
     assert "Última transcripción: Call 1T26 (1T26)." in md
 
@@ -179,7 +181,7 @@ def test_earnings_markdown_ok_without_time_or_eps_forecast():
         "earnings": {"status": "ok", "next_date": "2026-07-01"},
         "transcript": {"status": "error", "detail": "pendiente"},
     })
-    assert "Próximos resultados: 2026-07-01." in md
+    assert "Próximos resultados (estimado): 2026-07-01." in md
     assert "EPS" not in md
 
 
@@ -233,3 +235,26 @@ def test_valuation_markdown_partial_without_assumptions_is_nd_and_honest():
     # El aviso del motor se traduce: nunca texto en inglés crudo en el memo.
     assert "RANGO INDICATIVO: usa un margen FCF supuesto" in md
     assert "INDICATIVE RANGE assumed" not in md
+
+
+@pytest.mark.parametrize(
+    ("confirmed", "expected"),
+    [
+        (True, "Próximos resultados: 2026-07-01."),
+        (False, "Próximos resultados (estimado): 2026-07-01."),
+        (None, "Próximos resultados (estimado): 2026-07-01."),
+    ],
+)
+def test_earnings_markdown_is_firm_only_when_confirmed(confirmed, expected):
+    earnings = {"status": "ok", "next_date": "2026-07-01"}
+    if confirmed is not None:
+        earnings["confirmed"] = confirmed
+    md = ThesisService()._earnings_markdown({"earnings": earnings, "transcript": {"status": "error"}})
+    assert expected in md
+    if confirmed is True:
+        assert "(estimado): 2026-07-01" not in md
+
+
+def test_earnings_markdown_pending_branch_is_unchanged():
+    md = ThesisService()._earnings_markdown({"earnings": {"status": "pending", "detail": "x"}})
+    assert "Próximos resultados: pendiente (x)." in md
