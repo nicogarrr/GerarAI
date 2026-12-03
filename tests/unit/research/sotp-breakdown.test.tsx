@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-const m = vi.hoisted(() => ({ remove: vi.fn(), success: vi.fn(), error: vi.fn() }));
+const m = vi.hoisted(() => ({ remove: vi.fn(), success: vi.fn(), error: vi.fn(), errorToast: vi.fn() }));
 vi.mock('@/lib/actions/sotp.actions', () => ({ saveSotpResult: vi.fn(), deleteSotpResult: m.remove }));
 vi.mock('sonner', () => ({ toast: { success: m.success, error: m.error } }));
-vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
+vi.mock('@/lib/toast', () => ({ showErrorToast: m.errorToast }));
 
 import { SotpBreakdownView } from '@/components/research/SotpBreakdownSection';
 import { createFormatters } from '@/lib/format';
@@ -183,6 +183,68 @@ describe('SotpBreakdownView', () => {
    fireEvent.click(screen.getByRole('button', { name: 'Borrar mi desglose' }));
    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+  });
+
+  it('un redirect de Next se re-lanza: ni error en línea ni toast (forma parte de la navegación)', async () => {
+   const redirect = Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/login;307;' });
+   m.remove.mockRejectedValue(redirect);
+   m.errorToast.mockClear();
+   const escaped: unknown[] = [];
+   const onRejection = (reason: unknown) => { escaped.push(reason); };
+   process.on('unhandledRejection', onRejection);
+   try {
+    const saved = { ...data, origin: 'saved' } as SotpResponse;
+    render(<SotpBreakdownView data={saved} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar mi desglose' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    await waitFor(() => expect(m.remove).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(escaped).toContain(redirect));
+   } finally {
+    process.off('unhandledRejection', onRejection);
+   }
+   expect(screen.queryByRole('alert')).toBeNull();
+   expect(m.errorToast).not.toHaveBeenCalled();
+  });
+
+  it('un fallo offline/obsoleto/duplicado además abre el toast con reintento; uno desconocido no', async () => {
+   const saved = { ...data, origin: 'saved' } as SotpResponse;
+   const open = () => {
+    render(<SotpBreakdownView data={saved} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar mi desglose' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+   };
+   for (const message of ['fetch failed', 'Failed to find Server Action', 'already exists']) {
+    m.errorToast.mockClear();
+    m.remove.mockReset();
+    m.remove.mockRejectedValue(new Error(message));
+    open();
+    await waitFor(() => expect(m.errorToast).toHaveBeenCalledTimes(1));
+    expect(m.errorToast.mock.calls[0][1]).toMatchObject({ onRetry: expect.any(Function), successMessage: 'Desglose borrado' });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    cleanup();
+   }
+   m.errorToast.mockClear();
+   m.remove.mockReset();
+   m.remove.mockRejectedValue(new Error('algo raro'));
+   open();
+   await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+   expect(m.errorToast).not.toHaveBeenCalled();
+  });
+
+  it('doble clic en Eliminar con el borrado en curso: la mutación corre una sola vez', async () => {
+   let resolve: (v: { ok: true }) => void = () => {};
+   m.remove.mockReset();
+   m.remove.mockImplementation(() => new Promise((r) => { resolve = r; }));
+   const saved = { ...data, origin: 'saved' } as SotpResponse;
+   render(<SotpBreakdownView data={saved} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" />);
+   fireEvent.click(screen.getByRole('button', { name: 'Borrar mi desglose' }));
+   const confirm = screen.getByRole('button', { name: 'Eliminar' });
+   fireEvent.click(confirm);
+   fireEvent.click(confirm);
+   await waitFor(() => expect(m.remove).toHaveBeenCalledTimes(1));
+   expect(m.remove).toHaveBeenCalledTimes(1);
+   resolve({ ok: true });
+   await waitFor(() => expect(m.success).toHaveBeenCalledTimes(1));
   });
 });
 
