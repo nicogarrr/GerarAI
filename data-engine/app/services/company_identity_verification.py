@@ -62,13 +62,13 @@ def names_compatible(sec_name: str, provider_name: str) -> bool:
         return False
     overlap = a & b
     shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
-    if len(shorter) == 1 and len(longer) >= 2:
-        # Un solo token distintivo no prueba identidad cuando el otro nombre
-        # añade tokens distintivos: «Santander» casa igual con «Banco
-        # Santander» que con «Santander Consumer USA Holdings» (reserva del
-        # auditor, dry-run #6415). No afecta a sigla-única exacta (ASML vs
-        # ASML HOLDING NV: ambos lados quedan en {asml} tras las coletillas).
-        return False
+    # Riesgo conocido aceptado (#6415, dry-run con nombres de prod): un nombre
+    # de un token subconjunto del de un homónimo («Santander» vs «Santander
+    # Consumer USA Holdings») pasa la guarda. Rechazarlo aquí rompió fichas
+    # legítimas de un token (Berkshire, Amazon, Meta, Toyota, Philips...) en
+    # TODOS los consumidores (regresión medida por el auditor en v2), y
+    # endurecerlo solo en sec_identity_mismatch rompería refrescos 20-F
+    # legítimos («Toyota» es subconjunto de «Toyota Motor Corp»).
     if shorter and shorter <= longer:
         return True
     return bool(overlap) and len(overlap) >= 2 and len(overlap) >= (2 * min(len(a), len(b)) + 2) // 3
