@@ -1342,3 +1342,88 @@ def test_field_figure_pack_scan_and_label_not_in_pack():
     # Una etiqueta sin ancla no corta el escaneo del resto del parrafo.
     facts_base = [{"id": "fB", "texto": "Escenario base del modelo: 800.00 USD por accion.", "fuente": "s"}]
     assert _fieldm("El valor esperado es provisional. El escenario base es 600.00 USD por accion.", facts_base) == ["que_sabemos"]
+
+
+def _facts_fundamentals(*ffs):
+    return svc.fact_pack(
+        _company(), _valuation(), _long_term_model(),
+        "La publicidad sigue monetizando.", NEWS,
+        financial_facts=list(ffs),
+    )
+
+
+def test_field_figure_probe_flags_crossed_fundamental_margin():
+    # Hueco verificado en main: la guarda dura admite 12,5 % porque SI esta
+    # en el paquete (crecimiento del DCF); a nivel de campo es ajena.
+    facts = _facts_fundamentals(
+        _ff("fcf_margin", "0.25", "decimal", "2025-12-31:FY", is_reported=False)
+    )
+    assert _fieldm("El margen de FCF de META es del 12,5 % segun las cuentas reportadas.", facts) == ["que_sabemos"]
+    assert _fieldm("El margen de FCF de META es del 25,0 % segun las cuentas reportadas.", facts) == []
+
+
+def test_field_figure_probe_flags_crossed_revenue_and_passes_correct():
+    facts = _facts_fundamentals(_ff("revenue", 100000000000, "USD", "2025-12-31:FY"))
+    assert _fieldm("Los ingresos de META fueron de 90 mil M USD en el ano reportado.", facts) == ["que_sabemos"]
+    assert _fieldm("Los ingresos de META fueron de 100 mil M USD en el ano reportado.", facts) == []
+
+
+def test_field_figure_probe_skips_label_with_two_distinct_pack_figures():
+    # Regla de duplicados: dos periodos de la misma metrica no anclan (cierra
+    # con datos la reserva «el primer hecho gana» del auditor).
+    facts = _facts_fundamentals(
+        _ff("revenue", 100000000000, "USD", "2025-12-31:FY"),
+        _ff("revenue", 90000000000, "USD", "2024-12-31:FY"),
+    )
+    assert _fieldm("Los ingresos de META fueron de 500 mil M USD en el ano reportado.", facts) == []
+
+
+def test_field_figure_probe_skips_growth_when_dcf_and_fundamental_disagree():
+    # «crecimiento de ingresos» del DCF (12,5 %) y del fundamental (25,0 %)
+    # chocan en el paquete: dos cifras distintas, la etiqueta no ancla.
+    facts = _facts_fundamentals(_ff("revenue_growth", "0.25", "decimal", "2025-12-31:FY"))
+    assert _fieldm("El crecimiento de ingresos de META fue del 40,0 % segun el modelo.", facts) == []
+
+
+def test_field_figure_probe_ignores_unit_class_mismatch_growth_vs_level():
+    # «Los ingresos crecen un 45,0 %» no se juzga contra el NIVEL de
+    # ingresos (cifra monetaria): la clase de unidad no coincide.
+    facts = _facts_fundamentals(_ff("revenue", 100000000000, "USD", "2025-12-31:FY"))
+    assert _fieldm("Los ingresos de META crecen un 45,0 % interanual segun el modelo.", facts) == []
+
+
+def test_field_figure_probe_longest_label_wins_over_ingresos():
+    # «crecimiento de ingresos» (DCF 12,5 %) gana a «ingresos» (100 mil M):
+    # la frase se juzga contra el crecimiento, no contra el nivel.
+    facts = _facts_fundamentals(_ff("revenue", 100000000000, "USD", "2025-12-31:FY"))
+    assert _fieldm("El crecimiento de ingresos de META fue del 25,0 % segun el modelo.", facts) == ["que_sabemos"]
+
+
+def test_field_figure_log_fires_for_fundamental_crossing(context, caplog):
+    import logging
+
+    ffs = [_ff("fcf_margin", "0.25", "decimal", "2025-12-31:FY", is_reported=False)]
+    facts = _facts_fundamentals(*ffs)
+    out = _model_output(facts)
+    out["secciones"][0]["parrafos"][0] = (
+        "El margen de FCF de META es del 12,5 % segun las cuentas reportadas de la empresa."
+    )
+    with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
+        assert _call(context, Provider(payload=out), financial_facts=ffs) is not None
+    msgs = [r.getMessage() for r in caplog.records if "campo_cifra_no_anclada" in r.getMessage()]
+    assert msgs == ["narrativa extensa: campo_cifra_no_anclada secciones=['que_sabemos'] modelo=deepseek-v4.1-flash"]
+
+
+def test_field_figure_probe_judges_pct_stuck_to_figure():
+    # «77,0%» pegado tambien se juzga: _NUMBER_RE incluye el % en el token,
+    # no solo en la cola. Regresion detectada en auditoria.
+    assert _fieldm("El margen de seguridad es del 77,0% segun el modelo.") == ["que_sabemos"]
+    assert _fieldm("El margen de seguridad es del 9,1% segun el modelo.") == []
+
+
+def test_field_figure_probe_judges_stuck_pct_on_fundamental():
+    facts = _facts_fundamentals(
+        _ff("fcf_margin", "0.25", "decimal", "2025-12-31:FY", is_reported=False)
+    )
+    assert _fieldm("El margen de FCF de META es del 12,5% segun las cuentas reportadas.", facts) == ["que_sabemos"]
+    assert _fieldm("El margen de FCF de META es del 25,0% segun las cuentas reportadas.", facts) == []
