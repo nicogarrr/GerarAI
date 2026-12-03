@@ -39,8 +39,14 @@ describe('nativePnlIfContradicts', () => {
         expect(nativePnlIfContradicts({ ...base, gain: 0.004 })).toBeNull();
         expect(nativePnlIfContradicts({ ...base, gain: -0.004, nativeGain: 10 })).toBeNull();
         expect(nativePnlIfContradicts({ ...base, nativeGain: -0.004 })).toBeNull();
+        // -0,005 se pinta «-0,01» (Intl aleja el medio de cero): también aplica.
+        expect(nativePnlIfContradicts({ ...base, gain: -0.005, nativeGain: 10 })).toEqual({ amount: 10, percent: 10, currency: 'USD' });
         // 0,006 se redondea a 0,01: eso SÍ se ve distinto de cero y el aviso aplica.
         expect(nativePnlIfContradicts({ ...base, gain: 0.006 })).toEqual({ amount: -10, percent: -10, currency: 'USD' });
+        expect(nativePnlIfContradicts({ ...base, gain: -50, nativeGain: 0.006 })).toEqual({ amount: 0.006, percent: 0.006, currency: 'USD' });
+        expect(nativePnlIfContradicts({ ...base, nativeGain: -0.006 })).toEqual({ amount: -0.006, percent: -0.006, currency: 'USD' });
+        // -0,005 nativa se pinta «-0,01» (el medio se aleja de cero): tambien aplica.
+        expect(nativePnlIfContradicts({ ...base, nativeGain: -0.005 })).toEqual({ amount: -0.005, percent: -0.005, currency: 'USD' });
     });
 
     it('cero en cualquiera de las dos no es contradicción', () => {
