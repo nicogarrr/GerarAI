@@ -241,3 +241,30 @@ def test_filter_private_calculated_metrics(db):
     ok = _cm(db, 1, "d", facts=[public_id])                                      # todos publicos: se queda
     assert spf._filter_private_calculated_metrics(db, [plain, traced]) == [plain]   # sin sospechosos
     assert spf._filter_private_calculated_metrics(db, [plain, traced, mixed, ok]) == [plain, ok]
+
+
+@pytest.mark.parametrize("entity,kwargs", CASES)
+@pytest.mark.parametrize("tenant", [1, 2, 3])
+@pytest.mark.parametrize("cid", range(1, 8))
+def test_single_company_one_pass_equals_reference(db, entity, kwargs, tenant, cid):
+    _seed(db)
+    db.info["tenant_id"] = tenant
+    assert resolved_snapshot_counts(db, entity, [cid], **kwargs) == _reference_counts(db, entity, [cid], **kwargs)
+
+
+@pytest.mark.parametrize("cid", [2, 4])  # sin propias en tenant 1: antes eran 2 queries
+def test_single_company_is_one_query_even_without_own_rows(db, monkeypatch, cid):
+    _seed(db)
+    db.info["tenant_id"] = 1
+    stmts = []
+    real = db.execute
+
+    def spy(stmt, *a, **k):
+        stmts.append(stmt)
+        return real(stmt, *a, **k)
+
+    monkeypatch.setattr(db, "execute", spy)
+    resolved_snapshot_counts(db, CalculatedMetric, [cid], ok_column=CalculatedMetric.status)
+    resolved_snapshot_counts(db, FinancialFact, [cid], public_where=(public_financial_fact_filter(),))
+    assert len(stmts) == 2  # una por entidad
+    assert spf._ONE_PASS_MAX_COMPANIES == 1  # 2+ empresas siguen en dos pasos (test anterior)

@@ -500,6 +500,71 @@ def shared_public_declared_inputs(
     )
 
 
+# Hasta N empresas: una sola agregacion; mas: dos pasos (lotes de /snapshots, medidos en prod).
+_ONE_PASS_MAX_COMPANIES = 1
+
+
+def _resolved_counts_one_pass(
+    db: Session,
+    entity: Any,
+    company_ids: list[int],
+    *,
+    tenant_id: Any,
+    public_where: tuple[Any, ...] = (),
+    ok_column: Any | None = None,
+) -> dict[int, int]:
+    """Una sola agregacion (propio y donantes a la vez): 1 query. Para pocas empresas."""
+    own_count = func.sum(case((entity.tenant_id == tenant_id, 1), else_=0))
+    pub_cond = (
+        and_(entity.tenant_id != tenant_id, *public_where)
+        if public_where
+        else (entity.tenant_id != tenant_id)
+    )
+    public_count = func.sum(case((pub_cond, 1), else_=0))
+    ok_expr = (
+        func.sum(case((and_(pub_cond, ok_column == "ok"), 1), else_=0))
+        if ok_column is not None
+        else public_count
+    )
+    latest = func.max(entity.updated_at)
+
+    rows = db.execute(
+        select(entity.company_id, entity.tenant_id, own_count, public_count, ok_expr, latest)
+        .where(entity.company_id.in_(company_ids))
+        .group_by(entity.company_id, entity.tenant_id)
+        .execution_options(include_all_tenants=True)
+    ).all()
+
+    own_by_company: dict[int, int] = {}
+    donor_best: dict[int, tuple[tuple[int, int, float, tuple[int, Any]], int]] = {}
+    for cid, tid, own_n, pub_n, ok_n, upd in rows:
+        cid_int = int(cid)
+        if tid == tenant_id:
+            own_val = int(own_n or 0)
+            if own_val > 0:
+                own_by_company[cid_int] = own_val
+            continue
+        if tid is None:
+            continue
+        pub_val = int(pub_n or 0)
+        if pub_val <= 0:
+            continue
+        rank = _donor_rank_key(int(ok_n or 0), pub_val, upd, tid)
+        if cid_int not in donor_best or rank < donor_best[cid_int][0]:
+            donor_best[cid_int] = (rank, pub_val)
+
+    return {
+        int(cid): (
+            own_by_company[int(cid)]
+            if int(cid) in own_by_company
+            else donor_best[int(cid)][1]
+            if int(cid) in donor_best
+            else 0
+        )
+        for cid in company_ids
+    }
+
+
 def resolved_snapshot_counts(
     db: Session,
     entity: Any,
@@ -519,6 +584,14 @@ def resolved_snapshot_counts(
             .group_by(entity.company_id)
         ).all()
         return {int(cid): int(n) for cid, n in rows}
+
+    if len(company_ids) <= _ONE_PASS_MAX_COMPANIES:
+        # Una empresa (ficha /snapshot): una agregacion cuesta lo que las filas de ESA
+        # empresa; dos pasos anadian 1 query por entidad (13 vs presupuesto 10 en
+        # test_perf_guard_query_budgets) sin ahorrar lecturas relevantes.
+        return _resolved_counts_one_pass(
+            db, entity, company_ids, tenant_id=tenant_id, public_where=public_where, ok_column=ok_column
+        )
 
     # Dos pasos (medido por el piloto en prod, 3 dic: 91% de las filas leidas eran de OTROS
     # tenants y solo sirven si el tenant activo tiene 0 propias). Mismo resultado que la
