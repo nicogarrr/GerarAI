@@ -46,7 +46,11 @@ describe('LlmSettingsForm: resultado de la prueba accesible', () => {
     it('un fallo de la prueba se anuncia como alerta', async () => {
         mocks.testLlmConnection.mockResolvedValueOnce(resultOf(false, 'El proveedor respondio HTTP 401.', 401));
         await runTest();
-        expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 401');
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('HTTP 401');
+        // Sufijo con el código, además del mensaje del proveedor.
+        expect(alert.textContent).toMatch(/\(HTTP 401\)$/);
+        expect(alert.className).toContain('text-amber-300');
     });
 
     it('una excepción en la prueba también es alerta, sin filtrar el error', async () => {
@@ -60,7 +64,9 @@ describe('LlmSettingsForm: resultado de la prueba accesible', () => {
     it('una prueba correcta es estado cortés, no alerta', async () => {
         mocks.testLlmConnection.mockResolvedValueOnce(resultOf(true, 'Conexion correcta.', 200));
         await runTest();
-        expect(await screen.findByRole('status')).toHaveTextContent('Conexión');
+        const status = await screen.findByRole('status');
+        expect(status).toHaveTextContent('Conexión');
+        expect(status.className).toContain('text-teal-300');
         expect(screen.queryByRole('alert')).toBeNull();
     });
 });
