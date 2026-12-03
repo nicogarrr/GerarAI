@@ -5,7 +5,7 @@ import tracemalloc
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.api.routes import memory_diagnostics as route
@@ -15,11 +15,17 @@ TOKEN = "t" * 40
 H = {"X-Memory-Diagnostics-Token": TOKEN}
 
 
-def _client(monkeypatch, *, enabled=True, token=TOKEN):
+async def _noop(request):
+    return None
+
+
+def _client(monkeypatch, *, enabled=True, token=TOKEN, limiter=True):
     monkeypatch.setattr(
         route, "get_settings",
         lambda: SimpleNamespace(memory_diagnostics_enabled=enabled, memory_diagnostics_token=token),
     )
+    if limiter:
+        monkeypatch.setattr(route, "enforce_diagnostics_rate_limit", _noop)
     app = FastAPI()
     app.include_router(route.router, prefix="/api")
     return TestClient(app)
@@ -308,3 +314,62 @@ def test_token_ok_usa_comparacion_en_tiempo_constante(monkeypatch):
     monkeypatch.setattr(hmac, "compare_digest", lambda a, b: calls.append((type(a), type(b))) or real(a, b))
     assert memdiag.token_ok("a" * 40, "a" * 40) is True
     assert calls == [(bytes, bytes)]
+
+
+def _real_limiter(monkeypatch):
+    from app.core import rate_limit as rl
+
+    monkeypatch.setattr(rl, "get_settings", lambda: SimpleNamespace(
+        rate_limit_enabled=True, is_local_environment=True, is_production=False, redis_url=None))
+    monkeypatch.setattr(rl, "public_client_ip", lambda request, settings: "9.9.9.9")
+    rl._local_hits.clear() if hasattr(rl, "_local_hits") else None
+
+
+def test_gate_cerrado_nunca_da_429_aunque_se_supere_el_limite(monkeypatch):
+    from app.core import rate_limit as rl
+
+    _real_limiter(monkeypatch)
+    calls = []
+
+    async def count(request):
+        calls.append(1)
+        raise HTTPException(status_code=429, detail="Rate limit exceeded")
+
+    monkeypatch.setattr(route, "enforce_diagnostics_rate_limit", count)
+    c = _client(monkeypatch, enabled=False, limiter=False)
+    codes = {c.get("/api/admin/memory-diagnostics", headers=H).status_code for _ in range(rl.DIAGNOSTICS_LIMIT_PER_MINUTE + 5)}
+    assert codes == {404}
+    assert calls == []
+
+
+def test_gate_abierto_cuenta_y_da_429_al_superar(monkeypatch):
+    from app.core import rate_limit as rl
+
+    _real_limiter(monkeypatch)
+    n = []
+
+    async def over(key, **kw):
+        n.append(key)
+        return len(n), 5
+
+    monkeypatch.setattr(rl, "_record_hit", over)
+    c = _client(monkeypatch, limiter=False)
+    codes = [c.get("/api/admin/memory-diagnostics", headers=H).status_code for _ in range(rl.DIAGNOSTICS_LIMIT_PER_MINUTE + 2)]
+    assert codes[: rl.DIAGNOSTICS_LIMIT_PER_MINUTE] == [200] * rl.DIAGNOSTICS_LIMIT_PER_MINUTE
+    assert codes[rl.DIAGNOSTICS_LIMIT_PER_MINUTE:] == [429, 429]
+    # un token malo tambien cuenta (anti fuerza bruta)
+    n.clear()
+    assert c.get("/api/admin/memory-diagnostics").status_code in (403, 429)
+    assert len(n) == 1
+
+
+def test_app_real_gate_cerrado_14_peticiones_siempre_404(monkeypatch):
+    import main as m
+    from app.core import rate_limit as rl
+
+    _real_limiter(monkeypatch)
+    c = TestClient(m.app)
+    codes = [c.get("/api/admin/memory-diagnostics").status_code for _ in range(14)]
+    ref = [c.get("/api/no-existe-esta-ruta").status_code for _ in range(14)]
+    assert codes == ref == [404] * 14
+    assert rl.DIAGNOSTICS_LIMIT_PER_MINUTE < 14

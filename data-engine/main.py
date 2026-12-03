@@ -447,10 +447,7 @@ app.include_router(relay_router)
 # private_dependencies, con limite por IP. Las rutas /api/calendar/feed
 # GET/POST/DELETE siguen autenticadas dentro de research_api_router.
 from app.api.routes.calendar import public_router as calendar_public_router  # noqa: E402
-from app.core.rate_limit import (  # noqa: E402
-    enforce_diagnostics_rate_limit,
-    enforce_public_ip_rate_limit,
-)
+from app.core.rate_limit import enforce_public_ip_rate_limit  # noqa: E402
 
 app.include_router(
     calendar_public_router,
@@ -477,7 +474,6 @@ from app.api.routes.memory_diagnostics import router as memory_diagnostics_route
 app.include_router(
     memory_diagnostics_router,
     prefix="/api",
-    dependencies=[Depends(enforce_diagnostics_rate_limit)],
 )
 
 app.include_router(
