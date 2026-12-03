@@ -25,9 +25,9 @@ import { legacyResearchRedirect } from '@/lib/research/research-views';
  *    redirige como hasta ahora.
  *
  * Rutas públicas intactas (ver `lib/auth/session-gate.ts`): landing `/`,
- * `/metodologia`, `/help`, `/sign-in`, `/sign-up`, `/api/*` (cada handler se
- * autentica solo; una redirección rompería los clientes de API) y los
- * estáticos, que ni siquiera entran al middleware (`config.matcher`).
+ * `/precios`, `/metodologia`, `/help`, `/sign-in`, `/sign-up`, `/api/*` (cada
+ * handler se autentica solo; una redirección rompería los clientes de API) y
+ * los estáticos, que ni siquiera entran al middleware (`config.matcher`).
  */
 
 // better-auth fija la cookie de sesión con prefijo __Secure- en HTTPS.
