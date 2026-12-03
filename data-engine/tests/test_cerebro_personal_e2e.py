@@ -381,3 +381,58 @@ def test_unit_mismatch_measurement_failure_never_breaks_the_answer(db, caplog, m
         resp = _ask(db, "¿qué riesgo tengo?", provider)
     assert resp.llm_trace["grounding"] == "ok" and resp.answer.startswith("Tu mayor riesgo")
     assert any(r.getMessage() == "cerebro personal: medicion_unidades_fallo" for r in caplog.records)
+
+
+def test_unit_mismatch_absolute_floor_with_small_figures():
+    from app.services.personal_answer import unit_mismatched_numbers as um
+
+    # Suelo absoluto 0,011: con cifras pequeñas manda el suelo, no el 0,5 %.
+    assert um("margen del 1,01 %", "margen 1 %") == []  # 0,01 <= 0,011: anclada
+    assert um("margen del 1,02 %", "margen 1 %") == [1.02]  # 0,02 > 0,011: suelta
+
+
+def test_unit_mismatch_gbp_gbx_share_currency_class():
+    from app.services.personal_answer import unit_mismatched_numbers as um
+
+    assert um("coste de 3 GBX", "coste 3 GBP") == []
+    assert um("coste de 3 GBP", "coste 3 EUR") == []
+    assert um("coste de 3 GBP", "coste 3 %") == [3.0]
+
+
+def test_unit_mismatch_sign_is_ignored_in_every_unit_class():
+    from app.services.personal_answer import unit_mismatched_numbers as um
+
+    assert um("caída de -7 EUR", "subida de 7 EUR") == []
+    assert um("deuda de -5 millones", "deuda de 5 millones") == []
+    assert um("deuda de -5 millones", "deuda de 5 mil millones") == [-5.0]
+
+
+def test_unit_mismatch_log_counts_every_loose_figure(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera), un 7 % de riesgo extra y otro 7 % de colchón.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert msgs == ["cerebro personal: cifra_unidad_no_anclada n=2 modelo=echo-model"]
+
+
+class NoModelEchoProvider(EchoProvider):
+    """Respuesta sin modelo: el log debe caer al literal «llm»."""
+
+    async def complete(self, request):
+        resp = await super().complete(request)
+        object.__setattr__(resp, "model", None)
+        return resp
+
+
+def test_unit_mismatch_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="ASTS pesa 40,0 % (cartera) y un 7 % de riesgo extra.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert msgs == ["cerebro personal: cifra_unidad_no_anclada n=1 modelo=llm"]
