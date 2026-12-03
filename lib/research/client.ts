@@ -48,6 +48,11 @@ export const RESEARCH_TIMEOUTS = {
   // El backend ya degrada por filing, asi que este es el presupuesto real
   // para completar el escaneo, no un timeout infinito.
   INSIDER_SCAN_MS: 30_000,
+  // Las corridas del screener (POST) tardan 15-36 s. Con 15 s cortaban a media
+  // corrida y la pagina mostraba "motor desconectado"; el reintento del usuario
+  // lanzaba otra corrida pesada encima y agravaba la concurrencia. 50 s cabe en
+  // el presupuesto de pagina de 60 s y un POST nunca se reintenta aqui.
+  SCREENER_RUN_MS: 50_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -64,6 +69,8 @@ export type ResearchRequestInit = RequestInit & {
   retryOnTimeout?: boolean;
 };
 
+const SCREENER_RUN_PATH = /^\/api\/screeners\/(run|screens\/\d+\/run)$/;
+
 export function researchTimeoutFor(
   path: string,
   method = 'GET',
@@ -74,6 +81,9 @@ export function researchTimeoutFor(
   }
   if (path === '/api/chat' && method.toUpperCase() === 'POST') {
     return RESEARCH_TIMEOUTS.CHAT_MS;
+  }
+  if (method.toUpperCase() === 'POST' && SCREENER_RUN_PATH.test(path)) {
+    return RESEARCH_TIMEOUTS.SCREENER_RUN_MS;
   }
   // El escaneo live de EDGAR no cabe en el presupuesto "fast" de navegacion.
   if (method.toUpperCase() === 'GET' && path.startsWith('/api/insider/signals')) {

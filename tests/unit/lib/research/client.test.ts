@@ -20,6 +20,14 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/chat', 'post')).toBe(RESEARCH_TIMEOUTS.CHAT_MS);
         expect(researchTimeoutFor('/api/chat', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
+    it('corridas del screener: POST de 50 s; el resto de rutas del screener no', () => {
+        expect(RESEARCH_TIMEOUTS.SCREENER_RUN_MS).toBe(50_000);
+        expect(researchTimeoutFor('/api/screeners/run', 'POST')).toBe(RESEARCH_TIMEOUTS.SCREENER_RUN_MS);
+        expect(researchTimeoutFor('/api/screeners/screens/7/run', 'post')).toBe(RESEARCH_TIMEOUTS.SCREENER_RUN_MS);
+        expect(researchTimeoutFor('/api/screeners/run', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/screeners/screens', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/screeners/metric-coverage', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+    });
     it('escaneo de insiders solo en GET', () => {
         expect(researchTimeoutFor('/api/insider/signals?x=1', 'GET')).toBe(RESEARCH_TIMEOUTS.INSIDER_SCAN_MS);
         expect(researchTimeoutFor('/api/insider/signals', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
