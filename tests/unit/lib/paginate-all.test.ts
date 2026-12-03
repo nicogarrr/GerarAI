@@ -51,6 +51,20 @@ describe('paginateAll', () => {
         await expect(paginateAll(fetchPage, 5, key)).rejects.toThrow(/página repetida/);
     });
 
+    it('repetición tardía: una página de la segunda oleada que repite otra anterior también lanza error', async () => {
+        // La guarda no mira solo la primera oleada: el offset 30 repite el
+        // primer elemento del 25. Tras el duplicado vendría una página corta,
+        // así que sin la guarda esto terminaría con contenido duplicado
+        // rotulado como índice completo.
+        const fetchPage = vi.fn(async (offset: number) => {
+            if (offset === 30) return ['p5-i0', 'p5-i1', 'p5-i2', 'p5-i3', 'p5-i4'];
+            if (offset === 35) return ['p7-i0', 'p7-i1', 'p7-i2'];
+            const index = offset / 5;
+            return Array.from({ length: 5 }, (_, i) => `p${index}-i${i}`);
+        });
+        await expect(paginateAll(fetchPage, 5, key)).rejects.toThrow(/página repetida/);
+    });
+
     it('fallo de red en una oleada: el error viaja, no se traga', async () => {
         const fetchPage = vi.fn(async (offset: number) => {
             if (offset === 0) return ['A', 'B', 'C', 'D', 'E'];
