@@ -1,7 +1,7 @@
 'use client';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,7 +25,8 @@ import {
     type WorkProductType,
 } from '@/lib/actions/work-products.actions';
 import { showErrorToast } from '@/lib/toast';
-import { useT } from '@/lib/i18n/client';
+import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
+import { useLocale, useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
 import dynamic from 'next/dynamic';
 
@@ -63,8 +64,22 @@ export default function WorkProductDialog() {
     const [years, setYears] = useState('10');
     const [loading, setLoading] = useState(false);
     const [result, setResult] = useState<WorkProductRecord | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const alertRef = useRef<HTMLParagraphElement>(null);
+    const locale = useLocale();
+    // Reintentar desde el toast debe generar con los valores actuales, no los
+    // del render que falló (el usuario pudo editar entre el fallo y Reintentar).
+    const generateRef = useRef<() => Promise<void>>(async () => {});
+
+    // El fallo de generación no es de un campo concreto: el foco va a la alerta.
+    useEffect(() => {
+        if (error) alertRef.current?.focus();
+    }, [error]);
 
     const handleGenerate = async () => {
+        // El Reintentar del toast puede llegar con una generación en curso.
+        if (loading) return;
+        setError(null);
         setLoading(true);
         setResult(null);
         try {
@@ -75,12 +90,18 @@ export default function WorkProductDialog() {
             });
             setResult(generated);
             toast.success(t('workProducts.generated'));
-        } catch (error) {
-            showErrorToast(error);
+        } catch (cause) {
+            // Aviso persistente siempre; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
+            setError(getFriendlyErrorMessage(cause, { locale }));
+            const kind = classifyError(cause);
+            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void generateRef.current() });
         } finally {
             setLoading(false);
         }
     };
+    useEffect(() => {
+        generateRef.current = handleGenerate;
+    });
 
     return (
         <DialogContent className="surface-elevated border-gray-700/70 bg-surface-1 max-h-[90dvh] overflow-y-auto">
@@ -94,7 +115,7 @@ export default function WorkProductDialog() {
             <div className="mt-4 space-y-4">
                 <div className="space-y-2">
                     <Label htmlFor="wp-type" className="text-gray-300">{t('workProducts.typeLabel')}</Label>
-                    <Select value={productType} onValueChange={(value) => setProductType(value as WorkProductType)}>
+                    <Select value={productType} onValueChange={(value) => { setError(null); setProductType(value as WorkProductType); }}>
                         <SelectTrigger id="wp-type" className="border-gray-700/80 bg-surface-2 text-gray-100">
                             <SelectValue />
                         </SelectTrigger>
@@ -115,8 +136,8 @@ export default function WorkProductDialog() {
                     <TickerSearchInput
                         id="wp-ticker"
                         value={ticker}
-                        onValueChange={setTicker}
-                        onSelect={(stock) => setTicker(stock.symbol)}
+                        onValueChange={(value) => { setError(null); setTicker(value); }}
+                        onSelect={(stock) => { setError(null); setTicker(stock.symbol); }}
                         placeholder="AAPL"
                         className="border-gray-700/80 bg-surface-2 text-gray-100"
                     />
@@ -131,11 +152,12 @@ export default function WorkProductDialog() {
                         min={1}
                         max={20}
                         value={years}
-                        onChange={(event) => setYears(event.target.value)}
+                        onChange={(event) => { setError(null); setYears(event.target.value); }}
                         className="border-gray-700/80 bg-surface-2 tabular-nums text-gray-100"
                     />
                 </div>
 
+                {error ? <p id="wp-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
                 {/* QA /research: el texto no puede desaparecer mientras
                     genera (quedaba una barra teal vacía): el primario y la
                     etiqueta siempre presentes junto al spinner. */}
