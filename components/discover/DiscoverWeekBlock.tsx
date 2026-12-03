@@ -99,7 +99,7 @@ export default async function DiscoverWeekBlock() {
                                         {fmt.formatMarketDate(event.date)} · {eventTypeLabel(event, t)}
                                         {origin ? ` · ${origin}` : ''}
                                     </p>
-                                    <Link className="text-sm font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(event.ticker)}`}>
+                                    <Link className="relative text-sm font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(event.ticker)}`}>
                                         {event.ticker}
                                     </Link>
                                     <p className="line-clamp-1 text-xs text-gray-400" title={event.title}>{event.title}</p>
