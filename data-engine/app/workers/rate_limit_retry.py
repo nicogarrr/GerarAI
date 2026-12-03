@@ -137,6 +137,16 @@ def retry_or_drop(
         raise RateLimitRetriesExhausted(source, retries, max_retries)
     delay_s = backoff_seconds(retries, base=base, cap=cap, retry_after=retry_after, jitter_ratio=jitter_ratio)
     delay_ms = int(delay_s * 1000)
+    logger.warning(
+        "%s: 429, reintento %s/%s en %ss (Retry-After del servidor=%s, base=%ss, techo=%ss)",
+        source,
+        retries + 1,
+        max_retries,
+        delay_ms // 1000,
+        retry_after,
+        base,
+        cap,
+    )
     raise dramatiq.Retry(
         f"{source}: limite de la fuente (429), reintento tras {delay_ms // 1000}s", delay=delay_ms
     )

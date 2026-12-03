@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import threading
 import time
@@ -13,6 +14,8 @@ from app.core.config import get_settings
 from app.services.connectors.base import ConnectorItem, ConnectorResult
 from app.services.connectors.global_pacing import GlobalPacer
 from app.services.data_source_health import get_data_source_registry
+
+logger = logging.getLogger(__name__)
 
 # Clave de este proveedor en el registry de salud de fuentes. El 429 de GDELT
 # es throttling por IP, no una fuente caida: el cliente ya honra Retry-After
@@ -246,6 +249,13 @@ class GDELTClient:
                 # Throttling, no fallo de la fuente: no se registra en salud.
                 # La ventana la gestiona el circuito 429 por IP de mas abajo.
                 raw_retry_after = self._raw_retry_after(response)
+                logger.warning(
+                    "GDELT 429: Retry-After crudo=%r interpretado=%s intento_inline=%s/%s",
+                    response.headers.get("Retry-After"),
+                    raw_retry_after,
+                    attempt,
+                    self.max_429_retries,
+                )
                 # El 429 es POR IP: la ventana la respetan TODOS los jobs del
                 # carril, no solo este mensaje.
                 self._block_for(raw_retry_after if raw_retry_after is not None else self.DEFAULT_RETRY_AFTER)
