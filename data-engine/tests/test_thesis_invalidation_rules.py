@@ -953,3 +953,39 @@ def test_shared_published_rules_apply_only_when_own_thesis_not_final():
         assert rules_b[0].tenant_id == tb_id
 
     engine.dispose()
+
+
+def test_draft_after_published_keeps_published_rules(db):
+    # v1 published con reglas activas; llega v2 borrador (incluso con reglas
+    # basura guardadas de antes del gate): las alertas siguen las de la v1.
+    company = _company(db)
+    v1 = _thesis(db, company, version=1, rules=[
+        {"metric": "precio", "operator": "<", "threshold": 250},
+    ])
+    v1.status = "published"
+    db.commit()
+    active = sync_thesis_rules(db, company)
+    db.commit()
+    assert len(active) == 1 and active[0].target["thesis_version"] == 1
+
+    _thesis(db, company, version=2, rules=[
+        {"metric": "precio", "operator": "<", "threshold": 13},
+    ]).status = "draft_failed_audit"
+    db.commit()
+    active = sync_thesis_rules(db, company)
+    db.commit()
+    assert len(active) == 1
+    assert active[0].target["thesis_version"] == 1
+    assert active[0].condition == {"operator": "<", "value": 250}
+    stored = db.scalars(select(AlertRule).where(AlertRule.rule_type == RULE_TYPE)).all()
+    assert len(stored) == 1  # la regla basura del borrador nunca se crea
+
+    # Cuando la v2 se publica, sus reglas (o su ausencia) vuelven a mandar.
+    latest = _thesis(db, company, version=3, rules=[
+        {"metric": "precio", "operator": "<", "threshold": 260},
+    ])
+    latest.status = "published"
+    db.commit()
+    active = sync_thesis_rules(db, company)
+    db.commit()
+    assert len(active) == 1 and active[0].condition["value"] == 260

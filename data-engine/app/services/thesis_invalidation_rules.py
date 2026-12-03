@@ -294,27 +294,37 @@ def latest_thesis(db: Session, company_id: int) -> ThesisVersion | None:
 
 
 def _resolve_thesis_for_rules(db: Session, company_id: int) -> ThesisVersion | None:
-    """Tesis propia o, si no hay publicada propia, la última publicada compartida (solo lectura)."""
+    """La version que manda las alertas: la ultima publicable propia.
+
+    Un borrador no interrumpe el servicio: manda la published propia mas
+    reciente; si no hay ninguna, la ultima publicada compartida (solo
+    lectura). Las reglas con procedencia de usuario mandan en cualquier
+    estado.
+    """
     thesis = latest_thesis(db, company_id)
     if thesis is not None:
         if thesis.status == "published":
             return thesis
         origin = (thesis.valuation_basis or {}).get(RULES_ORIGIN_KEY)
-        # Las reglas guardadas solo cuentan si la version es final/publicada;
-        # un borrador con reglas derivadas guardadas no las reactiva.
-        if origin == "user" or (
-            thesis.invalidation_rules and thesis.status in RULES_ALERT_STATUSES
-        ):
+        if origin == "user":
             return thesis
         own_published = db.scalar(
-            select(ThesisVersion.id)
+            select(ThesisVersion)
             .where(
                 ThesisVersion.company_id == company_id,
                 ThesisVersion.status == "published",
             )
+            .order_by(desc(ThesisVersion.version), desc(ThesisVersion.created_at))
             .limit(1)
         )
-        if own_published is not None:
+        if thesis.status not in RULES_ALERT_STATUSES:
+            # Un borrador no apaga las alertas: mandan las de la published
+            # propia mas reciente hasta que llegue otra version publicable;
+            # sus reglas guardadas de borrador nunca se reactivan.
+            if own_published is not None:
+                return own_published
+        elif thesis.invalidation_rules or own_published is not None:
+            # Version final propia: mandan sus reglas (o su ausencia).
             return thesis
     if db.info.get("tenant_id") is None:
         return thesis
