@@ -144,6 +144,23 @@ describe('two-factor settings behaviour', () => {
         expect(toast.success).toHaveBeenCalledWith('security.twoFactor.enabledToast');
     });
 
+    it('shows the server error of a rejected verification and never echoes the typed code', async () => {
+        activate.mockResolvedValueOnce({ success: false, error: 'synthetic server rejection' });
+        await beginSetup();
+        await submitCode('654321');
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('security.twoFactor.verifyFailed synthetic server rejection');
+        expect(alert).not.toHaveTextContent('654321');
+    });
+
+    it('never echoes the password in a failed enable or disable message', async () => {
+        enable.mockResolvedValueOnce({ success: false, error: 'synthetic failure' });
+        render(<TwoFactorSettings initiallyEnabled={false} />);
+        await submitPassword('security.twoFactor.enable');
+        const alert = await screen.findByRole('alert');
+        expect(alert).not.toHaveTextContent('synthetic-test-input');
+    });
+
     it('can cancel setup without activating 2FA', async () => {
         await beginSetup();
         fireEvent.click(screen.getByRole('button', { name: 'security.twoFactor.cancel' }));
