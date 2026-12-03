@@ -896,6 +896,14 @@ class Document(TenantOwnedMixin, Base, TimestampMixin):
             "company_id", "checksum",
             postgresql_where=text("checksum IS NOT NULL"),
         ),
+        # 0150: backfill_document_kpis (cada 5 min por tenant) busca los pocos
+        # documentos con metadata->'kpi_deferred'; sin indice detosteaba la
+        # metadata de ~42k filas por tenant. Mismo predicado que la migracion.
+        Index(
+            "ix_documents_kpi_deferred",
+            "tenant_id", "created_at",
+            postgresql_where=text("CAST(metadata ->> 'kpi_deferred' AS VARCHAR) IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
