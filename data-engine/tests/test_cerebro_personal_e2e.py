@@ -436,3 +436,123 @@ def test_unit_mismatch_log_falls_back_to_llm_literal_without_model(db, caplog):
     assert resp.llm_trace["grounding"] == "ok"
     msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
     assert msgs == ["cerebro personal: cifra_unidad_no_anclada n=1 modelo=llm"]
+def test_unanchored_months_full_names_and_abbreviations():
+    from app.services.personal_answer import unanchored_months as unm
+
+    ctx = "POOL vale 4.000 EUR. Próximo hito el 1 oct 2026 y revisión en septiembre."
+    assert unm("El hito es el 1 oct 2026.", ctx) == []
+    assert unm("El hito llega el 8 de octubre de 2026.", ctx) == []
+    assert unm("La revisión es en septiembre.", ctx) == []
+    assert unm("El dividendo llega en noviembre.", ctx) == [11]
+    assert unm("En enero y noviembre pesan.", ctx) == [1, 11]
+    # Un mes al inicio de frase con mayúscula no se mide (se mide de menos).
+    assert unm("Enero y noviembre pesan.", ctx) == [11]
+    assert unm("Sin fechas en palabra.", ctx) == []
+    assert unm("El 3 mar 2027 cotiza el hito.", "hito el 3 de marzo de 2027") == []
+
+
+def test_unanchored_months_ignores_common_words_and_non_dates():
+    from app.services.personal_answer import unanchored_months as unm
+
+    # «mar» sin cifra pegada no es mes; «May» solo cuenta como abreviatura con cifra.
+    assert unm("Un mar de dudas sobre la cartera.", "cartera en octubre") == []
+    assert unm("Dic lo contrario sin fecha.", "cartera en octubre") == []
+
+
+def test_unanchored_months_logged_without_changing_acceptance(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera). El próximo hito llega en noviembre.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    assert "noviembre" in resp.answer
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert msgs == ["cerebro personal: mes_no_anclado n=1 modelo=echo-model"]
+
+
+def test_unanchored_months_silent_when_every_month_is_anchored(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera), sin fechas en palabra.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    assert not [r for r in caplog.records if r.name == "app.services.personal_answer"]
+
+
+def test_unanchored_months_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    import app.services.personal_answer as pa
+
+    def boom(_answer, _context):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "unanchored_months", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera), sin fechas en palabra.")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    assert any(r.getMessage() == "cerebro personal: medicion_meses_fallo" for r in caplog.records)
+
+
+def test_unanchored_months_abbreviation_needs_adjacent_year():
+    from app.services.personal_answer import unanchored_months as unm
+
+    # Sin año de 4 cifras pegado, la abreviatura no es fecha: no se mide.
+    assert unm("El hito fue el 3 mar, sigue en la tesis.", "hito el 3 mar") == []
+    assert unm("El hito fue el 3 abr, sigue en la tesis.", "hito el 3 mar") == []
+    assert unm("El hito fue el 3 abr 2027, sigue la tesis.", "hito el 3 mar 2027") == [4]
+    assert unm("El hito fue el 3 mar 2027, sigue la tesis.", "hito el 3 mar 2027") == []
+
+
+def test_unanchored_months_proper_nouns_and_english_false_friends():
+    from app.services.personal_answer import unanchored_months as unm
+
+    ctx = "cartera en octubre"
+    # Nombre propio con mayúscula: no es mes (en es-ES el mes va en minúscula).
+    assert unm("Hablé con Julio sobre la cartera.", ctx) == []
+    assert unm("Pago a Mayo S.A. registrado en la cuenta.", ctx) == []
+    # Sin año pegado, «mar»/«may»/«jun» sueltos no son fecha.
+    assert unm("Revenue may 5 percent higher than expected.", ctx) == []
+    assert unm("El mar 3 metros más abajo del nivel.", ctx) == []
+    assert unm("He has 3 jun notes pending review.", ctx) == []
+    # COTA SUPERIOR documentada: «may 2026» inglés (modal + año) cuenta como mes.
+    assert unm("It may 2026 be fine after all.", ctx) == [5]
+
+
+def test_ungrounded_tickers_empty_answer():
+    from app.services.personal_answer import ungrounded_tickers
+
+    assert ungrounded_tickers("", "POOL vale 4.000 EUR") == []
+
+
+def test_unanchored_months_silent_when_month_is_anchored_in_context(db, caplog):
+    import logging
+
+    # El contexto semilla trae «1 oct 2026»: «octubre» en la respuesta SI ancla.
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera). El próximo hito es el de octubre.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    assert not [r for r in caplog.records if "mes_no_anclado" in r.getMessage()]
+
+
+def test_unanchored_months_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera). El próximo hito llega en noviembre.")
+    original = provider.complete
+
+    async def no_model(request):
+        resp = await original(request)
+        object.__setattr__(resp, "model", None)
+        return resp
+
+    provider.complete = no_model
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "mes_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: mes_no_anclado n=1 modelo=llm"]
