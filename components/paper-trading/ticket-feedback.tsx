@@ -12,7 +12,8 @@ import { useState } from 'react';
 /** Error de validación local ligado a los valores con los que se calculó:
  *  en cuanto el usuario edita cualquier campo la clave cambia y deja de
  *  mostrarse, sin efectos ni renders en cascada. */
-export type FieldInvalid = { key: string; message: string } | null;
+export type TicketField = 'symbol' | 'name' | 'strike' | 'expiry' | 'quantity' | 'price' | 'executed';
+export type FieldInvalid = { key: string; message: string; field?: TicketField } | null;
 
 /** Mensaje de validacion vigente: solo si la clave de campos no ha cambiado. */
 export function invalidMessage(invalid: FieldInvalid, fieldKey: string): string | null {
@@ -32,11 +33,14 @@ export function useExecutedAtLocal(): [string, (value: string) => void] {
 
 /** Trio de mensajes del ticket: error (alert), aviso de exito y duplicado. */
 export function TicketFeedbackMessages({
+    errorId,
     validationError,
     submitError,
     notice,
     duplicate,
 }: {
+    /** id del aviso de error, para enlazarlo con el campo inválido (aria-describedby). */
+    errorId?: string;
     validationError: string | null;
     submitError: string | null;
     notice: string | null;
@@ -45,7 +49,7 @@ export function TicketFeedbackMessages({
     return (
         <>
             {validationError || submitError ? (
-                <p role="alert" className="text-sm text-red-400">
+                <p id={errorId} role="alert" className="text-sm text-red-400">
                     {validationError ?? submitError}
                 </p>
             ) : null}
