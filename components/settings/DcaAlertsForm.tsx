@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { saveDcaAlertSettings, type DcaAlertSettings } from '@/lib/actions/dca-settings.actions';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { showErrorToast } from '@/lib/toast';
+import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
 
 /** Solo se menciona si hay alguno: «(0) se conservan» describía algo que no existe. */
 function legacyOverridesText(count: number, t: TranslateFn): string {
@@ -20,8 +21,17 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
     const [down, setDown] = useState(initial.down_max_level);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(initial);
-    const save = async (event: React.FormEvent) => {
-        event.preventDefault();
+    const [error, setError] = useState<string | null>(null);
+    const alertRef = useRef<HTMLParagraphElement>(null);
+    const locale = useLocale();
+
+    // El fallo de guardado no es de un campo concreto: el foco va a la alerta.
+    useEffect(() => {
+        if (error) alertRef.current?.focus();
+    }, [error]);
+
+    const doSave = async () => {
+        setError(null);
         setSaving(true);
         try {
             const result = await saveDcaAlertSettings(up, down);
@@ -32,8 +42,16 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
             toast.success(result.legacy_override_count > 0
                 ? t('settings.dca.savedLegacy')
                 : t('settings.dca.saved'));
-        } catch (err) { showErrorToast(err); }
-        finally { setSaving(false); }
+        } catch (cause) {
+            // Aviso persistente siempre; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
+            setError(getFriendlyErrorMessage(cause, { locale }));
+            const kind = classifyError(cause);
+            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void doSave() });
+        } finally { setSaving(false); }
+    };
+    const save = (event: React.FormEvent) => {
+        event.preventDefault();
+        void doSave();
     };
     const options = [0, 1, 2, 3, 4];
     return <form onSubmit={save} className="space-y-4">
@@ -42,18 +60,19 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
         {!saved.alerts_enabled ? <p role="status" className="text-sm text-amber-300">{t('settings.dca.serverOff')}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm text-gray-200">{t('settings.dca.upLabel')}
-                <select value={up} onChange={(e) => setUp(Number(e.target.value))} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3">
+                <select value={up} onChange={(e) => { setUp(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3">
                     {options.map((v) => <option key={v} value={v}>{v ? `${v}X` : t('settings.dca.disabled')}</option>)}
                 </select>
             </label>
             <label className="grid gap-2 text-sm text-gray-200">{t('settings.dca.downLabel')}
-                <select value={down} onChange={(e) => setDown(Number(e.target.value))} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3">
+                <select value={down} onChange={(e) => { setDown(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3">
                     {options.map((v) => <option key={v} value={v}>{v ? `${v}X` : t('settings.dca.disabled')}</option>)}
                 </select>
             </label>
         </div>
         <p className="text-xs text-gray-400">{t('settings.dca.rule')}</p>
         <p className="text-xs text-gray-400">{t('settings.dca.trims')}{saved.legacy_override_count > 0 ? ` ${legacyOverridesText(saved.legacy_override_count, t)}` : ''}</p>
+        {error ? <p id="dca-alerts-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
         <button type="submit" disabled={saving} aria-busy={saving} className="min-h-11 rounded border border-teal-600 px-4 text-sm text-teal-300 disabled:opacity-50">{saving ? t('settings.common.saving') : t('settings.dca.submit')}</button>
     </form>;
 }
