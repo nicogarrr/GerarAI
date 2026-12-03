@@ -204,3 +204,48 @@ def test_severity_label_thresholds():
     from app.services.home_attention_service import severity_label
 
     assert [severity_label(s) for s in (None, 6, 7, 8, 9, 10)] == ["medium", "medium", "medium", "high", "critical", "critical"]
+
+
+def test_attention_per_company_tie_on_severity_orders_companies_by_recency():
+    engine = create_engine("sqlite://")
+    tables = [Company.__table__, Position.__table__, ResearchReview.__table__, ThesisChange.__table__, WatchItem.__table__, NewsEvent.__table__]
+    Base.metadata.create_all(engine, tables=tables)
+    with Session(engine) as db:
+        # Misma severidad (8) en ambas empresas: NVDA (dia 5) antes que ASTS (dia 2),
+        # aunque el id de ASTS sea mayor.
+        _seed_many(db, [(1, 2, 8, 5), (2, 1, 8, 2)])
+        assert [r["symbol"] for r in pending_thesis_changes(db, per_company=True)] == ["NVDA", "ASTS"]
+        # Y a igual severidad y fecha, desempata el id mayor primero.
+        db.query(ThesisChange).filter(ThesisChange.id == 2).update({"created_at": datetime(2026, 10, 5, tzinfo=UTC)})
+        db.flush()
+        assert [r["id"] for r in pending_thesis_changes(db, per_company=True)] == [2, 1]
+    engine.dispose()
+
+
+def test_attention_per_company_flood_does_not_hide_other_companies():
+    engine = create_engine("sqlite://")
+    tables = [Company.__table__, Position.__table__, ResearchReview.__table__, ThesisChange.__table__, WatchItem.__table__, NewsEvent.__table__]
+    Base.metadata.create_all(engine, tables=tables)
+    with Session(engine) as db:
+        # ASTS inunda con 605 cambios recientes; NVDA tiene 1 antiguo (dia 1) y mas severo.
+        rows = [(i, 1, 6 + i % 2, 2 + i % 20) for i in range(1, 606)] + [(1000, 2, 9, 1)]
+        _seed_many(db, rows)
+        # Sin agrupar, el corte de 100 solo veria ASTS (el comportamiento que motivo el PR).
+        assert {r["symbol"] for r in pending_thesis_changes(db)} == {"ASTS"}
+        grouped = pending_thesis_changes(db, per_company=True)
+        assert [(r["symbol"], r["count"]) for r in grouped] == [("NVDA", 1), ("ASTS", 605)]
+    engine.dispose()
+
+
+def test_attention_per_company_count_is_bounded_by_the_scan_limit(monkeypatch):
+    import app.services.home_attention_service as svc
+
+    engine = create_engine("sqlite://")
+    tables = [Company.__table__, Position.__table__, ResearchReview.__table__, ThesisChange.__table__, WatchItem.__table__, NewsEvent.__table__]
+    Base.metadata.create_all(engine, tables=tables)
+    monkeypatch.setattr(svc, "_COLLAPSE_SCAN_LIMIT", 10)
+    with Session(engine) as db:
+        _seed_many(db, [(i, 1, 7, 1 + i % 25) for i in range(1, 31)])
+        # Limite documentado: el contador solo ve las filas leidas.
+        assert pending_thesis_changes(db, per_company=True)[0]["count"] == 10
+    engine.dispose()

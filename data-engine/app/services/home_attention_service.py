@@ -10,6 +10,8 @@ SEVERITY_CRITICAL_MIN = 9
 SEVERITY_HIGH_MIN = 8
 # Tope de filas leidas antes de agrupar por empresa (el LIMIT del SQL ya no
 # acota el resultado: una empresa con cientos de cambios no debe tapar al resto).
+# Limite conocido: `count` se calcula sobre las _COLLAPSE_SCAN_LIMIT filas mas
+# recientes; con mas abiertos que eso queda subestimado (caso real medido: 605).
 _COLLAPSE_SCAN_LIMIT = 2000
 
 
