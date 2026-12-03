@@ -32,10 +32,20 @@ function errorKindFor(error: unknown): { errorKind: UnifiedErrorKind; retryAfter
     return { errorKind: 'unavailable', retryAfterSeconds: null };
 }
 
+/**
+ * Presupuesto del bloque «Ideas» de /discover: no es crítico y la página no puede
+ * esperar por él. Antes `fast` (8 s) + reintento de timeout (1 s + 8 s) = 17 s con
+ * el backend lento (propicks/unified tarda 10-29 s en prod, 3-dic-2026).
+ */
+export const UNIFIED_BUDGET_MS = 4_000;
+
 /** GET /api/propicks/unified con clasificación honesta del fallo (nunca lanza). */
 export async function getUnifiedProPicks(): Promise<UnifiedFetch> {
     try {
-        const result = await researchRequest<UnifiedResult>('/api/propicks/unified', { fast: true });
+        const result = await researchRequest<UnifiedResult>('/api/propicks/unified', {
+            timeoutMs: UNIFIED_BUDGET_MS,
+            retryOnTimeout: false,
+        });
         if (!hasRenderableUnifiedShape(result)) {
             console.error(`[propicks-unified] respuesta no renderizable`);
             return { ok: false, errorKind: 'invalid_response', retryAfterSeconds: null };

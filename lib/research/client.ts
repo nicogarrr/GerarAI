@@ -55,6 +55,13 @@ export type ResearchRequestInit = RequestInit & {
   timeoutMs?: number;
   /** Fuerza el presupuesto corto de lectura (8s). */
   fast?: boolean;
+  /**
+   * false = un timeout propio NO se reintenta (por defecto sí, una vez). Para
+   * lecturas pesadas o no críticas: reintentar reenvía el trabajo al backend,
+   * que no cancela el intento abortado, y alarga la página hasta
+   * timeoutMs + 1 s + min(timeoutMs, 8 s).
+   */
+  retryOnTimeout?: boolean;
 };
 
 export function researchTimeoutFor(
@@ -127,7 +134,7 @@ export async function researchRequest<T>(
   path: string,
   init: ResearchRequestInit = {},
 ): Promise<T> {
-  const { timeoutMs: _timeoutMs, fast: _fast, ...requestInit } = init;
+  const { timeoutMs: _timeoutMs, fast: _fast, retryOnTimeout: _retryOnTimeout, ...requestInit } = init;
   const method = (requestInit.method ?? 'GET').toUpperCase();
   const timeoutMs = researchTimeoutFor(path, method, init);
   const normalized = await normalizeResearchBody(requestInit.body ?? null);
@@ -241,6 +248,7 @@ export async function researchRequest<T>(
     const retryableTimeout =
       error instanceof DOMException && error.name === 'TimeoutError'
       && (method === 'GET' || method === 'HEAD')
+      && init.retryOnTimeout !== false
       && !requestInit.signal?.aborted;
     const retryBudgetMs = Math.min(
       timeoutMs,

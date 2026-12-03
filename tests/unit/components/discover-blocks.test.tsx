@@ -232,6 +232,7 @@ describe('DiscoverIdeasBlock', () => {
         render(await DiscoverIdeasBlock());
 
         expect(screen.getByText(esDiscover.ideas.unavailable)).toBeTruthy();
+        expect(screen.getByRole('link', { name: esDiscover.ideas.retry }).getAttribute('href')).toBe('/discover');
     });
 
     it('con datos parciales avisa y muestra solo lo declarado', async () => {

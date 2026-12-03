@@ -87,7 +87,10 @@ describe('getUnifiedProPicks: contrato propicks-unified-v1', () => {
     it('pide /api/propicks/unified y devuelve el resultado tal cual', async () => {
         researchRequest.mockResolvedValue(result());
         const r = await getUnifiedProPicks();
-        expect(researchRequest).toHaveBeenCalledWith('/api/propicks/unified', expect.anything());
+        expect(researchRequest).toHaveBeenCalledWith(
+            '/api/propicks/unified',
+            expect.objectContaining({ timeoutMs: 4_000, retryOnTimeout: false }),
+        );
         expect(r).toEqual({ ok: true, result: expect.objectContaining({ schemaVersion: 'propicks-unified-v1' }) });
     });
 

@@ -19,6 +19,7 @@
     "open": "Ver las 20",
     "empty": "ProPicks no tiene ideas elegibles ahora mismo.",
     "unavailable": "No se pudieron cargar las ideas de ProPicks.",
+    "retry": "Reintentar",
     "partial": "ProPicks devolvió datos parciales; se muestran las ideas disponibles.",
     "margin": "Margen {pct}",
     "quality": "Calidad {score}/100",
