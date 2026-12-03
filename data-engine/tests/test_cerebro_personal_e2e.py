@@ -1728,3 +1728,99 @@ def test_criteria_pins_gap_boundary():
     # Hueco ticker→«se invalida si»: 40 caracteres se miden, 41 no ({0,40}).
     assert cm("ASTS " + "a" * 38 + " se invalida si el margen bruto baja del 28 %.", pack) == ["ASTS"]
     assert cm("ASTS " + "a" * 39 + " se invalida si el margen bruto baja del 28 %.", pack) == []
+
+
+# ---------------------------------------------------- sonda día+mes
+
+
+def test_unanchored_day_months_flags_only_pairs_absent_from_context():
+    from app.services.personal_answer import unanchored_day_months as udm
+
+    ctx = ("- KKR (KKR & Co.), cierre 120,00 USD (24 oct 2026), valor justo 160,00 USD. "
+           "Próximo hito el 1 oct 2026 y revisión en septiembre.")
+    # Par cruzado: 23 oct no existe en el contexto (23 es trivial, «oct» y
+    # 2026 anclan: ninguna guarda lo veía). Dirección desigual.
+    assert udm("KKR cerró a 120,00 USD el 23 oct 2026.", ctx) == [(23, 10)]
+    # Dirección igual: el par del pack ancla, con y sin año.
+    assert udm("KKR cerró a 120,00 USD el 24 oct 2026.", ctx) == []
+    assert udm("El hito es el 1 oct.", ctx) == []
+    # Par sin año ausente: se mide.
+    assert udm("El hito es el 2 oct.", ctx) == [(2, 10)]
+    # Con año, el trío debe casar: mismo par con otro año se mide.
+    assert udm("KKR cerró el 24 oct 2027.", ctx) == [(24, 10)]
+    # Formas con «de»: nombre completo, con y sin año.
+    assert udm("El hito llega el 8 de octubre de 2026.", ctx + " Hito el 8 de octubre de 2026.") == []
+    assert udm("El hito llega el 8 de octubre.", ctx + " Hito el 8 oct 2026.") == []
+    assert udm("El hito llega el 9 de octubre.", ctx + " Hito el 8 oct 2026.") == [(9, 10)]
+    # Un mes con mayúscula en el CONTEXTO sí ancla.
+    assert udm("KKR cerró el 24 oct 2026.", "cierre (24 Oct 2026)") == []
+    # Varias fechas: se devuelven ordenadas y sin duplicar.
+    assert udm("Ni el 5 oct ni el 7 nov ni otra vez el 5 oct.", ctx) == [(5, 10), (7, 11)]
+    # Bordes del día pineados (direcciones igual y desigual): 1 y 31 son
+    # días, 32 no; un día no-fecha no frena el escaneo del resto.
+    assert udm("El hito es el 1 nov.", ctx) == [(1, 11)]
+    assert udm("El hito es el 1 oct.", ctx) == []
+    assert udm("El hito es el 31 oct.", ctx) == [(31, 10)]
+    assert udm("El cierre fue el 31 oct 2026.", ctx + " Cierre el 31 oct 2026.") == []
+    assert udm("El 32 oct no es una fecha.", ctx) == []
+    assert udm("El 45 oct no es fecha y el 2 oct sí se mide.", ctx) == [(2, 10)]
+    # Cotas: forma inglesa, mes en mayúscula en la respuesta, día >31 y
+    # ordinales en palabra no se miden.
+    assert udm("KKR cerró en Oct 24.", ctx) == []
+    assert udm("KKR cerró el 24 de Octubre.", ctx) == []
+    # Testigo negativo: par NO anclado con mes en mayúscula — sigue sin
+    # medirse (sin él, la cota de mayúsculas es una aserción vacua).
+    assert udm("KKR cerró el 23 de Octubre.", ctx) == []
+    assert udm("El 45 oct no es una fecha.", ctx) == []
+    assert udm("El primer trimestre fue malo.", ctx) == []
+    # Respuesta sin fechas: nada que medir.
+    assert udm("ASTS pesa 40,0 %.", ctx) == []
+
+
+def test_unanchored_day_months_logged_without_changing_acceptance(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera). KKR cerró a 120,00 USD el 23 oct 2026.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué está barato de mi watchlist?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "dia_mes_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: dia_mes_no_anclado n=1 modelo=echo-model"]
+
+
+def test_unanchored_day_months_log_falls_back_to_llm_literal_without_model(db, caplog):
+    import logging
+
+    provider = NoModelEchoProvider(reply="KKR cerró a 120,00 USD el 23 oct 2026 (watchlist).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué está barato de mi watchlist?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if "dia_mes_no_anclado" in r.getMessage()]
+    assert msgs == ["cerebro personal: dia_mes_no_anclado n=1 modelo=llm"]
+
+
+def test_unanchored_day_months_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(_text, _ctx):
+        raise RuntimeError("fallo de medicion")
+
+    monkeypatch.setattr(pa, "unanchored_day_months", boom)
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert "cerebro personal: medicion_dias_fallo" in msgs
+
+
+def test_unanchored_day_months_silent_when_every_pair_is_anchored(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="ASTS pesa 40,0 % (cartera). KKR cerró a 120,00 USD el 24 oct 2026.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué está barato de mi watchlist?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    assert not [r for r in caplog.records if "dia_mes_no_anclado" in r.getMessage()]
