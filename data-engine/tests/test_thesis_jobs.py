@@ -1191,5 +1191,27 @@ def test_autopublicacion_solo_en_corridas_del_barrido(monkeypatch):
     assert _run_with_autopublish_spy(monkeypatch, {}, "NVDA") == ([], "succeeded")
 
 
+def test_autopublicacion_ignora_version_preexistente_devuelta_por_replay(monkeypatch):
+    from types import SimpleNamespace
+
+    # generate() devuelve la version 21 ya existente (replay idempotente): no se publica.
+    monkeypatch.setattr(ThesisService, "latest", lambda self, db, t: SimpleNamespace(id=21))
+    assert _run_with_autopublish_spy(monkeypatch, {"universe_sweep": True}, "AAPL") == ([], "succeeded")
+    # Version vigente distinta de la devuelta (version nueva de esta corrida): se publica.
+    monkeypatch.setattr(ThesisService, "latest", lambda self, db, t: SimpleNamespace(id=20))
+    assert _run_with_autopublish_spy(monkeypatch, {"universe_sweep": True}, "MSFT") == ([21], "succeeded")
+    # Empresa sin version previa: la version devuelta es nueva, se publica.
+    monkeypatch.setattr(ThesisService, "latest", lambda self, db, t: None)
+    assert _run_with_autopublish_spy(monkeypatch, {"universe_sweep": True}, "NVDA") == ([21], "succeeded")
+
+
+def test_autopublicacion_se_omite_si_no_se_puede_leer_la_version_previa(monkeypatch):
+    def boom(self, db, t):
+        raise RuntimeError("db")
+
+    monkeypatch.setattr(ThesisService, "latest", boom)
+    assert _run_with_autopublish_spy(monkeypatch, {"universe_sweep": True}, "AMZN") == ([], "succeeded")
+
+
 def test_fallo_de_la_autopublicacion_no_rompe_el_run(monkeypatch):
     assert _run_with_autopublish_spy(monkeypatch, {"universe_sweep": True}, "AMZN", spy_raises=True) == ([21], "succeeded")
