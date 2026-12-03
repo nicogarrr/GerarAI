@@ -2006,7 +2006,7 @@ def sync_ibkr_flex() -> dict[str, Any]:
     if plan.capped:
         logger.warning(
             "sync_ibkr_flex: hueco superior a %s dias; se pide solo el periodo por defecto",
-            366,
+            365,
         )
     try:
         xml_text = _run(client.fetch_latest_xml(plan.from_date, plan.to_date))

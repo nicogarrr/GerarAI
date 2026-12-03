@@ -55,13 +55,16 @@ def test_plan_weekend_math_lands_on_friday():
     assert service.last_closed_business_day(date(2026, 11, 28)) == date(2026, 11, 27)
 
 
-def test_plan_cap_over_366_days_falls_back_with_notice():
+def test_plan_cap_over_365_days_falls_back_with_notice():
+    # IBKR Flex Web Service acepta como maximo 365 dias por peticion.
     capped = service.gap_request_plan(date(2025, 11, 1), today=THURSDAY)
     assert capped == (None, None, True)
-    # Justo 366 dias: permitido.
-    plan = service.gap_request_plan(date(2025, 12, 1), today=THURSDAY)
-    assert plan.from_date == "20251202" and plan.to_date == "20261202"
+    # Justo 365 dias: permitido.
+    plan = service.gap_request_plan(date(2025, 12, 2), today=THURSDAY)
+    assert plan.from_date == "20251203" and plan.to_date == "20261202"
     assert plan.capped is False
+    # 366 dias: capped.
+    assert service.gap_request_plan(date(2025, 12, 1), today=THURSDAY) == (None, None, True)
 
 
 # --- download -------------------------------------------------------------
@@ -87,6 +90,29 @@ def test_download_forwards_dates_to_the_client(monkeypatch):
     assert captured == {"from": "20261128", "to": "20261202"}
     asyncio.run(service.download("1234567890123456", "12345"))
     assert captured == {"from": None, "to": None}
+
+
+# --- check_report con informe de rango ------------------------------------
+
+
+def test_check_report_accepts_rows_dated_inside_the_requested_range():
+    # Un extracto real de rango trae filas por dia: cualquier fecha del periodo vale.
+    today = date.today()
+    from_day = (today - timedelta(days=4)).strftime("%Y%m%d")
+    mid = (today - timedelta(days=2)).strftime("%Y%m%d")
+    xml = report(position_date=mid, cash_date=mid).replace("toDate=", f'fromDate="{from_day}" toDate=')
+    assert service.check_report(xml, "U123456") == today
+
+
+def test_check_report_rejects_rows_outside_the_requested_range():
+    import pytest
+
+    today = date.today()
+    from_day = (today - timedelta(days=4)).strftime("%Y%m%d")
+    for bad in ((today + timedelta(days=1)).strftime("%Y%m%d"), (today - timedelta(days=5)).strftime("%Y%m%d")):
+        xml = report(position_date=bad, cash_date=bad).replace("toDate=", f'fromDate="{from_day}" toDate=')
+        with pytest.raises(service.SyncError, match="fechas distintas"):
+            service.check_report(xml, "U123456")
 
 
 # --- import_report con informe de rango -----------------------------------

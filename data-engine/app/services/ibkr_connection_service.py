@@ -216,7 +216,18 @@ def check_report(xml: str, account_id: str) -> date:
     if _statement_identity_blockers(root, expected_account_id=account_id, max_age_days=5):
         raise SyncError("report", "La cuenta o la fecha del extracto no coincide. Selecciona una sola cuenta y un extracto reciente en IBKR.")
     statement = next(e for e in root.iter() if e.tag.rsplit('}', 1)[-1] == "FlexStatement")
-    report_date = date.fromisoformat(statement.attrib["toDate"].split(';', 1)[0]) if '-' in statement.attrib["toDate"] else datetime.strptime(statement.attrib["toDate"].split(';', 1)[0], "%Y%m%d").date()
+
+    def _day(raw: str) -> date:
+        raw = raw.split(';', 1)[0]
+        return date.fromisoformat(raw) if '-' in raw else datetime.strptime(raw, "%Y%m%d").date()
+
+    report_date = _day(statement.attrib["toDate"])
+    # Informe de rango (curacion de huecos): las filas de posiciones y caja
+    # pueden venir fechadas en cualquier dia del periodo pedido; se acepta
+    # cualquier reportDate dentro de [fromDate, toDate]. Sin fromDate, el
+    # periodo es un dia y la guardia queda como antes (== toDate).
+    raw_from = statement.attrib.get("fromDate")
+    from_date = _day(raw_from) if raw_from else report_date
     tags = {e.tag.rsplit('}', 1)[-1] for e in statement.iter()}
     if not {"OpenPositions", "CashReport"}.issubset(tags):
         raise SyncError("report", "La consulta debe incluir Open Positions y Cash Report, también cuando estén vacíos.")
@@ -228,14 +239,17 @@ def check_report(xml: str, account_id: str) -> date:
         raw = element.attrib.get("reportDate") or element.attrib.get("asOfDate") or element.attrib.get("toDate")
         if not raw:
             raise SyncError("report", "Incluye la fecha del informe en posiciones y caja para no mezclar fechas.")
-        value = raw.split(';', 1)[0]
-        if value not in {report_date.isoformat(), report_date.strftime("%Y%m%d")}:
+        try:
+            element_date = _day(raw)
+        except ValueError:
+            raise SyncError("report", "Las posiciones y la caja tienen fechas distintas. Revisa la consulta Flex.") from None
+        if not from_date <= element_date <= report_date:
             raise SyncError("report", "Las posiciones y la caja tienen fechas distintas. Revisa la consulta Flex.")
     return report_date
 
 
 # Maximo de dias que IBKR Flex Web Service acepta en una peticion con rango.
-GAP_REQUEST_CAP_DAYS = 366
+GAP_REQUEST_CAP_DAYS = 365
 
 
 def last_closed_business_day(today: date | None = None) -> date:
@@ -258,7 +272,7 @@ def gap_request_plan(statement_date: date | None, *, today: date | None = None) 
     """Rango a pedir para curar el hueco desde el ultimo extracto importado.
 
     Sin extracto previo o sin hueco: sin fechas, la query usa su periodo por
-    defecto (comportamiento historico). Hueco mayor que GAP_REQUEST_CAP_DAYS:
+    defecto (comportamiento historico). Hueco mayor que GAP_REQUEST_CAP_DAYS (365, el maximo de IBKR):
     sin fechas y ``capped=True``; lo cura el backfill historico, no el sync
     diario, y el caller lo anota en el receipt o el log.
     """
