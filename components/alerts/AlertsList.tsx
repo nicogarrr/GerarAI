@@ -1,0 +1,371 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BellOff, BellRing, ChevronDown, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Pagination } from '@/components/ui/pagination';
+import { useFormat, useT } from '@/lib/i18n/client';
+import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
+import { paginateItems } from '@/lib/ux/pagination';
+import {
+    filterAlerts,
+    groupAlertEntries,
+    isFiredAlert,
+    presentAlertTypes,
+    sortFiredFirst,
+    type AlertListEntry,
+    type AlertListFilter,
+} from '@/lib/alerts/list-view';
+
+export type AlertListActions = {
+    onEdit: (alert: Alert) => void;
+    onSnooze: (alert: Alert) => void;
+    onReactivate: (alert: Alert) => void;
+    onDelete: (alert: Alert) => void;
+};
+
+export type AlertListBusy = {
+    snoozing: string | null;
+    deleting: string | null;
+};
+
+type Props = {
+    alerts: Alert[];
+    getLabel: (alert: Alert) => string;
+    typeLabels: Record<AlertType, string>;
+    /** Silencio vigente (depende del reloj, lo decide el gestor). */
+    isSnoozed: (alert: Alert) => boolean;
+    renderDetail: (alert: Alert) => ReactNode;
+    actions: AlertListActions;
+    busy: AlertListBusy;
+    /** Aviso de canales: se pinta una sola vez encima de la lista. */
+    channelsNotice?: ReactNode;
+};
+
+const CHIP =
+    'inline-flex min-h-11 items-center rounded-full border px-4 text-sm transition-colors';
+const CHIP_ON = 'border-teal-500 bg-teal-500/10 text-teal-200';
+const CHIP_OFF = 'border-gray-700 text-gray-300 hover:border-gray-500';
+
+function RowMenu({
+    alert,
+    label,
+    snoozed,
+    actions,
+    busy,
+}: {
+    alert: Alert;
+    label: string;
+    snoozed: boolean;
+    actions: AlertListActions;
+    busy: AlertListBusy;
+}) {
+    const ti = useT();
+    const [open, setOpen] = useState(false);
+    const root = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const onPointer = (event: MouseEvent) => {
+            if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
+        };
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('mousedown', onPointer);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onPointer);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [open]);
+
+    const item = 'flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-gray-200 hover:bg-gray-800 disabled:opacity-50';
+    const run = (fn: (alert: Alert) => void) => () => {
+        setOpen(false);
+        fn(alert);
+    };
+
+    return (
+        <div ref={root} className="relative shrink-0">
+            <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                aria-label={ti('alerts.view.menuAria', { label })}
+                onClick={() => setOpen((value) => !value)}
+                className="flex min-h-[72px] min-w-11 items-center justify-center text-gray-400 hover:text-gray-100"
+            >
+                <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
+            </button>
+            {open ? (
+                <div
+                    role="menu"
+                    aria-label={ti('alerts.view.menuEllipsis')}
+                    className="absolute right-0 top-[calc(100%-8px)] z-20 w-56 rounded-lg border border-gray-700 bg-surface-2 p-1 shadow-lg"
+                >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className={item}
+                        aria-label={ti('alerts.list.editAria', { label })}
+                        onClick={run(actions.onEdit)}
+                    >
+                        <Pencil aria-hidden="true" className="h-4 w-4" />
+                        {ti('alerts.list.edit')}
+                    </button>
+                    {snoozed ? (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            className={item}
+                            disabled={busy.snoozing === alert._id}
+                            onClick={run(actions.onReactivate)}
+                        >
+                            <BellRing aria-hidden="true" className="h-4 w-4" />
+                            {ti('alerts.list.reactivate')}
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            className={item}
+                            disabled={busy.snoozing === alert._id}
+                            onClick={run(actions.onSnooze)}
+                        >
+                            <BellOff aria-hidden="true" className="h-4 w-4" />
+                            {ti('alerts.list.snooze')}
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className={`${item} text-red-300`}
+                        disabled={busy.deleting === alert._id}
+                        aria-label={ti('alerts.list.deleteAria', { label })}
+                        onClick={run(actions.onDelete)}
+                    >
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                        {ti('common.actions.delete')}
+                    </button>
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+function AlertRow({
+    alert,
+    props,
+    expanded,
+    onToggle,
+}: {
+    alert: Alert;
+    props: Props;
+    expanded: boolean;
+    onToggle: () => void;
+}) {
+    const ti = useT();
+    const f = useFormat();
+    const label = props.getLabel(alert);
+    const snoozed = props.isSnoozed(alert);
+    const fired = isFiredAlert(alert);
+    const detailId = `alert-detail-${alert._id}`;
+    const status = snoozed ? ti('alerts.list.snoozedUntil', { date: f.formatUserDate(alert.snoozedUntil) }) : fired ? ti('alerts.view.statusFired') : ti('alerts.view.statusActive');
+    const tone = snoozed
+        ? 'border-amber-800 text-amber-300'
+        : fired
+          ? 'border-teal-700 text-teal-300'
+          : 'border-gray-700 text-gray-400';
+    return (
+        <li
+            data-testid="alert-row"
+            className="rounded-lg border border-gray-700/50 bg-surface-2"
+        >
+            <div className="flex items-stretch">
+                <button
+                    type="button"
+                    aria-expanded={expanded}
+                    aria-controls={detailId}
+                    aria-label={ti('alerts.view.rowOpenAria', { label })}
+                    onClick={onToggle}
+                    className="flex min-h-[72px] min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
+                >
+                    <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-gray-100">{alert.symbol}</span>
+                            <span className={`rounded-full border px-2 py-0.5 text-xs ${tone}`}>{status}</span>
+                        </span>
+                        <span className="mt-0.5 line-clamp-2 block break-words text-xs text-gray-400 tabular-nums">{label}</span>
+                    </span>
+                    <ChevronDown
+                        aria-hidden="true"
+                        className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                    />
+                </button>
+                <RowMenu alert={alert} label={label} snoozed={snoozed} actions={props.actions} busy={props.busy} />
+            </div>
+            {expanded ? (
+                <div id={detailId} className="border-t border-gray-800 px-3 py-3">
+                    {props.renderDetail(alert)}
+                </div>
+            ) : null}
+        </li>
+    );
+}
+
+/**
+ * Lista compacta de reglas: resumen, filtros, buscador por ticker, grupos por
+ * valor, disparadas primero y 10 por página. Una fila mide ~72 px en móvil; el
+ * detalle y las acciones salen al expandir o desde el menú ⋯.
+ */
+export function AlertsList(props: Props) {
+    const ti = useT();
+    const { alerts, isSnoozed } = props;
+    const [filter, setFilter] = useState<AlertListFilter>('all');
+    const [query, setQuery] = useState('');
+    const [page, setPage] = useState(1);
+    const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
+    const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
+
+    const firedCount = alerts.filter(isFiredAlert).length;
+    const types = useMemo(() => presentAlertTypes(alerts), [alerts]);
+    const entries = useMemo<AlertListEntry[]>(() => {
+        const visible = filterAlerts(alerts, filter, query, isSnoozed);
+        return groupAlertEntries(sortFiredFirst(visible));
+    }, [alerts, filter, query, isSnoozed]);
+    const slice = paginateItems(entries, page);
+    const filtered = filter !== 'all' || query.trim() !== '';
+
+    const toggle = (set: Set<string>, key: string) => {
+        const next = new Set(set);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+    };
+    const choose = (value: AlertListFilter) => {
+        setFilter(value);
+        setPage(1);
+    };
+
+    const total = alerts.length === 1 ? ti('alerts.view.totalOne') : ti('alerts.view.total', { total: alerts.length });
+    const fired = firedCount === 1 ? ti('alerts.view.firedOne') : ti('alerts.view.fired', { fired: firedCount });
+    const chip = (value: AlertListFilter, text: string) => (
+        <button
+            key={value}
+            type="button"
+            aria-pressed={filter === value}
+            onClick={() => choose(value)}
+            className={`${CHIP} ${filter === value ? CHIP_ON : CHIP_OFF}`}
+        >
+            {text}
+        </button>
+    );
+
+    return (
+        <div className="space-y-3">
+            <p className="text-sm font-medium text-gray-200" data-testid="alerts-summary">
+                {total} · {fired}
+            </p>
+            {props.channelsNotice}
+            <div role="group" aria-label={ti('alerts.view.filterAria')} className="flex flex-wrap gap-2">
+                {chip('all', ti('alerts.view.filterAll'))}
+                {chip('fired', ti('alerts.view.filterFired'))}
+                {chip('snoozed', ti('alerts.view.filterSnoozed'))}
+                {types.map((type) => chip(type, type === 'thesis_invalidation' ? ti('alerts.view.filterThesis') : props.typeLabels[type]))}
+            </div>
+            <div>
+                <label htmlFor="alerts-ticker-search" className="sr-only">
+                    {ti('alerts.view.searchLabel')}
+                </label>
+                <Input
+                    id="alerts-ticker-search"
+                    type="search"
+                    value={query}
+                    placeholder={ti('alerts.view.searchPlaceholder')}
+                    autoComplete="off"
+                    className="min-h-11"
+                    onChange={(event) => {
+                        setQuery(event.target.value);
+                        setPage(1);
+                    }}
+                />
+            </div>
+
+            {entries.length === 0 ? (
+                <div className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400" role="status">
+                    <p>{ti('alerts.view.noMatch')}</p>
+                    {filtered ? (
+                        <button
+                            type="button"
+                            className="mt-2 inline-flex min-h-11 items-center text-teal-300 hover:underline"
+                            onClick={() => {
+                                setFilter('all');
+                                setQuery('');
+                                setPage(1);
+                            }}
+                        >
+                            {ti('alerts.view.clearFilters')}
+                        </button>
+                    ) : null}
+                </div>
+            ) : (
+                <>
+                    <ul className="space-y-2" data-testid="alert-list">
+                        {slice.items.map((entry) =>
+                            entry.kind === 'single' ? (
+                                <AlertRow
+                                    key={entry.key}
+                                    alert={entry.alert}
+                                    props={props}
+                                    expanded={openRows.has(entry.alert._id)}
+                                    onToggle={() => setOpenRows((prev) => toggle(prev, entry.alert._id))}
+                                />
+                            ) : (
+                                <li key={entry.key} data-testid="alert-group" className="rounded-lg border border-gray-700/50 bg-surface-1">
+                                    <button
+                                        type="button"
+                                        aria-expanded={openGroups.has(entry.key)}
+                                        aria-label={ti('alerts.view.groupOpenAria', { count: entry.alerts.length, symbol: entry.symbol })}
+                                        onClick={() => setOpenGroups((prev) => toggle(prev, entry.key))}
+                                        className="flex min-h-[72px] w-full items-center justify-between gap-2 px-3 py-2 text-left"
+                                    >
+                                        <span className="text-sm font-semibold text-gray-100">
+                                            {ti('alerts.view.groupTitle', { symbol: entry.symbol, count: entry.alerts.length })}
+                                        </span>
+                                        <ChevronDown
+                                            aria-hidden="true"
+                                            className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${openGroups.has(entry.key) ? 'rotate-180' : ''}`}
+                                        />
+                                    </button>
+                                    {openGroups.has(entry.key) ? (
+                                        <ul className="space-y-2 border-t border-gray-800 p-2">
+                                            {entry.alerts.map((alert) => (
+                                                <AlertRow
+                                                    key={alert._id}
+                                                    alert={alert}
+                                                    props={props}
+                                                    expanded={openRows.has(alert._id)}
+                                                    onToggle={() => setOpenRows((prev) => toggle(prev, alert._id))}
+                                                />
+                                            ))}
+                                        </ul>
+                                    ) : null}
+                                </li>
+                            ),
+                        )}
+                    </ul>
+                    <p className="text-xs text-gray-500" data-testid="alerts-showing">
+                        {ti('alerts.view.showing', { from: slice.from, to: slice.to, total: entries.length })}
+                    </p>
+                    <Pagination
+                        page={slice.page}
+                        pages={slice.pages}
+                        onPageChange={setPage}
+                        label={ti('alerts.view.paginationLabel')}
+                    />
+                </>
+            )}
+        </div>
+    );
+}

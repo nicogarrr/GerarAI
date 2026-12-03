@@ -36,9 +36,10 @@ test('el alta offline se reintenta inline dentro del diálogo, sin toast acciona
     assert.doesNotMatch(createCatch[0], /onRetry/);
 });
 
-test('borrar y revisar conservan showErrorToast con reintento', () => {
+test('borrar conserva showErrorToast con reintento y la tarjeta ya no lanza revisiones de expectativas', () => {
     assert.match(source, /onRetry: \(\) => handleDeleteAlert\(alertId\)/);
-    assert.match(source, /onRetry: \(\) => handleReview\(alert\)/);
+    // «Ejecutar revisión» llamaba al módulo de fundamentales, no evaluaba la alerta: se retiró.
+    assert.doesNotMatch(source, /handleReview|reviewResearchExpectations/);
     assert.match(source, /duplicateMessage: ti\('alerts\.errors\.duplicate'\)/);
 });
 

@@ -35,6 +35,12 @@ export interface Alert {
     lastCloseDate?: string | null;
     /** Fin del silencio en ISO; null o ausente = la regla no esta silenciada. */
     snoozedUntil?: string | null;
+    /** Nombre guardado de la regla (en las de tesis dice qué vigila). */
+    name?: string | null;
+    /** Tipo real de la regla tal como lo guarda el motor (puede ser distinto de AlertType). */
+    ruleType?: string;
+    /** Descripción del criterio en reglas derivadas de una tesis. */
+    targetDescription?: string | null;
 }
 
 export interface CreateAlertInput {
@@ -46,7 +52,9 @@ export interface CreateAlertInput {
 type ResearchAlertRule = {
     id: number;
     active: boolean;
+    name?: string | null;
     rule_type: Alert['type'];
+    target?: { description?: string | null } | null;
     condition: Alert['condition'];
     channels: string[];
     trigger_count: number;
@@ -87,6 +95,9 @@ function toAlert(alert: ResearchAlertRule): Alert {
             alert.last_result?.observation?.latest_date ??
             null,
         snoozedUntil: alert.metadata.snoozed_until ?? null,
+        name: alert.name ?? null,
+        ruleType: alert.rule_type,
+        targetDescription: alert.target?.description ?? null,
     };
 }
 

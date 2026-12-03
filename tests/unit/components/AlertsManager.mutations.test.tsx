@@ -6,11 +6,10 @@ const api = vi.hoisted(() => ({
     getTelegramStatus: vi.fn(), getRecentTriggeredAlerts: vi.fn(),
 }));
 const state = vi.hoisted(() => ({ query: '' }));
-const { review, showErrorToast } = vi.hoisted(() => ({ review: vi.fn(), showErrorToast: vi.fn() }));
+const { showErrorToast } = vi.hoisted(() => ({ showErrorToast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
-vi.mock('@/lib/actions/research.actions', () => ({ reviewResearchExpectations: review }));
 vi.mock('@/lib/toast', () => ({ showErrorToast }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/search/TickerSearchInput', () => ({
@@ -22,6 +21,7 @@ vi.mock('@/components/research/ExternalNewsHeadline', () => ({
     ExternalNewsHeadline: ({ headline, url }: { headline: string; url?: string | null }) => <a href={url ?? undefined}>{headline}</a>,
 }));
 
+import { expandFirst, loadedRows, menuItem } from './alerts-menu';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import { AppError } from '@/lib/types/errors';
 import { toast } from 'sonner';
@@ -47,12 +47,11 @@ beforeEach(() => {
     api.getRecentTriggeredAlerts.mockReset().mockResolvedValue([]);
     api.createAlertResult.mockReset().mockResolvedValue({ ok: true, alert });
     api.deleteAlert.mockReset().mockResolvedValue(undefined);
-    review.mockReset().mockResolvedValue(undefined);
 });
 
 async function load() {
     render(<AlertsManager />);
-    return screen.findByRole('button', { name: /^Eliminar alerta:/ });
+    return (await loadedRows())[0];
 }
 async function create() {
     state.query = 'symbol=AAPL&type=price_above&value=150';
@@ -77,7 +76,7 @@ describe('alerts manager load and mutation contracts', () => {
         else expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
         expect(showErrorToast).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-        await screen.findByRole('button', { name: /^Eliminar alerta:/ });
+        await loadedRows();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
@@ -144,12 +143,12 @@ describe('alerts manager load and mutation contracts', () => {
     });
 
     it('does not delete on the first click or cancel; deletes after explicit confirmation', async () => {
-        const button = await load();
-        fireEvent.click(button);
+        await load();
+        fireEvent.click(await menuItem(/^Eliminar alerta:/));
         expect(api.deleteAlert).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
         expect(api.deleteAlert).not.toHaveBeenCalled();
-        fireEvent.click(button);
+        fireEvent.click(await menuItem(/^Eliminar alerta:/));
         api.getUserAlertsResult.mockResolvedValueOnce({ ok: true, alerts: [] });
         fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
         await screen.findByText('No tienes alertas configuradas');
@@ -160,39 +159,15 @@ describe('alerts manager load and mutation contracts', () => {
     it('keeps the rule and offers a retry when deletion fails', async () => {
         const error = new Error('synthetic deletion failure');
         api.deleteAlert.mockRejectedValueOnce(error);
-        fireEvent.click(await load());
+        await load();
+        fireEvent.click(await menuItem(/^Eliminar alerta:/));
         fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
         await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith(error, expect.objectContaining({ onRetry: expect.any(Function) })));
-        expect(screen.getByRole('button', { name: /^Eliminar alerta:/ })).toBeEnabled();
+        expect(await menuItem(/^Eliminar alerta:/)).toBeEnabled();
         expect(toast.success).not.toHaveBeenCalled();
         const retry = showErrorToast.mock.calls[0][1].onRetry as () => Promise<void>;
         await act(async () => { await retry(); });
         expect(api.deleteAlert).toHaveBeenCalledTimes(2);
-    });
-
-    it('blocks repeated review while pending and refreshes its state after success', async () => {
-        let finish!: () => void;
-        review.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-        await load();
-        const button = screen.getByRole('button', { name: 'Ejecutar revisión de expectativas de AAPL' });
-        fireEvent.click(button);
-        await waitFor(() => expect(button).toBeDisabled());
-        fireEvent.click(button);
-        expect(review).toHaveBeenCalledExactlyOnceWith('AAPL');
-        await act(async () => { finish(); });
-        expect(button).toBeEnabled();
-        expect(toast.success).toHaveBeenCalledWith('Revisión de expectativas lanzada para AAPL');
-    });
-
-    it('offers a review retry without claiming success on failure', async () => {
-        const error = new Error('synthetic review failure');
-        review.mockRejectedValueOnce(error);
-        await load();
-        fireEvent.click(screen.getByRole('button', { name: 'Ejecutar revisión de expectativas de AAPL' }));
-        await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith(error, expect.objectContaining({ onRetry: expect.any(Function) })));
-        expect(toast.success).not.toHaveBeenCalled();
-        await act(async () => { await showErrorToast.mock.calls[0][1].onRetry(); });
-        expect(review).toHaveBeenCalledTimes(2);
     });
 
     it.each([true, false])('reports the returned Telegram configuration without guessing (%s)', async (configured) => {
@@ -207,6 +182,7 @@ describe('alerts manager load and mutation contracts', () => {
             lastResultStatus: 'skipped_stale_observation', channels: [], triggerCount: 2,
         }] });
         await load();
+        await expandFirst();
         expect(screen.getByText(/el último cierre guardado es antiguo; se evaluará con el cierre de hoy/)).toBeVisible();
         expect(screen.getByText(/Disparada por última vez/)).toBeVisible();
         expect(screen.getByRole('link', { name: 'Ver research →' })).toHaveAttribute('href', '/research/AAPL');
@@ -218,6 +194,7 @@ describe('alerts manager load and mutation contracts', () => {
             lastResultStatus: 'skipped_stale_observation', channels: [],
         }] });
         await load();
+        await expandFirst();
         expect(screen.getByText(/último cierre .*2026.*; se evaluará con el cierre de hoy/)).toBeVisible();
         expect(screen.queryByText(/guardado es antiguo/)).not.toBeInTheDocument();
     });
@@ -297,11 +274,13 @@ describe('alerts manager load and mutation contracts', () => {
             { ...alert, _id: '5', type: 'unknown_from_old_data', symbol: '' },
         ] });
         render(<AlertsManager />);
+        // Las 4 reglas con ticker son del mismo valor: la lista las agrupa y hay que abrir el grupo.
+        fireEvent.click(await screen.findByRole('button', { name: 'Ver las 4 alertas de AAPL' }));
         expect(await screen.findByText('AAPL: Cambio de precio % mayor a 5%')).toBeVisible();
         expect(screen.getByText('AAPL: Cambio de precio % menor a 5%')).toBeVisible();
         expect(screen.getByText('AAPL: Nueva noticia')).toBeVisible();
         expect(screen.getByText('AAPL: Resultados')).toBeVisible();
-        expect(screen.getAllByRole('button', { name: /Ejecutar revisión de expectativas/ })).toHaveLength(4);
+        expect(screen.queryByRole('button', { name: /Ejecutar revisión de expectativas/ })).toBeNull();
     });
 
 });

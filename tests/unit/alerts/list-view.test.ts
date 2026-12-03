@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import type { Alert } from '@/lib/actions/alerts.actions';
+import { filterAlerts, groupAlertEntries, isFiredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
+
+const make = (id: string, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
+    _id: id, symbol, type: 'price_above', condition: { operator: '>', value: 1 }, isActive: true,
+    createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z', channels: ['in_app'], triggerCount: 0, ...overrides,
+});
+const never = () => false;
+
+describe('sortFiredFirst', () => {
+    it('pone las disparadas primero, la más reciente arriba, y conserva el orden del resto', () => {
+        const list = [
+            make('a', 'A'),
+            make('b', 'B', { lastTriggered: '2026-11-01T00:00:00Z' }),
+            make('c', 'C'),
+            make('d', 'D', { lastTriggered: '2026-11-20T00:00:00Z' }),
+        ];
+        expect(sortFiredFirst(list).map((alert) => alert._id)).toEqual(['d', 'b', 'a', 'c']);
+    });
+    it('no muta la lista recibida', () => {
+        const list = [make('a', 'A'), make('b', 'B', { lastTriggered: '2026-11-01T00:00:00Z' })];
+        sortFiredFirst(list);
+        expect(list.map((alert) => alert._id)).toEqual(['a', 'b']);
+    });
+});
+
+describe('filterAlerts', () => {
+    const list = [
+        make('a', 'BKNG'),
+        make('b', 'AAPL', { lastTriggered: '2026-11-01T00:00:00Z', type: 'news' }),
+        make('c', 'MSFT', { snoozedUntil: '2099-01-01T00:00:00Z' }),
+        make('d', 'bkng2', { ruleType: 'thesis_invalidation' }),
+    ];
+    const ids = (filter: Parameters<typeof filterAlerts>[1], query = '', snoozed = (alert: Alert) => alert._id === 'c') =>
+        filterAlerts(list, filter, query, snoozed).map((alert) => alert._id);
+    it('todas, disparadas, silenciadas y por tipo', () => {
+        expect(ids('all')).toEqual(['a', 'b', 'c', 'd']);
+        expect(ids('fired')).toEqual(['b']);
+        expect(ids('snoozed')).toEqual(['c']);
+        expect(ids('news')).toEqual(['b']);
+        expect(ids('thesis_invalidation')).toEqual(['d']);
+    });
+    it('la búsqueda por ticker es por subcadena sin distinguir mayúsculas y se combina con el filtro', () => {
+        expect(ids('all', ' bkn ')).toEqual(['a', 'd']);
+        expect(ids('thesis_invalidation', 'bkng')).toEqual(['d']);
+        expect(ids('fired', 'bkng')).toEqual([]);
+    });
+});
+
+describe('groupAlertEntries', () => {
+    it('agrupa solo cuando un valor tiene 2 o más reglas y respeta el orden de la primera', () => {
+        const entries = groupAlertEntries([make('1', 'BKNG'), make('2', 'AAPL'), make('3', 'BKNG')]);
+        expect(entries.map((entry) => entry.kind)).toEqual(['group', 'single']);
+        const group = entries[0];
+        expect(group.kind === 'group' && group.alerts.map((alert) => alert._id)).toEqual(['1', '3']);
+        expect(entries[1].kind === 'single' && entries[1].alert._id).toBe('2');
+    });
+});
+
+describe('presentAlertTypes e isFiredAlert', () => {
+    it('lista solo los tipos presentes, en orden estable, y la invalidación aparte', () => {
+        const kinds = presentAlertTypes([
+            make('1', 'A', { type: 'earnings' }),
+            make('2', 'B', { type: 'price_above' }),
+            make('3', 'C', { ruleType: 'thesis_invalidation' }),
+        ]);
+        expect(kinds).toEqual(['price_above', 'earnings', 'thesis_invalidation']);
+    });
+    it('disparada = tiene lastTriggered', () => {
+        expect(isFiredAlert(make('1', 'A'))).toBe(false);
+        expect(isFiredAlert(make('1', 'A', { lastTriggered: '2026-11-01T00:00:00Z' }))).toBe(true);
+        expect(filterAlerts([make('1', 'A')], 'all', '', never)).toHaveLength(1);
+    });
+});

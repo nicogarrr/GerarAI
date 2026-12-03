@@ -1,0 +1,156 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({
+    createAlertResult: vi.fn(), deleteAlert: vi.fn(), getUserAlertsResult: vi.fn(),
+    getTelegramStatus: vi.fn(), getRecentTriggeredAlerts: vi.fn(),
+    updateAlert: vi.fn(), setAlertSnooze: vi.fn(), getAlertTickerQuote: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/actions/alerts.actions', () => api);
+vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
+vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock('@/components/search/TickerSearchInput', () => ({
+    TickerSearchInput: ({ id, value, onValueChange, ariaLabel }: { id: string; value: string; onValueChange: (value: string) => void; ariaLabel: string }) => (
+        <input id={id} value={value} aria-label={ariaLabel} onChange={(event) => onValueChange(event.target.value)} />
+    ),
+}));
+
+import AlertsManager from '@/components/alerts/AlertsManager';
+import { menuItem } from './alerts-menu';
+import type { Alert } from '@/lib/actions/alerts.actions';
+
+const make = (id: number, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
+    _id: String(id), symbol, type: 'price_above', condition: { operator: '>', value: 100 + id },
+    isActive: true, createdAt: '2026-10-01T12:00:00Z', updatedAt: '2026-10-01T12:00:00Z',
+    channels: ['in_app'], triggerCount: 0, ...overrides,
+});
+// 69 reglas: 23 valores x 3 reglas cada uno; 4 disparadas y 1 silenciada.
+const many: Alert[] = Array.from({ length: 69 }, (_, k) => make(k + 1, `T${String(k % 23).padStart(2, '0')}`, {
+    ...(k >= 60 && k < 64 ? { lastTriggered: `2026-11-${10 + k - 60}T10:00:00Z` } : {}),
+    ...(k === 5 ? { snoozedUntil: '2099-01-31T22:59:59.000Z' } : {}),
+}));
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    api.getUserAlertsResult.mockReset().mockResolvedValue({ ok: true, alerts: many });
+    api.getTelegramStatus.mockReset().mockResolvedValue(null);
+    api.getRecentTriggeredAlerts.mockReset().mockResolvedValue([]);
+});
+
+const load = async () => {
+    render(<AlertsManager />);
+    await screen.findByTestId('alerts-summary');
+};
+const rowCount = () => screen.queryAllByTestId('alert-row').length + screen.queryAllByTestId('alert-group').length;
+
+describe('lista compacta de alertas', () => {
+    it('69 reglas: resumen con totales y solo 10 entradas visibles', async () => {
+        await load();
+        expect(screen.getByTestId('alerts-summary')).toHaveTextContent('69 alertas · 4 disparadas');
+        expect(rowCount()).toBe(10);
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-10 de 23');
+    });
+
+    it('las disparadas van primero (grupos que las contienen arriba)', async () => {
+        await load();
+        const first = screen.getAllByTestId('alert-group')[0];
+        // T14..T17 son los valores con regla disparada (k 60..63 -> k%23 = 14..17); el más reciente primero.
+        expect(first).toHaveTextContent('T17 · 3 alertas');
+    });
+
+    it('paginación: siguiente página enseña otras 10 y Anterior vuelve', async () => {
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Página siguiente: Lista de alertas' }));
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 11-20 de 23');
+        expect(rowCount()).toBe(10);
+        fireEvent.click(screen.getByRole('button', { name: 'Página anterior: Lista de alertas' }));
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-10 de 23');
+    });
+
+    it('chips: Disparadas, Silenciadas y tipo filtran y reinician la página', async () => {
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Página siguiente: Lista de alertas' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Disparadas' }));
+        expect(screen.getByRole('button', { name: 'Disparadas' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-4 de 4');
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciadas' }));
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-1 de 1');
+        fireEvent.click(screen.getByRole('button', { name: 'Precio por encima de' }));
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('de 23');
+    });
+
+    it('buscador por ticker y estado vacío con «Quitar filtros»', async () => {
+        await load();
+        fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por ticker' }), { target: { value: 't05' } });
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas');
+        fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por ticker' }), { target: { value: 'ZZZ' } });
+        expect(screen.getByRole('status')).toHaveTextContent('Ninguna alerta coincide con el filtro.');
+        fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+        expect(rowCount()).toBe(10);
+    });
+
+    it('el grupo está colapsado y al abrirlo lista sus reglas', async () => {
+        await load();
+        fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por ticker' }), { target: { value: 'T05' } });
+        expect(screen.queryAllByTestId('alert-row')).toHaveLength(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T05' }));
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(3);
+    });
+
+    it('el aviso de canales sale una sola vez, no por tarjeta', async () => {
+        await load();
+        expect(screen.getAllByTestId('alerts-channels-once')).toHaveLength(1);
+        expect(screen.getAllByRole('link', { name: /Telegram sin configurar/ })).toHaveLength(1);
+    });
+
+    it('acciones por fila en el menú ⋯: Editar, Silenciar y Eliminar; sin «Ejecutar revisión»', async () => {
+        await load();
+        fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por ticker' }), { target: { value: 'T06' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T06' }));
+        const toggle = screen.getAllByRole('button', { name: /^Acciones de / })[0];
+        fireEvent.click(toggle);
+        const menu = screen.getByRole('menu');
+        expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Editar', 'Silenciar', 'Eliminar']);
+        expect(screen.queryByText(/Ejecutar revisión/)).toBeNull();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+        expect(await menuItem(/^Eliminar alerta:/)).toBeVisible();
+    });
+});
+
+describe('reglas de invalidación de tesis', () => {
+    const thesis = make(900, 'BKNG', {
+        ruleType: 'thesis_invalidation', type: 'thesis_invalidation' as Alert['type'],
+        name: 'BKNG: invalidación de tesis · margen operativo < 20 %',
+        condition: { operator: '<', value: 20 }, targetDescription: 'Margen operativo por debajo de 20 %',
+    });
+
+    it('el título es el nombre de la regla, no el fallback «Alerta»', async () => {
+        api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [thesis] });
+        await load();
+        const row = screen.getByTestId('alert-row');
+        expect(row).toHaveTextContent('BKNG: invalidación de tesis · margen operativo < 20 %');
+        expect(row).not.toHaveTextContent(/BKNG: Alerta/);
+    });
+
+    it('al expandir muestra el umbral de invalidación y no «Precio actual: N/D»', async () => {
+        api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [thesis] });
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: /^Ver detalle de / }));
+        const row = screen.getByTestId('alert-row');
+        expect(row).toHaveTextContent('Umbral de invalidación: < 20');
+        expect(row).toHaveTextContent('Margen operativo por debajo de 20 %');
+        expect(screen.queryByText(/Precio actual/)).toBeNull();
+        expect(screen.queryByText(/N\/D/)).toBeNull();
+    });
+
+    it('un chip «Invalidación de tesis» filtra solo esas reglas', async () => {
+        api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [thesis, make(1, 'AAPL')] });
+        await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Invalidación de tesis' }));
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
+        expect(screen.getByTestId('alert-row')).toHaveTextContent('BKNG');
+    });
+});
