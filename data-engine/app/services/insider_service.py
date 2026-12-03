@@ -627,7 +627,7 @@ _CIK_MAP_LOADED_AT: float = 0.0
 
 def _load_cik_map(client=None) -> dict[str, str]:
     """ticker en MAYUSCULAS -> CIK de 10 digitos, cacheado por proceso."""
-    global _CIK_MAP_CACHE, _CIK_MAP_LOADED_AT
+    global _CIK_MAP_CACHE, _CIK_MAP_LOADED_AT, _CIK_TITLE_CACHE
     import time
 
     now = time.monotonic()

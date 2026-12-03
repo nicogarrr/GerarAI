@@ -137,3 +137,33 @@ def test_cik_for_ticker_named_exige_titulo_y_nombre_compatible(monkeypatch):
     assert insider_service._cik_for_ticker_named("PRM", "Perimeter Solutions SA") is None
     monkeypatch.setattr(insider_service, "_cik_for_ticker", lambda ticker, client=None: None)
     assert insider_service._cik_for_ticker_named("PRM", "Perimeter Solutions SA") is None
+
+
+def test_load_cik_map_rellena_titulos_y_resuelve_con_nombre(monkeypatch):
+    """Regresión #6446 (auditor 2): _CIK_TITLE_CACHE debe ir en el `global` de
+    _load_cik_map; sin eso la asignación creaba una local, el caché de títulos
+    quedaba vacío y TODA ficha sin bolsa perdía su CIK (fail closed total,
+    también Apple/Toyota legítimas). Aquí se carga de verdad por _load_cik_map
+    con cliente falso, sin monkeypatch del caché de títulos."""
+    import app.services.insider_service as insider_service
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."},
+                "1": {"cik_str": 1880319, "ticker": "PRM", "title": "Perimeter Solutions, Inc."},
+            }
+
+    class _Client:
+        def get(self, url, headers=None):
+            return _Resp()
+
+    monkeypatch.setattr(insider_service, "_CIK_MAP_CACHE", None)
+    monkeypatch.setattr(insider_service, "_CIK_MAP_LOADED_AT", 0.0)
+    monkeypatch.setattr(insider_service, "_CIK_TITLE_CACHE", {})
+    assert insider_service._cik_for_ticker_named("AAPL", "Apple Inc.", client=_Client()) == "0000320193"
+    assert insider_service._CIK_TITLE_CACHE.get("0000320193") == "Apple Inc."
+    assert insider_service._cik_for_ticker_named("PRM", "PRIM, S.A.", client=_Client()) is None
