@@ -381,7 +381,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                     <Label htmlFor={`${uid}-symbol`}>{kind === 'accion' ? ti('paperTrading.ticket.symbolStock') : ti('paperTrading.ticket.symbolOption')}</Label>
                     <TickerSearchInput
                         id={`${uid}-symbol`}
-invalid={invalidField === 'symbol'}
+                        invalid={invalidField === 'symbol'}
                         describedBy={`${uid}-error`}
                         value={symbol}
                         onValueChange={onSymbolFieldChange}

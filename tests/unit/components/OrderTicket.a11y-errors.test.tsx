@@ -72,4 +72,82 @@ describe('Ticket de operación: errores accesibles', () => {
         expect(screen.getByLabelText('Símbolo')).not.toHaveAttribute('aria-invalid');
         expect(screen.getByLabelText('Símbolo')).not.toHaveAttribute('aria-describedby');
     });
+    it('nombre vacío marca el nombre, no el símbolo', () => {
+        const { form } = setup();
+        fill({ name: ' ' });
+        fireEvent.submit(form);
+        const name = screen.getByLabelText('Nombre');
+        expect(name).toHaveAttribute('aria-invalid', 'true');
+        expect(name.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+        expect(name).toHaveFocus();
+        expect(screen.getByLabelText('Símbolo')).not.toHaveAttribute('aria-invalid');
+    });
+
+    it('fecha de ejecución futura marca la fecha y no el precio', () => {
+        const { form } = setup();
+        fill({});
+        fireEvent.change(screen.getByLabelText('Fecha de ejecución'), { target: { value: '2999-01-01T10:00' } });
+        fireEvent.submit(form);
+        const executed = screen.getByLabelText('Fecha de ejecución');
+        expect(executed).toHaveAttribute('aria-invalid', 'true');
+        expect(executed.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+        expect(executed).toHaveFocus();
+        expect(screen.getByLabelText('Precio por acción')).not.toHaveAttribute('aria-invalid');
+    });
+
+    describe('opciones', () => {
+        function setupOption() {
+            const ctx = setup();
+            fireEvent.click(screen.getByRole('button', { name: /opci/i }));
+            return ctx;
+        }
+        function fillOption() {
+            fireEvent.change(screen.getByLabelText('Subyacente'), { target: { value: 'ASTS' } });
+            fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'AST SpaceMobile' } });
+            fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '1' } });
+            fireEvent.change(screen.getByLabelText('Prima por acción'), { target: { value: '1,5' } });
+        }
+        it('strike vacío marca el strike y no el vencimiento', () => {
+            const { form } = setupOption();
+            fillOption();
+            fireEvent.change(screen.getByLabelText('Vencimiento'), { target: { value: '2999-01-15' } });
+            fireEvent.submit(form);
+            const strike = screen.getByLabelText('Strike');
+            expect(strike).toHaveAttribute('aria-invalid', 'true');
+            expect(strike.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+            expect(strike).toHaveFocus();
+            expect(screen.getByLabelText('Vencimiento')).not.toHaveAttribute('aria-invalid');
+        });
+        it('strike no positivo marca el strike', () => {
+            const { form } = setupOption();
+            fillOption();
+            fireEvent.change(screen.getByLabelText('Strike'), { target: { value: '0' } });
+            fireEvent.change(screen.getByLabelText('Vencimiento'), { target: { value: '2999-01-15' } });
+            fireEvent.submit(form);
+            expect(screen.getByLabelText('Strike')).toHaveAttribute('aria-invalid', 'true');
+            expect(screen.getByLabelText('Strike')).toHaveFocus();
+            expect(screen.getByLabelText('Vencimiento')).not.toHaveAttribute('aria-invalid');
+        });
+        it('contrato ya vencido marca el vencimiento', () => {
+            const { form } = setupOption();
+            fillOption();
+            fireEvent.change(screen.getByLabelText('Strike'), { target: { value: '50' } });
+            fireEvent.change(screen.getByLabelText('Vencimiento'), { target: { value: '2020-01-17' } });
+            fireEvent.submit(form);
+            expect(screen.getByLabelText('Vencimiento')).toHaveAttribute('aria-invalid', 'true');
+            expect(screen.getByLabelText('Vencimiento')).toHaveFocus();
+            expect(screen.getByLabelText('Strike')).not.toHaveAttribute('aria-invalid');
+        });
+        it('vencimiento vacío marca el vencimiento y no el strike', () => {
+            const { form } = setupOption();
+            fillOption();
+            fireEvent.change(screen.getByLabelText('Strike'), { target: { value: '50' } });
+            fireEvent.submit(form);
+            const expiry = screen.getByLabelText('Vencimiento');
+            expect(expiry).toHaveAttribute('aria-invalid', 'true');
+            expect(expiry.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+            expect(expiry).toHaveFocus();
+            expect(screen.getByLabelText('Strike')).not.toHaveAttribute('aria-invalid');
+        });
+    });
 });
