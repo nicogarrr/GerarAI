@@ -16,6 +16,7 @@
  */
 const PUBLIC_PATHS = new Set([
     '/',
+    '/precios',
     '/metodologia',
     '/help',
     '/privacidad',
