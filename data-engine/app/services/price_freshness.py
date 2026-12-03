@@ -48,6 +48,12 @@ _HKEX_CLOSE = (ZoneInfo("Asia/Hong_Kong"), time(16, 10))
 # TSE (Tokio): sesión de tarde hasta las 15:30 desde el 5-nov-2024, ya con
 # subasta de cierre incluida (jpx.co.jp, tradinghours_eg.pdf).
 _TSE_JP_CLOSE = (ZoneInfo("Asia/Tokyo"), time(15, 30))
+# ASX: subasta de cierre (CSPA) 16:10 (+30 s aleatorios) a 16:11 hora de Sydney
+# (asx.com.au, cash-market-trading-hours); se toma 16:11, el último instante.
+_ASX_CLOSE = (ZoneInfo("Australia/Sydney"), time(16, 11))
+# Nasdaq Copenhague: renta variable 09:00-17:00 CET, con la subasta de cierre
+# incluida (nasdaq.com/european-market-activity/trading-hours).
+_COPENHAGEN_CLOSE = (ZoneInfo("Europe/Copenhagen"), time(17, 0))
 SESSION_CLOSE: dict[str, tuple[ZoneInfo, time]] = {
     **dict.fromkeys(US_EXCHANGES, _US_CLOSE),
     **dict.fromkeys(("BME", "BOLSA DE MADRID", "XMAD", "MC", "MCE", "BM"), _MADRID_CLOSE),
@@ -56,14 +62,22 @@ SESSION_CLOSE: dict[str, tuple[ZoneInfo, time]] = {
     **dict.fromkeys(
         (
             "EURONEXT", "EURONEXT PARIS", "EPA", "PAR", "XPAR", "SBF",
-            "EURONEXT AMSTERDAM", "AMS", "XAMS", "AEB",
+            "EURONEXT AMSTERDAM", "NYSE EURONEXT - EURONEXT AMSTERDAM", "NYSE EURONEXT - AMSTERDAM",
+            "AMS", "XAMS", "AEB",
             "EURONEXT BRUSSELS", "EBR", "ENEXT.BE",
         ),
         _EURONEXT_CLOSE,
     ),
     **dict.fromkeys(("SWISS EXCHANGE", "SIX", "XSWX", "EBS"), _SIX_CLOSE),
-    **dict.fromkeys(("TORONTO STOCK EXCHANGE", "TSX", "XTSE"), _TSX_CLOSE),
-    **dict.fromkeys(("HKEX", "SEHK", "XHKG", "HKG"), _HKEX_CLOSE),
+    # «TORONTO» y la CSE (antes CNSX) tal como llegan a companies.exchange en
+    # prod; los valores listados en CSE cierran a las 16:00 ET (thecse.com).
+    **dict.fromkeys(
+        ("TORONTO STOCK EXCHANGE", "TORONTO", "TSX", "XTSE", "CANADIAN NATIONAL STOCK EXCHANGE", "CSE", "CNSX"),
+        _TSX_CLOSE,
+    ),
+    **dict.fromkeys(("ASX", "AUSTRALIAN SECURITIES EXCHANGE", "XASX"), _ASX_CLOSE),
+    **dict.fromkeys(("OMX NORDIC COPENHAGEN", "OMX NORDIC EXCHANGE COPENHAGEN A/S", "NASDAQ COPENHAGEN", "XCSE", "CPH"), _COPENHAGEN_CLOSE),
+    **dict.fromkeys(("HKEX", "SEHK", "XHKG", "HKG", "HONG KONG EXCHANGES AND CLEARING"), _HKEX_CLOSE),
     **dict.fromkeys(("XTKS", "TYO", "TOKYO STOCK EXCHANGE", "JPX"), _TSE_JP_CLOSE),
 }
 
@@ -84,12 +98,32 @@ _SUFFIX_SESSION: dict[str, tuple[ZoneInfo, time]] = {
 }
 
 
+# Lista CERRADA de prefijos de etiquetas largas de EE. UU. Un prefijo genérico
+# («NASDAQ», «BATS», «CBOE») daría cierre de Nueva York a plazas que no lo son
+# (NASDAQ STOCKHOLM, NASDAQ HELSINKI, NASDAQ DUBAI, BATS EUROPE, CBOE EUROPE
+# EQUITIES): ante una etiqueta desconocida se prefiere días naturales a inventar
+# una hora de cierre.
+_US_LABEL_PREFIXES = (
+    "NASDAQ NMS", "NASDAQ GLOBAL", "NASDAQ CAPITAL", "NEW YORK STOCK EXCHANGE",
+    "NYSE MKT", "NYSE ARCA", "NYSE AMERICAN", "AMERICAN STOCK EXCHANGE",
+    "BATS EXCHANGE", "BATS BZX", "CBOE BZX",
+)
+
+
 def _session_for(exchange: str | None, ticker: str | None) -> tuple[ZoneInfo, time] | None:
     head, dot, suffix = (ticker or "").strip().upper().rpartition(".")
     by_suffix = _SUFFIX_SESSION.get(suffix) if dot and head else None
     if by_suffix is not None:
         return by_suffix
-    return SESSION_CLOSE.get((exchange or "").strip().upper())
+    label = (exchange or "").strip().upper()
+    exact = SESSION_CLOSE.get(label)
+    if exact is not None:
+        return exact
+    # Etiquetas largas de EE. UU. tal como las guarda Finnhub en companies.exchange
+    # («NASDAQ NMS - GLOBAL MARKET», «NYSE MKT LLC», «NEW YORK STOCK EXCHANGE, INC.»).
+    if label.startswith(_US_LABEL_PREFIXES):
+        return _US_CLOSE
+    return None
 
 _STRICT_CEILING = timedelta(hours=24)
 

@@ -80,3 +80,51 @@ def test_asia_labels_alone_resolve_without_suffix():
         assert session_close_at(THU, label) == hk
     for label in ("XTKS", "TYO", "TOKYO STOCK EXCHANGE", "JPX"):
         assert session_close_at(THU, label) == jp
+
+
+# --- Etiquetas reales de prod (companies.exchange, medido 3-dic-2026) ----------------
+# Jueves 29-oct-2026. Instantes UTC derivados a mano: NY 16:00 EDT = 20:00; Madrid
+# CET 17:30 = 16:30; Sydney 16:11 AEDT (UTC+11 desde el 4-oct) = 05:11; Copenhague
+# 17:00 CET = 16:00; Toronto 16:00 EDT = 20:00.
+_NY = datetime(2026, 10, 29, 20, 0, tzinfo=UTC)
+_AMS = datetime(2026, 10, 29, 16, 30, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("label", "closed"),
+    [
+        ("NASDAQ NMS - GLOBAL MARKET", _NY),
+        ("NASDAQ NMS", _NY),
+        ("NYSE MKT LLC", _NY),
+        ("NEW YORK STOCK EXCHANGE, INC.", _NY),
+        ("nyse arca", _NY),
+        ("NYSE EURONEXT - EURONEXT AMSTERDAM", _AMS),
+        ("EURONEXT AMSTERDAM", _AMS),
+        ("TORONTO", _NY),
+        ("Canadian National Stock Exchange", _NY),
+        ("ASX", datetime(2026, 10, 29, 5, 11, tzinfo=UTC)),
+        ("OMX Nordic Copenhagen", datetime(2026, 10, 29, 16, 0, tzinfo=UTC)),
+        ("OMX NORDIC EXCHANGE COPENHAGEN A/S", datetime(2026, 10, 29, 16, 0, tzinfo=UTC)),
+        ("BATS EXCHANGE", _NY),
+        ("Hong Kong Exchanges and Clearing", datetime(2026, 10, 29, 8, 10, tzinfo=UTC)),
+    ],
+)
+def test_prod_exchange_labels_resolve(label, closed):
+    assert session_close_at(THU, label) == closed
+
+
+@pytest.mark.parametrize("label", [
+        "UNKNOWN", "OTC Pink", "OTC Markets", "NYSE EURONEXT - EURONEXT PARIS", "", None,
+        # Sondas: parecen EE. UU. por prefijo pero son otras plazas.
+        "NASDAQ STOCKHOLM", "NASDAQ HELSINKI", "NASDAQ DUBAI", "CBOE EUROPE EQUITIES", "BATS EUROPE",
+    ])
+def test_labels_without_proof_keep_natural_days(label):
+    assert session_close_at(THU, label) is None
+
+
+def test_nasdaq_long_label_close_is_current_the_next_morning():
+    # Antes: «NASDAQ NMS - GLOBAL MARKET» no se resolvía y el cierre del jueves
+    # salía caducado desde las 00:00 UTC del viernes (4 h después del cierre).
+    morning = datetime(2026, 10, 30, 8, 0, tzinfo=UTC)
+    assert close_is_stale(THU, "NASDAQ NMS - GLOBAL MARKET", 1, now=morning) is False
+    assert close_is_stale(THU, "NASDAQ NMS - GLOBAL MARKET", 1, now=datetime(2026, 10, 30, 20, 0, tzinfo=UTC)) is True
