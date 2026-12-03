@@ -74,6 +74,45 @@ def names_compatible(sec_name: str, provider_name: str) -> bool:
     return bool(overlap) and len(overlap) >= 2 and len(overlap) >= (2 * min(len(a), len(b)) + 2) // 3
 
 
+def _acronym_of(short: str, long_name: str) -> bool:
+    """``short`` es sigla del nombre largo: sus letras son iniciales, EN ORDEN,
+    de los tokens con contenido del largo.
+
+    «BBVA» lo es de «Banco Bilbao Vizcaya Argentaria, S.A.» e «IAG» de
+    «International Consolidated Airlines Group» (subsecuencia de iniciales:
+    las siglas reales a veces se saltan palabras). Se exigen 2+ letras y solo
+    se ignoran los tokens de una letra (las coletillas societarias APORTAN su
+    inicial: «International» es la I de IAG). «PRIM» NO es sigla de
+    «Perimeter Solutions»: no hay subsecuencia posible.
+    """
+    letters = _norm_text(short).replace(" ", "")
+    if len(letters) < 2 or not letters.isalpha():
+        return False
+    initials = "".join(
+        t[0] for t in _norm_text(long_name).split() if len(t) > 1
+    )
+    pos = 0
+    for ch in initials:
+        if pos < len(letters) and ch == letters[pos]:
+            pos += 1
+    return pos == len(letters)
+
+
+def sec_name_related_to_card(sec_name: str, card_name: str | None) -> bool:
+    """La razón social de la SEC puede ser el emisor de la ficha aunque el
+    nombre de la ficha esté acortado: compatible por tokens
+    (``names_compatible``) o sigla de los tokens del otro lado
+    («BBVA»/«IAG»). Cualquier otra cosa («PRIM» vs «Perimeter Solutions») es
+    una razón social COMPLETAMENTE DISTINTA: no hay atajo que valga.
+    """
+    card = (card_name or "").strip()
+    if not (sec_name or "").strip() or not card:
+        return False
+    if names_compatible(sec_name, card):
+        return True
+    return _acronym_of(card, sec_name) or _acronym_of(sec_name, card)
+
+
 def is_us_exchange(exchange: str | None) -> bool:
     value = (exchange or "").upper()
     return any(marker in value for marker in _US_EXCHANGE_MARKERS)

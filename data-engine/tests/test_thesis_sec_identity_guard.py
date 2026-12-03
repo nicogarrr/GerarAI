@@ -252,3 +252,58 @@ def test_collect_with_verified_ticker_cik_keeps_filings(db, monkeypatch):
     service.collect(db, company)
 
     assert filings_seen == ["0000000777"]
+
+
+def test_card_cik_nombre_acortado_mismo_emisor_ingests(db, monkeypatch):
+    """El arreglo real (reserva auditor 3, #6442): «BBVA» con su CIK correcto y
+    entityName «Banco Bilbao Vizcaya Argentaria, S.A.» es el MISMO emisor;
+    antes la guarda de nombre lo rechazaba y la tesis se quedaba sin hechos."""
+    company = _company(db, "BBVA", "BBVA", exchange="BME", cik="0000842180")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik: _gaap_payload(842180, "Banco Bilbao Vizcaya Argentaria, S.A."),
+    )
+
+    block = service._ingest_fundamentals(db, company, "0000842180")
+
+    assert block["status"] == "ok"
+    assert block["identity_verified"] is True
+    assert not block.get("identity_rejected")
+    assert _sec_rows(db, company) == (1, 1)
+
+
+def test_card_cik_contaminado_homonimo_rechazado(db, monkeypatch):
+    """Fallo reproducido por el auditor sobre la v1 del atajo: ficha PRM/PRIM
+    (BME) con cik=0001880319 (el de Perimeter, contaminación previa) y
+    entityName «Perimeter Solutions, Inc.». La razón social de la SEC es
+    COMPLETAMENTE DISTINTA (no un nombre acortado ni sigla): el atajo no se
+    aplica y no se escribe ni hecho ni documento."""
+    company = _company(db, "PRM", "PRIM, S.A.", exchange="BME", cik="0001880319")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik: _gaap_payload(1880319, "Perimeter Solutions, Inc."),
+    )
+
+    block = service._ingest_fundamentals(db, company, "0001880319")
+
+    assert block["status"] == "pending"
+    assert block["identity_rejected"] is True
+    assert _sec_rows(db, company) == (0, 0)
+
+
+def test_card_cik_sigla_multipalabra_mismo_emisor_ingests(db, monkeypatch):
+    """Sigla que se salta palabras («IAG» = International Consolidated
+    Airlines Group): también es el mismo emisor, no una razón social distinta."""
+    company = _company(db, "IAG", "IAG", exchange="BME", cik="0001222222")
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(
+        service, "_fetch_company_facts",
+        lambda _cik: _gaap_payload(1222222, "International Consolidated Airlines Group, S.A."),
+    )
+
+    block = service._ingest_fundamentals(db, company, "0001222222")
+
+    assert block["status"] == "ok"
+    assert _sec_rows(db, company) == (1, 1)

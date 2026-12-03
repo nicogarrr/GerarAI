@@ -116,3 +116,28 @@ def test_class_suffix_pins_same_issuer_share_classes():
     # rechazaría en refrescos legítimos.
     assert names_compatible("Liberty Media Corp", "Liberty Class A")
     assert names_compatible("Zeta Global Holdings", "Zeta Class A Holdings")
+
+
+def test_sec_name_related_siglas_y_acortados():
+    from app.services.company_identity_verification import sec_name_related_to_card
+
+    # Sigla exacta de las iniciales.
+    assert sec_name_related_to_card("Banco Bilbao Vizcaya Argentaria, S.A.", "BBVA")
+    # Sigla que se salta palabras (subsecuencia de iniciales).
+    assert sec_name_related_to_card("International Consolidated Airlines Group, S.A.", "IAG")
+    # Subconjunto de tokens (names_compatible).
+    assert sec_name_related_to_card("Banco Alfa, S.A.", "Banco Alfa")
+    # En ambas direcciones.
+    assert sec_name_related_to_card("BBVA", "Banco Bilbao Vizcaya Argentaria")
+
+
+def test_sec_name_related_razon_social_completamente_distinta():
+    from app.services.company_identity_verification import sec_name_related_to_card
+
+    # El caso PRM/Perimeter: ni tokens comunes ni sigla posible.
+    assert not sec_name_related_to_card("Perimeter Solutions, Inc.", "PRIM, S.A.")
+    assert not sec_name_related_to_card("Perimeter Solutions, Inc.", "Prim")
+    # Sin nombre en alguno de los lados no hay relación que afirmar.
+    assert not sec_name_related_to_card("Banco Alfa", "")
+    assert not sec_name_related_to_card("", "BBVA")
+    assert not sec_name_related_to_card("Banco Alfa", None)
