@@ -3,17 +3,20 @@ import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
 
 /**
- * Altura del esqueleto del Suspense según el histórico ya conocido (llega antes
- * del Suspense). Con tabla llena (>= 7 filas, max-h-80) el panel mide ≈1060 px a
- * 375 px [medido]; con pocas filas, sin histórico o con null mide menos
- * [estimado, sin medir]. Desde md se mantiene h-48.
+ * Altura (px) del esqueleto del Suspense a 375 px, según el histórico ya
+ * conocido. Medida en fixture del panel [medido]: null 798, sin filas 874, 1 fila
+ * 835, +37 por fila hasta 7 filas (1057); con más, la tabla topa en max-h-80 y
+ * el panel ronda 1084. Se suma un margen de 4 px y se acota en 1088.
  */
-export function dividendSkeletonHeightClass(dividends: CompanyDividends | null): string {
-  const count = dividends?.count ?? 0;
-  if (count >= 7) return 'h-[66rem] md:h-48';
-  if (count > 0) return 'h-[56rem] md:h-48';
-  return 'h-[48rem] md:h-48';
+export function dividendSkeletonHeightPx(dividends: CompanyDividends | null): number {
+  if (dividends === null) return 802;
+  const count = dividends.count;
+  if (count <= 0) return 878;
+  return Math.min(1088, 802 + 37 * count);
 }
+
+/** Clase y variable CSS del esqueleto: altura medida en móvil, h-48 desde md. */
+export const DIVIDEND_SKELETON_CLASS = 'h-[var(--dividend-skeleton-h)] md:h-48';
 
 /**
  * Dividendos del resumen con los key-stats en su propia promesa (misma que el
