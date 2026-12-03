@@ -120,11 +120,11 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
                 />
                 <span>
                     {t('auth.signUp.acceptTermsPrefix')}{' '}
-                    <a className="text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/terminos" target="_blank" rel="noreferrer">
+                    <a className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href="/terminos" target="_blank" rel="noreferrer">
                         {t('auth.signUp.termsLink')}
                     </a>{' '}
                     {t('auth.signUp.acceptTermsMiddle')}{' '}
-                    <a className="text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/privacidad" target="_blank" rel="noreferrer">
+                    <a className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href="/privacidad" target="_blank" rel="noreferrer">
                         {t('auth.signUp.privacyLink')}
                     </a>
                     {t('auth.signUp.acceptTermsSuffix')}

@@ -147,6 +147,20 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).toContain("className=\"inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200\" href=\"/privacidad\"");
     });
 
+    it('los enlaces del consentimiento de «Pedir acceso» son cajas atómicas de 44 px, como los del alta', () => {
+        // Auditoría 375px (3-dic-2026, prod /precios): «Términos de uso»
+        // 105,95x19 y «Política de privacidad» 136x19 dentro del label del
+        // checkbox; elementFromPoint a +-2 px vertical caía en el span del
+        // label (marca/desmarca el consentimiento en vez de abrir el
+        // documento), por debajo del mínimo WCAG 2.5.8 de 24 px. SignUpForm
+        // ya tenía el arreglo (inline-flex min-h-11, caja atómica); el
+        // formulario de «Pedir acceso» se quedó sin él al divergir los dos
+        // bloques de consentimiento.
+        const s = src('components/forms/AccessRequestForm.tsx');
+        expect(s).toContain('className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href="/terminos"');
+        expect(s).toContain('className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href="/privacidad"');
+    });
+
     it('el enlace «Ver resultados simulados de la IA» de paper-trading es una caja atómica de 44 px, sin pseudo', () => {
         // Auditoría 375px (30-nov-2026, prod): el enlace partía en dos
         // líneas (fragmentos 22,86x16 y 205,08x16) y el ::before solo
