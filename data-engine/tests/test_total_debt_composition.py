@@ -167,3 +167,20 @@ def test_cero_declarado_real_sin_evidencia_contraria_se_conserva_sin_marca():
     assert row["val"] == 0
     assert "_declared_zero_ignored" not in row
     assert notes == {}
+
+
+# --- AVISO auditor (PR #6802): rama último-recurso DebtInstrumentCarryingAmount ---
+# sola como total_debt es comportamiento PREEXISTENTE; este test lo fija tal
+# cual (registrar, no tocar).
+
+def test_debt_instrument_carrying_amount_solo_es_ultimo_recurso_y_se_publica():
+    row = _debt(DebtInstrumentCarryingAmount=42)
+    assert row["val"] == 42
+    assert row["_concept"] == "DebtInstrumentCarryingAmount"
+    assert row["_components"] == {"DebtInstrumentCarryingAmount": "42"}
+
+
+def test_debt_instrument_carrying_amount_pierde_contra_cualquier_partida_de_deuda():
+    row = _debt(DebtInstrumentCarryingAmount=42, LongTermDebt=100)
+    assert row["val"] == 100
+    assert "DebtInstrumentCarryingAmount" not in row["_components"]

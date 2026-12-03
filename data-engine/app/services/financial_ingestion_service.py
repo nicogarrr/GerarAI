@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -1520,6 +1521,185 @@ async def _merge_latest_filing_instance(sec: Any, cik: str, facts_data: dict[str
             "filed": missing["filed"], "url": url, "facts_added": added} if added else None
 
 
+def _annual_filings_by_report_date(submissions: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Filings anuales con XBRL indexados por fecha de cierre (reportDate)."""
+    recent = ((submissions or {}).get("filings") or {}).get("recent") or {}
+    cols = ("form", "accessionNumber", "filingDate", "reportDate", "primaryDocument", "isXBRL")
+    rows = zip(*(recent.get(c) or [] for c in cols), strict=False)
+    out: dict[str, dict[str, Any]] = {}
+    for form, accn, filed, report, primary, is_xbrl in rows:
+        if form not in ANNUAL_REPORT_FORMS or not is_xbrl or not primary or not report:
+            continue
+        out.setdefault(
+            str(report)[:10],
+            {"form": form, "accn": accn, "filed": filed, "report": str(report)[:10], "primary": primary},
+        )
+    return out
+
+
+async def _yfinance_total_debt_by_end(ticker: str) -> dict[str, Decimal]:
+    """Total Debt del balance anual de yfinance, por cierre (YYYY-MM-DD). Vacío ante cualquier fallo."""
+
+    def _fetch() -> dict[str, Decimal]:
+        try:
+            import yfinance as yf
+        except ImportError:
+            return {}
+        try:
+            balance = yf.Ticker(ticker).balance_sheet
+            row = balance.loc["Total Debt"]
+        except Exception:  # noqa: BLE001 - yfinance falla de muchas formas
+            return {}
+        out: dict[str, Decimal] = {}
+        for col, raw in row.items():
+            end = None
+            try:
+                end = col.date().isoformat() if hasattr(col, "date") else str(col)[:10]
+            except Exception:  # noqa: BLE001 - columna sin fecha usable
+                continue
+            value = _decimal(raw)
+            if value is None or not value.is_finite():
+                continue
+            out[end] = value
+        return out
+
+    try:
+        return await asyncio.to_thread(_fetch)
+    except Exception:  # noqa: BLE001 - fuente gratuita best-effort
+        return {}
+
+
+async def _recover_total_debt_gaps(
+    sec: Any,
+    cik: str,
+    ticker: str,
+    zero_notes: dict[str, dict[str, Any]],
+    *,
+    xbrl_unit_key: str,
+) -> dict[str, dict[str, Any]]:
+    """Regla B paso 2 (3-dic-2026, aprobado por Nico): cifra documentada con fuente gratuita ANTES que hueco.
+
+    Para cada cierre cuyo 0 declarado quedó en hueco (``zero_notes`` con reason
+    ``declared_zero_contradicted_but_no_positive_total``) intenta, EN ESTE ORDEN:
+    (1) FMP balance-sheet ``totalDebt`` (el campo ya mapeado como total_debt en
+    BALANCE_METRICS); (2) la instancia XBRL del filing anual de ese ejercicio
+    (el plan B de ``_merge_latest_filing_instance``, dirigido al ejercicio del
+    hueco); (3) el balance anual de yfinance (``Total Debt``). La primera cifra
+    documentada gana y queda citada en la entrada (``_recovered_from``) y en
+    ``zero_notes[end]["recovered_via"]``; si ninguna fuente la tiene, el cierre
+    se queda en hueco con su motivo. Nunca se inventa una cifra y cada fuente
+    falla por separado sin romper la ingesta.
+    """
+    gap_ends = sorted(
+        end
+        for end, note in zero_notes.items()
+        if note.get("reason") == "declared_zero_contradicted_but_no_positive_total"
+    )
+    if not gap_ends:
+        return {}
+    recovered: dict[str, dict[str, Any]] = {}
+
+    # (1) FMP balance-sheet totalDebt.
+    fmp_rows: list[dict[str, Any]] = []
+    try:
+        fmp = FMPClient()
+        if fmp.configured():
+            fmp_rows = _rows(await fmp.balance_sheet(ticker, limit=10))
+    except Exception:  # noqa: BLE001 - fuente gratuita best-effort
+        fmp_rows = []
+    for end in gap_ends:
+        for row in fmp_rows:
+            if str(row.get("date") or "")[:10] != end:
+                continue
+            value = _decimal(row.get("totalDebt"))
+            if value is None or not value.is_finite() or value <= 0:
+                continue
+            recovered[end] = {
+                "end": end,
+                "val": float(value),
+                "fp": "FY",
+                "form": None,
+                "filed": str(row.get("fillingDate") or row.get("date") or "")[:10] or None,
+                "accn": None,
+                "_concept": "fmp:totalDebt",
+                "_recovered_from": {"source": "fmp_balance_sheet", "field": "totalDebt", "date": end},
+                "_third_party_recovered": True,
+            }
+            break
+
+    # (2) Instancia XBRL del filing anual del ejercicio en hueco (plan B dirigido).
+    remaining = [end for end in gap_ends if end not in recovered]
+    if remaining:
+        try:
+            from app.services.connectors import sec_filing_instance as fin
+
+            submissions = getattr(sec, "_last_submissions_payload", None) or await sec.submissions(cik)
+            filings = _annual_filings_by_report_date(submissions)
+        except Exception:  # noqa: BLE001 - sin submissions no hay plan B dirigido
+            filings = {}
+        for end in remaining:
+            filing = filings.get(end)
+            if filing is None:
+                continue
+            try:
+                url = SECClient.filing_document_url(cik, filing["accn"], fin.instance_name(filing["primary"]))
+                xml, _ctype = await sec.filing_document(url)
+                parsed = fin.parse_instance(
+                    xml,
+                    accn=filing["accn"],
+                    form=filing["form"],
+                    filed=filing["filed"],
+                    fiscal_year=int(end[:4]),
+                )
+                by_concept = _collect_by_concept(
+                    parsed.get("us-gaap", {}),
+                    list(TOTAL_DEBT_CONCEPTS),
+                    xbrl_unit_key,
+                    forms=set(ANNUAL_REPORT_FORMS),
+                    periods={"FY"},
+                    min_span=None,
+                    max_span=None,
+                )
+                entry = _compose_total_debt(by_concept).get(end)
+                if entry is None:
+                    continue
+                entry["_concept"] = f"{entry['_concept']}@filing_instance"
+                entry["_recovered_from"] = {
+                    "source": "sec_filing_instance",
+                    "accession": filing["accn"],
+                    "form": filing["form"],
+                    "url": url,
+                }
+                recovered[end] = entry
+            except Exception:  # noqa: BLE001 - plan B dirigido: un fallo no rompe la ingesta
+                continue
+
+    # (3) Balance anual de yfinance.
+    remaining = [end for end in gap_ends if end not in recovered]
+    if remaining:
+        yf_debt = await _yfinance_total_debt_by_end(ticker)
+        for end in remaining:
+            value = yf_debt.get(end)
+            if value is None or value <= 0:
+                continue
+            recovered[end] = {
+                "end": end,
+                "val": float(value),
+                "fp": "FY",
+                "form": None,
+                "filed": None,
+                "accn": None,
+                "_concept": "yfinance:TotalDebt",
+                "_recovered_from": {"source": "yfinance_balance_sheet", "field": "Total Debt", "date": end},
+                "_third_party_recovered": True,
+            }
+
+    for end, entry in recovered.items():
+        zero_notes[end]["recovered_via"] = dict(entry["_recovered_from"])
+    return recovered
+
+
+
 def _negate_entry(entry: dict[str, Any]) -> dict[str, Any]:
     """Copia de la entrada con ``val`` cambiado de signo (el crudo no se toca)."""
     value = _decimal(entry.get("val"))
@@ -2697,6 +2877,12 @@ class FinancialIngestionService:
         # cuyos filings salieron de la ventana de submissions).
         annual_by_metric: dict[str, dict[str, dict[str, Any]]] = {}
         restated_fy_keys: list[tuple[str, str]] = []
+        # Regla B: motivos de hueco de total_debt (0 declarado con evidencia de
+        # deuda) por ambito; se persisten en la metadata del documento.
+        zero_notes_annual: dict[str, dict[str, Any]] = {}
+        zero_notes_quarterly: dict[str, dict[str, Any]] = {}
+        zero_notes_ytd: dict[str, dict[str, Any]] = {}
+        total_debt_unit_key: str | None = None
         for metric, concepts, unit in metric_map:
             unit_keys = _sec_unit_keys(unit, reporting_currency)
             if unit_keys is None:
@@ -2724,7 +2910,10 @@ class FinancialIngestionService:
                     require_start=metric in CAPITAL_FLOW_METRICS,
                 ),
                 metric,
+                zero_notes_annual,
             )
+            if metric == "total_debt":
+                total_debt_unit_key = xbrl_unit_key
             if metric == "revenue" and bank_like:
                 # Bancos: rellena solo los periodos sin tag agregado.
                 for end, entry in _compose_bank_revenue(
@@ -2748,6 +2937,26 @@ class FinancialIngestionService:
                 )
                 annual_by_metric[metric] = capped
                 restated_fy_keys.extend((metric, f"{end}:FY") for end in capped)
+
+        # Regla B paso 2: cifra documentada con fuente gratuita (FMP, instancia
+        # XBRL del filing, yfinance) antes que hueco. Solo valoración vigente:
+        # FMP/yfinance son fotos actuales, anacrónicas en un corte as_of.
+        if as_of is None and zero_notes_annual and total_debt_unit_key is not None:
+            total_debt_recovered = await _recover_total_debt_gaps(
+                sec,
+                cik,
+                ticker,
+                zero_notes_annual,
+                xbrl_unit_key=total_debt_unit_key,
+            )
+            if total_debt_recovered:
+                td_recovered_ends = sorted(total_debt_recovered)
+                annual_td = annual_by_metric.setdefault("total_debt", {})
+                for end in td_recovered_ends:
+                    annual_td[end] = total_debt_recovered[end]
+                restated_fy_keys.extend(
+                    ("total_debt", f"{end}:FY") for end in td_recovered_ends
+                )
 
         # Historia trimestral: el import solo re-inserta los 12 trimestres mas
         # recientes por metrica, y _replace_sec_data borra todos los trimestres
@@ -2802,6 +3011,7 @@ class FinancialIngestionService:
                     require_start=metric == "shares_diluted" or metric in CAPITAL_FLOW_METRICS,
                 ),
                 metric,
+                zero_notes_quarterly,
             )
             if metric == "revenue" and bank_like:
                 for end, entry in _compose_bank_revenue(
@@ -2833,6 +3043,7 @@ class FinancialIngestionService:
                         require_start=True,
                     ),
                     metric,
+                    zero_notes_ytd,
                 )
                 for end, entry in _quarters_from_ytd(by_end_q, ytd_by_end).items():
                     by_end_q.setdefault(end, entry)
@@ -2933,8 +3144,17 @@ class FinancialIngestionService:
                             "fiscal_quarter": "FY",
                             "source_id": document.id,
                             "source_type": "SEC",
-                            "is_reported": not _synthetic(entry),
-                            "confidence": Decimal("0.9") if _synthetic(entry) else Decimal("0.95"),
+                            "is_reported": not _synthetic(entry)
+                            and not entry.get("_third_party_recovered"),
+                            "confidence": (
+                                Decimal("0.9")
+                                if _synthetic(entry)
+                                else (
+                                    Decimal("0.85")
+                                    if entry.get("_third_party_recovered")
+                                    else Decimal("0.95")
+                                )
+                            ),
                             "accession_number": entry.get("accn"),
                             "filed": _publication_date(entry),
                         }
@@ -3124,6 +3344,20 @@ class FinancialIngestionService:
             "cik": cik,
             "last_refreshed_at": datetime.now(UTC).isoformat(),
             "conflicts": conflicts,
+            # Regla B: el motivo de cada hueco de total_debt (y la fuente que
+            # lo cubrió, si la hubo) viaja en el documento, nunca se pierde.
+            # La clave se escribe SIEMPRE: una nota vieja de una corrida
+            # anterior no puede sobrevivir atribuida a esta.
+            "sec_total_debt_zero_notes": {
+                scope: notes
+                for scope, notes in (
+                    ("FY", zero_notes_annual),
+                    ("Q", zero_notes_quarterly),
+                    ("YTD", zero_notes_ytd),
+                )
+                if notes
+            }
+            or None,
             **({"jev_anomaly": jev_anomaly} if jev_anomaly else {}),
         }
         # Hook gratuito best-effort (EDGAR 10-K/10-Q + FRED): una llamada que
