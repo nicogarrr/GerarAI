@@ -7,13 +7,16 @@ import {
     type TriggeredAlertDelivery,
 } from '@/lib/actions/alerts.actions';
 import { sectionResponse } from '@/lib/home/section-response';
+import { createServerTimer } from '@/lib/home/server-timing';
 
 /** Sección Alertas del inicio: reglas activas + últimas 3 disparadas. */
 async function getHandler() {
-    await requireAuthenticatedUser();
+    const timer = createServerTimer();
+    await timer.measure('auth', requireAuthenticatedUser);
     return sectionResponse(
         () => Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({ rules, triggered })),
         { rules: [] as Alert[], triggered: [] as TriggeredAlertDelivery[] },
+        timer,
     );
 }
 

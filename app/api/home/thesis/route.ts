@@ -2,6 +2,7 @@ import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getResearchThesisTickers } from '@/lib/actions/research.actions';
 import { sectionResponse } from '@/lib/home/section-response';
+import { createServerTimer } from '@/lib/home/server-timing';
 import { withinBudget } from '@/lib/watchlist/read-budget';
 
 /**
@@ -13,11 +14,12 @@ import { withinBudget } from '@/lib/watchlist/read-budget';
 const THESIS_BUDGET_MS = 1500;
 
 async function getHandler() {
-    await requireAuthenticatedUser();
+    const timer = createServerTimer();
+    await timer.measure('auth', requireAuthenticatedUser);
     return sectionResponse(async () => {
         const read = await withinBudget(getResearchThesisTickers(), THESIS_BUDGET_MS);
         return { tickers: read.value };
-    }, { tickers: null });
+    }, { tickers: null }, timer);
 }
 
 export const GET = withAuthErrors(getHandler);
