@@ -135,6 +135,8 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
         expect(askKnowledge).not.toHaveBeenCalled();
         fireEvent.keyDown(area, { key: 'Enter', ctrlKey: true });
         await waitFor(() => expect(askKnowledge).toHaveBeenCalled());
+        // Sin el checkbox de análisis marcado, el modo viaja como 'respuesta'.
+        expect(askKnowledge.mock.calls[0][3]).toBe('respuesta');
     });
 
     it('pastilla sin destino navegable: texto, no enlace (eco sin ticker ni página)', async () => {
