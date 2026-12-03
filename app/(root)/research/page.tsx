@@ -542,6 +542,16 @@ async function ResearchIndexSection({
     // vez con el lote pequeño de la página). Las empresas sin tesis no
     // necesitan snapshot: su motivo ya es «Sin tesis publicada».
     const sliceTickers = slice.rows.map((row) => row.company.ticker);
+    // Un solo lote de precios para las tarjetas visibles. Se lanza AQUÍ, antes
+    // de esperar los snapshots de la página: depende solo de los tickers de la
+    // página, no de los snapshots. Lanzado después (QA prod 2026-12-03) sumaba
+    // sus ~7 s a la cascada (12,6 s + 7,3 s = 19,4 s de DOMContentLoaded). No
+    // bloquea la cuadrícula: el <Suspense> pinta las tarjetas con el precio en
+    // esqueleto (nunca un N/D que parezca dato ausente) y las repinta al llegar.
+    // fetchDatedChanges traga sus errores: la promesa no rechaza sin dueño.
+    const datedPromise: Promise<DatedMap> = sliceTickers.length
+        ? fetchDatedChanges(sliceTickers)
+        : Promise.resolve({});
     const snapshotsToRead = sliceTickers.filter((ticker) => {
         const normalized = normalizeTicker(ticker);
         if (classification.unreadable.has(normalized)) return true;
@@ -562,13 +572,6 @@ async function ResearchIndexSection({
         }
         return row;
     });
-
-    // Un solo lote de precios para las tarjetas visibles. No bloquea la
-    // cuadrícula: el <Suspense> pinta las tarjetas con el precio en esqueleto
-    // (nunca un N/D que parezca dato ausente) y las repinta al llegar.
-    const datedPromise: Promise<DatedMap> = sliceTickers.length
-        ? fetchDatedChanges(sliceTickers)
-        : Promise.resolve({});
 
     const allCount = companies.length;
     const mineCount = filterResearchIndexScope(ordered, 'mine', scopeContext).length;
