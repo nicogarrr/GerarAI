@@ -42,6 +42,9 @@
     "holdingsCappedNote": "Showing the {shown} largest declared-value positions out of {total}.",
     "showAllHoldings": "Show all {total} positions",
     "showCappedHoldings": "Show only the top {cap}",
+    "changesCappedNote": "Showing the {shown} largest declared-value moves out of {total}.",
+    "showAllChanges": "Show all {total} moves",
+    "showCappedChanges": "Show only the top {cap}",
     "col": {
       "issuerDeclared": "Issuer (as declared)",
       "class": "Class",
