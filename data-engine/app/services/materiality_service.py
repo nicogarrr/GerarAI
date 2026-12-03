@@ -31,6 +31,8 @@ MATERIAL_KEYWORDS = {
         # Castellano: sin esto un titular de resultados en español no abre
         # revision (la guarda de titular generico exige un evento concreto).
         "resultados trimestrales", "resultados anuales", "resultados financieros",
+        "resultados del primer trimestre", "resultados del segundo trimestre",
+        "resultados del tercer trimestre", "resultados del cuarto trimestre",
         "ingresos de explotacion", "ingresos trimestrales", "cifra de ingresos",
         "beneficio neto", "beneficios trimestrales", "beneficio por accion",
         "margen operativo", "margen bruto", "margen neto",
@@ -56,7 +58,7 @@ MATERIAL_KEYWORDS = {
     "capital_allocation": [
         "buyback", "repurchase", "dividend", "spin-off", "asset sale",
         "recompra de acciones", "dividendo extraordinario", "dividendo trimestral",
-        "dividendo anual", "escision de su filial", "escision de la filial", "venta de activos",
+        "dividendo anual", "dividendo por accion", "escision de su filial", "escision de la filial", "venta de activos",
     ],
 }
 
