@@ -113,7 +113,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
     }
 
     return (
-        <form onSubmit={submit} className="space-y-5">
+        <form onSubmit={submit} className="space-y-5" aria-label={t('settings.tax.formAria')}>
             <div className="grid gap-4 md:grid-cols-2">
                 {FIELDS.map((field) => (
                     <label className="space-y-1 text-sm text-gray-300" key={field.key}>

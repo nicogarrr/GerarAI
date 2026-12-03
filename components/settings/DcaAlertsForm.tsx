@@ -62,7 +62,7 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
         void doSave();
     };
     const options = [0, 1, 2, 3, 4];
-    return <form onSubmit={save} className="space-y-4">
+    return <form onSubmit={save} className="space-y-4" aria-label={t('settings.dca.formAria')}>
         <p className="text-sm text-gray-300">{t('settings.dca.intro')}</p>
         <p className="text-xs text-gray-400">{t('settings.dca.activeValues', { up: saved.up_min_level ? t('settings.dca.fromLevel', { level: saved.up_min_level }) : t('settings.dca.disabledLower'), down: saved.down_max_level ? t('settings.dca.toLevel', { level: saved.down_max_level }) : t('settings.dca.disabledLower') })} {saved.configured ? '' : t('settings.dca.defaults')}</p>
         {!saved.alerts_enabled ? <p role="status" className="text-sm text-amber-300">{t('settings.dca.serverOff')}</p> : null}

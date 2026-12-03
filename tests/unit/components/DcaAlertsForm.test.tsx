@@ -111,3 +111,15 @@ describe('global DCA directional settings', () => {
         await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Avisos DCA guardados para todas tus empresas.'));
     });
 });
+
+// /settings monta 4 forms en una página (3-dic-2026, prod 375px): IBKR e IA
+// ya tenían nombre accesible (settings.ibkr/llm.formAria); Avisos DCA y
+// Datos fiscales no, y un lector de pantalla los anunciaba como «formulario»
+// indistinguibles. WCAG: landmarks/formularios repetidos necesitan nombre.
+
+describe('nombre accesible del formulario', () => {
+    it('el form de Avisos DCA se anuncia con su nombre', () => {
+        render(<DcaAlertsForm initial={initial} />);
+        expect(screen.getByRole('form', { name: 'Avisos DCA' })).toBeInTheDocument();
+    });
+});
