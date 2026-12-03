@@ -227,4 +227,8 @@ describe('nombre accesible de los formularios 2FA', () => {
         render(<TwoFactorSettings initiallyEnabled={true} />);
         expect(screen.getByRole('form', { name: 'security.twoFactor.disableFormAria' })).toBeInTheDocument();
     });
+    it('el form de confirmación de código se anuncia con su nombre (setup en curso)', async () => {
+        await beginSetup();
+        expect(screen.getByRole('form', { name: 'security.twoFactor.activateFormAria' })).toBeInTheDocument();
+    });
 });
