@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const submit = vi.fn();
@@ -42,6 +42,18 @@ describe('Supuesto humano: errores accesibles', () => {
         expect(input).not.toHaveAttribute('aria-invalid');
         expect(input).not.toHaveAttribute('aria-describedby');
         expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('un rechazo del servidor avisa pero no marca el valor, y teclear no borra ese aviso', async () => {
+        submit.mockRejectedValueOnce(new Error('No se pudo guardar.'));
+        const input = fillForm('12');
+        await act(async () => { save(); });
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('No se pudo guardar.');
+        expect(input).not.toHaveAttribute('aria-invalid');
+        expect(input).not.toHaveAttribute('aria-describedby');
+        fireEvent.change(input, { target: { value: '13' } });
+        expect(screen.getByRole('alert')).toHaveTextContent('No se pudo guardar.');
     });
 
     it('reenviar con valor válido tras un error limpia la marca', async () => {
