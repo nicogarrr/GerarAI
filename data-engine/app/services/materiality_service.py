@@ -23,21 +23,25 @@ MATERIAL_KEYWORDS = {
         "direct offering", "follow-on offering", "common stock offering",
         "offering of common stock", "offering of shares", "offering of ordinary shares",
         "emision de acciones", "ampliacion de capital",
-        "dilucion", "dilutivo", "oferta de acciones", "oferta publica de acciones",
-        "colocacion de acciones"
+        "dilucion de los accionistas", "dilucion accionarial", "dilutivo", "oferta de acciones", "oferta publica de acciones",
+        "colocacion de acciones",
     ],
     "earnings": [
         "earnings", "guidance", "revenue", "eps", "fcf", "margin",
         # Castellano: sin esto un titular de resultados en español no abre
         # revision (la guarda de titular generico exige un evento concreto).
         "resultados trimestrales", "resultados anuales", "resultados financieros",
-        "ingresos", "beneficio neto", "beneficios", "margen",
-        "prevision",
+        "ingresos de explotacion", "ingresos trimestrales", "cifra de ingresos",
+        "beneficio neto", "beneficios trimestrales", "beneficio por accion",
+        "margen operativo", "margen bruto", "margen neto",
+        "prevision de resultados", "prevision de ingresos",
+        "previsiones de resultados", "previsiones de ingresos",
     ],
     "regulatory": [
         "fda", "sec", "fcc", "ema", "regulatory", "investigation", "approval",
-        "cnmv", "regulador", "regulatorio", "regulatoria", "regulacion",
-        "investigacion", "aprobacion",
+        "cnmv", "regulador financiero", "regulador bancario", "regulatorio", "regulatoria",
+        "investigacion de la fiscalia",
+        "investigacion antimonopolio",
     ],
     # "launch", "customer" y "award" como palabra suelta marcaban ruido como
     # evento de contrato (QA: «Reese Witherspoon launches lifestyle brand»):
@@ -46,11 +50,13 @@ MATERIAL_KEYWORDS = {
         "contract", "backlog", "partnership",
         "launches new", "product launch", "launch of", "new customers",
         "customer win", "contract award", "awarded",
-        "contrato", "cartera de pedidos", "adjudicacion", "adjudica", "nuevos clientes",
+        "nuevo contrato", "contrato de suministro", "contrato de defensa",
+        "cartera de pedidos", "adjudicacion de contrato", "nuevos clientes",
     ],
     "capital_allocation": [
         "buyback", "repurchase", "dividend", "spin-off", "asset sale",
-        "recompra de acciones", "dividendo", "escision", "venta de activos",
+        "recompra de acciones", "dividendo extraordinario", "dividendo trimestral",
+        "dividendo anual", "escision de su filial", "escision de la filial", "venta de activos",
     ],
 }
 
