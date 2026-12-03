@@ -771,6 +771,52 @@ def expected_value_mismatch(answer: str, context_text: str) -> list[str]:
             loose.append(ticker)
     return loose
 
+# Atribucion simple de peso: «TICKER pesa N %». La guarda numerica ancla la
+# CIFRA en el contexto entero: «ASTS pesa 25,0 %» pasa con un pack donde
+# 25,0 % es el peso de BN y el de ASTS es 40,0 %. Estrecho a proposito:
+# sigla y verbo «pesa» adyacentes (la negacion «no pesa» y el riesgo sin
+# sigla quedan fuera). La comparacion es en decimas de punto porcentual,
+# el redondeo con que pct_es imprime el peso en el pack.
+_WEIGHT_CLAIM_RE = re.compile(
+    r"\b([A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,2})?)\s+pesa\s+"
+    r"(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)\s*%"
+)
+
+
+def weight_claim_mismatch(answer: str, context_text: str) -> list[str]:
+    """Tickers atribuidos a un peso que el pack les niega.
+
+    Mismo hueco de atribucion que ``superlative_weight_mismatch`` pero sin
+    superlativo: «ASTS pesa 25,0 %» pasa con un pack donde 25,0 % es el
+    peso de BN y el de ASTS es 40,0 % (la guarda numerica ancla la cifra en
+    el contexto entero, no en su posicion). Cada par «TICKER pesa N %» se
+    contrasta con las lineas de posicion del pack (``_PACK_WEIGHT_RE``) y
+    solo se juzga cuando ese ticker tiene peso en el pack y la cifra difiere
+    en decimas de punto, el redondeo con que ``pct_es`` imprime el peso.
+    COTA SUPERIOR: patron estrecho (solo «TICKER pesa N %» adyacente: «su
+    peso es N %», «no pesa N %» y «un N % de riesgo» no se miden, se mide
+    de menos), un ticker sin linea de posicion no se juzga aqui y un pack
+    sin posiciones no ancla. Cota de medicion: la frecuencia real de la
+    forma se midio solo sobre el corpus sintetico de tests (26 respuestas,
+    0 falsos positivos); sin datos de produccion, otras formas simples
+    (sube/baja N %, P&L por ticker) quedan sin medir. Solo MIDE: devuelve
+    siglas, nunca texto.
+    """
+    weights: dict[str, int] = {}
+    for match in _PACK_WEIGHT_RE.finditer(context_text or ""):
+        value = _parse_number(match.group(2))
+        if value is not None:
+            weights[match.group(1)] = round(value * 10)
+    if not weights:
+        return []
+    loose = []
+    for match in _WEIGHT_CLAIM_RE.finditer(answer or ""):
+        value = _parse_number(match.group(2))
+        ticker = match.group(1)
+        if value is not None and ticker in weights and weights[ticker] != round(value * 10):
+            loose.append(ticker)
+    return loose
+
 _CENTURY_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
@@ -1326,6 +1372,15 @@ async def answer_personal_question(
                            len(wrong_expected), getattr(resp, "model", None) or "llm")
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_valores_esperados_fallo")
+    try:
+        wrong_weight = weight_claim_mismatch(text, context_text)
+        if wrong_weight:
+            # Cota superior (patron estrecho, pack sin posiciones no ancla):
+            # grep «peso_no_anclado».
+            logger.warning("cerebro personal: peso_no_anclado n=%s modelo=%s",
+                           len(wrong_weight), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_pesos_fallo")
     try:
         loose_years = unanchored_years(text, context_text)
         if loose_years:
