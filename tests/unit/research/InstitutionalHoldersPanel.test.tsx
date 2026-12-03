@@ -82,4 +82,15 @@ describe('InstitutionalHoldersPanel', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
+  it('el nombre del gestor envuelve en vez de cortarse: legible entero en móvil (QA 375px, 3-dic-2026)', () => {
+    render(<InstitutionalHoldersPanel data={{ ...data, top_holders: [holder({})], buyers: [], sellers: [] }} locale="es" />);
+    const linked = screen.getByRole('link', { name: 'Alpha' }).querySelector('span');
+    expect(linked).toHaveClass('break-words');
+    expect(linked).not.toHaveClass('truncate');
+    render(<InstitutionalHoldersPanel data={{ ...data, top_holders: [holder({ filing_url: null, prev_filing_url: null })], buyers: [], sellers: [] }} locale="es" />);
+    const plain = screen.getAllByText('Alpha').pop();
+    expect(plain).toHaveClass('break-words');
+    expect(plain).not.toHaveClass('truncate');
+  });
+
 });
