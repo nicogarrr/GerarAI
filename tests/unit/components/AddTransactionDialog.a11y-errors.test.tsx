@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const addTransaction = vi.fn();
@@ -18,6 +18,7 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
         <input id={id} aria-label="buscador" aria-invalid={invalid || undefined} aria-describedby={invalid ? describedBy : undefined} value={value} onChange={(e) => onValueChange(e.target.value)} />
     ),
 }));
+import { toast } from 'sonner';
 import AddTransactionDialog from '@/components/portfolio/AddTransactionDialog';
 
 function submitWithSymbol(quantity: string, price: string) {
@@ -97,5 +98,27 @@ describe('Nueva inversión: errores accesibles', () => {
         submitWithSymbol('0', '10');
         await waitFor(() => expect(screen.getByLabelText('Cantidad')).toHaveFocus());
         expect(screen.getByLabelText('buscador')).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('un rechazo del ledger se queda como alerta junto a los botones y se limpia al reintentar', async () => {
+        addTransaction.mockReset().mockResolvedValueOnce({ success: false, error: 'No puedes vender más de lo que tienes.' }).mockResolvedValueOnce({ success: false, error: 'Otro motivo.' });
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        submitWithSymbol('1', '10');
+        expect(await screen.findByText('No puedes vender más de lo que tienes.')).toHaveAttribute('role', 'alert');
+        expect(toast.error).not.toHaveBeenCalled();
+        fireEvent.submit(screen.getByLabelText('Cantidad').closest('form')!);
+        expect(await screen.findByText('Otro motivo.')).toHaveAttribute('role', 'alert');
+        expect(screen.queryByText('No puedes vender más de lo que tienes.')).toBeNull();
+    });
+
+    it('mientras se reintenta el aviso del ledger anterior desaparece', async () => {
+        let finish!: (value: unknown) => void;
+        addTransaction.mockReset().mockResolvedValueOnce({ success: false, error: 'Rechazado por el ledger.' }).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        submitWithSymbol('1', '10');
+        await screen.findByText('Rechazado por el ledger.');
+        fireEvent.submit(screen.getByLabelText('Cantidad').closest('form')!);
+        await waitFor(() => expect(screen.queryByText('Rechazado por el ledger.')).toBeNull());
+        await act(async () => { finish(undefined); });
     });
 });

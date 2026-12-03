@@ -174,7 +174,8 @@ describe('EditTransactionDialog: rechazo del ledger', () => {
         h.update.mockResolvedValue({ success: false, error: 'No puedes vender más acciones de las que tienes en cartera.' });
         const d = open({ ...base, type: 'sell' });
         await submit(d);
-        await waitFor(() => expect(h.error).toHaveBeenCalledWith('No puedes vender más acciones de las que tienes en cartera.'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('No puedes vender más acciones de las que tienes en cartera.');
+        expect(h.error).not.toHaveBeenCalled();
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(h.success).not.toHaveBeenCalled();
         expect(h.refresh).not.toHaveBeenCalled();

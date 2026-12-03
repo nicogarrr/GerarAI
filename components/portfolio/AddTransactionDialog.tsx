@@ -76,7 +76,9 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
 
   const [fieldErrors, setFieldErrors] = useState<TransactionFormErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
-  const clearFieldErrors = useCallback(() => setFieldErrors({}), []);
+  // Rechazo del ledger (p. ej. vender más de lo que tienes): se queda a la vista, un toast desaparece antes de poder corregir.
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const clearFieldErrors = useCallback(() => { setFieldErrors({}); setSubmitError(null); }, []);
   // Un símbolo inválido deja el foco en el botón: llévalo al buscador (dentro de este formulario).
   useEffect(() => {
     if (fieldErrors.symbol) formRef.current?.querySelector<HTMLElement>('#symbol')?.focus();
@@ -109,6 +111,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
     const errors = validateTransactionForm(formData, new Date(), { ti, locale });
     setFieldErrors(errors);
     if (hasTransactionErrors(errors)) return;
+    setSubmitError(null);
     setLoading(true);
 
     try {
@@ -126,7 +129,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
       // Rechazo conocido del ledger (vender más de lo que tienes, divisa distinta):
       // el formulario sigue abierto con lo escrito y el motivo en español.
       if (result?.success === false) {
-        toast.error(result.error ?? ti('portfolio.addTransaction.toastError'));
+        setSubmitError(result.error ?? ti('portfolio.addTransaction.toastError'));
         return;
       }
       onClose();
@@ -227,6 +230,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
             saveLabel={ti('portfolio.addTransaction.save')}
             loading={loading}
           />
+          {submitError ? <p role="alert" className="text-sm text-red-400">{submitError}</p> : null}
         </form>
       </DialogContent>
   );

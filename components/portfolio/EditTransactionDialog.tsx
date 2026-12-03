@@ -54,6 +54,8 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [fieldErrors, setFieldErrors] = useState<TransactionFormErrors>({});
+    // Rechazo del ledger: se queda a la vista, un toast desaparece antes de poder corregir.
+    const [submitError, setSubmitError] = useState<string | null>(null);
     const formRef = useRef<HTMLFormElement>(null);
     // Un símbolo inválido deja el foco en el botón: llévalo al buscador (dentro de este formulario).
     useEffect(() => {
@@ -68,6 +70,7 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
         if (next) {
             setFormData(initialForm(transaction, f));
             setFieldErrors({});
+            setSubmitError(null);
         }
         setOpen(next);
     };
@@ -77,6 +80,7 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
         const errors = validateTransactionForm(formData, new Date(), { ti, locale });
         setFieldErrors(errors);
         if (hasTransactionErrors(errors)) return;
+        setSubmitError(null);
         setLoading(true);
 
         try {
@@ -97,7 +101,7 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
             );
             // Rechazo conocido del ledger: el diálogo sigue abierto con el motivo en español.
             if (result?.success === false) {
-                toast.error(result.error ?? ti('portfolio.editTransaction.toastError'));
+                setSubmitError(result.error ?? ti('portfolio.editTransaction.toastError'));
                 return;
             }
             setOpen(false);
@@ -170,6 +174,7 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
                         loading={loading}
                         busy
                     />
+                    {submitError ? <p role="alert" className="text-sm text-red-400">{submitError}</p> : null}
                 </form>
             </DialogContent>
         </Dialog>
