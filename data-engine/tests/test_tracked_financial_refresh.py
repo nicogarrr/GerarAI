@@ -92,3 +92,51 @@ def test_non_us_exchange_still_skipped_even_when_currency_usd(db, exchange):
     c.exchange = exchange
     db.commit()
     assert asyncio.run(svc.refresh_free_financials(db, c))['reason'] == 'emisor_no_sec'
+
+
+def test_unknown_exchange_usd_without_cik_is_eligible_but_name_checked(db, monkeypatch):
+    """SCHW (prod 3-dic-2026): exchange UNKNOWN, USD, cik NULL, nunca refrescada."""
+    c = company(db)
+    c.ticker, c.name, c.exchange, c.currency, c.cik = 'SCHW', 'SCHWAB (CHARLES) CORP', 'UNKNOWN', 'USD', None
+    db.commit()
+    assert svc.sec_eligible(c)
+    called = []
+    async def refresh(self, **kwargs):
+        called.append(kwargs['company'].ticker)
+        db.add(FinancialFact(company_id=c.id, metric='revenue', period='2026-Q3', value=Decimal('1'), unit='USD', source_type='SEC'))
+        db.commit()
+        return {'facts_imported': 1}
+    monkeypatch.setattr(svc.FinancialIngestionService, 'refresh_from_sec', refresh)
+    assert asyncio.run(svc.refresh_free_financials(db, c))['status'] == 'ok'
+    assert called == ['SCHW']
+
+
+@pytest.mark.parametrize(('exchange', 'currency', 'cik'), [
+    ('', 'USD', None),        # sin bolsa declarada no corre la comprobacion de nombre
+    ('UNKNOWN', 'EUR', None),
+    ('BME', 'USD', None),
+])
+def test_unknown_door_does_not_open_for_other_cases(db, exchange, currency, cik):
+    c = company(db)
+    c.exchange, c.currency, c.cik = exchange, currency, cik
+    db.commit()
+    assert not svc.sec_eligible(c)
+
+
+def test_unknown_usd_homonym_is_rejected_by_the_name_check(db, monkeypatch):
+    """«PRM» UNKNOWN+USD de PRIM, S.A.: la SEC devuelve Perimeter: no se atribuye."""
+    from app.services import financial_ingestion_service as ingestion
+
+    c = company(db)
+    c.ticker, c.name, c.exchange, c.currency, c.cik = 'PRM', 'PRIM, S.A.', 'UNKNOWN', 'USD', None
+    db.commit()
+    class _Fake:
+        async def cik_for_ticker(self, ticker, entity_name=None):
+            return '0000000077'
+        async def company_facts(self, cik):
+            return {'cik': 77, 'entityName': 'Perimeter Solutions, Inc.', 'facts': {}}
+    monkeypatch.setattr(ingestion, 'SECClient', _Fake)
+    result = asyncio.run(svc.refresh_free_financials(db, c))
+    assert result['status'] == 'error'
+    db.expire_all()
+    assert not (db.get(Company, c.id).cik or '')

@@ -34,10 +34,20 @@ def sec_eligible(company: Company) -> bool:
     Sin esta guarda un ticker europeo pelado (SAN, COV) resolveria en el
     registro US a su gemelo homonimo y contaminaria los fundamentales. La
     usa tanto el refresco por demanda como el backfill programado para no
-    encolar jamas una compania que no pueda tener hechos SEC."""
+    encolar jamas una compania que no pueda tener hechos SEC.
+
+    Tercer caso: bolsa literal «UNKNOWN» (alta masiva) con divisa USD y sin
+    CIK, la misma evidencia con la que yahoo_symbol trata la ficha como linea
+    americana. Aqui solo se ABRE la puerta: refresh_from_sec sigue exigiendo
+    que la razon social de la SEC case con la ficha (is_foreign_listing trata
+    «UNKNOWN» como bolsa no US), y un homonimo se rechaza y retira. La bolsa
+    vacia NO entra: sin bolsa declarada esa comprobacion de nombre no corre.
+    """
     # Do not send a bare European ticker to the US registry as its US namesake.
+    exchange = (company.exchange or "").strip().upper()
     return bool(company.cik) or (
-        company.currency == "USD" and bool(_US_EXCHANGE_RE.search(company.exchange.upper()))
+        company.currency == "USD"
+        and (bool(_US_EXCHANGE_RE.search(exchange)) or exchange == "UNKNOWN")
     )
 
 
