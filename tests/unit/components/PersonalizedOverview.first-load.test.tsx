@@ -108,6 +108,86 @@ describe('PersonalizedOverview primera carga', () => {
         await waitFor(() => expect(screen.queryAllByText(/Cargando(?:…|\.\.\.)/u)).toHaveLength(0));
     });
 
+    it('alertas: el contador usa el total del endpoint aunque solo lleguen 3 reglas', async () => {
+        render(<PersonalizedOverview userId="u1" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        const rule = (id: string, symbol: string) => ({ _id: id, symbol, type: 'news', condition: { value: 1 } });
+        respond('/api/home/portfolio', { data: summary, error: null });
+        respond('/api/home/alerts', { data: { rules: [rule('a', 'AAA'), rule('b', 'BBB'), rule('c', 'CCC')], total: 7, triggered: [] }, error: null });
+        respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
+        expect(await screen.findByText(/7 reglas activas/)).toBeInTheDocument();
+        expect(screen.getByText(/AAA:/)).toBeInTheDocument();
+        expect(screen.getByText(/CCC:/)).toBeInTheDocument();
+    });
+
+    const alertRule = (id: string, symbol: string) => ({
+        _id: id, symbol, type: 'news', condition: { value: 1 }, isActive: true, createdAt: '', updatedAt: '', channels: [], triggerCount: 0,
+    });
+    const firedAlert = {
+        id: 1, title: 'Alerta AAA', message: 'msg', severity: 'high', status: 'sent', alert_type: 'filing', channels: [],
+        deliveries: {}, ticker: 'AAA', triggeredAt: null, sourceUrl: 'https://sec.gov/doc', companyName: 'AAA Inc',
+        eventDate: null, eventDateSource: null, eventForm: '8-K', createdAt: '2026-10-27T10:00:00Z',
+    };
+
+    it('alertas con disparadas: el pie «N reglas activas» usa el total, no las 3 recibidas', async () => {
+        render(<PersonalizedOverview userId="u1" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        respond('/api/home/portfolio', { data: summary, error: null });
+        respond('/api/home/alerts', {
+            data: { rules: [alertRule('a', 'AAA'), alertRule('b', 'BBB'), alertRule('c', 'CCC')], total: 7, triggered: [firedAlert] },
+            error: null,
+        });
+        respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
+        const footer = await screen.findByText(/reglas activas · /);
+        expect(footer.textContent).toMatch(/^7 reglas activas/);
+        expect(screen.queryByText(/^3 reglas activas/)).not.toBeInTheDocument();
+    });
+
+    it('stepper «posición o alerta»: el recuento de alertas usa el total aunque lleguen menos reglas', async () => {
+        render(<PersonalizedOverview userId="u1" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        respond('/api/home/portfolio', { data: summary, error: null });
+        respond('/api/home/alerts', {
+            data: { rules: [alertRule('a', 'AAA'), alertRule('b', 'BBB'), alertRule('c', 'CCC')], total: 7, triggered: [] },
+            error: null,
+        });
+        respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
+        expect(await screen.findByText(/Hecho: tienes 1 posición y 7 alertas\./)).toBeInTheDocument();
+        expect(screen.queryByText(/y 3 alertas/)).not.toBeInTheDocument();
+    });
+
+    it('Reintentar alertas (server actions): el total sale de la lista completa y se pintan 3 filas', async () => {
+        render(<PersonalizedOverview userId="u1" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        respond('/api/home/portfolio', { data: summary, error: null });
+        respond('/api/home/alerts', { data: { rules: [], total: 0, triggered: [] }, error: 'ui.sectionError.generic' });
+        respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
+        const card = (await screen.findByRole('heading', { name: 'Alertas' })).closest('div[class*="rounded"]') as HTMLElement;
+        expect(card).not.toBeNull();
+        getUserAlerts.mockResolvedValue(['a', 'b', 'c', 'd', 'e'].map((id, i) => alertRule(id, ['AAA', 'BBB', 'CCC', 'DDD', 'EEE'][i])));
+        getRecentTriggeredAlerts.mockResolvedValue([]);
+        fireEvent.click(within(card).getByRole('button', { name: 'Reintentar' }));
+        expect(await screen.findByText(/^5 reglas activas/)).toBeInTheDocument();
+        expect(screen.getByText(/AAA:/)).toBeInTheDocument();
+        expect(screen.getByText(/CCC:/)).toBeInTheDocument();
+        expect(screen.queryByText(/DDD:/)).not.toBeInTheDocument();
+        expect(getUserAlerts).toHaveBeenCalledTimes(1);
+    });
+
+    it('alertas: respuesta sin total (forma antigua) cuenta las reglas recibidas', async () => {
+        render(<PersonalizedOverview userId="u1" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        respond('/api/home/portfolio', { data: summary, error: null });
+        respond('/api/home/alerts', { data: { rules: [{ _id: 'a', symbol: 'AAA', type: 'news', condition: { value: 1 } }], triggered: [] }, error: null });
+        respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
+        respond('/api/home/thesis', { data: { tickers: [] }, error: null });
+        expect(await screen.findByText(/1 regla activa/)).toBeInTheDocument();
+    });
+
     it('el error de una sección se queda en su sección', async () => {
         render(<PersonalizedOverview userId="u1" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
