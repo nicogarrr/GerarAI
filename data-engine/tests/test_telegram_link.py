@@ -169,3 +169,56 @@ def test_relay_non_ascii_signature_is_401_not_500():
         with pytest.raises(HTTPException) as exc:
             verify_relay(secret, body, stamp, bad)
         assert exc.value.status_code == 401
+
+
+def test_start_link_requires_verified_identity(db):
+    db.info.pop("tenant_id")
+    with pytest.raises(HTTPException) as exc:
+        start_link(db)
+    assert exc.value.status_code == 401
+    db.info["tenant_id"] = 1
+    db.info.pop("user_id")
+    with pytest.raises(HTTPException) as exc:
+        start_link(db)
+    assert exc.value.status_code == 401
+
+
+def test_verify_relay_unconfigured_secret_is_503():
+    for secret in (None, "corto", "x" * 20):
+        with pytest.raises(HTTPException) as exc:
+            verify_relay(secret, b"{}", "1", "sig")
+        assert exc.value.status_code == 503
+
+
+def test_confirm_race_is_409_already_used(db, monkeypatch):
+    start = start_link(db)
+    receive_bot_link(db, token_of(start), chat_id="777")
+
+    real_execute = db.execute
+
+    class _NoneResult:
+        def scalar_one_or_none(self):
+            return None
+
+    def fake_execute(stmt, *args, **kwargs):
+        # El UPDATE de reclamo es el unico con "confirmed" dentro de confirm_link.
+        if "confirmed" in str(stmt):
+            return _NoneResult()
+        return real_execute(stmt, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", fake_execute)
+    with pytest.raises(HTTPException) as exc:
+        confirm_link(db, start["challenge_id"], "777")
+    assert exc.value.status_code == 409
+    assert "ya utilizada" in exc.value.detail
+
+
+def test_confirm_chat_bound_to_other_identity_is_409(db):
+    db.add(TelegramChatBinding(tenant_id=1, user_id="otra-persona", chat_id="999"))
+    db.commit()
+    start = start_link(db)
+    receive_bot_link(db, token_of(start), chat_id="999")
+    with pytest.raises(HTTPException) as exc:
+        confirm_link(db, start["challenge_id"], "999")
+    assert exc.value.status_code == 409
+    assert "otra identidad" in exc.value.detail

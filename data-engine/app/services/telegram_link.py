@@ -103,9 +103,11 @@ def confirm_link(db: Session, challenge_id: int, expected_chat_id: str) -> dict:
     else:
         binding.chat_id = expected_chat_id
     # Changing/reconfirming destination never silently widens consent.
-    db.execute(update(AlertSubscription).where(AlertSubscription.tenant_id == row.tenant_id,
-        AlertSubscription.user_id == row.user_id).values(enabled=False))
+    # El INSERT del binding se vacia por autoflush en este execute: el
+    # IntegrityError por chat_id duplicado salta aqui, no en el commit.
     try:
+        db.execute(update(AlertSubscription).where(AlertSubscription.tenant_id == row.tenant_id,
+            AlertSubscription.user_id == row.user_id).values(enabled=False))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
