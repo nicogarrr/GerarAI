@@ -3894,9 +3894,15 @@ def refresh_news(
             # claim al propagarse el Retry (except BaseException -> _release).
             # En el ultimo intento se descarta en silencio: otro Retry iria
             # a dead-letter y el siguiente tick repone el lote.
+            delay_ms = GDELT_CIRCUIT_TTL_SECONDS * 1000 + _retry_jitter_ms(GDELT_CIRCUIT_TTL_SECONDS * 100)
+            logger.warning(
+                "%s: disyuntor GDELT abierto, reintento en %ss (motivo=gdelt_circuit_open)",
+                actor_name,
+                delay_ms // 1000,
+            )
             raise dramatiq.Retry(
                 "Disyuntor GDELT abierto: lote reprogramado tras su TTL",
-                delay=GDELT_CIRCUIT_TTL_SECONDS * 1000 + _retry_jitter_ms(GDELT_CIRCUIT_TTL_SECONDS * 100),
+                delay=delay_ms,
             )
         return {"status": "skipped", "actor": actor_name, "reason": "gdelt_circuit_open"}
     try:
@@ -4680,9 +4686,15 @@ def refresh_macro_news(
             # claim al propagarse el Retry (except BaseException -> _release).
             # En el ultimo intento se descarta en silencio: otro Retry iria
             # a dead-letter y el siguiente tick repone el lote.
+            delay_ms = GDELT_CIRCUIT_TTL_SECONDS * 1000 + _retry_jitter_ms(GDELT_CIRCUIT_TTL_SECONDS * 100)
+            logger.warning(
+                "%s: disyuntor GDELT abierto, reintento en %ss (motivo=gdelt_circuit_open)",
+                actor_name,
+                delay_ms // 1000,
+            )
             raise dramatiq.Retry(
                 "Disyuntor GDELT abierto: lote reprogramado tras su TTL",
-                delay=GDELT_CIRCUIT_TTL_SECONDS * 1000 + _retry_jitter_ms(GDELT_CIRCUIT_TTL_SECONDS * 100),
+                delay=delay_ms,
             )
         return {"status": "skipped", "actor": actor_name, "reason": "gdelt_circuit_open"}
     try:
