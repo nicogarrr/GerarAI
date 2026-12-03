@@ -94,6 +94,13 @@ class NotificationService:
             # Idioma guardado al disparar (solo si no es espanol): Telegram y el
             # correo generico envuelven el aviso en ese idioma.
             **({"language": "en"} if (alert.metadata_ or {}).get("language") == "en" else {}),
+            # El resumen diario tiene plantilla de correo propia: la lista
+            # estructurada evita parsear el mensaje para pintar la tabla.
+            "digest_items": (alert.metadata_ or {}).get("digest_items"),
+            "digest_date": (alert.metadata_ or {}).get("digest_date"),
+            "digest_generated_at": (alert.metadata_ or {}).get("digest_generated_at"),
+            "digest_coverage": (alert.metadata_ or {}).get("coverage"),
+            "app_url": str(getattr(settings, "app_url", "") or ""),
             "jev_urgency": jev_urgency,
         }
         from app.services.outbound_alerts import event_type, subscription_for
@@ -369,6 +376,10 @@ class NotificationService:
             from app.services.earnings_alert_copy import email_content
 
             return email_content(earnings, str((alert.metadata_ or {}).get("language") or "es"))
+        if alert.alert_type == "daily_digest":
+            from app.services.email_delivery import digest_email_content
+
+            return digest_email_content(payload)
         return generic_alert_content(payload)
 
     def _dispatch_email(self, settings, alert: ResearchAlert, payload: dict) -> dict:

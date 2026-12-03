@@ -26,9 +26,12 @@ import socket
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
+from html import escape
 from typing import Any
+from zoneinfo import ZoneInfo
 
 
 @dataclass(frozen=True)
@@ -223,3 +226,161 @@ def generic_alert_content(payload: dict) -> EmailContent:
         "</div>"
     )
     return EmailContent(subject=subject[:250], text="\n".join(lines), html=html)
+
+
+_MONTHS_ES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+_MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_MADRID = ZoneInfo("Europe/Madrid")
+
+
+def _fmt_day(value: object, en: bool) -> str:
+    try:
+        day = date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return ""
+    months = _MONTHS_EN if en else _MONTHS_ES
+    return f"{day.day} {months[day.month - 1]} {day.year}"
+
+
+def _fmt_madrid(value: object, en: bool) -> str:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        local = parsed.astimezone(_MADRID)
+    except (TypeError, ValueError):
+        return ""
+    return f"{_fmt_day(local.date(), en)}, {local:%H:%M}"
+
+
+def _fmt_pct(value: object) -> str | None:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return f"{number:+.2f}".replace(".", ",") + " %"
+
+
+def _tone(value: object) -> str:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return "#64748b"
+    if number > 0:
+        return "#15803d"
+    if number < 0:
+        return "#b91c1c"
+    return "#64748b"
+
+
+def digest_email_content(payload: dict) -> EmailContent:
+    """Correo del resumen diario: cabecera de marca, tabla de posiciones y CTA.
+
+    El cuerpo de texto sigue siendo el mensaje completo (fallback y clientes
+    sin HTML). El HTML no inventa cifras: solo pinta `digest_items`; si no
+    llegan, cae al mensaje en párrafos con el mismo marco visual.
+    """
+    en = payload.get("language") == "en"
+    title = str(payload.get("title") or ("Daily portfolio summary" if en else "Resumen diario de tu cartera"))
+    message = str(payload.get("message") or "")
+    digest_date = _fmt_day(payload.get("digest_date"), en)
+    generated = _fmt_madrid(payload.get("digest_generated_at"), en)
+    coverage = str(payload.get("digest_coverage") or payload.get("coverage") or "").strip()
+    app_url = str(payload.get("app_url") or "").strip().rstrip("/")
+    cta_url = f"{app_url}/inicio" if app_url else ""
+    items = payload.get("digest_items")
+    rows: list[tuple[str, object, str]] = []
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            ticker = str(item.get("ticker") or "").strip().upper()
+            if not ticker:
+                continue
+            rows.append((ticker, item.get("pct", item.get("price_change_pct")), str(item.get("status") or "")))
+
+    available = [(ticker, pct) for ticker, pct, status in rows if status == "disponible" and _fmt_pct(pct) is not None]
+    up = sum(1 for _ticker, pct in available if float(pct) > 0)  # type: ignore[arg-type]
+    down = sum(1 for _ticker, pct in available if float(pct) < 0)  # type: ignore[arg-type]
+    total = len(rows)
+    summary = (
+        f"{len(available)} de {total} posiciones con variación: {up} suben, {down} bajan."
+        if en is False else
+        f"{len(available)} of {total} positions with a change: {up} up, {down} down."
+    )
+    if not rows:
+        summary = message
+
+    subtitle = " · ".join(part for part in (digest_date, f"{total} {'posiciones' if not en else 'positions'}" if total else "") if part)
+    eyebrow = "GERARAI"
+    heading = "Resumen diario" if not en else "Daily summary"
+    footnote = (
+        f"Variaciones del valor con cierres ajustados de yfinance al {digest_date or 'cierre'}, no el P&L de tu posición. "
+        f"Cartera medida al generar el resumen ({generated or 'fecha no disponible'}, hora de Madrid); "
+        "movimientos posteriores no incluidos."
+        if not en else
+        f"Value changes from yfinance adjusted closes at {digest_date or 'the close'}, not your position's P&L. "
+        f"Portfolio measured when the summary was generated ({generated or 'date unavailable'}, Madrid time); "
+        "later moves are not included."
+    )
+    if coverage:
+        footnote += f" {'Cobertura' if not en else 'Coverage'}: {escape(coverage)}."
+
+    row_html = []
+    for ticker, pct, status in rows:
+        pct_text = _fmt_pct(pct)
+        if status != "disponible" or pct_text is None:
+            value = "sin datos" if not en else "no data"
+            color = "#64748b"
+        else:
+            value = pct_text
+            color = _tone(pct)
+        row_html.append(
+            "<tr>"
+            f"<td style=\"padding:12px 0;border-top:1px solid #eef2f7;font-size:15px;font-weight:700;color:#0f172a;letter-spacing:.02em;\">{escape(ticker)}</td>"
+            f"<td align=\"right\" style=\"padding:12px 0;border-top:1px solid #eef2f7;font-size:15px;font-weight:700;color:{color};font-variant-numeric:tabular-nums;\">{escape(value)}</td>"
+            "</tr>"
+        )
+    table = (
+        "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;\">"
+        + "".join(row_html)
+        + "</table>"
+        if row_html else
+        f"<p style=\"margin:0;font-size:15px;line-height:1.7;color:#334155;\">{escape(message).replace(chr(10), '<br>')}</p>"
+    )
+    cta = (
+        f"<a href=\"{escape(cta_url, quote=True)}\" style=\"display:inline-block;background:#0f766e;color:#ffffff;"
+        "text-decoration:none;padding:12px 20px;border-radius:10px;font-size:14px;font-weight:700;\">"
+        f"{'Open my portfolio' if en else 'Abrir mi cartera'}</a>"
+        if cta_url else ""
+    )
+    html = f"""<!doctype html>
+<html lang="{'en' if en else 'es'}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{escape(summary)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;">
+<tr><td style="background:#0b1220;padding:26px 28px 24px;">
+<div style="font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#5eead4;font-weight:700;">{eyebrow}</div>
+<h1 style="margin:8px 0 0;font-size:25px;line-height:1.25;color:#f8fafc;font-weight:700;">{heading}</h1>
+<p style="margin:7px 0 0;font-size:14px;line-height:1.5;color:#cbd5e1;">{escape(subtitle)}</p>
+</td></tr>
+<tr><td style="padding:22px 28px 4px;">
+<p style="margin:0;font-size:16px;line-height:1.6;color:#1e293b;font-weight:600;">{escape(summary)}</p>
+</td></tr>
+<tr><td style="padding:14px 28px 2px;">{table}</td></tr>
+<tr><td style="padding:22px 28px 26px;">{cta}</td></tr>
+<tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px;font-size:12px;line-height:1.65;color:#64748b;">{escape(footnote)}</td></tr>
+</table>
+<p style="max-width:600px;margin:12px auto 0;font-size:11px;line-height:1.5;color:#94a3b8;text-align:center;">GerarAI · {'Educational tool, not financial advice.' if en else 'Herramienta educativa, no asesoramiento financiero.'}</p>
+</td></tr></table>
+</body></html>"""
+    text = message
+    if cta_url:
+        text += f"\n\n{'Open my portfolio' if en else 'Abrir mi cartera'}: {cta_url}"
+    subject = title if title.startswith("[GerarAI]") else f"[GerarAI] {title}"
+    return EmailContent(subject=subject[:250], text=text, html=html)
