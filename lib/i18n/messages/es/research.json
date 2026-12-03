@@ -63,6 +63,17 @@
   "fichaRefreshSec": "Refrescar SEC",
   "fichaModelMetricsRefreshed": "Métricas y modelo de research refrescados",
   "fichaRecalculate": "Recalcular",
+    "fichaRefreshFmpFormAria": "Actualizar financieros desde FMP",
+    "fichaRefreshEsefFormAria": "Actualizar financieros ESEF",
+    "fichaRefreshSecFormAria": "Actualizar financieros SEC",
+    "fichaRecalculateFormAria": "Recalcular métricas del modelo",
+    "fichaGenerateModelFormAria": "Generar modelo a largo plazo",
+    "fichaMoatFormAria": "Reevaluar la evidencia del foso",
+    "fichaUploadFormAria": "Subir una fuente primaria",
+    "fichaImportUrlFormAria": "Importar documento desde una URL",
+    "brainAskForm": {
+      "formAria": "Preguntar al Cerebro sobre {ticker}"
+    },
   "fichaCurrentFundamentals": "Fundamentales actuales · TTM (últimos 4 trimestres)",
   "fichaTraceableMetrics": "Métricas calculadas trazables",
   "fichaCanonicalFacts": "Hechos financieros canónicos",
@@ -640,6 +651,7 @@
     "sbc": "Compensación en acciones",
     "refreshSec": "Actualizar SEC",
     "refreshedSec": "Datos SEC actualizados",
+    "refreshSecFormAria": "Actualizar el capital social desde la SEC",
     "sectionEmpty": "Sin datos de dilución y recompras cargados todavía: se rellenan con el refresco SEC de la empresa."
   },
   "model": {
@@ -1423,6 +1435,7 @@
     "yearsLoaded": "Ejercicios cargados",
     "periodicity": "Periodicidad",
     "controls": "Controles del terminal",
+    "formAria": "Configurar el terminal financiero",
     "metrics": "Métricas",
     "metricsPlaceholder": "Métricas, separadas por comas (vacío = por defecto)",
     "yearsLabel": "Años de historial (1-20)",

@@ -61,6 +61,17 @@
   "fichaRefreshSec": "Refresh SEC",
   "fichaModelMetricsRefreshed": "Research metrics and model refreshed",
   "fichaRecalculate": "Recalculate",
+    "fichaRefreshFmpFormAria": "Refresh financials from FMP",
+    "fichaRefreshEsefFormAria": "Refresh ESEF financials",
+    "fichaRefreshSecFormAria": "Refresh SEC financials",
+    "fichaRecalculateFormAria": "Recalculate model metrics",
+    "fichaGenerateModelFormAria": "Generate long-term model",
+    "fichaMoatFormAria": "Reevaluate moat evidence",
+    "fichaUploadFormAria": "Upload a primary source",
+    "fichaImportUrlFormAria": "Import document from a URL",
+    "brainAskForm": {
+      "formAria": "Ask Brain about {ticker}"
+    },
   "fichaCurrentFundamentals": "Current fundamentals · TTM (last 4 quarters)",
   "fichaTraceableMetrics": "Traceable calculated metrics",
   "fichaCanonicalFacts": "Canonical financial facts",
@@ -640,6 +651,7 @@
     "sbc": "Stock-based compensation",
     "refreshSec": "Refresh SEC data",
     "refreshedSec": "SEC data updated",
+    "refreshSecFormAria": "Refresh share capital from the SEC",
     "sectionEmpty": "No dilution or buyback data loaded yet: it fills in when the company's SEC data is refreshed."
   },
   "model": {
@@ -1423,6 +1435,7 @@
     "yearsLoaded": "Fiscal years loaded",
     "periodicity": "Periodicity",
     "controls": "Terminal controls",
+    "formAria": "Configure the financial terminal",
     "metrics": "Metrics",
     "metricsPlaceholder": "Metrics, comma-separated (empty = default)",
     "yearsLabel": "Years of history (1-20)",

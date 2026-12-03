@@ -15,7 +15,7 @@ export function ShareCapitalSection({ ticker, data, locale = DEFAULT_LOCALE }: {
   const t = createTranslator(locale);
   return <div className="grid gap-4">
     <div className="flex flex-wrap gap-3">
-      <MutationForm action={refreshCompanyFinancialsSEC.bind(null, ticker)} successMessage={t('research.shareCapital.refreshedSec')}><Button type="submit" variant="outline">{t('research.shareCapital.refreshSec')}</Button></MutationForm>
+      <MutationForm aria-label={t('research.shareCapital.refreshSecFormAria')} action={refreshCompanyFinancialsSEC.bind(null, ticker)} successMessage={t('research.shareCapital.refreshedSec')}><Button type="submit" variant="outline">{t('research.shareCapital.refreshSec')}</Button></MutationForm>
     </div>
     {data ? <ShareCapitalPanel data={data} /> : <p className="text-sm text-gray-400" role="status">{t('research.shareCapital.sectionEmpty')}</p>}
   </div>;

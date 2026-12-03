@@ -1795,14 +1795,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
               La decision usa el perfil (mercado declarado), no solo el
               sufijo del ticker: los europeos canonicos no lo llevan (AENA). */}
           {fmpCovers(ticker, company.exchange) ? (
-            <MutationForm action={refreshCompanyFinancials.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedFmp')}><Button type="submit" variant="outline">{t('research.fichaRefreshFinancialsFmp')}</Button></MutationForm>
+            <MutationForm aria-label={t('research.fichaRefreshFmpFormAria')} action={refreshCompanyFinancials.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedFmp')}><Button type="submit" variant="outline">{t('research.fichaRefreshFinancialsFmp')}</Button></MutationForm>
           ) : null}
           {isEsefIssuerProfile(ticker, company.exchange) ? (
-            <MutationForm action={refreshCompanyFinancialsESEF.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedEsef')}><Button type="submit" variant="outline">{t('research.fichaRefreshEsef')}</Button></MutationForm>
+            <MutationForm aria-label={t('research.fichaRefreshEsefFormAria')} action={refreshCompanyFinancialsESEF.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedEsef')}><Button type="submit" variant="outline">{t('research.fichaRefreshEsef')}</Button></MutationForm>
           ) : (
-            <MutationForm action={refreshCompanyFinancialsSEC.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedSec')}><Button type="submit" variant="outline">{t('research.fichaRefreshSec')}</Button></MutationForm>
+            <MutationForm aria-label={t('research.fichaRefreshSecFormAria')} action={refreshCompanyFinancialsSEC.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedSec')}><Button type="submit" variant="outline">{t('research.fichaRefreshSec')}</Button></MutationForm>
           )}
-          <MutationForm action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelMetricsRefreshed')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaRecalculate')}</Button></MutationForm>
+          <MutationForm aria-label={t('research.fichaRecalculateFormAria')} action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelMetricsRefreshed')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaRecalculate')}</Button></MutationForm>
         </div>
         <Panel title={t('research.fichaCurrentFundamentals')}><TtmPanel ttm={data.ttm} locale={locale} /></Panel>
         <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
@@ -1826,7 +1826,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
     const model = await viewData('model');
     return (
       <div className="space-y-5">
-        <MutationForm action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelGenerated')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaGenerateModel')}</Button></MutationForm>
+        <MutationForm aria-label={t('research.fichaGenerateModelFormAria')} action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelGenerated')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaGenerateModel')}</Button></MutationForm>
         <LongTermModelPanel model={model?.status === 'not_generated' ? null : model} ticker={ticker} t={t} locale={locale} />
       </div>
     );
@@ -1841,7 +1841,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
     const moat = await viewData('moat');
     return (
       <div className="space-y-5">
-        <MutationForm action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaMoatRefreshed')}><Button type="submit" variant="outline"><ShieldCheck className="mr-2 h-4 w-4" />{t('research.fichaReevaluateEvidence')}</Button></MutationForm>
+        <MutationForm aria-label={t('research.fichaMoatFormAria')} action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaMoatRefreshed')}><Button type="submit" variant="outline"><ShieldCheck className="mr-2 h-4 w-4" />{t('research.fichaReevaluateEvidence')}</Button></MutationForm>
         <MoatClassificationPanel moat={moat} ti={t} locale={locale} />
         <MoatChecklistPanel moat={moat} ti={t} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -1937,8 +1937,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{t('research.fichaAddSource')}</summary>
           <div className="mt-4">
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          <Panel title={t('research.fichaUploadPrimarySource')}><MutationForm action={importResearchDocumentFile} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocUploaded')}><input type="hidden" name="ticker" value={ticker} /><Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /><FileUploadInput name="file" required /><Button type="submit">{t('research.fichaUpload')}</Button></MutationForm></Panel>
-          <Panel title={t('research.fichaImportFromUrl')}><MutationForm action={importResearchDocumentUrl} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocImported')}><input type="hidden" name="ticker" value={ticker} /><Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /><Input className="min-h-11" name="url" type="url" placeholder="https://..." required /><Input className="min-h-11" name="source_type" placeholder="sec_filing / investor_relations" defaultValue="url" /><Button type="submit">{t('research.fichaImport')}</Button></MutationForm></Panel>
+          <Panel title={t('research.fichaUploadPrimarySource')}><MutationForm aria-label={t('research.fichaUploadFormAria')} action={importResearchDocumentFile} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocUploaded')}><input type="hidden" name="ticker" value={ticker} /><Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /><FileUploadInput name="file" required /><Button type="submit">{t('research.fichaUpload')}</Button></MutationForm></Panel>
+          <Panel title={t('research.fichaImportFromUrl')}><MutationForm aria-label={t('research.fichaImportUrlFormAria')} action={importResearchDocumentUrl} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocImported')}><input type="hidden" name="ticker" value={ticker} /><Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /><Input className="min-h-11" name="url" type="url" placeholder="https://..." required /><Input className="min-h-11" name="source_type" placeholder="sec_filing / investor_relations" defaultValue="url" /><Button type="submit">{t('research.fichaImport')}</Button></MutationForm></Panel>
         </div>
           </div>
         </details>
@@ -2038,7 +2038,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
           {/* Sin chat propio: los atajos y el campo abren el Cerebro (panel
               global) con el ticker puesto, con su contexto de página e historial. */}
           <ChatIntentLinks ticker={ticker} />
-          <BrainAskForm ticker={ticker} />
+          <BrainAskForm locale={locale} ticker={ticker} />
         </Panel>
       </div>
     );
