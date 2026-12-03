@@ -322,6 +322,17 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
     });
 
+    it('cartera vacía: la tarjeta enlaza al alta (misma salida que la gemela de watchlist)', async () => {
+        // El copy invita («Añade tu primera inversión») y antes no había botón:
+        // una pantalla sin salida si la escalera ya se retiró. El alta vive en
+        // /portfolio (?anadir=1 la abre al llegar), no en un diálogo aquí.
+        setup();
+        await renderHome();
+        const empty = screen.getByText(/Todavía no tienes posiciones/);
+        const cta = within(empty.parentElement as HTMLElement).getByRole('link', { name: 'Añadir inversión' });
+        expect(cta).toHaveAttribute('href', '/portfolio?anadir=1');
+    });
+
     it('con cartera: el paso 4 se marca con posición y alerta, y la siguiente acción es la watchlist', async () => {
         setup({
             portfolio: summary([holding('AAA')]),

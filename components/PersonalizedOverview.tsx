@@ -867,7 +867,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                             </IntentLink>
                         </div>
                     ) : (
-                        <p className="text-sm text-gray-400">{t('home.portfolio.empty')}</p>
+                        <div className="text-center py-8">
+                            <p className="text-sm text-gray-400">{t('home.portfolio.empty')}</p>
+                            {/* Misma salida que la tarjeta gemela de watchlist y que /risk:
+                                el alta vive en /portfolio (?anadir=1 la abre al llegar), así
+                                la primera posición se registra donde la lista se refresca. */}
+                            <IntentLink href="/portfolio?anadir=1" className="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-blue-400/30 px-4 text-sm text-blue-400 hover:bg-blue-950/30">
+                                {t('portfolio.addButton.label')}
+                            </IntentLink>
+                        </div>
                     )}
                 </CardContent>
             </Card>
