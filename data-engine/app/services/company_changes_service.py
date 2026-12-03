@@ -7,6 +7,7 @@ la aporta el cliente (``since``); aqui no se guarda estado.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -19,6 +20,47 @@ from app.services.news_headline_translation import display_translation, original
 from app.services.thesis_change_identity import ChangeItem, group_change_items
 
 MAX_ITEMS = 8
+
+_PERIOD_FY = re.compile(r"^FY\s*(\d{4})$", re.IGNORECASE)
+_PERIOD_Q = re.compile(r"^Q([1-4])\s*(\d{4})$", re.IGNORECASE)
+
+
+def _period_slot(period: str | None) -> tuple[str, int] | None:
+    """(tipo, indice) de un periodo: FY2025 -> ("FY", 2025); Q3 2026 -> ("Q", 2026*4+2).
+
+    Periodo que no se reconoce -> None: no se sabe a que distancia esta de otro.
+    """
+    text = (period or "").strip()
+    if m := _PERIOD_FY.match(text):
+        return "FY", int(m.group(1))
+    if m := _PERIOD_Q.match(text):
+        return "Q", int(m.group(2)) * 4 + int(m.group(1)) - 1
+    return None
+
+
+def _previous_comparable(new_period: str, history: list[Any]) -> Any | None:
+    """El periodo anterior comparable: mismo tipo y como mucho un anio antes.
+
+    Antes se tomaba el ultimo dato guardado, fuese del periodo que fuese: si un
+    relleno historico cargaba FY2013 despues, "desde tu ultima visita" comparaba
+    FY2023 con FY2013. Ahora el anterior es el periodo inmediatamente previo
+    (FY-1 o hasta 4 trimestres atras); si no existe, es dato nuevo (None), no
+    un salto de decada.
+    """
+    new_slot = _period_slot(new_period)
+    if new_slot is None:
+        return None
+    kind, idx = new_slot
+    span = 1 if kind == "FY" else 4
+    best: Any | None = None
+    best_idx = -1
+    for row in history:  # history viene del mas reciente al mas antiguo guardado
+        slot = _period_slot(row.period)
+        if slot is None or slot[0] != kind or not (idx - span <= slot[1] < idx):
+            continue
+        if slot[1] > best_idx:
+            best, best_idx = row, slot[1]
+    return best
 
 
 def _aware(value: datetime) -> datetime:
@@ -119,8 +161,8 @@ def _metric_changes(
 ) -> list[dict[str, Any]]:
     """Por métrica: el último dato guardado después de ``since`` y el que había antes.
 
-    Si antes existía el mismo periodo, ese es el anterior (una revisión); si no, el último
-    periodo que ya conocías. Sin dato previo, ``anterior`` es None (dato nuevo, no un cambio).
+    Si antes existía el mismo periodo, ese es el anterior (una revisión); si no, el periodo inmediatamente
+    anterior y comparable (mismo tipo, como mucho un año antes), nunca uno lejano. Sin dato previo, ``anterior`` es None (dato nuevo, no un cambio).
     """
     if not metrics:
         return []
@@ -177,9 +219,11 @@ def _metric_changes(
         if new is None:
             continue
         hist = history.get(metric, [])
-        # Mismo criterio que antes: revision del mismo periodo si existe
-        # (primera en el orden), si no el ultimo dato conocido.
-        old = next((r for r in hist if r.period == new.period), None) or (hist[0] if hist else None)
+        # Revision del mismo periodo si existe (primera en el orden); si no, el
+        # periodo inmediatamente anterior y comparable, nunca uno lejano.
+        old = next((r for r in hist if r.period == new.period), None) or _previous_comparable(
+            new.period, hist
+        )
         out.append(
             {
                 "metric": metric,
