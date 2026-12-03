@@ -283,3 +283,101 @@ def test_purchase_fallback_keeps_plan_before_bounded_dca_candidates(db):
     assert "300,00 EUR" in response.answer
     assert "no cotizaciones en directo" in response.answer
     assert "1 oct 2026" in response.answer
+
+
+def test_unit_mismatch_probe_8_percent_vs_8_de_octubre():
+    from app.services.personal_answer import unit_mismatched_numbers as um
+
+    ctx = "POOL vale 4.000 EUR con un 25 % de margen. Fecha 8 de octubre. Deuda 5 millones."
+    assert um("El margen es del 8 %.", ctx) == [8.0]  # el 8 del contexto es una fecha
+    assert um("El margen es del 25 %.", ctx) == []
+    assert um("POOL vale 4.000 EUR.", ctx) == []
+    assert um("POOL vale 4.000 %.", ctx) == [4000.0]  # misma cifra, otra unidad
+    assert um("Deuda de 5 mil millones.", ctx) == [5.0]  # escala distinta
+    assert um("Deuda de 5 millones.", ctx) == []
+    assert um("Deuda de 5 euros.", ctx) == [5.0]
+    assert um("Hay 8 valores el 8 de octubre.", ctx) == []  # sin unidad: no se mide
+
+
+def test_unit_mismatch_unit_words_tolerance_and_signs():
+    from app.services.personal_answer import unit_mismatched_numbers as um
+
+    assert um("margen del 25,1 %", "margen 25,0 %") == []  # tolerancia 0,5 %
+    assert um("margen del 26 %", "margen 25,0 %") == [26.0]
+    assert um("margen de 7 puntos", "subio 7 pp") == []
+    assert um("un 9 por ciento", "un 9 %") == []
+    assert um("caida del -7 %", "caida del 7 %") == []
+    assert um("coste de 3 $", "coste 3 USD") == []
+    assert um("coste de 3 dólares", "coste 3 EUR") == []
+    assert um("", "") == []
+    assert um("margen del 8 %", "") == [8.0]
+
+
+def test_unit_class_tags_are_stable():
+    from app.services.personal_answer import _unit_class
+
+    assert _unit_class("8 %", 2) == "pct"
+    assert _unit_class("8 pp", 2) == "pct"
+    assert _unit_class("8 puntos", 2) == "pct"
+    assert _unit_class("8 por ciento", 2) == "pct"
+    assert _unit_class("4 EUR", 2) == "moneda"
+    assert _unit_class("4 $", 2) == "moneda"
+    assert _unit_class("4 dólares", 2) == "moneda"
+    assert _unit_class("5 millones", 2) == "millones"
+    assert _unit_class("5 MILLONES", 2) == "millones"
+    assert _unit_class("5 mil millones", 2) == "mil millones"
+    assert _unit_class("8", 2) is None
+
+
+def test_unit_mismatch_tolerance_boundary_and_scan_order():
+    from app.services.personal_answer import unit_mismatched_numbers as um
+
+    # Justo en el borde de la tolerancia (0,5 % de 25,0 = 0,125): sigue anclada.
+    assert um("margen del 25,125 %", "margen 25,0 %") == []
+    # Una cifra sin unidad no frena el escaneo de las que vienen despues.
+    assert um("Hay 8 valores y un 9 % de riesgo.", "margen 25 %") == [9.0]
+
+
+def test_unit_mismatch_ignores_unparseable_numbers(monkeypatch):
+    import app.services.personal_answer as pa
+
+    monkeypatch.setattr(pa, "_parse_number", lambda _text: None)
+    assert pa.unit_mismatched_numbers("8 %", "8 %") == []
+
+
+def test_unit_mismatch_is_logged_without_changing_acceptance_or_content(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Tu mayor riesgo es la concentración: ASTS pesa 40,0 % (cartera) y un 7 % de riesgo extra.")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"  # la guarda real no cambia
+    assert "un 7 % de riesgo extra" in resp.answer
+    msgs = [r.getMessage() for r in caplog.records if r.name == "app.services.personal_answer"]
+    assert msgs == ["cerebro personal: cifra_unidad_no_anclada n=1 modelo=echo-model"]
+
+
+def test_unit_mismatch_silent_when_every_unit_figure_is_anchored(db, caplog):
+    import logging
+
+    provider = EchoProvider(reply="Tu mayor riesgo es la concentración: ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.WARNING, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok"
+    assert not [r for r in caplog.records if r.name == "app.services.personal_answer"]
+
+
+def test_unit_mismatch_measurement_failure_never_breaks_the_answer(db, caplog, monkeypatch):
+    import logging
+
+    from app.services import personal_answer as pa
+
+    def boom(answer, context_text):
+        raise RuntimeError("fallo")
+
+    monkeypatch.setattr(pa, "unit_mismatched_numbers", boom)
+    provider = EchoProvider(reply="Tu mayor riesgo es la concentración: ASTS pesa 40,0 % (cartera).")
+    with caplog.at_level(logging.ERROR, logger="app.services.personal_answer"):
+        resp = _ask(db, "¿qué riesgo tengo?", provider)
+    assert resp.llm_trace["grounding"] == "ok" and resp.answer.startswith("Tu mayor riesgo")
+    assert any(r.getMessage() == "cerebro personal: medicion_unidades_fallo" for r in caplog.records)

@@ -24,6 +24,7 @@ Ninguna rama inventa: lo que no está en GerarAI se dice («sin valor justo»,
 from __future__ import annotations
 
 import json
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -33,6 +34,8 @@ from sqlalchemy.orm import Session
 
 from app.schemas import ChatResponse
 from app.services.user_context import UserContext, _pct_en, build_user_context, pct_es
+
+logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "personal-context-v1"
 MAX_ANSWER_CHARS = 1600
@@ -216,6 +219,50 @@ def ungrounded_numbers(answer: str, context_text: str) -> list[float]:
         if not any(abs(target - c) <= max(0.011, 0.005 * c) for c in allowed):
             missing.append(value)
     return missing
+
+
+_UNIT_CLASS_RE = re.compile(
+    r"\s*(?:(%|pp\b|puntos\b|por ciento\b)|(€|\$|eur\b|usd\b|gbp\b|gbx\b|euros?\b|d[óo]lar(?:es)?\b)"
+    r"|(mil millones\b|millones\b))",
+    re.IGNORECASE,
+)
+
+
+def _unit_class(text: str, end: int) -> str | None:
+    match = _UNIT_CLASS_RE.match(text, end)
+    if not match:
+        return None
+    if match.group(1):
+        return "pct"
+    if match.group(2):
+        return "moneda"
+    return "millones" if match.group(3).lower() == "millones" else "mil millones"
+
+
+def unit_mismatched_numbers(answer: str, context_text: str) -> list[float]:
+    """Cifras de la respuesta con unidad que el contexto solo trae sin esa unidad.
+
+    ``ungrounded_numbers`` ancla por valor: «8 %» pasa si el contexto dice «8 de
+    octubre». Aqui una cifra con % / divisa / escala debe encontrar en el
+    contexto el mismo valor con la misma clase de unidad. Solo MIDE: la guarda
+    real no cambia. Devuelve valores, nunca texto.
+    """
+    anchored: list[tuple[float, str]] = []
+    for match in _NUMBER_RE.finditer(context_text or ""):
+        value = _parse_number(match.group(0))
+        unit = _unit_class(context_text, match.end())
+        if value is not None and unit:
+            anchored.append((abs(value), unit))
+    loose = []
+    for match in _NUMBER_RE.finditer(answer or ""):
+        value = _parse_number(match.group(0))
+        unit = _unit_class(answer, match.end())
+        if value is None or not unit:
+            continue
+        target = abs(value)
+        if not any(u == unit and abs(target - c) <= max(0.011, 0.005 * c) for c, u in anchored):
+            loose.append(value)
+    return loose
 
 
 def ungrounded_tickers(answer: str, context_text: str) -> list[str]:
@@ -659,6 +706,14 @@ async def answer_personal_question(
                                 "fallback_reason": "ungrounded" if text else "empty",
                                 "ungrounded_numbers": bad_numbers[:5], "ungrounded_tickers": bad_tickers[:5],
                                 "provider_calls": 1}, confidence=0.8)
+    try:
+        mismatched = unit_mismatched_numbers(text, context_text)
+        if mismatched:
+            # Medicion para decidir el endurecimiento: grep «cifra_unidad_no_anclada».
+            logger.warning("cerebro personal: cifra_unidad_no_anclada n=%s modelo=%s",
+                           len(mismatched), getattr(resp, "model", None) or "llm")
+    except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
+        logger.error("cerebro personal: medicion_unidades_fallo")
     return _response(text, ctx, intent, model=getattr(resp, "model", None) or "llm",
                      trace={**base_trace, "generated": True, "provider_calls": 1, "grounding": "ok"},
                      confidence=0.75)
