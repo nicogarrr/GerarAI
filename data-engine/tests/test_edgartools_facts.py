@@ -117,6 +117,26 @@ def test_10k_facts_map_to_canonical_metrics():
     assert usage["total_debt"]["2024-09-28"] == "DebtLongtermAndShorttermCombinedAmount"
 
 
+def test_capex_other_property_plant_alias_maps_to_capital_expenditure():
+    """LLY (y otros) migro el capex a PaymentsToAcquireOtherPropertyPlantAndEquipment.
+
+    Sin el alias, la tesis veia OCF reciente y capex de 2022: el DCF quedaba
+    en insufficient_data por `normalized_fcf_or_fcf_margin`.
+    """
+    data = _load_companyfacts()
+    us_gaap = data["facts"]["us-gaap"]
+    us_gaap["PaymentsToAcquireOtherPropertyPlantAndEquipment"] = us_gaap.pop(
+        "PaymentsToAcquirePropertyPlantAndEquipment"
+    )
+    facts, usage = facts_from_companyfacts(data, submissions=_load_submissions())
+    by_metric = _by_metric(facts)
+    assert by_metric["capital_expenditure"]["2024-09-28:FY"] == Decimal("-9447000000")
+    assert (
+        usage["capital_expenditure"]["2024-09-28"]
+        == "PaymentsToAcquireOtherPropertyPlantAndEquipment"
+    )
+
+
 def test_quarterly_facts_use_period_labels():
     facts, _usage = facts_from_companyfacts(_load_companyfacts(), submissions=_load_submissions())
     by_metric = _by_metric(facts)

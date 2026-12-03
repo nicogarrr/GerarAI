@@ -398,7 +398,8 @@ SEC_METRIC_MAP: list[tuple[str, list[str], str]] = [
     ("intangible_assets", SEC_INTANGIBLE_COMPONENTS,                                                                "USD"),
     ("operating_lease_liabilities", ["OperatingLeaseLiability", "OperatingLeaseLiabilityNoncurrent"],                "USD"),
     ("operating_cash_flow", ["NetCashProvidedByUsedInOperatingActivities"],                                         "USD"),
-    ("capital_expenditure", ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],          "USD"),
+    ("capital_expenditure", ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
+                             "PaymentsToAcquireOtherPropertyPlantAndEquipment"],                                        "USD"),
     # Leases financieros nuevos del periodo (adiciones de RoU): complemento del capex en
     # efectivo para flujos de inversión tipo hyperscalers (distinción cash capex vs leases).
     ("finance_lease_additions", ["RightOfUseAssetObtainedInExchangeForFinanceLeaseLiability"], "USD"),
