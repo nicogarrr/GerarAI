@@ -1,0 +1,182 @@
+"""Auditoria de homonimos SEC en fichas no elegibles (sin CIK, bolsa no US).
+
+Prod 3-dic-2026: 9 fichas BME con hechos SEC de un homonimo de EE. UU. (PRM de
+PRIM vs Perimeter, AMS vs American Shared, GCO vs Genesco...). La guarda #4528 vive
+dentro de refresh_from_sec, pero sec_eligible cierra el paso a esas fichas (sin CIK
+y bolsa no US), asi que nadie retiraba los hechos viejos. Tests sinteticos con la
+forma de los casos reales.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from app.models.entities import Base, Company, Document, FinancialFact
+from app.services import sec_fundamentals_backfill as backfill
+from app.services import tracked_financial_refresh as svc
+
+
+@pytest.fixture()
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    with factory() as session:
+        session.info["tenant_id"] = "tenant-test"
+        yield session
+
+
+def _company(db, ticker, name, *, exchange="BME", currency="EUR", cik=None):
+    row = Company(
+        ticker=ticker, name=name, exchange=exchange, currency=currency, sector="S", industry="I",
+        company_type="general", valuation_model="unassigned", special_sources=[],
+        special_risks=[], factor_tags=[], cik=cik,
+    )
+    db.add(row)
+    db.commit()
+    return row
+
+
+def _seed_sec(db, company, *, esef=False):
+    doc = Document(company_id=company.id, title=f"SEC XBRL facts - {company.ticker}", source_type="SEC",
+                   metadata_={"last_refreshed_at": "2026-10-01T10:00:00+00:00"})
+    db.add(doc)
+    db.commit()
+    db.add(FinancialFact(company_id=company.id, source_id=doc.id, metric="revenue", period="2025:FY",
+                         value=Decimal("650000000"), unit="USD", source_type="SEC"))
+    if esef:
+        edoc = Document(company_id=company.id, title=f"ESEF XBRL facts - {company.ticker}", source_type="ESEF")
+        db.add(edoc)
+        db.commit()
+        db.add(FinancialFact(company_id=company.id, source_id=edoc.id, metric="revenue", period="2025:FY",
+                             value=Decimal("1"), unit="EUR", source_type="ESEF"))
+    db.commit()
+
+
+def _facts(db, company, source_type):
+    return list(db.scalars(select(FinancialFact).where(
+        FinancialFact.company_id == company.id, FinancialFact.source_type == source_type)))
+
+
+def _fake(monkeypatch, entity, *, cik="0000000077", calls=None):
+    class _Fake:
+        async def cik_for_ticker(self, ticker, entity_name=None):
+            if calls is not None:
+                calls.append(ticker)
+            if isinstance(cik, Exception):
+                raise cik
+            return cik
+
+        async def company_facts(self, _cik):
+            return {"cik": 77, "entityName": entity, "facts": {}}
+
+    monkeypatch.setattr(svc, "SECClient", _Fake)
+
+
+@pytest.mark.parametrize(("ticker", "name", "sec_name"), [
+    ("PRM", "PRIM, S.A.", "Perimeter Solutions, Inc."),
+    ("AMS", "AMADEUS IT GROUP, S.A.", "American Shared Hospital Services"),
+    ("GCO", "GRUPO CATALANA OCCIDENTE, S.A.", "Genesco Inc."),
+])
+def test_homonym_sec_facts_are_retired_and_other_sources_survive(db, monkeypatch, ticker, name, sec_name):
+    company = _company(db, ticker, name)
+    _seed_sec(db, company, esef=True)
+    _fake(monkeypatch, sec_name)
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    db.expire_all()
+    assert result["reason"] == "sec_homonimo_retirado"
+    assert _facts(db, company, "SEC") == []
+    assert len(_facts(db, company, "ESEF")) == 1  # lo de otras fuentes no se toca
+
+
+def test_compatible_sec_entity_is_left_alone(db, monkeypatch):
+    company = _company(db, "XYZ", "Banco Alfa Industrias, S.A.")
+    _seed_sec(db, company)
+    _fake(monkeypatch, "BANCO ALFA INDUSTRIAS SA")
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "emisor_no_sec"
+    assert len(_facts(db, company, "SEC")) == 1
+
+
+@pytest.mark.parametrize("cik", [None, RuntimeError("red caida")])
+def test_unresolved_or_failing_sec_lookup_retires_nothing(db, monkeypatch, cik):
+    company = _company(db, "XYZ", "Alfa Industrias, S.A.")
+    _seed_sec(db, company)
+    _fake(monkeypatch, "Omega Solutions, Inc.", cik=cik)
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "emisor_no_sec"
+    assert len(_facts(db, company, "SEC")) == 1
+
+
+def test_company_without_sec_facts_never_hits_the_network(db, monkeypatch):
+    company = _company(db, "XYZ", "Alfa Industrias, S.A.")
+    calls: list[str] = []
+    _fake(monkeypatch, "Omega Solutions, Inc.", calls=calls)
+    assert asyncio.run(svc.refresh_free_financials(db, company))["reason"] == "emisor_no_sec"
+    assert calls == []
+
+
+def test_us_listing_and_companies_with_cik_are_not_audited(db, monkeypatch):
+    calls: list[str] = []
+    _fake(monkeypatch, "Omega Solutions, Inc.", calls=calls)
+    us = _company(db, "ABC", "ABC", exchange="NASDAQ", currency="USD")
+    _seed_sec(db, us)
+    assert not svc.needs_sec_identity_audit(db, us)
+    with_cik = _company(db, "DEF", "Alfa Industrias, S.A.", cik="0000000077")
+    _seed_sec(db, with_cik)
+    assert not svc.needs_sec_identity_audit(db, with_cik)
+    assert calls == []
+
+
+def test_backfill_candidates_include_only_foreign_suspects_with_sec_facts(db):
+    now = datetime(2026, 12, 3, 1, 0, tzinfo=UTC)
+    suspect = _company(db, "PRM", "PRIM, S.A.")
+    _seed_sec(db, suspect)
+    clean = _company(db, "CLN", "Limpia, S.A.")  # no US, sin hechos SEC: no entra
+    eligible_us = _company(db, "KO", "Coca-Cola", exchange="NYSE", currency="USD")
+    with_cik = _company(db, "DEF", "Con CIK, S.A.", cik="0000000077")
+    _seed_sec(db, with_cik)
+    ids = backfill._candidate_ids(db, now=now, limit=100)
+    assert suspect.id in ids and eligible_us.id in ids and with_cik.id in ids
+    assert clean.id not in ids
+
+
+def test_card_named_like_its_ticker_is_not_audited(db, monkeypatch):
+    """name == ticker (altas masivas UNKNOWN de prod: KEY, AHH...): la ficha no
+    aporta evidencia de identidad; retirar legitimos es peor que no limpiar."""
+    company = _company(db, "KEY", "KEY", exchange="UNKNOWN", currency="USD")
+    _seed_sec(db, company)
+    assert not svc.needs_sec_identity_audit(db, company)  # sin evidencia de identidad no se audita
+    calls: list[str] = []
+    _fake(monkeypatch, "KeyCorp", calls=calls)
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "emisor_no_sec"
+    assert len(_facts(db, company, "SEC")) == 1
+    assert calls == []  # ni siquiera resuelve: no hay nombre con el que contrastar
+
+
+def test_backfill_candidates_skip_cards_named_like_their_ticker(db):
+    now = datetime(2026, 12, 3, 1, 0, tzinfo=UTC)
+    unnamed = _company(db, "KEY", "KEY", exchange="UNKNOWN", currency="USD")
+    _seed_sec(db, unnamed)
+    named = _company(db, "PRM", "PRIM, S.A.")
+    _seed_sec(db, named)
+    ids = backfill._candidate_ids(db, now=now, limit=100)
+    assert named.id in ids
+    assert unnamed.id not in ids
+
+
+def test_retire_called_directly_with_ticker_named_card_touches_nothing(db, monkeypatch):
+    company = _company(db, "AHH", "AHH", exchange="UNKNOWN", currency="USD")
+    _seed_sec(db, company)
+    calls: list[str] = []
+    _fake(monkeypatch, "Armada Hoffler Properties, Inc.", calls=calls)
+    assert asyncio.run(svc.retire_sec_homonym_facts(db, company)) is False
+    assert calls == []
+    assert len(_facts(db, company, "SEC")) == 1

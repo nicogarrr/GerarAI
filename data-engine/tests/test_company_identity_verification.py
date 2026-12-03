@@ -84,3 +84,27 @@ def test_us_exchange_detection():
     assert not is_us_exchange("BOLSA MEXICANA DE VALORES")
     assert not is_us_exchange("LONDON STOCK EXCHANGE")
     assert not is_us_exchange(None)
+
+
+def test_single_token_legit_names_never_fail_identity():
+    # Regresión medida por el auditor en #6415 v2: rechazar «1 token vs nombre
+    # largo» aquí llegaba a TODOS los consumidores (compare_identities,
+    # reparación de CIK, sec_ticker, ticker_ambiguo y el camino de retiro) y
+    # marcaba como incompatibles fichas legítimas de un token. Estos casos NO
+    # deben fallar la identidad jamás.
+    assert names_compatible("BERKSHIRE HATHAWAY INC", "Berkshire")
+    assert names_compatible("AMAZON COM INC", "Amazon")
+    assert names_compatible("Meta Platforms, Inc.", "Meta")
+    assert names_compatible("JPMorgan Chase & Co", "JPMorgan")
+    assert names_compatible("ROGERS COMMUNICATIONS INC", "Rogers")
+    assert names_compatible("Toyota Motor Corp", "Toyota")
+    assert names_compatible("Spotify Technology S.A.", "Spotify")
+    assert names_compatible("KONINKLIJKE PHILIPS NV", "Philips")
+    assert names_compatible("Waste Connections, Inc.", "Waste Connections")
+    # Sigla única exacta: las coletillas no cuentan como tokens distintivos.
+    assert names_compatible("ASML HOLDING NV", "ASML")
+    # Clase de acción tampoco: «class» no es token distintivo de emisor.
+    assert names_compatible("Alphabet Inc.", "Alphabet Inc Class A")
+    # Riesgo conocido aceptado (documentado en company_identity_verification):
+    # un token subconjunto del nombre de un homónimo sigue pasando la guarda.
+    assert names_compatible("Santander Consumer USA Holdings Inc", "Santander")

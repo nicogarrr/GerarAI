@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
+from app.services.company_identity_verification import is_foreign_listing, sec_identity_mismatch
+from app.services.connectors.sec import SECClient
 from app.services.financial_ingestion_service import FinancialIngestionService
 
 
@@ -51,11 +53,72 @@ def sec_eligible(company: Company) -> bool:
     )
 
 
+def has_sec_facts(db: Session, company: Company) -> bool:
+    return bool(db.scalar(select(func.count(FinancialFact.id)).where(
+        FinancialFact.company_id == company.id, FinancialFact.source_type == "SEC",
+        *tenant_filters(db, FinancialFact),
+    )))
+
+
+def card_name_carries_identity(company: Company) -> bool:
+    """La razon social de la ficha aporta evidencia DISTINTA del ticker.
+
+    Con name == ticker (altas masivas sin nombre: 50 de las 208 fichas UNKNOWN
+    de prod, 3-dic-2026: KEY, AHH, AIHS...) la comparacion de nombres no puede
+    probar que unos hechos son de OTRO emisor, y retirar legitimos es peor que
+    no limpiar: la auditoria no toca esas fichas hasta que alguien las nombre.
+    """
+    name = (getattr(company, "name", "") or "").strip().upper()
+    return bool(name) and name != (getattr(company, "ticker", "") or "").strip().upper()
+
+
+def needs_sec_identity_audit(db: Session, company: Company) -> bool:
+    """Ficha no elegible para SEC (sin CIK, listado fuera de EE. UU.) que aun
+    guarda hechos SEC: pudieron entrar antes de la guarda de homonimos (#4528,
+    PRIM/Perimeter) y esa guarda solo corre dentro de refresh_from_sec, a la
+    que sec_eligible cierra el paso. Sin esta auditoria nadie los retira."""
+    return (
+        not company.cik
+        and is_foreign_listing(company.exchange)
+        and card_name_carries_identity(company)
+        and has_sec_facts(db, company)
+    )
+
+
+async def retire_sec_homonym_facts(db: Session, company: Company) -> bool:
+    """Retira los hechos SEC de la ficha SOLO si la SEC prueba que son de otro
+    emisor (razon social incompatible con la ficha). Fail closed: sin CIK para
+    el ticker, error de red, nombre compatible o ficha cuyo nombre es el propio
+    ticker (sin evidencia de identidad) no se toca nada."""
+    if not card_name_carries_identity(company):
+        return False
+    ticker = company.ticker.upper()
+    try:
+        sec = SECClient()
+        cik = await sec.cik_for_ticker(ticker, entity_name=str(company.name or ""))
+        if not cik:
+            return False
+        facts = await sec.company_facts(cik)
+    except Exception:
+        return False
+    problem = sec_identity_mismatch(
+        company_name=company.name,
+        exchange=company.exchange,
+        sec_entity_name=str(facts.get("entityName") or ""),
+    )
+    if not problem:
+        return False
+    FinancialIngestionService()._retire_foreign_sec_data(db, company, ticker, str(cik).zfill(10))
+    return True
+
+
 async def refresh_free_financials(db: Session, company: Company, *, now: datetime | None = None) -> dict:
     now = now or datetime.now(UTC)
     previous = last_sec_refresh(db, company)
     base = {"provider": "SEC", "last_refreshed_at": previous.isoformat() if previous else None, "facts_imported": 0}
     if not sec_eligible(company):
+        if needs_sec_identity_audit(db, company) and await retire_sec_homonym_facts(db, company):
+            return {**base, "status": "skipped", "reason": "sec_homonimo_retirado"}
         return {**base, "status": "skipped", "reason": "emisor_no_sec"}
     stored = int(db.scalar(select(func.count(FinancialFact.id)).where(
         FinancialFact.company_id == company.id, FinancialFact.source_type == "SEC",

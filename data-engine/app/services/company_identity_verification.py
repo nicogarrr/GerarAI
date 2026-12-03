@@ -30,6 +30,8 @@ _LEGAL_SUFFIXES = {
     "inc", "corp", "corporation", "co", "company", "ltd", "llc", "lp", "plc",
     "sa", "saa", "sab", "sapi", "cv", "se", "nv", "ag", "spa", "srl", "bv",
     "de", "the", "group", "holdings", "holding", "international", "intl",
+    # «class» es marcador de clase de acción (Alphabet Inc Class A), no de emisor.
+    "class",
 }
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -60,6 +62,13 @@ def names_compatible(sec_name: str, provider_name: str) -> bool:
         return False
     overlap = a & b
     shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    # Riesgo conocido aceptado (#6415, dry-run con nombres de prod): un nombre
+    # de un token subconjunto del de un homónimo («Santander» vs «Santander
+    # Consumer USA Holdings») pasa la guarda. Rechazarlo aquí rompió fichas
+    # legítimas de un token (Berkshire, Amazon, Meta, Toyota, Philips...) en
+    # TODOS los consumidores (regresión medida por el auditor en v2), y
+    # endurecerlo solo en sec_identity_mismatch rompería refrescos 20-F
+    # legítimos («Toyota» es subconjunto de «Toyota Motor Corp»).
     if shorter and shorter <= longer:
         return True
     return bool(overlap) and len(overlap) >= 2 and len(overlap) >= (2 * min(len(a), len(b)) + 2) // 3
