@@ -21,6 +21,10 @@ describe('Company paper trades action', () => {
         mocks.request.mockRejectedValue(new AppError('sin sesión', 'UNAUTHORIZED', 401));
         await expect(getCompanyPaperTrades('TEST')).rejects.toThrow('sin sesión');
     });
+    it('tampoco esconde un 403: acceso denegado se relanza, nunca se pinta como fallo de datos', async () => {
+        mocks.request.mockRejectedValue(new AppError('prohibido', 'FORBIDDEN', 403));
+        await expect(getCompanyPaperTrades('TEST')).rejects.toThrow('prohibido');
+    });
 });
 
 describe('Paper trading actions con AppError serializado (sin statusCode)', () => {
@@ -40,3 +44,7 @@ describe('Paper trading actions con AppError serializado (sin statusCode)', () =
         expect(await getPaperTrading()).toEqual({ trades: [], score: { groups: [] }, error: 'No se pudo cargar la cartera simulada.' });
     });
 });
+    it('la cartera relanza un 403: no se declara "error de carga" lo que es acceso denegado', async () => {
+        mocks.request.mockRejectedValue(new AppError('prohibido', 'RESEARCH_API_ERROR', 403));
+        await expect(getPaperTrading()).rejects.toThrow('prohibido');
+    });
