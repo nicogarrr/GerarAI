@@ -112,14 +112,26 @@ _COMMON_WORD_TICKERS = {
 _FINANCE_WORDS = re.compile(
     r"^(stocks?|shares?|equity|earnings|dividends?|guidance|ipo|trading|trades?|traded|halted|"
     r"buybacks?|repurchase|upgrade[sd]?|downgrade[sd]?|analysts?|revenue|quarterly|eps|"
-    r"acciones|bolsa|resultados|dividendo)$",
+    r"results?|profits?|premarket|postmarket|afterhours|"
+    r"acciones|bolsa|resultados|dividendo|beneficios?|ganancias)$",
     flags=re.IGNORECASE,
 )
+# Verbos de movimiento de precio: solo cuentan como contexto con una CIFRA
+# DE MERCADO (% o divisa: «5%», «$300») en la ventana de proximidad. Sueltos
+# colaban basura («TREE FALLS ON POWER LINE», «HOME PRICES FALL IN OCTOBER»)
+# y con numero desnudo tambien («TREE FALLS ON 2 HOMES», «BALL DROPS AT
+# 12:00», «SNOW FALLS ACROSS 12 STATES» — NO-FAV auditor, 3-dic-2026).
+_MOVEMENT_WORDS = re.compile(
+    r"^(rises|rose|falls?|fell|jumps?|surges?|drops?|gains?|slumps?|slides|"
+    r"rallies|soars|plunges|tumbles|sube|suben|cae|caen|repunt[ao]n?)$",
+    flags=re.IGNORECASE,
+)
+_FIGURE_TOKEN = re.compile(r"^[+\-]?([$€£]\d[\d.,]*|\d[\d.,]*%)$")
 _TARGET_ANCHOR = re.compile(r"^(price|precio)$", flags=re.IGNORECASE)
 # «target» suelto NO es evidencia: «CB Target J. Cobbins» (cornerback de
 # fútbol americano) vinculaba una noticia deportiva a Chubb (CB). Solo vale la
 # locución «price target» / «precio objetivo».
-_WORD = re.compile(r"[\w$&.\-]+")
+_WORD = re.compile(r"[\w$&.\-%]+")  # % dentro del token: «5%» es cifra de mercado, no «5»
 _PROXIMITY_WORDS = 3
 
 EVIDENCE_STRONG = 3  # cashtag o «(NYSE: X)»
@@ -144,10 +156,17 @@ def _near_finance_word(ticker: str, text: str) -> bool:
         if w != ticker:
             continue
         lo, hi = max(0, i - _PROXIMITY_WORDS), min(len(words), i + _PROXIMITY_WORDS + 1)
-        for j, x in enumerate(words[lo:hi], start=lo):
+        window = words[lo:hi]
+        has_figure = any(
+            k != i and _FIGURE_TOKEN.match(y)
+            for k, y in enumerate(window, start=lo)
+        )
+        for j, x in enumerate(window, start=lo):
             if j == i:
                 continue
             if _FINANCE_WORDS.match(x):
+                return True
+            if has_figure and _MOVEMENT_WORDS.match(x):
                 return True
             # «target»/«objetivo» solo cuenta como locución financiera:
             #  - «price target» / «precio objetivo» (ancla delante),
@@ -181,11 +200,23 @@ def _ticker_evidence_level(ticker: str, name: str | None, text: str) -> int:
         return 0 if fails_strict_name(ticker, text) else EVIDENCE_NAME
     if not re.search(rf"(?<![\w$]){tk}(?![\w])", text):
         return 0
+    common_word_name_matched = False
     for token in re.findall(r"[A-Za-z][A-Za-z.&'-]+", name or ""):
         if token.lower().strip(".") in _NAME_NOISE or len(token) < 4:
             continue
         if re.search(rf"\b{re.escape(token)}\b", text, flags=re.IGNORECASE):
+            # Token de nombre que es a su vez palabra comun («Alto» de Alto
+            # Ingredients, «Bill» de BILL Holdings, «Echo»): en un titular en
+            # mayusculas casa con la palabra corriente («ALTO DESEMPLEO...")
+            # y la rama de nombre vinculaba sin mas. Misma regla que para la
+            # sigla: vale como evidencia solo con proximidad financiera; si
+            # otro token NO comun del nombre tambien casa, ese decide.
+            if token.upper() in _COMMON_WORD_TICKERS:
+                common_word_name_matched = True
+                continue
             return EVIDENCE_NAME
+    if common_word_name_matched:
+        return EVIDENCE_CONTEXT if _near_finance_word(ticker, text) else 0
     if ticker.upper() in _AMBIGUOUS_TICKERS or len(ticker) == 1:
         return 0
     if len(ticker) >= 4:
