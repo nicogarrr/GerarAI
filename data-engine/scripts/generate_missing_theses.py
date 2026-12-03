@@ -112,6 +112,7 @@ def generate_targets(
     *,
     approve: bool,
     max_abs_margin: float = DEFAULT_MAX_ABS_MARGIN,
+    force_new_version: bool = False,
 ) -> dict:
     service = ThesisService()
     generated: list[dict] = []
@@ -120,7 +121,9 @@ def generate_targets(
     for target in targets:
         ticker = target["ticker"]
         try:
-            thesis = service.generate(db, ticker)
+            thesis = service.generate(
+                db, ticker, force_new_version=force_new_version
+            )
             row = {
                 "ticker": ticker,
                 "thesis_id": thesis.id,
@@ -170,6 +173,14 @@ def main() -> None:
         default=DEFAULT_MAX_ABS_MARGIN,
         help=f"Tope de |margen| para aprobar (por defecto {DEFAULT_MAX_ABS_MARGIN:g})",
     )
+    parser.add_argument(
+        "--force-new-version",
+        action="store_true",
+        help=(
+            "Regenera aunque la firma de insufficient_data no cambie. Útil tras "
+            "ingerir hechos nuevos que el fingerprint antiguo no veía."
+        ),
+    )
     args = parser.parse_args()
 
     tickers = {t.strip().upper() for t in args.tickers.split(",") if t.strip()} or None
@@ -200,6 +211,7 @@ def main() -> None:
                     targets,
                     approve=args.approve,
                     max_abs_margin=args.max_abs_margin,
+                    force_new_version=args.force_new_version,
                 )
             )
         print(json.dumps(result, ensure_ascii=False, indent=1))
