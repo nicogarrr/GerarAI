@@ -68,13 +68,13 @@ def test_missing_reason_stays_generic_without_cik(db):
 
 
 def test_page_out_of_range_with_documents_keeps_generic_reason(db):
-    doc(db, "2026-09-30", n=1)
+    doc(db, "2026-09-30", form="10-Q", n=1)
     company = db.get(Company, db.info["company_id"])
     company.cik = "0000320193"
     db.flush()
-    result = comparison(db, db.info["company_id"], "10-K", 5)
+    result = comparison(db, db.info["company_id"], "10-Q", 5)
     assert result["status"] == "insufficient_data"
-    assert result["reason"] == "Sin 10-K oficial de la SEC guardado para esta empresa."
+    assert result["reason"] == "Sin 10-Q oficial de la SEC guardado para esta empresa."
 
 
 def test_pairs_annual_figures_with_source_and_derived_change(db):
