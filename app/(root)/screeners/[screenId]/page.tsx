@@ -123,6 +123,7 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
                   <span className="text-gray-300">
                     {screenCriterionMetricLabel(criterion.left, locale)} {criterion.operator} {formatScreenCriterionRight(criterion.right, locale)}
                   </span>
+                  {criterion.extraordinary ? <span className="text-amber-300">· {t('screener.extraordinaryValue')}</span> : null}
                 </div>
               ))}
             </div>

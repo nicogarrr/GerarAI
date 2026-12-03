@@ -159,6 +159,24 @@ describe('/screeners/[screenId]: cobertura de ramas', () => {
     expect(html.match(/NO CUMPLE/g)).toHaveLength(1);
   });
 
+  it('marca «valor extraordinario» el criterio con valor fuera de lo plausible y sigue cumpliendo', async () => {
+    mocks.runSavedScreen.mockResolvedValueOnce(resultOf({
+      company_count: 2,
+      match_count: 2,
+      results: [
+        rowOf({ matched: true, criteria: [
+          { left: 'net_margin', operator: '>=', right: '0.15', passed: true, left_value: '3.951', extraordinary: true },
+        ] }),
+        rowOf({ company_id: 12, ticker: 'BBB', name: 'Beta', matched: true, criteria: [
+          { left: 'net_margin', operator: '>=', right: '0.15', passed: true, left_value: '0.2' },
+        ] }),
+      ],
+    }));
+    const html = await renderPage('1');
+    expect(html.match(/valor extraordinario/g)).toHaveLength(1);
+    expect(html.match(/CUMPLE/g)).toHaveLength(2);
+  });
+
   it('generateMetadata usa el título propio de filtro guardado', async () => {
     const metadata = await generateMetadata();
     expect(metadata.title).toBe('Resultados del filtro guardado');

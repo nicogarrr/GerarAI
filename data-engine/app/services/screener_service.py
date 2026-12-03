@@ -32,6 +32,7 @@ from app.models import (
     SavedScreen,
     SavedScreenMatch,
 )
+from app.services.metric_plausibility import is_extraordinary
 from app.services.review_alert_service import ReviewAlertService
 from app.services.screener_context_metrics import context_metrics_with_data, context_observations
 
@@ -597,14 +598,17 @@ class ScreenerService:
                     left_value = left.evaluate(values)
                     right_value = right.evaluate(values)
                     passed = COMPARATORS[criterion["operator"]](left_value, right_value)
-                    criterion_results.append(
-                        {
-                            **criterion,
-                            "left_value": str(left_value),
-                            "right_value": str(right_value),
-                            "passed": passed,
-                        }
-                    )
+                    criterion_entry: dict[str, Any] = {
+                        **criterion,
+                        "left_value": str(left_value),
+                        "right_value": str(right_value),
+                        "passed": passed,
+                    }
+                    # El valor extremo sigue cumpliendo y visible; la marca
+                    # solo pide a la UI etiquetarlo como extraordinario.
+                    if is_extraordinary(criterion["left"], left_value):
+                        criterion_entry["extraordinary"] = True
+                    criterion_results.append(criterion_entry)
                 except MissingVariables as exc:
                     expanded = self._expand_missing(exc.names, definitions, values)
                     criteria_missing.update(expanded)
