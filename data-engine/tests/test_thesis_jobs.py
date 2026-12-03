@@ -1151,3 +1151,45 @@ def test_expertos_ran_before_solo_si_no_hay_refresco_gratis(monkeypatch):
     assert _ran_before_for(monkeypatch, {"tracked": True}) == [False]
     assert _ran_before_for(monkeypatch, {"universe_sweep": True}, "MSFT") == [False]
     assert _ran_before_for(monkeypatch, {}, "NVDA") == [True]
+
+
+def _run_with_autopublish_spy(monkeypatch, extra_payload, ticker, spy_raises=False):
+    import sys
+    from types import SimpleNamespace
+
+    import app.services.thesis_approval_service as approval
+
+    seen = []
+
+    async def refresh(db, company):
+        return {"status": "ok"}
+
+    monkeypatch.setitem(sys.modules, "app.services.tracked_financial_refresh", SimpleNamespace(refresh_free_financials=refresh))
+
+    def spy(db, thesis):
+        seen.append(thesis.id)
+        if spy_raises:
+            raise RuntimeError("boom")
+        return True
+
+    monkeypatch.setattr(approval, "auto_publish_swept_thesis", spy)
+    monkeypatch.setattr(ThesisService, "generate", lambda self, db, t, force_new_version=False, phase_callback=None, **kw: _fake_generate(thesis_id=21)(self, db, t, force_new_version, phase_callback))
+    run, _ = _enqueue_without_dispatch(monkeypatch, ticker=ticker)
+    if extra_payload:
+        with SessionLocal() as db:
+            stored = db.get(WorkflowRun, run.id)
+            stored.input_payload = {**stored.input_payload, **extra_payload}
+            db.commit()
+    jobs.run_thesis_job(run.id)
+    with SessionLocal() as db:
+        return seen, db.get(WorkflowRun, run.id).status
+
+
+def test_autopublicacion_solo_en_corridas_del_barrido(monkeypatch):
+    assert _run_with_autopublish_spy(monkeypatch, {"universe_sweep": True}, "AAPL") == ([21], "succeeded")
+    assert _run_with_autopublish_spy(monkeypatch, {"tracked": True}, "MSFT") == ([], "succeeded")
+    assert _run_with_autopublish_spy(monkeypatch, {}, "NVDA") == ([], "succeeded")
+
+
+def test_fallo_de_la_autopublicacion_no_rompe_el_run(monkeypatch):
+    assert _run_with_autopublish_spy(monkeypatch, {"universe_sweep": True}, "AMZN", spy_raises=True) == ([21], "succeeded")

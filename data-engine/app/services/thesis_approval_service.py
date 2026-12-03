@@ -23,6 +23,8 @@ inyectable vía monkeypatch (mismo patrón que ``test_telegram_notifications``).
 
 from __future__ import annotations
 
+import logging
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -48,6 +50,46 @@ DECISIONS = (DECISION_APPROVE, DECISION_REJECT)
 TELEGRAM_TEXT_LIMIT = 4096
 
 STATUS_PUBLISHED = "published"
+
+logger = logging.getLogger(__name__)
+
+# Autopublicacion guardada de las tesis del barrido del universo (decision de
+# Nico, 3-dic-2026, opcion B). Mismas guardas que `generate_missing_theses
+# --approve`: solo `final` y |margen de seguridad| acotado. Nunca draft,
+# insufficient_data ni draft_failed_audit; apply_approval_decision conserva
+# ademas sus propias guardas (inputs inferidos, version vigente).
+AUTO_PUBLISH_MAX_ABS_MARGIN = 1.0
+AUTO_PUBLISH_VIA = "universe-sweep"
+
+
+def auto_publish_enabled() -> bool:
+    """Interruptor: THESIS_SWEEP_AUTOPUBLISH=0/false/off/no lo apaga (defecto: activo)."""
+    raw = os.environ.get("THESIS_SWEEP_AUTOPUBLISH")
+    if raw is None:
+        return True
+    return raw.strip().lower() not in {"0", "false", "off", "no"}
+
+
+def auto_publish_swept_thesis(db: Session, thesis: ThesisVersion) -> bool:
+    """Publica la tesis recien generada por el barrido si pasa las guardas.
+
+    Devuelve True solo si quedo publicada. Nunca lanza: un fallo se registra y
+    la tesis queda como estaba (aprobable a mano o con bulk_approve_theses).
+    """
+    try:
+        if not auto_publish_enabled():
+            return False
+        if thesis.status != "final":
+            return False
+        margin = thesis.margin_of_safety
+        if margin is None or abs(float(margin)) > AUTO_PUBLISH_MAX_ABS_MARGIN:
+            return False
+        apply_approval_decision(db, thesis.id, DECISION_APPROVE, via=AUTO_PUBLISH_VIA)
+        return True
+    except Exception as exc:  # noqa: BLE001 - la tesis ya esta confirmada
+        db.rollback()
+        logger.warning("autopublicacion del barrido omitida: %s", type(exc).__name__)
+        return False
 STATUS_CHANGES_REQUESTED = "changes_requested"
 SECTION_PENDING = "pending"
 
