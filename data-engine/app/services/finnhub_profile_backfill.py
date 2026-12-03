@@ -300,6 +300,10 @@ class FinnhubProfileBackfill:
             if changed:
                 db.add(company)
             stats["ok" if profile else "sin_datos"] += 1
+            # Un commit por empresa: el Document es su marca de reanudacion, asi
+            # que lo hecho sobrevive a un corte de conexion posterior y ninguna
+            # transaccion queda abierta durante las llamadas de red siguientes.
+            db.commit()
 
         db.commit()
         result = {
