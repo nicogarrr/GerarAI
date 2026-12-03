@@ -670,7 +670,7 @@ class ThesisEvidenceService:
         document = self._get_or_create_document(
             db,
             company,
-            title=f"SEC XBRL companyfacts - {company.ticker}",
+            title=f"SEC XBRL companyfacts - {company.ticker.upper()}",
             source_type="SEC",
             source_url=(
                 f"https://data.sec.gov/api/xbrl/companyfacts/CIK{str(cik).zfill(10)}.json"

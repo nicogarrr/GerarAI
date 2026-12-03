@@ -213,3 +213,39 @@ def test_backfill_with_sec_respeta_aislamiento_de_tenant(db):
     otro.close()
     ids = backfill._candidate_ids(db, now=now, limit=100)
     assert suspect.id not in ids
+
+
+def test_empty_name_card_is_not_sec_eligible(db):
+    """Reserva auditor 1 (#6470): quitar bool(name) de card_name_carries_identity
+    sobrevivía; nombre vacío + UNKNOWN+USD sin CIK no debe entrar en SEC."""
+    company = _company(db, "EPT", "", exchange="UNKNOWN", currency="USD")
+    assert not svc.sec_eligible(company)
+
+
+def test_backfill_with_sec_filtro_explicito_de_tenant(db):
+    """Reserva auditor 3 (#6476): el with_sec del backfill lleva tenant_filters
+    EXPLÍCITO; con la criteria automática de sesión desactivada
+    (include_all_tenants) es lo único que oculta el hecho de otro tenant."""
+    from sqlalchemy.orm import sessionmaker
+
+    now = datetime(2026, 12, 3, 1, 0, tzinfo=UTC)
+    suspect = _company(db, "PRM", "PRIM, S.A.")
+    otro = sessionmaker(bind=db.get_bind(), autoflush=False, autocommit=False, expire_on_commit=False)()
+    otro.info["tenant_id"] = 999999
+    doc = Document(company_id=suspect.id, title="SEC XBRL facts - PRM", source_type="SEC")
+    otro.add(doc)
+    otro.commit()
+    otro.add(FinancialFact(
+        company_id=suspect.id, source_id=doc.id, metric="revenue", period="2025:FY",
+        value=Decimal("1"), unit="USD", source_type="SEC",
+    ))
+    otro.commit()
+    otro.close()
+    s = sessionmaker(
+        bind=db.get_bind(), autoflush=False, autocommit=False, expire_on_commit=False,
+        execution_options={"include_all_tenants": True},
+    )()
+    s.info["tenant_id"] = "tenant-test"
+    ids = backfill._candidate_ids(s, now=now, limit=100)
+    assert suspect.id not in ids
+    s.close()

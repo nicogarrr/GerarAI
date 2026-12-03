@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
-from sqlalchemy import delete, insert, or_, select, tuple_
+from sqlalchemy import delete, func, insert, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.errors import redact_secrets
@@ -3957,14 +3957,19 @@ class FinancialIngestionService:
         3-dic-2026). El documento queda como contenedor vacío; lo que
         contamina son los hechos.
         """
+        # Comparación en mayúsculas: la ficha puede guardar el ticker en
+        # minúscula (el modelo no lo normaliza; solo las altas por API lo
+        # hacen) y el documento del camino tesis se tituló con ese ticker tal
+        # cual (reserva del auditor 3 sobre #6472).
+        ticker_upper = (ticker or "").strip().upper()
         documents = db.scalars(
             select(Document).where(
                 Document.company_id == company.id,
                 Document.source_type == "SEC",
-                Document.title.in_(
+                func.upper(Document.title).in_(
                     (
-                        f"SEC XBRL facts - {ticker}",
-                        f"SEC XBRL companyfacts - {ticker}",
+                        f"SEC XBRL FACTS - {ticker_upper}",
+                        f"SEC XBRL COMPANYFACTS - {ticker_upper}",
                     )
                 ),
             )
