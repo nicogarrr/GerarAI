@@ -341,7 +341,12 @@ describe('la ficha real no serializa sus lecturas', () => {
     // Si esto cambia, alguien ha convertido un widget lateral en bloqueante.
     const hardReads = PAGE.match(/throw error;/g) ?? [];
     assert.ok(hardReads.length <= 2, 'solo el snapshot y el market de overview pueden propagar');
-    assert.match(PAGE, /settleResearchBatch\(viewTasks, RESEARCH_RENDER_BUDGET_MS\)/);
+    // La vista activa se parte en ENTRADA (bloquea el primer arbol) y RESTO
+    // (la recoge cada seccion diferida dentro de su Suspense), con el mismo
+    // presupuesto por lectura que el lote.
+    assert.match(PAGE, /splitSettleByEntry\(\s*viewTasks,\s*[\w.]+,\s*RESEARCH_RENDER_BUDGET_MS/);
+    assert.match(PAGE, /key === entryWorkspaceKey \? viewSettled : await viewRestPromise/);
+    assert.match(PAGE, /drainRejection\(viewRestPromise\)/);
     // El watchlist nunca tumba la ficha, pero tampoco miente: degrada a
     // "estado desconocido" (null, boton deshabilitado), no a una lista vacia
     // que pintaria "Seguir" aunque el usuario ya siga el ticker.

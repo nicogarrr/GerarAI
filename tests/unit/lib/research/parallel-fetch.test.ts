@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    degradedReasons, launchResearchBatch, pick, researchFailureReason, settleResearchBatch, type ResearchSettled,
+    degradedReasons, launchResearchBatch, pick, researchFailureReason, settleResearchBatch, splitSettleByEntry, type ResearchSettled,
 } from '@/lib/research/parallel-fetch';
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -76,5 +76,59 @@ describe('pick / degradedReasons', () => {
     it('degradedReasons lista solo los fallos', () => {
         expect(degradedReasons(settled)).toEqual([{ key: 'b', reason: 'timeout' }]);
         expect(degradedReasons([])).toEqual([]);
+    });
+});
+
+describe('splitSettleByEntry', () => {
+    it('la entrada se resuelve sin esperar al resto (el resto sigue pendiente)', async () => {
+        let releaseRest: (value: string) => void = () => {};
+        const slow = new Promise<string>((resolve) => { releaseRest = resolve; });
+        const { entry, rest } = splitSettleByEntry([
+            { key: 'main', promise: Promise.resolve('M') },
+            { key: 'peers', promise: slow },
+        ], 'main');
+        let restDone = false;
+        void rest.then(() => { restDone = true; });
+        expect(await entry).toEqual([{ key: 'main', ok: true, value: 'M' }]);
+        await Promise.resolve();
+        expect(restDone).toBe(false);
+        releaseRest('P');
+        expect(await rest).toEqual([{ key: 'peers', ok: true, value: 'P' }]);
+    });
+
+    it('cada lado conserva su degradacion: fallo en el resto no toca la entrada y viceversa', async () => {
+        const a = splitSettleByEntry([
+            { key: 'main', promise: Promise.resolve(1) },
+            { key: 'x', promise: Promise.reject(new Error('caida')) },
+        ], 'main');
+        expect(await a.entry).toEqual([{ key: 'main', ok: true, value: 1 }]);
+        expect(await a.rest).toEqual([expect.objectContaining({ key: 'x', ok: false, reason: 'caida' })]);
+        const b = splitSettleByEntry([
+            { key: 'main', promise: Promise.reject(new Error('motor')) },
+            { key: 'x', promise: Promise.resolve(2) },
+        ], 'main');
+        expect(await b.entry).toEqual([expect.objectContaining({ key: 'main', ok: false, reason: 'motor' })]);
+        expect(await b.rest).toEqual([{ key: 'x', ok: true, value: 2 }]);
+    });
+
+    it('el presupuesto corta cada lado por separado, con el reloj desde el lanzamiento', async () => {
+        const { entry, rest } = splitSettleByEntry([
+            { key: 'main', promise: new Promise<number>(() => {}) },
+            { key: 'x', promise: Promise.resolve(3) },
+        ], 'main', 1000);
+        await vi.advanceTimersByTimeAsync(1001);
+        expect(await entry).toEqual([{ key: 'main', ok: false, reason: 'timeout' }]);
+        expect(await rest).toEqual([{ key: 'x', ok: true, value: 3 }]);
+    });
+
+    it('sin clave de entrada todo va al resto y la entrada queda vacia; clave ausente tambien', async () => {
+        const tasks = [{ key: 'a', promise: Promise.resolve(1) }, { key: 'b', promise: Promise.resolve(2) }];
+        const none = splitSettleByEntry(tasks, undefined);
+        expect(await none.entry).toEqual([]);
+        expect((await none.rest).map((e) => e.key)).toEqual(['a', 'b']);
+        const missing = splitSettleByEntry(tasks, 'zzz');
+        expect(await missing.entry).toEqual([]);
+        expect((await missing.rest).map((e) => e.key)).toEqual(['a', 'b']);
+        expect(await splitSettleByEntry([], 'a').rest).toEqual([]);
     });
 });
