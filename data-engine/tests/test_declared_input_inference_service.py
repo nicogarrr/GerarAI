@@ -478,3 +478,91 @@ def test_rango_piso_exclusivo_techo_inclusivo(db, value, reason):
         assert out["inferred"] == []
         assert {p["input_key"]: p["reason"] for p in out["pending"]}["monthly_arpu"] == reason
     assert len(_rows(db)) == (1 if reason is None else 0)
+
+
+# --- Segunda ronda de huecos mutmut (4-dic-2026): razones exactas, helpers
+# puros y contrato de salida.
+
+
+def test_resultado_incluye_ticker(db):
+    out = run(db, Provider(good()))
+    assert out["ticker"] == "SYNTH"
+
+
+def test_json_invalido_reason_exacto(db):
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, Provider("esto no es json"))
+    assert exc.value.reason == "json_invalido"
+    with pytest.raises(svc.DeclaredInferenceError) as exc2:
+        run(db, Provider(good(estimaciones={"no": "lista"})))
+    assert exc2.value.reason == "json_invalido"
+
+
+def test_utc_normaliza_naive_y_convierte_aware():
+    from datetime import timezone
+
+    naive = datetime(2026, 1, 2, 3, 4, 5)
+    assert svc._utc(naive) == datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    madrid = timezone(timedelta(hours=1))
+    aware = datetime(2026, 1, 2, 3, 4, 5, tzinfo=madrid)
+    assert svc._utc(aware) == datetime(2026, 1, 2, 2, 4, 5, tzinfo=UTC)
+
+
+def test_calls_today_cuenta_solo_su_workflow_tenant_y_fecha(db):
+    hoy = date.today()
+    ayer = hoy - timedelta(days=1)
+    for _ in range(2):
+        db.add(BudgetUsage(tenant_id=1, usage_date=hoy, model="m", workflow=svc.WORKFLOW,
+                           cost_eur=Decimal("0"), token_count=1))
+    db.add(BudgetUsage(tenant_id=1, usage_date=hoy, model="m", workflow="otro",
+                       cost_eur=Decimal("0"), token_count=1))
+    db.add(BudgetUsage(tenant_id=1, usage_date=ayer, model="m", workflow=svc.WORKFLOW,
+                       cost_eur=Decimal("0"), token_count=1))
+    db.commit()
+    assert svc._calls_today(db, 1) == 2
+    # El filtro de tenant se valida al revés: otro tenant no ve estas filas.
+    assert svc._calls_today(db, 2) == 0
+    assert svc._calls_today(db, 99) == 0
+
+
+def test_canonical_unit_por_combinacion_de_dimensiones(monkeypatch):
+    import types
+
+    casos = [
+        ({"currency": 1}, "usd"),
+        ({"currency": 1, "year": -1}, "usd/year"),
+        ({"currency": 1, "entity": -1, "month": -1}, "usd/subscriber/month"),
+        ({"currency": 1, "data": -1}, "usd/gb"),
+        ({"currency": 1, "launch": -1}, "usd/launch"),
+        ({"currency": 1, "unit": -1}, "usd/unit"),
+        ({"entity": 1}, "subscribers"),
+        ({"satellite": 1}, "satellites"),
+        ({"launch": 1, "year": -1}, "launches/year"),
+        ({"unit": 1, "year": -1}, "units/year"),
+        ({"data": 1, "satellite": -1, "year": -1}, "gb/satellite/year"),
+        ({"year": -1}, None),            # tasas anuales puras: sin unidad honrada
+        ({"currency": 1, "month": -1}, None),  # combinación no contemplada
+    ]
+    for powers, esperado in casos:
+        monkeypatch.setattr(svc, "_dimension_for",
+                            lambda key, p=powers: types.SimpleNamespace(powers=p))
+        assert svc.canonical_unit_for("cualquier_key", "USD") == esperado
+        if "currency" in powers and esperado is not None:
+            assert svc.canonical_unit_for("cualquier_key", "xxx") is None
+            assert svc.canonical_unit_for("cualquier_key", None) is None
+
+
+def test_load_sources_limita_docs_y_ordena_por_fecha(db):
+    for i in range(10, 16):
+        db.add(Document(id=i, company_id=1, title=f"pr {i}", source_type="press",
+                        published_at=NOW - timedelta(days=i - 10),
+                        source_url=f"https://investors.example.com/pr-{i}"))
+        db.add(DocumentChunk(document_id=i, chunk_index=0,
+                             text="ARPU mensual medio del trimestre en revisión."))
+    db.commit()
+    sources = svc.load_sources(db, 1, "monthly_arpu")
+    assert len(sources) == svc.MAX_DOCS_PER_KEY
+    fechas = [s["published_at"] for s in sources]
+    assert fechas == sorted(fechas, reverse=True)
+    assert all(s["url"].startswith("https://") for s in sources)
+    assert all(s["excerpts"] for s in sources)
