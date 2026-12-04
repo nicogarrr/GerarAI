@@ -229,6 +229,18 @@ async def enforce_rate_limit(
         )
     response.headers["X-RateLimit-Limit"] = str(limit)
     response.headers["X-RateLimit-Remaining"] = str(max(0, limit - count))
+    _tier = _tier_for(request.url.path)
+    if (
+        _tier == "expensive"
+        and settings.new_account_quota_enabled
+        # Generar tesis ya tiene su propio cupo (2/dia), mas estricto.
+        and "/thesis/generate" not in request.url.path
+    ):
+        from starlette.concurrency import run_in_threadpool
+
+        from app.core.new_account_quota import reserve_new_account_llm_call
+
+        await run_in_threadpool(reserve_new_account_llm_call, principal)
 
 
 LLM_TEST_LIMIT_PER_MINUTE = 10
