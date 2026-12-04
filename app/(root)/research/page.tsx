@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
 import { createSsrTimer } from '@/lib/home/ssr-timing';
+import { cachedClassification } from '@/lib/research/classification-cache';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import {
     researchValuabilityReason,
@@ -501,7 +503,12 @@ async function ResearchIndexSection({
     // que no haya valorables.
     const thesisCompanies = thesisSet ? ordered.filter((company) => thesisSet.has(normalizeTicker(company.ticker))) : [];
     const classification = thesisCompanies.length
-        ? await ssr.measure('snapshots-classify', () => loadSnapshots(thesisCompanies.map((company) => company.ticker)))
+        ? await ssr.measure('snapshots-classify', async () => {
+              const classifyTickers = thesisCompanies.map((company) => company.ticker);
+              const { id: classifyUserId } = await requireAuthenticatedUser();
+              // Cache 60 s por usuario (lib/research/classification-cache.ts): contador/filtro «valorables».
+              return cachedClassification(classifyUserId, classifyTickers.map(normalizeTicker), () => loadSnapshots(classifyTickers));
+          })
         : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
     const valuableTickers = new Set<string>();
     let unreadableClassified = 0;
