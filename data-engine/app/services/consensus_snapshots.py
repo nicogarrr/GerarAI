@@ -149,14 +149,21 @@ def capture_tracked_consensus() -> dict[str, Any]:
     """Captura diaria del consenso de Finnhub para las companias seguidas
     (watchlist + cartera) del tenant personal.
 
-    Disparo del scheduler; con el flag cerrado es un no-op. Un fallo de red
-    de Finnhub en una empresa no frena a las demas: se anota y se sigue."""
+    Disparo del scheduler (cron consensus_snapshots_daily). No es no-op por
+    defecto: con ``analyst_consensus_daily_capture_enabled`` (True por
+    defecto, apagable sin tocar codigo) hace 1 llamada Finnhub por ticker
+    seguido (0 EUR en licencia personal). Un fallo de red de Finnhub en una
+    empresa no frena a las demas: se anota y se sigue."""
     from app.core.database import SessionLocal
     from app.services.async_bridge import run_from_any_context
     from app.services.insider_monitor import watchlist_tickers
 
+    if not get_settings().analyst_consensus_daily_capture_enabled:
+        return {"skipped": True, "reason": "flag analyst_consensus_daily_capture_enabled apagado"}
+    if not get_settings().analyst_consensus_daily_capture_enabled:
+        return {"skipped": True, "reason": "analyst_consensus_daily_capture_enabled apagado"}
     if not consensus_allowed(PERSONAL_USE_TENANT_ID):
-        return {"skipped": True, "reason": "tenant no autorizado o flag cerrado"}
+        return {"skipped": True, "reason": "tenant no autorizado"}
     created = 0
     failed: list[str] = []
     with SessionLocal() as db:

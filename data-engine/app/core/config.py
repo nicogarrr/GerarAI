@@ -330,6 +330,10 @@ class Settings(BaseSettings):
     # es de uso personal, asi que solo se sirve al tenant de Nico. True SOLO
     # cuando exista licencia comercial (decision de Nico, no casual).
     analyst_consensus_open_to_all: bool = False
+
+    # Disparo diario del scheduler de la captura (apagable sin tocar codigo;
+    # solo actua si el tenant esta autorizado por consensus_allowed).
+    analyst_consensus_daily_capture_enabled: bool = True
     # Vendor de quotes/profile del screener real ("finnhub" | "yahoo").
     # Env: SCREENER_QUOTE_VENDOR. Default Finnhub (comportamiento actual).
     screener_quote_vendor: str = "finnhub"

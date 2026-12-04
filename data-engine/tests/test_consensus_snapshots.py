@@ -148,6 +148,105 @@ def test_latest_consensus_guard_with_rows_of_closed_tenant(db):
     assert svc.latest_consensus(db, company, 1) is None
 
 
+def test_daily_job_skips_when_flag_off(db, monkeypatch):
+    # Flag diario apagado: ni Finnhub ni la BD; el motivo lo dice.
+    monkeypatch.setattr(
+        svc,
+        "get_settings",
+        lambda: SimpleNamespace(
+            analyst_consensus_open_to_all=False,
+            analyst_consensus_daily_capture_enabled=False,
+        ),
+    )
+    out = svc.capture_tracked_consensus()
+    assert out["skipped"] is True
+    assert "daily_capture_enabled" in out["reason"]
+
+
+def test_daily_job_skips_unauthorized_tenant(db, monkeypatch):
+    # consensus_allowed False => ni Finnhub ni la BD se tocan.
+    calls = []
+
+    async def fake_capture(*a, **k):
+        calls.append(1)
+        return 0
+
+    monkeypatch.setattr(svc, "consensus_allowed", lambda _t: False)
+    monkeypatch.setattr(svc, "get_settings", lambda: _settings_daily())
+    monkeypatch.setattr(svc, "capture_consensus", fake_capture)
+    out = svc.capture_tracked_consensus()
+    assert out["skipped"] is True
+    assert out["reason"] == "tenant no autorizado"
+    assert calls == []
+
+
+def _settings_daily(open_to_all=False):
+    return SimpleNamespace(
+        analyst_consensus_open_to_all=open_to_all,
+        analyst_consensus_daily_capture_enabled=True,
+    )
+
+
+def test_daily_job_uses_tenant_2_and_skips_unknown_company(db, monkeypatch):
+    # watchlist_tickers recibe el tenant personal (no None, que mezclaria
+    # tickers de todos los tenants) y una empresa inexistente se salta.
+    import app.core.database as database
+    import app.services.insider_monitor as insider_monitor
+
+    seen = {}
+
+    def fake_watchlist(_db, tenant_id):
+        seen["tenant_id"] = tenant_id
+        return ["NVDA", "GHOST"]
+
+    calls = []
+
+    async def fake_capture(_db, company, tenant_id, *, client=None):
+        calls.append((company.ticker, tenant_id))
+        return 2
+
+    monkeypatch.setattr(svc, "get_settings", lambda: _settings_daily())
+    monkeypatch.setattr(insider_monitor, "watchlist_tickers", fake_watchlist)
+    monkeypatch.setattr(database, "SessionLocal", lambda: db)
+    monkeypatch.setattr(svc, "capture_consensus", fake_capture)
+    out = svc.capture_tracked_consensus()
+    assert seen["tenant_id"] == 2
+    assert calls == [("NVDA", 2)]  # GHOST no esta en BD: se salta
+    assert out == {"captured": 2, "tickers": 2, "failed": []}
+
+
+def test_daily_job_one_failure_does_not_stop_others(db, monkeypatch):
+    import app.core.database as database
+    import app.services.insider_monitor as insider_monitor
+
+    monkeypatch.setattr(
+        insider_monitor, "watchlist_tickers", lambda _db, tenant_id: ["NVDA", "FAIL"]
+    )
+    monkeypatch.setattr(database, "SessionLocal", lambda: db)
+    monkeypatch.setattr(svc, "get_settings", lambda: _settings_daily())
+    db.add(Company(ticker="FAIL", name="Fail Co", exchange="NASDAQ",
+                   company_type="research_candidate", valuation_model="standard_dcf"))
+    db.commit()
+
+    async def flaky(_db, company, tenant_id, *, client=None):
+        if company.ticker == "FAIL":
+            raise RuntimeError("finnhub caido")
+        return 3
+
+    monkeypatch.setattr(svc, "capture_consensus", flaky)
+    out = svc.capture_tracked_consensus()
+    assert out == {"captured": 3, "tickers": 2, "failed": ["FAIL"]}
+    # La sesion sigue viva tras el rollback del fallo.
+    assert _company(db) is not None
+
+
+def test_daily_job_registered_in_scheduler():
+    from app.workers import scheduler
+
+    jobs = scheduler.build_scheduler(background=True).get_jobs()
+    assert "consensus_snapshots_daily" in {j.id for j in jobs}
+
+
 def test_open_to_all_flag_unlocks_other_tenants(db, monkeypatch):
     monkeypatch.setattr(
         svc, "get_settings", lambda: SimpleNamespace(analyst_consensus_open_to_all=True)
