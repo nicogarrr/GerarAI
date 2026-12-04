@@ -320,3 +320,9 @@ def test_estimated_calendar_item_is_replaced_once_the_date_is_confirmed(world):
     calendar = [i for i in _catalysts(engine, company_id) if i["source"] == "earnings_calendar"]
     assert [i["label"] for i in calendar] == ["Próximos resultados"]
     assert calendar[0]["confirmed"] is True
+
+
+def test_catalyst_from_filing_facts_cadence_is_inferred_by_source_alone(script):
+    # Sin depender del prefijo de la etiqueta: la fuente basta para sustituirlo por la fecha real.
+    assert script._is_inferred({"source": "financial_facts_filing_cadence", "label": "otra etiqueta"}) is True
+    assert script._is_inferred({"source": "usaspending", "label": "otra etiqueta"}) is False

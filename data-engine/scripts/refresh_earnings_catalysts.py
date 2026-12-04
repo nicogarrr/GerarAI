@@ -32,7 +32,7 @@ from app.core.database import SessionLocal  # noqa: E402
 from app.models import Company, EarningsDate, ThesisVersion  # noqa: E402
 from app.services.earnings_dates_service import refresh_earnings_dates  # noqa: E402
 
-INFERRED_SOURCES = {"sec_filing_cadence", "earnings_cadence"}
+INFERRED_SOURCES = {"sec_filing_cadence", "earnings_cadence", "financial_facts_filing_cadence"}
 INFERRED_LABEL_PREFIXES = ("Próximo informe periódico", "Próximos resultados (estimado)")
 
 
