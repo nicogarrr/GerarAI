@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
+import { ObjectId } from 'mongodb';
+
 import { connectToDatabase } from '@/database/mongoose';
+import { AccountApproval } from '@/database/models/account-approval.model';
 import {
     SignupAttempt,
     SignupCounter,
@@ -126,4 +129,83 @@ export async function attachUser(attemptId: string | null, userId: string): Prom
     } catch {
         // La auditoria no puede romper el alta.
     }
+}
+
+/** Ventana en la que una autoaprobacion sigue siendo revocable desde el endpoint del interruptor. */
+export const REVOCABLE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const LIST_LIMIT = 200;
+
+export type AutoApprovedRow = {
+    userId: string;
+    email: string;
+    name: string;
+    approvedAt: string;
+    accountStatus: string;
+};
+
+async function usersCollection() {
+    const mongoose = await connectToDatabase();
+    const db = mongoose?.connection?.db;
+    if (!db) throw new Error('mongo_unavailable');
+    return { db, users: db.collection('user') };
+}
+
+/** Cuentas autoaprobadas en las ultimas 24 h (mas recientes primero, maximo 200). Lanza si Mongo falla. */
+export async function listAutoApproved(now: number = Date.now()): Promise<AutoApprovedRow[]> {
+    await connectToDatabase();
+    const attempts = await SignupAttempt.find({
+        outcome: 'approved',
+        userId: { $ne: null },
+        createdAt: { $gte: new Date(now - REVOCABLE_WINDOW_MS) },
+    }).sort({ createdAt: -1 }).limit(LIST_LIMIT).lean();
+    const { users } = await usersCollection();
+    const rows: AutoApprovedRow[] = [];
+    for (const attempt of attempts) {
+        const userId = String(attempt.userId);
+        if (!ObjectId.isValid(userId)) continue;
+        const user = await users.findOne({ _id: new ObjectId(userId) }, { projection: { email: 1, name: 1, accountStatus: 1 } });
+        if (!user) continue;
+        rows.push({
+            userId,
+            email: String(user.email ?? ''),
+            name: String(user.name ?? ''),
+            approvedAt: new Date(attempt.createdAt).toISOString(),
+            accountStatus: String(user.accountStatus ?? 'approved'),
+        });
+    }
+    return rows;
+}
+
+export type RevokeResult = 'revoked' | 'invalid_id' | 'not_auto_approved' | 'not_found' | 'not_active';
+
+/**
+ * Revoca una cuenta autoaprobada de las ultimas 24 h: la deja `rejected`, cierra
+ * sus sesiones y refleja la decision en su registro de aprobacion. Solo cuentas
+ * que la puerta aprobo (cualquier otro userId, p. ej. el de Nico, da
+ * `not_auto_approved`) y solo si siguen `approved`. Lanza si Mongo falla.
+ */
+export async function revokeAutoApproved(userId: unknown, now: number = Date.now()): Promise<RevokeResult> {
+    if (typeof userId !== 'string' || !ObjectId.isValid(userId) || userId.length !== 24) return 'invalid_id';
+    await connectToDatabase();
+    const auto = await SignupAttempt.exists({
+        userId,
+        outcome: 'approved',
+        createdAt: { $gte: new Date(now - REVOCABLE_WINDOW_MS) },
+    });
+    if (!auto) return 'not_auto_approved';
+    const { db, users } = await usersCollection();
+    const id = new ObjectId(userId);
+    const updated = await users.updateOne(
+        { _id: id, accountStatus: { $in: ['approved', null] } },
+        { $set: { accountStatus: 'rejected' } },
+    );
+    if (updated.matchedCount !== 1) {
+        return (await users.findOne({ _id: id }, { projection: { _id: 1 } })) ? 'not_active' : 'not_found';
+    }
+    await db.collection('session').deleteMany({ userId: id });
+    await AccountApproval.updateOne(
+        { userId },
+        { $set: { decision: 'rejected', decidedAt: new Date(now), appliedAt: new Date(now) } },
+    ).catch(() => null);
+    return 'revoked';
 }
