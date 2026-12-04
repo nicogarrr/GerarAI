@@ -12,6 +12,7 @@ import type { PopularStocksResult } from '@/lib/popular-stocks-loader';
 import { foldSearchQuery } from '@/lib/search-query';
 import { cache } from 'react';
 import { cachedFetch } from '@/lib/cache/memoryTTL';
+import { createNegativeCache } from '@/lib/cache/negative-cache';
 import { mapBackendYahooQuote, sanitizeFinnhubQuote, type ProviderQuotePayload, type SanitizedQuote } from '@/lib/market/quote-freshness';
 
 import { env } from '@/lib/env';
@@ -516,17 +517,29 @@ export const getPopularStocks = cache(async (): Promise<PopularStocksResult> => 
     return { status: 'ok', stocks };
 });
 
+// TTL corto de los misses de cotización: acota el martilleo a Finnhub/Yahoo
+// (cuota free) sin esconder un dato que aparezca después.
+const QUOTE_MISS_TTL_MS = 30_000;
+const quoteMisses = createNegativeCache(QUOTE_MISS_TTL_MS);
+
 // Helper para obtener solo la cotización (más ligero que getStockFinancialData)
 export async function getStockQuote(symbol: string): Promise<StockQuote | null> {
     await requireAuthenticatedUser();
     // Caché corta en memoria (45s): quote se llama en bucle (watchlist,
     // screener, oportunidades) y el dato es idéntico dentro de la ventana.
-    // Los misses (null) no se cachean.
-    return cachedFetch(
-        `finnhub:quote:${symbol.trim().toUpperCase()}`,
-        () => fetchStockQuote(symbol),
-        45,
-    );
+    // Un hit positivo vive 45 s; un miss (null) NO entra en cachedFetch (no
+    // fija un fallo transitorio 45 s) pero se recuerda QUOTE_MISS_TTL_MS en
+    // la caché negativa: sin ella cada carga reintentaba Finnhub + Yahoo (5 s)
+    // por símbolo sin cotización. Pasado el TTL se vuelve a pedir.
+    const key = `finnhub:quote:${symbol.trim().toUpperCase()}`;
+    if (quoteMisses.has(key)) return null;
+    const quote = await cachedFetch(key, () => fetchStockQuote(symbol), 45);
+    if (quote === null || quote === undefined) {
+        quoteMisses.mark(key);
+        return null;
+    }
+    quoteMisses.clear(key);
+    return quote;
 }
 
 /** F358: cotizacion con frescura validada; la logica vive en el modulo
