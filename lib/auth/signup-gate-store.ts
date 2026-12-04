@@ -158,12 +158,18 @@ export async function listAutoApproved(now: number = Date.now()): Promise<AutoAp
         userId: { $ne: null },
         createdAt: { $gte: new Date(now - REVOCABLE_WINDOW_MS) },
     }).sort({ createdAt: -1 }).limit(LIST_LIMIT).lean();
+    const valid = attempts.filter((a) => ObjectId.isValid(String(a.userId)));
+    if (valid.length === 0) return [];
     const { users } = await usersCollection();
+    // Una sola consulta con $in (antes una por cuenta).
+    const found = await users
+        .find({ _id: { $in: valid.map((a) => new ObjectId(String(a.userId))) } }, { projection: { email: 1, name: 1, accountStatus: 1 } })
+        .toArray();
+    const byId = new Map(found.map((u) => [String(u._id), u]));
     const rows: AutoApprovedRow[] = [];
-    for (const attempt of attempts) {
+    for (const attempt of valid) {
         const userId = String(attempt.userId);
-        if (!ObjectId.isValid(userId)) continue;
-        const user = await users.findOne({ _id: new ObjectId(userId) }, { projection: { email: 1, name: 1, accountStatus: 1 } });
+        const user = byId.get(userId);
         if (!user) continue;
         rows.push({
             userId,
@@ -176,7 +182,7 @@ export async function listAutoApproved(now: number = Date.now()): Promise<AutoAp
     return rows;
 }
 
-export type RevokeResult = 'revoked' | 'invalid_id' | 'not_auto_approved' | 'not_found' | 'not_active';
+export type RevokeResult = 'revoked' | 'revoked_record_not_finalized' | 'invalid_id' | 'not_auto_approved' | 'not_found' | 'not_active';
 
 /**
  * Revoca una cuenta autoaprobada de las ultimas 24 h: la deja `rejected`, cierra
@@ -195,17 +201,30 @@ export async function revokeAutoApproved(userId: unknown, now: number = Date.now
     if (!auto) return 'not_auto_approved';
     const { db, users } = await usersCollection();
     const id = new ObjectId(userId);
+    const current = await users.findOne({ _id: id }, { projection: { accountStatus: 1 } });
+    if (!current) return 'not_found';
+    if (current.accountStatus != null && current.accountStatus !== 'approved') return 'not_active';
+    // 1) Decision registrada PRIMERO (como en approvals/decide): si falla, no se toca
+    // al usuario y el endpoint responde 503 (reintentable). Asi un registro que diga
+    // `approved` nunca puede reabrir una cuenta revocada al reconciliar.
+    await AccountApproval.updateOne(
+        { userId },
+        { $set: { decision: 'rejected', decidedAt: new Date(now), appliedAt: null } },
+    );
+    // 2) Aplicar al usuario y cerrar sesiones.
     const updated = await users.updateOne(
         { _id: id, accountStatus: { $in: ['approved', null] } },
         { $set: { accountStatus: 'rejected' } },
     );
-    if (updated.matchedCount !== 1) {
-        return (await users.findOne({ _id: id }, { projection: { _id: 1 } })) ? 'not_active' : 'not_found';
-    }
+    if (updated.matchedCount !== 1) return 'not_active';
     await db.collection('session').deleteMany({ userId: id });
-    await AccountApproval.updateOne(
-        { userId },
-        { $set: { decision: 'rejected', decidedAt: new Date(now), appliedAt: new Date(now) } },
-    ).catch(() => null);
+    // 3) Marcar aplicada. Si falla, la cuenta YA esta revocada y el registro dice
+    // `rejected`: reconciliar solo puede reaplicar `rejected`. Se avisa, no se traga.
+    try {
+        await AccountApproval.updateOne({ userId }, { $set: { appliedAt: new Date(now) } });
+    } catch (error) {
+        console.error('[signup-gate] cuenta revocada pero no se pudo marcar aplicada su aprobacion:', error instanceof Error ? error.message : error);
+        return 'revoked_record_not_finalized';
+    }
     return 'revoked';
 }

@@ -15,11 +15,13 @@ export const dynamic = 'force-dynamic';
  *
  *   GET                                       -> {"accounts": [{userId,email,name,approvedAt,accountStatus}]}
  *   POST application/json {"userId":"<id>"}  -> la cuenta pasa a `rejected` y se cierran sus sesiones
+ *                                              (200 con `warning` si no se pudo marcar aplicada su aprobacion;
+ *                                              503 sin tocar la cuenta si no se pudo registrar la decision)
  *
  * Limite conocido: una cookie de sesion con cache puede seguir valiendo unos minutos
  * tras cerrar la sesion en Mongo.
  */
-const STATUS: Record<Exclude<RevokeResult, 'revoked'>, number> = {
+const STATUS: Record<Exclude<RevokeResult, 'revoked' | 'revoked_record_not_finalized'>, number> = {
     invalid_id: 400,
     not_auto_approved: 404,
     not_found: 404,
@@ -47,6 +49,9 @@ export async function POST(request: NextRequest) {
     try {
         const result = await revokeAutoApproved(userId);
         if (result === 'revoked') return NextResponse.json({ revoked: true, userId }, { headers: NO_STORE });
+        if (result === 'revoked_record_not_finalized') {
+            return NextResponse.json({ revoked: true, userId, warning: 'approval_record_not_finalized' }, { headers: NO_STORE });
+        }
         return NextResponse.json({ error: result }, { status: STATUS[result], headers: NO_STORE });
     } catch {
         return NextResponse.json({ error: 'unavailable' }, { status: 503, headers: NO_STORE });

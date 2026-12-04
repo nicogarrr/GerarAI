@@ -66,6 +66,12 @@ describe('listado y revocacion de autoaprobadas (endpoint)', () => {
         expect(await res.json()).toEqual({ revoked: true, userId: 'u1' });
         expect(revokeAutoApproved).toHaveBeenCalledWith('u1');
     });
+    it('registro de aprobacion sin marcar aplicada: 200 con aviso explicito', async () => {
+        revokeAutoApproved.mockResolvedValue('revoked_record_not_finalized');
+        const res = await POST(req('POST', good(), { userId: 'u1' }));
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ revoked: true, userId: 'u1', warning: 'approval_record_not_finalized' });
+    });
     it.each([['invalid_id', 400], ['not_auto_approved', 404], ['not_found', 404], ['not_active', 409]])('resultado %s -> %i', async (result, status) => {
         revokeAutoApproved.mockResolvedValue(result);
         const res = await POST(req('POST', good(), { userId: 'u1' }));

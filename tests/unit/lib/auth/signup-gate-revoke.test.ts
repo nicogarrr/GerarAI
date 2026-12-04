@@ -1,9 +1,10 @@
+import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
     connect: vi.fn(),
     attemptFind: vi.fn(), attemptExists: vi.fn(), approvalUpdate: vi.fn(),
-    userFindOne: vi.fn(), userUpdate: vi.fn(), sessionDelete: vi.fn(),
+    userFindOne: vi.fn(), userFind: vi.fn(), userFindMany: vi.fn(), userUpdate: vi.fn(), sessionDelete: vi.fn(),
     findArgs: vi.fn(), existsArgs: vi.fn(),
 }));
 vi.mock('@/database/mongoose', () => ({ connectToDatabase: m.connect }));
@@ -25,37 +26,57 @@ beforeEach(() => {
     vi.clearAllMocks();
     m.connect.mockResolvedValue({
         connection: { db: { collection: (n: string) => (n === 'user'
-            ? { findOne: m.userFindOne, updateOne: m.userUpdate }
+            ? { findOne: m.userFindOne, find: (...a: unknown[]) => { m.userFind(...a); return { toArray: m.userFindMany }; }, updateOne: m.userUpdate }
             : { deleteMany: m.sessionDelete }) } },
     });
     m.approvalUpdate.mockResolvedValue({});
+    m.userFindOne.mockResolvedValue({ _id: 1, accountStatus: 'approved' });
 });
 
 describe('listAutoApproved', () => {
-    it('lista solo aprobadas de las ultimas 24 h con cuenta creada, con datos del usuario', async () => {
-        m.attemptFind.mockResolvedValue([{ userId: ID, createdAt: new Date(NOW - 1000) }, { userId: 'no-es-id', createdAt: new Date(NOW) }]);
-        m.userFindOne.mockResolvedValue({ email: 'a@example.com', name: 'Ana', accountStatus: 'approved' });
+    it('lista solo aprobadas de las ultimas 24 h con cuenta creada, con UNA consulta de usuarios ($in)', async () => {
+        const other = 'b'.repeat(24);
+        m.attemptFind.mockResolvedValue([
+            { userId: ID, createdAt: new Date(NOW - 1000) },
+            { userId: other, createdAt: new Date(NOW - 2000) },
+            { userId: 'no-es-id', createdAt: new Date(NOW) },
+        ]);
+        m.userFindMany.mockResolvedValue([
+            { _id: new ObjectId(ID), email: 'a@example.com', name: 'Ana', accountStatus: 'approved' },
+            { _id: new ObjectId(other), email: 'b@example.com', name: 'Beto' },
+        ]);
         const rows = await listAutoApproved(NOW);
-        expect(rows).toEqual([{ userId: ID, email: 'a@example.com', name: 'Ana', approvedAt: new Date(NOW - 1000).toISOString(), accountStatus: 'approved' }]);
+        expect(rows).toEqual([
+            { userId: ID, email: 'a@example.com', name: 'Ana', approvedAt: new Date(NOW - 1000).toISOString(), accountStatus: 'approved' },
+            { userId: other, email: 'b@example.com', name: 'Beto', approvedAt: new Date(NOW - 2000).toISOString(), accountStatus: 'approved' },
+        ]);
+        expect(m.userFind).toHaveBeenCalledTimes(1);
+        expect(m.userFindOne).not.toHaveBeenCalled();
+        const [filter] = m.userFind.mock.calls[0];
+        expect(filter._id.$in.every((v: unknown) => v instanceof ObjectId)).toBe(true);
+        expect(filter._id.$in.map(String)).toEqual([ID, other]);
         expect(m.findArgs).toHaveBeenCalledWith({
             outcome: 'approved', userId: { $ne: null }, createdAt: { $gte: new Date(NOW - REVOCABLE_WINDOW_MS) },
         });
         expect(REVOCABLE_WINDOW_MS).toBe(24 * 3600 * 1000);
     });
-    it('usuario borrado se omite y un fallo de Mongo se propaga', async () => {
+    it('usuario borrado se omite; sin ids validos no consulta; fallo de Mongo se propaga', async () => {
         m.attemptFind.mockResolvedValue([{ userId: ID, createdAt: new Date(NOW) }]);
-        m.userFindOne.mockResolvedValue(null);
+        m.userFindMany.mockResolvedValue([]);
         expect(await listAutoApproved(NOW)).toEqual([]);
+        m.userFind.mockClear();
+        m.attemptFind.mockResolvedValue([{ userId: 'x', createdAt: new Date(NOW) }]);
+        expect(await listAutoApproved(NOW)).toEqual([]);
+        expect(m.userFind).not.toHaveBeenCalled();
         m.attemptFind.mockRejectedValue(new Error('mongo'));
         await expect(listAutoApproved(NOW)).rejects.toThrow('mongo');
     });
 });
 
 describe('revokeAutoApproved', () => {
-    it('ids invalidos o no string no tocan Mongo', async () => {
-        for (const bad of [undefined, null, 5, {}, 'abc', 'b'.repeat(12), 'z'.repeat(24), `${ID}0`]) {
-            expect(await revokeAutoApproved(bad, NOW)).toBe('invalid_id');
-        }
+    it('ids invalidos o que no son string no tocan Mongo (incluye un ObjectId ya construido y un array)', async () => {
+        const bad = [undefined, null, 5, {}, [ID], new ObjectId(ID), { toString: () => ID }, 'abc', 'b'.repeat(12), 'z'.repeat(24), `${ID}0`];
+        for (const value of bad) expect(await revokeAutoApproved(value, NOW)).toBe('invalid_id');
         expect(m.attemptExists).not.toHaveBeenCalled();
         expect(m.userUpdate).not.toHaveBeenCalled();
     });
@@ -65,32 +86,52 @@ describe('revokeAutoApproved', () => {
         expect(m.existsArgs).toHaveBeenCalledWith({ userId: ID, outcome: 'approved', createdAt: { $gte: new Date(NOW - REVOCABLE_WINDOW_MS) } });
         expect(m.userUpdate).not.toHaveBeenCalled();
         expect(m.sessionDelete).not.toHaveBeenCalled();
+        expect(m.approvalUpdate).not.toHaveBeenCalled();
     });
-    it('revoca: rejected solo si sigue approved, cierra sesiones y deja el registro como rechazado', async () => {
+    it('revoca con ObjectId (no string) en el usuario y en las sesiones, decision registrada antes que el usuario', async () => {
         m.attemptExists.mockResolvedValue({ _id: 'x' });
         m.userUpdate.mockResolvedValue({ matchedCount: 1 });
         expect(await revokeAutoApproved(ID, NOW)).toBe('revoked');
         const [filter, update] = m.userUpdate.mock.calls[0];
+        expect(filter._id).toBeInstanceOf(ObjectId);
         expect(String(filter._id)).toBe(ID);
         expect(filter.accountStatus).toEqual({ $in: ['approved', null] });
         expect(update).toEqual({ $set: { accountStatus: 'rejected' } });
-        expect(String(m.sessionDelete.mock.calls[0][0].userId)).toBe(ID);
-        expect(m.approvalUpdate).toHaveBeenCalledWith({ userId: ID }, { $set: { decision: 'rejected', decidedAt: new Date(NOW), appliedAt: new Date(NOW) } });
+        const sessionFilter = m.sessionDelete.mock.calls[0][0];
+        expect(sessionFilter.userId).toBeInstanceOf(ObjectId);
+        expect(String(sessionFilter.userId)).toBe(ID);
+        expect(m.approvalUpdate.mock.calls[0]).toEqual([{ userId: ID }, { $set: { decision: 'rejected', decidedAt: new Date(NOW), appliedAt: null } }]);
+        expect(m.approvalUpdate.mock.calls[1]).toEqual([{ userId: ID }, { $set: { appliedAt: new Date(NOW) } }]);
+        expect(m.approvalUpdate.mock.invocationCallOrder[0]).toBeLessThan(m.userUpdate.mock.invocationCallOrder[0]);
     });
-    it('cuenta ya no activa -> not_active sin cerrar sesiones; inexistente -> not_found', async () => {
+    it('cuenta ya no activa o inexistente: sin escribir nada', async () => {
         m.attemptExists.mockResolvedValue({ _id: 'x' });
-        m.userUpdate.mockResolvedValue({ matchedCount: 0 });
-        m.userFindOne.mockResolvedValueOnce({ _id: 1 });
+        m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'pending' });
+        expect(await revokeAutoApproved(ID, NOW)).toBe('not_active');
+        m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'rejected' });
         expect(await revokeAutoApproved(ID, NOW)).toBe('not_active');
         m.userFindOne.mockResolvedValueOnce(null);
         expect(await revokeAutoApproved(ID, NOW)).toBe('not_found');
+        expect(m.approvalUpdate).not.toHaveBeenCalled();
+        expect(m.userUpdate).not.toHaveBeenCalled();
         expect(m.sessionDelete).not.toHaveBeenCalled();
     });
-    it('fallo al actualizar el registro de aprobacion no deshace la revocacion', async () => {
+    it('si no se puede registrar la decision NO se toca al usuario y el error se propaga', async () => {
+        m.attemptExists.mockResolvedValue({ _id: 'x' });
+        m.approvalUpdate.mockRejectedValueOnce(new Error('mongo'));
+        await expect(revokeAutoApproved(ID, NOW)).rejects.toThrow('mongo');
+        expect(m.userUpdate).not.toHaveBeenCalled();
+        expect(m.sessionDelete).not.toHaveBeenCalled();
+    });
+    it('si falla marcar aplicada, la cuenta queda revocada y se avisa (no se traga)', async () => {
         m.attemptExists.mockResolvedValue({ _id: 'x' });
         m.userUpdate.mockResolvedValue({ matchedCount: 1 });
-        m.approvalUpdate.mockRejectedValue(new Error('mongo'));
-        expect(await revokeAutoApproved(ID, NOW)).toBe('revoked');
+        m.approvalUpdate.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('mongo'));
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        expect(await revokeAutoApproved(ID, NOW)).toBe('revoked_record_not_finalized');
+        expect(error).toHaveBeenCalled();
+        expect(m.sessionDelete).toHaveBeenCalled();
+        error.mockRestore();
     });
     it('Mongo caido se propaga (el endpoint responde 503)', async () => {
         m.attemptExists.mockRejectedValue(new Error('mongo'));
