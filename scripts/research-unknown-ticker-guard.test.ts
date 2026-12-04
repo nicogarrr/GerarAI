@@ -95,7 +95,9 @@ void test('el drenaje se adjunta EN CREACIÓN, antes de cualquier await intermed
     const created = page.indexOf('const marketPromise =');
     const drainedMarket = page.indexOf('drainRejection(marketPromise)');
     const drainedMoat = page.indexOf('drainRejection(moatPromise)');
-    const firstAwait = page.indexOf('snapshot = await snapshotPromise');
+    // Acepta la espera directa o envuelta en ssr.measure('snapshot', ...) (solo observabilidad).
+    const firstAwait = page.search(/snapshot = await (?:ssr\.measure\('snapshot', \(\) => snapshotPromise\)|snapshotPromise)/);
+    assert.ok(firstAwait > -1, 'primer await del snapshot encontrado');
     assert.ok(created > -1 && drainedMarket > created && drainedMoat > created, 'drenaje tras crear las promesas');
     assert.ok(drainedMarket < firstAwait && drainedMoat < firstAwait, 'drenaje ANTES del primer await: sin ventana de unhandledRejection');
 });
