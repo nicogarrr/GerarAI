@@ -23,6 +23,7 @@ from app.valuation.engines.base import (
     is_adr_without_ratio,
     margin_of_safety,
 )
+from app.valuation.engines.sector_specific import _same_anchor_period
 from app.valuation.fact_reference import mean_fact_confidence, usable_fact
 from app.valuation.moat_framework import empty_moat_framework
 from app.valuation.scenario_definitions import evidence_weighted_probabilities
@@ -168,6 +169,63 @@ class CommodityCycleEngine(ValuationEngine):
                 company.company_type, company.factor_tags or [], company.special_risks or []
             )
             return result
+        # Ancla: el periodo de los flujos (volumen/coste). La deuda neta es un
+        # stock del ejercicio; si el snapshot trae otro, el equity mezclaria un
+        # NAV de un ano con el balance de otro. Las acciones se exceptuan cuando
+        # el snapshot las sustituyo a proposito por las del ultimo informe
+        # (``shares_fiscal_year``): valor por accion de hoy. Misma regla de
+        # periodo que sector_specific (ejercicio, y texto del periodo si falta).
+        # Un hecho sin periodo no se puede comprobar: se declara null en el trace.
+        anchor_key = _period_key(volume_fact)
+        balance_trace: dict[str, dict] = {}
+        out_of_anchor: list[str] = []
+        snapshot_facts = getattr(snapshot, "facts", None) or {}
+        shares_substituted = bool(getattr(snapshot, "shares_fiscal_year", None))
+        for metric in ("shares_diluted", "net_debt"):
+            fact = snapshot_facts.get(metric)
+            if metric == "shares_diluted" and shares_substituted:
+                balance_trace[metric] = {
+                    "period": getattr(fact, "period", None),
+                    "fiscal_year": getattr(fact, "fiscal_year", None),
+                    "same_fiscal_year_as_anchor": None,
+                    "exempt": "latest_report_shares_substituted_on_purpose",
+                }
+                continue
+            same = None
+            if fact is not None and (
+                getattr(fact, "fiscal_year", None) is not None or getattr(fact, "period", None)
+            ):
+                same = _same_anchor_period(volume_fact, fact)
+                if not same:
+                    out_of_anchor.append(metric)
+            balance_trace[metric] = {
+                "period": getattr(fact, "period", None) if fact is not None else None,
+                "fiscal_year": getattr(fact, "fiscal_year", None) if fact is not None else None,
+                "same_fiscal_year_as_anchor": same,
+            }
+        if out_of_anchor:
+            result = insufficient_result(
+                ticker=company.ticker,
+                model_type=company.valuation_model,
+                engine_key=self.key,
+                current_price=current_price,
+                missing_inputs=[f"{metric}_in_anchor_period" for metric in out_of_anchor],
+                reason=(
+                    "Commodity shares or net debt belong to a different fiscal year than the "
+                    f"volume and unit cost ({anchor_key[1]}), so the NAV would mix periods."
+                ),
+                snapshot=snapshot,
+                extra_trace={
+                    "period_anchor": {
+                        "kind": anchor_key[0], "fiscal_year": anchor_key[1], "quarter": anchor_key[2],
+                        "balance_inputs": balance_trace,
+                    }
+                },
+            )
+            result["moat"] = empty_moat_framework(
+                company.company_type, company.factor_tags or [], company.special_risks or []
+            )
+            return result
         if not 0 <= float(tax_fact.value) < 1 or float(multiple_fact.value) <= 0:
             result = insufficient_result(
                 ticker=company.ticker,
@@ -284,6 +342,10 @@ class CommodityCycleEngine(ValuationEngine):
                     "price": price_fact.metric,
                     "effective_tax_rate": tax_fact.metric,
                     "earnings_multiple": multiple_fact.metric,
+                },
+                "period_anchor": {
+                    "kind": anchor_key[0], "fiscal_year": anchor_key[1], "quarter": anchor_key[2],
+                    "balance_inputs": balance_trace,
                 },
                 "commodity_sensitivity": grid,
                 "probabilities": probabilities,
