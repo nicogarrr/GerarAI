@@ -282,9 +282,14 @@ class FinnhubProfileBackfill:
                     company_id=company.id,
                     title=f"Finnhub profile backfill {today.isoformat()}",
                     source_type=PROFILE_DOC_SOURCE,
-                    source_url=f"{PROFILE_URL}?symbol={company.ticker}",
+                    # Sin source_url: el endpoint crudo de la API no es una
+                    # página legible (sin clave devuelve {"error": ...} y el
+                    # usuario lo veía enlazado en «Desde tu última visita»,
+                    # bug 4-dic-2026). La URL de procedencia queda en metadata.
+                    source_url=None,
                     metadata_={
                         "date": today.isoformat(),
+                        "api_url": f"{PROFILE_URL}?symbol={company.ticker}",
                         "ticker": company.ticker,
                         "quote_date": quote_date.isoformat() if quote_date else None,
                         "fields": sorted([*fields, *(("ir_url",) if ir_url_written else ())]),

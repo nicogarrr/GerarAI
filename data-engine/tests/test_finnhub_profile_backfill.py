@@ -129,6 +129,10 @@ def test_backfill_fills_profile_and_quote_dated_market_cap(db):
     assert cap.is_reported is True
     doc = db.scalar(select(Document).where(Document.company_id == company.id))
     assert doc.source_type == "finnhub_profile"
+    # Bug 4-dic-2026: el endpoint crudo de la API ya no se escribe en
+    # source_url (no es página legible); la procedencia queda en metadata.
+    assert doc.source_url is None
+    assert doc.metadata_["api_url"].endswith("/stock/profile2?symbol=XYZ")
     assert doc.metadata_["quote_date"] == "2026-10-16"
     assert doc.metadata_["market_cap_written"] is True
 

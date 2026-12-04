@@ -9,13 +9,25 @@ las filas antiguas se neutralizan al LEER, sin migracion de datos.
 import re
 
 FABRICATED_ESEF_URL_MARKER = "api/filings (fxo_id="
+# Endpoint crudo de la API de Finnhub: sin clave devuelve
+# {"error":"Please use an API key."} y con clave un JSON de máquina. Nunca es
+# una página legible para el usuario (bug reportado 4-dic-2026: el documento
+# «Finnhub profile backfill» de la tarjeta «Desde tu última visita» enlazaba
+# ahí). La ingesta ya no lo escribe en source_url; las filas antiguas se
+# neutralizan al LEER, sin migración de datos.
+_FINNHUB_API_MARKER = "finnhub.io/api/"
 _GENERIC_EDGAR = "cgi-bin/browse-edgar"
 _ACCESSION = re.compile(r"^(\d{10})-?(\d{2})-?(\d{6})$")
 
 
 def linkable_source_url(url: str | None) -> str | None:
-    """La URL tal cual, o None si es el enlace ESEF fabricado de antes de #2968."""
-    if url and FABRICATED_ESEF_URL_MARKER in url:
+    """La URL tal cual, o None si no es una página legible para el usuario.
+
+    Hoy neutraliza dos patrones: el enlace ESEF fabricado de antes de #2968 y
+    los endpoints crudos de la API de Finnhub guardados por el backfill de
+    perfiles hasta el 4-dic-2026.
+    """
+    if url and (FABRICATED_ESEF_URL_MARKER in url or _FINNHUB_API_MARKER in url):
         return None
     return url
 
