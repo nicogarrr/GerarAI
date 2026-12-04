@@ -163,6 +163,8 @@ import BackendOffline from '@/components/system/BackendOffline';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { findUnavailableViewFailure, viewRetryHref } from '@/lib/research/view-outage';
 import { entrySettledFor, splitViewReads } from '@/lib/research/view-entry';
+import { headerQuoteFromMarket, priceAsOfFromMarket } from '@/lib/research/header-quote';
+import { overviewLivePrice, readOverviewMarket } from '@/lib/research/overview-market';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
 import ThesisMemo from '@/components/research/ThesisMemo';
 import { valuationScenarioDisplay } from '@/lib/research/listed-share-values';
