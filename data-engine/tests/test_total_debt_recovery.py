@@ -129,6 +129,9 @@ async def _async_return(value):
 async def test_instancia_xbrl_del_filing_recupera_cuando_fmp_no_tiene_el_cierre(monkeypatch):
     notes = _gap_notes(END)
     monkeypatch.setattr(fis, "FMPClient", lambda: _FakeFMP([], configured=True))
+    # Hermetico: sin este stub, si el paso 2 no recupera, el paso 3 llama a yfinance REAL
+    # (XYZ = Block, 7.918.613.000 en el gate con red) y el fallo sale como un numero absurdo.
+    monkeypatch.setattr(fis, "_yfinance_total_debt_by_end", lambda ticker: _async_return({}))
     parsed = {
         "us-gaap": {
             "LongTermDebt": {
@@ -147,7 +150,9 @@ async def test_instancia_xbrl_del_filing_recupera_cuando_fmp_no_tiene_el_cierre(
     recovered = await _recover_total_debt_gaps(
         _FakeSEC(_submissions()), "0000000000", "XYZ", notes, xbrl_unit_key="USD"
     )
+    assert END in recovered, "el paso 2 (instancia XBRL del filing) no recupero el cierre"
     entry = recovered[END]
+    assert entry["_recovered_from"]["source"] == "sec_filing_instance"
     assert entry["val"] == 700
     assert entry["_concept"] == "LongTermDebt@filing_instance"
     assert entry["_recovered_from"]["source"] == "sec_filing_instance"
