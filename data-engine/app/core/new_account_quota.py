@@ -99,7 +99,9 @@ def enforce_new_account_thesis_quota(db: Session = Depends(get_db)) -> None:
     reserve_new_account_thesis(db)
 
 
-def reserve_new_account_llm_call(principal, now: datetime | None = None) -> None:
+def reserve_new_account_llm_call(
+    principal, now: datetime | None = None, *, translation: bool = False
+) -> None:
     """Tope diario compartido de llamadas LLM caras (tier expensive) de una cuenta nueva.
 
     Lo llama ``enforce_rate_limit`` tras el limite por minuto. Con el flag
@@ -131,8 +133,12 @@ def reserve_new_account_llm_call(principal, now: datetime | None = None) -> None
     digest = hashlib.sha256(principal.tenant_external_id.encode()).hexdigest()[:24]
     _charge(
         key_id=digest,
-        scope="llm",
-        cap=settings.new_account_llm_calls_per_day,
-        label="llamadas LLM",
+        scope="translate" if translation else "llm",
+        cap=(
+            settings.new_account_translations_per_day
+            if translation
+            else settings.new_account_llm_calls_per_day
+        ),
+        label="traducciones" if translation else "llamadas LLM",
         now=now,
     )

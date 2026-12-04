@@ -13,7 +13,7 @@ Si este test falla con una ruta nueva:
 
 Casos revisados a proposito en standard:
   - /api/thesis/{ticker}/audio: sidecar TTS local (Piper), EUR 0, idempotente.
-  - /api/news/.../translation*, translate-headline: proveedor gratuito y cache.
+  - /api/news/.../translation*, translate-headline: proveedor gratuito y cache; tope diario propio para cuentas nuevas (is_news_translation_path).
   - /api/thesis/generate* no entra aqui: es expensive y tiene su propio cupo.
 """
 

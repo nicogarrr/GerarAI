@@ -185,6 +185,9 @@ class Settings(BaseSettings):
     new_account_days: int = Field(default=7, ge=1, le=90)
     new_account_theses_per_day: int = Field(default=2, ge=1, le=50)
     new_account_llm_calls_per_day: int = Field(default=40, ge=1, le=1000)
+    # Traducciones de noticias (proveedor gratuito compartido, la UI pide una por titular visible):
+    # tope propio y holgado, solo para cuentas nuevas; no cambia el limite por minuto.
+    new_account_translations_per_day: int = Field(default=300, ge=1, le=10000)
     # Worker scheduler (APScheduler jobs that enqueue Dramatiq actors). Disabled
     # in tests via WORKERS_ENABLED=false so TestClient lifespans stay quiet.
     workers_enabled: bool = True
