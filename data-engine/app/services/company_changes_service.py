@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.source_urls import linkable_source_url
 from app.core.tenancy import tenant_filters
 from app.models import Document, FinancialFact, NewsEvent, ResearchReview, ThesisChange
 from app.services.news_headline_translation import display_translation, original_headline
@@ -162,7 +163,7 @@ def changes_since(db: Session, company_id: int, since: datetime) -> dict[str, An
                 {
                     "titulo": d.title,
                     "tipo": d.source_type,
-                    "url": d.source_url,
+                    "url": linkable_source_url(d.source_url),
                     "fecha": d.published_at.date().isoformat() if d.published_at else None,
                 }
                 for d in docs
