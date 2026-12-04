@@ -70,6 +70,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "es": "Empresa no encontrada.",
         "en": "Company not found.",
     },
+    "consensus_not_found": {
+        "es": "Sin consenso de analistas guardado para esta empresa.",
+        "en": "No analyst consensus snapshot stored for this company.",
+    },
     "company_not_found_ticker": {
         "es": "Empresa no encontrada: {ticker}",
         "en": "Company not found: {ticker}",
