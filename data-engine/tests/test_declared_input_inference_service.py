@@ -566,3 +566,48 @@ def test_load_sources_limita_docs_y_ordena_por_fecha(db):
     assert fechas == sorted(fechas, reverse=True)
     assert all(s["url"].startswith("https://") for s in sources)
     assert all(s["excerpts"] for s in sources)
+
+
+def test_carrera_manual_durante_la_llamada_reporta_ya_cubierto(db):
+    class Racing(Provider):
+        async def complete(self, request):
+            # El usuario guarda su valor manual mientras el LLM infiere.
+            DeclaredInputService().upsert(
+                self.db, company=self.db.get(Company, 1), tenant_id=1,
+                item=DeclaredInput(
+                    input_key="monthly_arpu", base=Decimal("12"), unit="USD/subscriber/month",
+                    method="manual", source_url=URL,
+                ),
+            )
+            return await super().complete(request)
+
+    out = run(db, Racing(good()))
+    assert out["inferred"] == []
+    assert {p["input_key"]: p["reason"] for p in out["pending"]}["monthly_arpu"] == "ya_cubierto"
+    row = db.scalar(select(DeclaredInputValue).where(DeclaredInputValue.input_key == "monthly_arpu"))
+    assert row.method == "manual" and float(row.base) == 12.0
+
+
+def test_salida_rechazada_reintenta_una_vez_y_registra(db):
+    # Primera respuesta en inglés: el guardián la rechaza por idioma y el
+    # servicio reintenta una vez (pasando por el control de presupuesto).
+    en_ingles = good(estimaciones=[{
+        "key": "monthly_arpu", "value": 9.5,
+        "base": "Given that excerpt src:1 states that monthly ARPU was 9.50 US dollars "
+                "in the third quarter, we infer a monthly ARPU of 9.5 dollars for the model.",
+        "source_ids": ["src:1"],
+    }])
+    p = Provider(json.dumps(en_ingles), good())
+    out = run(db, p)
+    assert p.calls == 2
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+
+
+def test_regex_fallback_usa_los_tokens_de_la_clave():
+    regex = svc._relevant_regex("user_data")
+    assert regex.search("crecimiento de user data interanual")
+    assert not regex.search("nada que ver con la clave")
+    # Tokens de menos de 4 letras no entran; si no queda ninguno, la clave literal.
+    corto = svc._relevant_regex("gdp_x")
+    assert corto.search("gdp_x")
+    assert not corto.search("gdp x")
