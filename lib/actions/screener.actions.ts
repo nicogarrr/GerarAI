@@ -5,7 +5,6 @@ import { fairValueWarnings } from '@/lib/research/fair-value-warnings';
 import { cache } from 'react';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { jsonBody, researchRequest } from '@/lib/research/client';
-import { formatNumber } from '@/lib/format';
 import { fetchDatedChanges } from '@/lib/market/dated-change';
 import type { components } from '@/lib/research/openapi.generated';
 import type { EngineScreenResult, ScreenCriterion } from '@/lib/screener-types';
@@ -26,39 +25,6 @@ export type ScreenerResult = {
   exchange: string;
   type: string;
 };
-
-export async function exportScreenerResults(results: ScreenerResult[]): Promise<string> {
-  await requireAuthenticatedUser();
-  // Generate CSV
-  const headers = [
-    'Symbol', 'Name', 'Price', 'Change', 'Change %', 'Market Cap', 
-    'P/E', 'P/B', 'ROE', 'Volume', 'Beta', 'Sector', 'Exchange', 'Type'
-  ];
-  
-  const rows = results.map(r => [
-    r.symbol,
-    r.name,
-    formatNumber(r.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    formatNumber(r.change, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    formatNumber(r.changePercent, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    formatNumber(r.marketCap, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
-    formatNumber(r.pe, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    formatNumber(r.pb, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    formatNumber(r.roe, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    formatNumber(r.volume, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
-    formatNumber(r.beta, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    r.sector,
-    r.exchange,
-    r.type,
-  ]);
-  
-  const csv = [
-    headers.join(','),
-    ...rows.map(row => row.join(','))
-  ].join('\n');
-  
-  return csv;
-}
 
 // ============================================================================
 // SCREENER REAL (GET /api/screeners/real del data-engine)

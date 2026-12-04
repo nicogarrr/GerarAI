@@ -9,50 +9,19 @@ vi.mock('@/lib/research/client', () => ({ researchRequest, jsonBody: JSON.string
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges }));
 
-import { formatNumber } from '@/lib/format';
 import {
-    exportScreenerResults,
     getScreenerStocksReal,
     getScreenerStocksRealWithStatus,
     getFairValueReading,
     runScreenerEngine,
     runSavedScreenerEngine,
     getSavedScreenerEngines,
-    type ScreenerResult,
 } from '@/lib/actions/screener.actions';
 
 beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     requireAuthenticatedUser.mockResolvedValue({ id: 'tenant-one' });
-});
-
-describe('exportScreenerResults', () => {
-    const row: ScreenerResult = {
-        symbol: 'AAPL', name: 'Apple', price: 150, change: 1.5, changePercent: 1,
-        marketCap: 2_500_000_000_000, pe: 25, pb: 30, roe: 150, volume: 5_000_000,
-        beta: 1.2, sector: 'Technology', exchange: 'NASDAQ', type: 'Stock',
-    };
-
-    it('genera CSV con cabecera y valores formateados igual que la UI', async () => {
-        const csv = await exportScreenerResults([row]);
-        const lines = csv.split('\n');
-        expect(lines[0]).toBe('Symbol,Name,Price,Change,Change %,Market Cap,P/E,P/B,ROE,Volume,Beta,Sector,Exchange,Type');
-        expect(lines).toHaveLength(2);
-        const fmt = (v: number, d = 2) => formatNumber(v, { minimumFractionDigits: d, maximumFractionDigits: d });
-        expect(lines[1]).toBe([
-            'AAPL', 'Apple', fmt(150), fmt(1.5), fmt(1),
-            formatNumber(2_500_000_000_000, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
-            fmt(25), fmt(30), fmt(150),
-            formatNumber(5_000_000, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
-            fmt(1.2), 'Technology', 'NASDAQ', 'Stock',
-        ].join(','));
-    });
-
-    it('exige sesión', async () => {
-        requireAuthenticatedUser.mockRejectedValue(new Error('No autenticado'));
-        await expect(exportScreenerResults([row])).rejects.toThrow('No autenticado');
-    });
 });
 
 describe('getScreenerStocksRealWithStatus', () => {

@@ -21,6 +21,7 @@ import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import Link from 'next/link';
 import { RefreshCcw } from 'lucide-react';
 import FollowButton from '@/components/screener/FollowButton';
+import ScreenerCsvButton from '@/components/screener/ScreenerCsvButton';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import SectorSelect from '@/components/screener/SectorSelect';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
@@ -305,6 +306,10 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               </div>
               )
             ) : (
+              <>
+              <div className="mb-3 flex justify-end">
+                <ScreenerCsvButton rows={rows} sector={sector} locale={locale === 'en' ? 'en' : 'es'} />
+              </div>
               <OverflowScrollRegion label={t('screener.tableRegionLabel')}>
                 {/*
                   Misma <table> en el DOM en todos los viewports (accesibilidad y
@@ -372,6 +377,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   </tbody>
                 </table>
               </OverflowScrollRegion>
+              </>
             )}
           </CardContent>
         </Card>
