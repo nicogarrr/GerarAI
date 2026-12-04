@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import safe_detail
 from app.core.local_date import local_today
+from app.core.new_account_quota import reserve_new_account_thesis
 from app.core.tenancy import tenant_filters
 from app.models import Company
 from app.models.entities import WorkflowRun
@@ -265,6 +266,9 @@ def run_workflow(
         company = db.scalar(select(Company).where(Company.ticker == ticker))
         if not company:
             raise HTTPException(status_code=404, detail=f"Company {ticker} not found")
+        # Mismo cupo diario de cuentas nuevas que POST /api/thesis/generate:
+        # esta ruta genera tesis con LLM y no puede saltarselo.
+        reserve_new_account_thesis(db)
         envelope = open_envelope({"ticker": ticker, "params": payload.params})
         if envelope.replayed:
             return _replay_response(envelope, workflow, ticker)

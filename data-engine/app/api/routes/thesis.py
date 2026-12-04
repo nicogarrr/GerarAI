@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.database import get_db
 from app.core.local_date import local_today
+from app.core.new_account_quota import enforce_new_account_thesis_quota
 from app.core.ui_errors import ui_error
 from app.models import Claim, ClaimEvidence, ThesisDiff, ThesisSection, ThesisVersion
 from app.schemas import ThesisGenerateRequest, ThesisGraphOut, ThesisOut
@@ -86,7 +87,7 @@ def _safe_generate_error(exc: Exception) -> HTTPException:
     )
 
 
-@router.post("/generate", response_model=ThesisOut)
+@router.post("/generate", response_model=ThesisOut, dependencies=[Depends(enforce_new_account_thesis_quota)])
 def generate_thesis(payload: ThesisGenerateRequest, db: Session = Depends(get_db)) -> dict:
     try:
         thesis = ThesisService().generate(db, payload.ticker, payload.force_new_version)
@@ -1093,7 +1094,7 @@ def approve_thesis(ticker: str, payload: ThesisApproveRequest, db: Session = Dep
     }
 
 
-@router.post("/generate-async", status_code=202)
+@router.post("/generate-async", status_code=202, dependencies=[Depends(enforce_new_account_thesis_quota)])
 def generate_thesis_async(payload: ThesisGenerateRequest, db: Session = Depends(get_db)) -> dict:
     """Enqueue background thesis generation (durable job envelope).
 

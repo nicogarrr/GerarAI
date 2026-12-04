@@ -179,6 +179,11 @@ class Settings(BaseSettings):
     research_auth_secret: str | None = Field(default=None, repr=False, min_length=32)
     research_auth_max_age_seconds: int = Field(default=300, ge=30, le=3600)
     rate_limit_enabled: bool = True
+    # Cupo de tesis de cuentas nuevas (defensa de la autoaprobacion). Apagado
+    # por defecto; se activa junto con ALLOW_AUTO_APPROVE en el front.
+    new_account_quota_enabled: bool = False
+    new_account_days: int = Field(default=7, ge=1, le=90)
+    new_account_theses_per_day: int = Field(default=2, ge=1, le=50)
     # Worker scheduler (APScheduler jobs that enqueue Dramatiq actors). Disabled
     # in tests via WORKERS_ENABLED=false so TestClient lifespans stay quiet.
     workers_enabled: bool = True
