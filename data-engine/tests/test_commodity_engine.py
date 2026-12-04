@@ -274,3 +274,84 @@ def test_without_fiscal_year_the_period_text_is_the_key(db):
     r = _run(db)
     assert r["status"] == "insufficient_data"
     assert r["missing_inputs"] == ["consistent_period_volume_cost_price"]
+
+
+class _BalFact:
+    def __init__(self, fiscal_year, period=None):
+        self.fiscal_year = fiscal_year
+        self.period = period or (f"FY{fiscal_year}" if fiscal_year else None)
+
+
+def _run_with_balance(db, shares_year, debt_year):
+    company = db.query(Company).one()
+    snap = _Snap({"shares_diluted": 100.0, "net_debt": 50_000.0})
+    snap.facts = {
+        "shares_diluted": _BalFact(shares_year),
+        "net_debt": _BalFact(debt_year),
+    }
+    return CommodityCycleEngine().value(
+        ValuationContext(db=db, company=company, snapshot=snap, current_price=40.0, engine_key="commodity")
+    )
+
+
+def test_balance_in_anchor_year_is_ok_and_traced(db):
+    _facts(db)
+    r = _run_with_balance(db, 2024, 2024)
+    assert r["status"] == "ok"
+    anchor = r["trace"]["period_anchor"]
+    assert anchor["fiscal_year"] == 2024 and anchor["kind"] == "FY"
+    assert anchor["balance_inputs"]["net_debt"]["same_fiscal_year_as_anchor"] is True
+    assert anchor["balance_inputs"]["shares_diluted"]["same_fiscal_year_as_anchor"] is True
+
+
+def test_net_debt_from_another_year_is_refused_not_mixed(db):
+    _facts(db)
+    r = _run_with_balance(db, 2024, 2025)
+    assert r["status"] == "insufficient_data" and r["publishable"] is False
+    assert r["missing_inputs"] == ["net_debt_in_anchor_period"]
+    assert r["base_value"] is None
+    bal = r["trace"]["period_anchor"]["balance_inputs"]
+    assert bal["net_debt"]["fiscal_year"] == 2025
+    assert bal["shares_diluted"]["same_fiscal_year_as_anchor"] is True
+
+
+def test_shares_from_another_year_is_refused_not_mixed(db):
+    _facts(db)
+    r = _run_with_balance(db, 2023, 2024)
+    assert r["missing_inputs"] == ["shares_diluted_in_anchor_period"]
+
+
+def test_both_out_of_anchor_are_listed_in_order(db):
+    _facts(db)
+    r = _run_with_balance(db, 2025, 2025)
+    assert r["missing_inputs"] == ["shares_diluted_in_anchor_period", "net_debt_in_anchor_period"]
+
+
+def test_balance_without_fiscal_year_is_declared_unverified_not_refused(db):
+    _facts(db)
+    r = _run_with_balance(db, None, None)
+    assert r["status"] == "ok"
+    bal = r["trace"]["period_anchor"]["balance_inputs"]
+    assert bal["net_debt"]["same_fiscal_year_as_anchor"] is None
+    assert bal["shares_diluted"]["fiscal_year"] is None
+
+
+def test_anchor_without_fiscal_year_cannot_verify_balance(db):
+    _facts(db)
+    _relabel_all(db, "FY2024")
+    for row in db.query(FinancialFact).filter(FinancialFact.metric == "production_volume"):
+        row.fiscal_year = None
+    for metric in ("cash_cost_per_unit", "realized_commodity_price"):
+        for row in db.query(FinancialFact).filter(FinancialFact.metric == metric):
+            row.fiscal_year = None
+    db.commit()
+    r = _run_with_balance(db, 2030, 2030)
+    assert r["status"] == "ok"
+    assert r["trace"]["period_anchor"]["balance_inputs"]["net_debt"]["same_fiscal_year_as_anchor"] is None
+
+
+def test_quarterly_anchor_uses_fiscal_year_of_the_quarter(db):
+    _facts(db)
+    _relabel_all(db, "Q2 2024")
+    assert _run_with_balance(db, 2024, 2024)["trace"]["period_anchor"]["kind"] == "Q"
+    assert _run_with_balance(db, 2024, 2025)["status"] == "insufficient_data"
