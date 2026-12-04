@@ -143,3 +143,20 @@ def test_generate_routes_are_wired_to_the_quota():
         if any(d.call is q.enforce_new_account_thesis_quota for d in r.dependant.dependencies)
     }
     assert {"/generate", "/generate-async"} <= wired
+
+
+def test_real_lua_script_caps_and_sets_ttl(monkeypatch):
+    fakeredis = pytest.importorskip("fakeredis")
+    pytest.importorskip("lupa")
+    r = fakeredis.FakeRedis()
+    monkeypatch.setattr("app.core.cache._redis_client", lambda: r)
+    monkeypatch.setattr(q, "get_settings", lambda: settings())
+    db = DB()
+    q.reserve_new_account_thesis(db, NOW)
+    q.reserve_new_account_thesis(db, NOW)
+    for _ in range(3):
+        with pytest.raises(HTTPException):
+            q.reserve_new_account_thesis(db, NOW)
+    key = f"cavaai:new-account-thesis:7:day:{NOW:%Y%m%d}"
+    assert int(r.get(key)) == 2
+    assert 0 < r.ttl(key) <= 172800
