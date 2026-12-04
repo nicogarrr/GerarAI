@@ -175,3 +175,30 @@ export function degradedReasons<T>(settled: ResearchSettled<T>[]): Array<{ key: 
     .filter((entry): entry is { key: string; ok: false; reason: string } => !entry.ok)
     .map((entry) => ({ key: entry.key, reason: entry.reason }));
 }
+
+/**
+ * Parte las lecturas de la vista activa en la de ENTRADA y el resto.
+ *
+ * La pagina solo necesita la de entrada antes de devolver su arbol (decide el
+ * BackendOffline y pinta la primera seccion); las demas las recoge cada
+ * seccion diferida (`<DeferredResearchSection>`) dentro de su <Suspense>. Antes
+ * se esperaba al lote entero: la pagina tardaba lo que la lectura MAS LENTA de
+ * la pestana, aunque sus secciones ya hacian streaming.
+ *
+ * Mismo presupuesto por entrada que `settleResearchBatch`, con el reloj de cada
+ * lectura desde que se lanzo; nada se relanza ni se descarta. `rest` nunca
+ * rechaza (settle no lanza) y lleva ya un manejador, asi que no hay rechazo
+ * sin manejar si ninguna seccion llega a consumirlo.
+ */
+export function splitSettleByEntry<T>(
+  tasks: Array<{ key: string; promise: Promise<T> }>,
+  entryKey: string | undefined,
+  budgetMs: number = RESEARCH_RENDER_BUDGET_MS,
+): { entry: Promise<ResearchSettled<T>[]>; rest: Promise<ResearchSettled<T>[]> } {
+  const entryTasks = tasks.filter((task) => task.key === entryKey);
+  const restTasks = tasks.filter((task) => task.key !== entryKey);
+  const entry = settleResearchBatch(entryTasks, budgetMs);
+  const rest = settleResearchBatch(restTasks, budgetMs);
+  rest.catch(() => undefined);
+  return { entry, rest };
+}

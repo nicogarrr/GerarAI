@@ -24,7 +24,9 @@ describe('portfolio: primer pintado solo con la lectura esencial', () => {
 
     it('la página no reintroduce await Promise.all', () => {
         assert.ok(!page.includes('await Promise.all'), 'page.tsx no debe volver a esperar a todas las lecturas');
-        assert.ok(page.includes('await summaryPromise'), 'page.tsx solo espera summaryPromise antes de devolver JSX');
+        assert.match(page, /await (?:ssr\.measure\('summary', \(\) => )?summaryPromise/, 'page.tsx solo espera summaryPromise antes de devolver JSX');
+        assert.equal((page.match(/\bawait\s+\w*Promise\b/g) ?? []).filter((m) => !m.includes('summaryPromise')).length, 0, 'ninguna otra promesa de lectura se espera en la pagina');
+        assert.ok(page.includes("createSsrTimer") && page.includes("scope: 'page'"), 'la pagina deja su timing (scope=page)');
     });
 
     it('las lecturas tolerantes se pasan a PortfolioTabs como promesas', () => {

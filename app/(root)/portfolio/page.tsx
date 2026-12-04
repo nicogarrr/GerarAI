@@ -1,5 +1,7 @@
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { createSsrTimer, MW_START_HEADER, type SsrTimer } from '@/lib/home/ssr-timing';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { parseTransactionFilters } from '@/lib/portfolio/transaction-filters';
@@ -26,7 +28,26 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function PortfolioPage({ searchParams }: { searchParams: Promise<{ transactionOffset?: string; ticker?: string; type?: string }> }) {
+type PortfolioPageProps = { searchParams: Promise<{ transactionOffset?: string; ticker?: string; type?: string }> };
+
+export default async function PortfolioPage(props: PortfolioPageProps) {
+  // Solo observabilidad (lib/home/ssr-timing.ts): tiempo de la pagina hasta que
+  // devuelve su arbol, con la fase del summary (la unica lectura que se espera).
+  // Lo que hace streaming dentro de <Suspense> no cuenta. Nunca rompe la pagina.
+  const ssr = createSsrTimer();
+  try {
+    return await PortfolioPageContent(props, ssr);
+  } finally {
+    try {
+      const line = ssr.line('/portfolio', (await headers()).get(MW_START_HEADER), { scope: 'page' });
+      if (line) console.info(line);
+    } catch {
+      // La observabilidad nunca rompe la cartera.
+    }
+  }
+}
+
+async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: SsrTimer) {
   const ti = await getT();
   const locale = await getLocale();
   const query = await searchParams;
@@ -76,7 +97,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
         .filter((error): error is string => Boolean(error));
       return secondaryErrors.length ? ti('portfolio.page.partialPrefix', { errors: [...new Set(secondaryErrors.map((error) => ti(sectionErrorKey(new Error(error)))))].join(' · ') }) : null;
     });
-    const summaryResult = await summaryPromise;
+    const summaryResult = await ssr.measure('summary', () => summaryPromise);
     if (!summaryResult.value) {
       // Antes se reconstruia un Error plano desde el mensaje: perdia code y
       // statusCode, nada se reconocia como "no disponible" y cualquier fallo

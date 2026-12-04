@@ -190,6 +190,7 @@ import {
   RESEARCH_RENDER_BUDGET_MS,
   pick,
   settleResearchBatch,
+  splitSettleByEntry,
 } from '@/lib/research/parallel-fetch';
 import type { ResearchSettled } from '@/lib/research/parallel-fetch';
 import { withResearchTelemetry } from '@/lib/research/fetch-telemetry';
@@ -947,9 +948,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     periodicity: ['all', 'annual', 'quarterly'].includes(query.periodicity ?? '') ? query.periodicity! : 'annual',
   };
   const viewTasks = launchTabData(activeView, ticker, terminalQuery);
-  const viewPromise = viewTasks.length
-    ? settleResearchBatch(viewTasks, RESEARCH_RENDER_BUDGET_MS)
-    : Promise.resolve([]);
+  // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
+  // la recoge cada seccion diferida dentro de su <Suspense> (ver viewData).
+  const entryWorkspaceKey = ENTRY_WORKSPACE[activeView];
+  const { entry: viewPromise, rest: viewRestPromise } = splitSettleByEntry(
+    viewTasks,
+    entryWorkspaceKey,
+    RESEARCH_RENDER_BUDGET_MS,
+  );
   // Panel de vistazo rápido del Resumen (opción 1, 29-oct-2026): modelo,
   // recompras y directiva vuelan con el resto; su fallo solo omite la fila
   // del panel, nunca rompe la ficha.
@@ -965,6 +971,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   drainRejection(newsPromise);
   drainRejection(fichaNewsPromise);
   drainRejection(viewPromise);
+  drainRejection(viewRestPromise);
   let snapshot: Awaited<typeof snapshotPromise>;
   try {
     snapshot = await ssr.measure('snapshot', () => snapshotPromise);
@@ -1118,14 +1125,17 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // backend caído. Se relanza el error original (como antes del paralelismo)
     // para que lo recoja el error boundary de la ruta con su "Reintentar".
     // El estado vacío queda para lo que el backend devuelve como vacío (404).
-    const failed = viewSettled.find((entry) => entry.key === key && !entry.ok);
+    // La de entrada ya esta resuelta; las demas se esperan aqui, dentro de la
+    // seccion diferida que las pide (nunca en el camino del primer arbol).
+    const settled = key === entryWorkspaceKey ? viewSettled : await viewRestPromise;
+    const failed = settled.find((entry) => entry.key === key && !entry.ok);
     if (failed && !failed.ok) {
       console.warn(`[research] ${ticker} · ${activeView} falla: ${failed.key}=${failed.reason}`);
       throw failed.error instanceof Error
         ? failed.error
         : new Error(`No se pudo cargar la vista ${activeView} de ${ticker}: ${failed.reason}. Reintenta.`);
     }
-    return pick(viewSettled, key, EMPTY_VIEW_DATA[key]) as ViewWorkspaces[K];
+    return pick(settled, key, EMPTY_VIEW_DATA[key]) as ViewWorkspaces[K];
   };
   // Cabecera con cotización: si el proveedor de mercado falla fuera de
   // 'overview' la ficha sigue siendo útil; se omite el bloque, nunca se
