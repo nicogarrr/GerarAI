@@ -52,6 +52,7 @@ import { resolveUnknownListingIdentity } from '@/lib/research/unknown-listing';
 import { checkCompanyIdentity, openVerifiedFicha } from '@/lib/actions/company-identity.actions';
 import { drainRejection } from '@/lib/research/drain-rejection';
 import { cache, Suspense, type ComponentProps, type CSSProperties } from 'react';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
 import {
@@ -195,6 +196,7 @@ import { withResearchTelemetry } from '@/lib/research/fetch-telemetry';
 import { assertTickerShape } from '@/lib/research/assert-ticker-shape';
 
 import { renderWithRateLimit } from '@/lib/research/render-with-rate-limit';
+import { createSsrTimer, MW_START_HEADER, type SsrTimer } from '@/lib/home/ssr-timing';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -857,10 +859,25 @@ const ENTRY_WORKSPACE: Partial<Record<View, keyof ViewWorkspaces>> = {
 };
 
 export default async function ResearchCompanyPage(props: PageProps) {
-  return renderWithRateLimit(() => ResearchCompanyContent(props));
+  // Solo observabilidad (lib/home/ssr-timing.ts): tiempo de la pagina hasta que
+  // devuelve su arbol, por fase. Lo que hace streaming dentro de <Suspense> no cuenta.
+  const ssr = createSsrTimer();
+  try {
+    return await renderWithRateLimit(() => ResearchCompanyContent(props, ssr));
+  } finally {
+    try {
+      const { ticker } = await props.params;
+      const line = ssr.line(`/research/${ticker}`, (await headers()).get(MW_START_HEADER), { scope: 'page' });
+      if (line) console.info(line);
+    } catch {
+      // La observabilidad nunca rompe la ficha.
+    }
+  }
 }
 
-async function ResearchCompanyContent({ params, searchParams }: PageProps) {
+// Las fases miden la ESPERA restante de promesas lanzadas antes (vuelan en paralelo):
+// una fase corta no significa que su lectura fuera barata, solo que ya estaba lista.
+async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: SsrTimer) {
   const [{ ticker: rawTicker }, query] = await Promise.all([params, searchParams]);
   assertTickerShape(rawTicker);
   const t = await getT();
@@ -950,7 +967,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
   drainRejection(viewPromise);
   let snapshot: Awaited<typeof snapshotPromise>;
   try {
-    snapshot = await snapshotPromise;
+    snapshot = await ssr.measure('snapshot', () => snapshotPromise);
   } catch (error) {
     if (isBackendUnavailableError(error)) {
       return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={`/research/${ticker}`} />;
@@ -1076,7 +1093,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
   // D2a: market, watchlist y workspace de la vista vuelan juntos desde arriba.
   // Aquí ya no se encadena ninguna lectura: solo se recogen, cada una con su
   // degradación honesta.
-  const [watchlist, viewSettled] = await Promise.all([watchlistPromise, viewPromise]);
+  const [watchlist, viewSettled] = await ssr.measure('view', () => Promise.all([watchlistPromise, viewPromise]));
   const watchlistUnknown = watchlist === null;
   // La lectura de la vista activa (una por render) que falla por caída
   // reconocida del motor (red/timeout o 5xx) degrada a BackendOffline, igual que
@@ -1115,7 +1132,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
   // fabrica un precio.
   let headerMarket: Awaited<ReturnType<typeof getCompanyMarketSnapshot>> | null = null;
   try {
-    headerMarket = await marketPromise;
+    headerMarket = await ssr.measure('market', () => marketPromise);
   } catch {
     headerMarket = null;
   }
@@ -1161,7 +1178,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
     // Al entrar en una accion lo primero es precio (header, ya en todas
     // las vistas) y las noticias importantes: las 5 de mayor materialidad
     // entre las 25 mas recientes de la empresa, pintadas por fecha.
-    const newsEntry = (await newsPromise).find((entry) => entry.key === 'overview-news');
+    const newsEntry = (await ssr.measure('news', () => newsPromise)).find((entry) => entry.key === 'overview-news');
     const overviewNewsError = !newsEntry || !newsEntry.ok;
     const overviewNews: Awaited<ReturnType<typeof getResearchNews>> = newsEntry && newsEntry.ok
       ? dedupeNewsEvents(
@@ -1182,21 +1199,21 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps) {
       : [];
     // Conexión 10b: insiders + 13F en paralelo con el PER; si falla, el panel lo dice.
     // La posición real solo se pide si la empresa está en cartera (misma lectura que Cartera).
-    const [per, ownershipSignals, holdingContext] = await Promise.all([
+    const [per, ownershipSignals, holdingContext] = await ssr.measure('overview', () => Promise.all([
       overviewPerPromise!,
       overviewOwnershipPromise!,
       overviewHoldingPromise ?? Promise.resolve(null),
-    ]);
+    ]));
     // Panel de vistazo rápido: datos reales ya existentes, cada fila a su
     // sección. En móvil va arriba (bajo el precio de la cabecera); en PC
     // es la columna lateral derecha (estilo Investing, opción 1).
-    const [glanceModel, glanceCapital, glanceCredibility, glanceAnalysts, glanceDividends] = await Promise.all([
+    const [glanceModel, glanceCapital, glanceCredibility, glanceAnalysts, glanceDividends] = await ssr.measure('glance', () => Promise.all([
       glanceModelPromise ?? Promise.resolve(null),
       glanceCapitalPromise ?? Promise.resolve(null),
       glanceCredibilityPromise ?? Promise.resolve(null),
       overviewAnalystsPromise ?? Promise.resolve(null),
       overviewDividendsPromise ?? Promise.resolve(null),
-    ]);
+    ]));
     const mobileDecisionFirst = Boolean(snapshot.latest_thesis);
     return (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
