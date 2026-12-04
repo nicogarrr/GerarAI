@@ -53,7 +53,7 @@ describe('SignInForm: errores accesibles', () => {
         mockSignIn.mockResolvedValue({ success: false, code: 'AUTH_ENDPOINT_ACCOUNT_PENDING' });
         render(<SignInForm passwordResetAvailable={false} />);
         await submitCredentials();
-        await screen.findByText('Cuenta creada. Pendiente de aprobación');
+        await screen.findByText('Solicitud recibida');
         expect(screen.queryByRole('alert')).toBeNull();
     });
 

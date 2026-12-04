@@ -77,7 +77,7 @@ describe('SignInForm: flujos de entrada', () => {
         mockSignIn.mockResolvedValue({ success: false, code: 'AUTH_ENDPOINT_ACCOUNT_PENDING' });
         render(<SignInForm passwordResetAvailable={false} />);
         await submitCredentials();
-        expect(await screen.findByText('Cuenta creada. Pendiente de aprobación')).toBeInTheDocument();
+        expect(await screen.findByText('Solicitud recibida')).toBeInTheDocument();
         expect(mockToastError).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Usar otra cuenta' }));
         expect(screen.getByText('Bienvenido de nuevo')).toBeInTheDocument();
