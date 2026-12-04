@@ -1747,6 +1747,8 @@ class ThesisVersion(TenantOwnedMixin, Base, TimestampMixin):
             "tenant_id", "company_id", "version", name="uq_thesis_tenant_company_version"
         ),
         Index("ix_thesis_versions_company_version", "company_id", "version"),
+        # Migracion 0153: tesis publicada compartida (snapshots) sin leer versiones no publicadas.
+        Index("ix_thesis_versions_company_status", "company_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
