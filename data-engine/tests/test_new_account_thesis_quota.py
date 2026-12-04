@@ -159,4 +159,39 @@ def test_real_lua_script_caps_and_sets_ttl(monkeypatch):
             q.reserve_new_account_thesis(db, NOW)
     key = f"cavaai:new-account-thesis:7:day:{NOW:%Y%m%d}"
     assert int(r.get(key)) == 2
-    assert 0 < r.ttl(key) <= 172800
+    assert r.ttl(key) in (172800, 172799)
+
+
+def test_missing_tenant_fails_closed(redis):
+    with pytest.raises(HTTPException) as e:
+        q.reserve_new_account_thesis(DB(tenant_id=None), NOW)
+    assert e.value.status_code == 403
+    assert not redis.counts
+
+
+def test_missing_tenant_ok_when_disabled(monkeypatch, redis):
+    monkeypatch.setattr(q, "get_settings", lambda: settings(new_account_quota_enabled=False))
+    q.reserve_new_account_thesis(DB(tenant_id=None), NOW)
+
+
+def test_script_ttl_is_two_days():
+    assert "EXPIRE', KEYS[1], 172800" in q._SCRIPT
+
+
+def test_workflow_generate_thesis_route_is_capped_before_running(monkeypatch, redis):
+    from app.api.routes import workflows as w
+
+    class WDB(DB):
+        def scalar(self, *a, **k):
+            return SimpleNamespace(ticker="AAPL")
+
+    monkeypatch.setattr(
+        w, "begin_run", lambda *a, **k: pytest.fail("workflow ran without quota")
+    )
+    db = WDB()
+    payload = w.WorkflowRunRequest(ticker="AAPL")
+    for _ in range(2):
+        q.reserve_new_account_thesis(db, datetime.now(UTC))
+    with pytest.raises(HTTPException) as e:
+        w.run_workflow("GenerateThesisWorkflow", payload, db=db, idempotency_key=None)
+    assert e.value.status_code == 429

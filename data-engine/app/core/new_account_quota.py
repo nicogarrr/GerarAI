@@ -54,7 +54,8 @@ def reserve_new_account_thesis(db: Session, now: datetime | None = None) -> None
         return
     tenant_id = db.info.get("tenant_id")
     if tenant_id is None:
-        return  # get_db ya exige tenant; sin identidad no hay cuenta que limitar
+        # Sin tenant no se puede contar ni probar que la cuenta sea antigua.
+        raise HTTPException(status_code=403, detail="Tenant context required")
     now = now or datetime.now(UTC)
     from app.models import Tenant
 
