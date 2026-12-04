@@ -10,7 +10,7 @@ from sqlalchemy.schema import CreateIndex
 
 from app.models.entities import Document
 
-PATH = Path(__file__).parents[1] / "alembic/versions/0152_documents_tenant_company_idx.py"
+PATH = Path(__file__).parents[1] / "alembic/versions/0152_docs_tenant_company_idx.py"
 spec = importlib.util.spec_from_file_location("migration_0152", PATH)
 migration = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(migration)
@@ -87,6 +87,7 @@ def test_postgres_downgrade(fake_op):
     migration.downgrade()
     assert [c[0] for c in fake_op.calls] == ["begin", "drop", "end"]
     assert fake_op.calls[1][2]["if_exists"] is True
+    assert fake_op.calls[1][2]["postgresql_concurrently"] is True
 
 
 def test_invalid_probe_targets_this_index_on_documents():
