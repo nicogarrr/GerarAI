@@ -367,6 +367,7 @@ def test_peticion_llm_es_la_del_pipeline_con_esquema_y_etiquetas(db):
     assert list(spec["rango"]) == [0.0, 100.0]
     assert spec["extractos"][0]["url"] == URL
     assert spec["extractos"][0]["id"] == "src:1"
+    assert spec["extractos"][0]["title"] == "Q3 press release"
 
 
 def test_input_sin_respuesta_del_modelo_queda_pendiente(db):
@@ -681,3 +682,92 @@ def test_requires_regeneration_false_cuando_nada_se_infiere(db):
     assert out["inferred"] == []
     assert out["requires_regeneration"] is False
     assert _rows(db) == []
+
+
+# --- Quinta ronda: razones exactas de validación y guardas de reintento.
+
+
+@pytest.mark.parametrize("item,reason,esperado", [
+    # Item inválido sin clave: no se reporta ni rompe el lote.
+    ("no-es-un-dict", None, ["monthly_arpu"]),
+    ({"key": "clave_desconocida", "value": 1, "base": "Dado que el extracto lo indica claramente.", "source_ids": ["src:1"]}, None, ["monthly_arpu"]),
+    # Primer item de una clave inválido: queda pendiente y NO tapa al duplicado
+    # válido posterior (primera ocurrencia manda, es la política del servicio).
+    ({"key": "monthly_arpu", "value": "abc", "base": "Dado que el extracto lo indica claramente.", "source_ids": ["src:1"]}, "valor_invalido", []),
+])
+def test_items_invalidos_reasons_y_lote_intacto(db, item, reason, esperado):
+    valida = good()["estimaciones"][0]
+    out = run(db, Provider(good(estimaciones=[item, valida])))
+    assert [i["input_key"] for i in out["inferred"]] == esperado
+    if reason is not None:
+        assert {p["input_key"]: p["reason"] for p in out["pending"]}["monthly_arpu"] == reason
+
+
+def test_base_de_exactamente_min_chars_es_valida(db):
+    base20 = "Dado que src:1 lo da"  # exactamente MIN_BASE_CHARS caracteres
+    assert len(base20) == 20
+    est = {"key": "monthly_arpu", "value": 9.5, "base": base20, "source_ids": ["src:1"]}
+    out = run(db, Provider(good(estimaciones=[est])))
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+
+
+def test_url_permitida_en_base_con_puntuacion_final_no_se_rechaza(db):
+    est = {"key": "monthly_arpu", "value": 9.5,
+           "base": f"Dado que el extracto indica el ARPU, ver {URL}.",
+           "source_ids": ["src:1"]}
+    out = run(db, Provider(good(estimaciones=[est])))
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+
+
+def test_canonical_unit_sin_dimension_devuelve_count(monkeypatch):
+    monkeypatch.setattr(svc, "_dimension_for", lambda key: None)
+    assert svc.canonical_unit_for("clave_rara", "usd") == "count"
+
+
+def test_reintento_sin_presupuesto_se_cancela(db, monkeypatch):
+    llamadas = {"n": 0}
+
+    def can_spend_twice(self, d, amount):
+        llamadas["n"] += 1
+        return llamadas["n"] == 1  # la primera pasa; antes del reintento, no
+
+    monkeypatch.setattr(svc.BudgetController, "can_spend", can_spend_twice)
+    en_ingles = good(estimaciones=[{
+        "key": "monthly_arpu", "value": 9.5,
+        "base": "Given that excerpt src:1 states that monthly ARPU was 9.50 US dollars "
+                "in the third quarter, we infer a monthly ARPU of 9.5 dollars for the model.",
+        "source_ids": ["src:1"],
+    }])
+    p = Provider(json.dumps(en_ingles), good())
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, p)
+    assert exc.value.reason == "presupuesto_agotado"
+    assert p.calls == 1  # sin segundo intento: el reintento se cancela
+
+
+def test_carrera_manual_solo_tapa_su_propio_input(db):
+    db.add(DocumentChunk(document_id=1, chunk_index=1,
+                         text="Los suscriptores direccionables crecieron un 12% interanual."))
+    db.commit()
+
+    class Racing(Provider):
+        async def complete(self, request):
+            DeclaredInputService().upsert(
+                self.db, company=self.db.get(Company, 1), tenant_id=1,
+                item=DeclaredInput(
+                    input_key="monthly_arpu", base=Decimal("12"), unit="USD/subscriber/month",
+                    method="manual", source_url=URL,
+                ),
+            )
+            return await super().complete(request)
+
+    ambas = good(estimaciones=[
+        good()["estimaciones"][0],
+        {"key": "subscribers", "value": 5000000,
+         "base": "Dado que el extracto src:1 indica crecimiento de suscriptores, inferimos la base.",
+         "source_ids": ["src:1"]},
+    ])
+    out = run(db, Racing(ambas))
+    # monthly_arpu queda cubierto por el manual, pero subscribers SÍ se guarda.
+    assert {p["input_key"]: p["reason"] for p in out["pending"]}["monthly_arpu"] == "ya_cubierto"
+    assert [i["input_key"] for i in out["inferred"]] == ["subscribers"]
