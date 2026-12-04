@@ -31,6 +31,7 @@ from app.core.database import SessionLocal  # noqa: E402
 from app.models import Company, Position, ThesisVersion, WatchItem  # noqa: E402
 from app.services.thesis_approval_service import (  # noqa: E402
     DECISION_APPROVE,
+    _assert_approvable,
     apply_approval_decision,
 )
 from app.services.thesis_service import ThesisService  # noqa: E402
@@ -247,6 +248,22 @@ def main() -> None:
             "approved": [],
             "failed": [],
         }
+        if not args.confirm:
+            # Dry-run con las MISMAS guardas que apply_approval_decision (solo lectura:
+            # _assert_approvable no escribe): lista que se aprobaria y que fallaria y por que.
+            would_approve: list[str] = []
+            would_fail: list[dict] = []
+            for thesis, ticker in candidates:
+                try:
+                    _assert_approvable(db, thesis)
+                    would_approve.append(ticker)
+                except ValueError as exc:
+                    would_fail.append({"ticker": ticker, "reason": str(exc)})
+            result["guard_check"] = {
+                "would_approve": would_approve,
+                "would_approve_count": len(would_approve),
+                "would_fail": would_fail,
+            }
         if args.confirm:
             for thesis, ticker in candidates:
                 try:
