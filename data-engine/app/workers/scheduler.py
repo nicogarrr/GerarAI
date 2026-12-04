@@ -170,6 +170,13 @@ def _refresh_instrument_references() -> dict:
     return refresh_weekly()
 
 
+def _capture_consensus_snapshots() -> dict:
+    """Wrapper con import perezoso: evita ciclo scheduler <-> services."""
+    from app.services.consensus_snapshots import capture_tracked_consensus
+
+    return capture_tracked_consensus()
+
+
 def enqueue_insider_scan(*, lookback: int, max_new_fetches: int) -> dict:
     """Fan-out del monitor insider con el alcance propio de cada cadencia."""
     queued = []
@@ -305,6 +312,9 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # faltan token, query id o IBKR_FLEX_TENANT_ID; corre una vez al dia, con el
     # extracto del ultimo dia habil ya generado por IBKR.
     _register(scheduler, partial(coalesced_send, sync_ibkr_flex), "cron", job_id="ibkr_flex_sync", hour=6, minute=40)
+    # Consenso de analistas (Finnhub): captura diaria solo para el tenant
+    # personal; con el flag cerrado el job es un no-op.
+    _register(scheduler, _capture_consensus_snapshots, "cron", job_id="consensus_snapshots_daily", hour=7, minute=5)
     # Default behavior stays unchanged until the dedicated consumer is installed.
     ibkr_actor = sync_tenant_ibkr_connections
     if get_settings().ibkr_dedicated_sync_enabled:

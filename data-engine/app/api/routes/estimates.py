@@ -131,9 +131,9 @@ def fact_source_link(ticker: str, metric: str = Query(..., max_length=60),
 def analyst_recommendations(ticker: str, db: Session = Depends(get_db)) -> dict:
     """Ultimo consenso de recomendaciones de analistas con atribucion visible.
 
-    Solo para el tenant autorizado (licencia personal de Finnhub); al resto
-    les llega 404, igual que una empresa desconocida, para no revelar que el
-    dato existe.
+    Solo para el tenant autorizado (restriccion decidida por el agente,
+    pendiente de confirmar por Nico); al resto les llega 404, igual que una
+    empresa desconocida, para no revelar que el dato existe.
     """
     from app.services.consensus_snapshots import consensus_allowed, latest_consensus
 

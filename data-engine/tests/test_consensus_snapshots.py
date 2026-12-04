@@ -8,6 +8,7 @@ por un doble: sin red.
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -89,6 +90,62 @@ def test_tenant_guard_blocks_capture_and_read(db):
     asyncio.run(svc.capture_consensus(db, _company(db), 2, client=FakeFinnhub(ROWS)))
     assert svc.latest_consensus(db, _company(db), 1) is None
     assert svc.latest_consensus(db, _company(db), 2)["period"] == "2026-11-01"
+
+
+def test_route_404_existing_company_without_snapshot(db):
+    # Empresa existente (NVDA) y tenant autorizado, sin snapshot: 404 con la
+    # clave consensus_not_found (regresion del KeyError que daba 500).
+    db.info["tenant_id"] = 2
+    with pytest.raises(HTTPException) as exc:
+        analyst_recommendations("NVDA", db=db)
+    assert exc.value.status_code == 404
+    assert "consenso" in exc.value.detail.lower()
+
+
+def test_latest_consensus_filters_by_tenant_with_flag_open(db, monkeypatch):
+    # Con el flag abierto y filas de dos tenants, la del OTRO tenant es mas
+    # reciente: quitar el filtro tenant_id de la consulta devolveria la fila
+    # ajena y este test fallaria.
+    monkeypatch.setattr(
+        svc, "get_settings", lambda: SimpleNamespace(analyst_consensus_open_to_all=True)
+    )
+    company = _company(db)
+    asyncio.run(svc.capture_consensus(db, company, 1, client=FakeFinnhub(
+        [{"period": "2026-12-01", "strongBuy": 1, "buy": 1, "hold": 1, "sell": 1, "strongSell": 1}]
+    )))
+    asyncio.run(svc.capture_consensus(db, company, 2, client=FakeFinnhub(ROWS)))
+    out = svc.latest_consensus(db, company, 2)
+    assert out is not None
+    assert out["period"] == "2026-11-01"  # la del tenant 2, no la mas reciente ajena
+    assert svc.latest_consensus(db, company, 1)["period"] == "2026-12-01"
+
+
+def test_capture_existing_set_is_scoped_by_tenant(db, monkeypatch):
+    # Un periodo ya guardado por OTRO tenant no impide capturarlo para el
+    # propio: quitar tenant_id del set 'existing' saltaria la fila y este
+    # test fallaria.
+    monkeypatch.setattr(
+        svc, "get_settings", lambda: SimpleNamespace(analyst_consensus_open_to_all=True)
+    )
+    company = _company(db)
+    assert asyncio.run(svc.capture_consensus(db, company, 1, client=FakeFinnhub(ROWS))) == 2
+    assert asyncio.run(svc.capture_consensus(db, company, 2, client=FakeFinnhub(ROWS))) == 2
+    snaps = db.execute(select(AnalystConsensusSnapshot)).scalars().all()
+    assert len(snaps) == 4
+    assert {s.tenant_id for s in snaps} == {1, 2}
+
+
+def test_latest_consensus_guard_with_rows_of_closed_tenant(db):
+    # Fila del tenant 1 escrita con el flag abierto; al cerrarlo, la guarda
+    # interna sigue devolviendo None aunque haya datos.
+    company = _company(db)
+    db.add(AnalystConsensusSnapshot(
+        tenant_id=1, company_id=company.id, period=date(2026, 11, 1),
+        strong_buy=1, buy=2, hold=3, sell=4, strong_sell=5,
+        source="finnhub", attribution=FINNHUB_ATTRIBUTION, payload={},
+    ))
+    db.commit()
+    assert svc.latest_consensus(db, company, 1) is None
 
 
 def test_open_to_all_flag_unlocks_other_tenants(db, monkeypatch):
