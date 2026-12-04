@@ -273,3 +273,43 @@ def test_main_confirm_writes_backup_then_restore_roundtrip(world, monkeypatch, c
     assert out == {"restored": 2}
     assert _meta(engine, 1) == {"parser": "x"}
     assert _meta(engine, 7) == {}
+
+
+def test_main_confirm_refuses_to_overwrite_existing_backup(world, monkeypatch, capsys, tmp_path):
+    script, engine = world
+    backup = tmp_path / "acc.json"
+    backup.write_text("previo", encoding="utf-8")
+    monkeypatch.setattr(script, "SessionLocal", lambda: Session(engine))
+    monkeypatch.setattr("sys.argv", ["x.py", "--tenant-id", "2", "--confirm", "--backup", str(backup)])
+    with pytest.raises(SystemExit):
+        script.main()
+    assert backup.read_text(encoding="utf-8") == "previo"
+    assert _meta(engine, 1) == {"parser": "x"}
+
+
+def test_second_confirm_with_same_backup_keeps_first_restore_point(world, monkeypatch, capsys, tmp_path):
+    script, engine = world
+    backup = tmp_path / "acc.json"
+    _run_main(script, engine, monkeypatch, capsys, "--tenant-id", "2", "--confirm", "--backup", str(backup))
+    first = backup.read_text(encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["x.py", "--tenant-id", "2", "--confirm", "--backup", str(backup)])
+    with pytest.raises(SystemExit):
+        script.main()
+    assert backup.read_text(encoding="utf-8") == first
+
+
+def test_limit_caps_candidates_and_zero_selects_none(world):
+    script, engine = world
+    with Session(engine) as db:
+        one, _ = script.select_candidates(db, 2, limit=1)
+        none, _ = script.select_candidates(db, 2, limit=0)
+        every, _ = script.select_candidates(db, 2, limit=None)
+    assert [c["document_id"] for c in one] == [1]
+    assert none == []
+    assert len(every) == 2
+
+
+def test_main_limit_flag_reaches_selection(world, monkeypatch, capsys):
+    script, engine = world
+    out = _run_main(script, engine, monkeypatch, capsys, "--tenant-id", "2", "--limit", "1")
+    assert out["candidates"] == 1

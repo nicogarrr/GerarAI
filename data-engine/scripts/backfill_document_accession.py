@@ -17,6 +17,11 @@ Alcance deliberadamente minimo:
 * Dry-run por defecto. ``--confirm`` exige ``--backup`` y lo escribe ANTES de
   tocar nada. ``--restore`` devuelve la metadata previa, y solo en filas cuya
   accession sigue siendo la que puso el backfill.
+* ``--restore`` REEMPLAZA la metadata entera por la copia previa guardada: si
+  tras el backfill se escribio otra clave en esa fila (sin tocar accession),
+  se pierde. Es una reversion al estado exacto previo, no un borrado de la clave.
+* ``--backup`` no se sobrescribe: un segundo ``--confirm`` con la misma ruta
+  falla antes de tocar nada (usar una ruta distinta por pasada).
 
     python scripts/backfill_document_accession.py --tenant-id 2
     python scripts/backfill_document_accession.py --tenant-id 2 --confirm --backup /tmp/acc_t2.json
@@ -132,6 +137,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.confirm and not args.backup:
         parser.error("--confirm exige --backup")
+    if args.confirm and Path(args.backup).exists():
+        parser.error("--backup ya existe: no se sobrescribe (perderia el restore de la pasada anterior)")
 
     db = SessionLocal()
     try:
@@ -142,10 +149,10 @@ def main() -> None:
         candidates, skipped = select_candidates(db, args.tenant_id, limit=args.limit)
         changed = 0
         if args.confirm:
-            Path(args.backup).write_text(
-                json.dumps({"tenant_id": args.tenant_id, "items": candidates}, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            with open(args.backup, "x", encoding="utf-8") as handle:
+                handle.write(
+                    json.dumps({"tenant_id": args.tenant_id, "items": candidates}, ensure_ascii=False)
+                )
             changed = apply_candidates(db, candidates)
         print(
             json.dumps(
