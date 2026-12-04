@@ -241,3 +241,26 @@ describe('POST: claim CAS con fence, decisión persistida antes de tocar al usua
         expect(await res.text()).toContain('No se le pudo avisar por email');
     });
 });
+
+describe('cuenta revocada por la puerta de altas: decide no la reabre', () => {
+    const REVOKED = { ...RECORD, decidedAt: new Date(), decision: 'rejected', appliedAt: new Date() };
+    it('enlace de aprobar sobre un registro rechazado y aplicado: 410 sin tocar al usuario', async () => {
+        findOneAndUpdate.mockResolvedValue(null);
+        findById.mockResolvedValue({ ...REVOKED });
+        userFindOne.mockResolvedValue({ _id: USER_ID, accountStatus: 'rejected' });
+        const res = await POST(postWithToken(tokenFor('approve')));
+        expect(res.status).toBe(410);
+        expect(userUpdateOne).not.toHaveBeenCalled();
+        expect(notifyAccountApproved).not.toHaveBeenCalled();
+    });
+    it('registro rechazado sin aplicar (fallo parcial de la revocacion): reconcilia a rejected, nunca a approved', async () => {
+        findOneAndUpdate.mockResolvedValue(null);
+        findById.mockResolvedValue({ ...REVOKED, appliedAt: null });
+        userFindOne.mockResolvedValue({ _id: USER_ID, accountStatus: 'approved' });
+        await POST(postWithToken(tokenFor('approve')));
+        expect(userUpdateOne).toHaveBeenCalledTimes(1);
+        expect(userUpdateOne.mock.calls[0][1]).toEqual({ $set: { accountStatus: 'rejected' } });
+        expect(sessionDeleteMany).toHaveBeenCalled();
+        expect(notifyAccountApproved).not.toHaveBeenCalled();
+    });
+});
