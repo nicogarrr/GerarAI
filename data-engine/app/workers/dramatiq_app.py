@@ -3381,6 +3381,35 @@ def backfill_company_price_history(
         db.close()
 
 
+SEC_PERIODIC_FORMS = frozenset({"10-K", "10-Q", "20-F", "40-F"})
+SEC_PERIODIC_POLL_LIMIT = 6
+
+
+def _periodic_filing_items(service, company, general_items) -> tuple[list, list]:
+    """Informes periodicos recientes de la empresa que la ventana general no trae.
+
+    Segundo ``poll_sec`` solo con 10-K/10-Q/20-F/40-F y limite pequeno: sin el,
+    un emisor con mas de ~15 8-K/SC 13G recientes deja su ultimo 10-K fuera de
+    los 20 filings del sondeo general y nunca se encola. Devuelve (items sin los
+    ya presentes por URL, errores); un fallo aqui no tumba el sondeo general.
+    """
+    try:
+        periodic = _run(
+            bounded_poll(
+                service.poll_sec(
+                    company.cik,
+                    ticker=company.ticker,
+                    forms=SEC_PERIODIC_FORMS,
+                    limit=SEC_PERIODIC_POLL_LIMIT,
+                )
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - best-effort: el sondeo general sigue
+        return [], [f"{type(exc).__name__}: {exc}"]
+    seen = {item.url for item in general_items if item.url}
+    return [item for item in periodic.items if item.url and item.url not in seen], list(periodic.errors)
+
+
 @dramatiq.actor(max_retries=2, min_backoff=15_000, queue_name=SEC_QUEUE_NAME, time_limit=ACTOR_TIME_LIMIT_MS)
 @_coalesce_on_success("refresh_sec_filings", 210 * 60, ("tenant_id", "ticker", "start_after"))
 def refresh_sec_filings(
@@ -3435,10 +3464,22 @@ def refresh_sec_filings(
                         processed += 1
                     ingested += int(ingestion.get("created", 0))
                     if settings.sec_document_jobs_enabled:
-                        known_urls = _document_urls_ingested(
-                            db, [item.url for item in result.items if item.url]
+                        # Los periodicos (10-K/10-Q/20-F/40-F) se piden aparte: en
+                        # la ventana general de 20 filings los 8-K y SC 13G los
+                        # desplazan (NVDA: su 10-K de feb-2026 queda fuera).
+                        # submissions va cacheado: no suma peticiones a la SEC.
+                        periodic_items, periodic_errors = _periodic_filing_items(
+                            service, company, result.items
                         )
-                        for item in result.items:
+                        errors.extend(
+                            {"ticker": company.ticker, "source": "sec", "message": error}
+                            for error in periodic_errors
+                        )
+                        document_items = [*periodic_items, *result.items]
+                        known_urls = _document_urls_ingested(
+                            db, [item.url for item in document_items if item.url]
+                        )
+                        for item in document_items:
                             if not item.url:
                                 continue
                             fingerprint = _emit_fingerprint("process_document", company.ticker, item.url)

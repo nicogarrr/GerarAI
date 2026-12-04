@@ -169,7 +169,9 @@ def _counting_session(monkeypatch, n_companies=3, n_items=8):
     ]
 
     class Service:
-        async def poll_sec(self, cik, *, ticker, limit):
+        async def poll_sec(self, cik, *, ticker, limit, forms=None):
+            if forms is not None:
+                return SimpleNamespace(items=[], errors=[], status="ok")
             i = int(ticker[1:])
             return SimpleNamespace(
                 items=items[i * n_items:(i + 1) * n_items], errors=[], status="ok"
