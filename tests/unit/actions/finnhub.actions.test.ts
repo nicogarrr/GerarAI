@@ -364,6 +364,100 @@ describe('getStockQuote: caché negativa de misses (cuota Finnhub free)', () => 
     });
 });
 
+describe('getStockQuote: solo la negativa válida entra en la caché negativa', () => {
+    // vi.resetModules() en loadModule: las clases de error deben salir del MISMO
+    // registro que el módulo cargado, o instanceof falla y todo parece transitorio.
+    const errors = () => import('@/lib/types/errors');
+    const backend = (status: number, ok = status < 400) =>
+        vi.fn(async () => ({ ok, status, json: async () => ({}) }));
+    const second = async (getStockQuote: (s: string) => Promise<unknown>) => {
+        await getStockQuote('ZZZZ');
+        const before = fetchJSON.mock.calls.length;
+        await getStockQuote('ZZZZ');
+        return fetchJSON.mock.calls.length - before; // 0 = servido de la caché negativa
+    };
+
+    it('Finnhub 429 (RateLimitError) y sin respaldo: NO se recuerda, la segunda llamada reintenta', async () => {
+        const { getStockQuote } = await loadModule('key');
+        const { RateLimitError } = await errors();
+        fetchJSON.mockRejectedValue(new RateLimitError('429'));
+        expect(await second(getStockQuote)).toBe(1);
+    });
+
+    it('Finnhub 500 o timeout (sin código): NO se recuerda', async () => {
+        const { getStockQuote } = await loadModule('key');
+        const { ExternalAPIError } = await errors();
+        fetchJSON.mockRejectedValue(new ExternalAPIError('x', 'finnhub', { status: 503 }));
+        expect(await second(getStockQuote)).toBe(1);
+        const again = await loadModule('key');
+        const { ExternalAPIError: Fresh } = await errors();
+        fetchJSON.mockRejectedValue(new Fresh('timeout', 'finnhub'));
+        expect(await second(again.getStockQuote)).toBe(1);
+    });
+
+    it('error desconocido de red: NO se recuerda', async () => {
+        const { getStockQuote } = await loadModule('key');
+        fetchJSON.mockRejectedValue(new Error('ECONNRESET'));
+        expect(await second(getStockQuote)).toBe(1);
+    });
+
+    it('Finnhub 403 (símbolo no cubierto) y sin respaldo: negativa válida, SÍ se recuerda', async () => {
+        const { getStockQuote } = await loadModule('key');
+        const { ExternalAPIError } = await errors();
+        fetchJSON.mockRejectedValue(new ExternalAPIError('403', 'finnhub', { status: 403 }));
+        expect(await second(getStockQuote)).toBe(0);
+    });
+
+    it('Finnhub válido y vacío + respaldo 404: negativa válida, SÍ se recuerda', async () => {
+        const { getStockQuote } = await loadModule('key');
+        fetchJSON.mockResolvedValue({ c: 0, t: 0 });
+        process.env.FMP_BACKEND_URL = 'https://backend.example';
+        vi.stubGlobal('fetch', backend(404));
+        expect(await second(getStockQuote)).toBe(0);
+    });
+
+    it('Finnhub válido y vacío + respaldo 429 o 503: NO se recuerda', async () => {
+        for (const status of [429, 503]) {
+            const { getStockQuote } = await loadModule('key');
+            fetchJSON.mockResolvedValue({ c: 0, t: 0 });
+            process.env.FMP_BACKEND_URL = 'https://backend.example';
+            vi.stubGlobal('fetch', backend(status));
+            expect(await second(getStockQuote)).toBe(1);
+        }
+    });
+
+    it('Finnhub 403 pero el respaldo cae por red: NO se recuerda', async () => {
+        const { getStockQuote } = await loadModule('key');
+        const { ExternalAPIError } = await errors();
+        fetchJSON.mockRejectedValue(new ExternalAPIError('403', 'finnhub', { status: 403 }));
+        process.env.FMP_BACKEND_URL = 'https://backend.example';
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network'); }));
+        expect(await second(getStockQuote)).toBe(1);
+    });
+
+    it('Finnhub 429 aunque el respaldo responda 404: NO se recuerda (un proveedor falló)', async () => {
+        const { getStockQuote } = await loadModule('key');
+        const { RateLimitError } = await errors();
+        fetchJSON.mockRejectedValue(new RateLimitError('429'));
+        process.env.FMP_BACKEND_URL = 'https://backend.example';
+        vi.stubGlobal('fetch', backend(404));
+        expect(await second(getStockQuote)).toBe(1);
+    });
+
+    it('un fallo transitorio de un símbolo no impide que se recuerde la negativa válida de otro', async () => {
+        const { getStockQuote } = await loadModule('key');
+        const { RateLimitError } = await errors();
+        fetchJSON.mockRejectedValueOnce(new RateLimitError('429'));
+        await getStockQuote('AAAA');
+        fetchJSON.mockResolvedValueOnce({ c: 0, t: 0 });
+        await getStockQuote('BBBB');
+        const before = fetchJSON.mock.calls.length;
+        await getStockQuote('AAAA');
+        await getStockQuote('BBBB');
+        expect(fetchJSON.mock.calls.length - before).toBe(1);
+    });
+});
+
 describe('cobertura de ramas de búsqueda y respaldos (Auditor #6018)', () => {
     it('sin clave Finnhub la búsqueda devuelve ok vacío (proveedor opcional)', async () => {
         const { searchStocksWithStatus } = await loadModule(undefined);
