@@ -86,7 +86,7 @@ infraestructura, no como fallo de código.
 |---|---|---|
 | A1 | `worker-kpis` a re-verificar en cada despliegue; el healthy observado en el piloto no garantiza el siguiente. | Revisar en cada deploy. |
 | A2 | Defecto C2-1: orden `bear <= base <= bull` roto con spread WACC-terminal de 5 pb en el motor de valoración. | **Corregido y mergeado** en #5940 (véase §6). |
-| A3 | Defecto C2-4: anclaje de periodo en `bank`/`insurer`/`reit`/`commodity` en el motor de valoración. | Pendiente de decisión de alcance para 0.6.1. |
+| A3 | Defecto C2-4: anclaje de periodo en `bank`/`insurer`/`reit`/`commodity` en el motor de valoración. | **Corregido en `main`.** `bank`/`insurer`/`reit`: ancla de periodo vía `_resolve_inputs` (`sector_specific.py`), con tests en `test_sector_valuation_period_anchor.py`. `commodity`: volumen, coste y precio realizado ya exigían el mismo periodo; este PR añade que acciones y deuda neta sean del mismo ejercicio que los flujos (si no, `insufficient_data` con `*_in_anchor_period`) y expone `trace.period_anchor`. |
 | A4 | `SECURITY.md` describía Telegram como único canal de alertas, cuando el código contempla también email, web-push e in-app. | **Corregido y mergeado** en #5936: `SECURITY.md:23-53` ya describe los cuatro canales (in-app, Telegram, email/SMTP y web push). El seguimiento que decía «corrección lanzada / PR abierto» está desactualizado (véase §6). |
 | A5 | Texto legal de `/terminos` y `/privacidad` pendiente de validación jurídica y noindexeado. | Requiere validación jurídica (decisión 5). |
 
