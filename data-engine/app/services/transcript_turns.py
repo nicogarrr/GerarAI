@@ -24,8 +24,9 @@ _OPERATOR = re.compile(r"^(operator|moderator|coordinator)\s*:?$", re.IGNORECASE
 
 # "Name Surname, Role" / "Name Surname - Role" / "Name Surname -- Role".
 _NAME = r"[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÜÑáéíóúüñ.'’()-]*"
+_PARTICLE_RE = r"(?:de|del|la|las|los|van|von|der|den|di|da|dos|das|do|du|y|e|ten|ter|zu)"
 _HEADER = re.compile(
-    rf"^(?P<speaker>{_NAME}(?:\s+{_NAME}){{0,4}})"
+    rf"^(?P<speaker>{_NAME}(?:\s+(?:{_NAME}|{_PARTICLE_RE}\b)){{0,6}})"
     rf"\s*(?:,|--|[-–—])\s*(?P<role>[^:]{{2,120}}?)\s*:?$"
 )
 
@@ -52,22 +53,39 @@ _DIGIT = re.compile(r"\d")
 # "Nombre, Rol" o "Nombre - Rol" sin ser una persona ("Net Income - GAAP",
 # "Thanks, Chairman", "Revenue, which..."). En el NOMBRE es descarte directo.
 _STOPWORDS = re.compile(
-    r"\b(thanks|revenue|income|sales|earnings|results|profit|loss|cash|"
-    r"margin|gaap|ebitda|guidance|question|answer|total|gross|net|operating|"
-    r"adjusted|diluted|segment|quarter|fiscal|growth)\b",
+    r"\b(thanks|thank|revenue|income|sales|earnings|results|profit|loss|"
+    r"cash|margin|gaap|ebitda|guidance|question|answer|total|gross|net|"
+    r"operating|adjusted|diluted|segment|quarter|fiscal|growth|"
+    r"good|morning|afternoon|evening|hello|hi|hey|everyone|everybody|"
+    r"ladies|gentlemen|welcome|greetings|bonjour|buenos|buenas|hola)\b",
     re.IGNORECASE,
+)
+
+# Particulas nobiliarias/conectores admitidas en minuscula dentro del nombre:
+# "Carlos de la Cruz", "Ludwig van Beethoven", "Wernher von Braun".
+_PARTICLES = frozenset(
+    {"de", "del", "la", "las", "los", "van", "von", "der", "den", "di",
+     "da", "dos", "das", "do", "du", "y", "e", "ten", "ter", "zu"}
 )
 
 
 def _person_shaped(name: str) -> bool:
-    """Nombre con forma de persona: 2+ palabras, cada una con inicial
-    mayuscula (admite apostrofos: "O'Brien"), sin digitos ni vocabulario de
-    finanzas o conversacion. Sin esta forma no hay hablante aunque el rol
-    nombre un cargo o la linea se repita en el documento."""
+    """Nombre con forma de persona: 2+ palabras, inicial mayuscula en cada
+    palabra significativa (admite apostrofos: "O'Brien" y particulas en
+    minuscula como "de", "van" o "von" entre ellas: "Carlos de la Cruz"),
+    sin digitos ni vocabulario de finanzas, conversacion o saludos ("Good
+    Afternoon"). Sin esta forma no hay hablante aunque el rol nombre un
+    cargo o la linea se repita en el documento."""
     words = name.split()
     if len(words) < 2 or _DIGIT.search(name) or _STOPWORDS.search(name):
         return False
-    return all(word[0].isupper() for word in words)
+    capitals = 0
+    for word in words:
+        if word[0].isupper():
+            capitals += 1
+        elif word.lower() not in _PARTICLES:
+            return False
+    return capitals >= 2 and words[0][0].isupper()
 
 
 def _header_candidate(line: str, counts: Counter) -> dict | None:

@@ -1,6 +1,6 @@
 """Parser de turnos de hablante de transcripciones oficiales."""
 
-from app.services.transcript_turns import parse_speaker_turns
+from app.services.transcript_turns import _person_shaped, parse_speaker_turns
 
 
 def test_operator_line_creates_turn():
@@ -141,6 +141,37 @@ def test_thanks_with_cargo_role_is_still_prose():
     assert all(t["speaker"] != "Thanks" for t in turns)
     assert turns[-1]["speaker"] == "Jane Doe"
     assert "Thanks, Chairman" in turns[-1]["text"]
+
+
+def test_person_shaped_particulas():
+    # "Carlos de la Cruz, CEO": las particulas en minuscula no descartan.
+    assert _person_shaped("Carlos de la Cruz")
+    assert _person_shaped("Ludwig van Beethoven")
+    assert _person_shaped("Wernher von Braun")
+    # La particula no abre el nombre y una sola capital no basta.
+    assert not _person_shaped("de la Cruz")
+    assert not _person_shaped("Carlos de")
+    # "Good Afternoon" / saludos repetidos no son hablantes.
+    assert not _person_shaped("Good Afternoon")
+    assert not _person_shaped("Good Morning Everyone")
+    assert not _person_shaped("Hello Everyone")
+
+
+def test_headers_particulas_y_saludos():
+    # "Good Afternoon" repetido (operadora saludando en varios cortes) no
+    # crea hablante; "Carlos de la Cruz, CEO" si.
+    text = (
+        "Good Afternoon\n"
+        "Welcome to the call.\n"
+        "Good Afternoon\n"
+        "Carlos de la Cruz, CEO\n"
+        "Gracias y buenas tardes a todos.\n"
+    )
+    turns = parse_speaker_turns(text)
+    speakers = {t["speaker"] for t in turns}
+    assert "Good Afternoon" not in speakers
+    assert "Carlos de la Cruz" in speakers
+    assert next(t["speaker"] for t in turns if t["speaker"]) == "Carlos de la Cruz"
 
 
 def test_typographic_apostrophe_name_with_cargo_is_a_speaker():
