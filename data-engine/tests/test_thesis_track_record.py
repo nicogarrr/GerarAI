@@ -283,6 +283,28 @@ def test_savepoint_por_empresa_no_deja_estado_a_medias_con_dos_versiones(monkeyp
         assert [r.company_id for r in rows] == [good_id]
 
 
+def test_errores_por_empresa_no_filtran_credenciales(monkeypatch):
+    init_db()
+    with SessionLocal() as db:
+        tenant_id = _tenant(db, "tr-redact")
+        company = _company(db, f"TS{uuid4().hex[:4].upper()}")
+        _prices(db, company.id, ISSUE, 220, lambda i: 100 + i * 0.1)
+        db.add(_version(company.id, tenant_id, ISSUE, "130", 1))
+        db.commit()
+
+    def boom(db, company_id, start, end):
+        raise RuntimeError("GET https://api.example.com/v1?apikey=SUPERSECRET123&x=1 fallo")
+
+    monkeypatch.setattr(svc, "_load_prices", boom)
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        out = svc.refresh_track_record(db, today=date(2026, 7, 20))
+    assert out["errors_count"] == 1
+    assert "SUPERSECRET123" not in out["errors"][0]["error"]
+    assert "REDACTED" in out["errors"][0]["error"]
+    assert out["errors"][0]["error"].startswith("RuntimeError: ")
+
+
 # ------------------------------------------------------------------ API
 
 

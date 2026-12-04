@@ -42,6 +42,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.errors import redact_secrets
 from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import Company, MarketPrice, ThesisVersion
 from app.models.thesis_realized_return import ThesisRealizedReturn
@@ -434,7 +435,7 @@ def refresh_track_record(db: Session, *, today: date | None = None) -> dict[str,
                 c, u, n = _score_company(db, company_id, items, existing=existing, tickers=tickers,
                                          today=today, now=now, tenant_id=tenant_id)
         except Exception as exc:  # noqa: BLE001 - aislar la empresa y seguir con el resto
-            errors.append({"company_id": company_id, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
+            errors.append({"company_id": company_id, "error": f"{type(exc).__name__}: {redact_secrets(str(exc))[:200]}"})
             for v in items:
                 row = existing.get(v.id)
                 if row is not None and row not in db:
