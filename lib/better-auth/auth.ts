@@ -184,6 +184,7 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                                 readSwitchMode: () => gateStore.readSwitchMode(),
                                 mailboxAlreadyUsed: gateStore.mailboxAlreadyUsed,
                                 incrementCounter: gateStore.incrementCounter,
+                                releaseCounter: gateStore.releaseCounter,
                                 consumeFormToken: gateStore.consumeFormToken,
                                 recordAttempt: gateStore.recordAttempt,
                             },
