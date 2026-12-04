@@ -17,6 +17,8 @@ export type GateDeps = {
     readSwitchMode: () => Promise<GateInputs['switchMode']>;
     mailboxAlreadyUsed: (email: unknown) => Promise<boolean>;
     incrementCounter: (key: string, ttlMs: number) => Promise<number>;
+    /** Devuelve una reserva de cupo (nunca baja de 0). Mejor esfuerzo. */
+    releaseCounter: (key: string) => Promise<void>;
     consumeFormToken: (token: string, ttlMs: number) => Promise<boolean>;
     recordAttempt: (args: {
         ipHash: string;
@@ -121,15 +123,29 @@ export async function decideSignup(args: {
             counters: { ipAttemptsThisHour, approvedThisHour, mailboxAlreadyUsed: mailboxUsed },
         });
         let decision = evaluateSignup(inputs(0));
+        const globalKey = `approved:${bucket}`;
+        let reserved = false;
         if (decision.action === 'approve') {
-            // Reserva atomica del cupo global: el contador devuelve el numero de ESTA alta.
-            const approvedThisHour = await withTimeout(deps.incrementCounter(`approved:${bucket}`, 2 * HOUR_MS), limit);
-            decision = evaluateSignup(inputs(approvedThisHour));
+            // Cupo por IP primero: una IP no puede quedarse con el cupo global (DoS del cap).
+            const ipApprovals = await withTimeout(deps.incrementCounter(`ipok:${ipHash}:${bucket}`, 2 * HOUR_MS), limit);
+            if (ipApprovals > config.maxApprovedPerIpPerHour) {
+                decision = { action: 'pending', reason: 'ip_approval_cap' };
+            } else {
+                // Reserva atomica del cupo global: el contador devuelve el numero de ESTA alta.
+                reserved = true;
+                const approvedThisHour = await withTimeout(deps.incrementCounter(globalKey, 2 * HOUR_MS), limit);
+                decision = evaluateSignup(inputs(approvedThisHour));
+            }
         }
         const attemptId = await record(decision);
-        // Aprobar sin dejar constancia (auditoria) no es aceptable: fail-closed.
+        // Aprobar sin dejar constancia (auditoria) no es aceptable: fail-closed. Y el cupo
+        // reservado se devuelve: un intento que acaba pending no puede consumir el cap.
         if (decision.action === 'approve' && attemptId === null) {
+            await deps.releaseCounter(globalKey).catch(() => undefined);
             return { decision: { action: 'pending', reason: 'record_failed' }, attemptId: null };
+        }
+        if (reserved && decision.action !== 'approve') {
+            await deps.releaseCounter(globalKey).catch(() => undefined);
         }
         return { decision, attemptId };
     } catch {

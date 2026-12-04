@@ -3,18 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
     connect: vi.fn(),
     settingFind: vi.fn(), settingUpdate: vi.fn(),
-    counterUpdate: vi.fn(), tokenCreate: vi.fn(), attemptExists: vi.fn(),
+    counterUpdate: vi.fn(), counterArgs: vi.fn(), counterRelease: vi.fn(), tokenCreate: vi.fn(), attemptExists: vi.fn(),
 }));
 vi.mock('@/database/mongoose', () => ({ connectToDatabase: m.connect }));
 vi.mock('@/database/models/signup-gate.model', () => ({
     SignupGateSetting: { findOne: () => ({ lean: m.settingFind }), updateOne: m.settingUpdate },
-    SignupCounter: { findOneAndUpdate: () => ({ lean: m.counterUpdate }) },
+    SignupCounter: { findOneAndUpdate: (...a: unknown[]) => { m.counterArgs(...a); return { lean: m.counterUpdate }; }, updateOne: m.counterRelease },
     SignupFormToken: { create: m.tokenCreate },
     SignupAttempt: { exists: m.attemptExists, create: vi.fn(), updateOne: vi.fn() },
 }));
 
 import {
-    consumeFormToken, incrementCounter, mailboxAlreadyUsed, readSwitchMode, resetSwitchCache, writeSwitchMode,
+    consumeFormToken, incrementCounter, releaseCounter, mailboxAlreadyUsed, readSwitchMode, resetSwitchCache, writeSwitchMode,
 } from '@/lib/auth/signup-gate-store';
 
 beforeEach(() => {
@@ -64,6 +64,22 @@ describe('contadores y tokens (store)', () => {
         expect(await incrementCounter('k', 1000)).toBe(1);
         m.counterUpdate.mockRejectedValue(new Error('otro'));
         await expect(incrementCounter('k', 1000)).rejects.toThrow('otro');
+    });
+    it('incrementCounter usa $inc atomico con upsert (nunca $set) y filtra por clave', async () => {
+        m.counterUpdate.mockResolvedValue({ n: 1 });
+        await incrementCounter('ip:abc:7', 1000, 5_000);
+        const [filter, update, options] = m.counterArgs.mock.calls[0];
+        expect(filter).toEqual({ key: 'ip:abc:7' });
+        expect(update.$inc).toEqual({ n: 1 });
+        expect(update).not.toHaveProperty('$set');
+        expect(update.$setOnInsert.expireAt).toEqual(new Date(6_000));
+        expect(options).toEqual({ upsert: true, new: true });
+    });
+    it('releaseCounter resta 1 solo si n > 0 (nunca negativo) y propaga el fallo', async () => {
+        await releaseCounter('approved:1');
+        expect(m.counterRelease).toHaveBeenCalledWith({ key: 'approved:1', n: { $gt: 0 } }, { $inc: { n: -1 } });
+        m.counterRelease.mockRejectedValueOnce(new Error('mongo'));
+        await expect(releaseCounter('k')).rejects.toThrow('mongo');
     });
     it('si el contador no devuelve documento cuenta como lleno (nunca como libre)', async () => {
         m.counterUpdate.mockResolvedValue(null);

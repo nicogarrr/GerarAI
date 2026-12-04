@@ -39,6 +39,8 @@ export type GateConfig = {
     maxPerHour: number;
     /** Intentos de alta por IP y hora; por encima, 429. */
     maxPerIpPerHour: number;
+    /** Autoaprobaciones por IP y hora: una IP no puede agotar el cupo global (DoS del cap). */
+    maxApprovedPerIpPerHour: number;
     /** Edad minima del formulario (ms): un humano tarda mas que esto. */
     minFormAgeMs: number;
     /** Edad maxima del token del formulario (ms). */
@@ -55,6 +57,7 @@ export function resolveGateConfig(env: Env): GateConfig {
         enabled: env.ALLOW_AUTO_APPROVE === 'true',
         maxPerHour: positiveInt(env.AUTO_APPROVE_MAX_PER_HOUR, 10, 10_000),
         maxPerIpPerHour: positiveInt(env.SIGNUP_MAX_PER_IP_PER_HOUR, 5, 1_000),
+        maxApprovedPerIpPerHour: positiveInt(env.SIGNUP_MAX_APPROVED_PER_IP_PER_HOUR, 2, 1_000),
         minFormAgeMs: positiveInt(env.SIGNUP_MIN_FORM_AGE_MS, 3_000, 600_000),
         maxFormAgeMs: positiveInt(env.SIGNUP_MAX_FORM_AGE_MS, 2 * 60 * 60 * 1000, 24 * 60 * 60 * 1000),
     };

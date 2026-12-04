@@ -145,6 +145,7 @@ function fakeDeps(over: Partial<GateDeps> = {}): GateDeps & { counters: Map<stri
         readSwitchMode: async () => 'auto',
         mailboxAlreadyUsed: async () => false,
         incrementCounter: async (key) => { const n = (counters.get(key) ?? 0) + 1; counters.set(key, n); return n; },
+        releaseCounter: async (key) => { const n = counters.get(key) ?? 0; if (n > 0) counters.set(key, n - 1); },
         consumeFormToken: async (token) => { if (used.has(token)) return false; used.add(token); return true; },
         recordAttempt: async (a) => { recorded.push(a); return `attempt-${recorded.length}`; },
         ...over,
@@ -162,7 +163,7 @@ describe('decideSignup (orquestacion)', () => {
 
     it('apagada no hace nada: ni lecturas ni escrituras ni rechazos', async () => {
         const d = fakeDeps();
-        const spies = Object.fromEntries(['readSwitchMode', 'mailboxAlreadyUsed', 'incrementCounter', 'consumeFormToken', 'recordAttempt']
+        const spies = Object.fromEntries(['readSwitchMode', 'mailboxAlreadyUsed', 'incrementCounter', 'releaseCounter', 'consumeFormToken', 'recordAttempt']
             .map((k) => [k, vi.fn(async () => { throw new Error('no debe llamarse'); })])) as unknown as GateDeps;
         const out = await decideSignup({ body: body({ website: 'x', email: 'x@mailinator.com' }), headers: headers(), env: { BETTER_AUTH_SECRET: SECRET }, deps: { ...d, ...spies }, nowMs: now });
         expect(out).toEqual({ decision: { action: 'pending', reason: 'disabled' }, attemptId: null });
@@ -202,16 +203,17 @@ describe('decideSignup (orquestacion)', () => {
         const perIp = new Map<string, number>();
         results.forEach((r, i) => { if (r.decision.action === 'approve') perIp.set(String(i % 6), (perIp.get(String(i % 6)) ?? 0) + 1); });
         expect(approved).toBe(10);
-        expect(Math.max(...perIp.values())).toBeLessThanOrEqual(5);
-        expect(results.filter((r) => r.decision.action === 'pending' && r.decision.reason === 'hourly_cap')).toHaveLength(20);
+        expect(Math.max(...perIp.values())).toBeLessThanOrEqual(2);
+        expect(results.filter((r) => r.decision.action === 'pending' && r.decision.reason === 'hourly_cap' || r.decision.action === 'pending' && r.decision.reason === 'ip_approval_cap')).toHaveLength(20);
     });
-    it('una sola IP con 30 altas en paralelo: 5 pasan el limite, el resto 429', async () => {
+    it('una sola IP con 30 altas en paralelo: 5 pasan el limite (2 aprobadas, 3 pending), el resto 429', async () => {
         const d = fakeDeps();
         const results = await Promise.all(Array.from({ length: 30 }, (_, i) => decideSignup({
             body: { email: `v${i}@example.com`, formToken: createFormToken({ secret: SECRET, nowMs: now - 10_000 - i }) },
             headers: headers(), env, deps: d, nowMs: now,
         })));
-        expect(results.filter((r) => r.decision.action === 'approve')).toHaveLength(5);
+        expect(results.filter((r) => r.decision.action === 'approve')).toHaveLength(2);
+        expect(results.filter((r) => r.decision.action === 'pending' && r.decision.reason === 'ip_approval_cap')).toHaveLength(3);
         expect(results.filter((r) => r.decision.action === 'reject')).toHaveLength(25);
     });
     it('approve con recordAttempt fallido o lento queda pending (fail-closed)', async () => {
@@ -219,6 +221,40 @@ describe('decideSignup (orquestacion)', () => {
         expect((await run(body(), failed)).decision).toEqual({ action: 'pending', reason: 'record_failed' });
         const hung = fakeDeps({ recordAttempt: () => new Promise(() => {}) });
         expect((await run(body(), hung, { ioTimeoutMs: 20 })).decision).toEqual({ action: 'pending', reason: 'record_failed' });
+    });
+    it('DoS del cap: una IP no puede quedarse con el cupo global; otras IPs siguen aprobando', async () => {
+        const d = fakeDeps();
+        const attacker = Array.from({ length: 5 }, (_, i) => decideSignup({
+            body: { email: `a${i}@example.com`, formToken: createFormToken({ secret: SECRET, nowMs: now - 10_000 - i }) },
+            headers: headers('203.0.113.50'), env, deps: d, nowMs: now,
+        }));
+        await Promise.all(attacker);
+        expect(d.counters.get(`approved:${Math.floor(now / 3_600_000)}`)).toBe(2);
+        const legit = await decideSignup({ body: body({ email: 'legit@example.com', formToken: tokenAt(20_000) }), headers: headers('198.51.100.77'), env, deps: d, nowMs: now });
+        expect(legit.decision).toEqual({ action: 'approve', reason: 'auto' });
+    });
+    it('record_failed devuelve el cupo global reservado', async () => {
+        const d = fakeDeps({ recordAttempt: async () => null });
+        const out = await run(body(), d);
+        expect(out.decision).toEqual({ action: 'pending', reason: 'record_failed' });
+        expect(d.counters.get(`approved:${Math.floor(now / 3_600_000)}`)).toBe(0);
+    });
+    it('un fallo al devolver el cupo no rompe ni aprueba', async () => {
+        const d = fakeDeps({ recordAttempt: async () => null, releaseCounter: async () => { throw new Error('mongo'); } });
+        expect((await run(body(), d)).decision).toEqual({ action: 'pending', reason: 'record_failed' });
+    });
+    it('hourly_cap devuelve la reserva para que el contador no crezca por encima del tope', async () => {
+        const d = fakeDeps();
+        const bucketKey = `approved:${Math.floor(now / 3_600_000)}`;
+        d.counters.set(bucketKey, 10);
+        const out = await run(body(), d);
+        expect(out.decision).toEqual({ action: 'pending', reason: 'hourly_cap' });
+        expect(d.counters.get(bucketKey)).toBe(10);
+    });
+    it('fallo al devolver la reserva en hourly_cap conserva el motivo', async () => {
+        const d = fakeDeps({ releaseCounter: async () => { throw new Error('mongo'); } });
+        d.counters.set(`approved:${Math.floor(now / 3_600_000)}`, 10);
+        expect((await run(body(), d)).decision).toEqual({ action: 'pending', reason: 'hourly_cap' });
     });
     it('un fallo o cuelgue de la base de datos deja pending, nunca aprobada', async () => {
         const boom = fakeDeps({ readSwitchMode: async () => { throw new Error('mongo caido'); } });

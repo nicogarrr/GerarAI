@@ -68,6 +68,12 @@ export async function incrementCounter(key: string, ttlMs: number, now: number =
     }
 }
 
+/** Devuelve una reserva de `incrementCounter` (nunca baja de 0). Lanza si Mongo falla. */
+export async function releaseCounter(key: string): Promise<void> {
+    await connectToDatabase();
+    await SignupCounter.updateOne({ key, n: { $gt: 0 } }, { $inc: { n: -1 } });
+}
+
 /** true solo la primera vez que se presenta este token (hash unico en Mongo). */
 export async function consumeFormToken(token: string, ttlMs: number, now: number = Date.now()): Promise<boolean> {
     await connectToDatabase();
