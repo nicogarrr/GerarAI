@@ -276,22 +276,27 @@ def test_without_fiscal_year_the_period_text_is_the_key(db):
     assert r["missing_inputs"] == ["consistent_period_volume_cost_price"]
 
 
-class _BalFact:
-    def __init__(self, fiscal_year, period=None):
-        self.fiscal_year = fiscal_year
-        self.period = period or (f"FY{fiscal_year}" if fiscal_year else None)
+def _bal(fiscal_year, period=None, quarter=None, metric="net_debt"):
+    return FinancialFact(
+        metric=metric, value=Decimal("1"), period=period or (f"FY{fiscal_year}" if fiscal_year else None),
+        fiscal_year=fiscal_year, fiscal_quarter=quarter,
+    )
 
 
-def _run_with_balance(db, shares_year, debt_year):
+def _run_snap(db, snap):
     company = db.query(Company).one()
-    snap = _Snap({"shares_diluted": 100.0, "net_debt": 50_000.0})
-    snap.facts = {
-        "shares_diluted": _BalFact(shares_year),
-        "net_debt": _BalFact(debt_year),
-    }
     return CommodityCycleEngine().value(
         ValuationContext(db=db, company=company, snapshot=snap, current_price=40.0, engine_key="commodity")
     )
+
+
+def _run_with_balance(db, shares_year, debt_year, **kw):
+    snap = _Snap({"shares_diluted": 100.0, "net_debt": 50_000.0})
+    snap.facts = {
+        "shares_diluted": _bal(shares_year, metric="shares_diluted", **kw),
+        "net_debt": _bal(debt_year, **kw),
+    }
+    return _run_snap(db, snap)
 
 
 def test_balance_in_anchor_year_is_ok_and_traced(db):
@@ -315,7 +320,7 @@ def test_net_debt_from_another_year_is_refused_not_mixed(db):
     assert bal["shares_diluted"]["same_fiscal_year_as_anchor"] is True
 
 
-def test_shares_from_another_year_is_refused_not_mixed(db):
+def test_shares_from_another_year_is_refused_when_not_substituted(db):
     _facts(db)
     r = _run_with_balance(db, 2023, 2024)
     assert r["missing_inputs"] == ["shares_diluted_in_anchor_period"]
@@ -327,31 +332,64 @@ def test_both_out_of_anchor_are_listed_in_order(db):
     assert r["missing_inputs"] == ["shares_diluted_in_anchor_period", "net_debt_in_anchor_period"]
 
 
-def test_balance_without_fiscal_year_is_declared_unverified_not_refused(db):
+def test_missing_fiscal_year_falls_back_to_period_text_like_sector_engines(db):
     _facts(db)
-    r = _run_with_balance(db, None, None)
-    assert r["status"] == "ok"
-    bal = r["trace"]["period_anchor"]["balance_inputs"]
-    assert bal["net_debt"]["same_fiscal_year_as_anchor"] is None
-    assert bal["shares_diluted"]["fiscal_year"] is None
+    _relabel_all(db, "FY2024", fiscal_year=None)
+    snap = _Snap({"shares_diluted": 100.0, "net_debt": 50_000.0})
+    snap.facts = {"shares_diluted": _bal(None, "FY2024", metric="shares_diluted"), "net_debt": _bal(None, "FY2024")}
+    assert _run_snap(db, snap)["status"] == "ok"
+    snap.facts["net_debt"] = _bal(None, "FY2023")
+    r = _run_snap(db, snap)
+    assert r["missing_inputs"] == ["net_debt_in_anchor_period"]
 
 
-def test_anchor_without_fiscal_year_cannot_verify_balance(db):
+def test_fact_without_any_period_is_unverified_not_refused(db):
     _facts(db)
-    _relabel_all(db, "FY2024")
-    for row in db.query(FinancialFact).filter(FinancialFact.metric == "production_volume"):
-        row.fiscal_year = None
-    for metric in ("cash_cost_per_unit", "realized_commodity_price"):
-        for row in db.query(FinancialFact).filter(FinancialFact.metric == metric):
-            row.fiscal_year = None
-    db.commit()
-    r = _run_with_balance(db, 2030, 2030)
+    snap = _Snap({"shares_diluted": 100.0, "net_debt": 50_000.0})
+    snap.facts = {"shares_diluted": _bal(None, None, metric="shares_diluted"), "net_debt": _bal(None, None)}
+    r = _run_snap(db, snap)
     assert r["status"] == "ok"
     assert r["trace"]["period_anchor"]["balance_inputs"]["net_debt"]["same_fiscal_year_as_anchor"] is None
 
 
-def test_quarterly_anchor_uses_fiscal_year_of_the_quarter(db):
+def test_absent_snapshot_fact_is_unverified_not_refused(db):
     _facts(db)
-    _relabel_all(db, "Q2 2024")
-    assert _run_with_balance(db, 2024, 2024)["trace"]["period_anchor"]["kind"] == "Q"
-    assert _run_with_balance(db, 2024, 2025)["status"] == "insufficient_data"
+    r = _run(db)
+    assert r["status"] == "ok"
+    assert r["trace"]["period_anchor"]["balance_inputs"]["net_debt"]["same_fiscal_year_as_anchor"] is None
+
+
+def test_quarterly_anchor_requires_same_quarter_balance(db):
+    _facts(db)
+    _relabel_all(db, "Q2 2024", "Q2")
+    assert _run_with_balance(db, 2024, 2024, period="Q2 2024", quarter="Q2")["trace"]["period_anchor"]["kind"] == "Q"
+    assert _run_with_balance(db, 2024, 2024, period="Q3 2024", quarter="Q3")["status"] == "insufficient_data"
+    assert _run_with_balance(db, 2024, 2025, period="Q2 2025", quarter="Q2")["status"] == "insufficient_data"
+
+
+def test_real_builder_latest_10q_shares_do_not_block_commodity(db):
+    """Interaccion con el builder real: un 10-Q posterior sustituye las acciones a proposito."""
+    from datetime import date
+
+    from app.valuation.financial_snapshot import FinancialSnapshot, FinancialSnapshotBuilder
+
+    _facts(db)
+    company = db.query(Company).one()
+    annual = FinancialFact(metric="shares_diluted", period="2024-12-31:FY", value=Decimal("100"), unit="shares",
+                           fiscal_year=2024, fiscal_quarter="FY", source_type="SEC", filed=date(2025, 2, 27))
+    quarter = FinancialFact(metric="shares_diluted", period="2025-06-30:Q2", value=Decimal("110"), unit="shares",
+                            fiscal_year=2025, fiscal_quarter="Q2", source_type="SEC", filed=date(2025, 8, 1))
+    debt = _bal(2024, "2024-12-31:FY")
+    snap = FinancialSnapshot(facts={"shares_diluted": annual, "net_debt": debt}, shares_period=annual.period)
+    pool = {"shares_diluted": [quarter]}
+    FinancialSnapshotBuilder._latest_share_count(db, company, snap, lambda m: pool.get(m, []), date(2025, 9, 1))
+    assert snap.shares_fiscal_year and snap.facts["shares_diluted"] is quarter
+    r = _run_snap(db, snap)
+    assert r["status"] == "ok"
+    bal = r["trace"]["period_anchor"]["balance_inputs"]
+    assert bal["shares_diluted"]["exempt"] == "latest_report_shares_substituted_on_purpose"
+    assert bal["shares_diluted"]["period"] == "2025-06-30:Q2"
+    assert bal["net_debt"]["same_fiscal_year_as_anchor"] is True
+    # La deuda neta de otro ejercicio sigue bloqueando aunque las acciones esten sustituidas.
+    snap.facts["net_debt"] = _bal(2025, "2025-06-30:Q2", "Q2")
+    assert _run_snap(db, snap)["missing_inputs"] == ["net_debt_in_anchor_period"]
