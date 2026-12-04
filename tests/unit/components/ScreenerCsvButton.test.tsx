@@ -37,6 +37,17 @@ describe('ScreenerCsvButton', () => {
         expect(text.split('\r\n')[1]).toBe('AAPL;Apple;150,5;USD;2026-12-03;;2000000000000;Information Technology;NASDAQ;Stock');
     });
 
+    it('el fichero empieza por el BOM UTF-8 (EF BB BF) para que Excel lea los acentos', async () => {
+        render(<ScreenerCsvButton rows={rows} sector="Energy" locale="es" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+        const bytes = await new Promise<Uint8Array>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+            reader.readAsArrayBuffer(mockDownload.mock.calls[0][1] as Blob);
+        });
+        expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+    });
+
     it('en: etiqueta en inglés y coma como delimitador', async () => {
         render(<ScreenerCsvButton rows={rows} sector="Energy" locale="en" />);
         fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
