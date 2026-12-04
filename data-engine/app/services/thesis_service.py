@@ -2030,6 +2030,41 @@ class ThesisService:
                     )
 
             if not catalysts:
+                # Empresas cuyos documentos SEC no se titulan «10-Q/10-K» (solo «8-K» y
+                # «SEC XBRL facts»): la fecha en que se PUBLICO cada informe periódico
+                # queda en ``FinancialFact.filed`` (campo ``filed`` de SEC companyfacts).
+                # Fecha real de filing, no inventada; el próximo informe sigue siendo una
+                # estimación a ~90 días y se marca ``estimated``.
+                filed_rows = db.scalars(
+                    select(FinancialFact.filed)
+                    .where(
+                        FinancialFact.company_id == company.id,
+                        # Solo hechos SEC (publicos), como la consulta hermana de Documents:
+                        # un hecho manual/seed de otro tenant no decide fechas de este.
+                        FinancialFact.source_type == "SEC",
+                        FinancialFact.is_reported.is_(True),
+                        FinancialFact.filed.is_not(None),
+                        FinancialFact.filed <= today,
+                        FinancialFact.filed >= today - timedelta(days=400),
+                    )
+                    .distinct()
+                    .order_by(desc(FinancialFact.filed))
+                    .limit(12)
+                    .execution_options(include_all_tenants=True)
+                ).all()
+                inferred = self._filing_cadence_next([day for day in filed_rows if day is not None], today)
+                if inferred is not None:
+                    _append(
+                        {
+                            "label": "Próximo informe periódico (estimado)",
+                            "date": inferred.isoformat(),
+                            "source": "financial_facts_filing_cadence",
+                            "estimated": True,
+                            "basis": "fecha de publicación del último informe periódico en la SEC",
+                        }
+                    )
+
+            if not catalysts:
                 earnings_dates = db.scalars(
                     select(EarningsDate.event_date)
                     .where(
