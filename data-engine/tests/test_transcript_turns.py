@@ -116,3 +116,50 @@ def test_repeated_header_without_cargo_word_is_a_speaker():
     speakers = [t["speaker"] for t in turns]
     assert speakers.count("Sam Altman") == 2
     assert turns[1]["role"] == "OpenAI"
+
+
+
+# --- Ronda 2 (auditor 1, FAV con reservas): la repeticion sola no basta ----
+
+
+def test_repeated_gaap_line_is_still_prose():
+    # Repetida dos veces: la repeticion sola no basta sin nombre de persona.
+    text = (
+        "Operator\nFirst section.\nNet Income - GAAP\nSome prose.\n"
+        "Net Income - GAAP\nMore prose.\n"
+    )
+    turns = parse_speaker_turns(text)
+    assert all(t["speaker"] != "Net Income" for t in turns)
+    assert turns[-1]["speaker"] == "Operator"
+    assert "Net Income - GAAP" in turns[-1]["text"]
+
+
+def test_thanks_with_cargo_role_is_still_prose():
+    # "Chairman" es cargo, pero "Thanks" no es nombre de persona.
+    text = "Jane Doe, CFO\nThanks, Chairman\nOpening the Q&A now.\n"
+    turns = parse_speaker_turns(text)
+    assert all(t["speaker"] != "Thanks" for t in turns)
+    assert turns[-1]["speaker"] == "Jane Doe"
+    assert "Thanks, Chairman" in turns[-1]["text"]
+
+
+def test_typographic_apostrophe_name_with_cargo_is_a_speaker():
+    text = "Sean O\u2019Brien, CFO\nMargins expanded in the quarter.\n"
+    turns = parse_speaker_turns(text)
+    assert turns[0]["speaker"] == "Sean O\u2019Brien"
+    assert turns[0]["role"] == "CFO"
+
+
+def test_spanish_cargo_is_a_speaker():
+    text = "Ana L\u00f3pez, Analista\nLa pregunta es sobre margenes.\n"
+    turns = parse_speaker_turns(text)
+    assert turns[0]["speaker"] == "Ana L\u00f3pez"
+    assert turns[0]["role"] == "Analista"
+
+
+def test_single_word_name_with_cargo_is_prose():
+    # Conservador: una sola palabra no es nombre de persona aunque el rol
+    # nombre un cargo.
+    text = "Operator\nMadonna, CEO\nStill prose here.\n"
+    turns = parse_speaker_turns(text)
+    assert all(t["speaker"] != "Madonna" for t in turns)

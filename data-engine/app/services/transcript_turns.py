@@ -10,8 +10,10 @@ render cae a texto corrido.
 
 Regla de oro (auditoria 4-dic-2026): ante la duda, prosa. Nunca un hablante
 inventado como "Revenue" (de "Revenue, which grew 12% year over year"),
-"Thanks" (de "Thanks, John"), "Q3 Results" (de "Q3 Results - Revenue grew")
-o "Net Income" (de "Net Income - GAAP").
+"Thanks" (de "Thanks, John" o de "Thanks, Chairman"), "Q3 Results" (de
+"Q3 Results - Revenue grew") o "Net Income" (de "Net Income - GAAP", aunque
+la linea se repita: la repeticion sola NO basta, el nombre tambien tiene que
+tener forma de persona).
 """
 
 import re
@@ -21,7 +23,7 @@ from collections import Counter
 _OPERATOR = re.compile(r"^(operator|moderator|coordinator)\s*:?$", re.IGNORECASE)
 
 # "Name Surname, Role" / "Name Surname - Role" / "Name Surname -- Role".
-_NAME = r"[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÜÑáéíóúüñ.'()-]*"
+_NAME = r"[A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÜÑáéíóúüñ.'’()-]*"
 _HEADER = re.compile(
     rf"^(?P<speaker>{_NAME}(?:\s+{_NAME}){{0,4}})"
     rf"\s*(?:,|--|[-–—])\s*(?P<role>[^:]{{2,120}}?)\s*:?$"
@@ -38,12 +40,34 @@ _CARGO = re.compile(
     r"officer|director|managing\s+director|analyst|investor\s+relations|"
     r"treasurer|controller|founder|co-founder|chairman|chairwoman|chair|"
     r"executive|head|manager|partner|secretary|general\s+counsel|"
-    r"consejero|directiva?|portavoz)\b",
+    r"analista|presidente|presidenta|gerente|fundador|fundadora|consejero|"
+    r"consejera|directivo|directiva|portavoz|tesorero|tesorera)\b",
     re.IGNORECASE,
 )
 
 # El nombre de una persona nunca lleva digitos: "Q3 Results" no es un hablante.
 _DIGIT = re.compile(r"\d")
+
+# Vocabulario de finanzas/conversacion que puede encajar en la forma
+# "Nombre, Rol" o "Nombre - Rol" sin ser una persona ("Net Income - GAAP",
+# "Thanks, Chairman", "Revenue, which..."). En el NOMBRE es descarte directo.
+_STOPWORDS = re.compile(
+    r"\b(thanks|revenue|income|sales|earnings|results|profit|loss|cash|"
+    r"margin|gaap|ebitda|guidance|question|answer|total|gross|net|operating|"
+    r"adjusted|diluted|segment|quarter|fiscal|growth)\b",
+    re.IGNORECASE,
+)
+
+
+def _person_shaped(name: str) -> bool:
+    """Nombre con forma de persona: 2+ palabras, cada una con inicial
+    mayuscula (admite apostrofos: "O'Brien"), sin digitos ni vocabulario de
+    finanzas o conversacion. Sin esta forma no hay hablante aunque el rol
+    nombre un cargo o la linea se repita en el documento."""
+    words = name.split()
+    if len(words) < 2 or _DIGIT.search(name) or _STOPWORDS.search(name):
+        return False
+    return all(word[0].isupper() for word in words)
 
 
 def _header_candidate(line: str, counts: Counter) -> dict | None:
@@ -51,19 +75,21 @@ def _header_candidate(line: str, counts: Counter) -> dict | None:
 
     Puertas (todas obligatorias salvo la ultima, que admite dos vias):
 
-    - el nombre no lleva digitos (una persona no se llama "Q3 Results");
+    - el nombre tiene forma de persona (_person_shaped): 2+ palabras con
+      inicial mayuscula, sin digitos ni stopwords ("Q3 Results", "Net
+      Income" y "Thanks" quedan fuera, tambien si la linea se repite);
     - el rol empieza en mayuscula (un cargo es un nombre propio de puesto;
       "which grew..." es prosa);
     - y ademas el rol nombra un cargo conocido (_CARGO) o la misma linea se
       repite en el documento: una cabecera de hablante vuelve en cada turno,
-      un titulo de seccion ("Net Income - GAAP") aparece una sola vez.
+      un titulo de seccion aparece una sola vez.
     """
     match = _HEADER.match(line)
     if not match:
         return None
     speaker = match.group("speaker")
     role = match.group("role").rstrip(":").strip()
-    if not role or _DIGIT.search(speaker):
+    if not role or not _person_shaped(speaker):
         return None
     if not role[0].isupper():
         return None
