@@ -1,0 +1,117 @@
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
+
+import PDFDocument from 'pdfkit';
+
+import type { TranscriptPayload, TranscriptTurn } from './fetch-transcript';
+
+/**
+ * PDF limpio de una transcripcion oficial de earnings: cabecera con titulo,
+ * ticker y periodo; turnos con hablante en negrita y rol atenuado; pie con
+ * la fuente oficial. Misma tipografia de marca que el memo de tesis
+ * (Instrument Serif, OFL) y Helvetica para el cuerpo. Sin proveedores
+ * externos: pdfkit corre en el route handler.
+ */
+
+const FONT_DIR = path.join(process.cwd(), 'app', 'fonts');
+const DISPLAY = readFileSync(path.join(FONT_DIR, 'InstrumentSerif-Regular.ttf'));
+const DISPLAY_ITALIC = readFileSync(path.join(FONT_DIR, 'InstrumentSerif-Italic.ttf'));
+
+const INK = '#111827';
+const MUTED = '#6b7280';
+const ACCENT = '#0f766e';
+const RULE = '#d1d5db';
+
+/** Sin ligaduras OpenType en la tipografia de marca (ver memo-pdf.ts). */
+const SIN_LIGADURAS = {
+  features: { liga: false } as unknown as never[],
+} as const;
+
+function formatDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+/** Convierte la transcripcion en un PDF listo para descargar. */
+export async function buildTranscriptPdf(transcript: TranscriptPayload): Promise<Buffer> {
+  const doc = new PDFDocument({
+    size: 'A4',
+    bufferPages: true,
+    margins: { top: 56, bottom: 56, left: 56, right: 56 },
+    info: { Title: transcript.title },
+  });
+  const chunks: Buffer[] = [];
+  const done = new Promise<Buffer>((resolve, reject) => {
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+  doc.registerFont('Display', DISPLAY);
+  doc.registerFont('DisplayItalic', DISPLAY_ITALIC);
+
+  const contentWidth = doc.page.width - 112;
+  const left = doc.page.margins.left;
+
+  // Cabecera: titulo, linea de contexto y regla de acento.
+  doc.font('Display').fontSize(22).fillColor(INK).text(transcript.title, { lineGap: 2, ...SIN_LIGADURAS });
+  doc.moveDown(0.2);
+  const context = [transcript.ticker, transcript.period, formatDate(transcript.published_at)]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ');
+  if (context) {
+    doc.font('Helvetica').fontSize(10).fillColor(MUTED).text(context, { lineGap: 2 });
+  }
+  doc.moveDown(0.2);
+  doc.moveTo(left, doc.y).lineTo(left + contentWidth, doc.y).lineWidth(0.75).strokeColor(ACCENT).stroke();
+  doc.moveDown(0.6);
+
+  for (const turn of transcript.turns) {
+    writeTurn(doc, turn);
+  }
+
+  // Pie de cada pagina: fuente oficial + pagina, discreto.
+  const footerLeft = transcript.source_url
+    ? `Fuente: ${transcript.source_url}`
+    : 'GerarAI — documento informativo, no es asesoramiento financiero';
+  const range = doc.bufferedPageRange();
+  for (let i = range.start; i < range.start + range.count; i += 1) {
+    doc.switchToPage(i);
+    const bottomMargin = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0;
+    const bottom = doc.page.height - 40;
+    doc.font('DisplayItalic').fontSize(9).fillColor(MUTED).text(footerLeft, 56, bottom, {
+      width: contentWidth, align: 'left', lineBreak: false, ...SIN_LIGADURAS,
+    });
+    doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(`${i + 1} / ${range.start + range.count}`, 56, bottom, {
+      width: contentWidth, align: 'right', lineBreak: false,
+    });
+    doc.page.margins.bottom = bottomMargin;
+  }
+
+  doc.end();
+  return done;
+}
+
+function writeTurn(doc: PDFKit.PDFDocument, turn: TranscriptTurn): void {
+  if (turn.speaker) {
+    const role = turn.role && turn.role !== turn.speaker ? ` — ${turn.role}` : '';
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(10)
+      .fillColor(INK)
+      .text(turn.speaker, { continued: true, lineGap: 3 });
+    doc.font('Helvetica').fontSize(10).fillColor(MUTED).text(role, { lineGap: 3 });
+    doc.moveDown(0.1);
+  }
+  for (const paragraph of turn.text.split('\n')) {
+    const line = paragraph.trimEnd();
+    if (line) {
+      doc.font('Helvetica').fontSize(10).fillColor(INK).text(line, { lineGap: 3 });
+    } else {
+      doc.moveDown(0.35);
+    }
+  }
+  doc.moveDown(0.5);
+}

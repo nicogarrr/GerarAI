@@ -20,6 +20,7 @@ from app.models import (
     Position,
     SourceAudit,
     ThesisVersion,
+    Transcript,
     WatchItem,
 )
 from app.schemas import (
@@ -37,6 +38,7 @@ from app.services.kpi_extraction_service import KPIExtractionService
 from app.services.manual_transcript_import_service import ManualTranscriptImportService
 from app.services.rag import RAGIndex
 from app.services.source_hierarchy_service import classify_source
+from app.services.transcript_turns import parse_speaker_turns
 
 router = APIRouter()
 
@@ -479,3 +481,38 @@ def import_transcript_text(
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/transcripts/{ticker}/latest")
+def get_latest_transcript(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Ultima transcripcion del tenant con turnos de hablante parseados.
+
+    La fuente se devuelve ya neutralizada (linkable_source_url), igual que
+    en el listado de documentos.
+    """
+    company = resolve_company(db, ticker)
+    if not company:
+        raise HTTPException(status_code=404, detail="Unknown ticker")
+    transcript = db.scalar(
+        select(Transcript)
+        .where(Transcript.company_id == company.id, *tenant_filters(db, Transcript))
+        .order_by(desc(Transcript.created_at))
+        .limit(1)
+    )
+    if transcript is None:
+        raise HTTPException(status_code=404, detail="No transcript for ticker")
+    source_url = None
+    published_at = None
+    if transcript.source_id is not None:
+        document = db.get(Document, transcript.source_id)
+        if document is not None:
+            source_url = linkable_source_url(document.source_url)
+            published_at = document.published_at
+    return {
+        "ticker": company.ticker,
+        "title": transcript.title,
+        "period": transcript.period,
+        "source_url": source_url,
+        "published_at": published_at.isoformat() if published_at else None,
+        "turns": parse_speaker_turns(transcript.transcript_text or ""),
+    }
