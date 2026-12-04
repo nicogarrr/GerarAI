@@ -538,7 +538,6 @@ export async function getStockQuote(symbol: string): Promise<StockQuote | null> 
         quoteMisses.mark(key);
         return null;
     }
-    quoteMisses.clear(key);
     return quote;
 }
 

@@ -72,11 +72,30 @@ describe('createNegativeCache', () => {
     });
 
     it('re-marcar una clave existente con el tope lleno no expulsa a otra', () => {
-        const cache = createNegativeCache(10_000, 2, clock().now);
+        const c = clock();
+        const cache = createNegativeCache(10_000, 2, c.now);
         cache.mark('A');
+        c.advance(1);
         cache.mark('B');
-        cache.mark('A');
+        c.advance(1);
+        cache.mark('B');
         expect(cache.has('A')).toBe(true);
         expect(cache.has('B')).toBe(true);
+        expect(cache.size).toBe(2);
+    });
+
+    it('re-marcar mueve la clave al final: el siguiente descarte es la otra', () => {
+        const c = clock();
+        const cache = createNegativeCache(10_000, 2, c.now);
+        cache.mark('A');
+        c.advance(1);
+        cache.mark('B');
+        c.advance(1);
+        cache.mark('A');
+        c.advance(1);
+        cache.mark('C');
+        expect(cache.has('B')).toBe(false);
+        expect(cache.has('A')).toBe(true);
+        expect(cache.has('C')).toBe(true);
     });
 });
