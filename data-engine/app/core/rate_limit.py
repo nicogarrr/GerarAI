@@ -60,6 +60,8 @@ EXPENSIVE_PATH_SUFFIXES = (
     "/settings/llm/test",
     # Traduce la pregunta con el LLM (y calcula embeddings) en cada consulta.
     "/knowledge-rag/query",
+    # Agentes LLM del SOTP (encola sotp_agents_job).
+    "/sotp/generate",
 )
 
 EXEMPT_PATHS = {"/", "/health", "/health/live", "/health/ready"}
@@ -99,6 +101,10 @@ def _tier_for(path: str) -> str:
     if any(marker in path for marker in EXPENSIVE_PATH_MARKERS):
         return "expensive"
     if path.rstrip("/").endswith(EXPENSIVE_PATH_SUFFIXES):
+        return "expensive"
+    # Ejecutar un workflow puede lanzar equipos de agentes LLM
+    # (ExpertTeamThesisWorkflow, GenerateThesisWorkflow, ...).
+    if "/workflows/" in path and path.rstrip("/").endswith("/run"):
         return "expensive"
     if path.startswith("/api/market/"):
         return "market"
