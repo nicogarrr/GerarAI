@@ -4,7 +4,7 @@ con coste ~lineal en escaneos profundos de portada."""
 import random
 from datetime import UTC, datetime, timedelta
 
-from app.models.entities import NewsEvent
+from app.models.entities import Company, NewsEvent
 from app.services.news_headline_translation import original_headline
 from app.services.news_story_cluster import (
     StoryClusterIndex,
@@ -13,6 +13,7 @@ from app.services.news_story_cluster import (
     event_signature,
     exact_key,
     find_group,
+    same_story,
 )
 
 NOW = datetime(2026, 10, 18, 12, tzinfo=UTC)
@@ -162,3 +163,66 @@ def test_deep_scan_cost_stays_near_linear(monkeypatch):
     # plano la superaría 18 veces.
     assert calls < 100_000, f"candidatos examinados: {calls}"
     assert len(result) > 1500
+
+
+class TestRamaRafagaWireIndice:
+    """Deuda A5 (auditoría #6800): la rama wire de StoryClusterIndex.find
+    (líneas del `if wire_key is not None ... _wire_pair_allowed`) solo se
+    ejercita de verdad cuando las firmas por tokens son DISJUNTAS: si hay
+    solape, same_story gana antes y la rama wire no se prueba. Caso real
+    dry-run 3-dic-2026: la misma nota de agencia en idiomas sin tokens
+    latinos compartidos (ES/HU)."""
+
+    ES = "Resultados del tercer trimestre superan las previsiones"
+    HU = "A harmadik negyedeves eredmenyek felulmultak a varakozasokat"
+    EN2 = "Third quarter results beat the forecasts"
+
+    def _company(self) -> Company:
+        return Company(
+            id=7, ticker="ACME", name="Acme Corp", exchange="NASDAQ",
+            currency="USD", company_type="holding", valuation_model="unassigned",
+        )
+
+    def _wire_event(self, title: str, date: datetime) -> NewsEvent:
+        return NewsEvent(
+            tenant_id=1, company_id=7, title=title, source="Business Wire",
+            url=f"https://example.com/{abs(hash(title))}", date=date,
+            metadata_={"connector": "rss", "date_source": "source"},
+        )
+
+    def _visibles(self, events, company) -> int:
+        idx = StoryClusterIndex()
+        visibles = 0
+        for ev in events:
+            sig = event_signature(ev, company)
+            group = idx.find(ev, company, sig)
+            if group is not None:
+                absorb(group, ev)
+            else:
+                idx.add(StoryGroup(event=ev, company=company, signature=sig,
+                                   text_key=exact_key(original_headline(ev))))
+                visibles += 1
+        return visibles
+
+    def test_firmas_disjuntas_misma_rafaga_wire_una_fila(self):
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        ev_es, ev_hu = self._wire_event(self.ES, base), self._wire_event(self.HU, base)
+        sig_es, sig_hu = event_signature(ev_es, company), event_signature(ev_hu, company)
+        # Precondición: sin tokens compartidos, same_story no puede unirlas;
+        # si agrupa es SOLO por la rama wire del índice.
+        assert sig_es.isdisjoint(sig_hu)
+        assert not same_story(sig_es, sig_hu, ev_es.date, ev_hu.date)
+        assert self._visibles([ev_es, ev_hu], company) == 1
+
+    def test_firmas_disjuntas_ambas_inglesas_no_agrupa(self):
+        """La guarda #6803 también muerde en el índice: una agencia publica
+        como mucho una versión inglesa por nota; dos titulares inglés-densos
+        disjuntos en la misma ráfaga son notas distintas."""
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        ev_en = self._wire_event("Quarterly revenue rises above expectations", base)
+        ev_en2 = self._wire_event(self.EN2, base)
+        sig_en, sig_en2 = event_signature(ev_en, company), event_signature(ev_en2, company)
+        assert sig_en.isdisjoint(sig_en2)
+        assert self._visibles([ev_en, ev_en2], company) == 2
