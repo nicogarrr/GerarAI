@@ -43,7 +43,7 @@ class Session:
 
 
 def cfg(**kw):
-    base = dict(new_account_quota_enabled=True, new_account_days=7, new_account_llm_calls_per_day=3)
+    base = dict(new_account_quota_enabled=True, new_account_days=7, new_account_llm_calls_per_day=3, new_account_translations_per_day=5)
     base.update(kw)
     return SimpleNamespace(**base)
 
@@ -139,7 +139,8 @@ def _run_rate_limit(monkeypatch, path, enabled=True):
     monkeypatch.setattr(rl, "_record_hit", hit)
     calls = []
     monkeypatch.setattr(
-        "app.core.new_account_quota.reserve_new_account_llm_call", lambda p: calls.append(p)
+        "app.core.new_account_quota.reserve_new_account_llm_call",
+        lambda p, now=None, *, translation=False: calls.append(("translate", p) if translation else p),
     )
     asyncio.run(rl.enforce_rate_limit(_request(path), Response(), PRINCIPAL))
     return calls
@@ -159,3 +160,44 @@ def test_thesis_generate_and_standard_routes_not_double_counted(monkeypatch, pat
 
 def test_flag_off_rate_limit_does_not_call_quota(monkeypatch):
     assert _run_rate_limit(monkeypatch, "/api/chat", enabled=False) == []
+
+
+TRANSLATION_PATHS = [
+    "/api/news/translate-headline",
+    "/api/news/123/translation",
+    "/api/news/123/translation/summary",
+    "/api/news/123/translation/",
+]
+
+
+@pytest.mark.parametrize("path", TRANSLATION_PATHS)
+def test_news_translation_has_own_cap_and_is_not_expensive(monkeypatch, path):
+    assert rl._tier_for(path) == "standard"  # no cambia el limite por minuto de la UI
+    assert _run_rate_limit(monkeypatch, path) == [("translate", PRINCIPAL)]
+    assert _run_rate_limit(monkeypatch, path, enabled=False) == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/api/news/ingest", "/api/news/123/second-order", "/api/news/123", "/api/other/translation", "/api/companies/AAPL/quote"],
+)
+def test_translation_cap_does_not_leak_to_other_routes(monkeypatch, path):
+    assert ("translate", PRINCIPAL) not in _run_rate_limit(monkeypatch, path)
+
+
+def test_translation_cap_is_separate_counter_and_uses_its_own_limit(env):
+    for _ in range(5):
+        q.reserve_new_account_llm_call(PRINCIPAL, NOW, translation=True)
+    with pytest.raises(HTTPException) as e:
+        q.reserve_new_account_llm_call(PRINCIPAL, NOW, translation=True)
+    assert e.value.status_code == 429
+    assert "traducciones" in str(e.value.detail)
+    # el cupo LLM caro sigue intacto
+    q.reserve_new_account_llm_call(PRINCIPAL, NOW)
+
+
+def test_translation_old_account_untouched(env):
+    env.state["created_at"] = NOW - timedelta(days=30)
+    for _ in range(20):
+        q.reserve_new_account_llm_call(PRINCIPAL, NOW, translation=True)
+    assert env.redis.counts == {}

@@ -111,6 +111,17 @@ def _tier_for(path: str) -> str:
     return "standard"
 
 
+def is_news_translation_path(path: str) -> bool:
+    """Rutas de traduccion de noticias: LLM gratuito compartido, una llamada por
+    titular visible. No son "expensive" (20/min rompería la UI); solo cuentan en
+    un tope diario propio para cuentas nuevas."""
+    p = path.rstrip("/")
+    return p == "/api/news/translate-headline" or (
+        p.startswith("/api/news/")
+        and (p.endswith("/translation") or p.endswith("/translation/summary"))
+    )
+
+
 def _limit_for(settings, path: str) -> int:
     tier = _tier_for(path)
     if tier == "expensive":
@@ -247,6 +258,16 @@ async def enforce_rate_limit(
         from app.core.new_account_quota import reserve_new_account_llm_call
 
         await run_in_threadpool(reserve_new_account_llm_call, principal)
+    elif settings.new_account_quota_enabled and is_news_translation_path(
+        request.url.path
+    ):
+        from starlette.concurrency import run_in_threadpool
+
+        from app.core.new_account_quota import reserve_new_account_llm_call
+
+        await run_in_threadpool(
+            lambda: reserve_new_account_llm_call(principal, translation=True)
+        )
 
 
 LLM_TEST_LIMIT_PER_MINUTE = 10
