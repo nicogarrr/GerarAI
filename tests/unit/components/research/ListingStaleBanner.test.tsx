@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 let locale = 'es';
-const listingStatus = vi.fn(() => ({ stale: false, message: '' }));
+const listingStatus = vi.fn((..._args: unknown[]) => ({ stale: false, message: '' }));
 vi.mock('@/lib/i18n/server', () => ({
     getT: async () => (k: string) => k,
     getLocale: async () => locale,
@@ -9,7 +9,7 @@ vi.mock('@/lib/i18n/server', () => ({
 }));
 vi.mock('@/lib/research/listing-status', () => ({
     hasCurrentQuote: () => false,
-    listingStatus: (...a: unknown[]) => (listingStatus as (...x: unknown[]) => unknown)(...a),
+    listingStatus: (...a: unknown[]) => listingStatus(...a),
 }));
 
 import { ListingStaleBanner } from '@/components/research/ListingStaleBanner';

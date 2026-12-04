@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const PAGE = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-const IMPORTS = [...PAGE.matchAll(/^import\s+([^;]*?)\s+from\s+'([^']+)';/gms)].map((m) => ({ clause: m[1] ?? '', from: m[2] ?? '' }));
+const IMPORTS = [...PAGE.matchAll(/^import\s+([^;]*?)\s+from\s+'([^']+)';/gm)].map((m) => ({ clause: m[1] ?? '', from: m[2] ?? '' }));
 
 /** Nombres que el modulo `from` aporta a la pagina mediante import (valor o tipo). */
 function importedNames(): Set<string> {
@@ -39,7 +39,7 @@ function exportsOf(dir: string): Array<{ file: string; name: string }> {
 test('la pagina importa todo lo que usa de lib/research y components/research', () => {
     const imported = importedNames();
     // Sin imports ni comentarios (un nombre citado en un comentario no es un uso).
-    const body = PAGE.replace(/^import[^;]*;/gms, '').replace(/\/\*[^]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    const body = PAGE.replace(/^import[^;]*;/gm, '').replace(/\/\*[^]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
     const missing: string[] = [];
     for (const { file, name } of [...exportsOf('lib/research'), ...exportsOf('components/research')]) {
         if (name.length < 6) continue;
