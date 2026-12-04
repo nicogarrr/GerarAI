@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import Base, Company, Document, Tenant
@@ -157,3 +157,59 @@ def test_company_scope_keeps_tenant_partition_independent(db):
     db.info["tenant_id"] = own_tenant_id
     statement = select(Document.id).where(Document.tenant_id == own_tenant_id)
     assert db.scalars(without_archive_duplicates(statement, company_ids=[company.id])).all() == [own.id]
+
+
+def _two_tenant_corpus(db):
+    """Misma empresa y mismo filing en dos tenants, con re-ingestas en ambos."""
+    company = _company(db, "AAPL")
+    when_old = datetime(2025, 10, 30, tzinfo=UTC)
+    when_new = datetime(2025, 10, 31, tzinfo=UTC)
+    own_tenant = db.info["tenant_id"]
+    _doc(db, company, "own old", ARCHIVE, when_old)
+    _doc(db, company, "own winner", ARCHIVE, when_new)
+    _doc(db, company, "own live", "https://example.com/ir", when_new)
+    _doc(db, company, "own no url", None, None)
+    other = Tenant(external_id="otro", name="otro")
+    db.add(other)
+    db.flush()
+    db.info["tenant_id"] = other.id
+    for title, when in (("other old", when_old), ("other winner", when_new)):
+        db.add(Document(company_id=company.id, tenant_id=other.id, title=title,
+                        source_type="sec_filing", source_url=ARCHIVE, published_at=when))
+    db.flush()
+    db.info["tenant_id"] = own_tenant
+    return company, own_tenant, other.id
+
+
+def test_tenant_scope_gives_same_visible_rows_as_unscoped_ranking(db):
+    company, own_tenant, other_tenant = _two_tenant_corpus(db)
+    for tenant in (own_tenant, other_tenant):
+        base = select(Document.title).where(Document.tenant_id == tenant)
+        unscoped = without_archive_duplicates(base, company_ids=[company.id])
+        scoped = without_archive_duplicates(base, company_ids=[company.id], tenant_id=tenant)
+        assert sorted(db.scalars(scoped)) == sorted(db.scalars(unscoped))
+    own = select(Document.title).where(Document.tenant_id == own_tenant)
+    assert sorted(db.scalars(without_archive_duplicates(own, company_ids=[company.id], tenant_id=own_tenant))) == [
+        "own live", "own no url", "own winner",
+    ]
+
+
+def test_tenant_scope_counts_match_grouped_counts(db):
+    company, own_tenant, _ = _two_tenant_corpus(db)
+    stmt = select(Document.company_id, func.count()).group_by(Document.company_id).where(Document.tenant_id == own_tenant)
+    unscoped = db.execute(without_archive_duplicates(stmt, company_ids=[company.id])).all()
+    scoped = db.execute(without_archive_duplicates(stmt, company_ids=[company.id], tenant_id=own_tenant)).all()
+    assert scoped == unscoped == [(company.id, 3)]
+
+
+def test_tenant_scope_filters_the_ranking_subquery_in_sql():
+    from sqlalchemy.dialects import postgresql
+
+    def compiled(**kwargs):
+        stmt = without_archive_duplicates(select(Document.id), company_ids=[7, 8], **kwargs)
+        return str(stmt.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+
+    assert compiled().count("documents.tenant_id = 2") == 0
+    assert compiled(tenant_id=2).count("documents.tenant_id = 2") == 1
+    # Sin tenant_id el SQL es el de siempre: el parametro es opt-in.
+    assert "documents.tenant_id" not in compiled().split("WHERE")[-1].split("PARTITION")[0]

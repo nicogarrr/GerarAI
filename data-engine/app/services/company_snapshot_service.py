@@ -580,6 +580,8 @@ class CompanySnapshotService:
             .where(Document.company_id.in_(company_ids))
             .group_by(Document.company_id),
             company_ids=company_ids,
+            # El statement se acota a este tenant justo debajo: el ranking tambien.
+            tenant_id=tenant_id,
         )
         # El filtro explícito es segunda capa sobre with_loader_criteria
         # (que medido en SQLAlchemy 2.1.6 SI alcanza a los agregados):
