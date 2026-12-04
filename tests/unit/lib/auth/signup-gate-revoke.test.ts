@@ -104,16 +104,43 @@ describe('revokeAutoApproved', () => {
         expect(m.approvalUpdate.mock.calls[1]).toEqual([{ userId: ID }, { $set: { appliedAt: new Date(NOW) } }]);
         expect(m.approvalUpdate.mock.invocationCallOrder[0]).toBeLessThan(m.userUpdate.mock.invocationCallOrder[0]);
     });
-    it('cuenta ya no activa o inexistente: sin escribir nada', async () => {
+    it('cuenta ya no activa o inexistente: sin escribir nada (solo rejected cierra sesiones)', async () => {
         m.attemptExists.mockResolvedValue({ _id: 'x' });
         m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'pending' });
         expect(await revokeAutoApproved(ID, NOW)).toBe('not_active');
-        m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'rejected' });
+        expect(m.sessionDelete).not.toHaveBeenCalled();
+        m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'suspended' });
         expect(await revokeAutoApproved(ID, NOW)).toBe('not_active');
+        expect(m.sessionDelete).not.toHaveBeenCalled();
         m.userFindOne.mockResolvedValueOnce(null);
         expect(await revokeAutoApproved(ID, NOW)).toBe('not_found');
         expect(m.approvalUpdate).not.toHaveBeenCalled();
         expect(m.userUpdate).not.toHaveBeenCalled();
+        expect(m.sessionDelete).not.toHaveBeenCalled();
+    });
+    it('ya rejected: el reintento cierra las sesiones (ObjectId) y no toca usuario ni registro', async () => {
+        m.attemptExists.mockResolvedValue({ _id: 'x' });
+        m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'rejected' });
+        expect(await revokeAutoApproved(ID, NOW)).toBe('not_active');
+        expect(m.sessionDelete).toHaveBeenCalledTimes(1);
+        const f = m.sessionDelete.mock.calls[0][0];
+        expect(f.userId).toBeInstanceOf(ObjectId);
+        expect(String(f.userId)).toBe(ID);
+        expect(m.userUpdate).not.toHaveBeenCalled();
+        expect(m.approvalUpdate).not.toHaveBeenCalled();
+    });
+    it('carrera matchedCount 0: si quedo rejected cierra sesiones; si sigue pending o desaparecio, no', async () => {
+        m.attemptExists.mockResolvedValue({ _id: 'x' });
+        m.userUpdate.mockResolvedValue({ matchedCount: 0 });
+        m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'approved' }).mockResolvedValueOnce({ _id: 1, accountStatus: 'rejected' });
+        expect(await revokeAutoApproved(ID, NOW)).toBe('not_active');
+        expect(m.sessionDelete).toHaveBeenCalledTimes(1);
+        expect(String(m.sessionDelete.mock.calls[0][0].userId)).toBe(ID);
+        m.sessionDelete.mockClear();
+        m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'approved' }).mockResolvedValueOnce({ _id: 1, accountStatus: 'pending' });
+        expect(await revokeAutoApproved(ID, NOW)).toBe('not_active');
+        m.userFindOne.mockResolvedValueOnce({ _id: 1, accountStatus: 'approved' }).mockResolvedValueOnce(null);
+        expect(await revokeAutoApproved(ID, NOW)).toBe('not_found');
         expect(m.sessionDelete).not.toHaveBeenCalled();
     });
     it('si no se puede registrar la decision NO se toca al usuario y el error se propaga', async () => {
