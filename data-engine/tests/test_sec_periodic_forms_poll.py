@@ -43,18 +43,18 @@ def env(monkeypatch):
     db.commit()
     calls: list[dict] = []
     sent: list[tuple] = []
-    state = {"periodic_error": False}
+    state = {"periodic_error": False, "periodic_errors": []}
     general = [_item("https://sec.gov/8k-1", "8-K"), _item("https://sec.gov/10q", "10-Q")]
     periodic = [_item("https://sec.gov/10q", "10-Q"), _item("https://sec.gov/10k", "10-K")]
 
     class Service:
         async def poll_sec(self, cik, *, ticker, limit, forms=None):
-            calls.append({"forms": forms, "limit": limit})
+            calls.append({"forms": forms, "limit": limit, "ticker": ticker, "cik": cik})
             if forms is None:
                 return SimpleNamespace(items=general, errors=[], status="ok")
             if state["periodic_error"]:
                 raise RuntimeError("boom")
-            return SimpleNamespace(items=periodic, errors=[], status="ok")
+            return SimpleNamespace(items=periodic, errors=state["periodic_errors"], status="ok")
 
         def ingest_news_result(self, *a, **k):
             return {"created": 0}
@@ -67,7 +67,7 @@ def env(monkeypatch):
     monkeypatch.setattr(actors.process_document, "send", lambda *a, **k: sent.append(a))
     monkeypatch.setattr(actors.refresh_sec_filings, "send", lambda **k: None)
     monkeypatch.setattr("app.services.feed_ingestion_service.FeedIngestionService", Service)
-    return SimpleNamespace(calls=calls, sent=sent, state=state)
+    return SimpleNamespace(calls=calls, sent=sent, state=state, general=general)
 
 
 def test_periodic_10k_outside_general_window_is_enqueued(env):
@@ -100,3 +100,25 @@ def test_no_periodic_poll_when_document_jobs_disabled(env, monkeypatch):
     actors.refresh_sec_filings.fn(tenant_id=1, user_id="u")
     assert all(c["forms"] is None for c in env.calls)
     assert env.sent == []
+
+
+def test_periodic_10k_goes_first_when_document_budget_is_filled(env, monkeypatch):
+    """Con el tope por pasada lleno, los periodicos pasan antes que los 8-K."""
+    monkeypatch.setattr(actors.settings, "document_enqueue_max_per_poll", 1)
+    result = actors.refresh_sec_filings.fn(tenant_id=1, user_id="u")
+    assert [args[2] for args in env.sent] == ["https://sec.gov/10k"]
+    assert result["documents_queued"] == 1
+    assert result["documents_enqueue_capped"] is True
+
+
+def test_periodic_poll_errors_propagate_to_result(env):
+    env.state["periodic_errors"] = ["http 500"]
+    result = actors.refresh_sec_filings.fn(tenant_id=1, user_id="u")
+    assert {"ticker": "T0", "source": "sec", "message": "http 500"} in result["errors"]
+
+
+def test_periodic_poll_uses_company_ticker_and_cik(env):
+    actors.refresh_sec_filings.fn(tenant_id=1, user_id="u")
+    periodic_call = next(c for c in env.calls if c["forms"] is not None)
+    assert periodic_call["ticker"] == "T0"
+    assert periodic_call["cik"] == "1000"
