@@ -504,7 +504,13 @@ def get_latest_transcript(ticker: str, db: Session = Depends(get_db)) -> dict:
     source_url = None
     published_at = None
     if transcript.source_id is not None:
-        document = db.get(Document, transcript.source_id)
+        # El documento tambien se filtra por tenant: db.get por PK sola leeria
+        # la fuente de OTRO tenant y devolveria su URL en esta respuesta.
+        document = db.scalar(
+            select(Document).where(
+                Document.id == transcript.source_id, *tenant_filters(db, Document)
+            )
+        )
         if document is not None:
             source_url = linkable_source_url(document.source_url)
             published_at = document.published_at

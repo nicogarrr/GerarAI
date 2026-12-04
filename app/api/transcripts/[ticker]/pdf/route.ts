@@ -22,7 +22,11 @@ async function getHandler(
   });
   if (!result.ok) return result.response;
   const pdf = await buildTranscriptPdf(result.transcript);
-  const filename = `transcripcion-${ticker.toLowerCase()}-${result.transcript.period || 'latest'}.pdf`;
+  // Content-Disposition es una cabecera HTTP (latin-1): el periodo llega del
+  // backend y puede traer comillas, saltos de linea o unicode; cualquier cosa
+  // fuera de [A-Za-z0-9._-] se sustituye para no romper la cabecera (500).
+  const safePart = (value: string) => value.replace(/[^A-Za-z0-9._-]/g, '_') || 'latest';
+  const filename = `transcripcion-${safePart(ticker.toLowerCase())}-${safePart(result.transcript.period || 'latest')}.pdf`;
   return new NextResponse(new Uint8Array(pdf), {
     status: 200,
     headers: {

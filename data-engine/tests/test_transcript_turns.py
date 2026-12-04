@@ -68,3 +68,51 @@ def test_multiple_turns_keep_order_and_bodies():
     assert [t["speaker"] for t in turns] == ["Operator", "Abel Avellan", "Operator"]
     assert turns[1]["role"] == "Chairman and CEO"
     assert "five satellites" in turns[1]["text"]
+
+
+# --- Endurecimiento (auditoria 4-dic-2026): ante la duda, prosa -----------
+
+
+def test_metric_sentence_is_not_a_speaker():
+    text = "Operator\nRevenue, which grew 12% year over year, was a record.\n"
+    turns = parse_speaker_turns(text)
+    assert all(t["speaker"] != "Revenue" for t in turns)
+    assert turns[-1]["speaker"] == "Operator"
+    assert "Revenue, which grew" in turns[-1]["text"]
+
+
+def test_thanks_name_is_not_a_speaker():
+    text = "Jane Doe, CFO\nThanks, John\nWe now open the Q&A session.\n"
+    turns = parse_speaker_turns(text)
+    assert all(t["speaker"] != "Thanks" for t in turns)
+    assert turns[-1]["speaker"] == "Jane Doe"
+    assert "Thanks, John" in turns[-1]["text"]
+
+
+def test_section_title_with_digits_is_not_a_speaker():
+    text = "Operator\nQ3 Results - Revenue grew\nMore prose follows here.\n"
+    turns = parse_speaker_turns(text)
+    assert all(t["speaker"] != "Q3 Results" for t in turns)
+    assert "Q3 Results - Revenue grew" in turns[-1]["text"]
+
+
+def test_gaap_line_is_not_a_speaker():
+    text = "Operator\nNet Income - GAAP\nThe metric reached 42 million.\n"
+    turns = parse_speaker_turns(text)
+    assert all(t["speaker"] != "Net Income" for t in turns)
+    assert "Net Income - GAAP" in turns[-1]["text"]
+
+
+def test_repeated_header_without_cargo_word_is_a_speaker():
+    # Sin vocabulario de cargo pero repetida en cada turno: es una cabecera
+    # real (un titulo de seccion aparece una sola vez).
+    text = (
+        "Operator\nWelcome.\n"
+        "Sam Altman, OpenAI\nFirst answer.\n"
+        "Operator\nNext question.\n"
+        "Sam Altman, OpenAI\nSecond answer.\n"
+    )
+    turns = parse_speaker_turns(text)
+    speakers = [t["speaker"] for t in turns]
+    assert speakers.count("Sam Altman") == 2
+    assert turns[1]["role"] == "OpenAI"

@@ -27,6 +27,52 @@ const SIN_LIGADURAS = {
   features: { liga: false } as unknown as never[],
 } as const;
 
+/**
+ * Helvetica en pdfkit escribe WinAnsi (CP1252): un caracter fuera de ese
+ * alfabeto (p.ej. un simbolo matematico o una flecha) sale corrupto en el
+ * PDF. Se sustituye por un equivalente legible y el resto de no
+ * representables cae a "?".
+ */
+const WINANSI_EQUIV: Record<string, string> = {
+  '\u2265': '>=',
+  '\u2264': '<=',
+  '\u2192': '->',
+  '\u2190': '<-',
+  '\u2194': '<->',
+  '\u2260': '!=',
+  '\u2248': '~=',
+  '\u2212': '-',
+  '\u2010': '-',
+  '\u2011': '-',
+  '\u2713': 'v',
+  '\u2717': 'x',
+};
+
+// CP1252: ASCII imprimible, Latin-1 (0xA0-0xFF) y estos extras de 0x80-0x9F.
+const CP1252_EXTRA = new Set(
+  Array.from('\u20ac\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u017d\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u017e\u0178'),
+);
+
+export function winAnsiSafe(text: string): string {
+  let out = '';
+  for (const ch of text) {
+    const equiv = WINANSI_EQUIV[ch];
+    if (equiv !== undefined) {
+      out += equiv;
+      continue;
+    }
+    const code = ch.codePointAt(0) ?? 0;
+    if (ch === '\n' || ch === '\r' || ch === '\t') {
+      out += ch;
+    } else if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || CP1252_EXTRA.has(ch)) {
+      out += ch;
+    } else {
+      out += '?';
+    }
+  }
+  return out;
+}
+
 function formatDate(iso: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
@@ -55,13 +101,13 @@ export async function buildTranscriptPdf(transcript: TranscriptPayload): Promise
   const left = doc.page.margins.left;
 
   // Cabecera: titulo, linea de contexto y regla de acento.
-  doc.font('Display').fontSize(22).fillColor(INK).text(transcript.title, { lineGap: 2, ...SIN_LIGADURAS });
+  doc.font('Display').fontSize(22).fillColor(INK).text(winAnsiSafe(transcript.title), { lineGap: 2, ...SIN_LIGADURAS });
   doc.moveDown(0.2);
   const context = [transcript.ticker, transcript.period, formatDate(transcript.published_at)]
     .filter((part): part is string => Boolean(part))
     .join(' · ');
   if (context) {
-    doc.font('Helvetica').fontSize(10).fillColor(MUTED).text(context, { lineGap: 2 });
+    doc.font('Helvetica').fontSize(10).fillColor(MUTED).text(winAnsiSafe(context), { lineGap: 2 });
   }
   doc.moveDown(0.2);
   doc.moveTo(left, doc.y).lineTo(left + contentWidth, doc.y).lineWidth(0.75).strokeColor(ACCENT).stroke();
@@ -81,7 +127,7 @@ export async function buildTranscriptPdf(transcript: TranscriptPayload): Promise
     const bottomMargin = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
     const bottom = doc.page.height - 40;
-    doc.font('DisplayItalic').fontSize(9).fillColor(MUTED).text(footerLeft, 56, bottom, {
+    doc.font('DisplayItalic').fontSize(9).fillColor(MUTED).text(winAnsiSafe(footerLeft), 56, bottom, {
       width: contentWidth, align: 'left', lineBreak: false, ...SIN_LIGADURAS,
     });
     doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(`${i + 1} / ${range.start + range.count}`, 56, bottom, {
@@ -101,14 +147,14 @@ function writeTurn(doc: PDFKit.PDFDocument, turn: TranscriptTurn): void {
       .font('Helvetica-Bold')
       .fontSize(10)
       .fillColor(INK)
-      .text(turn.speaker, { continued: true, lineGap: 3 });
-    doc.font('Helvetica').fontSize(10).fillColor(MUTED).text(role, { lineGap: 3 });
+      .text(winAnsiSafe(turn.speaker), { continued: true, lineGap: 3 });
+    doc.font('Helvetica').fontSize(10).fillColor(MUTED).text(winAnsiSafe(role), { lineGap: 3 });
     doc.moveDown(0.1);
   }
   for (const paragraph of turn.text.split('\n')) {
     const line = paragraph.trimEnd();
     if (line) {
-      doc.font('Helvetica').fontSize(10).fillColor(INK).text(line, { lineGap: 3 });
+      doc.font('Helvetica').fontSize(10).fillColor(INK).text(winAnsiSafe(line), { lineGap: 3 });
     } else {
       doc.moveDown(0.35);
     }
