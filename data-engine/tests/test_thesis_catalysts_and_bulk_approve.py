@@ -375,3 +375,38 @@ def test_bulk_approve_skips_stale_final_prioritizes_holdings_and_backfills_catal
         assert held_tv.catalysts and held_tv.catalysts[0]["source"] == "earnings_calendar"
     finally:
         db.bind.dispose()
+
+
+def test_bulk_approve_dry_run_reports_guard_failures_without_writing(
+    bulk_module, monkeypatch, capsys, explicit_scope_only
+):
+    db, tenant_id, held, stale_co = _fresh_db()
+    try:
+        db.add_all(
+            [
+                ThesisVersion(
+                    tenant_id=tenant_id, company_id=held.id, version=1, status="final",
+                    thesis_markdown="# H", executive_summary="H", margin_of_safety=Decimal("0.30"),
+                ),
+                ThesisVersion(
+                    tenant_id=tenant_id, company_id=stale_co.id, version=1, status="final",
+                    thesis_markdown="# S", executive_summary="S", margin_of_safety=Decimal("0.20"),
+                    valuation_basis={"inferred_inputs_used": ["wacc"]},
+                ),
+            ]
+        )
+        db.commit()
+        monkeypatch.setattr(bulk_module, "SessionLocal", lambda: db)
+        monkeypatch.setattr(db, "close", lambda: None)
+        monkeypatch.setattr(sys, "argv", ["bulk_approve_theses.py", "--tenant", str(tenant_id)])
+        bulk_module.main()
+        out = json.loads(capsys.readouterr().out)
+        assert out["dry_run"] is True and out["candidates"] == 2
+        gc = out["guard_check"]
+        assert gc["would_approve"] == ["HELD"] and gc["would_approve_count"] == 1
+        assert [f["ticker"] for f in gc["would_fail"]] == ["STALE"]
+        assert "inputs inferidos" in gc["would_fail"][0]["reason"]
+        # Solo lectura: ninguna tesis cambio de estado.
+        assert {t.status for t in db.query(ThesisVersion).all()} == {"final"}
+    finally:
+        db.bind.dispose()
