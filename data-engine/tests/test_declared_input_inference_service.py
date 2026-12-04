@@ -367,6 +367,7 @@ def test_peticion_llm_es_la_del_pipeline_con_esquema_y_etiquetas(db):
     assert list(spec["rango"]) == [0.0, 100.0]
     assert spec["extractos"][0]["url"] == URL
     assert spec["extractos"][0]["id"] == "src:1"
+    assert spec["extractos"][0]["title"] == "Q3 press release"
 
 
 def test_input_sin_respuesta_del_modelo_queda_pendiente(db):
@@ -611,3 +612,162 @@ def test_regex_fallback_usa_los_tokens_de_la_clave():
     corto = svc._relevant_regex("gdp_x")
     assert corto.search("gdp_x")
     assert not corto.search("gdp x")
+
+
+# --- Cuarta ronda: razones exactas de los caminos de error y metadatos.
+
+
+def test_razones_exactas_de_errores_de_ejecucion(db):
+    # Sin tenant en el contexto: reason exacto tenant_requerido.
+    db.info.pop("tenant_id", None)
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, Provider(good()))
+    assert exc.value.reason == "tenant_requerido"
+    # Tenant no positivo: mismo motivo (el <= 0 importa).
+    db.info["tenant_id"] = 0
+    with pytest.raises(svc.DeclaredInferenceError) as exc0:
+        run(db, Provider(good()))
+    assert exc0.value.reason == "tenant_requerido"
+    db.info["tenant_id"] = 1
+
+
+def test_empresa_sin_formula_reason_exacto(db, monkeypatch):
+    import types
+
+    monkeypatch.setattr(svc, "resolve_company_framework",
+                        lambda company: types.SimpleNamespace(key="inexistente"))
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, Provider(good()))
+    assert exc.value.reason == "sin_formula"
+
+
+def test_llm_deshabilitado_reason_exacto(db):
+    class Disabled:
+        name = "disabled"
+
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, Disabled())
+    assert exc.value.reason == "llm_deshabilitado"
+
+
+def test_metadatos_del_input_inferido_documentan_la_inferencia(db):
+    run(db, Provider(good()))
+    row = db.scalar(select(DeclaredInputValue).where(DeclaredInputValue.input_key == "monthly_arpu"))
+    meta = row.metadata_
+    assert meta["origen"] == "inferencia_cerebro"
+    assert meta["urls"] == [URL]
+    assert meta["excerpt_ids"] == ["src:1"]
+    assert "dado" in meta["base_inferencia"].lower()
+
+
+# --- Reservas del auditor (PR #6826): décima llamada de cuota y
+# requires_regeneration sin inferidos.
+
+
+def test_decima_llamada_del_dia_completa_con_exito(db):
+    # 9 llamadas ya registradas: la 10ª (que agota la cuota) debe pasar. Con
+    # `>=` en el recuento bajo candado esta llamada se rechazaría por error.
+    for _ in range(svc.DAILY_CALL_QUOTA - 1):
+        db.add(BudgetUsage(tenant_id=1, usage_date=date.today(), model="m", workflow=svc.WORKFLOW,
+                           cost_eur=Decimal("0"), token_count=1))
+    db.commit()
+    out = run(db, Provider(good()))
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+    assert db.scalar(select(func.count(BudgetUsage.id)).where(BudgetUsage.workflow == svc.WORKFLOW)) == svc.DAILY_CALL_QUOTA
+
+
+def test_requires_regeneration_false_cuando_nada_se_infiere(db):
+    # El modelo responde pero no aporta nada válido: no hay nada que regenerar.
+    out = run(db, Provider(good(estimaciones=[{"key": "churn", "value": None, "base": "", "source_ids": []}])))
+    assert out["inferred"] == []
+    assert out["requires_regeneration"] is False
+    assert _rows(db) == []
+
+
+# --- Quinta ronda: razones exactas de validación y guardas de reintento.
+
+
+@pytest.mark.parametrize("item,reason,esperado", [
+    # Item inválido sin clave: no se reporta ni rompe el lote.
+    ("no-es-un-dict", None, ["monthly_arpu"]),
+    ({"key": "clave_desconocida", "value": 1, "base": "Dado que el extracto lo indica claramente.", "source_ids": ["src:1"]}, None, ["monthly_arpu"]),
+    # Primer item de una clave inválido: queda pendiente y NO tapa al duplicado
+    # válido posterior (primera ocurrencia manda, es la política del servicio).
+    ({"key": "monthly_arpu", "value": "abc", "base": "Dado que el extracto lo indica claramente.", "source_ids": ["src:1"]}, "valor_invalido", []),
+])
+def test_items_invalidos_reasons_y_lote_intacto(db, item, reason, esperado):
+    valida = good()["estimaciones"][0]
+    out = run(db, Provider(good(estimaciones=[item, valida])))
+    assert [i["input_key"] for i in out["inferred"]] == esperado
+    if reason is not None:
+        assert {p["input_key"]: p["reason"] for p in out["pending"]}["monthly_arpu"] == reason
+
+
+def test_base_de_exactamente_min_chars_es_valida(db):
+    base20 = "Dado que src:1 lo da"  # exactamente MIN_BASE_CHARS caracteres
+    assert len(base20) == 20
+    est = {"key": "monthly_arpu", "value": 9.5, "base": base20, "source_ids": ["src:1"]}
+    out = run(db, Provider(good(estimaciones=[est])))
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+
+
+def test_url_permitida_en_base_con_puntuacion_final_no_se_rechaza(db):
+    est = {"key": "monthly_arpu", "value": 9.5,
+           "base": f"Dado que el extracto indica el ARPU, ver {URL}.",
+           "source_ids": ["src:1"]}
+    out = run(db, Provider(good(estimaciones=[est])))
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+
+
+def test_canonical_unit_sin_dimension_devuelve_count(monkeypatch):
+    monkeypatch.setattr(svc, "_dimension_for", lambda key: None)
+    assert svc.canonical_unit_for("clave_rara", "usd") == "count"
+
+
+def test_reintento_sin_presupuesto_se_cancela(db, monkeypatch):
+    llamadas = {"n": 0}
+
+    def can_spend_twice(self, d, amount):
+        llamadas["n"] += 1
+        return llamadas["n"] == 1  # la primera pasa; antes del reintento, no
+
+    monkeypatch.setattr(svc.BudgetController, "can_spend", can_spend_twice)
+    en_ingles = good(estimaciones=[{
+        "key": "monthly_arpu", "value": 9.5,
+        "base": "Given that excerpt src:1 states that monthly ARPU was 9.50 US dollars "
+                "in the third quarter, we infer a monthly ARPU of 9.5 dollars for the model.",
+        "source_ids": ["src:1"],
+    }])
+    p = Provider(json.dumps(en_ingles), good())
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, p)
+    assert exc.value.reason == "presupuesto_agotado"
+    assert p.calls == 1  # sin segundo intento: el reintento se cancela
+
+
+def test_carrera_manual_solo_tapa_su_propio_input(db):
+    db.add(DocumentChunk(document_id=1, chunk_index=1,
+                         text="Los suscriptores direccionables crecieron un 12% interanual."))
+    db.commit()
+
+    class Racing(Provider):
+        async def complete(self, request):
+            DeclaredInputService().upsert(
+                self.db, company=self.db.get(Company, 1), tenant_id=1,
+                item=DeclaredInput(
+                    input_key="monthly_arpu", base=Decimal("12"), unit="USD/subscriber/month",
+                    method="manual", source_url=URL,
+                ),
+            )
+            return await super().complete(request)
+
+    ambas = good(estimaciones=[
+        good()["estimaciones"][0],
+        {"key": "subscribers", "value": 5000000,
+         "base": "Dado que el extracto src:1 indica crecimiento de suscriptores, inferimos la base.",
+         "source_ids": ["src:1"]},
+    ])
+    out = run(db, Racing(ambas))
+    # monthly_arpu queda cubierto por el manual, pero subscribers SÍ se guarda.
+    assert {p["input_key"]: p["reason"] for p in out["pending"]}["monthly_arpu"] == "ya_cubierto"
+    assert [i["input_key"] for i in out["inferred"]] == ["subscribers"]
