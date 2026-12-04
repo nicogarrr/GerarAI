@@ -13,6 +13,7 @@ import { foldSearchQuery } from '@/lib/search-query';
 import { cache } from 'react';
 import { cachedFetch } from '@/lib/cache/memoryTTL';
 import { createNegativeCache } from '@/lib/cache/negative-cache';
+import { isTransientHttpStatus, isTransientUpstreamError } from '@/lib/market/upstream-transient';
 import { mapBackendYahooQuote, sanitizeFinnhubQuote, type ProviderQuotePayload, type SanitizedQuote } from '@/lib/market/quote-freshness';
 
 import { env } from '@/lib/env';
@@ -533,19 +534,28 @@ export async function getStockQuote(symbol: string): Promise<StockQuote | null> 
     // por símbolo sin cotización. Pasado el TTL se vuelve a pedir.
     const key = `finnhub:quote:${symbol.trim().toUpperCase()}`;
     if (quoteMisses.has(key)) return null;
-    const quote = await cachedFetch(key, () => fetchStockQuote(symbol), 45);
-    if (quote === null || quote === undefined) {
-        quoteMisses.mark(key);
-        return null;
-    }
-    return quote;
+    // El miss se marca DENTRO del fetcher (donde se sabe si algún proveedor
+    // falló de forma transitoria): con cachedFetch las llamadas concurrentes
+    // comparten una sola ejecución y solo ella conoce la causa. Un 429, 5xx,
+    // timeout o fallo de red NO se recuerda: solo la negativa válida.
+    const quote = await cachedFetch(
+        key,
+        async () => {
+            const outcome = { transient: false };
+            const result = await fetchStockQuote(symbol, outcome);
+            if (result === null && !outcome.transient) quoteMisses.mark(key);
+            return result;
+        },
+        45,
+    );
+    return quote ?? null;
 }
 
 /** F358: cotizacion con frescura validada; la logica vive en el modulo
  * puro lib/market/quote-freshness (testeable con node --test). */
 export type StockQuote = SanitizedQuote;
 
-async function fetchStockQuote(symbol: string): Promise<StockQuote | null> {
+async function fetchStockQuote(symbol: string, outcome: { transient: boolean }): Promise<StockQuote | null> {
     // Try Finnhub first
     try {
         const token = env.FINNHUB_API_KEY;
@@ -560,7 +570,8 @@ async function fetchStockQuote(symbol: string): Promise<StockQuote | null> {
                 return quote;
             }
         }
-    } catch {
+    } catch (error) {
+        if (isTransientUpstreamError(error)) outcome.transient = true;
         console.log('Finnhub quote failed for %s, trying Yahoo Finance...', symbol);
     }
     
@@ -579,6 +590,7 @@ async function fetchStockQuote(symbol: string): Promise<StockQuote | null> {
                 // Timeout acotado: un backend caído no debe congelar la página.
                 signal: AbortSignal.timeout(5000),
             });
+            if (!response.ok && isTransientHttpStatus(response.status)) outcome.transient = true;
             if (response.ok) {
                 const data = await response.json();
                 // Provenance Yahoo (cierres diarios, SIN timestamp de la
@@ -591,6 +603,7 @@ async function fetchStockQuote(symbol: string): Promise<StockQuote | null> {
                 }
             }
         } catch (error) {
+            outcome.transient = true;
             console.error('Yahoo Finance quote also failed for %s:', symbol, error);
         }
     }
