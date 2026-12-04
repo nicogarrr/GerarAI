@@ -24,9 +24,22 @@ def env(monkeypatch):
     Base.metadata.create_all(engine)
     db = Session(engine)
     db.info["tenant_id"] = "tenant-test"
-    db.add(Company(ticker="T0", name="Co", exchange="NYSE", currency="USD", sector="Tech",
-                   industry="SW", cik="1000", company_type="operating",
-                   valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[]))
+    db.add(
+        Company(
+            ticker="T0",
+            name="Co",
+            exchange="NYSE",
+            currency="USD",
+            sector="Tech",
+            industry="SW",
+            cik="1000",
+            company_type="operating",
+            valuation_model="unassigned",
+            special_sources=[],
+            special_risks=[],
+            factor_tags=[],
+        )
+    )
     db.commit()
     calls: list[dict] = []
     sent: list[tuple] = []
