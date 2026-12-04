@@ -88,6 +88,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/research/DcaPreparingRefresh.tsx': 'useEffect and useRouter subscribe to bounded card status polling and refresh once after completion.',
   'components/research/WaccRefreshButton.tsx':
     'onClick con useTransition lanza el recálculo del WACC, useState muestra el motivo de bloqueo y useRouter refresca la tesis al terminar.',
+  'components/research/InferInputsButton.tsx':
+    'onClick con useTransition lanza la inferencia cerebro, useState muestra lo inferido con su base y useRouter refresca la ficha al terminar.',
   'components/settings/BrainChatModelForm.tsx':
     'useState y onChange mantienen el selector del modelo del chat general; localStorage conserva la preferencia en este navegador.',
   'components/settings/UsernameForm.tsx':

@@ -48,6 +48,7 @@ EXPENSIVE_PATH_MARKERS = (
 EXPENSIVE_PATH_SUFFIXES = (
     "/second-order",
     "/inferred-inputs/llm",
+    "/infer-inputs",
     "/discoveries/run",
     "/llm-proposals",
     "/paper-trading/feed",

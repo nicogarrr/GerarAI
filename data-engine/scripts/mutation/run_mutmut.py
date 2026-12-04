@@ -31,6 +31,13 @@ ROOT = Path(__file__).resolve().parents[2]  # data-engine/
 # modulo -> (fichero a mutar, tests que lo ejercitan). Los tests
 # ``test_mutation_gaps_*`` son los que se anadieron al revisar supervivientes.
 TARGETS: dict[str, tuple[str, list[str]]] = {
+    "declared_input_inference_service": (
+        "app/services/declared_input_inference_service.py",
+        [
+            "tests/test_declared_input_inference_service.py",
+            "tests/test_thesis_infer_inputs_http.py",
+        ],
+    ),
     "dca_signal_engine": (
         "app/services/dca_signal_engine.py",
         [
