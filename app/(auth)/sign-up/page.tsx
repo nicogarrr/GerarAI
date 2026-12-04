@@ -1,4 +1,5 @@
 import SignUpForm from '@/components/forms/SignUpForm';
+import { createFormToken } from '@/lib/auth/signup-gate';
 import { resolveSignupPolicy, signUpPageMode } from '@/lib/auth/signup-policy';
 
 // El formulario es un componente de cliente (react-hook-form) y necesita saber
@@ -13,8 +14,11 @@ export default async function SignUp({ searchParams }: SignUpProps) {
     const params = await searchParams;
     const policy = resolveSignupPolicy(process.env);
     const mode = signUpPageMode(policy, params?.invitacion !== undefined);
+    // Token anti-bots firmado con la hora de render (la pagina es dinamica: nunca cacheada).
+    const secret = process.env.BETTER_AUTH_SECRET;
     return (
         <SignUpForm
+            formToken={secret ? createFormToken({ secret }) : ''}
             signUpOpen={mode !== 'closed'}
             inviteOnly={mode === 'invite'}
             invitationsEnabled={policy.allowlist.size > 0}

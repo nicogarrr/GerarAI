@@ -12,6 +12,9 @@ declare global {
         password: string;
         country: string;
         acceptTerms: boolean;
+        /** Campo trampa anti-bots (debe ir vacio) y token de formulario firmado por el servidor. */
+        website?: string;
+        formToken?: string;
     };
 
     type CountrySelectProps = {

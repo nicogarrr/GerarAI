@@ -35,7 +35,9 @@ import {
     signupAutoApprove,
 } from "@/lib/auth/account-approval";
 import { AccountApproval } from "@/database/models/account-approval.model";
-import { notifyPendingAccount } from "@/lib/auth/approval-notify";
+import { notifyAccountApproved, notifyPendingAccount } from "@/lib/auth/approval-notify";
+import { decideSignup } from "@/lib/auth/signup-gate-hook";
+import { attachUser, readCounters, readSwitchMode, recordAttempt } from "@/lib/auth/signup-gate-store";
 import {
     hasLegalAcceptance, legalAcceptanceStamp,
     LEGAL_ACCEPTANCE_REQUIRED_CODE,
@@ -60,6 +62,9 @@ const autoApprove = signupAutoApprove(process.env);
 if (!autoApprove && (process.env.SIGNUP_AUTO_APPROVE === 'true' || process.env.SIGNUP_AUTO_APPROVE === '1')) {
     console.warn('[auth] SIGNUP_AUTO_APPROVE ignorado: en producción las cuentas nuevas siempre nacen pendientes de aprobación.');
 }
+
+/** attemptId por email entre `create.before` y `create.after` de la misma peticion de alta. */
+const gateAttempts = new Map<string, { attemptId: string | null; approved: boolean }>();
 
 export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>) => betterAuth({
     // La carrera de unicidad del username la cierra el índice de Mongo; este
@@ -170,12 +175,47 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     const chosen = typeof (user as { username?: unknown }).username === 'string'
                         ? { usernameChangedAt: new Date() }
                         : {};
-                    return { data: { ...user, ...legalAcceptanceStamp(), ...chosen } };
+                    // Puerta de autoaprobacion (lib/auth/signup-gate.ts): fail-closed.
+                    // Solo en prod: en dev/e2e manda SIGNUP_AUTO_APPROVE como siempre.
+                    let accountStatus: { accountStatus: 'approved' } | Record<string, never> = {};
+                    if (!autoApprove) {
+                        const { decision, attemptId } = await decideSignup({
+                            body: ctx.body,
+                            headers: ctx.headers ?? ctx.request?.headers,
+                            env: process.env,
+                            deps: { readSwitchMode, readCounters, recordAttempt },
+                        });
+                        if (decision.action === 'reject') {
+                            throw new APIError(decision.status, { message: decision.message, code: decision.code });
+                        }
+                        const key = (typeof user.email === 'string' ? user.email : '').trim().toLowerCase();
+                        if (key) gateAttempts.set(key, { attemptId, approved: decision.action === 'approve' });
+                        if (decision.action === 'approve') accountStatus = { accountStatus: 'approved' };
+                    }
+                    return { data: { ...user, ...legalAcceptanceStamp(), ...chosen, ...accountStatus } };
                 },
                 after: async (createdUser: { id: string; email?: string | null; name?: string | null }) => {
                     if (autoApprove) return;
                     try {
                         const email = (createdUser.email ?? '').trim().toLowerCase();
+                        const gate = gateAttempts.get(email);
+                        gateAttempts.delete(email);
+                        if (gate) await attachUser(gate.attemptId, createdUser.id);
+                        if (gate?.approved) {
+                            // Autoaprobada: auditoria (decidida, sin aviso pendiente a Nico) + aviso al usuario.
+                            const notified = await notifyAccountApproved({ email, name: createdUser.name });
+                            await AccountApproval.create({
+                                userId: createdUser.id,
+                                email,
+                                name: createdUser.name ?? '',
+                                expiresAt: new Date(),
+                                decidedAt: new Date(),
+                                decision: 'approved',
+                                appliedAt: new Date(),
+                                userNotifiedAt: notified ? new Date() : null,
+                            });
+                            return;
+                        }
                         // getAuth ya exige BETTER_AUTH_SECRET al arrancar; si el
                         // tipo dice opcional, aquí se confirma antes de firmar.
                         const secret = env.BETTER_AUTH_SECRET;

@@ -9,7 +9,7 @@ import { AuthenticationError, toAppError, getSafeErrorMessage } from "@/lib/type
 import { getT } from "@/lib/i18n/server";
 import { authEndpointErrorMessage } from "@/lib/auth/endpoint-messages";
 
-export const signUpWithEmail = async ({ email, password, fullName, username, country, acceptTerms }: SignUpFormData): Promise<{ success: boolean; error?: string; accountStatus?: string }> => {
+export const signUpWithEmail = async ({ email, password, fullName, username, country, acceptTerms, website, formToken }: SignUpFormData): Promise<{ success: boolean; error?: string; accountStatus?: string }> => {
     const t = await getT();
     if (!hasLegalAcceptance({ acceptTerms })) return { success: false, error: t('auth.signUp.acceptTermsRequired') };
     // Nombre de usuario público (fase 3): la política es la misma aquí, en el
@@ -25,7 +25,7 @@ export const signUpWithEmail = async ({ email, password, fullName, username, cou
 
         // País y aceptación explícita viajan al endpoint. Las versiones y la
         // fecha se generan en servidor, nunca desde este payload.
-        const response = await callAuthEndpoint('/sign-up/email', { email, password, name: fullName, username: usernameCheck.username, country, acceptTerms });
+        const response = await callAuthEndpoint('/sign-up/email', { email, password, name: fullName, username: usernameCheck.username, country, acceptTerms, website, formToken });
 
         // The auth endpoint delivers the session in HttpOnly cookies. Never serialize
         // Better Auth's response: it also contains the raw bearer session token.

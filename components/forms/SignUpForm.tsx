@@ -22,9 +22,10 @@ import React from "react";
  * `inviteOnly`: alta solo para los emails invitados (SIGNUP_ALLOWLIST).
  * `invitationsEnabled`: con el registro cerrado, enlaza al alta para invitados.
  */
-type SignUpFormProps = { signUpOpen: boolean; inviteOnly?: boolean; invitationsEnabled?: boolean };
+/** `formToken`: firmado por el servidor al renderizar la pagina (anti-bots, lib/auth/signup-gate.ts). */
+type SignUpFormProps = { signUpOpen: boolean; inviteOnly?: boolean; invitationsEnabled?: boolean; formToken?: string };
 
-const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false }: SignUpFormProps) => {
+const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false, formToken = '' }: SignUpFormProps) => {
     const t = useT();
     const router = useRouter()
     const [registeredState, setRegisteredState] = React.useState<PendingAccountState | null>(null);
@@ -33,6 +34,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
     // form declara method="post" como segunda barrera.
     const [hydrated, setHydrated] = React.useState(false);
     React.useEffect(() => { setHydrated(true); }, []);
+    const honeypotRef = React.useRef<HTMLInputElement>(null);
     // El fallo se queda en pantalla como alerta (un toast desaparece antes de poder leerlo) y recibe el foco.
     const [formError, setFormError] = React.useState<{ title: string; description: string } | null>(null);
     const errorRef = React.useRef<HTMLDivElement>(null);
@@ -79,7 +81,11 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
     const onSubmit = async (data: SignUpFormData) => {
         setFormError(null);
         try {
-            const result = await signUpWithEmail(data);
+            const result = await signUpWithEmail({
+                ...data,
+                ...(honeypotRef.current?.value ? { website: honeypotRef.current.value } : {}),
+                ...(formToken ? { formToken } : {}),
+            });
             if (result.success) {
                 // Registro abierto con aprobacion: toda cuenta nueva nace
                 // pendiente y sin sesion (autoSignIn=false), asi que /inicio
@@ -166,6 +172,11 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 <div className="mt-6"><FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" /></div>
             </> : (
             <form method="post" onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5">
+                {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
+                <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+                    <label htmlFor="su-website">{t('auth.accessRequest.honeypotLabel')}</label>
+                    <input id="su-website" ref={honeypotRef} name="website" tabIndex={-1} autoComplete="off" />
+                </div>
                 <InputField
                     name="fullName"
                     label={t('auth.signUp.fullNameLabel')}
