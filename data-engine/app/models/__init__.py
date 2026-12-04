@@ -332,3 +332,9 @@ from app.models.public_market_data import (  # noqa: F401
 )
 
 __all__.append("AnalystNote")
+
+from app.models.analyst_consensus_snapshot import (
+    AnalystConsensusSnapshot as AnalystConsensusSnapshot,  # noqa: E402
+)
+
+__all__.append("AnalystConsensusSnapshot")

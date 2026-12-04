@@ -183,3 +183,21 @@ class FinnhubClient:
             raise RuntimeError("Finnhub returned invalid metrics")
         get_data_source_registry().record_success(REGISTRY_KEY)
         return payload["metric"]
+
+    async def recommendation(self, ticker: str) -> list[dict[str, Any]]:
+        """Tendencia de recomendaciones de analistas (/stock/recommendation).
+
+        Lista de periodos mensuales (mas reciente primero), cada uno con el
+        recuento de firmas en strongBuy/buy/hold/sell/strongSell. Dato bajo
+        licencia de uso PERSONAL de Finnhub: quien lo persiste y lo sirve
+        (app.services.consensus_snapshots) lo limita al tenant autorizado y
+        guarda la atribucion; no redistribuir fuera de ese perimetro.
+        """
+        payload = await self._get("/stock/recommendation", {"symbol": ticker.upper()})
+        if not isinstance(payload, list):
+            get_data_source_registry().record_failure(
+                REGISTRY_KEY, "recommendation no lista (parse failed)"
+            )
+            raise RuntimeError("Finnhub returned invalid recommendations")
+        get_data_source_registry().record_success(REGISTRY_KEY)
+        return [row for row in payload if isinstance(row, dict)]

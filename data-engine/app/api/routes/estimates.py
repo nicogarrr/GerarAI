@@ -125,3 +125,23 @@ def fact_source_link(ticker: str, metric: str = Query(..., max_length=60),
     if out.get("anchor") is None and "reason" not in out:
         out["reason"] = "la cifra no aparece etiquetada con ese periodo y valor en el documento principal"
     return out
+
+
+@router.get("/{ticker}/analyst-recommendations")
+def analyst_recommendations(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Ultimo consenso de recomendaciones de analistas con atribucion visible.
+
+    Solo para el tenant autorizado (licencia personal de Finnhub); al resto
+    les llega 404, igual que una empresa desconocida, para no revelar que el
+    dato existe.
+    """
+    from app.services.consensus_snapshots import consensus_allowed, latest_consensus
+
+    company = _company(db, ticker)
+    tenant = _tenant(db)
+    if not consensus_allowed(tenant):
+        raise HTTPException(status_code=404, detail=ui_error(404, "company_not_found_dot").detail)
+    snap = latest_consensus(db, company, tenant)
+    if snap is None:
+        raise HTTPException(status_code=404, detail=ui_error(404, "consensus_not_found").detail)
+    return snap

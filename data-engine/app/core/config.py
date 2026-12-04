@@ -326,6 +326,10 @@ class Settings(BaseSettings):
     mongodb_uri: str | None = Field(default=None, repr=False)
 
     finnhub_api_key: str | None = None
+    # Consenso de analistas (Finnhub /stock/recommendation): la licencia FREE
+    # es de uso personal, asi que solo se sirve al tenant de Nico. True SOLO
+    # cuando exista licencia comercial (decision de Nico, no casual).
+    analyst_consensus_open_to_all: bool = False
     # Vendor de quotes/profile del screener real ("finnhub" | "yahoo").
     # Env: SCREENER_QUOTE_VENDOR. Default Finnhub (comportamiento actual).
     screener_quote_vendor: str = "finnhub"
