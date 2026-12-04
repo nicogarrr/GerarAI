@@ -203,7 +203,12 @@ export async function revokeAutoApproved(userId: unknown, now: number = Date.now
     const id = new ObjectId(userId);
     const current = await users.findOne({ _id: id }, { projection: { accountStatus: 1 } });
     if (!current) return 'not_found';
-    if (current.accountStatus != null && current.accountStatus !== 'approved') return 'not_active';
+    if (current.accountStatus != null && current.accountStatus !== 'approved') {
+        // Ya rechazada (revocacion previa que pudo quedarse a medias): un reintento
+        // cierra igualmente sus sesiones. Idempotente; no toca nada mas.
+        if (current.accountStatus === 'rejected') await db.collection('session').deleteMany({ userId: id });
+        return 'not_active';
+    }
     // 1) Decision registrada PRIMERO (como en approvals/decide): si falla, no se toca
     // al usuario y el endpoint responde 503 (reintentable). Asi un registro que diga
     // `approved` nunca puede reabrir una cuenta revocada al reconciliar.
@@ -216,7 +221,13 @@ export async function revokeAutoApproved(userId: unknown, now: number = Date.now
         { _id: id, accountStatus: { $in: ['approved', null] } },
         { $set: { accountStatus: 'rejected' } },
     );
-    if (updated.matchedCount !== 1) return 'not_active';
+    if (updated.matchedCount !== 1) {
+        // Carrera: otra revocacion/decision cambio el estado entre la lectura y el update.
+        // Si quedo rechazada, cerrar sesiones por si la otra via no llego a hacerlo.
+        const after = await users.findOne({ _id: id }, { projection: { accountStatus: 1 } });
+        if (after?.accountStatus === 'rejected') await db.collection('session').deleteMany({ userId: id });
+        return after ? 'not_active' : 'not_found';
+    }
     await db.collection('session').deleteMany({ userId: id });
     // 3) Marcar aplicada. Si falla, la cuenta YA esta revocada y el registro dice
     // `rejected`: reconciliar solo puede reaplicar `rejected`. Se avisa, no se traga.
