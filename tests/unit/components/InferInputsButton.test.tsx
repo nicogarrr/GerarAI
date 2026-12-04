@@ -1,0 +1,92 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const inferThesisInputs = vi.hoisted(() => vi.fn());
+const showErrorToast = vi.hoisted(() => vi.fn());
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn() }));
+
+vi.mock('@/lib/actions/research.actions', () => ({ inferThesisInputs }));
+vi.mock('@/lib/toast', () => ({ showErrorToast }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('sonner', () => ({ toast }));
+
+import InferInputsButton from '@/components/research/InferInputsButton';
+
+const formatKey = (key: string) => `etiqueta:${key}`;
+
+describe('InferInputsButton', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('muestra lo inferido marcado como estimado con su base y su fuente', async () => {
+        inferThesisInputs.mockResolvedValue({
+            inferred: [{
+                inputKey: 'monthly_arpu',
+                value: 9.5,
+                unit: 'usd/subscriber/month',
+                base: 'Dado el comunicado Q3, inferimos 9,5.',
+                sourceUrls: ['https://investors.example.com/press/2026-q3'],
+            }],
+            pending: [],
+            requiresRegeneration: true,
+        });
+        render(<InferInputsButton ticker="ASTS" formatKey={formatKey} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        const status = await screen.findByRole('status');
+        expect(status).toHaveTextContent(/inferido por el cerebro \(estimado\)/i);
+        expect(status).toHaveTextContent('etiqueta:monthly_arpu: 9.5');
+        expect(status).toHaveTextContent('Dado el comunicado Q3, inferimos 9,5.');
+        expect(status.querySelector('a')).toHaveAttribute('href', 'https://investors.example.com/press/2026-q3');
+        expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    it('sin base suficiente no celebra: aviso y nada inferido', async () => {
+        inferThesisInputs.mockResolvedValue({
+            inferred: [],
+            pending: [{ inputKey: 'monthly_arpu', reason: 'sin_fuentes' }],
+            requiresRegeneration: false,
+        });
+        render(<InferInputsButton ticker="ASTS" formatKey={formatKey} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
+
+        await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+        expect(screen.getByRole('status')).toHaveTextContent(/siguen pendientes/i);
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('fallo de red: el Reintentar del toast vuelve a inferir', async () => {
+        inferThesisInputs.mockRejectedValueOnce(new Error('Failed to fetch'))
+            .mockResolvedValue({ inferred: [], pending: [], requiresRegeneration: false });
+        render(<InferInputsButton ticker="ASTS" formatKey={formatKey} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+        const retry = showErrorToast.mock.calls[0][1].onRetry as () => void;
+        retry();
+
+        await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+        expect(inferThesisInputs).toHaveBeenCalledTimes(2);
+        expect(inferThesisInputs.mock.calls[1]).toEqual(['ASTS']);
+    });
+
+    it('el Reintentar pasa por startTransition: el botón queda ocupado durante el reintento', async () => {
+        let release: (value: unknown) => void = () => {};
+        inferThesisInputs.mockRejectedValueOnce(new Error('Failed to fetch'))
+            .mockReturnValueOnce(new Promise((r) => { release = r as (value: unknown) => void; }));
+        render(<InferInputsButton ticker="ASTS" formatKey={formatKey} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+        const retry = showErrorToast.mock.calls[0][1].onRetry as () => void;
+        retry();
+
+        await waitFor(() => expect(screen.getByRole('button')).toHaveAttribute('aria-busy', 'true'));
+        release({ inferred: [], pending: [], requiresRegeneration: false });
+        await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    });
+});

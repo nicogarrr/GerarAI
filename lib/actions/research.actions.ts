@@ -1455,3 +1455,76 @@ export async function getParticipationFilings(ticker: string): Promise<import('@
   await requireAuthenticatedUser();
   return getJson<import('@/lib/research/schedule13dg').ParticipationResponse>(`/api/ownership/schedule-13dg?ticker=${encodeURIComponent(ticker.trim().toUpperCase())}`, { ticker, count: 0, filings: [] });
 }
+
+/** Un input inferido por el botón «Inferencia cerebro»: valor + base + fuentes. */
+export type InferredThesisInput = {
+  inputKey: string;
+  value: number;
+  unit: string;
+  base: string;
+  sourceUrls: string[];
+};
+
+/** Un input que sigue pendiente tras la inferencia, con el motivo. */
+export type PendingThesisInput = {
+  inputKey: string;
+  reason: string;
+};
+
+export type InferThesisInputsResult = {
+  inferred: InferredThesisInput[];
+  pending: PendingThesisInput[];
+  requiresRegeneration: boolean;
+};
+
+/**
+ * Botón «Inferencia cerebro» del bloque DATOS PENDIENTES de la tesis: el LLM
+ * estima los inputs pendientes de la fórmula leyendo solo los documentos ya
+ * ingeridos de la empresa. Cada estimación se guarda marcada como estimado
+ * (method='infer') con su base; lo que no tiene base sigue pendiente y nunca
+ * se inventa. Tras inferir hay que regenerar la tesis para aplicarlo.
+ */
+export async function inferThesisInputs(ticker: string): Promise<InferThesisInputsResult> {
+  const normalizedTicker = ticker.toUpperCase();
+  await requireAuthenticatedUser();
+  const result = await researchRequest<{
+    inferred?: Array<{
+      input_key?: unknown;
+      value?: unknown;
+      unit?: unknown;
+      base?: unknown;
+      source_urls?: unknown;
+    }>;
+    pending?: Array<{ input_key?: unknown; reason?: unknown }>;
+    requires_regeneration?: unknown;
+  }>(`/api/thesis/${encodeURIComponent(normalizedTicker)}/infer-inputs`, {
+    method: 'POST',
+    timeoutMs: 120_000,
+  });
+  revalidatePath(`/research/${normalizedTicker}/tesis`);
+  revalidatePath(`/research/${normalizedTicker}`);
+  return {
+    inferred: Array.isArray(result?.inferred)
+      ? result.inferred
+          .filter((item) => typeof item?.input_key === 'string' && typeof item?.value === 'number')
+          .map((item) => ({
+            inputKey: item.input_key as string,
+            value: item.value as number,
+            unit: typeof item.unit === 'string' ? item.unit : '',
+            base: typeof item.base === 'string' ? item.base : '',
+            sourceUrls: Array.isArray(item.source_urls)
+              ? item.source_urls.filter((url): url is string => typeof url === 'string')
+              : [],
+          }))
+      : [],
+    pending: Array.isArray(result?.pending)
+      ? result.pending
+          .filter((item) => typeof item?.input_key === 'string')
+          .map((item) => ({
+            inputKey: item.input_key as string,
+            reason: typeof item.reason === 'string' ? item.reason : '',
+          }))
+      : [],
+    requiresRegeneration: result?.requires_regeneration === true,
+  };
+}

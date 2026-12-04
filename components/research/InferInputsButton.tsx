@@ -1,0 +1,110 @@
+'use client';
+
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+
+import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
+import { Button } from '@/components/ui/button';
+import { inferThesisInputs, type InferThesisInputsResult } from '@/lib/actions/research.actions';
+import { showErrorToast } from '@/lib/toast';
+import { useT } from '@/lib/i18n/client';
+
+/**
+ * Botón «Inferencia cerebro» del bloque DATOS PENDIENTES: el cerebro estima
+ * los inputs pendientes de la fórmula con lo ya recopilado de la empresa.
+ * Cada dato inferido queda marcado como estimado con su base y su fuente; lo
+ * que no tiene base suficiente sigue pendiente y nunca se inventa. No
+ * regenera ni publica nada: la tesis se regenera después como siempre.
+ */
+export default function InferInputsButton({
+  ticker,
+  formatKey,
+}: {
+  ticker: string;
+  /** Rótulo visible de cada input (mismo que la lista de pendientes). */
+  formatKey: (key: string) => string;
+}) {
+  const t = useT();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [result, setResult] = useState<InferThesisInputsResult | null>(null);
+  // Reintentar desde el toast relanza la inferencia; la referencia apunta al
+  // run del último render para que la guarda de busy vea el pending actual.
+  const runRef = useRef<() => Promise<void>>(async () => {});
+
+  const run = async () => {
+    // El Reintentar del toast puede llegar con una inferencia en curso.
+    if (pending) return;
+    try {
+      const next = await inferThesisInputs(ticker);
+      setResult(next);
+      if (next.inferred.length > 0) {
+        toast.success(
+          next.pending.length > 0
+            ? t('research.memo.inferInputsPartial', {
+                inferred: next.inferred.length,
+                pending: next.pending.length,
+              })
+            : t('research.memo.inferInputsOk', { count: next.inferred.length }),
+        );
+      } else {
+        toast.warning(t('research.memo.inferInputsNone'));
+      }
+      router.refresh();
+    } catch (error) {
+      showErrorToast(error, { onRetry: () => startTransition(() => runRef.current()) });
+    }
+  };
+  useEffect(() => {
+    runRef.current = run;
+  });
+
+  return (
+    <div className="grid gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        aria-busy={pending}
+        onClick={() => startTransition(run)}
+      >
+        <BrainGlassesIcon className={pending ? 'h-4 w-4 animate-pulse' : 'h-4 w-4'} />
+        {pending ? t('research.memo.inferInputsBusy') : t('research.memo.inferInputs')}
+      </Button>
+      {result && result.inferred.length > 0 ? (
+        <div role="status" className="grid gap-1.5">
+          <p className="text-xs font-medium uppercase tracking-wide text-teal-300">
+            {t('research.memo.inferInputsResultTitle')}
+          </p>
+          <ul className="grid gap-1.5">
+            {result.inferred.map((item) => (
+              <li key={item.inputKey} className="rounded-md border border-teal-900/60 bg-teal-950/20 p-2 text-xs leading-5 text-gray-300">
+                <span className="font-medium text-gray-200">{formatKey(item.inputKey)}: {item.value}</span>
+                {' '}
+                <span className="text-gray-500">({item.unit})</span>
+                <p className="mt-0.5 text-gray-400">{item.base}</p>
+                {item.sourceUrls.length > 0 ? (
+                  <a
+                    className="mt-0.5 inline-block text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200"
+                    href={item.sourceUrls[0]}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('research.memo.source')}
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {result && result.inferred.length === 0 ? (
+        <p role="status" className="max-w-xs text-xs leading-5 text-amber-300">
+          {t('research.memo.inferInputsNone')}
+        </p>
+      ) : null}
+    </div>
+  );
+}

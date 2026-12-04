@@ -6646,6 +6646,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/thesis/{ticker}/infer-inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Infer Thesis Inputs
+         * @description Inferencia cerebro: el LLM estima los inputs pendientes de la fórmula.
+         *
+         *     Lee solo extractos ya ingeridos de la empresa (cada uno con URL https) y
+         *     guarda cada estimación como input declarado ``method='infer'`` →
+         *     ``status='estimado'`` con su base. Lo que no tiene base suficiente sigue
+         *     pendiente: nunca se inventa. La tesis queda lista para regenerarse.
+         */
+        post: operations["infer_thesis_inputs_api_thesis__ticker__infer_inputs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/thesis/{ticker}/inputs": {
         parameters: {
             query?: never;
@@ -8083,7 +8108,10 @@ export interface components {
         };
         /** Body_ingest_document_file_api_sources_documents_ingest_file_post */
         Body_ingest_document_file_api_sources_documents_ingest_file_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Source Type
@@ -8105,7 +8133,10 @@ export interface components {
             collection_id?: number | null;
             /** Document Type */
             document_type: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Language
@@ -8123,7 +8154,10 @@ export interface components {
         };
         /** Body_upload_transaction_import_file_api_portfolio_import_file_post */
         Body_upload_transaction_import_file_api_portfolio_import_file_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BotLinkIn */
@@ -33501,6 +33535,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThesisHistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    infer_thesis_inputs_api_thesis__ticker__infer_inputs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

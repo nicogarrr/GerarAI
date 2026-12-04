@@ -101,6 +101,50 @@ def generate_thesis(payload: ThesisGenerateRequest, db: Session = Depends(get_db
 
 
 
+@router.post("/{ticker}/infer-inputs")
+async def infer_thesis_inputs(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Inferencia cerebro: el LLM estima los inputs pendientes de la fórmula.
+
+    Lee solo extractos ya ingeridos de la empresa (cada uno con URL https) y
+    guarda cada estimación como input declarado ``method='infer'`` →
+    ``status='estimado'`` con su base. Lo que no tiene base suficiente sigue
+    pendiente: nunca se inventa. La tesis queda lista para regenerarse.
+    """
+
+    def _infer() -> dict:
+        from app.services.async_bridge import run_from_any_context
+        from app.services.declared_input_inference_service import (
+            DeclaredInferenceError,
+            DeclaredInferenceQuotaExceeded,
+            infer_declared_inputs,
+        )
+
+        company = resolve_company(db, ticker)
+        if not company:
+            raise HTTPException(status_code=404, detail="Company not found")
+        if db.info.get("tenant_id") is None:
+            raise HTTPException(status_code=403, detail="Tenant context required")
+        try:
+            return run_from_any_context(infer_declared_inputs(db, company))
+        except DeclaredInferenceQuotaExceeded as exc:
+            db.rollback()
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except DeclaredInferenceError as exc:
+            db.rollback()
+            status = {
+                "tenant_requerido": 403,
+                "sin_formula": 422,
+                "llm_deshabilitado": 503,
+                "presupuesto_agotado": 503,
+            }.get(exc.reason, 422)
+            raise HTTPException(status_code=status, detail=f"Inferencia no ejecutada: {exc.reason}") from exc
+
+    # SQLAlchemy y el LLM son síncronos: todo corre en un hilo del pool y la
+    # corutina del servicio puentea con run_from_any_context (mismo patrón que
+    # /companies/{ticker}/inferred-inputs/llm).
+    return await run_in_threadpool(_infer)
+
+
 class ThesisHumanInput(BaseModel):
     """Explicit human assumptions, never promoted to sourced financial facts."""
 

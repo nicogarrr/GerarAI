@@ -15,6 +15,7 @@ from app.core.rate_limit import _tier_for
 LLM_ROUTES = [
     "/api/news/123/second-order",
     "/api/companies/AAPL/inferred-inputs/llm",
+    "/api/thesis/AAPL/infer-inputs",
     "/api/bottlenecks/discoveries/run",
     "/api/paper-trading/llm-proposals",
     "/api/paper-trading/feed",
