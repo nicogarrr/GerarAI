@@ -611,3 +611,73 @@ def test_regex_fallback_usa_los_tokens_de_la_clave():
     corto = svc._relevant_regex("gdp_x")
     assert corto.search("gdp_x")
     assert not corto.search("gdp x")
+
+
+# --- Cuarta ronda: razones exactas de los caminos de error y metadatos.
+
+
+def test_razones_exactas_de_errores_de_ejecucion(db):
+    # Sin tenant en el contexto: reason exacto tenant_requerido.
+    db.info.pop("tenant_id", None)
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, Provider(good()))
+    assert exc.value.reason == "tenant_requerido"
+    # Tenant no positivo: mismo motivo (el <= 0 importa).
+    db.info["tenant_id"] = 0
+    with pytest.raises(svc.DeclaredInferenceError) as exc0:
+        run(db, Provider(good()))
+    assert exc0.value.reason == "tenant_requerido"
+    db.info["tenant_id"] = 1
+
+
+def test_empresa_sin_formula_reason_exacto(db, monkeypatch):
+    import types
+
+    monkeypatch.setattr(svc, "resolve_company_framework",
+                        lambda company: types.SimpleNamespace(key="inexistente"))
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, Provider(good()))
+    assert exc.value.reason == "sin_formula"
+
+
+def test_llm_deshabilitado_reason_exacto(db):
+    class Disabled:
+        name = "disabled"
+
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, Disabled())
+    assert exc.value.reason == "llm_deshabilitado"
+
+
+def test_metadatos_del_input_inferido_documentan_la_inferencia(db):
+    run(db, Provider(good()))
+    row = db.scalar(select(DeclaredInputValue).where(DeclaredInputValue.input_key == "monthly_arpu"))
+    meta = row.metadata_
+    assert meta["origen"] == "inferencia_cerebro"
+    assert meta["urls"] == [URL]
+    assert meta["excerpt_ids"] == ["src:1"]
+    assert "dado" in meta["base_inferencia"].lower()
+
+
+# --- Reservas del auditor (PR #6826): décima llamada de cuota y
+# requires_regeneration sin inferidos.
+
+
+def test_decima_llamada_del_dia_completa_con_exito(db):
+    # 9 llamadas ya registradas: la 10ª (que agota la cuota) debe pasar. Con
+    # `>=` en el recuento bajo candado esta llamada se rechazaría por error.
+    for _ in range(svc.DAILY_CALL_QUOTA - 1):
+        db.add(BudgetUsage(tenant_id=1, usage_date=date.today(), model="m", workflow=svc.WORKFLOW,
+                           cost_eur=Decimal("0"), token_count=1))
+    db.commit()
+    out = run(db, Provider(good()))
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+    assert db.scalar(select(func.count(BudgetUsage.id)).where(BudgetUsage.workflow == svc.WORKFLOW)) == svc.DAILY_CALL_QUOTA
+
+
+def test_requires_regeneration_false_cuando_nada_se_infiere(db):
+    # El modelo responde pero no aporta nada válido: no hay nada que regenerar.
+    out = run(db, Provider(good(estimaciones=[{"key": "churn", "value": None, "base": "", "source_ids": []}])))
+    assert out["inferred"] == []
+    assert out["requires_regeneration"] is False
+    assert _rows(db) == []
