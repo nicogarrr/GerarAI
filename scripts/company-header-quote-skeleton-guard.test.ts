@@ -17,7 +17,8 @@ describe('ficha: el fallback de la cotización reserva la altura final (sin CLS)
     it('page.tsx usa CompanyHeaderQuoteSkeleton compact como fallback del Suspense', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
         assert.ok(
-            page.includes("fallback={<CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} />}"),
+            // El esqueleto va dentro de #grafico (ancla del comando GP) para que la ancla exista mientras carga.
+            page.includes("fallback={<div id=\"grafico\" className=\"scroll-mt-6\"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} /></div>}"),
             'el Suspense de #grafico reserva la variante compacta en vistas secundarias, espejo del componente real',
         );
         assert.ok(

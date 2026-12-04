@@ -77,7 +77,7 @@ import { ClaimEvidenceList, safeHttpUrl } from '@/components/research/ClaimEvide
 // documentos: carga diferido (ver FileUploadInputLazy) para que su JS no
 // viaje en la ficha inicial.
 import { FileUploadInputLazy as FileUploadInput } from '@/components/forms/FileUploadInputLazy';
-import { CompanyHeaderQuote } from '@/components/research/CompanyHeaderQuote';
+import { HeaderQuoteBlock } from '@/components/research/HeaderQuoteBlock';
 import { CompanyHeaderQuoteSkeleton } from '@/components/research/CompanyHeaderQuoteSkeleton';
 import { ChangesSinceVisit } from '@/components/research/ChangesSinceVisit';
 import { DocumentsList } from '@/components/research/DocumentsList';
@@ -1122,37 +1122,29 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     }
     return pick(settled, key, EMPTY_VIEW_DATA[key]) as ViewWorkspaces[K];
   };
-  // Cabecera con cotización: si el proveedor de mercado falla fuera de
-  // 'overview' la ficha sigue siendo útil; se omite el bloque, nunca se
-  // fabrica un precio.
-  let headerMarket: Awaited<ReturnType<typeof getCompanyMarketSnapshot>> | null = null;
-  try {
-    headerMarket = await ssr.measure('market', () => marketPromise);
-  } catch {
-    headerMarket = null;
-  }
-  // La cotizacion de la cabecera se lanza YA (en cuanto se conoce el listado),
-  // en paralelo al resto de lecturas de la vista, en vez de pedirse desde el
-  // cliente tras hidratar. Nunca rechaza: null = el cliente la pide como antes.
-  const headerQuoteSymbol = headerMarket
-    ? quoteSymbolFor({ exchange: headerMarket.exchange ?? undefined, currency: headerMarket.currency ?? undefined }, headerMarket.ticker)
-    : null;
-  const headerQuotePromise: Promise<ExtendedQuote | null> | undefined = headerQuoteSymbol
-    ? (isE2EMarketFixtureEnabled(process.env, ticker)
-      ? Promise.resolve(e2eExtendedQuoteFixture(ticker) as ExtendedQuote)
-      : researchRequest<ExtendedQuote>(`/api/companies/${encodeURIComponent(headerQuoteSymbol)}/extended-quote`, { timeoutMs: 6000 }).catch(() => null))
-    : undefined;
+  // Cabecera con cotización: el market YA NO bloquea el primer árbol. El bloque
+  // (<HeaderQuoteBlock>) lo espera dentro de su <Suspense> con esqueleto; si el
+  // proveedor falla se omite el bloque, nunca se fabrica un precio.
+  // La cotizacion de la cabecera se lanza en cuanto se conoce el listado (market),
+  // en paralelo al resto de lecturas de la vista. Nunca rechaza: null = el cliente
+  // la pide como antes (mismo efecto que el undefined de antes si market falla).
+  const headerQuotePromise = headerQuoteFromMarket(marketPromise, (symbol) => (isE2EMarketFixtureEnabled(process.env, ticker)
+    ? Promise.resolve(e2eExtendedQuoteFixture(ticker) as ExtendedQuote)
+    : researchRequest<ExtendedQuote>(`/api/companies/${encodeURIComponent(symbol)}/extended-quote`, { timeoutMs: 6000 }).catch(() => null)));
+  // Fecha de la cotizacion para el aviso de listado: viaja como promesa (el aviso
+  // ya esta en su Suspense). Si market falla, sin fecha (null), como antes.
+  const headerPriceAsOfPromise = priceAsOfFromMarket(marketPromise);
   // Constructores de secciones: cada pestaña compone sus módulos como
   // secciones seguidas con título claro («Una fila, no tres menús», 29-oct-2026).
   const buildOverviewContent = async (): Promise<React.ReactNode> => {
     const t = await getT();
     const fmt = await getFormat();
     // marketPromise ya se lanzó en paralelo al snapshot más arriba.
+    let overviewMarket: Awaited<ReturnType<typeof getCompanyMarketSnapshot>> | null = null;
     try {
-      // headerMarket ya guarda esta misma promesa resuelta (se esperó en la
-      // cabecera); aquí solo se espera para distinguir la caída del motor
-      // del resto de errores; el valor se lee en la cabecera.
-      await marketPromise;
+      // Resumen espera el market dentro de su sección diferida: distingue la
+      // caída del motor del resto de errores y da el precio al panel.
+      overviewMarket = await marketPromise;
     } catch (error) {
       if (isBackendUnavailableError(error)) {
         return <BackendOffline feature={t('research.fichaMarketDataFeature', { ticker })} retryHref={`/research/${ticker}`} />;
@@ -1219,7 +1211,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               credibility={glanceCredibility}
               currency={company.currency}
               keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
-              livePrice={headerMarket?.quote?.price ?? null}
+              livePrice={overviewMarket?.quote?.price ?? null}
               moatScore={moatScore}
               model={glanceModel}
               shareCapital={glanceCapital}
@@ -2189,7 +2181,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             <p className="mt-1 inline-flex items-center gap-1 text-xs text-gray-500"><Target className="h-3.5 w-3.5" />{holdingBadge}</p>
           </div>
           <CompanyNavigation ticker={ticker} activeView={activeView} locale={locale} />
-          <Suspense fallback={null}><ListingStaleBanner exchange={company.exchange} priceAsOf={headerMarket?.quote?.priceAsOf ?? null} quote={headerQuotePromise} /></Suspense>
+          <Suspense fallback={null}><ListingStaleBanner exchange={company.exchange} priceAsOf={headerPriceAsOfPromise} quote={headerQuotePromise} /></Suspense>
           {/* Ancla del comando GP del buscador (`ASTS GP` -> #grafico). */}
           {/* En móvil la decisión va antes del gráfico: la cabecera de precio
               incluye el gráfico técnico y empujaba la decisión a ~1.900 px.
@@ -2209,7 +2201,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               </Suspense>
             </div>
           ) : null}
-          {headerMarket ? <div id="grafico" className="scroll-mt-6"><Suspense fallback={<CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} />}><CompanyHeaderQuote compact={activeView !== 'overview'} snapshot={headerMarket} initialQuote={headerQuotePromise} /></Suspense></div> : null}
+          <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} /></div>}><HeaderQuoteBlock compact={activeView !== 'overview'} market={marketPromise} quote={headerQuotePromise} /></Suspense>
           <ChangesSinceVisit ticker={ticker} />
           {/* Analistas/historial/DCA solo en Resumen y Finanzas: en el resto
               de pestañas empujaban el contenido propio ~1588px abajo (medido
