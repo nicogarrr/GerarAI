@@ -77,6 +77,9 @@ export function FairValueCard({
       )}
 
       {hasValue ? <p className="mt-1 text-xs text-gray-400">{sourceLabel}</p> : null}
+      {hasValue && /valor esperado/i.test(reading.label) ? (
+        <p className="mt-1 text-xs leading-5 text-gray-500" data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p>
+      ) : null}
       <p className="mt-0.5 text-xs text-gray-500">
         {reading.as_of
           ? t('research.fairValueCard.asOf', { date: formatMarketDate(reading.as_of) })

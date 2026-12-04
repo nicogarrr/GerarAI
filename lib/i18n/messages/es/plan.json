@@ -78,7 +78,7 @@
     "current_pct": "Peso actual",
     "deviation_pct": "Desviación",
     "action": "Acción",
-    "amount_base": "Importe",
+    "amount_base": "Reequilibrado hasta el objetivo",
     "quote_currency": "Divisa de cotización",
     "base_currency": "Divisa base",
     "as_of": "Fecha",

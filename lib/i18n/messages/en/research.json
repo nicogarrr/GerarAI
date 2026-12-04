@@ -366,7 +366,8 @@
     "precedenceFallback": "current published thesis > publishable engine > old thesis > indicative engine",
     "scenariosNote": "The scenarios below are not the canonical fair value.",
     "viewCanonical": "View the canonical fair value",
-    "viewValuation": "View the valuation and its scenarios"
+    "viewValuation": "View the valuation and its scenarios",
+    "expectedValueNote": "Expected value: the average of the Bear, Base and Bull scenarios weighted by probability. It is not the Base scenario, which is a different figure."
   },
   "dividends": {
     "title": "Dividends",
