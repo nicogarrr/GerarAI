@@ -1140,16 +1140,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const t = await getT();
     const fmt = await getFormat();
     // marketPromise ya se lanzó en paralelo al snapshot más arriba.
-    let overviewMarket: Awaited<ReturnType<typeof getCompanyMarketSnapshot>> | null = null;
-    try {
-      // Resumen espera el market dentro de su sección diferida: distingue la
-      // caída del motor del resto de errores y da el precio al panel.
-      overviewMarket = await marketPromise;
-    } catch (error) {
-      if (isBackendUnavailableError(error)) {
-        return <BackendOffline feature={t('research.fichaMarketDataFeature', { ticker })} retryHref={`/research/${ticker}`} />;
-      }
-      throw error;
+    // Resumen espera el market dentro de su sección diferida: distingue la
+    // caída del motor del resto de errores y da el precio al panel.
+    const overviewRead = await readOverviewMarket(marketPromise, isBackendUnavailableError);
+    if (overviewRead.offline) {
+      return <BackendOffline feature={t('research.fichaMarketDataFeature', { ticker })} retryHref={`/research/${ticker}`} />;
     }
     let moatScore: Awaited<ReturnType<typeof getMoatQualityScore>> = null;
     try {
@@ -1211,7 +1206,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               credibility={glanceCredibility}
               currency={company.currency}
               keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
-              livePrice={overviewMarket?.quote?.price ?? null}
+              livePrice={overviewLivePrice(overviewRead.market)}
               moatScore={moatScore}
               model={glanceModel}
               shareCapital={glanceCapital}

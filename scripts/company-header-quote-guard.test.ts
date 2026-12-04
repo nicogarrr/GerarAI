@@ -44,8 +44,9 @@ test('overview conserva su BackendOffline ante un backend caído', () => {
     // El fix de lint 67760416e dejo el await pelado (sin asignacion: el valor
     // ya se guardo al resolver headerMarket). Fijamos la INTENCION (await
     // propaga el rechazo a la ruta estricta), no el texto de la asignacion.
-    assert.match(page, /^\s*overviewMarket = await marketPromise;$/m);
-    assert.match(page, /isBackendUnavailableError\(error\)/);
+    assert.match(page, /const overviewRead = await readOverviewMarket\(marketPromise, isBackendUnavailableError\);\s*if \(overviewRead\.offline\) \{/);
+    assert.match(page, /livePrice=\{overviewLivePrice\(overviewRead\.market\)\}/);
+    assert.doesNotMatch(page, /overviewMarket/);
     assert.match(page, /return <BackendOffline feature=\{t\('research\.fichaMarketDataFeature', \{ ticker \}\)\}/);
 });
 
