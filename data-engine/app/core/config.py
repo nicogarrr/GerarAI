@@ -184,6 +184,7 @@ class Settings(BaseSettings):
     new_account_quota_enabled: bool = False
     new_account_days: int = Field(default=7, ge=1, le=90)
     new_account_theses_per_day: int = Field(default=2, ge=1, le=50)
+    new_account_llm_calls_per_day: int = Field(default=40, ge=1, le=1000)
     # Worker scheduler (APScheduler jobs that enqueue Dramatiq actors). Disabled
     # in tests via WORKERS_ENABLED=false so TestClient lifespans stay quiet.
     workers_enabled: bool = True

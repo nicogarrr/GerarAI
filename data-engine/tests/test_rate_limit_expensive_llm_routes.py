@@ -26,6 +26,9 @@ LLM_ROUTES = [
     "/api/knowledge/documents/upload",
     "/api/settings/llm/test",
     "/api/knowledge-rag/query",
+    "/api/valuation/AAPL/sotp/generate",
+    "/api/workflows/ExpertTeamThesisWorkflow/run",
+    "/api/workflows/{name}/run",
 ]
 
 
@@ -48,6 +51,10 @@ def test_llm_routes_are_expensive(path: str) -> None:
         "/api/settings/llm",
         "/api/paper-trading/proposals",
         "/api/thesis/AAPL",
+        "/api/valuation/AAPL/sotp",
+        "/api/valuation/AAPL/sotp/jobs/latest",
+        "/api/workflows/{name}/decide",
+        "/api/screeners/run",
     ],
 )
 def test_cheap_neighbours_stay_standard(path: str) -> None:

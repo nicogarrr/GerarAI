@@ -60,6 +60,8 @@ EXPENSIVE_PATH_SUFFIXES = (
     "/settings/llm/test",
     # Traduce la pregunta con el LLM (y calcula embeddings) en cada consulta.
     "/knowledge-rag/query",
+    # Agentes LLM del SOTP (encola sotp_agents_job).
+    "/sotp/generate",
 )
 
 EXEMPT_PATHS = {"/", "/health", "/health/live", "/health/ready"}
@@ -99,6 +101,10 @@ def _tier_for(path: str) -> str:
     if any(marker in path for marker in EXPENSIVE_PATH_MARKERS):
         return "expensive"
     if path.rstrip("/").endswith(EXPENSIVE_PATH_SUFFIXES):
+        return "expensive"
+    # Ejecutar un workflow puede lanzar equipos de agentes LLM
+    # (ExpertTeamThesisWorkflow, GenerateThesisWorkflow, ...).
+    if "/workflows/" in path and path.rstrip("/").endswith("/run"):
         return "expensive"
     if path.startswith("/api/market/"):
         return "market"
@@ -229,6 +235,18 @@ async def enforce_rate_limit(
         )
     response.headers["X-RateLimit-Limit"] = str(limit)
     response.headers["X-RateLimit-Remaining"] = str(max(0, limit - count))
+    _tier = _tier_for(request.url.path)
+    if (
+        _tier == "expensive"
+        and settings.new_account_quota_enabled
+        # Generar tesis ya tiene su propio cupo (2/dia), mas estricto.
+        and "/thesis/generate" not in request.url.path
+    ):
+        from starlette.concurrency import run_in_threadpool
+
+        from app.core.new_account_quota import reserve_new_account_llm_call
+
+        await run_in_threadpool(reserve_new_account_llm_call, principal)
 
 
 LLM_TEST_LIMIT_PER_MINUTE = 10
