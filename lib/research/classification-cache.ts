@@ -33,6 +33,9 @@ export async function cachedClassification<T extends { unreadable: ReadonlySet<s
 ): Promise<T> {
     const key = `research-classify:${userId}:${tickersFingerprint(tickers)}`;
     const result = await cache.get(key, load, ttlSeconds);
+    // El RequestCache del servidor no se limpia solo: cada clave retiene el objeto completo de
+    // snapshots y cambia con el conjunto de tesis. Limpieza oportunista (mismo patron que memoryTTL).
+    cache.clearExpired(Math.max(ttlSeconds, 120));
     if (result.unreadable.size > 0) cache.invalidate(key);
     return result;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RequestCache } from '@/lib/cache/requestCache';
-import { cachedClassification, tickersFingerprint } from '@/lib/research/classification-cache';
+import { CLASSIFICATION_TTL_SECONDS, cachedClassification, tickersFingerprint } from '@/lib/research/classification-cache';
 
 const ok = () => ({ snapshots: { A: 1 }, unreadable: new Set<string>() });
 const degraded = () => ({ snapshots: {}, unreadable: new Set<string>(['A']) });
@@ -64,6 +64,28 @@ describe('cachedClassification', () => {
         expect(tickersFingerprint([])).toMatch(/^0:/);
         expect(tickersFingerprint(['A', 'B', 'A'])).toBe(tickersFingerprint(['B', 'A']));
         expect(tickersFingerprint(['A'])).not.toBe(tickersFingerprint(['B']));
+    });
+});
+
+describe('limpieza y constantes', () => {
+    it('el TTL por defecto es 60 s', () => {
+        expect(CLASSIFICATION_TTL_SECONDS).toBe(60);
+    });
+    it('purga entradas caducadas (>=120 s) de otras claves y conserva las vigentes', async () => {
+        vi.useFakeTimers();
+        try {
+            const cache = new RequestCache();
+            const load = vi.fn(async () => ok());
+            await cachedClassification(1, ['OLD'], load, cache);
+            vi.advanceTimersByTime(121_000);
+            await cachedClassification(2, ['NEW'], load, cache);
+            await cachedClassification(2, ['NEW'], load, cache);
+            expect(load).toHaveBeenCalledTimes(2);
+            const internal = (cache as unknown as { cache: Map<string, unknown> }).cache;
+            expect(internal.size).toBe(1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 
