@@ -31,7 +31,7 @@ describe('un fallo de la vista activa no se pinta como vacio', () => {
   });
 
   it('viewData relanza en vez de caer a EMPTY_VIEW_DATA', () => {
-    const body = PAGE.slice(PAGE.indexOf('const viewData = async'), PAGE.indexOf('let headerMarket'));
+    const body = PAGE.slice(PAGE.indexOf('const viewData = async'), PAGE.indexOf('const headerQuotePromise'));
     assert.match(body, /throw failed\.error instanceof Error/);
     assert.match(body, /Reintenta/);
   });

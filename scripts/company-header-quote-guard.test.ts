@@ -17,14 +17,24 @@ const component = readFileSync('components/research/CompanyHeaderQuote.tsx', 'ut
 const actions = readFileSync('lib/actions/market-workspace.actions.ts', 'utf8');
 
 test('la cabecera compone la cotización en todas las vistas', () => {
-    assert.match(page, /<CompanyHeaderQuote[^>]*snapshot=\{headerMarket\}/);
+    // El market ya no bloquea el arbol: <HeaderQuoteBlock> lo espera dentro de su Suspense y compone CompanyHeaderQuote.
+    assert.match(page, /<Suspense fallback=\{<div id="grafico"[^]*?<CompanyHeaderQuoteSkeleton[^]*?<HeaderQuoteBlock[^>]*market=\{marketPromise\}/);
+    assert.match(readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8'), /<CompanyHeaderQuote[^>]*snapshot=\{snapshot\}/);
+    assert.doesNotMatch(page, /headerMarket|await ssr\.measure\('market'/, 'la pagina no vuelve a esperar el market antes del primer arbol');
     // market ya no se lanza solo en overview: la cabecera lo usa siempre.
     assert.ok(
         !/activeView === 'overview' \? getCompanyMarketSnapshot/.test(page),
         'market sigue limitado a overview: la cabecera quedaría vacía en el resto de vistas',
     );
     // degradación honesta: el fallo del proveedor degrada a null, no a precio inventado.
-    assert.match(page, /catch \{\s*headerMarket = null;\s*\}/);
+    assert.match(readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8'), /catch \{\s*snapshot = null;\s*\}[^]*if \(!snapshot\) return null;/);
+});
+
+test('la cotizacion y la fecha de la cabecera se derivan del market sin esperarlo', () => {
+    assert.match(page, /const headerQuotePromise = headerQuoteFromMarket\(marketPromise, /);
+    assert.match(page, /const headerPriceAsOfPromise = priceAsOfFromMarket\(marketPromise\);/);
+    assert.match(page, /<ListingStaleBanner[^>]*priceAsOf=\{headerPriceAsOfPromise\}/);
+    assert.match(page, /<HeaderQuoteBlock[^>]*quote=\{headerQuotePromise\}/);
 });
 
 test('overview conserva su BackendOffline ante un backend caído', () => {
@@ -34,7 +44,7 @@ test('overview conserva su BackendOffline ante un backend caído', () => {
     // El fix de lint 67760416e dejo el await pelado (sin asignacion: el valor
     // ya se guardo al resolver headerMarket). Fijamos la INTENCION (await
     // propaga el rechazo a la ruta estricta), no el texto de la asignacion.
-    assert.match(page, /^\s*await marketPromise;$/m);
+    assert.match(page, /^\s*overviewMarket = await marketPromise;$/m);
     assert.match(page, /isBackendUnavailableError\(error\)/);
     assert.match(page, /return <BackendOffline feature=\{t\('research\.fichaMarketDataFeature', \{ ticker \}\)\}/);
 });
