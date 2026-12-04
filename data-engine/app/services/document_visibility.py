@@ -37,17 +37,31 @@ def _archive_url_predicate():
     )
 
 
-def without_archive_duplicates(statement, *, company_ids: list[int] | None = None):
+def without_archive_duplicates(
+    statement,
+    *,
+    company_ids: list[int] | None = None,
+    tenant_id: int | None = None,
+):
     """Excluye las re-ingestas del mismo filing de archivo inmutable.
 
     Devuelve el statement con un join al ranking por (tenant, empresa, URL):
     solo pasa la fila mejor de cada grupo de archivo (mayor published_at,
     desempate mayor id). Las filas sin URL o con URL no-archivo pasan
     siempre: ante la duda no se oculta contenido.
+
+    `tenant_id`: SOLO para llamadores cuyo `statement` ya restringe
+    `Document.tenant_id == tenant_id`. El ranking particiona por tenant, asi que
+    acotarlo a ese tenant no cambia el ganador de ninguna fila visible, y evita
+    rankear (y leer del heap) los documentos de los demas tenants: medido en
+    prod con 40 empresas, 13.721 filas de ranking de las que ~90 % eran de otros
+    tenants (1.a ejecucion 722 ms, 1.578 paginas leidas).
     """
     # Filtering on the partition key does not change the winner within any
     # requested company, and avoids ranking unrelated companies' documents.
     scope = () if company_ids is None else (Document.company_id.in_(company_ids),)
+    if tenant_id is not None:
+        scope = (*scope, Document.tenant_id == tenant_id)
     if company_ids is not None:
         statement = statement.where(Document.company_id.in_(company_ids))
     ranked = (
