@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { cachedClassification } from '@/lib/research/classification-cache';
 import { classificationBlocksRender } from '@/lib/research/classification-gate';
+import { afterGate } from '@/lib/research/after-gate';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import {
@@ -553,19 +554,23 @@ async function ResearchIndexSection({
     // que no haya valorables.
     const thesisCompanies = thesisSet ? ordered.filter((company) => thesisSet.has(normalizeTicker(company.ticker))) : [];
     const emptyClassification: Classification = { snapshots: {}, unreadable: new Set<string>() };
-    const classificationPromise: Promise<Classification> = thesisCompanies.length
-        ? ssr.measure('snapshots-classify', async () => {
-              const classifyTickers = thesisCompanies.map((company) => company.ticker);
-              const { id: classifyUserId } = await requireAuthenticatedUser();
-              // Cache 60 s por usuario (lib/research/classification-cache.ts): contador/filtro «valorables».
-              return cachedClassification(classifyUserId, classifyTickers.map(normalizeTicker), () => loadSnapshots(classifyTickers));
-          })
-        : Promise.resolve(emptyClassification);
-    // Evita un rechazo sin dueño si la página termina sin esperarla.
-    classificationPromise.catch(() => undefined);
+    const runClassification = (): Promise<Classification> =>
+        thesisCompanies.length
+            ? ssr.measure('snapshots-classify', async () => {
+                  const classifyTickers = thesisCompanies.map((company) => company.ticker);
+                  const { id: classifyUserId } = await requireAuthenticatedUser();
+                  // Cache 60 s por usuario (lib/research/classification-cache.ts): contador/filtro «valorables».
+                  return cachedClassification(classifyUserId, classifyTickers.map(normalizeTicker), () => loadSnapshots(classifyTickers));
+              })
+            : Promise.resolve(emptyClassification);
     // Bloquea solo si el resultado visible depende de ella (scope valuable u orden por snapshot);
     // si no, el contador de «valorables» llega en su propio <Suspense>.
     const blocking = classificationBlocksRender(scope, sort);
+    // Diferida: arranca DESPUÉS de los snapshots visibles (puerta), no en paralelo con ellos.
+    const classifyGate = blocking ? null : afterGate(runClassification);
+    const classificationPromise: Promise<Classification> = classifyGate ? classifyGate.promise : runClassification();
+    // Evita un rechazo sin dueño si la página termina sin esperarla.
+    classificationPromise.catch(() => undefined);
     const classification = blocking ? await classificationPromise : emptyClassification;
     const { valuableTickers, unreadableClassified } = blocking && thesisSet
         ? deriveValuable(thesisCompanies, classification)
@@ -613,9 +618,15 @@ async function ResearchIndexSection({
         if (classification.snapshots[normalized]) return false;
         return thesisSet === null || thesisSet.has(normalized);
     });
-    const visible = snapshotsToRead.length
-        ? await ssr.measure('snapshots-visible', () => loadSnapshots(snapshotsToRead))
-        : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
+    let visible: { snapshots: Record<string, CompanySnapshot>; unreadable: Set<string> };
+    try {
+        visible = snapshotsToRead.length
+            ? await ssr.measure('snapshots-visible', () => loadSnapshots(snapshotsToRead))
+            : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
+    } finally {
+        // Abre la puerta aunque falle: el contador no puede quedar en esqueleto para siempre.
+        classifyGate?.open();
+    }
     const rows = slice.rows.map((row): CompanyRow => {
         const ticker = normalizeTicker(row.company.ticker);
         if (visible.unreadable.has(ticker)) {
