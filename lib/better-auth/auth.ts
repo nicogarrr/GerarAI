@@ -35,7 +35,9 @@ import {
     signupAutoApprove,
 } from "@/lib/auth/account-approval";
 import { AccountApproval } from "@/database/models/account-approval.model";
-import { notifyPendingAccount } from "@/lib/auth/approval-notify";
+import { notifyAccountApproved, notifyPendingAccount } from "@/lib/auth/approval-notify";
+import { decideSignup, finishGate, rememberGate } from "@/lib/auth/signup-gate-hook";
+import * as gateStore from "@/lib/auth/signup-gate-store";
 import {
     hasLegalAcceptance, legalAcceptanceStamp,
     LEGAL_ACCEPTANCE_REQUIRED_CODE,
@@ -170,12 +172,51 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     const chosen = typeof (user as { username?: unknown }).username === 'string'
                         ? { usernameChangedAt: new Date() }
                         : {};
-                    return { data: { ...user, ...legalAcceptanceStamp(), ...chosen } };
+                    // Puerta de autoaprobacion (lib/auth/signup-gate.ts): fail-closed.
+                    // Solo en prod: en dev/e2e manda SIGNUP_AUTO_APPROVE como siempre.
+                    let accountStatus: { accountStatus: 'approved' } | Record<string, never> = {};
+                    if (!autoApprove) {
+                        const { decision, attemptId } = await decideSignup({
+                            body: ctx.body,
+                            headers: ctx.headers ?? ctx.request?.headers,
+                            env: process.env,
+                            deps: {
+                                readSwitchMode: () => gateStore.readSwitchMode(),
+                                mailboxAlreadyUsed: gateStore.mailboxAlreadyUsed,
+                                incrementCounter: gateStore.incrementCounter,
+                                consumeFormToken: gateStore.consumeFormToken,
+                                recordAttempt: gateStore.recordAttempt,
+                            },
+                        });
+                        if (decision.action === 'reject') {
+                            throw new APIError(decision.status, { message: decision.message, code: decision.code });
+                        }
+                        const key = (typeof user.email === 'string' ? user.email : '').trim().toLowerCase();
+                        if (key && attemptId !== null) rememberGate(key, { attemptId, approved: decision.action === 'approve' });
+                        if (decision.action === 'approve') accountStatus = { accountStatus: 'approved' };
+                    }
+                    return { data: { ...user, ...legalAcceptanceStamp(), ...chosen, ...accountStatus } };
                 },
                 after: async (createdUser: { id: string; email?: string | null; name?: string | null }) => {
                     if (autoApprove) return;
                     try {
                         const email = (createdUser.email ?? '').trim().toLowerCase();
+                        const approvedByGate = await finishGate({
+                            user: createdUser,
+                            attachUser: gateStore.attachUser,
+                            notifyApproved: notifyAccountApproved,
+                            createApproval: ({ userId, email: approvedEmail, name, userNotified }) => AccountApproval.create({
+                                userId,
+                                email: approvedEmail,
+                                name,
+                                expiresAt: new Date(),
+                                decidedAt: new Date(),
+                                decision: 'approved',
+                                appliedAt: new Date(),
+                                userNotifiedAt: userNotified ? new Date() : null,
+                            }),
+                        });
+                        if (approvedByGate) return;
                         // getAuth ya exige BETTER_AUTH_SECRET al arrancar; si el
                         // tipo dice opcional, aquí se confirma antes de firmar.
                         const secret = env.BETTER_AUTH_SECRET;
