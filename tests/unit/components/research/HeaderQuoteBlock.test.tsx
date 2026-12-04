@@ -19,6 +19,16 @@ describe('HeaderQuoteBlock', () => {
         expect(el.props.children.props).toMatchObject({ snapshot: snap, initialQuote: quote, compact: true });
     });
 
+    it('reenvia la MISMA promesa de quote (identidad) y, sin quote, initialQuote queda undefined', async () => {
+        const quote = Promise.resolve(null);
+        const withQuote = (await HeaderQuoteBlock({ market: Promise.resolve(snap), quote, compact: false })) as unknown as El;
+        expect(withQuote.props.children.props.initialQuote).toBe(quote);
+        const other = Promise.resolve(null);
+        expect(withQuote.props.children.props.initialQuote).not.toBe(other);
+        const without = (await HeaderQuoteBlock({ market: Promise.resolve(snap), compact: false })) as unknown as El;
+        expect(without.props.children.props.initialQuote).toBeUndefined();
+    });
+
     it('si el market falla se omite el bloque (null): nunca un precio inventado ni un error', async () => {
         const market = Promise.reject(new Error('finnhub caido'));
         await expect(HeaderQuoteBlock({ market, compact: false })).resolves.toBeNull();
