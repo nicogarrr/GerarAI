@@ -320,3 +320,161 @@ def test_unidades_canonicas():
     # Tasas anuales puras: sin unidad codificable honesta hoy.
     assert svc.canonical_unit_for("fee_rate", "USD") is None
     assert svc.canonical_unit_for("backlog_conversion", "USD") is None
+
+
+# --- Cobertura de huecos marcada por la pasada de mutantes (mutmut, 4-dic-2026).
+
+
+def test_unidad_no_codificable_queda_pendiente_sin_llamar_al_modelo(db):
+    # space_defense tiene backlog_conversion (dimensión 1/año): no hay unidad
+    # canónica honrada, así que ese input queda pendiente antes que falsearla.
+    db.add(Company(
+        id=7, ticker="RKLB", name="Rocket Lab", exchange="NASDAQ", currency="USD",
+        sector="Industrials", industry="Aerospace", company_type="operating",
+        valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[],
+    ))
+    db.commit()
+    p = Provider(good())
+    out = asyncio.run(svc.infer_declared_inputs(db, db.get(Company, 7), provider=p, now=NOW))
+    reasons = {x["input_key"]: x["reason"] for x in out["pending"]}
+    assert reasons["backlog_conversion"] == "unidad_no_codificable"
+    assert reasons["launches"] == "sin_fuentes"
+    assert out["requires_regeneration"] is False and p.calls == 0
+
+
+def test_peticion_llm_es_la_del_pipeline_con_esquema_y_etiquetas(db):
+    captured = {}
+
+    class Spy(Provider):
+        async def complete(self, request):
+            captured["req"] = request
+            return await super().complete(request)
+
+    run(db, Spy(good()))
+    req = captured["req"]
+    assert req.task == "main_financial_analysis"
+    assert req.temperature == 0.1
+    assert req.max_tokens == 2000
+    assert req.response_format.type == "json_schema"
+    assert req.response_format.name == "declared_input_inference"
+    assert str(req.messages[0].role) in ("system", "MessageRole.SYSTEM")
+    assert "Nunca inventes" in req.messages[0].content
+    payload = json.loads(req.messages[1].content)
+    assert payload["empresa"] == "SYNTH" and payload["moneda"] == "USD"
+    spec = payload["inputs"][0]
+    assert spec["key"] == "monthly_arpu" and spec["unidad"] == "usd/subscriber/month"
+    assert spec["etiqueta"] and isinstance(spec["etiqueta"], str)
+    assert list(spec["rango"]) == [0.0, 100.0]
+    assert spec["extractos"][0]["url"] == URL
+    assert spec["extractos"][0]["id"] == "src:1"
+
+
+def test_input_sin_respuesta_del_modelo_queda_pendiente(db):
+    db.add(DocumentChunk(document_id=1, chunk_index=1,
+                         text="Los suscriptores direccionables crecieron un 12% interanual."))
+    db.commit()
+    out = run(db, Provider(good()))
+    reasons = {x["input_key"]: x["reason"] for x in out["pending"]}
+    assert reasons["subscribers"] == "sin_respuesta_del_modelo"
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+
+
+def test_estimaciones_duplicadas_se_guardan_una_sola_vez(db):
+    dup = good()
+    dup["estimaciones"].append(dict(dup["estimaciones"][0]))
+    out = run(db, Provider(dup))
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+    assert len(_rows(db)) == 1
+
+
+def test_presupuesto_agotado_antes_de_llamar(db, monkeypatch):
+    monkeypatch.setattr(svc.BudgetController, "can_spend", lambda self, d, amount: False)
+    p = Provider(good())
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, p)
+    assert exc.value.reason == "presupuesto_agotado"
+    assert p.calls == 0
+
+
+def test_presupuesto_agotado_en_reintento_se_traduce(db, monkeypatch):
+    from app.services.budget import BudgetExceededError
+
+    async def boom(*args, **kwargs):
+        raise BudgetExceededError("LLM budget exhausted")
+
+    monkeypatch.setattr(svc, "complete_guarded", boom)
+    with pytest.raises(svc.DeclaredInferenceError) as exc:
+        run(db, Provider(good()))
+    assert exc.value.reason == "presupuesto_agotado"
+
+
+def test_cuota_recontada_bajo_candado_tras_la_llamada(db):
+    for _ in range(svc.DAILY_CALL_QUOTA - 1):
+        db.add(BudgetUsage(tenant_id=1, usage_date=date.today(), model="m", workflow=svc.WORKFLOW,
+                           cost_eur=Decimal("0"), token_count=1))
+    db.commit()
+
+    class Concurrent(Provider):
+        async def complete(self, request):
+            # Otra llamada del mismo tenant aterriza mientras el LLM responde.
+            self.db.add(BudgetUsage(tenant_id=1, usage_date=date.today(), model="m",
+                                    workflow=svc.WORKFLOW, cost_eur=Decimal("0"), token_count=1))
+            return await super().complete(request)
+
+    with pytest.raises(svc.DeclaredInferenceQuotaExceeded) as exc:
+        run(db, Concurrent(good()))
+    assert exc.value.limit == svc.DAILY_CALL_QUOTA
+    assert str(svc.DAILY_CALL_QUOTA) in str(exc.value)
+    assert _rows(db) == []  # rollback: no se guarda nada fuera de cuota
+
+
+def test_candado_advisory_postgresql_y_fecha_as_of(db, monkeypatch):
+    import hashlib
+    import types
+
+    real_execute = db.execute
+    advisory_calls = []
+
+    def spy(statement, params=None, *args, **kwargs):
+        if "pg_advisory_xact_lock" in str(statement):
+            advisory_calls.append(params)
+            return None
+        return real_execute(statement, params, *args, **kwargs)
+
+    real_bind = db.get_bind()
+
+    class _Bind:  # proxy hashable: solo cambia el nombre del dialecto
+        @property
+        def dialect(self):
+            return types.SimpleNamespace(name="postgresql")
+
+        def __getattr__(self, name):
+            return getattr(real_bind, name)
+
+    proxy = _Bind()
+    monkeypatch.setattr(db, "execute", spy)
+    monkeypatch.setattr(db, "get_bind", lambda *a, **k: proxy)
+    out = run(db, Provider(good()))
+    assert [i["input_key"] for i in out["inferred"]] == ["monthly_arpu"]
+    expected = int.from_bytes(
+        hashlib.sha256(f"declared-infer-quota:1:{NOW.date()}".encode()).digest()[:8], "big"
+    ) >> 1
+    assert advisory_calls == [{"k": expected}]
+    row = db.scalar(select(DeclaredInputValue).where(DeclaredInputValue.input_key == "monthly_arpu"))
+    assert row.as_of == (NOW - timedelta(days=30)).date()
+
+
+@pytest.mark.parametrize("value,reason", [(0, "valor_fuera_de_rango"), (100.0, None)])
+def test_rango_piso_exclusivo_techo_inclusivo(db, value, reason):
+    est = {
+        "key": "monthly_arpu", "value": value,
+        "base": "Dado que el extracto src:1 indica un ARPU mensual de referencia, inferimos el valor.",
+        "source_ids": ["src:1"],
+    }
+    out = run(db, Provider(good(estimaciones=[est])))
+    if reason is None:
+        assert [i["value"] for i in out["inferred"]] == [100.0]
+    else:
+        assert out["inferred"] == []
+        assert {p["input_key"]: p["reason"] for p in out["pending"]}["monthly_arpu"] == reason
+    assert len(_rows(db)) == (1 if reason is None else 0)
