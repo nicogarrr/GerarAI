@@ -871,6 +871,8 @@ class Document(TenantOwnedMixin, Base, TimestampMixin):
     __tablename__ = "documents"
     __table_args__ = (
         Index("ix_documents_company_id", "company_id"),
+        # Migracion 0152: conteos de snapshots (tenant, empresa) sin leer otros tenants.
+        Index("ix_documents_tenant_company", "tenant_id", "company_id"),
         # 0122: barrido perezoso (skip scan) del panel data-health.
         Index(
             "ix_docs_health_src_cid",
