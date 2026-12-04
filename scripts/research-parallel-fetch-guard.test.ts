@@ -344,7 +344,9 @@ describe('la ficha real no serializa sus lecturas', () => {
     // La vista activa se parte en ENTRADA (bloquea el primer arbol) y RESTO
     // (la recoge cada seccion diferida dentro de su Suspense), con el mismo
     // presupuesto por lectura que el lote.
-    assert.match(PAGE, /splitSettleByEntry\(\s*viewTasks,\s*[\w.]+,\s*RESEARCH_RENDER_BUDGET_MS/);
+    assert.match(PAGE, /splitViewReads\(\s*activeView,\s*viewTasks,\s*RESEARCH_RENDER_BUDGET_MS,?\s*\)/);
+    assert.match(PAGE, /entrySettledFor\(activeView, viewSettled\)/);
+    assert.doesNotMatch(PAGE, /splitSettleByEntry|ENTRY_WORKSPACE/, 'la logica de entrada vive en lib/research/view-entry.ts (testeada)');
     assert.match(PAGE, /key === entryWorkspaceKey \? viewSettled : await viewRestPromise/);
     assert.match(PAGE, /drainRejection\(viewRestPromise\)/);
     // El watchlist nunca tumba la ficha, pero tampoco miente: degrada a

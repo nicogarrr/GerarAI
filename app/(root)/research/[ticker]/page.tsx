@@ -162,6 +162,7 @@ import { getWatchlist } from '@/lib/actions/watchlist.actions';
 import BackendOffline from '@/components/system/BackendOffline';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { findUnavailableViewFailure, viewRetryHref } from '@/lib/research/view-outage';
+import { entrySettledFor, splitViewReads } from '@/lib/research/view-entry';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
 import ThesisMemo from '@/components/research/ThesisMemo';
 import { valuationScenarioDisplay } from '@/lib/research/listed-share-values';
@@ -190,7 +191,6 @@ import {
   RESEARCH_RENDER_BUDGET_MS,
   pick,
   settleResearchBatch,
-  splitSettleByEntry,
 } from '@/lib/research/parallel-fetch';
 import type { ResearchSettled } from '@/lib/research/parallel-fetch';
 import { withResearchTelemetry } from '@/lib/research/fetch-telemetry';
@@ -846,19 +846,6 @@ function launchTabData(
   return tasks;
 }
 
-/**
- * Workspace de la sección de ENTRADA de cada pestaña: solo su caída
- * reconocida del motor degrada la página entera a BackendOffline; el resto
- * de secciones muestran un aviso inline.
- */
-const ENTRY_WORKSPACE: Partial<Record<View, keyof ViewWorkspaces>> = {
-  thesis: 'thesis',
-  financials: 'financials',
-  valuation: 'valuation',
-  changes: 'changes',
-  documents: 'documents',
-};
-
 export default async function ResearchCompanyPage(props: PageProps) {
   // Solo observabilidad (lib/home/ssr-timing.ts): tiempo de la pagina hasta que
   // devuelve su arbol, por fase. Lo que hace streaming dentro de <Suspense> no cuenta.
@@ -950,10 +937,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const viewTasks = launchTabData(activeView, ticker, terminalQuery);
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
   // la recoge cada seccion diferida dentro de su <Suspense> (ver viewData).
-  const entryWorkspaceKey = ENTRY_WORKSPACE[activeView];
-  const { entry: viewPromise, rest: viewRestPromise } = splitSettleByEntry(
+  const { entryKey: entryWorkspaceKey, entry: viewPromise, rest: viewRestPromise } = splitViewReads(
+    activeView,
     viewTasks,
-    entryWorkspaceKey,
     RESEARCH_RENDER_BUDGET_MS,
   );
   // Panel de vistazo rápido del Resumen (opción 1, 29-oct-2026): modelo,
@@ -1106,8 +1092,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // reconocida del motor (red/timeout o 5xx) degrada a BackendOffline, igual que
   // snapshot y market arriba. Cualquier otro error (4xx, auth, programación) sigue
   // relanzándose desde `viewData` al error boundary sin rebajarlo a "offline".
-  const entryWorkspace = ENTRY_WORKSPACE[activeView];
-  const entrySettled = entryWorkspace ? viewSettled.filter((entry) => entry.key === entryWorkspace) : [];
+  const entrySettled = entrySettledFor(activeView, viewSettled);
   const unavailableView = findUnavailableViewFailure(entrySettled, isBackendUnavailableError);
   if (unavailableView) {
     console.warn(`[research] ${ticker} · ${activeView} motor no disponible: ${unavailableView.key}=${unavailableView.reason}`);
