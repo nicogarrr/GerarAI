@@ -157,6 +157,23 @@ def test_person_shaped_particulas():
     assert not _person_shaped("Hello Everyone")
 
 
+def test_person_shaped_saludos_nuevos_y_particulas_extra():
+    # Pin de la reserva del auditor: cada saludo nuevo queda descartado
+    # aunque la linea se repita, y las particulas y/e/di se admiten dentro
+    # del nombre pero no lo abren ni bastan solas.
+    assert not _person_shaped("Good Morning")
+    assert not _person_shaped("Good Evening")
+    assert not _person_shaped("Welcome Everyone")
+    assert not _person_shaped("Hello Everybody")
+    assert not _person_shaped("Thank You")
+    assert not _person_shaped("Buenas Tardes")
+    assert _person_shaped("Maria de los Angeles")
+    assert _person_shaped("Juan Garcia y Martinez")
+    assert _person_shaped("Leonardo di Caprio")
+    assert not _person_shaped("y Martinez")
+    assert not _person_shaped("Maria y")
+
+
 def test_headers_particulas_y_saludos():
     # "Good Afternoon" repetido (operadora saludando en varios cortes) no
     # crea hablante; "Carlos de la Cruz, CEO" si.
