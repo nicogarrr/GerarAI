@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { cachedClassification } from '@/lib/research/classification-cache';
+import { classificationBlocksRender } from '@/lib/research/classification-gate';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import {
@@ -398,6 +399,55 @@ function CompanyGrid({
     );
 }
 
+type Classification = { snapshots: Record<string, CompanySnapshot>; unreadable: Set<string> };
+
+function deriveValuable(thesisCompanies: Company[], classification: Classification) {
+    const valuableTickers = new Set<string>();
+    let unreadableClassified = 0;
+    for (const company of thesisCompanies) {
+        const ticker = normalizeTicker(company.ticker);
+        const snapshot = classification.snapshots[ticker];
+        if (!snapshot || classification.unreadable.has(ticker)) {
+            unreadableClassified += 1;
+            continue;
+        }
+        if (researchValuabilityReason(snapshot as ResearchIndexSnapshot) === 'valuable') {
+            valuableTickers.add(ticker);
+        }
+    }
+    return { valuableTickers, unreadableClassified };
+}
+
+/**
+ * Contador de la pestaña «valuable» cuando la clasificación NO bloquea el
+ * render: llega por streaming. El esqueleto es un marcador, nunca un 0 falso.
+ */
+async function ValuableCount({
+    classificationPromise,
+    thesisCompanies,
+    fmt,
+    t,
+    mode,
+}: {
+    classificationPromise: Promise<Classification>;
+    thesisCompanies: Company[];
+    fmt: Formatters;
+    t: TranslateFn;
+    mode: 'count' | 'note';
+}) {
+    const classification = await classificationPromise.catch((): null => null);
+    if (!classification) return mode === 'count' ? <span title={t('research.scopePartial')}>{fmt.na}</span> : null;
+    const { valuableTickers, unreadableClassified } = deriveValuable(thesisCompanies, classification);
+    const partial = unreadableClassified > 0;
+    if (mode === 'note') return partial ? <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p> : null;
+    return (
+        <span title={partial ? t('research.scopePartial') : undefined}>
+            {fmt.formatNumber(valuableTickers.size)}
+            {partial ? '*' : ''}
+        </span>
+    );
+}
+
 /** Repinta la página visible cuando llega el lote único de precios. */
 async function PricedCompanyGrid({
     rows,
@@ -502,29 +552,24 @@ async function ResearchIndexSection({
     // tesis no se pudo leer, el recuento se declara N/D y el filtro no afirma
     // que no haya valorables.
     const thesisCompanies = thesisSet ? ordered.filter((company) => thesisSet.has(normalizeTicker(company.ticker))) : [];
-    const classification = thesisCompanies.length
-        ? await ssr.measure('snapshots-classify', async () => {
+    const emptyClassification: Classification = { snapshots: {}, unreadable: new Set<string>() };
+    const classificationPromise: Promise<Classification> = thesisCompanies.length
+        ? ssr.measure('snapshots-classify', async () => {
               const classifyTickers = thesisCompanies.map((company) => company.ticker);
               const { id: classifyUserId } = await requireAuthenticatedUser();
               // Cache 60 s por usuario (lib/research/classification-cache.ts): contador/filtro «valorables».
               return cachedClassification(classifyUserId, classifyTickers.map(normalizeTicker), () => loadSnapshots(classifyTickers));
           })
-        : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
-    const valuableTickers = new Set<string>();
-    let unreadableClassified = 0;
-    if (thesisSet) {
-        for (const company of thesisCompanies) {
-            const ticker = normalizeTicker(company.ticker);
-            const snapshot = classification.snapshots[ticker];
-            if (!snapshot || classification.unreadable.has(ticker)) {
-                unreadableClassified += 1;
-                continue;
-            }
-            if (researchValuabilityReason(snapshot as ResearchIndexSnapshot) === 'valuable') {
-                valuableTickers.add(ticker);
-            }
-        }
-    }
+        : Promise.resolve(emptyClassification);
+    // Evita un rechazo sin dueño si la página termina sin esperarla.
+    classificationPromise.catch(() => undefined);
+    // Bloquea solo si el resultado visible depende de ella (scope valuable u orden por snapshot);
+    // si no, el contador de «valorables» llega en su propio <Suspense>.
+    const blocking = classificationBlocksRender(scope, sort);
+    const classification = blocking ? await classificationPromise : emptyClassification;
+    const { valuableTickers, unreadableClassified } = blocking && thesisSet
+        ? deriveValuable(thesisCompanies, classification)
+        : { valuableTickers: new Set<string>(), unreadableClassified: 0 };
     const valuableAvailable = thesisSet !== null;
     const valuablePartial = !valuableAvailable || unreadableClassified > 0;
 
@@ -585,7 +630,8 @@ async function ResearchIndexSection({
 
     const allCount = companies.length;
     const mineCount = filterResearchIndexScope(ordered, 'mine', scopeContext).length;
-    const valuableCount = valuableAvailable ? valuableTickers.size : null;
+    const valuableCount = valuableAvailable && blocking ? valuableTickers.size : null;
+    const deferValuableCount = valuableAvailable && !blocking;
     const scopeTabs: Array<{
         scope: ResearchIndexScope;
         label: string;
@@ -646,6 +692,14 @@ async function ResearchIndexSection({
     // Este componente va dentro de <Suspense> (hace streaming tras el primer byte).
     const ssrLine = ssr.line('/research-contenido', null);
     if (ssrLine) console.info(ssrLine);
+    if (deferValuableCount && thesisCompanies.length) {
+        // La clasificación sigue en vuelo tras el primer byte: su duración se registra aparte.
+        const settled = () => {
+            const countLine = ssr.line('/research-conteo', null);
+            if (countLine) console.info(countLine);
+        };
+        classificationPromise.then(settled, settled);
+    }
 
     return (
         <>
@@ -668,13 +722,25 @@ async function ResearchIndexSection({
                                     title={tab.partial ? t('research.scopePartial') : undefined}
                                 >
                                     <span>{tab.label}</span>
-                                    <span className={`text-xs ${active ? 'text-teal-200' : 'text-gray-500'}`}>{countText}</span>
+                                    <span className={`text-xs ${active ? 'text-teal-200' : 'text-gray-500'}`}>
+                                        {tab.scope === 'valuable' && deferValuableCount ? (
+                                            <Suspense fallback={<span aria-label={t('research.scope.valuable')} className="inline-block h-3 w-6 animate-pulse rounded bg-gray-700/60 align-middle" />}>
+                                                <ValuableCount classificationPromise={classificationPromise} fmt={fmt} mode="count" t={t} thesisCompanies={thesisCompanies} />
+                                            </Suspense>
+                                        ) : (
+                                            countText
+                                        )}
+                                    </span>
                                 </Link>
                             );
                         })}
                     </nav>
                     {scopeTabs.some((tab) => tab.partial) ? (
                         <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p>
+                    ) : deferValuableCount ? (
+                        <Suspense fallback={null}>
+                            <ValuableCount classificationPromise={classificationPromise} fmt={fmt} mode="note" t={t} thesisCompanies={thesisCompanies} />
+                        </Suspense>
                     ) : null}
                     <form action="/research" className="mb-3 flex flex-wrap items-center gap-2" method="get" role="search" aria-label={t('research.filterLabel')}>
                         <label className="sr-only" htmlFor="research-index-q">

@@ -11,7 +11,9 @@ for (const [file, route, names] of [
     test(`${file}: timer, tramos y una sola linea de log`, () => {
         const source = readFileSync(file, 'utf8');
         assert.equal(source.match(/createSsrTimer\(\)/g)?.length, 1);
-        assert.equal(source.match(/ssr\.line\(/g)?.length, 1);
+        // /research tiene una segunda linea (/research-conteo): la clasificacion diferida termina tras el primer byte.
+        assert.equal(source.match(/ssr\.line\(/g)?.length, file.includes('research') ? 2 : 1);
+        if (file.includes('research')) assert.ok(source.includes("ssr.line('/research-conteo', null)"));
         assert.ok(source.includes(`ssr.line('${route}', null)`));
         for (const name of names) assert.ok(source.includes(`ssr.measure('${name}'`), name);
     });
