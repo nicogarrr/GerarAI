@@ -302,6 +302,68 @@ describe('getStockQuote', () => {
     });
 });
 
+describe('getStockQuote: caché negativa de misses (cuota Finnhub free)', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('un miss no vuelve a llamar a Finnhub ni a Yahoo durante el TTL', async () => {
+        const { getStockQuote } = await loadModule('key');
+        fetchJSON.mockResolvedValue({ c: 0, t: 0 });
+        process.env.FMP_BACKEND_URL = 'https://backend.example';
+        const fetchMock = vi.fn(async () => ({ ok: false, json: async () => ({}) }));
+        vi.stubGlobal('fetch', fetchMock);
+        expect(await getStockQuote('ZZZZ')).toBeNull();
+        expect(fetchJSON).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(await getStockQuote('zzzz ')).toBeNull();
+        expect(await getStockQuote('ZZZZ')).toBeNull();
+        expect(fetchJSON).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('pasado el TTL (30 s) se vuelve a pedir y un dato nuevo se devuelve', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-04T10:00:00Z'));
+        const { getStockQuote } = await loadModule('key');
+        fetchJSON.mockResolvedValueOnce({ c: 0, t: 0 });
+        expect(await getStockQuote('AAPL')).toBeNull();
+        vi.setSystemTime(new Date('2026-12-04T10:00:29Z'));
+        expect(await getStockQuote('AAPL')).toBeNull();
+        expect(fetchJSON).toHaveBeenCalledTimes(1);
+        vi.setSystemTime(new Date('2026-12-04T10:00:31Z'));
+        fetchJSON.mockResolvedValueOnce({ c: 150, d: 1, dp: 0.7, h: 151, l: 149, o: 150, pc: 149, t: Math.floor(Date.now() / 1000) });
+        expect(await getStockQuote('AAPL')).toMatchObject({ c: 150, source: 'Finnhub' });
+        expect(fetchJSON).toHaveBeenCalledTimes(2);
+    });
+
+    it('un miss de un símbolo no afecta a otro', async () => {
+        const { getStockQuote } = await loadModule('key');
+        fetchJSON.mockResolvedValueOnce({ c: 0, t: 0 });
+        expect(await getStockQuote('ZZZZ')).toBeNull();
+        fetchJSON.mockResolvedValueOnce({ c: 150, d: 1, dp: 0.7, h: 151, l: 149, o: 150, pc: 149, t: freshT() });
+        expect(await getStockQuote('AAPL')).toMatchObject({ c: 150 });
+        expect(fetchJSON).toHaveBeenCalledTimes(2);
+    });
+
+    it('un dato válido nunca se marca como miss', async () => {
+        const { getStockQuote } = await loadModule('key');
+        fetchJSON.mockResolvedValue({ c: 150, d: 1, dp: 0.7, h: 151, l: 149, o: 150, pc: 149, t: freshT() });
+        expect(await getStockQuote('AAPL')).not.toBeNull();
+        expect(await getStockQuote('AAPL')).not.toBeNull();
+        // cachedFetch está mockeado como passthrough: ambas llamadas piden
+        expect(fetchJSON).toHaveBeenCalledTimes(2);
+    });
+
+    it('la autenticación se exige también cuando el miss está cacheado', async () => {
+        const { getStockQuote } = await loadModule('key');
+        fetchJSON.mockResolvedValue({ c: 0, t: 0 });
+        await getStockQuote('ZZZZ');
+        requireAuthenticatedUser.mockRejectedValueOnce(new Error('no auth'));
+        await expect(getStockQuote('ZZZZ')).rejects.toThrow('no auth');
+    });
+});
+
 describe('cobertura de ramas de búsqueda y respaldos (Auditor #6018)', () => {
     it('sin clave Finnhub la búsqueda devuelve ok vacío (proveedor opcional)', async () => {
         const { searchStocksWithStatus } = await loadModule(undefined);
