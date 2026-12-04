@@ -156,6 +156,34 @@ def test_backfill_theses_delega_y_cierra(env, monkeypatch):
         "app.services.tracked_analysis.backfill_watchlist_theses",
         lambda db: {"status": "ok", "enqueued": 4},
     )
+    monkeypatch.setattr(
+        "app.services.tracked_analysis.sweep_universe_theses",
+        lambda db: {"status": "ok", "enqueued": ["AAA"]},
+    )
+
+    out = worker.backfill_watchlist_theses.fn(tenant_id=1, user_id="u")
+
+    assert out == {
+        "actor": "backfill_watchlist_theses",
+        "status": "ok",
+        "enqueued": 4,
+        "universe": {"status": "ok", "enqueued": ["AAA"]},
+    }
+    env.db.close.assert_called_once_with()
+
+
+def test_backfill_theses_barrido_fallido_no_rompe_el_backfill(env, monkeypatch):
+    """El barrido de universo se anexa bajo "universe" pero NUNCA rompe el
+    backfill: si falla, el resultado sale sin la clave y con warning."""
+    monkeypatch.setattr(
+        "app.services.tracked_analysis.backfill_watchlist_theses",
+        lambda db: {"status": "ok", "enqueued": 4},
+    )
+
+    def boom(db):
+        raise RuntimeError("barrido caido")
+
+    monkeypatch.setattr("app.services.tracked_analysis.sweep_universe_theses", boom)
 
     out = worker.backfill_watchlist_theses.fn(tenant_id=1, user_id="u")
 
