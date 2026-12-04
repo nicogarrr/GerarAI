@@ -364,7 +364,19 @@ def test_document_ingest_excluded_global_y_por_tenant(monkeypatch):
 
 
 def test_document_url_ingested_dedup_en_encolado(db):
-    db.add(Document(tenant_id=1, title="t", source_type="url", source_url="https://x/a"))
+    # Fila CON CONTENIDO (checksum/bytes): desde el 3-dic-2026 una ficha de
+    # metadata sin checksum ya no cuenta como ingerida (no bloquea el
+    # encolado); criterio completo en test_document_urls_ingested_batch.py.
+    db.add(
+        Document(
+            tenant_id=1,
+            title="t",
+            source_type="url",
+            source_url="https://x/a",
+            checksum="d41d8cd98f00b204e9800998ecf8427e",
+            storage_uri="s3://research/x/a.pdf",
+        )
+    )
     db.commit()
     assert mod._document_url_ingested(db, "https://x/a") is True
     assert mod._document_url_ingested(db, "https://x/otra") is False
