@@ -1,5 +1,7 @@
 """Parser de turnos de hablante de transcripciones oficiales."""
 
+import pytest
+
 from app.services.transcript_turns import _person_shaped, parse_speaker_turns
 
 
@@ -172,6 +174,32 @@ def test_person_shaped_saludos_nuevos_y_particulas_extra():
     assert _person_shaped("Leonardo di Caprio")
     assert not _person_shaped("y Martinez")
     assert not _person_shaped("Maria y")
+@pytest.mark.parametrize("name", [
+    "Good Garcia", "Morning Garcia", "Afternoon Garcia", "Evening Garcia",
+    "Hello Garcia", "Hi Garcia", "Hey Garcia", "Everyone Garcia",
+    "Everybody Garcia", "Ladies Garcia", "Gentlemen Garcia",
+    "Welcome Garcia", "Greetings Garcia", "Bonjour Garcia",
+    "Buenos Garcia", "Buenas Garcia", "Hola Garcia", "Thank Garcia",
+    "Thanks Garcia",
+])
+def test_person_shaped_saludos_parametrizado(name):
+    # Cada palabra de saludo queda pineada por separado: ni abriendo el
+    # nombre ni como segunda palabra puede colar una persona falsa.
+    assert not _person_shaped(name)
+
+
+@pytest.mark.parametrize("name", [
+    "Leonardo di Caprio",
+    "Juan Garcia y Martinez",
+    "Maria de los Angeles e Iglesias",
+])
+def test_headers_particulas_y_e_di_parse(name):
+    # Las particulas y/e/di tambien pasan por el regex _HEADER: la cabecera
+    # "Nombre, Cargo" crea el hablante completo (regresion del corte en la
+    # primera minuscula).
+    turns = parse_speaker_turns(name + ", CEO\nGracias por asistir.\n")
+    assert turns[0]["speaker"] == name
+    assert turns[0]["role"] == "CEO"
 
 
 def test_headers_particulas_y_saludos():
