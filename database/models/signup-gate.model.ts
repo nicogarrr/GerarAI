@@ -56,3 +56,43 @@ const SignupGateSettingSchema = new Schema<SignupGateSettingDoc>(
 export const SignupGateSetting: Model<SignupGateSettingDoc> =
     (models?.SignupGateSetting as Model<SignupGateSettingDoc>) ||
     model<SignupGateSettingDoc>('SignupGateSetting', SignupGateSettingSchema);
+
+/** Contador atomico con caducidad (limites por IP/hora, tope global por hora, intentos del kill switch). */
+export interface SignupCounterDoc extends Document {
+    key: string;
+    n: number;
+    expireAt: Date;
+}
+
+const SignupCounterSchema = new Schema<SignupCounterDoc>(
+    {
+        key: { type: String, required: true, unique: true },
+        n: { type: Number, default: 0 },
+        expireAt: { type: Date, required: true },
+    },
+    { versionKey: false },
+);
+SignupCounterSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+export const SignupCounter: Model<SignupCounterDoc> =
+    (models?.SignupCounter as Model<SignupCounterDoc>) ||
+    model<SignupCounterDoc>('SignupCounter', SignupCounterSchema);
+
+/** Token de formulario ya usado (un solo uso): el hash unico impide reutilizarlo. */
+export interface SignupFormTokenDoc extends Document {
+    tokenHash: string;
+    expireAt: Date;
+}
+
+const SignupFormTokenSchema = new Schema<SignupFormTokenDoc>(
+    {
+        tokenHash: { type: String, required: true, unique: true },
+        expireAt: { type: Date, required: true },
+    },
+    { versionKey: false },
+);
+SignupFormTokenSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+export const SignupFormToken: Model<SignupFormTokenDoc> =
+    (models?.SignupFormToken as Model<SignupFormTokenDoc>) ||
+    model<SignupFormTokenDoc>('SignupFormToken', SignupFormTokenSchema);

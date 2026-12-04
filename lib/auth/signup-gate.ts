@@ -66,7 +66,7 @@ function splitEmail(email: unknown): { local: string; domain: string } | null {
     const value = email.trim().toLowerCase();
     const at = value.lastIndexOf('@');
     if (at <= 0 || at === value.length - 1) return null;
-    return { local: value.slice(0, at), domain: value.slice(at + 1) };
+    return { local: value.slice(0, at), domain: value.slice(at + 1).replace(/\.+$/, '') };
 }
 
 /**
@@ -101,7 +101,7 @@ export function createFormToken(args: { secret: string; nowMs?: number }): strin
     return `${issued}.${hmacSignature(`signup-form.${issued}`, args.secret)}`;
 }
 
-export type FormTokenVerdict = 'ok' | 'missing' | 'invalid' | 'too_fast' | 'expired';
+export type FormTokenVerdict = 'ok' | 'missing' | 'invalid' | 'too_fast' | 'expired' | 'used';
 
 export function verifyFormToken(
     token: unknown,
@@ -128,9 +128,13 @@ export type GateInputs = {
     formToken: FormTokenVerdict;
     /** null = no se pudo leer (error de BD): fail-closed a pending. */
     switchMode: GateSwitchMode | null;
+    /**
+     * `ipAttemptsThisHour` y `approvedThisHour` ya cuentan ESTE intento (contador
+     * atomico por hora, ver signup-gate-store.ts). null = no se pudo leer.
+     */
     counters: {
-        ipAttemptsLastHour: number;
-        approvedLastHour: number;
+        ipAttemptsThisHour: number;
+        approvedThisHour: number;
         mailboxAlreadyUsed: boolean;
     } | null;
 };
@@ -141,6 +145,9 @@ export type GateDecision =
     | { action: 'pending'; reason: string };
 
 export function evaluateSignup(input: GateInputs): GateDecision {
+    // Neutral hasta ALLOW_AUTO_APPROVE=true: la puerta apagada no cambia nada del
+    // alta actual (ni rechazos, ni lecturas, ni escrituras).
+    if (!input.config.enabled) return { action: 'pending', reason: 'disabled' };
     // Rechazos duros: abuso claro, independientes de si la autoaprobacion esta activa.
     if (typeof input.honeypot === 'string' ? input.honeypot.trim() !== '' : input.honeypot != null) {
         return { action: 'reject', status: 400, code: SIGNUP_BLOCKED_CODE, message: SIGNUP_BLOCKED_MESSAGE, reason: 'honeypot' };
@@ -148,18 +155,17 @@ export function evaluateSignup(input: GateInputs): GateDecision {
     if (isDisposableEmail(input.email)) {
         return { action: 'reject', status: 403, code: SIGNUP_EMAIL_NOT_ALLOWED_CODE, message: SIGNUP_EMAIL_NOT_ALLOWED_MESSAGE, reason: 'disposable' };
     }
-    if (input.counters && input.counters.ipAttemptsLastHour >= input.config.maxPerIpPerHour) {
+    if (input.counters && input.counters.ipAttemptsThisHour > input.config.maxPerIpPerHour) {
         return { action: 'reject', status: 429, code: SIGNUP_RATE_LIMITED_CODE, message: SIGNUP_RATE_LIMITED_MESSAGE, reason: 'ip_rate' };
     }
     if (input.counters?.mailboxAlreadyUsed) {
         return { action: 'reject', status: 403, code: SIGNUP_EMAIL_NOT_ALLOWED_CODE, message: SIGNUP_EMAIL_NOT_ALLOWED_MESSAGE, reason: 'mailbox_duplicate' };
     }
     // Todo lo demas: solo se autoaprueba con todas las condiciones; si no, pending.
-    if (!input.config.enabled) return { action: 'pending', reason: 'disabled' };
     if (input.switchMode !== 'auto') return { action: 'pending', reason: input.switchMode === null ? 'switch_unreadable' : 'kill_switch' };
     if (!input.counters) return { action: 'pending', reason: 'counters_unreadable' };
     if (input.formToken !== 'ok') return { action: 'pending', reason: `form_${input.formToken}` };
-    if (input.counters.approvedLastHour >= input.config.maxPerHour) return { action: 'pending', reason: 'hourly_cap' };
+    if (input.counters.approvedThisHour > input.config.maxPerHour) return { action: 'pending', reason: 'hourly_cap' };
     return { action: 'approve', reason: 'auto' };
 }
 
@@ -170,3 +176,22 @@ export function evaluateSignup(input: GateInputs): GateDecision {
  */
 export const NEW_ACCOUNT_DAYS = 7;
 export const NEW_ACCOUNT_THESES_PER_DAY = 2;
+
+/**
+ * Token del kill switch (alcance propio, distinto del token del listado de
+ * pendientes): `gate.expires.firma`, va en la cabecera Authorization: Bearer.
+ */
+export const GATE_ADMIN_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function createGateAdminToken(args: { secret: string; nowMs?: number; ttlMs?: number }): string {
+    const expires = Math.floor(((args.nowMs ?? Date.now()) + (args.ttlMs ?? GATE_ADMIN_TOKEN_TTL_MS)) / 1000);
+    return `gate.${expires}.${hmacSignature(`signup-gate-admin.${expires}`, args.secret)}`;
+}
+
+export function verifyGateAdminToken(token: unknown, secret: string | undefined, nowMs: number = Date.now()): boolean {
+    if (typeof token !== 'string' || !secret) return false;
+    const parts = token.split('.');
+    if (parts.length !== 3 || parts[0] !== 'gate' || !/^[0-9]{1,12}$/.test(parts[1]) || !parts[2]) return false;
+    if (Number(parts[1]) * 1000 < nowMs) return false;
+    return safeEqual(parts[2], hmacSignature(`signup-gate-admin.${parts[1]}`, secret));
+}

@@ -1,15 +1,17 @@
+import { createHash } from 'node:crypto';
+
 import { connectToDatabase } from '@/database/mongoose';
-import { SignupAttempt, SignupGateSetting } from '@/database/models/signup-gate.model';
 import {
-    emailMailboxKey,
-    type GateInputs,
-    type GateSwitchMode,
-} from '@/lib/auth/signup-gate';
+    SignupAttempt,
+    SignupCounter,
+    SignupFormToken,
+    SignupGateSetting,
+} from '@/database/models/signup-gate.model';
+import { emailMailboxKey, type GateSwitchMode } from '@/lib/auth/signup-gate';
 
 const SWITCH_KEY = 'auto-approve';
 const SWITCH_CACHE_MS = 30_000;
-const HOUR_MS = 60 * 60 * 1000;
-const MAILBOX_WINDOW_MS = 30 * 24 * HOUR_MS;
+const MAILBOX_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 let switchCache: { mode: GateSwitchMode; at: number } | null = null;
 
@@ -19,12 +21,12 @@ export function resetSwitchCache(): void {
 }
 
 /**
- * Interruptor leido con cache de 30 s. Sin documento = `auto` (el env
- * ALLOW_AUTO_APPROVE sigue mandando). Error de lectura = null: la puerta lo
- * trata como pending (fail-closed).
+ * Interruptor leido con cache de 30 s (`maxAgeMs=0` fuerza lectura). Sin
+ * documento = `auto` (el env ALLOW_AUTO_APPROVE sigue mandando). Error de
+ * lectura = null: la puerta lo trata como pending (fail-closed).
  */
-export async function readSwitchMode(now: number = Date.now()): Promise<GateSwitchMode | null> {
-    if (switchCache && now - switchCache.at < SWITCH_CACHE_MS) return switchCache.mode;
+export async function readSwitchMode(maxAgeMs: number = SWITCH_CACHE_MS, now: number = Date.now()): Promise<GateSwitchMode | null> {
+    if (maxAgeMs > 0 && switchCache && now - switchCache.at < maxAgeMs) return switchCache.mode;
     try {
         await connectToDatabase();
         const doc = await SignupGateSetting.findOne({ key: SWITCH_KEY }).lean();
@@ -46,33 +48,54 @@ export async function writeSwitchMode(mode: GateSwitchMode): Promise<void> {
     switchCache = { mode, at: Date.now() };
 }
 
-/** Contadores para la puerta; null si no se pudieron leer. */
-export async function readCounters(
-    ipHash: string,
-    email: unknown,
-    now: number = Date.now(),
-): Promise<NonNullable<GateInputs['counters']> | null> {
+/**
+ * Contador atomico: $inc con upsert y devuelve el valor YA incrementado, asi
+ * 30 altas en paralelo reciben 1..30 y nunca dos el mismo numero. Una carrera
+ * del upsert (clave duplicada) se reintenta una vez.
+ */
+export async function incrementCounter(key: string, ttlMs: number, now: number = Date.now()): Promise<number> {
+    await connectToDatabase();
+    const run = () => SignupCounter.findOneAndUpdate(
+        { key },
+        { $inc: { n: 1 }, $setOnInsert: { expireAt: new Date(now + ttlMs) } },
+        { upsert: true, new: true },
+    ).lean();
     try {
-        await connectToDatabase();
-        const hourAgo = new Date(now - HOUR_MS);
-        const mailboxKey = emailMailboxKey(email);
-        const [ipAttemptsLastHour, approvedLastHour, used] = await Promise.all([
-            SignupAttempt.countDocuments({ ipHash, createdAt: { $gte: hourAgo } }),
-            SignupAttempt.countDocuments({ outcome: 'approved', createdAt: { $gte: hourAgo } }),
-            mailboxKey
-                ? SignupAttempt.exists({
-                    mailboxKey,
-                    // Solo cuentas realmente creadas: un alta fallida (p. ej. contrasena corta) no bloquea el reintento.
-                    userId: { $ne: null },
-                    outcome: { $in: ['approved', 'pending'] },
-                    createdAt: { $gte: new Date(now - MAILBOX_WINDOW_MS) },
-                })
-                : Promise.resolve(null),
-        ]);
-        return { ipAttemptsLastHour, approvedLastHour, mailboxAlreadyUsed: used !== null };
-    } catch {
-        return null;
+        return (await run())?.n ?? Number.POSITIVE_INFINITY;
+    } catch (error) {
+        if ((error as { code?: number })?.code !== 11000) throw error;
+        return (await run())?.n ?? Number.POSITIVE_INFINITY;
     }
+}
+
+/** true solo la primera vez que se presenta este token (hash unico en Mongo). */
+export async function consumeFormToken(token: string, ttlMs: number, now: number = Date.now()): Promise<boolean> {
+    await connectToDatabase();
+    try {
+        await SignupFormToken.create({
+            tokenHash: createHash('sha256').update(token).digest('hex'),
+            expireAt: new Date(now + ttlMs),
+        });
+        return true;
+    } catch (error) {
+        if ((error as { code?: number })?.code === 11000) return false;
+        throw error;
+    }
+}
+
+/** Buzon ya usado por una cuenta realmente creada en los ultimos 30 dias. Lanza si Mongo falla. */
+export async function mailboxAlreadyUsed(email: unknown, now: number = Date.now()): Promise<boolean> {
+    const mailboxKey = emailMailboxKey(email);
+    if (!mailboxKey) return false;
+    await connectToDatabase();
+    const found = await SignupAttempt.exists({
+        mailboxKey,
+        // Solo cuentas creadas: un alta fallida (p. ej. contrasena corta) no bloquea el reintento.
+        userId: { $ne: null },
+        outcome: { $in: ['approved', 'pending'] },
+        createdAt: { $gte: new Date(now - MAILBOX_WINDOW_MS) },
+    });
+    return found !== null;
 }
 
 export async function recordAttempt(args: {
@@ -98,6 +121,7 @@ export async function recordAttempt(args: {
 export async function attachUser(attemptId: string | null, userId: string): Promise<void> {
     if (!attemptId) return;
     try {
+        await connectToDatabase();
         await SignupAttempt.updateOne({ _id: attemptId }, { $set: { userId } });
     } catch {
         // La auditoria no puede romper el alta.
