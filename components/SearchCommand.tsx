@@ -88,8 +88,10 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
     // El loader deduplica entre instancias (desktop, icono movil, drawer).
     useEffect(() => {
         if (!('requestIdleCallback' in window)) {
-            const id = window.setTimeout(warmSearchData, 4000);
-            return () => window.clearTimeout(id);
+            // setTimeout global (no window.): tras el narrowing 'in window' el tipo
+            // de window es never.
+            const id = setTimeout(warmSearchData, 4000);
+            return () => clearTimeout(id);
         }
         const id = window.requestIdleCallback(warmSearchData, { timeout: 8000 });
         return () => window.cancelIdleCallback(id);
