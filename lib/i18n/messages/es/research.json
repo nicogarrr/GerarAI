@@ -1097,6 +1097,7 @@
     "modelPrice": "Precio al generar",
     "quoteAsOf": "cotización al {date}",
     "livePriceNow": "hoy {price}",
+    "closePriceOn": "cierre {date}: {price}",
     "expectedValue": "Valor esperado",
     "archivedMargin": "Margen archivado",
     "marginOfSafety": "Margen de seguridad",

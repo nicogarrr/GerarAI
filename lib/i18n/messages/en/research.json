@@ -1097,6 +1097,7 @@
     "modelPrice": "Price at generation",
     "quoteAsOf": "quote as of {date}",
     "livePriceNow": "today {price}",
+    "closePriceOn": "close {date}: {price}",
     "expectedValue": "Expected value",
     "archivedMargin": "Archived margin",
     "marginOfSafety": "Margin of safety",
