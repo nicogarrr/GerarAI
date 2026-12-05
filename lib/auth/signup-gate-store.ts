@@ -240,7 +240,7 @@ export async function revokeAutoApproved(userId: unknown, now: number = Date.now
     try {
         await AccountApproval.updateOne({ userId }, { $set: { appliedAt: new Date(now) } });
     } catch (error) {
-        console.error('[signup-gate] cuenta revocada pero no se pudo marcar aplicada su aprobacion:', error instanceof Error ? error.message : error);
+        console.error('[signup-gate] account revoked but its approval could not be marked applied:', error instanceof Error ? error.message : error);
         return 'revoked_record_not_finalized';
     }
     return 'revoked';

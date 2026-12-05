@@ -236,6 +236,12 @@ const KNOWN_ORPHANS = {
   'errors.backend.externalApiError': 'copy de error de backend; el mapeo codigo -> clave se adapta en lib/types/errors.ts',
   'errors.backend.notFound': 'copy de error de backend; el mapeo codigo -> clave se adapta en lib/types/errors.ts',
   'errors.backend.validationError': 'copy de error de backend; el mapeo codigo -> clave se adapta en lib/types/errors.ts',
+  // Rechazos de la puerta de altas: el hook de better-auth no tiene provider
+  // de i18n; lib/auth/signup-gate.ts consume el diccionario por acceso directo
+  // (mismo patron que errors.globalError) y traduce por la cookie de idioma.
+  'auth.signUp.gateBlocked': 'consumida en lib/auth/signup-gate.ts por acceso directo al diccionario (hook de auth sin provider)',
+  'auth.signUp.gateRateLimited': 'consumida en lib/auth/signup-gate.ts por acceso directo al diccionario (hook de auth sin provider)',
+  'auth.signUp.gateEmailNotAllowed': 'consumida en lib/auth/signup-gate.ts por acceso directo al diccionario (hook de auth sin provider)',
   // Vocabulario canonico del diseno (acciones, estados y etiquetas de tabla)
   // definido en el diccionario comun para que los componentes no reescriban
   // el copy uno a uno. Sin consumidor todavia: si acaba sin adoptarse, la
