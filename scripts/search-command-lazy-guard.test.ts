@@ -41,8 +41,10 @@ describe('buscador global: paleta diferida, gatillo y atajo eager', () => {
     });
 
     it('la primera apertura precarga el chunk (pointerdown/focus llegan antes que click)', () => {
-        assert.match(trigger, /preloadDialog/);
-        assert.match(trigger, /onPointerDown=\{preloadDialog\}/);
+        assert.match(trigger, /onPointerDown=\{preloadSearch\}/);
+        // preloadSearch precarga el chunk (preloadDialog) y calienta los datos.
+        assert.match(trigger, /const preloadSearch = \(\) => \{\s*preloadDialog\(\);/);
+        assert.match(trigger, /const preloadDialog = \(\) => void import\('@\/components\/SearchCommandDialog'\)/);
     });
 
     it('la devolución de foco al cerrar sigue llegando al gatillo', () => {
