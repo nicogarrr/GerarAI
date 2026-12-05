@@ -453,10 +453,11 @@ def results_filings(submissions: dict[str, Any], limit: int, today: date) -> lis
 def declared_period_label(head_html: str, filed: date) -> str | None:
     """``Mon/YYYY`` del cierre que el propio documento declara ("quarter ended September 30, 2026"), o None.
 
-    Solo vale un cierre entre 0 y ``PERIOD_MAX_AGE_DAYS`` dias antes de la presentacion.
+    Solo vale un cierre entre 0 y ``PERIOD_MAX_AGE_DAYS`` dias antes de la presentacion; si hay varios, el mas reciente.
     """
     text = _text(head_html)[:6000].lower()
     abbr = [m[:3] for m in _MONTHS]
+    best: date | None = None
     for match in _ENDED_RE.finditer(text):
         name, year = match.group(1), int(match.group(2))
         if name not in _MONTHS:
@@ -464,9 +465,10 @@ def declared_period_label(head_html: str, filed: date) -> str | None:
         month = _MONTHS.index(name) + 1
         end = date(year, month, calendar.monthrange(year, month)[1])
         # El cierre declarado es el dia exacto ("september 30"); el fin de mes es una cota segura para la ventana.
-        if 0 <= (filed - end).days <= PERIOD_MAX_AGE_DAYS:
-            return f"{abbr[month - 1].title()}/{year}"
-    return None
+        if 0 <= (filed - end).days <= PERIOD_MAX_AGE_DAYS and (best is None or end > best):
+            best = end
+    # Varios cierres en la ventana (la nota cita el trimestre anterior): el periodo del comunicado es el mas reciente.
+    return f"{abbr[best.month - 1].title()}/{best.year}" if best else None
 
 
 async def resolve_filing_materials(*, sec: Any, cik: str, filing: dict[str, str]) -> dict[str, Any] | None:

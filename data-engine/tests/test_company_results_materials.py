@@ -241,3 +241,51 @@ def test_presupuesto_agotado_devuelve_parcial_con_no_disponible_para_los_pendien
     assert [i["status"] for i in out["items"]] == ["ok", "no_disponible"]
     assert out["items"][1]["accession"] == ACC_PROD and out["items"][1]["documents"] == []
     assert ACC_PROD not in " ".join(svc._cache)
+
+
+def test_con_varios_cierres_en_la_ventana_gana_el_mas_reciente_aunque_aparezca_despues():
+    # Nota de octubre que cita el trimestre anterior antes que el cerrado: antes devolvia Jun/2026.
+    html = "<p>compared with the quarter ended June 30, 2026, the quarter ended September 30, 2026 grew</p>"
+    assert svc.declared_period_label(html, date(2026, 10, 21)) == "Sep/2026"
+    reverse = "<p>the quarter ended September 30, 2026 versus the quarter ended June 30, 2026</p>"
+    assert svc.declared_period_label(reverse, date(2026, 10, 21)) == "Sep/2026"
+    # un cierre posterior a la presentacion (futuro) no cuenta aunque sea el mas reciente
+    future = "<p>quarter ended June 30, 2026 and outlook for the quarter ending December 31, 2026</p>"
+    assert svc.declared_period_label(future, date(2026, 8, 5)) == "Jun/2026"
+
+
+def test_nota_que_cita_el_trimestre_anterior_etiqueta_el_periodo_correcto_de_extremo_a_extremo():
+    press = "<html><body><h1>Tesla Announces Third Quarter 2026 Financial Results</h1><p>quarter ended June 30, 2026 and quarter ended September 30, 2026</p></body></html>"
+    sec = FakeSEC(_subs(ROWS[:1]), _docs(ACC_Q3, _index("EX-99.1", prefix="q3"), q3ex991=press))
+    item = _run(sec)["items"][0]
+    assert item["period_label"] == "Sep/2026" and item["status"] == "ok"
+
+
+def test_presupuesto_total_acotado_por_debajo_del_corte_del_cliente():
+    assert 0 < svc.TOTAL_BUDGET_S < 15
+    assert svc.HISTORY_MAX_RESULTS == 8
+
+
+def _client(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.routes import company_events as route
+    from app.core.database import get_db
+
+    app = FastAPI()
+    app.include_router(route.router, prefix="/api/companies")
+    app.dependency_overrides[get_db] = lambda: None
+    monkeypatch.setattr(route, "resolve_company", lambda db, t: None)
+    return TestClient(app)
+
+
+@pytest.mark.parametrize("limit", [0, 9, -1, "x"])
+def test_limit_fuera_de_1_a_8_es_422(monkeypatch, limit):
+    assert _client(monkeypatch).get(f"/api/companies/TSLA/results-materials?limit={limit}").status_code == 422
+
+
+@pytest.mark.parametrize("limit", [1, 8])
+def test_limit_en_los_extremos_pasa_la_validacion(monkeypatch, limit):
+    # empresa desconocida: 404 prueba que la validacion dejo pasar la peticion
+    assert _client(monkeypatch).get(f"/api/companies/TSLA/results-materials?limit={limit}").status_code == 404
