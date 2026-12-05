@@ -2670,6 +2670,18 @@
     "meetingsTitle": "Juntas de accionistas",
     "meetingsNone": "Sin proxy ni resultado de votaciones en el índice leído. El índice no cubre todo el histórico, así que no confirma que no haya habido junta.",
     "meetingsCaveat": "La fecha de celebración de la junta consta en el propio documento; aquí solo se ve cuándo se presentó.",
+    "materialsTitle": "Notas y presentaciones de resultados",
+    "materialsUnavailable": "Material de resultados no disponible ahora (la SEC no respondió). Eso no significa que no exista.",
+    "materialsNoCoverage": "Sin cobertura en la SEC: empresa sin CIK o emisor extranjero (su 6-K de resultados es voluntario). No se afirma que no haya material.",
+    "materialsNone": "Sin 8-K de resultados (Item 2.02) en el índice leído.",
+    "materialsPeriod": "cierre {label}",
+    "materialsItemUnavailable": "material no disponible ahora",
+    "materialsUnverified": "ningún anexo declara un cierre reciente: sin enlace",
+    "materialsPartial": "puede faltar algún anexo",
+    "materialPress": "Nota de resultados",
+    "materialDeck": "Presentación",
+    "materialDoc": "Documento SEC",
+    "materialsCaveat": "Solo se enlaza el anexo cuyo propio texto confirma el periodo. Los enlaces llevan a sec.gov; no se copia el documento.",
     "footer": "Fuentes: Finnhub (calendario y BPA) y SEC EDGAR. La presentación de resultados y sus anexos están en Calendario, Resultados."
   },
   "fichaSecEventos": "Eventos y resultados"

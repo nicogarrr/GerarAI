@@ -21,7 +21,18 @@ export type CompanyFilingItem = { form: string; filed_at: string | null; period:
 export type CompanyFilingsData = {
   ticker: string; as_of: string; sec_status: string; filings: CompanyFilingItem[]; source: string | null; note: string | null;
 };
-export type CompanyEventsHub = { events: CompanyEventsData | null; filings: CompanyFilingsData | null };
+/** Forma de GET /api/companies/{t}/results-materials (notas y presentaciones leídas de EDGAR). */
+export type ResultsMaterialDoc = { kind: string; label: string; exhibit: string; url: string };
+export type ResultsMaterialItem = {
+  status: string; filed_at: string | null; filing_url: string | null; accession: string | null; form: string | null;
+  period_label: string | null; partial?: boolean; documents: ResultsMaterialDoc[];
+};
+export type CompanyResultsMaterials = { ticker: string; as_of: string; status: string; items: ResultsMaterialItem[]; source: string };
+export type CompanyEventsHub = { events: CompanyEventsData | null; filings: CompanyFilingsData | null; materials: CompanyResultsMaterials | null };
+
+/** Tipo de anexo que sabe pintar la ficha; cualquier otro valor del motor cae en documento genérico. */
+export const materialKind = (kind: string): 'nota_prensa' | 'presentacion' | 'documento' =>
+  kind === 'nota_prensa' || kind === 'presentacion' ? kind : 'documento';
 
 /** Formularios que cuentan como evento de la empresa en la ficha (el resto del índice sigue en Documentos). */
 export const EVENT_FORMS = ['8-K', '8-K/A', '6-K', 'DEF 14A', '10-K', '10-K/A', '10-Q', '10-Q/A', '20-F'] as const;
