@@ -34,7 +34,8 @@ export function buildPortfolioReportMarkdown(
     const price = (v: number) => formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 4 }, ND, locale);
     const date = (v: string | null | undefined) => (v ? formatDate(v, undefined, ND, locale) : ND);
     const signedPct = (v: number) => formatPercent(v, { fromRatio: false, digits: 2, signDisplay: 'always' }, ND, locale);
-    const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
+    // Sin espacio duro dentro de la celda: el maquetador reparte columnas por palabra y partía «+50,00 %» en dos líneas.
+    const row = (cells: string[]) => `| ${cells.map((c) => c.replace(/\u00a0/g, '')).join(' | ')} |`;
     const header = (cells: string[]) => [row(cells), row(cells.map(() => '---')).replace(/ /g, '')];
     const lines: string[] = [];
 

@@ -23,13 +23,13 @@ describe('informe de cartera (markdown)', () => {
         const md = build();
         expect(md).toContain('# Informe de cartera');
         expect(md).toContain('5 de diciembre de 2026');
-        expect(md).toMatch(/Valor total \| 2\.500,00\s€/);
-        expect(md).toMatch(/Caja \| 1\.000,00\s€/);
+        expect(md).toMatch(/Valor total \| 2\.500,00\s?€/);
+        expect(md).toMatch(/Caja \| 1\.000,00\s?€/);
         expect(md).toMatch(/Rentabilidad \| \+50,00\s?%/);
         const cells = md.split('\n').find((l) => l.startsWith('| AAPL'))!.split('|').map((c) => c.trim());
         expect(cells.slice(3, 6)).toEqual(['100,00', '150,00', 'USD']);
-        expect(cells[6]).toMatch(/^1\.500,00\s€$/);
-        expect(cells[7]).toMatch(/^500,00\s€$/);
+        expect(cells[6]).toMatch(/^1\.500,00\s?€$/);
+        expect(cells[7]).toMatch(/^500,00\s?€$/);
         expect(cells[8]).toMatch(/^\+50,00\s?%$/);
     });
     it('con posiciones pero ninguna con coste valorado, la rentabilidad es N/D (no 0 %)', () => {
@@ -118,5 +118,12 @@ describe('informe de cartera: idioma y PDF real', () => {
         expect(md).toContain('No current quote');
         expect(md).toContain('N/A');
         expect(md).not.toMatch(/Informe|Posiciones|Sin cotización|N\/D/);
+    });
+    it('las celdas de tabla no llevan espacio duro: el PDF no parte «+50,00 %» ni «1.500,00 €» en dos líneas', () => {
+        const md = build(summary({ fxRates: [{ currency: 'USD', rate: 0.92, as_of: '2026-12-04', scope: 'positions' }] }), tearsheet(30));
+        const tableLines = md.split('\n').filter((l) => l.startsWith('|'));
+        expect(tableLines.length).toBeGreaterThan(10);
+        expect(tableLines.join('\n')).not.toContain('\u00a0');
+        expect(md).toContain('+50,00%');
     });
 });
