@@ -20,6 +20,10 @@
 import { hmacSignature, safeEqual } from './hmac.ts';
 // @ts-expect-error TS5097: idem.
 import { DISPOSABLE_EMAIL_DOMAINS } from './disposable-domains.ts';
+// @ts-expect-error TS5097: idem (modulo puro de locales, sin next/headers).
+import { DEFAULT_LOCALE, type Locale } from '../i18n/locale.ts';
+import esAuth from '../i18n/messages/es/auth.json' with { type: 'json' };
+import enAuth from '../i18n/messages/en/auth.json' with { type: 'json' };
 
 type Env = Record<string, string | undefined>;
 
@@ -28,9 +32,23 @@ export type GateSwitchMode = 'auto' | 'pending';
 export const SIGNUP_BLOCKED_CODE = 'SIGNUP_BLOCKED';
 export const SIGNUP_RATE_LIMITED_CODE = 'SIGNUP_RATE_LIMITED';
 export const SIGNUP_EMAIL_NOT_ALLOWED_CODE = 'SIGNUP_EMAIL_NOT_ALLOWED';
-export const SIGNUP_BLOCKED_MESSAGE = 'No hemos podido crear la cuenta. Prueba de nuevo en unos minutos.';
-export const SIGNUP_RATE_LIMITED_MESSAGE = 'Demasiados intentos de alta desde tu conexion. Prueba de nuevo mas tarde.';
-export const SIGNUP_EMAIL_NOT_ALLOWED_MESSAGE = 'Usa un correo personal o de trabajo: los correos temporales no estan permitidos.';
+// Copy de rechazo en los diccionarios (auth.signUp.gate*), consumido por acceso
+// directo: el hook de auth no tiene provider de i18n (ver KNOWN_ORPHANS en
+// scripts/check-i18n.mjs). El texto espanol es byte a byte el de siempre.
+export const SIGNUP_BLOCKED_MESSAGE = esAuth.signUp.gateBlocked;
+export const SIGNUP_RATE_LIMITED_MESSAGE = esAuth.signUp.gateRateLimited;
+export const SIGNUP_EMAIL_NOT_ALLOWED_MESSAGE = esAuth.signUp.gateEmailNotAllowed;
+
+const GATE_MESSAGES: Record<string, Record<Locale, string>> = {
+    [SIGNUP_BLOCKED_CODE]: { es: esAuth.signUp.gateBlocked, en: enAuth.signUp.gateBlocked },
+    [SIGNUP_RATE_LIMITED_CODE]: { es: esAuth.signUp.gateRateLimited, en: enAuth.signUp.gateRateLimited },
+    [SIGNUP_EMAIL_NOT_ALLOWED_CODE]: { es: esAuth.signUp.gateEmailNotAllowed, en: enAuth.signUp.gateEmailNotAllowed },
+};
+
+/** Copy de rechazo en el idioma de la interfaz; codigo desconocido = bloqueo generico. */
+export function gateRejectMessage(code: string, locale: Locale = DEFAULT_LOCALE): string {
+    return (GATE_MESSAGES[code] ?? GATE_MESSAGES[SIGNUP_BLOCKED_CODE])[locale];
+}
 
 export type GateConfig = {
     /** ALLOW_AUTO_APPROVE=true (apagado por defecto: sin la variable, todo sigue pending). */
