@@ -31,6 +31,24 @@ const SIN_LIGADURAS = {
   features: { liga: false } as unknown as never[],
 } as const;
 
+/** Espacio mínimo (pt) que debe quedar bajo un título «##» para que no se quede huérfano. */
+export const HEADING_MIN_ROOM = 90;
+
+/** ¿Hay que saltar de página antes de pintar un título «##» con el cursor en `y`? */
+export function headingNeedsNewPage(y: number, pageHeight: number, bottomMargin: number): boolean {
+  return y > pageHeight - bottomMargin - HEADING_MIN_ROOM;
+}
+
+export type MemoPdfOptions = {
+  /** Idioma del pie de página. Por defecto castellano (las tesis no cambian). */
+  locale?: 'es' | 'en';
+};
+
+export const FOOTER_TEXT = {
+  es: 'GerarAI — documento informativo, no es asesoramiento financiero',
+  en: 'GerarAI — informational document, not financial advice',
+} as const;
+
 type InlineToken = { text: string; bold?: boolean; italic?: boolean };
 
 /** Inline minimo del memo: **negrita**, _cursiva_, [texto](url). */
@@ -121,7 +139,7 @@ function columnWidths(rows: string[][], total: number): number[] {
 }
 
 /** Convierte el memo Markdown de la tesis en un PDF listo para descargar. */
-export async function buildMemoPdf(markdown: string): Promise<Buffer> {
+export async function buildMemoPdf(markdown: string, options: MemoPdfOptions = {}): Promise<Buffer> {
   const doc = new PDFDocument({
     size: 'A4',
     // bufferPages: el pie (marca + numero) se escribe al final en todas.
@@ -182,6 +200,8 @@ export async function buildMemoPdf(markdown: string): Promise<Buffer> {
       doc.moveTo(left, doc.y).lineTo(left + contentWidth, doc.y).lineWidth(0.75).strokeColor(ACCENT).stroke();
       doc.moveDown(0.5);
     } else if (line.startsWith('## ')) {
+      // Un título de sección nunca queda solo al pie de página.
+      if (headingNeedsNewPage(doc.y, doc.page.height, doc.page.margins.bottom)) doc.addPage();
       doc.moveDown(0.8);
       doc.font('Display').fontSize(16).fillColor(ACCENT).text(line.slice(3), { lineGap: 2, ...SIN_LIGADURAS });
       doc.moveDown(0.25);
@@ -218,7 +238,7 @@ export async function buildMemoPdf(markdown: string): Promise<Buffer> {
     const bottomMargin = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
     const bottom = doc.page.height - 40;
-    doc.font('DisplayItalic').fontSize(9).fillColor(MUTED).text('GerarAI — documento informativo, no es asesoramiento financiero', 56, bottom, {
+    doc.font('DisplayItalic').fontSize(9).fillColor(MUTED).text(FOOTER_TEXT[options.locale === 'en' ? 'en' : 'es'], 56, bottom, {
       width: contentWidth, align: 'left', lineBreak: false, ...SIN_LIGADURAS,
     });
     doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(`${i + 1} / ${range.start + range.count}`, 56, bottom, {
