@@ -26,7 +26,6 @@ _HEADER_RE = re.compile(
     rf"(?i)\b((?:{_KEYS})\s*[:=]\s*)(?:(?:bearer|basic)\s+)?[^\s,;'\"&)]+"
 )
 _BEARER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
-_USERINFO_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]{0,31}://)[^/\s:@]{1,128}:[^/\s@]{1,1024}@")
 
 # Token de la ruta del feed ICS (/api/calendar/feed/gfc_<token>.ics): el secreto va
 # en el PATH, no en la query, y uvicorn.access lo imprime. Se enmascara el token
@@ -70,6 +69,70 @@ def _mask(match: re.Match[str]) -> str:
     return match.group(0) if tail.lower() in _ALREADY else match.group(1) + REDACTED
 
 
+_SCHEME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
+
+
+def _has_scheme_before(text: str, i: int) -> bool:
+    """True si termina en ``i`` un esquema valido: letra al inicio de palabra seguida
+    de letras, digitos, ``+``, ``.`` o ``-`` (lo que casaba ``\\b[a-z][a-z0-9+.-]*``)."""
+    rs = i
+    while rs > 0 and text[rs - 1] in _SCHEME_CHARS:
+        rs -= 1
+    for p in range(rs, i):
+        ch = text[p]
+        if not ("a" <= ch <= "z" or "A" <= ch <= "Z"):
+            continue
+        if p == rs:
+            before = text[p - 1] if p > 0 else ""
+            if not before or not (before.isalnum() or before == "_"):
+                return True
+        elif text[p - 1] in "+.-":
+            return True
+    return False
+
+
+def mask_userinfo(text: str, *, keep_user: bool, redacted: str) -> str:
+    """Enmascara la clave de ``esquema://usuario:clave@host`` en tiempo LINEAL.
+
+    Sustituye a una regex con cuantificadores anidados que tardaba ~16 s con
+    100 KB. Aqui cada tramo se recorre una sola vez con ``str.find`` y bucles
+    que paran en el siguiente ``://``, ``:``, ``@``, ``/`` o espacio, sin
+    limite de longitud de usuario ni de clave. Con ``keep_user`` se conserva
+    el usuario (``esquema://usuario:REDACTED@``); si no, se descarta
+    (``esquema://REDACTED@``). El usuario puede estar vacio (``redis://:clave@h``).
+    Idempotente: un valor ya enmascarado no tiene ``:`` tras el usuario.
+    """
+    out: list[str] = []
+    pos = 0  # primer caracter aun no copiado a ``out``
+    search = 0
+    n = len(text)
+    while True:
+        i = text.find("://", search)
+        if i < 0:
+            break
+        search = i + 3
+        if not _has_scheme_before(text, i):
+            continue
+        start = i + 3
+        k = start
+        while k < n and text[k] not in ":@/" and not text[k].isspace():
+            k += 1
+        if k >= n or text[k] != ":":
+            continue
+        m = k + 1
+        while m < n and text[m] not in "@/" and not text[m].isspace():
+            m += 1
+        if m >= n or text[m] != "@" or m == k + 1:
+            continue
+        out.append(text[pos : (k + 1 if keep_user else start)])
+        out.append(redacted + "@")
+        pos = m + 1
+    if not out:
+        return text
+    out.append(text[pos:])
+    return "".join(out)
+
+
 def redact_structured(text: str) -> str:
     """Claves entre comillas, variables con prefijo y credenciales con forma de proveedor."""
     text = _PROVIDER_TOKEN_RE.sub(REDACTED, text)
@@ -87,7 +150,7 @@ def redact(text: str) -> str:
     text = _FEED_TOKEN_RE.sub(lambda m: m.group(1) + REDACTED + (m.group(2) or ""), text)
     text = _GFC_RE.sub(REDACTED, text)
     text = _QUERY_RE.sub(_mask, text)
-    text = _USERINFO_RE.sub(lambda m: m.group(1) + REDACTED + "@", text)
+    text = mask_userinfo(text, keep_user=False, redacted=REDACTED)
     text = _BEARER_RE.sub(lambda m: m.group(1) + " " + REDACTED, text)
     text = redact_structured(text)
     return _HEADER_RE.sub(_mask, text)

@@ -38,23 +38,11 @@ def test_userinfo_password_is_still_masked_within_bounds(fn):
     assert "p" * 1024 not in fn("redis://u:" + "p" * 1024 + "@host")
 
 
-def test_bounds_are_exactly_the_declared_ones():
-    # Limite declarado, no un hueco: mas alla (esquema 33, usuario 129, clave 1025)
-    # el patron deja de casar a proposito para que el tiempo sea lineal.
-    assert "pwU" in redact_secrets("x://" + "u" * 129 + ":pwU@h")
-    assert "pwU" in redact("x://" + "u" * 129 + ":pwU@h")
-    assert "p" * 1025 in redact_secrets("x://u:" + "p" * 1025 + "@h")
-    assert "p" * 1025 in redact("x://u:" + "p" * 1025 + "@h")
-    assert "p" * 1024 not in redact_secrets("x://u:" + "p" * 1024 + "@h")
-    assert "p" * 1024 not in redact("x://u:" + "p" * 1024 + "@h")
-
-
-def test_scheme_and_user_bounds_are_the_documented_ones():
-    # Esquema de hasta 32 caracteres y usuario de hasta 128: lo normal queda cubierto.
-    assert "pw1" not in redact_secrets("a" * 32 + "://u:pw1@h")
-    assert "pw2" not in redact_secrets("x://" + "u" * 128 + ":pw2@h")
-    assert "pw3" not in redact("a" * 32 + "://u:pw3@h")
-    assert "pw4" not in redact("x://" + "u" * 128 + ":pw4@h")
+def test_no_length_limits_on_scheme_user_or_password():
+    for fn in (redact_secrets, redact):
+        assert "pwA" not in fn("a" * 5000 + "://u:pwA@h")
+        assert "pwU" not in fn("x://" + "u" * 5000 + ":pwU@h")
+        assert "p" * 5000 not in fn("x://u:" + "p" * 5000 + "@h")
 
 
 def test_event_writers_cap_the_input_before_redacting():
