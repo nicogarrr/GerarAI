@@ -55,14 +55,14 @@
 
 ## New since v0.7.0
 
-Merged into `main` between 4 and 5 December 2026. Each item links to its pull request.
+Merged into `main` after the v0.7.0 tag, between 3 and 5 December 2026. Each item links to its pull request.
 
-- **Thesis inputs inferred by the brain**: an "Inferencia cerebro" button on pending data. The existing LLM pipeline reads only already-ingested documents with an https URL and saves each estimate as a declared input with its basis and source. Inputs without enough basis stay pending and are never invented. Daily quota per tenant ([#6826](https://github.com/nicogarrr/GerarAI/pull/6826)).
-- **Home**: "Requieren atención" groups alerts by company and shows severity and a counter ([#6750](https://github.com/nicogarrr/GerarAI/pull/6750)).
-- **Analyst consensus snapshots**: stored daily from Finnhub, with its own on/off flag ([#6853](https://github.com/nicogarrr/GerarAI/pull/6853)).
+- **Thesis inputs inferred by the brain**: an "Inferencia cerebro" button on pending data. The existing LLM pipeline reads only already-ingested documents with an https URL and saves each estimate as a declared input with its basis and source. Inputs without enough basis stay pending and are never invented. Limited to 10 inference calls per tenant per day ([#6826](https://github.com/nicogarrr/GerarAI/pull/6826)).
+- **Home attention API**: "Requieren atención" is grouped by company and now carries a severity label and an alert counter per company (backend change; [#6750](https://github.com/nicogarrr/GerarAI/pull/6750)).
+- **Analyst consensus snapshots**: daily capture of Finnhub recommendation trends, with its own on/off setting. Deliberately limited to the owner's tenant (Finnhub free-tier terms), not offered to other accounts ([#6853](https://github.com/nicogarrr/GerarAI/pull/6853)).
 - **Official earnings-call transcripts as a clean PDF**, with parsed speakers and the official source in the footer ([#6837](https://github.com/nicogarrr/GerarAI/pull/6837)).
 - **Cerebro tools**: Sharpe ratio of the real portfolio (minimum 60 observations, otherwise N/D with data-quality warnings) ([#6744](https://github.com/nicogarrr/GerarAI/pull/6744)) and European option theoretical price and Greeks, computed deterministically from explicit inputs ([#6742](https://github.com/nicogarrr/GerarAI/pull/6742)).
-- **Sign-up auto-approval gate**: fail-closed, off by default, with a kill switch, per-IP quotas and a 24-hour revocation list ([#6838](https://github.com/nicogarrr/GerarAI/pull/6838), [#6845](https://github.com/nicogarrr/GerarAI/pull/6845)).
+- **Sign-up auto-approval gate**: fail-closed and off by default (needs `ALLOW_AUTO_APPROVE=true`), with a switch to turn it off without a deploy, per-IP approval quotas and a list of accounts it approved in the last 24 hours that can be revoked ([#6838](https://github.com/nicogarrr/GerarAI/pull/6838), [#6845](https://github.com/nicogarrr/GerarAI/pull/6845)).
 
 Open pull requests are not listed here until they are merged.
 
