@@ -23,6 +23,7 @@ import {
 import BackendOffline from '@/components/system/BackendOffline';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { SubmitButton } from '@/components/screeners/SubmitButton';
+import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getErrorMessage } from '@/lib/types/errors';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
@@ -30,6 +31,7 @@ import type { Formatters } from '@/lib/format';
 import { getFormat, getT } from '@/lib/i18n/server';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { formatScreenCriterionRight, formatScreenCriterionValue, formatScreenOperator, formatScreenRank, screenCriterionMetricLabel, screenMissingFieldsLabel, screenRankingFormulaLabel } from '@/lib/screener-results';
+import { screenerCatalogHref, visibleCatalogKeys } from '@/lib/screener-catalog';
 import { SCREENER_PRESETS, screenerPresetHref } from '@/lib/screener-presets';
 
 export const dynamic = 'force-dynamic';
@@ -65,7 +67,7 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
   const pageRows = matchedRows.slice((currentPage - 1) * RESULTS_PAGE_SIZE, currentPage * RESULTS_PAGE_SIZE);
   return (
     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
-      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.ranking_formula ? <Badge className="md:ml-auto" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}</div>
+      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction }} /></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}</div>
       {result.metrics_without_data && result.metrics_without_data.length > 0 ? <p className="mb-3 rounded-md border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200" role="alert">{t('screener.screens.noDataFor', { fields: screenMissingFieldsLabel(result.metrics_without_data, fmt.locale) })}</p> : null}
       {/*
         Misma <table> en el DOM en todos los viewports (accesibilidad): en <md
@@ -155,7 +157,8 @@ async function WorkspaceSections({ query, operator, incompleteRun }: {
   // endpoint) mantiene la lista estática completa.
   const metricCoverage = await coveragePromise;
   const t = await getT();
-  const { formatDate, formatNumber } = await getFormat();
+  const { formatDate, formatNumber, locale } = await getFormat();
+  const catalogKeys = visibleCatalogKeys(metricCoverage);
   return (
     <>
    <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
@@ -170,6 +173,18 @@ async function WorkspaceSections({ query, operator, incompleteRun }: {
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"><RankingFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialDirection={query.direction} initialFormula={query.ranking} /><SubmitButton /></div>
         </form>
       </section>
+
+      {catalogKeys.length > 0 ? (
+        <section aria-labelledby="screener-catalog-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+          <h2 id="screener-catalog-title" className="text-lg font-semibold text-gray-100">{t('screener.screens.catalog.title', { count: catalogKeys.length })}</h2>
+          <p className="mt-1 text-sm text-gray-400">{t('screener.screens.catalog.subtitle')}</p>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {catalogKeys.map((key) => (
+              <li key={key}><Link className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-4 text-sm text-gray-200 hover:border-teal-300/50 hover:text-teal-100" href={screenerCatalogHref(key)}>{screenCriterionMetricLabel(key, locale)}</Link></li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="rounded-xl border border-gray-800 bg-surface-1 p-5"><h2 className="font-semibold text-gray-100">{t('screener.screens.savedTitle')}</h2><div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3><p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
         <details className="mt-3"><summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm text-teal-300">{t('screener.screens.editOrDelete')}</summary>
@@ -256,13 +271,14 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
         <p className="mt-1 text-sm text-gray-400">{t('screener.screens.presets.subtitle')}</p>
         <ul className="mt-3 flex flex-wrap gap-2">
           {SCREENER_PRESETS.map((preset) => (
-            <li key={preset.key}>
+            <li className="flex flex-wrap items-center gap-1" key={preset.key}>
               <Link
                 className="inline-flex min-h-11 items-center rounded-full border border-teal-400/25 bg-teal-400/5 px-4 text-sm text-teal-200 hover:border-teal-300/50 hover:text-teal-100"
                 href={screenerPresetHref(preset)}
               >
                 {t(preset.labelKey)}
               </Link>
+              <SaveFilterForm compact label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: t(preset.labelKey), left: preset.left, operator: preset.operator, right: preset.right }} />
             </li>
           ))}
         </ul>
