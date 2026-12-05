@@ -1,0 +1,81 @@
+import { readFileSync } from 'node:fs';
+import React from 'react';
+import { render } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('react-dom', async (original) => ({ ...(await original<typeof import('react-dom')>()), useFormStatus: () => ({ pending: false }) }));
+vi.mock('@/lib/actions/research-tools.actions', () => ({ createSavedScreenResult: vi.fn() }));
+
+import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
+import { LocaleProvider } from '@/lib/i18n/client';
+import en from '@/lib/i18n/messages/en/screener.json';
+import es from '@/lib/i18n/messages/es/screener.json';
+import { SCREENER_CATALOG_KEYS, screenerCatalogHref, visibleCatalogKeys } from '@/lib/screener-catalog';
+import { buildMetricOptions } from '@/lib/screener-metrics';
+import { SCREENER_PRESETS } from '@/lib/screener-presets';
+
+describe('catálogo canónico de 20 métricas', () => {
+    it('tiene 20 claves únicas y todas están en el catálogo del motor', () => {
+        expect(SCREENER_CATALOG_KEYS).toHaveLength(20);
+        expect(new Set(SCREENER_CATALOG_KEYS).size).toBe(20);
+        const known = new Set(buildMetricOptions(undefined).map((o) => o.key));
+        for (const key of SCREENER_CATALOG_KEYS) expect(known.has(key), key).toBe(true);
+    });
+
+    it('cubre todas las métricas de los presets', () => {
+        for (const p of SCREENER_PRESETS) expect(SCREENER_CATALOG_KEYS).toContain(p.left);
+    });
+
+    it('solo muestra las métricas con cobertura y conserva el orden del catálogo', () => {
+        expect(visibleCatalogKeys(['net_margin', 'roic', 'otra', 'revenue'])).toEqual(['roic', 'net_margin', 'revenue']);
+    });
+
+    it('sin cobertura no afirma ninguna; cobertura vacía tampoco', () => {
+        expect(visibleCatalogKeys(null)).toEqual([]);
+        expect(visibleCatalogKeys(undefined)).toEqual([]);
+        expect(visibleCatalogKeys([])).toEqual([]);
+        expect(visibleCatalogKeys([...SCREENER_CATALOG_KEYS])).toEqual([...SCREENER_CATALOG_KEYS]);
+    });
+
+    it('el enlace abre el formulario con la métrica y sin valor (no ejecuta)', () => {
+        const href = screenerCatalogHref('net_debt_to_ebitda');
+        expect(href).toBe('/screeners?left=net_debt_to_ebitda&operator=%3E%3D');
+        expect(href).not.toContain('right=');
+    });
+
+    it('el texto no habla de «más usadas» y los dos idiomas tienen las claves', () => {
+        expect(Object.keys(en.screens.catalog).sort()).toEqual(Object.keys(es.screens.catalog).sort());
+        expect(es.screens.catalog.subtitle).toContain('No es un ranking de uso');
+        expect(en.screens.catalog.subtitle).toContain('Not a usage ranking');
+        expect(es.screens.catalog.title).not.toMatch(/más usad/i);
+        expect(es.screens.saveThisFilter).toBe('Guardar este filtro');
+        expect(en.screens.saveThisFilter).toBe('Save this filter');
+    });
+});
+
+describe('SaveFilterForm', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    const fields = (container: HTMLElement) => Object.fromEntries(
+        [...container.querySelectorAll('input[type=hidden]')].map((i) => [(i as HTMLInputElement).name, (i as HTMLInputElement).value]));
+
+    it('envía un criterio con el nombre y la dirección de ranking', () => {
+        const { container, getByRole } = render(<LocaleProvider locale="es"><SaveFilterForm label="Guardar este filtro" successMessage="ok" values={{ name: 'ROIC ≥ 15 %', left: 'roic', operator: '>=', right: '0.15', rankingFormula: 'roic', rankingDirection: 'asc' }} /></LocaleProvider>);
+        expect(fields(container)).toEqual({ name: 'ROIC ≥ 15 %', left: 'roic', operator: '>=', right: '0.15', ranking_formula: 'roic', ranking_direction: 'asc' });
+        expect(getByRole('button', { name: 'Guardar este filtro' })).toBeTruthy();
+    });
+
+    it('sin ranking: fórmula vacía y dirección desc; dirección desconocida cae a desc', () => {
+        const a = render(<LocaleProvider locale="es"><SaveFilterForm label="g" successMessage="ok" values={{ name: 'n', left: 'roic', operator: '>', right: '1' }} /></LocaleProvider>);
+        expect(fields(a.container)).toMatchObject({ ranking_formula: '', ranking_direction: 'desc' });
+        const b = render(<LocaleProvider locale="es"><SaveFilterForm label="g" successMessage="ok" values={{ name: 'n', left: 'roic', operator: '>', right: '1', rankingFormula: null, rankingDirection: 'raro' }} /></LocaleProvider>);
+        expect(fields(b.container)).toMatchObject({ ranking_formula: '', ranking_direction: 'desc' });
+    });
+
+    it('la página lo monta en resultados (un criterio) y en cada preset, y el catálogo sale de la cobertura', () => {
+        const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
+        expect(page).toContain('result.criteria.length === 1');
+        expect(page.match(/<SaveFilterForm/g)).toHaveLength(2);
+        expect(page).toContain('visibleCatalogKeys(metricCoverage)');
+    });
+});

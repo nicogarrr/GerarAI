@@ -279,6 +279,11 @@
     "saveMetric": "Guardar métrica",
     "activeMetrics": "Métricas personalizadas activas",
     "noDescription": "Sin descripción",
-    "noMetrics": "Aún no hay métricas personalizadas."
+    "noMetrics": "Aún no hay métricas personalizadas.",
+    "saveThisFilter": "Guardar este filtro",
+    "catalog": {
+      "title": "Catálogo canónico: {count} métricas con datos",
+      "subtitle": "Métricas que el motor calcula y que hoy tienen dato en alguna empresa (cobertura medida en vivo). No es un ranking de uso. Elige una para abrir el filtro."
+    }
   }
 }
