@@ -31,10 +31,12 @@ class Recorder:
     def __init__(self, pages):
         self.pages = pages
         self.urls = []
+        self.timeouts = []
 
     def client(self):
         def handler(request: httpx.Request) -> httpx.Response:
             self.urls.append(str(request.url))
+            self.timeouts.append(request.extensions.get("timeout"))
             offset = int(request.url.params.get("offset", "0"))
             page = self.pages[offset // svc.PAGE_LENGTH] if offset // svc.PAGE_LENGTH < len(self.pages) else []
             total = sum(len(p) for p in self.pages)
@@ -154,3 +156,39 @@ def test_only_unusable_rows_is_nd_not_ok(db):
     rec = Recorder([[_row("2025-05-01 19:13:00", 2025, 2, content="")]])
     out = svc.HfTranscriptImportService(client=rec.client(), sleep=lambda s: None).import_ticker(db, "AAPL")
     assert out["status"] == "n/d" and out["imported"] == 0 and out["skipped_empty"] == 1
+
+
+def test_latest_transcript_is_the_most_recent_call_for_both_consumers(db):
+    from sqlalchemy import desc
+
+    from app.api.routes.sources import get_latest_transcript
+    from app.services.thesis_evidence_service import ThesisEvidenceService
+
+    # El dataset llega de mas reciente a mas antigua.
+    rec = Recorder([[
+        _row("2025-05-01 19:13:00", 2025, 2),
+        _row("2025-01-30 14:00:00", 2025, 1),
+        _row("2024-10-31 14:00:00", 2024, 4),
+    ]])
+    svc.HfTranscriptImportService(client=rec.client(), sleep=lambda s: None).import_ticker(db, "AAPL")
+    by_id = db.scalars(select(Transcript).order_by(Transcript.id)).all()
+    assert [t.period for t in by_id] == ["2024Q4", "2025Q1", "2025Q2"]  # id mas alto = mas reciente
+    assert get_latest_transcript("AAPL", db)["period"] == "2025Q2"
+    company = db.scalar(select(Company).where(Company.ticker == "AAPL"))
+    assert ThesisEvidenceService()._collect_transcript(db, company)["period"] == "2025Q2"
+    assert db.scalar(select(Transcript.period).order_by(desc(Transcript.created_at)).limit(1)) == "2025Q2"
+
+
+def test_manual_document_with_same_title_does_not_block_import(db):
+    company = db.scalar(select(Company).where(Company.ticker == "AAPL"))
+    db.add(Document(company_id=company.id, title="AAPL earnings call 2025-05-01", source_type="manual_transcript", checksum="m"))
+    db.commit()
+    rec = Recorder([[_row("2025-05-01 19:13:00", 2025, 2)]])
+    out = svc.HfTranscriptImportService(client=rec.client(), sleep=lambda s: None).import_ticker(db, "AAPL")
+    assert out["imported"] == 1 and out["already_imported"] == 0
+
+
+def test_every_request_has_a_30s_timeout(db):
+    rec = Recorder([[_row("2025-05-01 19:13:00", 2025, 2)]])
+    svc.HfTranscriptImportService(client=rec.client(), sleep=lambda s: None).import_ticker(db, "AAPL")
+    assert rec.timeouts and all(t["read"] == 30 and t["connect"] == 30 for t in rec.timeouts)

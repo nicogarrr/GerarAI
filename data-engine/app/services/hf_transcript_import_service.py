@@ -7,6 +7,9 @@ licencia del texto original de las llamadas NO esta verificada: cada Document
 lo deja anotado en ``metadata_``. Bajo demanda por ticker, idempotente por
 (empresa, titulo), con ritmo suave (una peticion por segundo) y sin clave.
 Un ticker fuera del dataset devuelve ``n/d`` con motivo; nada se inventa.
+
+Coste de red: una pagina real de AAPL (100 llamadas de ~50 KB) pesa ~7,5 MB y una
+peticion puede llegar a ~50 MB; hasta MAX_PAGES paginas por ticker. Solo bajo demanda.
 """
 
 from __future__ import annotations
@@ -113,6 +116,10 @@ class HfTranscriptImportService:
                 "label": LABEL,
             }
 
+        # El dataset llega de mas reciente a mas antigua; se inserta en orden
+        # CRONOLOGICO ascendente para que la llamada mas reciente reciba el id y el
+        # created_at mas altos (los lectores de "ultima transcripcion" ordenan por ellos).
+        rows = sorted(rows, key=lambda item: str(item[1].get("date") or ""))
         imported = already = empty = 0
         for origin_url, row in rows:
             text = str(row.get("content") or "").strip()
