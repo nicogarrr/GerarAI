@@ -4002,7 +4002,10 @@ export interface paths {
         put?: never;
         /**
          * Sync Managers
-         * @description Sync the latest 13F report for one reviewed manager or all of them.
+         * @description Sync the latest 13F reports (2 periods by default; up to 40 for a backfill).
+         *
+         *     Sin ``cik`` recorre todos los gestores revisados dentro de la misma peticion
+         *     HTTP: con periods alto (hasta 40) es lento; para un backfill usar ``cik``.
          */
         post: operations["sync_managers_api_ownership_managers_sync_post"];
         delete?: never;
@@ -26374,6 +26377,7 @@ export interface operations {
         parameters: {
             query?: {
                 cik?: string | null;
+                periods?: number;
             };
             header?: {
                 "x-cavaai-user"?: string | null;
