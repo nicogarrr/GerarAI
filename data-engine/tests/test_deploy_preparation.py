@@ -72,13 +72,17 @@ def test_output_inside_source_is_rejected(repo):
         prep.time_phase(*repo, 'backend', repo[0] / 'receipt', ['true'], 10)
 
 
-@pytest.mark.parametrize(('command', 'expected'), [
-    ([sys.executable, '-c', 'raise SystemExit(3)'], 'failed'),
-    (['/no/such/synthetic-command'], 'launch_failed'),
-    ([sys.executable, '-c', 'import time;time.sleep(30)'], 'timeout'),
+# El timeout de 0,05 s solo sirve al caso 'timeout': los otros dos necesitan
+# que el interprete arranque (o que el exec falle) dentro del plazo, y bajo la
+# carga del nightly el arranque de Python supera 50 ms y 'failed' salia como
+# 'timeout' (124). Cada caso lleva el timeout que su expectativa necesita.
+@pytest.mark.parametrize(('command', 'timeout', 'expected'), [
+    ([sys.executable, '-c', 'raise SystemExit(3)'], 10, 'failed'),
+    (['/no/such/synthetic-command'], 10, 'launch_failed'),
+    ([sys.executable, '-c', 'import time;time.sleep(30)'], .05, 'timeout'),
 ])
-def test_nonpassing_receipts(repo, tmp_path, command, expected):
-    result = prep.time_phase(*repo, 'backend', tmp_path / 'receipt', command, .05)
+def test_nonpassing_receipts(repo, tmp_path, command, timeout, expected):
+    result = prep.time_phase(*repo, 'backend', tmp_path / 'receipt', command, timeout)
     assert result['status'] == expected and result['exit_code'] != 0
 
 
