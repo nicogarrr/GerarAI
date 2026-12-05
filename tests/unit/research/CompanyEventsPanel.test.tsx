@@ -62,6 +62,40 @@ describe('CompanyEventsPanel', () => {
   });
 });
 
+describe('estados con cuerpo presente', () => {
+  it('calendar_status unavailable con cuerpo: dice no disponible y no pinta fecha', () => {
+    render(<CompanyEventsPanel data={{ events: { ...events, calendar_status: 'unavailable' }, filings }} locale="es" />);
+    expect(screen.getByText(/Calendario de resultados no disponible/)).toBeInTheDocument();
+    expect(screen.queryByText(/2027-02-25/)).toBeNull();
+  });
+  it('estimación de BPA nula sale N/D, no 0', () => {
+    render(<CompanyEventsPanel data={{ events: { ...events, next_event: { ...events.next_event!, eps_estimate: null } }, filings }} locale="es" />);
+    expect(screen.getByText(/estimación BPA N\/D/i)).toBeInTheDocument();
+  });
+  it('SEC unavailable: sin filings dice no disponible; con filings guardados los lista', () => {
+    const { rerender } = render(<CompanyEventsPanel data={{ events, filings: { ...filings, sec_status: 'unavailable', filings: [] } }} locale="es" />);
+    expect(screen.getByText(/Índice de la SEC no disponible/)).toBeInTheDocument();
+    rerender(<CompanyEventsPanel data={{ events, filings: { ...filings, sec_status: 'unavailable' } }} locale="es" />);
+    expect(screen.queryByText(/Índice de la SEC no disponible/)).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Abrir en la SEC' })).toHaveLength(2);
+  });
+});
+
+describe('getCompanyEventsHub', () => {
+  it('ticker inválido no llama al motor; fallo de una fuente = null solo de esa', async () => {
+    vi.resetModules();
+    const request = vi.fn(async (path: string) => { if (path.endsWith('/filings')) throw new Error('down'); return events; });
+    vi.doMock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({}) }));
+    vi.doMock('@/lib/research/client', () => ({ researchRequest: request }));
+    const { getCompanyEventsHub } = await import('@/lib/actions/company-events.actions');
+    expect(await getCompanyEventsHub('../x?y')).toEqual({ events: null, filings: null });
+    expect(request).not.toHaveBeenCalled();
+    expect(await getCompanyEventsHub(' nvda ')).toEqual({ events, filings: null });
+    expect(request).toHaveBeenCalledWith('/api/companies/NVDA/events', expect.anything());
+    vi.doUnmock('@/lib/research/client');
+  });
+});
+
 describe('helpers', () => {
   it('knownHour solo acepta bmo/amc', () => {
     expect(knownHour('BMO')).toBe('bmo');
