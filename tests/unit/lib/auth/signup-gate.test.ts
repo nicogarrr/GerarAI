@@ -4,6 +4,7 @@ import {
     createFormToken,
     emailMailboxKey,
     evaluateSignup,
+    gateRejectMessage,
     isDisposableEmail,
     resolveGateConfig,
     verifyFormToken,
@@ -152,6 +153,17 @@ function fakeDeps(over: Partial<GateDeps> = {}): GateDeps & { counters: Map<stri
     };
 }
 
+describe('gateRejectMessage', () => {
+    it('traduce los tres codigos y cae al generico con un codigo desconocido', () => {
+        expect(gateRejectMessage('SIGNUP_BLOCKED', 'en')).toBe('We could not create the account. Try again in a few minutes.');
+        expect(gateRejectMessage('SIGNUP_RATE_LIMITED', 'en')).toContain('Too many sign-up attempts');
+        expect(gateRejectMessage('SIGNUP_EMAIL_NOT_ALLOWED', 'en')).toContain('temporary addresses are not allowed');
+        expect(gateRejectMessage('SIGNUP_RATE_LIMITED', 'es')).toBe('Demasiados intentos de alta desde tu conexion. Prueba de nuevo mas tarde.');
+        expect(gateRejectMessage('CODIGO_INVENTADO', 'en')).toBe(gateRejectMessage('SIGNUP_BLOCKED', 'en'));
+        expect(gateRejectMessage('SIGNUP_BLOCKED')).toBe(gateRejectMessage('SIGNUP_BLOCKED', 'es'));
+    });
+});
+
 describe('decideSignup (orquestacion)', () => {
     const env = { ALLOW_AUTO_APPROVE: 'true', BETTER_AUTH_SECRET: SECRET };
     const now = 1_800_000_000_000;
@@ -270,6 +282,44 @@ describe('decideSignup (orquestacion)', () => {
         expect((await run(body({ website: 'x' }), d)).decision).toMatchObject({ action: 'reject', reason: 'honeypot' });
         expect((await run(body({ email: 'x@mailinator.com.' }), d)).decision).toMatchObject({ action: 'reject', reason: 'disposable' });
         expect(d.counters.size).toBe(0);
+    });
+    it('el copy de rechazo sale en el idioma de la cookie (y en espanol sin ella)', async () => {
+        const en = (b: unknown) => decideSignup({
+            body: b, headers: new Headers({ 'x-forwarded-for': '203.0.113.9', cookie: 'gerarai_locale=en' }),
+            env, deps: fakeDeps(), nowMs: now,
+        });
+        // Rechazo duro (antes de contadores) y rechazo por limite (tras contadores).
+        expect((await en(body({ website: 'x' }))).decision).toMatchObject({
+            action: 'reject', message: 'We could not create the account. Try again in a few minutes.',
+        });
+        expect((await en(body({ email: 'x@mailinator.com' }))).decision).toMatchObject({
+            action: 'reject', message: 'Use a personal or work email: temporary addresses are not allowed.',
+        });
+        // Sin cookie (o con valor invalido): el espanol de siempre, byte a byte.
+        expect((await run(body({ website: 'x' }), fakeDeps())).decision).toMatchObject({
+            action: 'reject', message: 'No hemos podido crear la cuenta. Prueba de nuevo en unos minutos.',
+        });
+        const weird = await decideSignup({
+            body: body({ website: 'x' }), headers: new Headers({ 'x-forwarded-for': '203.0.113.9', cookie: 'otra=1; gerarai_locale=fr-FR' }),
+            env, deps: fakeDeps(), nowMs: now,
+        });
+        expect(weird.decision).toMatchObject({ action: 'reject', message: 'No hemos podido crear la cuenta. Prueba de nuevo en unos minutos.' });
+        // Una decision no-rechazo no lleva copy aunque haya cookie.
+        expect((await en(body())).decision).toEqual({ action: 'approve', reason: 'auto' });
+        // Rechazo por limite de IP (camino final, tras contadores), tambien traducido.
+        const d = fakeDeps();
+        let last;
+        for (let i = 0; i < 7; i++) {
+            last = await decideSignup({
+                body: { email: `l${i}@example.com`, formToken: createFormToken({ secret: SECRET, nowMs: now - 10_000 - i }) },
+                headers: new Headers({ 'x-forwarded-for': '203.0.113.9', cookie: 'gerarai_locale=en' }),
+                env, deps: d, nowMs: now,
+            });
+        }
+        expect(last!.decision).toMatchObject({
+            action: 'reject', reason: 'ip_rate',
+            message: 'Too many sign-up attempts from your connection. Please try again later.',
+        });
     });
     it('kill switch en pending o ilegible nunca aprueba', async () => {
         expect((await run(body(), fakeDeps({ readSwitchMode: async () => 'pending' }))).decision).toEqual({ action: 'pending', reason: 'kill_switch' });
