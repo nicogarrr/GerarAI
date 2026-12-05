@@ -27,3 +27,10 @@ test('la affordance es doble: scrollbar visible y sombras de scroll', () => {
     assert.match(block, /linear-gradient\(to right/);
     assert.match(block, /linear-gradient\(to left/);
 });
+
+test('el borde de scroll es claro (el negro sobre #0a0a0b era invisible) y mide más de 12 px', () => {
+    const block = css.slice(css.indexOf('.scroll-affordance-x {'), css.indexOf('.scroll-affordance-x::-webkit-scrollbar {'));
+    assert.doesNotMatch(block, /radial-gradient\([^)]*rgba\(0, 0, 0/);
+    assert.equal((block.match(/radial-gradient\(farthest-side at (0|100%) 50%, rgba\(161, 161, 170, 0\.5\), transparent\)/g) ?? []).length, 2);
+    assert.match(block, /background-size: 36px 100%, 36px 100%, 22px 100%, 22px 100%;/);
+});
