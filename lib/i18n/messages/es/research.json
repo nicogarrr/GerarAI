@@ -2637,5 +2637,31 @@
     "moreStories": "Hay {count} historias más guardadas en la ventana.",
     "partial": "Lectura parcial: hay más noticias guardadas de las que se han revisado.",
     "footer": "Solo muestra noticias ya guardadas. El nivel de evidencia sale de la fuente (SEC, FCC, ITU o dominio del emisor = confirmado), no de un modelo. Un medio que copia a otro puede contar como dos."
-  }
+  },
+  "companyEvents": {
+    "title": "Eventos y resultados",
+    "intro": "Fechas de resultados, últimos trimestres y filings de la SEC con su enlace. Lo que no hay se dice, no se rellena.",
+    "nextTitle": "Próximos resultados",
+    "calendarUnavailable": "Calendario de resultados no disponible ahora. Eso no significa que no haya fecha.",
+    "calendarPartial": "Calendario parcial: pueden faltar eventos.",
+    "nextNone": "Sin próxima fecha en el calendario. Una ausencia no confirma que no haya resultados.",
+    "hourBmo": "antes de apertura",
+    "hourAmc": "tras el cierre",
+    "quarter": "T{quarter} {year}",
+    "estimates": "estimación BPA {eps}",
+    "historyTitle": "Últimos trimestres",
+    "historyUnavailable": "Historial de resultados no disponible ahora.",
+    "historyNone": "Sin historial de resultados en la fuente.",
+    "epsLine": "BPA real {actual} frente a estimado {estimate}",
+    "surprise": "sorpresa {pct} %",
+    "filingsTitle": "Filings de evento (SEC)",
+    "filingsUnavailable": "Índice de la SEC no disponible ahora.",
+    "filingsNone": "Sin filings 8-K, 6-K, DEF 14A, 10-K o 10-Q en el índice leído.",
+    "filingsPartial": "Índice SEC parcial: pueden faltar filings.",
+    "period": "periodo {date}",
+    "openSec": "Abrir en la SEC",
+    "noLink": "sin enlace verificado",
+    "footer": "Fuentes: Finnhub (calendario y BPA) y SEC EDGAR. La presentación de resultados y sus anexos están en Calendario, Resultados."
+  },
+  "fichaSecEventos": "Eventos y resultados"
 }
