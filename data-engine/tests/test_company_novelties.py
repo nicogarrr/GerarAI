@@ -47,8 +47,10 @@ def _ev(db, c, title, url, source="rss", days_ago=1, sec_id=None, hours=0):
     ("https://efts.sec.gov/x", None, True),
     ("https://docs.fcc.gov/x", None, True),
     ("https://www.itu.int/x", None, True),
-    ("https://investor.ast.com/news", None, True),
-    ("https://ir.ast.com/news", None, True),
+    ("https://investor.ast.com/news", None, False),
+    ("https://ir.randomblog.com/x", None, False),
+    ("https://investor.fakenews.net/a", None, False),
+    ("https://investors.example.org/a", None, False),
     ("https://notsec.gov.evil.com/x", None, False),
     ("https://evilsec.gov/x", None, False),
     ("https://www.businesswire.com/x", None, False),
@@ -210,3 +212,12 @@ def test_aggregator_host_variants():
         assert classify_evidence([_m("A", host + "1"), _m("a", host + "2")]) == EVIDENCE_SINGLE
     # un dominio que solo acaba igual no es agregador: mismo dominio raiz = 1 publicador
     assert classify_evidence([_m("A", "https://notgoogle.com/1"), _m("B", "https://notgoogle.com/2")]) == EVIDENCE_SINGLE
+
+
+def test_backend_only_returns_https_links():
+    db, a, _ = _db()
+    _ev(db, a, "Plain http story about Quokka merger", "http://insecure.com/a", days_ago=1)
+    _ev(db, a, "Scheme story about Zanzibar spectrum", "javascript:alert(1)", days_ago=2)
+    _ev(db, a, "Secure story about Tasmania antenna", "https://secure.com/a", days_ago=3)
+    urls = {i["titulo"].split()[0]: i["url"] for i in novelties(db, a, now=NOW)["items"]}
+    assert urls == {"Plain": None, "Scheme": None, "Secure": "https://secure.com/a"}

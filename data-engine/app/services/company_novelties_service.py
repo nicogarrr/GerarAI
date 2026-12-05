@@ -4,8 +4,9 @@ Solo lee lo ya guardado (NewsEvent) y no llama a ninguna red ni a ningun LLM.
 Cada item lleva un nivel de evidencia calculado por regla, nunca por modelo:
 
 - ``confirmado``: algun evento de la historia viene de una fuente primaria
-  (sec.gov, fcc.gov, itu.int, dominio investor./ir. del emisor, o fila con
-  identidad de filing SEC).
+  (sec.gov, fcc.gov, itu.int, host exacto o subdominio, o fila con
+  identidad de filing SEC; el IR del emisor no cuenta hasta poder comparar con el
+  dominio guardado del emisor).
 - ``reportado``: sin fuente primaria, pero 2 o mas publicadores distintos
   cuentan la misma historia (agrupacion de ``news_story_cluster``).
 - ``solo_reportado``: un unico publicador.
@@ -47,7 +48,6 @@ TOP_N = 10
 SCAN_LIMIT = 600
 
 PRIMARY_HOST_SUFFIXES = ("sec.gov", "fcc.gov", "itu.int")
-PRIMARY_HOST_PREFIXES = ("investor.", "investors.", "ir.")
 # Agregadores: su URL es siempre el mismo dominio (medido en ASTS, 21-nov..5-dic:
 # 116 de 157 eventos en news.google.com), asi que el publicador es el campo
 # ``source`` (el medio real), no el dominio.
@@ -76,9 +76,12 @@ def is_primary(url: str | None, sec_filing_identity: str | None = None) -> bool:
     host = _host(url)
     if not host:
         return False
-    if any(host == s or host.endswith("." + s) for s in PRIMARY_HOST_SUFFIXES):
-        return True
-    return host.startswith(PRIMARY_HOST_PREFIXES)
+    return any(host == s or host.endswith("." + s) for s in PRIMARY_HOST_SUFFIXES)
+
+
+def _https_link(url: str | None) -> str | None:
+    link = linkable_source_url(url)
+    return link if link and link.lower().startswith("https://") else None
 
 
 def _is_aggregator(host: str) -> bool:
@@ -137,7 +140,7 @@ def novelties(
         group = index.find(event, company, sig)
         member = {
             "source": event.source,
-            "url": linkable_source_url(event.url),
+            "url": _https_link(event.url),
             "primary": is_primary(event.url, event.sec_filing_identity),
         }
         if group is None:
@@ -161,7 +164,7 @@ def novelties(
                 "fecha": _aware(rep.date).isoformat(),
                 "evidencia": evidence,
                 "fuente": rep.source,
-                "url": primary_url or linkable_source_url(rep.url),
+                "url": primary_url or _https_link(rep.url),
                 "n_publicadores": len({_publisher_key(m["source"], m["url"]) for m in ms} - {"src:"}),
                 "n_eventos": len(ms),
             }
