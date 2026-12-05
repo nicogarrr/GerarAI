@@ -33,6 +33,7 @@ import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
 import { BrainExpertTeam } from './BrainExpertTeam';
 import { BrainSources } from './BrainSources';
 import { askKnowledgeResult, type LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
+import { isDoctrineLibraryQuestion } from '@/lib/brain/doctrine-route';
 import { analysisLabels, analysisToText, isSubmitShortcut } from '@/lib/knowledge/analysis';
 
 /** Preguntas sugeridas en el idioma elegido (en español, las de BRAIN_SUGGESTED_QUESTIONS / SUGGESTED_QUESTIONS). */
@@ -230,6 +231,25 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
 
     const availability = useAiAvailability(knowledge ? 'analysis' : 'chat');
 
+    // Consulta al RAG de doctrina: la comparten el modo biblioteca (knowledge)
+    // y el enrutado de preguntas "de biblioteca" del chat general.
+    async function askLibrary(userMsg: string, scope: 'letters' | 'library', docAuthor: string, mode: 'respuesta' | 'analisis', documentId?: number) {
+        try {
+            const outcome = await askKnowledgeResult(userMsg, scope, docAuthor, mode, page, documentId);
+            if (!outcome.ok) {
+                setMessages(prev => [...prev, { role: 'assistant', content: outcome.message }]);
+                return;
+            }
+            const result = outcome.answer;
+            const text = result.analysis ? analysisToText(result.analysis, analysisLabels(t)) : (result.answers ?? []).map(a => `${a.text ?? ''}\n«${a.citation.quote}» (${a.citation.author ?? t('brain.library.unregisteredAuthor')} · ${a.citation.title}${a.citation.page_number !== null ? ` · ${t('brain.library.pageN', { n: a.citation.page_number })}` : ''} · ${t('brain.library.chunkN', { n: a.citation.chunk_index + 1 })}${a.citation.publication_date ? ` · ${a.citation.publication_date}` : ''})`).join('\n\n');
+            setMessages(prev => [...prev, { role: 'assistant', content: text || result.message || t('brain.panel.noLibraryData'), library: result }]);
+        } catch (error) {
+            const expired = typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 401;
+            const message = expired ? t('brain.panel.sessionExpired') : error instanceof Error && /sesión|sesi[oó]n|401/i.test(error.message) ? error.message : t('brain.panel.libraryError');
+            setMessages(prev => [...prev, { role: 'assistant', content: message }]);
+        } finally { setLoading(false); }
+    }
+
     async function handleSend() {
         if (!input.trim() || loading || !availability.canStart) return;
         if (!await availability.refresh()) return;
@@ -242,20 +262,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         setLoading(true);
 
         if (knowledge) {
-            try {
-                const outcome = await askKnowledgeResult(userMsg, knowledge.scope, author, analysis ? 'analisis' : 'respuesta', page, knowledge.documentId);
-                if (!outcome.ok) {
-                    setMessages(prev => [...prev, { role: 'assistant', content: outcome.message }]);
-                    return;
-                }
-                const result = outcome.answer;
-                const text = result.analysis ? analysisToText(result.analysis, analysisLabels(t)) : (result.answers ?? []).map(a => `${a.text ?? ''}\n«${a.citation.quote}» (${a.citation.author ?? t('brain.library.unregisteredAuthor')} · ${a.citation.title}${a.citation.page_number !== null ? ` · ${t('brain.library.pageN', { n: a.citation.page_number })}` : ''} · ${t('brain.library.chunkN', { n: a.citation.chunk_index + 1 })}${a.citation.publication_date ? ` · ${a.citation.publication_date}` : ''})`).join('\n\n');
-                setMessages(prev => [...prev, { role: 'assistant', content: text || result.message || t('brain.panel.noLibraryData'), library: result }]);
-            } catch (error) {
-                const expired = typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 401;
-                const message = expired ? t('brain.panel.sessionExpired') : error instanceof Error && /sesión|sesi[oó]n|401/i.test(error.message) ? error.message : t('brain.panel.libraryError');
-                setMessages(prev => [...prev, { role: 'assistant', content: message }]);
-            } finally { setLoading(false); }
+            await askLibrary(userMsg, knowledge.scope, author, analysis ? 'analisis' : 'respuesta', knowledge.documentId);
             return;
         }
         const cleanTicker = guideTicker.trim().toUpperCase();
@@ -286,6 +293,15 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
             } finally {
                 setLoading(false);
             }
+            return;
+        }
+        // Pregunta "de biblioteca" sin contexto de doctrina ni guía de ticker:
+        // va al RAG de doctrina con citas (autor, carta, página), no al chat
+        // general, que la respondía desde otros datos (informe QA 5-dic).
+        // Doctrina + cartera o + ticker sigue en el chat general (ruta mixta
+        // o de empresa), que la biblioteca no puede reproducir.
+        if (isDoctrineLibraryQuestion(userMsg)) {
+            await askLibrary(userMsg, 'library', '', 'respuesta');
             return;
         }
         try {
