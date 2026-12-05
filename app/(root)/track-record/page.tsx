@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { ThesisTrackRecordCard } from '@/components/research/ThesisTrackRecordCard';
+import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { getTenantTrackRecord } from '@/lib/actions/thesis-track-record.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -65,7 +66,17 @@ export default async function TrackRecordPage() {
                 ))}
               </ul>
             </section>
-          ) : null}
+          ) : (
+            <EmptyState
+              title={t('research.trackRecordPage.emptyTitle')}
+              description={t('research.trackRecordPage.emptyGuide')}
+              action={(
+                <Link className="inline-flex min-h-11 items-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href="/research">
+                  {t('research.trackRecordPage.emptyCta')}
+                </Link>
+              )}
+            />
+          )}
         </>
       ) : (
         <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 text-sm text-amber-200">
