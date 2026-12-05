@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -62,24 +62,36 @@ AUTO_PUBLISH_MAX_ABS_MARGIN = 1.0
 AUTO_PUBLISH_VIA = "universe-sweep"
 
 
-def is_confirmed_catalyst(item: object) -> bool:
-    """Catalizador con fecha real: ni inferido por cadencia ni de fecha sin confirmar.
+def _future_date(raw: object, today: date) -> bool:
+    """True si ``raw`` es una fecha ISO (YYYY-MM-DD...) de hoy o posterior."""
+    if not isinstance(raw, str):
+        return False
+    try:
+        return date.fromisoformat(raw.strip()[:10]) >= today
+    except ValueError:
+        return False
 
-    ``estimated: True`` (cadencia SEC/earnings/dividendos) nunca cuenta; los
-    resultados del calendario solo si ``confirmed`` es True (None = desconocido
-    = estimado, igual que ``_earnings_label``); el resto exige fecha.
+
+def is_confirmed_catalyst(item: object, today: date | None = None) -> bool:
+    """Evento por venir con fecha real: ni inferido por cadencia ni de fecha sin confirmar.
+
+    Un catalizador es un evento futuro: la fecha debe ser de hoy o posterior
+    (la de un documento oficial ya publicado no cuenta). ``estimated: True``
+    (cadencia SEC/earnings/dividendos) nunca cuenta; los resultados del
+    calendario solo si ``confirmed`` es True (None = desconocido = estimado,
+    igual que ``_earnings_label``).
     """
     if not isinstance(item, dict) or item.get("estimated") is True:
         return False
-    if not str(item.get("date") or "").strip():
+    if not _future_date(item.get("date"), today or date.today()):
         return False
     if item.get("source") == "earnings_calendar":
         return item.get("confirmed") is True
     return True
 
 
-def has_confirmed_catalyst(catalysts: object) -> bool:
-    return isinstance(catalysts, list) and any(is_confirmed_catalyst(c) for c in catalysts)
+def has_confirmed_catalyst(catalysts: object, today: date | None = None) -> bool:
+    return isinstance(catalysts, list) and any(is_confirmed_catalyst(c, today) for c in catalysts)
 
 
 def auto_publish_enabled() -> bool:

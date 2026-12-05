@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -9,8 +10,7 @@ import pytest
 
 from app.services import thesis_approval_service as svc
 
-
-CONFIRMED = [{"label": "Próximos resultados", "date": "2026-12-20", "source": "earnings_calendar", "confirmed": True}]
+CONFIRMED = [{"label": "Próximos resultados", "date": "2999-12-20", "source": "earnings_calendar", "confirmed": True}]
 
 
 def _thesis(status="final", margin=Decimal("0.30"), tid=11, catalysts=CONFIRMED):
@@ -86,7 +86,7 @@ def test_constantes_de_la_decision():
 
 
 def _cat(**kw):
-    base = {"label": "x", "date": "2026-12-20", "source": "official_catalyst"}
+    base = {"label": "x", "date": "2999-12-20", "source": "official_catalyst"}
     base.update(kw)
     return base
 
@@ -114,3 +114,36 @@ def _cat(**kw):
 def test_solo_se_autopublica_con_catalizador_confirmado(calls, catalysts, expected):
     assert svc.auto_publish_swept_thesis(_Db(), _thesis(catalysts=catalysts)) is expected
     assert len(calls) == (1 if expected else 0)
+
+
+TODAY = date(2026, 12, 5)
+
+
+@pytest.mark.parametrize(
+    "item,expected",
+    [
+        (_cat(date="2026-12-05"), True),
+        (_cat(date="2026-12-06"), True),
+        (_cat(date="2026-12-04"), False),
+        (_cat(date="2025-01-15"), False),
+        (_cat(date="2026-12-05T10:00:00"), True),
+        (_cat(date="2026-12-04T23:59:00"), False),
+        (_cat(date="no-es-fecha"), False),
+        (_cat(date=20261231), False),
+        (_cat(source="earnings_calendar", confirmed=True, date="2026-12-04"), False),
+        (_cat(source="earnings_calendar", confirmed=True, date="2026-12-05"), True),
+        (_cat(source="dividend_calendar", date="2026-12-04"), False),
+        (_cat(source="dividend_calendar", date="2026-12-05"), True),
+        (_cat(source="official_catalyst", date="2026-11-01"), False),
+    ],
+)
+def test_el_catalizador_es_un_evento_por_venir(item, expected):
+    assert svc.is_confirmed_catalyst(item, TODAY) is expected
+    assert svc.has_confirmed_catalyst([item], TODAY) is expected
+
+
+def test_sin_today_usa_la_fecha_de_hoy():
+    from datetime import timedelta
+
+    assert svc.is_confirmed_catalyst(_cat(date=(date.today() + timedelta(days=1)).isoformat())) is True
+    assert svc.is_confirmed_catalyst(_cat(date=(date.today() - timedelta(days=1)).isoformat())) is False
