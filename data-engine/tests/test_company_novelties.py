@@ -168,3 +168,13 @@ def test_scan_limit_marks_partial(monkeypatch):
     assert out["parcial"] is True and out["total_historias"] == 3
     monkeypatch.setattr(mod, "SCAN_LIMIT", 5)
     assert mod.novelties(db, a, now=NOW)["parcial"] is False
+
+
+def test_publisher_count_breaks_ties_before_recency():
+    db, a, _ = _db()
+    _ev(db, a, "Spectrum auction winner declared Zanzibar region", "https://one.com/a", days_ago=1)
+    _ev(db, a, "Spectrum auction winner declared Zanzibar region today", "https://two.com/a", days_ago=1, hours=1)
+    for n, h in (("three", 0), ("four", 1), ("five", 2)):
+        _ev(db, a, "Antenna patent granted Tasmania office" + (" today" if h else ""), f"https://{n}.com/a", days_ago=6, hours=h)
+    items = novelties(db, a, now=NOW)["items"]
+    assert [i["n_publicadores"] for i in items] == [3, 2]
