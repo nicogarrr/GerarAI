@@ -1,0 +1,43 @@
+import { describe, it, expect } from 'vitest';
+import { render } from '@testing-library/react';
+
+import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
+import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistory } from '@/lib/portfolio/risk-history';
+
+const make = (n: number): any => ({
+    status: 'ok', exposure: null, qualification: null, trace: {},
+    metrics: { sharpe: -5.55, max_drawdown: -0.0125, win_rate: 0.5, n_observations: n, cumulative_return: 0.01, best_day: 0.01, worst_day: -0.01 },
+});
+
+describe('hasEnoughRiskHistory', () => {
+    it('umbral de 30 sesiones, sin datos o no finito = insuficiente', () => {
+        expect(MIN_SESSIONS_FOR_RISK_STATS).toBe(30);
+        expect(hasEnoughRiskHistory(29)).toBe(false);
+        expect(hasEnoughRiskHistory(30)).toBe(true);
+        expect(hasEnoughRiskHistory(null)).toBe(false);
+        expect(hasEnoughRiskHistory(undefined)).toBe(false);
+        expect(hasEnoughRiskHistory(Number.NaN)).toBe(false);
+    });
+});
+
+describe('PortfolioTearsheet con poco historial', () => {
+    it('2 sesiones: no pinta Sharpe ni caída máxima, dice historial insuficiente y cuántas sesiones hay', () => {
+        const { container, getByTestId } = render(<PortfolioTearsheet tearsheet={make(2)} />);
+        expect(container.textContent).not.toContain('-5,55');
+        expect(container.textContent).not.toContain('-1,25');
+        expect(container.textContent?.match(/Historial insuficiente/g)?.length).toBe(2);
+        const note = getByTestId('tearsheet-insufficient-history').textContent ?? '';
+        expect(note).toContain('30 sesiones');
+        expect(note).toContain('ahora hay 2');
+    });
+    it('29 sigue oculto; 30 muestra las cifras y no la nota', () => {
+        const low = render(<PortfolioTearsheet tearsheet={make(29)} />);
+        expect(low.container.textContent).not.toContain('-5,55');
+        low.unmount();
+        const ok = render(<PortfolioTearsheet tearsheet={make(30)} />);
+        expect(ok.container.textContent).toContain('-5,55');
+        expect(ok.container.textContent).toContain('-1,25');
+        expect(ok.container.textContent).not.toContain('Historial insuficiente');
+        expect(ok.queryByTestId('tearsheet-insufficient-history')).toBeNull();
+    });
+});
