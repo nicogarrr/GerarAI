@@ -29,7 +29,7 @@ from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_TOP_N = 20
+DEFAULT_TOP_N = 20  # valor sugerido al activarlo; el defecto de config es 0 (apagado)
 DEFAULT_MAX_TENANTS = 5
 DEFAULT_DELAY_SECONDS = 90.0
 DEFAULT_PAUSE_SECONDS = 2.0

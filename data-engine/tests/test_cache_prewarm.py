@@ -146,3 +146,10 @@ def test_el_hilo_no_propaga_si_el_precalentado_revienta(monkeypatch):
     thread = cp.start_cache_prewarm("f", top_n=1, delay_seconds=0)
     thread.join(5)
     assert not thread.is_alive()
+
+
+def test_por_defecto_el_precalentado_esta_apagado():
+    from app.core.config import Settings
+
+    assert Settings.model_fields["cache_prewarm_top_n"].default == 0
+    assert Settings.model_fields["cache_prewarm_delay_seconds"].default == 90.0
