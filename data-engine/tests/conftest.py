@@ -202,6 +202,20 @@ def _reset_movers_cache():
 
 
 @pytest.fixture(autouse=True)
+def _reset_metric_coverage_cache():
+    """La cache de cobertura de metricas es global por proceso y va por
+    tenant_id; cada test usa una SQLite en memoria fresca donde los ids de
+    tenant se repiten, asi que sin reset un test lee la cobertura cacheada
+    por otro contra otra BD (nightly: test_metric_coverage_lists_only_metrics_with_data
+    verde aislado, rojo en barridos largos)."""
+    from app.services import screener_service
+
+    screener_service._METRIC_COVERAGE_CACHE.clear()
+    yield
+    screener_service._METRIC_COVERAGE_CACHE.clear()
+
+
+@pytest.fixture(autouse=True)
 def _reset_chat_quota_cooldowns():
     from app.llm.chat_provider import reset_quota_cooldowns
 
