@@ -2670,6 +2670,18 @@
     "meetingsTitle": "Shareholder meetings",
     "meetingsNone": "No proxy or vote results in the index read. The index does not cover the full history, so this does not confirm there was no meeting.",
     "meetingsCaveat": "The meeting date is in the document itself; here only the filing date is shown.",
+    "materialsTitle": "Results releases and presentations",
+    "materialsUnavailable": "Results material unavailable right now (the SEC did not respond). That does not mean it does not exist.",
+    "materialsNoCoverage": "No SEC coverage: company without a CIK or a foreign issuer (its results 6-K is voluntary). Absence of material is not claimed.",
+    "materialsNone": "No results 8-K (Item 2.02) in the index read.",
+    "materialsPeriod": "period end {label}",
+    "materialsItemUnavailable": "material unavailable right now",
+    "materialsUnverified": "no exhibit declares a recent period end: no link",
+    "materialsPartial": "an exhibit may be missing",
+    "materialPress": "Earnings release",
+    "materialDeck": "Presentation",
+    "materialDoc": "SEC document",
+    "materialsCaveat": "Only the exhibit whose own text confirms the period is linked. Links go to sec.gov; the document is not copied.",
     "footer": "Sources: Finnhub (calendar and EPS) and SEC EDGAR. The earnings presentation and exhibits are under Calendar, Results."
   },
   "fichaSecEventos": "Events and results"

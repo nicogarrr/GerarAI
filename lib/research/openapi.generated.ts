@@ -2162,6 +2162,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{ticker}/results-materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Company Results Materials
+         * @description Notas y presentaciones de los ultimos resultados (8-K Item 2.02), leidas de EDGAR bajo demanda.
+         *
+         *     Solo enlaza el documento de la SEC cuyo propio texto confirma el periodo. Un fallo de la SEC es
+         *     ``no_disponible``, nunca "sin material". Cache en memoria por filing (24 h si es definitivo).
+         */
+        get: operations["get_company_results_materials_api_companies__ticker__results_materials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{ticker}/share-capital": {
         parameters: {
             query?: never;
@@ -8820,6 +8843,19 @@ export interface components {
             /** Valuation Model */
             valuation_model: string;
         };
+        /** CompanyResultsMaterialsOut */
+        CompanyResultsMaterialsOut: {
+            /** As Of */
+            as_of: string;
+            /** Items */
+            items: components["schemas"]["ResultsMaterialItemOut"][];
+            /** Source */
+            source: string;
+            /** Status */
+            status: string;
+            /** Ticker */
+            ticker: string;
+        };
         /**
          * CompanySearchItemOut
          * @description Identidad basica de una empresa del master para listados ligeros.
@@ -11991,6 +12027,17 @@ export interface components {
             /** Symbols */
             symbols: string[];
         };
+        /** MaterialDocOut */
+        MaterialDocOut: {
+            /** Exhibit */
+            exhibit: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
         /** MemoryItemCreate */
         MemoryItemCreate: {
             /** Company Id */
@@ -14304,6 +14351,31 @@ export interface components {
             rankable?: number | null;
             /** Universe */
             universe?: number | null;
+        };
+        /** ResultsMaterialItemOut */
+        ResultsMaterialItemOut: {
+            /** Accession */
+            accession?: string | null;
+            /**
+             * Documents
+             * @default []
+             */
+            documents: components["schemas"]["MaterialDocOut"][];
+            /** Filed At */
+            filed_at?: string | null;
+            /** Filing Url */
+            filing_url?: string | null;
+            /** Form */
+            form?: string | null;
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
+            /** Period Label */
+            period_label?: string | null;
+            /** Status */
+            status: string;
         };
         /** ReviewInput */
         ReviewInput: {
@@ -21591,6 +21663,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinancialRefreshResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_company_results_materials_api_companies__ticker__results_materials_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyResultsMaterialsOut"];
                 };
             };
             /** @description Validation Error */
