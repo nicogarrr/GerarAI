@@ -14,6 +14,8 @@ Regla unica de aislamiento y precedencia:
 
 from __future__ import annotations
 
+import threading
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -228,6 +230,24 @@ def companies_with_own_rows(
     return found
 
 
+# Cache en memoria del donante elegido por (tenant activo, empresa). El predicado
+# publico (NOT IN de revisiones y de documentos privados) hace la consulta cara y
+# una ficha la repite por cada metrica/servicio. DECLARADO: el donante puede tardar
+# hasta _DONOR_CACHE_TTL_SECONDS en cambiar cuando otro tenant ingesta mas hechos;
+# NO afecta a la precedencia de filas propias: tenant_has_company_rows se evalua
+# siempre en vivo antes de consultar donante. Tambien se cachea "sin donante".
+_DONOR_CACHE_TTL_SECONDS = 300
+_DONOR_CACHE_MAX = 8192
+_MISSING = object()
+_donor_cache: dict[tuple[Any, int], tuple[float, Any]] = {}
+_donor_cache_lock = threading.Lock()
+
+
+def clear_donor_cache() -> None:
+    with _donor_cache_lock:
+        _donor_cache.clear()
+
+
 def select_donor_tenants_for_facts_batch(
     db: Session,
     company_ids: list[int],
@@ -237,6 +257,36 @@ def select_donor_tenants_for_facts_batch(
     """Elige un unico donante determinista de ``FinancialFact`` publicos por empresa."""
     if not company_ids or current_tenant_id is None:
         return {}
+    now = time.monotonic()
+    result: dict[int, Any] = {}
+    misses: list[int] = []
+    with _donor_cache_lock:
+        for cid in {int(c) for c in company_ids}:
+            hit = _donor_cache.get((current_tenant_id, cid))
+            if hit is not None and now - hit[0] < _DONOR_CACHE_TTL_SECONDS:
+                if hit[1] is not _MISSING:
+                    result[cid] = hit[1]
+            else:
+                misses.append(cid)
+    if not misses:
+        return result
+    fresh = _query_donor_tenants_for_facts(db, misses, current_tenant_id=current_tenant_id)
+    stamp = time.monotonic()
+    with _donor_cache_lock:
+        if len(_donor_cache) + len(misses) > _DONOR_CACHE_MAX:
+            _donor_cache.clear()
+        for cid in misses:
+            _donor_cache[(current_tenant_id, cid)] = (stamp, fresh.get(cid, _MISSING))
+    result.update(fresh)
+    return result
+
+
+def _query_donor_tenants_for_facts(
+    db: Session,
+    company_ids: list[int],
+    *,
+    current_tenant_id: Any,
+) -> dict[int, Any]:
     best: dict[int, tuple[tuple[int, int, float, tuple[int, Any]], Any]] = {}
     n_metrics = func.count(func.distinct(FinancialFact.metric))
     n_rows = func.count()
