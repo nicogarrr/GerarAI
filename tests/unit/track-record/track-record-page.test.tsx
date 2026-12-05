@@ -71,11 +71,12 @@ describe('/track-record', () => {
     it('sin empresas medidas: estado vacío con acción hacia Research, no una lista vacía', async () => {
         mocks.getTenantTrackRecord.mockResolvedValue({ ...tenant, tickers: [] });
         const markup = await html();
-        expect(markup).toContain('Aún no hay tesis que medir.');
+        expect(markup).toContain('Aún no hay tesis con 6 o 12 meses cumplidos.');
         expect(markup).not.toContain('Por empresa');
-        const tokens = classTokens(markup, '/research');
-        expect(tokens).toContain('min-h-11');
-        expect(markup).toContain('Ir a Research');
+        const cta = markup.match(/<a[^>]*href="([^"]*)"[^>]*>\s*Ir a Research\s*<\/a>/);
+        expect(cta, 'CTA Ir a Research').not.toBeNull();
+        expect(cta![1]).toBe('/research');
+        expect(cta![0]).toContain('min-h-11');
     });
 
     it('los links de ticker y «volver» son objetivo táctil de 44px (tokens exactos)', async () => {
