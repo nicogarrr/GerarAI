@@ -292,21 +292,21 @@ describe('PersonalizedOverview', () => {
         expect(within(next).getByRole('link', { name: 'Crear alerta' })).toHaveAttribute('href', '/alerts');
     });
 
-    it('tesis ilegible: el paso 3 queda sin marcar y dice N/D', async () => {
+    it('tesis ilegible: el paso 3 queda sin marcar y dice sin datos', async () => {
         window.localStorage.setItem('cavaai:last-visit:AAPL', '2026-11-01T10:00:00.000Z');
         setup({ watch: { unavailable: false, total: 2, items: [watch('AAPL')] }, thesis: new Error('tesis caída') });
         await renderHome();
-        expect((await screen.findAllByText('No pudimos leer tus tesis ahora mismo (N/D).')).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText('Sin datos: no pudimos leer tus tesis ahora mismo. Vuelve a cargar en unos segundos.')).length).toBeGreaterThan(0);
         expect(within(onboardingList()).getByText('Lee una tesis o genera la tuya con evidencia').closest('li')).toHaveAttribute('data-status', 'unknown');
         const next = screen.getByText('Siguiente mejor acción').closest('div')!;
         expect(within(next).getByText('Lee una tesis o genera la tuya con evidencia')).toBeInTheDocument();
-        expect(within(next).getByText('No pudimos leer tus tesis ahora mismo (N/D).')).toBeInTheDocument();
+        expect(within(next).getByText('Sin datos: no pudimos leer tus tesis ahora mismo. Vuelve a cargar en unos segundos.')).toBeInTheDocument();
     });
 
-    it('watchlist ilegible: el paso 1 queda sin marcar y dice N/D', async () => {
+    it('watchlist ilegible: el paso 1 queda sin marcar y dice sin datos', async () => {
         setup({ watch: new Error('caída') });
         await renderHome();
-        expect(within(onboardingList()).getByText('No pudimos leer tu watchlist ahora mismo (N/D).')).toBeInTheDocument();
+        expect(within(onboardingList()).getByText('Sin datos: no pudimos leer tu watchlist ahora mismo. Vuelve a cargar en unos segundos.')).toBeInTheDocument();
         expect(within(onboardingList()).getByText('Sigue 2 empresas').closest('li')).toHaveAttribute('data-status', 'unknown');
     });
 
@@ -712,7 +712,7 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         const step = within(onboardingList()).getByText('Registra una posición o crea una alerta').closest('li')!;
         expect(step).toHaveAttribute('data-status', 'unknown');
-        expect(within(step).getByText(/No pudimos leer tus posiciones ni tus alertas/)).toBeInTheDocument();
+        expect(within(step).getByText(/Sin datos: no pudimos leer tus posiciones ni tus alertas/)).toBeInTheDocument();
     });
 
     it('posición: solo alertas ya marcan el paso 4 como hecho', async () => {
