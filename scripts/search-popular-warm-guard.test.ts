@@ -39,8 +39,26 @@ describe('calentado de las populares del buscador', () => {
         assert.ok(trigger.includes('clearTimeout'), 'limpieza del fallback');
     });
 
+    it('el idle tiene timeout acotado (8 s) y efecto sin dependencias (una vez por montaje)', () => {
+        assert.ok(
+            /requestIdleCallback\(warmSearchData, \{ timeout: 8000 \}\);\s*return \(\) => window\.cancelIdleCallback\(id\);\s*\}, \[\]\);/.test(trigger),
+            'requestIdleCallback con timeout 8000 y deps []',
+        );
+    });
+
+    it('abrir también calienta (openSearch pasa por preloadSearch, no solo por el chunk)', () => {
+        assert.ok(/const openSearch = \(\) => \{\s*preloadSearch\(\);/.test(trigger), 'openSearch usa preloadSearch');
+        assert.ok(/const preloadSearch = \(\) => \{\s*preloadDialog\(\);\s*warmSearchData\(\);/.test(trigger), 'preloadSearch = chunk + datos');
+    });
+
+    it('tras un fallo del calentado hay enfriamiento (no relanza la rafaga en cada intencion)', () => {
+        assert.ok(loader.includes('WARM_FAILURE_COOLDOWN_MS'), 'constante de enfriamiento');
+        assert.ok(loader.includes('lastWarmFailureAt = now();'), 'el fallo marca el instante');
+        assert.ok(loader.includes('lastWarmFailureAt = 0;'), 'el reset de tests limpia el enfriamiento');
+    });
+
     it('el fallo del calentado se traga en los dos niveles (import y fetch)', () => {
-        assert.ok(loader.includes('void loadPopularStocks(fetcher).catch(() => {});'), 'loader: fallo tragado, nunca cacheado');
+        assert.ok(/void loadPopularStocks\(fetcher\)\.catch\(\(\) => \{[\s\S]*\}\);/.test(loader), 'loader: fallo tragado, nunca cacheado');
         const warm = trigger.slice(trigger.indexOf('const warmSearchData'));
         assert.ok(warm.slice(0, warm.indexOf('};')).includes('.catch(() => {})'), 'gatillo: import fallido tragado');
     });

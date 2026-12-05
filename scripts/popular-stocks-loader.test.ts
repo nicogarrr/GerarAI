@@ -95,6 +95,33 @@ test("warm: el fallo se traga y la apertura reintenta (nunca queda cacheado)", a
     assert.deepEqual(results, []);
 });
 
+test("warm: tras fallo, enfriamiento de 60 s para el calentado; la apertura NO se enfria", async () => {
+    _resetPopularStocksForTests();
+    let nowMs = 1_000_000;
+    const now = () => nowMs;
+    let calls = 0;
+    const fetcher = async () => {
+        calls += 1;
+        if (calls <= 2) throw new Error("red caida");
+        return { status: "ok" as const, stocks: [] };
+    };
+    warmPopularStocks(fetcher, now); // llamada 1: falla y enfria
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    nowMs += 5_000;
+    warmPopularStocks(fetcher, now); // en enfriamiento: NO llama
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(calls, 1);
+    // Abrir no esta enfriado: reintenta de verdad (llamada 2, falla).
+    await assert.rejects(loadPopularStocks(fetcher));
+    assert.equal(calls, 2);
+    nowMs += 60_001;
+    warmPopularStocks(fetcher, now); // enfriamiento cumplido: llamada 3, exito
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(calls, 3);
+    assert.deepEqual(await loadPopularStocks(fetcher), []); // ya en cache
+    assert.equal(calls, 3);
+});
+
 test("fallo de proveedor (status error) NO se cachea y reintenta", async () => {
     _resetPopularStocksForTests();
     let calls = 0;

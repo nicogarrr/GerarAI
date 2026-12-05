@@ -10,6 +10,8 @@ vi.mock('@/lib/actions/finnhub.actions', () => ({
 }));
 
 import SearchCommand from '@/components/SearchCommand';
+import { getPopularStocks } from '@/lib/actions/finnhub.actions';
+import { _resetPopularStocksForTests } from '@/lib/popular-stocks-loader';
 import { getSearchCommandSnapshot, closeSearchCommand } from '@/lib/search/search-command-store';
 
 describe('SearchCommand: gatillo eager + paleta diferida', () => {
@@ -39,7 +41,22 @@ describe('SearchCommand: gatillo eager + paleta diferida', () => {
         closeSearchCommand();
     });
 
+    it('la intención (pointerdown) calienta las populares además del chunk', async () => {
+        _resetPopularStocksForTests();
+        vi.mocked(getPopularStocks).mockClear();
+        render(<SearchCommand renderAs="icon" />);
+        fireEvent.pointerDown(screen.getByRole('button', { name: 'Abrir buscador' }));
+        // El calentado llega tras el import dinámico (milisegundos), muy por debajo
+        // del fallback idle (4 s): el techo de 1,5 s lo distingue de un disparo idle.
+        await waitFor(() => expect(vi.mocked(getPopularStocks).mock.calls.length).toBe(1), { timeout: 1500 });
+        // Segundo pointerdown inmediato: la rafaga esta en vuelo o enfriada, no se duplica.
+        fireEvent.pointerDown(screen.getByRole('button', { name: 'Abrir buscador' }));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(vi.mocked(getPopularStocks).mock.calls.length).toBe(1);
+    });
+
     it('Ctrl+K abre la instancia cuyo gatillo está visible (atajo eager, sin paleta cargada)', async () => {
+        _resetPopularStocksForTests();
         render(<SearchCommand renderAs="icon" />);
         fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
         expect(getSearchCommandSnapshot().open).toBe(true);
