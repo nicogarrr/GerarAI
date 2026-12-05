@@ -164,7 +164,7 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { findUnavailableViewFailure, viewRetryHref } from '@/lib/research/view-outage';
 import { entrySettledFor, splitViewReads } from '@/lib/research/view-entry';
 import { headerQuoteFromMarket, priceAsOfFromMarket } from '@/lib/research/header-quote';
-import { overviewLivePrice, readOverviewMarket } from '@/lib/research/overview-market';
+import { overviewLivePrice, readOverviewMarket, thesisLiveQuote } from '@/lib/research/overview-market';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
 import ThesisMemo from '@/components/research/ThesisMemo';
 import { valuationScenarioDisplay } from '@/lib/research/listed-share-values';
@@ -1473,6 +1473,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const t = await getT();
     const fmt = await getFormat();
     const data = await viewData('thesis');
+    const thesisQuote = thesisLiveQuote(await marketPromise.catch(() => null));
     return (
       <div className="min-w-0 max-w-full space-y-6 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center gap-3">
@@ -1540,6 +1541,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               ticker={ticker}
               locale={locale}
               currency={company.currency}
+              liveQuote={thesisQuote}
               model={snapshot?.model_summary}
               extraSections={data.sections.filter((section) => section.section_key !== 'thesis_debate')}
               debateBody={
