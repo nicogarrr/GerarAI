@@ -14,7 +14,13 @@ import re
 import traceback
 import uuid
 
-from app.core.log_redaction import redact_structured, redact_telegram_tokens
+from app.core.log_redaction import (
+    _BEARER_RE,
+    _HEADER_RE,
+    _mask,
+    redact_structured,
+    redact_telegram_tokens,
+)
 
 logger = logging.getLogger("gerarai.request_errors")
 
@@ -45,32 +51,50 @@ _SECRET_QUERY_RE = re.compile(
 # de Redis o Postgres lleva la password ahi, y el traceback de un fallo de
 # conexion a cache/broker la muestra entera. El usuario se conserva porque
 # no es secreto y ayuda a correlacionar.
-_USERINFO_RE = re.compile(
-    r"(?i)(\b[a-z][a-z0-9+.-]*://[^/\s:@]+):([^@\s/]+)@"
-)
+_USERINFO_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^/\s:@]*):([^@\s/]+)@")
 
 # Pares clave=valor de passwords en textos de error ("password=hunter2" en
 # un fallo de conexion a base de datos). token/apikey/... ya los cubre
 # _SECRET_QUERY_RE; esto cierra el resto de nombres habituales. Idempotente:
 # REDACTED no contiene '=' ni caracteres excluidos, re-aplicar no cambia nada.
-_SECRET_KV_RE = re.compile(
-    r"(?i)\b(password|passwd|pwd|secret|private_key|client_secret)=([^\s&\"'<>]+)"
-)
+_SECRET_KV_RE = re.compile(r"(?i)\b(password|passwd|pwd|secret|private_key|client_secret)=([^\s&\"'<>]+)")
+
+# Cabeceras Cookie / Set-Cookie: la linea entera es secreto (sesion, csrf).
+_COOKIE_RE = re.compile(r"(?i)\b((?:set-)?cookie\s*:\s*)[^\r\n]+")
+# x-cavaai-signature lo cubre _HEADER_RE/_QUOTED_KEY_RE (clave "signature"); hay test.
+# JWT suelto (cabecera.payload.firma en base64url; la cabecera empieza por eyJ).
+_JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*")
+# Access key id de AWS (AKIA permanente, ASIA temporal).
+_AWS_KEY_RE = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
+# Emails (dato personal). No casa tras ':' o '/' para no tocar userinfo de URL.
+_EMAIL_RE = re.compile(r"(?<![\w.%+:/-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+
+
+def _redact_extra(text: str) -> str:
+    text = _COOKIE_RE.sub(lambda m: m.group(1) + "[REDACTED]", text)
+    text = _BEARER_RE.sub(lambda m: m.group(1) + " [REDACTED]", text)
+    text = _HEADER_RE.sub(_mask, text)
+    text = _JWT_RE.sub("[REDACTED]", text)
+    text = _AWS_KEY_RE.sub("[REDACTED]", text)
+    return _EMAIL_RE.sub("[EMAIL]", text)
 
 
 def redact_secrets(text: str) -> str:
-    """Redacta credenciales: pares de query, userinfo de URL y password=.
+    """Redacta credenciales: pares de query, userinfo de URL (con o sin usuario), password=,
+    cabeceras Authorization/Cookie/x-cavaai-signature, Bearer, JWT, AKIA/ASIA y emails.
 
     Despues aplica las mascaras estructuradas del filtro de logs (claves en
     dicts/JSON, variables con prefijo, credenciales con forma de proveedor): esto es lo que
     viaja en el traceback del seguimiento de errores.
     """
-    return redact_structured(
-        _SECRET_KV_RE.sub(
-            r"\1=REDACTED",
-            _SECRET_QUERY_RE.sub(
-                r"\1=REDACTED", _USERINFO_RE.sub(r"\1:REDACTED@", redact_telegram_tokens(text))
-            ),
+    return _redact_extra(
+        redact_structured(
+            _SECRET_KV_RE.sub(
+                r"\1=REDACTED",
+                _SECRET_QUERY_RE.sub(
+                    r"\1=REDACTED", _USERINFO_RE.sub(r"\1:REDACTED@", redact_telegram_tokens(text))
+                ),
+            )
         )
     )
 
@@ -96,8 +120,6 @@ def safe_detail(exc: Exception, status_code: int) -> str:
     return f"{base} (ref: {ref})"
 
 
-
-
 def exc_summary(exc: BaseException) -> str:
     """``TipoError: detalle`` redactado, para logs de dependencias caídas.
 
@@ -119,6 +141,7 @@ def ticker_from_path(path: str) -> str | None:
     if len(parts) >= 4 and parts[1] == "api" and parts[2] == "companies" and parts[3]:
         return parts[3]
     return None
+
 
 MSG_VALUE_OUT_OF_RANGE = "Valor fuera de rango para este campo."
 
