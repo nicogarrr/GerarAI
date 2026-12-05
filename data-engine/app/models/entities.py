@@ -1046,6 +1046,8 @@ class FinancialFact(TenantOwnedMixin, Base, TimestampMixin):
             "ix_facts_tenant_metric",
             "tenant_id", "metric"
         ),
+        # 0155: max(updated_at) por empresa (frescura de tesis, context_read del screener).
+        Index("ix_facts_tenant_company_upd", "tenant_id", "company_id", text("updated_at DESC")),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
