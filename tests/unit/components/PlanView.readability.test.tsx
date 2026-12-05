@@ -52,6 +52,11 @@ describe('PlanView: lectura del plan en es-ES', () => {
         expect(out).toContain('Operación: Comprar');
         expect(out).not.toContain('Acción: Comprar');
     });
+    it('el importe de una sugerencia se rotula como reequilibrado, distinto de la aportación del mes', () => {
+        const out = text();
+        expect(out).toContain('Reequilibrio sugerido');
+        expect(out).toMatch(/Reequilibrio sugerido[^a-z]*500/);
+    });
     it('el detalle de una sugerencia por sector traduce el sector', () => {
         const out = text();
         expect(out).toContain('Tecnología está 80 puntos por debajo del objetivo');

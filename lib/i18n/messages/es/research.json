@@ -366,7 +366,8 @@
     "precedenceFallback": "tesis publicada vigente > motor publicable > tesis antigua > motor orientativo",
     "scenariosNote": "Los escenarios de abajo no son el valor justo canónico.",
     "viewCanonical": "Ver el valor justo canónico",
-    "viewValuation": "Ver la valoración y sus escenarios"
+    "viewValuation": "Ver la valoración y sus escenarios",
+    "expectedValueNote": "Valor esperado: media de los escenarios Bear, Base y Bull ponderada por su probabilidad. No es el escenario Base, que es otra cifra."
   },
   "dividends": {
     "title": "Dividendos",

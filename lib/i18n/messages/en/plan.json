@@ -78,7 +78,7 @@
     "current_pct": "Current weight",
     "deviation_pct": "Deviation",
     "action": "Action",
-    "amount_base": "Amount",
+    "amount_base": "Suggested rebalance",
     "quote_currency": "Quote currency",
     "base_currency": "Base currency",
     "as_of": "Date",
