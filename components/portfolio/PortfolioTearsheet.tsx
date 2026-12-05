@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Gauge, TrendingDown, Target } from 'lucide-react';
 import type { PortfolioTearsheet } from '@/lib/actions/portfolio.actions';
 import { useT, useFormat } from '@/lib/i18n/client';
+import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistory } from '@/lib/portfolio/risk-history';
 
 type Props = {
     tearsheet: PortfolioTearsheet | null;
@@ -36,10 +37,13 @@ export default function PortfolioTearsheet({ tearsheet }: Props) {
 
     // Sharpe null = N/D: sin signo que colorear; jamás verde por defecto.
     const sharpeColor = metrics.sharpe === null ? 'text-gray-400' : metrics.sharpe >= 0 ? 'text-green-400' : 'text-red-400';
+    // Con poco historial Sharpe y caída máxima no significan nada: se ocultan.
+    const enoughHistory = hasEnoughRiskHistory(metrics.n_observations);
+    const insufficient = ti('portfolio.tearsheetExtra.insufficientShort');
     const items = [
-        { label: 'Sharpe', value: formatMetric(metrics.sharpe), icon: Gauge, color: sharpeColor },
-        { label: ti('portfolio.tearsheet.maxDrawdown'), value: formatRatioPercent(metrics.max_drawdown), icon: TrendingDown, color: 'text-orange-400' },
-        { label: ti('portfolio.tearsheet.winRate'), value: formatRatioPercent(metrics.win_rate), icon: Target, color: 'text-blue-400' },
+        { label: 'Sharpe', value: enoughHistory ? formatMetric(metrics.sharpe) : insufficient, icon: Gauge, color: enoughHistory ? sharpeColor : 'text-gray-500', muted: !enoughHistory },
+        { label: ti('portfolio.tearsheet.maxDrawdown'), value: enoughHistory ? formatRatioPercent(metrics.max_drawdown) : insufficient, icon: TrendingDown, color: enoughHistory ? 'text-orange-400' : 'text-gray-500', muted: !enoughHistory },
+        { label: ti('portfolio.tearsheet.winRate'), value: formatRatioPercent(metrics.win_rate), icon: Target, color: 'text-blue-400', muted: false },
     ];
 
     return (
@@ -56,11 +60,16 @@ export default function PortfolioTearsheet({ tearsheet }: Props) {
                     {items.map((item) => (
                         <div key={item.label} className="text-center p-2 sm:p-3 bg-gray-900/50 rounded-lg">
                             <item.icon className={`h-6 w-6 mx-auto mb-2 ${item.color}`} />
-                            <div className="text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100">{item.value}</div>
+                            <div className={item.muted ? 'text-xs sm:text-sm font-medium tracking-tight break-words text-gray-400' : 'text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100'}>{item.value}</div>
                             <div className="text-xs text-gray-400">{item.label}</div>
                         </div>
                     ))}
                 </div>
+                {enoughHistory ? null : (
+                    <p className="mt-3 text-xs text-gray-400" data-testid="tearsheet-insufficient-history">
+                        {ti('portfolio.tearsheetExtra.insufficientNote', { n: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
+                    </p>
+                )}
                 <p className="mt-3 text-xs text-gray-500">
                     {ti('portfolio.tearsheetExtra.summaryLine', {
                         sessions: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.sessionOne') : ti('portfolio.tearsheetExtra.sessionMany', { n: metrics.n_observations }),
