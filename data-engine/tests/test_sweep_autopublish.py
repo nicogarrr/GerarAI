@@ -147,3 +147,12 @@ def test_sin_today_usa_la_fecha_de_hoy():
 
     assert svc.is_confirmed_catalyst(_cat(date=(date.today() + timedelta(days=1)).isoformat())) is True
     assert svc.is_confirmed_catalyst(_cat(date=(date.today() - timedelta(days=1)).isoformat())) is False
+
+
+def test_today_inyectado_manda_sobre_el_reloj_real():
+    far = date(2999, 1, 1)
+    item = _cat(date="2998-12-31")
+    assert svc.is_confirmed_catalyst(item) is True
+    assert svc.is_confirmed_catalyst(item, far) is False
+    assert svc.has_confirmed_catalyst([item]) is True
+    assert svc.has_confirmed_catalyst([item], far) is False
