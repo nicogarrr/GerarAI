@@ -231,3 +231,10 @@ def test_http_links_still_count_for_publisher_domain_and_uppercase_scheme_ok():
     items = {i["titulo"].split()[0]: i for i in novelties(db, a, now=NOW)["items"]}
     assert items["Zanzibar"]["n_publicadores"] == 1 and items["Zanzibar"]["url"] is None
     assert items["Quokka"]["url"] == "HTTPS://secure.com/a"
+
+
+def test_primary_with_http_url_is_confirmed_but_not_linked():
+    db, a, _ = _db()
+    _ev(db, a, "Filing Kestrel merger announced publicly", "http://www.sec.gov/Archives/k", source="SEC", days_ago=1)
+    item = novelties(db, a, now=NOW)["items"][0]
+    assert item["evidencia"] == EVIDENCE_CONFIRMED and item["url"] is None
