@@ -138,6 +138,16 @@ os.environ.update(_TEST_ISOLATED_ENV_DEFAULTS)
 
 
 @pytest.fixture(autouse=True)
+def clear_donor_cache_between_tests():
+    """La cache en proceso del donante no debe filtrar entre tests (BD distinta por test)."""
+    from app.services.shared_public_fundamentals import clear_donor_cache
+
+    clear_donor_cache()
+    yield
+    clear_donor_cache()
+
+
+@pytest.fixture(autouse=True)
 def isolate_local_dotenv():
     """Remove local delivery config from every test, regardless of import order."""
     saved = {key: os.environ.pop(key) for key in _TEST_ISOLATED_ENV_VARS if key in os.environ}
