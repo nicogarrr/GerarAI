@@ -38,6 +38,7 @@
     "ctaReviewChange": "Revisar cambio",
     "ctaReviewThesis": "Revisar tesis",
     "reviewPending": "Revisión pendiente · {date}",
+    "pendingCount": "{n} cambios pendientes",
     "dcaTitle": "Nivel DCA {level}X",
     "dcaInPortfolio": "Revisar la aportación a tu posición.",
     "dcaNotInPortfolio": "Valorar una entrada, después de revisar la tesis.",

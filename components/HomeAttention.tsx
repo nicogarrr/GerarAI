@@ -38,11 +38,14 @@ export default function HomeAttention() {
     const items = [
         ...(data?.thesis.items ?? []).map(item => ({ key: `thesis-${item.id}`, symbol: item.symbol,
             title: t(DIRECTION_KEYS[item.direction as keyof typeof DIRECTION_KEYS] ?? 'home.attention.direction.neutral'), detail: changeHeadlineCopy(item.summary, locale).text, detailNote: changeHeadlineCopy(item.summary, locale).note,
-            note: t('home.attention.reviewPending', { date: formatMarketDate(item.createdAt, undefined, undefined, locale) }), href: `/research/${encodeURIComponent(item.symbol)}?view=changes#thesis-change-${item.id}`, cta: t('home.attention.ctaReviewChange') })),
+            note: t('home.attention.reviewPending', { date: formatMarketDate(item.createdAt, undefined, undefined, locale) }), href: `/research/${encodeURIComponent(item.symbol)}?view=changes#thesis-change-${item.id}`, cta: t('home.attention.ctaReviewChange'),
+            // El endpoint agrupa por empresa (#6750): sin el contador visible,
+            // 605 cambios de una empresa parecían uno solo.
+            count: item.count ?? null as number | null })),
         ...(data?.dca.items ?? []).map(item => ({ key: item.id, symbol: item.symbol, title: t('home.attention.dcaTitle', { level: item.level }),
             detailNote: null, detail: item.inPortfolio ? t('home.attention.dcaInPortfolio') : t('home.attention.dcaNotInPortfolio'),
             note: `${t('home.attention.dcaNote', { threshold: item.threshold, date: formatMarketDate(item.signalDate, undefined, undefined, locale) })}${item.forming ? t('home.attention.dcaForming') : t('home.attention.dcaConfirmed')}`,
-            href: `/research/${encodeURIComponent(item.symbol)}?view=thesis`, cta: t('home.attention.ctaReviewThesis') })),
+            href: `/research/${encodeURIComponent(item.symbol)}?view=thesis`, cta: t('home.attention.ctaReviewThesis'), count: null as number | null })),
     ];
     const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
     const current = Math.min(page, pages - 1);
@@ -65,7 +68,7 @@ export default function HomeAttention() {
                 {data && items.length === 0 ? <p className="py-3 text-sm text-gray-400">{failed ? t('home.attention.emptyFiltered') : t('home.attention.empty')}</p> : null}
                 <ul className="space-y-3">
                     {items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(item => <li key={item.key} className="rounded-lg border border-gray-700 bg-gray-900/40 p-3">
-                        <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-white">{item.symbol}</span><span className="rounded border border-teal-800 px-2 py-0.5 text-xs text-teal-200">{item.title}</span></div>
+                        <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-white">{item.symbol}</span><span className="rounded border border-teal-800 px-2 py-0.5 text-xs text-teal-200">{item.title}</span>{typeof item.count === 'number' && item.count > 1 ? <span className="rounded border border-amber-800 px-2 py-0.5 text-xs text-amber-200">{t('home.attention.pendingCount', { n: item.count })}</span> : null}</div>
                         <p className="mt-2 break-words text-sm leading-relaxed text-gray-300">{item.detail}</p>
                         {item.detailNote ? <p className="mt-1 text-xs text-amber-300">{item.detailNote}</p> : null}
                         <p className="mt-2 text-xs text-gray-400">{item.note}</p>
