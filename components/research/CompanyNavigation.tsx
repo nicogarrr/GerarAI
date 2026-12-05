@@ -43,7 +43,7 @@ export function CompanyNavigation({ ticker, activeView, locale = 'es' }: { ticke
       {TABS.map((tab) => (
         <Link
           aria-current={activeTab === tab.key ? 'page' : undefined}
-          className={`inline-flex min-h-[44px] shrink-0 scroll-mx-2 items-center whitespace-nowrap rounded-t-lg border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors ${activeTab === tab.key ? 'border-teal-400 bg-surface-2/40 text-gray-50' : 'border-transparent text-gray-500 hover:bg-surface-2/30 hover:text-gray-200'}`}
+          className={`inline-flex min-h-[44px] shrink-0 scroll-mx-2 items-center whitespace-nowrap rounded-t-lg border-b-2 px-3 py-2.5 sm:px-3.5 text-sm font-medium transition-colors ${activeTab === tab.key ? 'border-teal-400 bg-surface-2/40 text-gray-50' : 'border-transparent text-gray-500 hover:bg-surface-2/30 hover:text-gray-200'}`}
           href={tabHref(ticker, tab.key)}
           key={tab.key}
           // Sin prefetch: las 6 pestañas entran en viewport a la vez y cada
