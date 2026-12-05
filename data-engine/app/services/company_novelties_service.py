@@ -48,6 +48,10 @@ SCAN_LIMIT = 600
 
 PRIMARY_HOST_SUFFIXES = ("sec.gov", "fcc.gov", "itu.int")
 PRIMARY_HOST_PREFIXES = ("investor.", "investors.", "ir.")
+# Agregadores: su URL es siempre el mismo dominio (medido en ASTS, 21-nov..5-dic:
+# 116 de 157 eventos en news.google.com), asi que el publicador es el campo
+# ``source`` (el medio real), no el dominio.
+AGGREGATOR_HOSTS = ("news.google.com", "google.com")
 
 EVIDENCE_CONFIRMED = "confirmado"
 EVIDENCE_REPORTED = "reportado"
@@ -77,9 +81,13 @@ def is_primary(url: str | None, sec_filing_identity: str | None = None) -> bool:
     return host.startswith(PRIMARY_HOST_PREFIXES)
 
 
+def _is_aggregator(host: str) -> bool:
+    return any(host == a or host.endswith("." + a) for a in AGGREGATOR_HOSTS)
+
+
 def _publisher_key(source: str, url: str | None) -> str:
     host = _host(url)
-    if host:
+    if host and not _is_aggregator(host):
         labels = host.split(".")
         return ".".join(labels[-2:]) if len(labels) >= 2 else host
     return "src:" + _normalized_source(source or "")

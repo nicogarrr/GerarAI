@@ -178,3 +178,27 @@ def test_publisher_count_breaks_ties_before_recency():
         _ev(db, a, "Antenna patent granted Tasmania office" + (" today" if h else ""), f"https://{n}.com/a", days_ago=6, hours=h)
     items = novelties(db, a, now=NOW)["items"]
     assert [i["n_publicadores"] for i in items] == [3, 2]
+
+
+def test_google_news_rows_use_source_name_as_publisher():
+    g = "https://news.google.com/rss/articles/"
+    assert classify_evidence([_m("Reuters", g + "1"), _m("CNBC", g + "2")]) == EVIDENCE_REPORTED
+    assert classify_evidence([_m("Reuters", g + "1"), _m("reuters", g + "2")]) == EVIDENCE_SINGLE
+    assert classify_evidence([_m("Reuters", g + "1"), _m("Yahoo", "https://finance.yahoo.com/x")]) == EVIDENCE_REPORTED
+    assert classify_evidence([_m("", g + "1"), _m("CNBC", g + "2")]) == EVIDENCE_SINGLE
+    assert is_primary(g + "1") is False
+
+
+def test_asts_like_mix_google_news_dominant():
+    """Mezcla tipo ASTS (host: google 116, yahoo 13, tikr 9...): sin colapsar google en un dominio."""
+    db, a, _ = _db()
+    g = "https://news.google.com/rss/articles/"
+    for i, (src, h) in enumerate([("Reuters", 0), ("CNBC", 1), ("Barrons", 2)]):
+        _ev(db, a, "Satellite launch BlueBird success announced" + (" today" * i), f"{g}{i}", source=src, days_ago=2, hours=h)
+    _ev(db, a, "Analyst raises price estimate Zanzibar", f"{g}9", source="MarketBeat", days_ago=1)
+    _ev(db, a, "Retail chatter about shares Quokka", "https://stocktwits.com/x", source="stocktwits", days_ago=1, hours=3)
+    out = novelties(db, a, now=NOW)
+    assert [(i["evidencia"], i["n_publicadores"]) for i in out["items"]] == [
+        (EVIDENCE_REPORTED, 3), (EVIDENCE_SINGLE, 1), (EVIDENCE_SINGLE, 1),
+    ]
+    assert sum(1 for i in out["items"] if i["evidencia"] == EVIDENCE_CONFIRMED) == 0
