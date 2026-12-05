@@ -1057,6 +1057,17 @@ def get_company(ticker: str, db: Session = Depends(get_db)) -> Company:
     return company
 
 
+@router.get("/{ticker}/data-depth")
+def company_data_depth(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Ejercicios, precios y transcripciones realmente guardados (medido, n/d con motivo)."""
+    from app.services.data_depth_service import data_depth
+
+    company = resolve_company(db, ticker)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return data_depth(db, company)
+
+
 @router.get("/{ticker}/facts", response_model=list[FinancialFactOut])
 def list_financial_facts(
     ticker: str,
