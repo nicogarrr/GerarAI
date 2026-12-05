@@ -363,10 +363,10 @@ def test_margin_cache_isolated_per_tenant(db, monkeypatch):
     monkeypatch.setattr(scm, "_margin_of_safety", counting)
     db.info["tenant_id"] = 1
     first = scm._margin_of_safety_cached(db)
-    assert first  # el tenant 1 ve el margen
+    assert calls["n"] == 1
     db.info["tenant_id"] = 2
-    second = scm._margin_of_safety_cached(db)
-    assert calls["n"] == 2  # el tenant 2 no hereda la cache del 1
+    scm._margin_of_safety_cached(db)
+    assert calls["n"] == 2  # otro tenant: no hereda la cache del 1
     db.info["tenant_id"] = 1
     third = scm._margin_of_safety_cached(db)
     assert calls["n"] == 2  # el tenant 1 sigue servido por SU cache
