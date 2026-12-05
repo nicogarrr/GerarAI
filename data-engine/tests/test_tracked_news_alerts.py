@@ -101,8 +101,26 @@ def test_gdelt_first_seen_is_not_claimed_as_publication_date(db):
     assert evaluate(db, now=NOW)["created"] == 1
     alert = db.scalar(select(ResearchAlert))
     assert "detectada por GDELT" in alert.message
+    # La salvedad de la fecha de GDELT si aparece cuando la deteccion es GDELT.
+    assert "la fecha de GDELT no es la fecha de publicación" in alert.message
     assert "publicó el" not in alert.message
     assert alert.metadata_["date_source"] == "gdelt_first_seen"
+
+
+def test_gdelt_caveat_only_when_detection_is_gdelt(db):
+    """La salvedad «la fecha de GDELT…» solo aparece en avisos detectados por GDELT.
+
+    En un aviso de RSS/IR/SEC esa frase inventaba una procedencia que la
+    noticia no tuvo (la fuente fechó el artículo)."""
+    t1, _, a, b = _setup(db)
+    _news(db, t1, a, "ASTS ITU filing", "https://publisher.example/rss")
+    _news(db, t1, b, "WATCH spectrum filing", "https://publisher.example/gdelt",
+          metadata={"connector": "gdelt", "date_source": "source", "source_headline": "WATCH spectrum filing"})
+    db.info["tenant_id"] = t1.id
+    assert evaluate(db, now=NOW)["created"] == 2
+    by_company = {alert.company_id: alert for alert in db.scalars(select(ResearchAlert)).all()}
+    assert "GDELT" not in by_company[a.id].message
+    assert "la fecha de GDELT no es la fecha de publicación" in by_company[b.id].message
 
 
 def test_manual_or_unattributed_news_does_not_auto_alert(db):
@@ -216,21 +234,30 @@ def test_alert_in_english_for_user_with_english_saved(db, monkeypatch):
         t1.metadata_ = {"language": "en"}
         db.commit()
         _news(db, t1, a, "ASTS ITU filing submitted", "https://publisher.example/asts")
+        _news(db, t1, b, "WATCH spectrum filing", "https://publisher.example/watch-gdelt",
+              metadata={"connector": "gdelt", "date_source": "source", "source_headline": "WATCH spectrum filing"})
         _news(db, t2, a, "ASTS acquisition report", "https://publisher.example/other")
         db.info["tenant_id"] = t1.id
         evaluate(db, now=NOW)
-        english = db.scalars(select(ResearchAlert)).one()
+        english = db.scalars(select(ResearchAlert).where(ResearchAlert.company_id == a.id)).one()
+        english_gdelt = db.scalars(select(ResearchAlert).where(ResearchAlert.company_id == b.id)).one()
         db.info["tenant_id"] = t2.id
         evaluate(db, now=NOW)
         spanish = db.scalars(select(ResearchAlert)).one()
         assert english.title == "News about ASTS: ASTS ITU filing submitted"
+        # Fuente RSS: el aviso no habla de GDELT, una procedencia que no tuvo.
         assert english.message == (
             "Article from publisher.example, dated Sep 27, 2026 by publisher.example: ASTS ITU filing submitted. "
-            "Check the source; the GDELT date is not the publication date and the headline alone does not confirm the facts."
+            "Check the source; the headline alone does not confirm the facts."
         )
         assert english.metadata_["language"] == "en"
+        # La salvedad de la fecha de GDELT si aparece (tambien en ingles)
+        # cuando la deteccion es GDELT.
+        assert "detected by GDELT" in english_gdelt.message
+        assert "the GDELT date is not the publication date" in english_gdelt.message
         assert spanish.title == "Noticia sobre ASTS: ASTS acquisition report"
         assert spanish.message.startswith("Artículo de publisher.example, fechada el 27 sept 2026 por publisher.example")
+        assert "GDELT" not in spanish.message
         assert "language" not in spanish.metadata_
     finally:
         monkeypatch.delenv("I18N_GENERATION_ENABLED")

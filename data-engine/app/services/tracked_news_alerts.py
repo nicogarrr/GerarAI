@@ -64,17 +64,22 @@ def _copy(language: str, ticker: str, headline: str, source: str, day: str, gdel
     """(titulo, mensaje) del aviso en el idioma guardado del usuario; espanol por defecto."""
     # Fecha legible («3 nov 2026» / «Nov 3, 2026»): ISO crudo en un aviso es un bug (auditoría F1).
     day = readable_date(day, language)
+    # La salvedad de la fecha de GDELT solo aplica a noticias detectadas por
+    # GDELT: en un aviso de RSS/IR/SEC hablar de «la fecha de GDELT» era un
+    # dato inventado sobre la procedencia (la fuente fechó el artículo).
     if language == "en":
         date_phrase = f"detected by GDELT on {day}" if gdelt else f"dated {day} by {source}"
+        caveat = ("the GDELT date is not the publication date and "
+                  if gdelt else "")
         return (f"News about {ticker}: {headline}"[:300],
                 f"Article from {source}, {date_phrase}: {headline}. "
-                "Check the source; the GDELT date is not the publication date "
-                "and the headline alone does not confirm the facts.")
+                f"Check the source; {caveat}the headline alone does not confirm the facts.")
     date_phrase = f"detectada por GDELT el {day}" if gdelt else f"fechada el {day} por {source}"
+    caveat = ("la fecha de GDELT no es la fecha de publicación y "
+              if gdelt else "")
     return (f"Noticia sobre {ticker}: {headline}"[:300],
             f"Artículo de {source}, {date_phrase}: {headline}. "
-            "Revisa la fuente; la fecha de GDELT no es la fecha de publicación "
-            "y el titular no confirma por sí solo los hechos.")
+            f"Revisa la fuente; {caveat}el titular no confirma por sí solo los hechos.")
 
 
 def _fingerprint(tenant_id: int, company_id: int, url: str) -> str:
