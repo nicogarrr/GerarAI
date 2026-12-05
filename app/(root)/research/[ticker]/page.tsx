@@ -82,6 +82,8 @@ import { CompanyHeaderQuoteSkeleton } from '@/components/research/CompanyHeaderQ
 import { ChangesSinceVisit } from '@/components/research/ChangesSinceVisit';
 import { CompanyNovelties } from '@/components/research/CompanyNovelties';
 import { DocumentsList } from '@/components/research/DocumentsList';
+import { CompanyEventsPanel } from '@/components/research/CompanyEventsPanel';
+import { getCompanyEventsHub } from '@/lib/actions/company-events.actions';
 import { ChangesFeed } from '@/components/research/ChangesFeed';
 import { DeferredResearchSection } from '@/components/research/DeferredResearchSection';
 import { DeferredAnalystTargets, DeferredAnalystHistory } from '@/components/research/DeferredAnalystPanels';
@@ -2128,6 +2130,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     ];
   } else {
     sections = [
+      await optionalSection('eventos', t('research.fichaSecEventos'), async () => <CompanyEventsPanel data={await getCompanyEventsHub(ticker)} locale={locale} />),
       { id: 'documentos', title: t('research.fichaSecDocumentos'), node: await buildDocumentsContent() },
       await optionalSection('fuentes', t('research.fichaSecFuentes'), buildSourcesSection),
       { id: 'chat', title: t('research.fichaSecChat'), node: await buildChatSection() },

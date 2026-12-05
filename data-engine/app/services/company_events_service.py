@@ -432,6 +432,12 @@ class CompanyEventsService:
         values = recent.get(name) or []
         return values[index] if index < len(values) else None
 
+    @staticmethod
+    def _items(value: Any) -> str | None:
+        """Items del 8-K tal como los da EDGAR (p. ej. "2.02,9.01"); vacío o no texto = None, nunca inventado."""
+        text = value.strip() if isinstance(value, str) else ""
+        return text or None
+
     def _unverifiable_filing_dates(self, payload: dict[str, Any]) -> set[int]:
         recent = (payload.get("filings") or {}).get("recent") or {}
         today = _utcnow().date()
@@ -471,6 +477,7 @@ class CompanyEventsService:
                     "form": str(form),
                     "filed_at": self._column(recent, "filingDate", index),
                     "period": self._column(recent, "reportDate", index),
+                    "items": self._items(self._column(recent, "items", index)),
                     "accession": str(accession),
                     "url": url,
                     "source": "SEC EDGAR",

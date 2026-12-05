@@ -8697,6 +8697,17 @@
             "title": "Form",
             "type": "string"
           },
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
           "period": {
             "anyOf": [
               {

@@ -252,3 +252,26 @@ def test_stored_timeline_omite_filas_sin_fuente(db):
     db.commit()
     out = stored_timeline_events(db, company, date(2026, 1, 1), date(2026, 12, 31))
     assert out == []
+
+
+def test_map_submissions_lleva_los_items_del_8k_tal_como_los_da_edgar(db):
+    service = CompanyEventsService(db)
+    payload = {"filings": {"recent": {
+        "accessionNumber": ["0000320193-26-000001", "0000320193-26-000002", "0000320193-26-000003", "0000320193-26-000004"],
+        "form": ["8-K", "8-K", "10-Q", "8-K"],
+        "primaryDocument": ["a.htm", "b.htm", "c.htm", "d.htm"],
+        "filingDate": ["2026-08-01", "2026-08-02", "2026-08-03", "2026-08-04"],
+        "reportDate": ["2026-08-01", "2026-08-02", "2026-06-30", "2026-08-04"],
+        "items": [" 5.07,9.01 ", "", "2.02", 7],
+    }}}
+    items = service._map_submissions("320193", payload, "AAPL", 10)
+    assert [i["items"] for i in items] == ["5.07,9.01", None, "2.02", None]
+
+
+def test_map_submissions_sin_columna_items_no_inventa_items(db):
+    service = CompanyEventsService(db)
+    payload = {"filings": {"recent": {
+        "accessionNumber": ["0000320193-26-000001"], "form": ["8-K"], "primaryDocument": ["a.htm"],
+        "filingDate": ["2026-08-01"], "reportDate": ["2026-08-01"],
+    }}}
+    assert service._map_submissions("320193", payload, "AAPL", 10)[0]["items"] is None

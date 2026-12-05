@@ -63,6 +63,7 @@ class FilingItemOut(BaseModel):
     form: str
     filed_at: str | None = None
     period: str | None = None
+    items: str | None = None
     accession: str
     url: str
     source: str
