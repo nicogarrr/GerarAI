@@ -136,7 +136,27 @@ def _declared_distributions(pyproject_text: str | None = None) -> set[str]:
         name = re.split(r"[>=<~!;\[ ]", req, maxsplit=1)[0].strip()
         if name:
             names.add(_pep503(name))
+            # fakeredis[lua] instala lupa: un extra de la dependencia tambien
+            # deja instaladas sus distribuciones (resueltas en uv.lock).
+            for extra in _extras_de(req):
+                names |= _deps_del_extra(name, extra)
     return names
+
+
+def _extras_de(req: str) -> list[str]:
+    m = re.match(r"[^\[;>=<~! ]+\[([^\]]*)\]", req.strip())
+    return [e.strip() for e in m.group(1).split(",") if e.strip()] if m else []
+
+
+def _deps_del_extra(dist: str, extra: str) -> set[str]:
+    lock = ENGINE_ROOT / "uv.lock"
+    if not lock.is_file():
+        return set()
+    for pkg in tomllib.loads(lock.read_text(encoding="utf-8")).get("package", []):
+        if _pep503(pkg.get("name", "")) == _pep503(dist):
+            deps = pkg.get("optional-dependencies", {}).get(extra, [])
+            return {_pep503(d["name"]) for d in deps}
+    return set()
 
 
 def _importorskip_targets() -> dict[str, list[str]]:
@@ -279,3 +299,17 @@ def test_el_walker_ast_pilla_alias_y_no_literales(tmp_path):
     literal, nonliteral = _importorskip_en(archivo)
     assert literal == ["redis"]
     assert len(nonliteral) == 1 and "importorskip(MOD)" in nonliteral[0]
+
+
+def test_extra_con_corchetes_declara_sus_distribuciones_transitivas():
+    # fakeredis[lua] deja instalado lupa (uv.lock): el importorskip("lupa") de
+    # test_new_account_thesis_quota no es un skip silencioso en CI.
+    sintetico = (
+        '[project]\nname = "x"\ndependencies = []\n'
+        '[project.optional-dependencies]\ntest = ["fakeredis[lua]>=2.20,<3"]\n'
+    )
+    declared = _declared_distributions(sintetico)
+    assert {"fakeredis", "lupa"} <= declared
+    # Sin extra no se cuela nada transitivo.
+    sin = sintetico.replace("fakeredis[lua]", "fakeredis")
+    assert "lupa" not in _declared_distributions(sin)
