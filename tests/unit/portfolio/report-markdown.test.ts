@@ -37,6 +37,18 @@ describe('informe de cartera (markdown)', () => {
         expect(md).toMatch(/Rentabilidad \| N\/D/);
         expect(md).toMatch(/Ganancia\/pérdida \| N\/D/);
     });
+    it('G/P es N/D si el coste es 0 aunque el % sea finito (condición cost > 0 aislada)', () => {
+        const md = build(summary({ holdings: [holding({ cost: 0, gain: 500, gainPercent: 50 })] }));
+        const cells = md.split('\n').find((l) => l.startsWith('| AAPL'))!.split('|').map((c) => c.trim());
+        expect(cells.slice(7, 9)).toEqual(['N/D', 'N/D']);
+    });
+    it('G/P es N/D si el % no es finito aunque el coste sea > 0 (condición isFinite aislada)', () => {
+        for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+            const md = build(summary({ holdings: [holding({ cost: 1000, gain: 500, gainPercent: bad })] }));
+            const cells = md.split('\n').find((l) => l.startsWith('| AAPL'))!.split('|').map((c) => c.trim());
+            expect(cells.slice(7, 9)).toEqual(['N/D', 'N/D']);
+        }
+    });
     it('un tearsheet que no está ok no se usa aunque traiga métricas', () => {
         const t = { ...tearsheet(60), status: 'insufficient_data' as const };
         const md = build(summary(), t);

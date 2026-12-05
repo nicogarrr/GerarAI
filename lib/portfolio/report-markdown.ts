@@ -9,7 +9,8 @@ import type { PortfolioHolding, PortfolioSummary, PortfolioTearsheet } from '@/l
  * motivo; nunca se rellena ni se estima. El PDF lo maqueta buildMemoPdf.
  */
 
-/** Mismo mínimo que la pantalla para mostrar Sharpe y caída máxima. */
+/** Mismo mínimo que la pantalla (30). Constante propia: no se comparte con #6870 hasta que ese PR entre en main.
+ * Sirve para mostrar Sharpe y caída máxima. */
 export const MIN_SESSIONS_FOR_RISK_METRICS = 30;
 
 const cell = (text: string) => text.replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
