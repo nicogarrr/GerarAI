@@ -393,7 +393,12 @@ def credentials(db: Session, settings: Settings) -> tuple[str, str, str, int]:
 
 
 def import_report(db: Session, xml: str, account_id: str, revision: int, *, receipt_id: int | None = None) -> dict:
-    report_date = check_report(xml, account_id)
+    try:
+        report_date = check_report(xml, account_id)
+    except SyncError as exc:
+        if exc.kind == "not_ready":
+            _stamp_period(db, receipt_id, xml)
+        raise
     row = connection(db, lock=True)
     if not row or not row.enabled or row.revision != revision:
         raise SyncError("connection_changed", "La conexión cambió durante la descarga. No se ha importado nada.")
@@ -450,6 +455,124 @@ def import_report(db: Session, xml: str, account_id: str, revision: int, *, rece
     return view(db)
 
 
+# Tras este tiempo seguido en not_ready, la espera deja de ser "IBKR aun
+# prepara la PyG" y pasa a ser un atasco: se avisa con la verdad y se baja a un
+# intento al dia (el sync programado) en vez de martillear la Flex Web API.
+NOT_READY_STALL = timedelta(hours=24)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def not_ready_streak(db: Session, tenant_id: int, revision: int) -> tuple[int, datetime | None]:
+    """(intentos seguidos en not_ready, inicio del primero) para esa revision.
+
+    Cuenta los receipts mas recientes con result=error y error_code=not_ready
+    de la MISMA revision, hasta el primero que sea otra cosa. Un intento en
+    curso (running) no corta la racha ni suma. Sin migracion: se deriva del
+    historial, que ya es append-only.
+    """
+    rows = db.execute(
+        select(IBKRSyncReceipt.result, IBKRSyncReceipt.error_code, IBKRSyncReceipt.started_at)
+        .where(IBKRSyncReceipt.tenant_id == tenant_id, IBKRSyncReceipt.revision == revision)
+        .order_by(IBKRSyncReceipt.id.desc())
+        .limit(500)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    count, first = 0, None
+    for result, error_code, started_at in rows:
+        if result == "running":
+            continue
+        if result == "error" and error_code == "not_ready":
+            count += 1
+            first = started_at
+            continue
+        break
+    return count, (_aware(first) if first is not None else None)
+
+
+def not_ready_stalled(db: Session, tenant_id: int, revision: int, *, now: datetime | None = None) -> bool:
+    _, first = not_ready_streak(db, tenant_id, revision)
+    return first is not None and (now or datetime.now(UTC)) - first >= NOT_READY_STALL
+
+
+def stalled_message(count: int, first: datetime, statement_date: date | None) -> str:
+    last_valid = (
+        f"el último extracto válido es del {statement_date:%d/%m/%Y}"
+        if statement_date
+        else "todavía no hay ningún extracto válido"
+    )
+    return (
+        f"IBKR no entrega la PyG del extracto desde el {first:%d/%m/%Y} ({count} intentos seguidos). "
+        f"Conservamos los datos anteriores; {last_valid}. "
+        "Se reintenta una vez al día. Si persiste, revisa la consulta Flex o contacta con IBKR."
+    )
+
+
+def statement_period(xml: str) -> tuple[date | None, date | None]:
+    """fromDate/toDate del FlexStatement, o (None, None) si no se pueden leer.
+
+    Mejor esfuerzo para diagnostico: nunca lanza, no valida nada.
+    """
+    try:
+        root = DefusedElementTree.fromstring(xml)
+        statement = next(e for e in root.iter() if e.tag.rsplit("}", 1)[-1] == "FlexStatement")
+    except Exception:  # noqa: BLE001
+        return None, None
+
+    def _day(name: str) -> date | None:
+        raw = statement.attrib.get(name, "").split(";", 1)[0]
+        try:
+            return date.fromisoformat(raw) if "-" in raw else datetime.strptime(raw, "%Y%m%d").date()
+        except ValueError:
+            return None
+
+    return _day("fromDate"), _day("toDate")
+
+
+_ACCOUNT_LIKE = re.compile(r"\b[A-Za-z]{1,3}\d{5,}\b")
+
+
+def not_ready_message(xml: str) -> str | None:
+    """Texto del <Message> de IBKR que dice que el P/L no esta listo.
+
+    Solo ese mensaje (no el resto del XML), normalizado, sin identificadores
+    tipo cuenta y recortado a 300 caracteres: sin importes ni credenciales.
+    """
+    try:
+        root = DefusedElementTree.fromstring(xml)
+    except Exception:  # noqa: BLE001
+        return None
+    for element in root.iter():
+        if element.tag.rsplit("}", 1)[-1] != "Message":
+            continue
+        text_ = " ".join(" ".join(element.itertext()).split())
+        if "realized p/l is not ready" in text_.lower():
+            return _ACCOUNT_LIKE.sub("[cuenta]", text_)[:300]
+    return None
+
+
+def _stamp_period(db: Session, receipt_id: int | None, xml: str) -> None:
+    """Guarda en el receipt en curso el periodo del XML rechazado.
+
+    Se confirma ya: record_failure empieza con rollback y lo perderia.
+    """
+    if receipt_id is None:
+        return
+    receipt = db.scalar(select(IBKRSyncReceipt).where(IBKRSyncReceipt.id == receipt_id))
+    if receipt is None or receipt.result != "running":
+        return
+    start, end = statement_period(xml)
+    message = not_ready_message(xml)
+    if start is None and end is None and message is None:
+        return
+    receipt.period_start, receipt.period_end = start, end
+    if message is not None:
+        receipt.counts = {**dict(receipt.counts or {}), "ibkr_message": message}
+    db.commit()
+
+
 def record_failure(db: Session, *, revision: int | None, receipt_id: int | None = None,
                    error_code: str = "sync_failed") -> None:
     """Only the connection revision that started the failed request may change.
@@ -466,14 +589,23 @@ def record_failure(db: Session, *, revision: int | None, receipt_id: int | None 
             receipt.result = "error"
             receipt.error_code = error_code if error_code in ERROR_KINDS else "sync_failed"
             receipt.finished_at = datetime.now(UTC)
+            db.flush()
+            if receipt.error_code == "not_ready":
+                streak, _ = not_ready_streak(db, receipt.tenant_id, revision)
+                receipt.counts = {**dict(receipt.counts or {}), "not_ready_streak": streak}
     row = connection(db, lock=True)
     if row and row.enabled and row.revision == revision:
         row.last_attempt_at = datetime.now(UTC)
         row.status = "error"
-        row.message = (
-            "IBKR aún prepara la PyG del extracto. Conservamos los datos anteriores; "
-            "se reintentará en la próxima sincronización."
-            if error_code == "not_ready"
-            else "No se pudo sincronizar. Conservamos los datos anteriores; revisa la conexión y vuelve a intentarlo."
-        )
+        if error_code == "not_ready":
+            streak, first = not_ready_streak(db, row.tenant_id, revision)
+            if first is not None and datetime.now(UTC) - first >= NOT_READY_STALL:
+                row.message = stalled_message(streak, first, row.statement_date)
+            else:
+                row.message = (
+                    "IBKR aún prepara la PyG del extracto. Conservamos los datos anteriores; "
+                    "se reintentará en la próxima sincronización."
+                )
+        else:
+            row.message = "No se pudo sincronizar. Conservamos los datos anteriores; revisa la conexión y vuelve a intentarlo."
     db.commit()
