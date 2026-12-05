@@ -182,6 +182,19 @@ def test_message_and_traceback_are_redacted_and_bounded(factory):
     assert row.traceback.endswith("t" * 100)  # se conserva el final (la causa)
 
 
+def test_traceback_keeps_the_tail_and_message_keeps_the_head(factory):
+    assert _rec(
+        factory,
+        message="CABEZA" + "m" * 900 + "COLA",
+        traceback_text="CABEZA" + "t" * 20000 + "COLA",
+    )
+    (row,) = _rows(factory)
+    assert row.traceback.endswith("COLA") and "CABEZA" not in row.traceback
+    assert len(row.traceback) == ee.MAX_TRACEBACK
+    assert row.message.startswith("CABEZA") and "COLA" not in row.message
+    assert len(row.message) == ee.MAX_MESSAGE
+
+
 def test_invalid_component_and_missing_route(factory):
     assert _rec(factory, component="mobile") is False
     assert _rows(factory) == []
