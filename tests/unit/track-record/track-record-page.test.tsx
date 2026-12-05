@@ -111,3 +111,17 @@ describe('/track-record', () => {
         expect(markup).not.toMatch(/\d\s*%/);
     });
 });
+
+describe('i18n: emptyTitle ajenos intactos', () => {
+    it('solo cambia el de trackRecordPage; las otras 5 pantallas conservan su texto', () => {
+        const expected: Record<string, string[]> = {
+            es: ['Aún no hay tesis con 6 o 12 meses cumplidos.', 'Todavía no hay ninguna empresa con research.', 'Sin eventos de noticias todavía.', 'Aún no hay lecciones de decisiones.', 'Sin operaciones simuladas para esta empresa.', 'Todavía no hay hechos financieros persistidos.'],
+            en: ['No theses have reached 6 or 12 months yet.', 'There are no companies with research yet.', 'No news events yet.', 'No decision lessons yet.', 'No paper trades for this company.', 'There are no stored financial facts yet.'],
+        };
+        for (const lang of ['es', 'en']) {
+            const src = readFileSync(`lib/i18n/messages/${lang}/research.json`, 'utf8');
+            const values = [...src.matchAll(/"emptyTitle": "([^"]*)"/g)].map((m) => m[1]);
+            expect(values).toEqual(expected[lang]);
+        }
+    });
+});
