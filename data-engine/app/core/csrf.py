@@ -39,7 +39,14 @@ _EXCLUDED_PATH_PREFIXES = (
 #   Antes NO estaba exenta y el middleware respondia 403 a TODAS las pruebas
 #   de vinculacion del bot: la vinculacion de Telegram nunca funcionaba en la
 #   app real (los tests montaban el router suelto, sin este middleware).
-_EXCLUDED_METHOD_PATHS = frozenset({("POST", "/api/telegram/link-proof")})
+_EXCLUDED_METHOD_PATHS = frozenset(
+    {
+        ("POST", "/api/telegram/link-proof"),
+        # Errores del navegador (sendBeacon no puede llevar cabeceras): ruta sin
+        # auth ni datos, con tope de 8KB y limite por IP.
+        ("POST", "/api/client-errors"),
+    }
+)
 
 
 # Secreto de respaldo por proceso (solo dev/test): en produccion la config

@@ -20,7 +20,11 @@ class RawBodyMiddleware:
         max_body_bytes: int = 10 * 1024 * 1024,
         max_body_bytes_by_prefix: dict[str, int] | None = None,
         max_unsigned_body_bytes: int | None = None,
+        max_body_bytes_cap_by_path: dict[str, int] | None = None,
     ):
+        # Topes EXACTOS por ruta que bajan (no suben) el limite, para rutas
+        # publicas pequenas (p. ej. /api/client-errors: 8KB).
+        self.max_body_bytes_cap_by_path = max_body_bytes_cap_by_path or {}
         self.max_unsigned_body_bytes = max_unsigned_body_bytes
         self.app = app
         self.max_body_bytes = max_body_bytes
@@ -47,6 +51,9 @@ class RawBodyMiddleware:
         # la auth lo rechace. Se le aplica un tope pequeno.
         if self.max_unsigned_body_bytes is not None and not _signed_by_bridge(scope):
             limit = min(limit, self.max_unsigned_body_bytes)
+        cap = self.max_body_bytes_cap_by_path.get(str(scope.get("path") or ""))
+        if cap is not None:
+            limit = min(limit, cap)
         chunks: list[bytes] = []
         total = 0
         message: dict[str, Any] = await receive()

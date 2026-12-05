@@ -3670,3 +3670,7 @@ class ErrorEvent(Base, TimestampMixin):
     count: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(20), default="nuevo")
     pr_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Solo errores del front: ultimo build (SHA), clase de dispositivo y digest.
+    build: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    ua_class: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    digest: Mapped[str | None] = mapped_column(String(64), nullable=True)

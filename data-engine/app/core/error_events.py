@@ -30,6 +30,7 @@ MAX_MESSAGE = 500
 MAX_TRACEBACK = 8000
 MAX_ROUTE = 300
 MAX_INFLIGHT = 8
+_META = ("build", "ua_class", "digest")
 
 _inflight = threading.BoundedSemaphore(MAX_INFLIGHT)
 dropped = 0
@@ -50,6 +51,9 @@ def record_error_event(
     route: str | None = None,
     session_factory=None,
     now: datetime | None = None,
+    build: str | None = None,
+    ua_class: str | None = None,
+    digest: str | None = None,
 ) -> bool:
     """Upsert de una ocurrencia. True si quedo escrita; nunca lanza."""
     from app.models.entities import ErrorEvent
@@ -64,6 +68,9 @@ def record_error_event(
         "message": redact_secrets(message)[:MAX_MESSAGE],
         "traceback": redact_secrets(traceback_text)[-MAX_TRACEBACK:],
     }
+    for name, value, size in (("build", build, 40), ("ua_class", ua_class, 10), ("digest", digest, 64)):
+        if value:
+            values[name] = value[:size]
     signature = make_signature(component, error_type, fingerprint)
     try:
         if session_factory is None:
@@ -86,6 +93,7 @@ def _bump(db: Session, model, signature: str, values: dict[str, Any], when: date
             message=values["message"],
             traceback=values["traceback"],
             status=case((model.status == "resuelto", "nuevo"), else_=model.status),
+            **{k: values[k] for k in _META if k in values},
         )
     )
     return result.rowcount
