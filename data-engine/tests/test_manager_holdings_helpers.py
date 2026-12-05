@@ -113,11 +113,11 @@ def _add_manager(db):
     return manager
 
 
-def _add(db, manager, period, accession, cusip=CUSIP, shares=100, filing=None, put_call="", cls="COM"):
+def _add(db, manager, period, accession, cusip=CUSIP, shares=100, filing=None, put_call="", cls="COM", undated=False):
     db.add(
         ManagerHolding(
             manager_id=manager.id, accession_number=accession, report_date=period,
-            filing_date=filing or period, name_of_issuer="APPLE INC", title_of_class=cls,
+            filing_date=None if undated else (filing or period), name_of_issuer="APPLE INC", title_of_class=cls,
             cusip=cusip, value_usd_thousands=Decimal(shares), shares=Decimal(shares),
             share_type="SH", put_call=put_call,
         )
