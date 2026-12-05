@@ -88,6 +88,31 @@ class CompanyFilingsOut(BaseModel):
     note: str | None = None
 
 
+class MaterialDocOut(BaseModel):
+    kind: str
+    label: str
+    exhibit: str
+    url: str
+
+
+class ResultsMaterialItemOut(BaseModel):
+    status: str
+    filed_at: str | None = None
+    filing_url: str | None = None
+    accession: str | None = None
+    form: str | None = None
+    period_label: str | None = None
+    documents: list[MaterialDocOut] = []
+
+
+class CompanyResultsMaterialsOut(BaseModel):
+    ticker: str
+    as_of: str
+    status: str
+    items: list[ResultsMaterialItemOut]
+    source: str
+
+
 class TimelineEventOut(BaseModel):
     id: str
     date: str
@@ -191,3 +216,25 @@ async def get_company_filings(ticker: str, db: Session = Depends(get_db)) -> Any
         return run_from_any_context(CompanyEventsService(db).get_filings(company))
 
     return await run_in_threadpool(_filings)
+
+
+@router.get("/{ticker}/results-materials", response_model=CompanyResultsMaterialsOut)
+async def get_company_results_materials(
+    ticker: str, limit: int = Query(default=6, ge=1, le=8), db: Session = Depends(get_db)
+) -> Any:
+    """Notas y presentaciones de los ultimos resultados (8-K Item 2.02), leidas de EDGAR bajo demanda.
+
+    Solo enlaza el documento de la SEC cuyo propio texto confirma el periodo. Un fallo de la SEC es
+    ``no_disponible``, nunca "sin material". Cache en memoria por filing (24 h si es definitivo).
+    """
+    from app.services.connectors.sec import SECClient
+    from app.services.earnings_materials_service import history_materials
+
+    company = await run_in_threadpool(resolve_company, db, ticker)
+    if company is None:
+        raise HTTPException(status_code=404, detail=ui_error(404, "company_not_found_ticker", ticker=ticker).detail)
+    result = await history_materials(
+        sec=SECClient(), ticker=company.ticker, today=local_today(), limit=limit,
+        entity_name=company.name, exchange=company.exchange,
+    )
+    return {"ticker": company.ticker, "as_of": local_today().isoformat(), "source": "SEC EDGAR (8-K Item 2.02, anexos EX-99)", **result}

@@ -25,6 +25,7 @@ Reglas (comprobadas con 8-K reales de TSLA, META y ASTS el 21-oct-2026):
 from __future__ import annotations
 
 import asyncio
+import calendar
 import json
 import logging
 import re
@@ -414,3 +415,167 @@ async def materials_for_events(events: list[dict[str, Any]], today: date, *, sec
         for task in not_done:
             task.cancel()
     return dict(out)
+
+
+# ---------------------------------------------------------------------------
+# Historico por empresa (bajo demanda, sin calendario): ultimos 8-K Item 2.02.
+# ---------------------------------------------------------------------------
+HISTORY_MAX_RESULTS = 8
+# Un comunicado informa del trimestre recien cerrado: el cierre declarado cae 0-135 dias antes de presentarlo.
+# Una comparativa del año previo (~365 dias) o una fecha lejana no sirve de periodo.
+PERIOD_MAX_AGE_DAYS = 135
+
+
+def results_filings(submissions: dict[str, Any], limit: int, today: date) -> list[dict[str, str]]:
+    """8-K / 8-K/A con Item 2.02, mas recientes primero, ya presentados; un solo filing por fecha (la forma base gana)."""
+    recent = (submissions.get("filings") or {}).get("recent") or {}
+    by_date: dict[str, dict[str, str]] = {}
+    for index, form in enumerate(recent.get("form") or []):
+        if form not in ("8-K", "8-K/A"):
+            continue
+        items = [i.strip() for i in str(_col(recent, "items", index) or "").split(",")]
+        if "2.02" not in items:
+            continue
+        try:
+            filed = date.fromisoformat(str(_col(recent, "filingDate", index)))
+        except ValueError:
+            continue
+        accession = str(_col(recent, "accessionNumber", index) or "")
+        if not accession or filed > today:
+            continue
+        key = filed.isoformat()
+        current = by_date.get(key)
+        if current is None or (form == "8-K" and current["form"] != "8-K"):
+            by_date[key] = {"accession": accession, "filed_at": key, "form": str(form)}
+    return sorted(by_date.values(), key=lambda f: f["filed_at"], reverse=True)[: max(0, limit)]
+
+
+def declared_period_label(head_html: str, filed: date) -> str | None:
+    """``Mon/YYYY`` del cierre que el propio documento declara ("quarter ended September 30, 2026"), o None.
+
+    Solo vale un cierre entre 0 y ``PERIOD_MAX_AGE_DAYS`` dias antes de la presentacion.
+    """
+    text = _text(head_html)[:6000].lower()
+    abbr = [m[:3] for m in _MONTHS]
+    for match in _ENDED_RE.finditer(text):
+        name, year = match.group(1), int(match.group(2))
+        if name not in _MONTHS:
+            continue
+        month = _MONTHS.index(name) + 1
+        end = date(year, month, calendar.monthrange(year, month)[1])
+        # El cierre declarado es el dia exacto ("september 30"); el fin de mes es una cota segura para la ventana.
+        if 0 <= (filed - end).days <= PERIOD_MAX_AGE_DAYS:
+            return f"{abbr[month - 1].title()}/{year}"
+    return None
+
+
+async def resolve_filing_materials(*, sec: Any, cik: str, filing: dict[str, str]) -> dict[str, Any] | None:
+    """Nota y presentacion de UN 8-K de resultados. ``None`` = incompleto, no memorizar.
+
+    El periodo no viene del calendario: lo declara la nota de prensa del propio filing y con ese
+    cierre se confirma cada anexo (``check_period``). Sin periodo declarado no se enlaza nada.
+    """
+    filed = date.fromisoformat(filing["filed_at"])
+    base = sec.filing_index_url(cik, filing["accession"])
+    index_url = f"{base}{filing['accession']}-index.htm"
+    extra = {"accession": filing["accession"], "form": filing["form"]}
+    try:
+        raw, _ = await sec.filing_document(index_url)
+    except Exception as exc:  # noqa: BLE001 - fallo de transporte != ausencia
+        logger.warning("materiales historico: indice %s fallo: %s", index_url, exc)
+        return _result("no_disponible", filed_at=filing["filed_at"], filing_url=index_url, **extra)
+    heads: list[tuple[dict[str, str], str]] = []
+    incomplete = False
+    for exhibit in parse_filing_index(raw.decode("utf-8", "replace"))[:MAX_EXHIBITS_PER_FILING]:
+        url = f"{base}{exhibit['filename']}"
+        try:
+            doc = await sec.filing_document_head(url, HEAD_BYTES)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("materiales historico: exhibit %s fallo: %s", url, exc)
+            incomplete = True
+            continue
+        heads.append(({**exhibit, "url": url}, doc.decode("utf-8", "replace")[:HEAD_CHARS]))
+    label = next(
+        (lab for ex, head in heads if classify_exhibit(head) == "nota_prensa" and (lab := declared_period_label(head, filed))),
+        None,
+    )
+    if label is None:
+        if incomplete:
+            return None
+        return _result("periodo_no_verificado", filed_at=filing["filed_at"], filing_url=index_url, **extra)
+    documents = []
+    for exhibit, head in heads:
+        if check_period(head, label) != "confirmado":
+            continue
+        kind = classify_exhibit(head)
+        documents.append({"kind": kind, "label": KIND_LABEL[kind], "exhibit": exhibit["type"], "url": exhibit["url"]})
+    if incomplete and not documents:
+        return None
+    if not documents:
+        return _result("periodo_no_coincide", filed_at=filing["filed_at"], filing_url=index_url, period_label=label, **extra)
+    return _result("ok", filed_at=filing["filed_at"], filing_url=index_url, documents=documents, period_label=label, **extra)
+
+
+async def history_materials(
+    *, sec: Any, ticker: str, today: date, limit: int = 6, entity_name: str | None = None, exchange: str | None = None,
+) -> dict[str, Any]:
+    """Notas y presentaciones de los ultimos ``limit`` (max 8) resultados de una empresa, leidos de EDGAR.
+
+    ``status``: ``ok`` (items por filing; cada uno con su estado), ``no_disponible`` (fallo de red/SEC:
+    NO es ausencia) o ``sin_cobertura_sec`` (sin CIK o emisor extranjero: el 6-K de resultados es voluntario).
+    """
+    limit = max(1, min(int(limit), HISTORY_MAX_RESULTS))
+    try:
+        cik = (
+            await sec.cik_for_ticker(ticker, entity_name=entity_name, exchange=exchange)
+            if entity_name else await sec.cik_for_ticker(ticker)
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("materiales historico: cik %s fallo: %s", ticker, exc)
+        return {"status": "no_disponible", "items": []}
+    if not cik:
+        return {"status": "sin_cobertura_sec", "items": []}
+    try:
+        submissions = await sec.submissions(cik)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("materiales historico: submissions %s fallo: %s", ticker, exc)
+        return {"status": "no_disponible", "items": []}
+    if not isinstance(submissions, dict) or submissions.get("_fallback"):
+        return {"status": "no_disponible", "items": []}
+    filings = submissions.get("filings", {})
+    recent = filings.get("recent") if isinstance(filings, dict) else None
+    if not isinstance(recent, dict) or any(
+        not isinstance(recent.get(name, []), list) for name in ("form", "items", "filingDate", "accessionNumber")
+    ) or any(len(recent.get(name, [])) != len(recent.get("form", [])) for name in ("items", "filingDate", "accessionNumber")):
+        return {"status": "no_disponible", "items": []}
+    if is_foreign_private_issuer(submissions):
+        return {"status": "sin_cobertura_sec", "items": []}
+    picked = results_filings(submissions, limit, today)
+    out: dict[str, dict[str, Any]] = {}
+    pending: list[dict[str, str]] = []
+    now = time.monotonic()
+    for filing in picked:
+        hit = _cache.get(f"hist|{cik}|{filing['accession']}")
+        if hit and now - hit[0] < (MISS_TTL_S if hit[1]["status"] == "no_disponible" else OK_TTL_S):
+            out[filing["accession"]] = hit[1]
+        else:
+            pending.append(filing)
+
+    async def one(filing: dict[str, str]) -> None:
+        value = await resolve_filing_materials(sec=sec, cik=cik, filing=filing)
+        if value is None:
+            return
+        out[filing["accession"]] = value
+        _cache[f"hist|{cik}|{filing['accession']}"] = (time.monotonic(), value)
+
+    if pending:
+        tasks = [asyncio.create_task(one(f)) for f in pending]
+        _, not_done = await asyncio.wait(tasks, timeout=TOTAL_BUDGET_S)
+        for task in not_done:
+            task.cancel()
+    items = [
+        out.get(f["accession"])
+        or _result("no_disponible", filed_at=f["filed_at"], accession=f["accession"], form=f["form"])
+        for f in picked
+    ]
+    return {"status": "ok", "items": items}
