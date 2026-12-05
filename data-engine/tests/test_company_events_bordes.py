@@ -29,6 +29,7 @@ from app.services.company_events_service import (
     CompanyEventsService,
     _timeline_day,
     _timeline_float,
+    clear_events_cache,
     stored_timeline_events,
 )
 
@@ -117,6 +118,7 @@ def test_fetch_calendar_chunk_error_y_tipos(db, monkeypatch):
     payload = {"earningsCalendar": []}
     monkeypatch.setattr(service, "_finnhub", _FakeFinnhub(True, payload=payload))
     assert _run(service._fetch_calendar_chunk("2026-01-01", "2026-02-01")) is payload
+    clear_events_cache()  # el exito queda en cache; el siguiente escenario parte limpio
     monkeypatch.setattr(service, "_finnhub", _FakeFinnhub(True, payload=["no", "dict"]))
     assert _run(service._fetch_calendar_chunk("2026-01-01", "2026-02-01")) is None
 
@@ -130,6 +132,7 @@ def test_fetch_eps_history_degradaciones(db, monkeypatch):
     rows = [{"period": "2026-06-30"}]
     monkeypatch.setattr(service, "_finnhub", _FakeFinnhub(True, payload=rows))
     assert _run(service._fetch_eps_history("AAPL")) is rows
+    clear_events_cache()  # el exito queda en cache; el siguiente escenario parte limpio
     monkeypatch.setattr(service, "_finnhub", _FakeFinnhub(True, payload={"no": "lista"}))
     assert _run(service._fetch_eps_history("AAPL")) is None
 
