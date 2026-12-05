@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import threading
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
@@ -75,6 +76,40 @@ _SEC_DOWN_KEY = "sec"
 CALENDAR_PAST_DAYS = 400
 CALENDAR_FUTURE_DAYS = 120
 
+# Cache en proceso de las llamadas a Finnhub de /events. Cada ficha pide ~7
+# llamadas SECUENCIALES (6 trozos de calendario de 90 dias + historial EPS) y el
+# pacer global de Finnhub (~50/min) separa cada intento HTTP, asi que paralelizar
+# no ayuda y la ruta tarda ~1 s por llamada. Los trozos de calendario son de TODO
+# el mercado (no dependen del ticker): una vez traidos sirven a cualquier ficha.
+# DECLARADO: la ficha puede mostrar un calendario/historial de hasta
+# EVENTS_CACHE_TTL_SECONDS de antiguedad. Solo se cachean respuestas validas
+# (nunca "no disponible"/error): un fallo se reintenta en la siguiente peticion.
+EVENTS_CACHE_TTL_SECONDS = 3600.0
+EVENTS_CACHE_MAX = 512
+_events_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
+_events_cache_lock = threading.Lock()
+
+
+def clear_events_cache() -> None:
+    with _events_cache_lock:
+        _events_cache.clear()
+
+
+def _cache_get(key: tuple[Any, ...]) -> Any | None:
+    with _events_cache_lock:
+        hit = _events_cache.get(key)
+    if hit is not None and time.monotonic() - hit[0] < EVENTS_CACHE_TTL_SECONDS:
+        return hit[1]
+    return None
+
+
+def _cache_put(key: tuple[Any, ...], value: Any) -> None:
+    with _events_cache_lock:
+        if len(_events_cache) >= EVENTS_CACHE_MAX:
+            _events_cache.clear()
+        _events_cache[key] = (time.monotonic(), value)
+
+
 # Tipo de los fetchers inyectables: mismas firmas que los métodos reales.
 CalendarFetcher = Callable[[str, str], Awaitable[dict[str, Any] | None]]
 EpsHistoryFetcher = Callable[[str], Awaitable[list[dict[str, Any]] | None]]
@@ -122,6 +157,10 @@ class CompanyEventsService:
     ) -> dict[str, Any] | None:
         if not self._finnhub.configured():
             return None
+        key = ("calendar", from_date, to_date)
+        cached = _cache_get(key)
+        if cached is not None:
+            return cached
         try:
             payload = await self._finnhub._get(
                 "/calendar/earnings", {"from": from_date, "to": to_date}
@@ -129,17 +168,28 @@ class CompanyEventsService:
         except Exception as exc:  # red, 4xx/5xx, timeout: degradación honesta
             logger.warning("finnhub calendar/earnings %s→%s falló: %s", from_date, to_date, redact_secrets(str(exc)))
             return None
-        return payload if isinstance(payload, dict) else None
+        if not isinstance(payload, dict):
+            return None
+        if isinstance(payload.get("earningsCalendar"), list):
+            _cache_put(key, payload)
+        return payload
 
     async def _fetch_eps_history(self, symbol: str) -> list[dict[str, Any]] | None:
         if not self._finnhub.configured():
             return None
+        key = ("eps", symbol.strip().upper())
+        cached = _cache_get(key)
+        if cached is not None:
+            return cached
         try:
             payload = await self._finnhub._get("/stock/earnings", {"symbol": symbol})
         except Exception as exc:
             logger.warning("finnhub stock/earnings %s falló: %s", symbol, redact_secrets(str(exc)))
             return None
-        return payload if isinstance(payload, list) else None
+        if not isinstance(payload, list):
+            return None
+        _cache_put(key, payload)
+        return payload
 
     async def _fetch_submissions(self, cik: str) -> dict[str, Any] | None:
         try:
