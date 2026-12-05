@@ -53,3 +53,16 @@ describe('CompanyNavigation', () => {
     expect(screen.getByRole('link', { name: 'Resumen' })).toHaveAttribute('href', '/research/BRK%20B');
   });
 });
+
+describe('CompanyNavigation en móvil estrecho', () => {
+    it('las pestañas usan px-3 en móvil y px-3.5 desde sm, para que la quinta asome cortada a 390 px', () => {
+        render(<CompanyNavigation ticker="AAPL" activeView="overview" />);
+        const links = screen.getByTestId('company-navigation').querySelectorAll('a');
+        expect(links).toHaveLength(6);
+        for (const link of links) {
+            expect(link.className).toMatch(/(^| )px-3( |$)/);
+            expect(link.className).toContain('sm:px-3.5');
+            expect(link.className).not.toMatch(/(^| )px-3\.5( |$)/);
+        }
+    });
+});

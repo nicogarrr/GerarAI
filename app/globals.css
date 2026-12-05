@@ -468,7 +468,8 @@
    haya overflow en navegadores que la respetan; (2) sombras de borde con
    background-attachment local/scroll (técnica de Lea Verou): la sombra solo
    aparece en el lado que aún tiene contenido oculto, también en iOS, y
-   desaparece cuando no hay nada que desplazar — nunca anuncia scroll que no
+   desaparece cuando no hay nada que desplazar (borde en gris claro: el negro
+   sobre el fondo #0a0a0b era invisible, medido a 390 px) — nunca anuncia scroll que no
    existe. */
 .scroll-affordance-x {
     scrollbar-width: thin;
@@ -476,11 +477,11 @@
     background:
         linear-gradient(to right, #0a0a0b 30%, transparent),
         linear-gradient(to left, #0a0a0b 30%, transparent) 100% 0,
-        radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.45), transparent),
-        radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.45), transparent) 100% 0;
+        radial-gradient(farthest-side at 0 50%, rgba(161, 161, 170, 0.5), transparent),
+        radial-gradient(farthest-side at 100% 50%, rgba(161, 161, 170, 0.5), transparent) 100% 0;
     background-color: #0a0a0b;
     background-repeat: no-repeat;
-    background-size: 36px 100%, 36px 100%, 12px 100%, 12px 100%;
+    background-size: 36px 100%, 36px 100%, 22px 100%, 22px 100%;
     background-attachment: local, local, scroll, scroll;
 }
 .scroll-affordance-x::-webkit-scrollbar {
