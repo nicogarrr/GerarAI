@@ -270,6 +270,22 @@ def test_metric_coverage_lists_only_metrics_with_data():
     assert "wacc" not in coverage
 
 
+def test_metric_coverage_cache_reset_1_envenena():
+    # Envenena la cache global como haria cualquier test anterior de un
+    # barrido largo; el test 2 verifica que el reseteo del conftest actua.
+    from app.services import screener_service
+
+    screener_service._METRIC_COVERAGE_CACHE[1] = (0.0, ["wacc-envenenado"])
+
+
+def test_metric_coverage_cache_reset_2_limpia():
+    # Si la fixture autouse del conftest deja de limpiar la cache global,
+    # este test la veria envenenada por el anterior y fallaria.
+    from app.services import screener_service
+
+    assert screener_service._METRIC_COVERAGE_CACHE == {}
+
+
 def test_metric_coverage_caches_per_tenant(monkeypatch):
     # La lectura agrega sobre tablas grandes (>15 s en frio en prod): la
     # segunda llamada dentro del TTL no reconsulta.
