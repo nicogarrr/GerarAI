@@ -111,22 +111,61 @@ def _post(url: str, auth: str, event: dict) -> None:
         logger.warning("error_tracking send failed")
 
 
+def _persist(event: dict, *, component: str, path: str | None, recorder) -> None:
+    """Guarda la ocurrencia en error_events sin romper nunca al llamador."""
+    try:
+        value = event["exception"]["values"][0]
+        recorder(
+            component=component,
+            error_type=value["type"],
+            message=value["value"],
+            traceback_text=event["extra"]["traceback"],
+            fingerprint=event["fingerprint"],
+            route=path,
+        )
+    except Exception:  # noqa: BLE001 - el seguimiento nunca rompe nada
+        logger.warning("error_events persist failed")
+
+
 def report_exception(
-    exc: BaseException, *, ref: str, method: str | None = None, path: str | None = None,
-    settings=None, sender=None,
+    exc: BaseException,
+    *,
+    ref: str,
+    method: str | None = None,
+    path: str | None = None,
+    settings=None,
+    sender=None,
+    component: str = "back",
+    recorder=None,
 ) -> bool:
-    """Envia ``exc`` si hay DSN y el limite lo permite. True si se encolo."""
+    """Guarda ``exc`` en error_events y la envia al DSN si hay y el limite lo permite.
+
+    True si se encolo el envio al DSN (contrato previo). El guardado en la tabla
+    es independiente del DSN y de su limite por minuto: cada ocurrencia suma al
+    contador de su firma.
+    """
     if settings is None:
         from app.core.config import get_settings
 
         settings = get_settings()
     target = parse_dsn(getattr(settings, "error_tracking_dsn", None))
-    if target is None:
+    store = getattr(settings, "error_events_enabled", False)
+    if target is None and not store:
         return False
     event = build_event(
-        exc, ref=ref, method=method, path=path,
-        environment=getattr(settings, "error_tracking_environment", None) or getattr(settings, "app_env", "unknown"),
+        exc,
+        ref=ref,
+        method=method,
+        path=path,
+        environment=getattr(settings, "error_tracking_environment", None)
+        or getattr(settings, "app_env", "unknown"),
     )
+    if store:
+        if recorder is None:
+            from app.core.error_events import record_in_background as recorder
+        _persist(event, component=component, path=path, recorder=recorder)
+    if target is None:
+        return False
     if not _allow("|".join(event["fingerprint"]), time.monotonic()):
         return False
     url, auth = target
