@@ -8155,7 +8155,10 @@ export interface components {
         };
         /** Body_ingest_document_file_api_sources_documents_ingest_file_post */
         Body_ingest_document_file_api_sources_documents_ingest_file_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Source Type
@@ -8177,7 +8180,10 @@ export interface components {
             collection_id?: number | null;
             /** Document Type */
             document_type: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Language
@@ -8195,7 +8201,10 @@ export interface components {
         };
         /** Body_upload_transaction_import_file_api_portfolio_import_file_post */
         Body_upload_transaction_import_file_api_portfolio_import_file_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BotLinkIn */
