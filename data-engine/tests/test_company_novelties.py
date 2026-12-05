@@ -202,3 +202,11 @@ def test_asts_like_mix_google_news_dominant():
         (EVIDENCE_REPORTED, 3), (EVIDENCE_SINGLE, 1), (EVIDENCE_SINGLE, 1),
     ]
     assert sum(1 for i in out["items"] if i["evidencia"] == EVIDENCE_CONFIRMED) == 0
+
+
+def test_aggregator_host_variants():
+    for host in ("https://google.com/a", "https://feeds.google.com/a", "https://news.google.com/a"):
+        assert classify_evidence([_m("A", host + "1"), _m("B", host + "2")]) == EVIDENCE_REPORTED
+        assert classify_evidence([_m("A", host + "1"), _m("a", host + "2")]) == EVIDENCE_SINGLE
+    # un dominio que solo acaba igual no es agregador: mismo dominio raiz = 1 publicador
+    assert classify_evidence([_m("A", "https://notgoogle.com/1"), _m("B", "https://notgoogle.com/2")]) == EVIDENCE_SINGLE
