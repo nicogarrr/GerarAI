@@ -54,8 +54,8 @@ describe('PlanView: lectura del plan en es-ES', () => {
     });
     it('el importe de una sugerencia se rotula como reequilibrado, distinto de la aportación del mes', () => {
         const out = text();
-        expect(out).toContain('Reequilibrado hasta el objetivo');
-        expect(out).toMatch(/Reequilibrado hasta el objetivo[^a-z]*500/);
+        expect(out).toContain('Reequilibrio sugerido');
+        expect(out).toMatch(/Reequilibrio sugerido[^a-z]*500/);
     });
     it('el detalle de una sugerencia por sector traduce el sector', () => {
         const out = text();
