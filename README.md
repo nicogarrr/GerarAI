@@ -53,27 +53,24 @@
 
 **Start here:** [Local setup](#quick-start) · [Architecture](docs/ARCHITECTURE.md) · [Release checklist](docs/RELEASE_READINESS.md) · [Security](SECURITY.md)
 
-## App preview
+## New since v0.7.0
 
-Real GerarAI UI rendered locally from the current application code, with the existing E2E authentication bypass and a synthetic knowledge-graph fixture served by a minimal local test API. These are interface previews, not production data or an end-to-end backend validation. No personal account, portfolio, balances or real email addresses are shown.
+Merged into `main` between 4 and 5 December 2026. Each item links to its pull request.
 
-### Desktop
+- **Thesis inputs inferred by the brain**: an "Inferencia cerebro" button on pending data. The existing LLM pipeline reads only already-ingested documents with an https URL and saves each estimate as a declared input with its basis and source. Inputs without enough basis stay pending and are never invented. Daily quota per tenant ([#6826](https://github.com/nicogarrr/GerarAI/pull/6826)).
+- **Home**: "Requieren atención" groups alerts by company and shows severity and a counter ([#6750](https://github.com/nicogarrr/GerarAI/pull/6750)).
+- **Analyst consensus snapshots**: stored daily from Finnhub, with its own on/off flag ([#6853](https://github.com/nicogarrr/GerarAI/pull/6853)).
+- **Official earnings-call transcripts as a clean PDF**, with parsed speakers and the official source in the footer ([#6837](https://github.com/nicogarrr/GerarAI/pull/6837)).
+- **Cerebro tools**: Sharpe ratio of the real portfolio (minimum 60 observations, otherwise N/D with data-quality warnings) ([#6744](https://github.com/nicogarrr/GerarAI/pull/6744)) and European option theoretical price and Greeks, computed deterministically from explicit inputs ([#6742](https://github.com/nicogarrr/GerarAI/pull/6742)).
+- **Sign-up auto-approval gate**: fail-closed, off by default, with a kill switch, per-IP quotas and a 24-hour revocation list ([#6838](https://github.com/nicogarrr/GerarAI/pull/6838), [#6845](https://github.com/nicogarrr/GerarAI/pull/6845)).
 
-![GerarAI desktop interface: knowledge graph with synthetic demo data](docs/images/gerarai-desktop.png)
-
-### Mobile
-
-Scrolled to the same synthetic graph, with the fixed header and bottom navigation visible.
-
-<img src="docs/images/gerarai-mobile.png" alt="GerarAI mobile interface: knowledge-graph controls with synthetic demo data" width="320" />
-
-The wordmark above is exported from the existing `GerarAIWordmark` header component with the app stylesheet, without redesigning it.
+Open pull requests are not listed here until they are merged.
 
 ## Contents
 
 - [A quick look](#a-quick-look)
 - [The research loop](#the-research-loop)
-- [App preview](#app-preview)
+- [New since v0.7.0](#new-since-v070)
 - [What it is](#what-it-is)
 - [Key features](#key-features)
 - [Architecture](#architecture)
