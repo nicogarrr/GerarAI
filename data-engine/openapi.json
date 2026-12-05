@@ -78524,7 +78524,7 @@
     },
     "/api/ownership/managers/sync": {
       "post": {
-        "description": "Sync the latest 13F report for one reviewed manager or all of them.",
+        "description": "Sync the latest 13F reports (2 periods by default; up to 40 for a backfill).\n\nSin ``cik`` recorre todos los gestores revisados dentro de la misma peticion\nHTTP: con periods alto (hasta 40) es lento; para un backfill usar ``cik``.",
         "operationId": "sync_managers_api_ownership_managers_sync_post",
         "parameters": [
           {
@@ -78541,6 +78541,18 @@
                 }
               ],
               "title": "Cik"
+            }
+          },
+          {
+            "in": "query",
+            "name": "periods",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "maximum": 40,
+              "minimum": 2,
+              "title": "Periods",
+              "type": "integer"
             }
           },
           {
