@@ -58,14 +58,24 @@ def _dockerignore_entries(name: str) -> list[str]:
     ],
 )
 def test_market_data_paths_are_ignored(path):
+    import os
     import subprocess
 
+    # Hermetico: la config global/sistema del runner no puede des-ignorar
+    # rutas y safe.directory cubre un checkout con otro propietario. En el
+    # nightly del 4-dic las 4 rutas fallaron a la vez en la VM pasando en
+    # local: el fallo era del git ambiente, no del .gitignore.
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
     result = subprocess.run(
-        ["git", "check-ignore", "-q", "--no-index", "--", path],
+        ["git", "-c", f"safe.directory={ROOT}", "check-ignore", "-q", "--no-index", "--", path],
         cwd=ROOT,
         capture_output=True,
+        env=env,
     )
-    assert result.returncode == 0, f"{path} es versionable: acabaria en el repo"
+    assert result.returncode == 0, (
+        f"{path} es versionable: acabaria en el repo "
+        f"(rc={result.returncode}, stderr={result.stderr.decode(errors='replace').strip()})"
+    )
 
 
 def test_gitignore_covers_data_and_derived_dbs():
