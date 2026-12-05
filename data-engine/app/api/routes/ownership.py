@@ -1,7 +1,7 @@
 """Institutional ownership endpoints (SEC Form 13F, reviewed managers only,
 y SC 13D/13G de titulares >5% ya ingeridos)."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -52,12 +52,21 @@ def sync_managers_async(db: Session = Depends(get_db)) -> dict:
 
 
 @router.post("/managers/sync")
-def sync_managers(cik: str | None = None, db: Session = Depends(get_db)) -> dict:
-    """Sync the latest 13F report for one reviewed manager or all of them."""
+def sync_managers(
+    cik: str | None = None,
+    periods: Annotated[int, Query(ge=2, le=40)] = 2,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Sync the latest 13F reports (2 periods by default; up to 40 for a backfill).
+
+    Sin ``cik`` recorre todos los gestores revisados dentro de la misma peticion
+    HTTP: con periods alto (hasta 40) es lento; para un backfill usar ``cik``.
+    """
     service = ManagerHoldingIngestionService()
+    extra = {} if periods == 2 else {"periods": periods}
     if cik:
-        return service.sync_manager(db, cik=cik)
-    return service.sync_all(db)
+        return service.sync_manager(db, cik=cik, **extra)
+    return service.sync_all(db, **extra)
 
 
 @router.get("/managers/{cik}/changes", response_model=ManagerChangesOut)
