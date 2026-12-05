@@ -575,10 +575,29 @@ class UniversalSearchService:
         ):
             if not self._allowed(entity_type, entity_types):
                 continue
-            statement = select(model, Company).join(Company, model.company_id == Company.id)
+            # Sin indice tsvector sobre metric, el FTS barrido completo de
+            # financial_facts (JOIN companies) costaba ~55s por busqueda aunque
+            # ninguna metrica casara. Se resuelven primero los NOMBRES de
+            # metrica candidatos con la MISMA condicion FTS sobre la columna
+            # (consulta pequena: DISTINCT sobre un indice, no el barrido del
+            # join) y solo si alguno casa se lanza el join, ya acotado por
+            # metrica. ORDER BY determinista: con >500 filas el subconjunto
+            # del LIMIT era arbitrario.
+            matching_metrics = list(
+                db.scalars(
+                    self._fts(select(model.metric).distinct(), model.metric, query, db)
+                ).all()
+            )
+            if not matching_metrics:
+                continue
+            statement = (
+                select(model, Company)
+                .join(Company, model.company_id == Company.id)
+                .where(model.metric.in_(matching_metrics))
+            )
             if company_id is not None:
                 statement = statement.where(model.company_id == company_id)
-            statement = self._fts(statement, model.metric, query, db).limit(500)
+            statement = statement.order_by(model.metric, model.id).limit(500)
             for row, row_company in _rows(db, statement):
                 result.append(
                     SearchCandidate(

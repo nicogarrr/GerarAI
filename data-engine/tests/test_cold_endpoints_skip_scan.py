@@ -169,7 +169,12 @@ def test_metric_coverage_sin_n_mas_uno(db):
 
 
 def _nombres_contexto_esperados(db, companies):
-    """Semantica ANTERIOR calculada con el codigo compartido (context_observations)."""
+    """Semantica ANTERIOR calculada con el codigo compartido (context_observations).
+
+    Sin la cache de margenes: el helper mide la semantica del calculo, y el
+    test cambia los datos sembrados entre pasos (la cache serviria el paso
+    anterior, como hace en prod dentro de su TTL de 15 min)."""
+    scm._margin_cache.clear()
     observed = scm.context_observations(db, scm.CONTEXT_METRICS, companies)
     names = set()
     for per_company in observed.values():

@@ -20,6 +20,8 @@ criterio o formula de ranking:
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -62,6 +64,50 @@ def _decimal(value: Any) -> Decimal | None:
     except (InvalidOperation, ValueError):
         return None
     return parsed if parsed.is_finite() else None
+
+
+# Cache por tenant de la lectura de margenes: resolverlos hidrata las tesis y
+# valoraciones persistidas de TODO el universo (~95 s medidos en prod 5-dic,
+# context_read de ScreenerService.run) y sus entradas solo cambian con la
+# ingesta/revaloracion diaria. 15 min alineado con
+# FAIR_VALUE_LIVE_CACHE_TTL_SECONDS. Asi una peticion de usuario (preset
+# margen_seguridad) no dispara el refetch del universo en cada corrida.
+_MARGIN_CACHE_TTL_SECONDS = 15 * 60
+_margin_cache: dict[int | None, dict[str, Any]] = {}
+_margin_cache_lock = threading.Lock()
+
+
+def _margin_of_safety_cached(db: Session) -> dict[int, Any]:
+    """Margenes por tenant con TTL + single-flight.
+
+    La cache puede servir un margen de hace <=15 min (los inputs son
+    persistidos y solo cambian con la ingesta/revaloracion diaria). En frio,
+    UN solo hilo rehace el barrido del universo; los demas esperan su lock y
+    reutilizan el resultado (sin esto, N peticiones simultaneas lanzaban N
+    recalculos de ~95 s).
+    """
+    tenant_id = db.info.get("tenant_id")
+    now = time.monotonic()
+    with _margin_cache_lock:
+        hit = _margin_cache.get(tenant_id)
+        if hit is not None and hit["value"] is not None and now - hit["at"] < _MARGIN_CACHE_TTL_SECONDS:
+            return {cid: obs for cid, obs in hit["value"].items()}
+        if hit is None:
+            hit = {"at": 0.0, "value": None, "lock": threading.Lock()}
+            _margin_cache[tenant_id] = hit
+        if len(_margin_cache) > 32:
+            oldest = min((k for k, v in _margin_cache.items() if v["value"] is not None), key=lambda k: _margin_cache[k]["at"], default=None)
+            if oldest is not None:
+                _margin_cache.pop(oldest, None)
+    with hit["lock"]:
+        with _margin_cache_lock:
+            entry = _margin_cache.get(tenant_id)
+            if entry is not None and entry["value"] is not None and time.monotonic() - entry["at"] < _MARGIN_CACHE_TTL_SECONDS:
+                return {cid: obs for cid, obs in entry["value"].items()}
+        value = _margin_of_safety(db)
+        with _margin_cache_lock:
+            _margin_cache[tenant_id] = {"at": time.monotonic(), "value": value, "lock": hit["lock"]}
+        return value
 
 
 def _margin_of_safety(db: Session) -> dict[int, Any]:
@@ -378,7 +424,7 @@ def context_observations(
         companies = list(db.scalars(select(Company)).all())
     result: dict[int, dict[str, Any]] = {}
     if MARGIN_OF_SAFETY in wanted:
-        for company_id, observation in _margin_of_safety(db).items():
+        for company_id, observation in _margin_of_safety_cached(db).items():
             result.setdefault(company_id, {})[MARGIN_OF_SAFETY] = observation
     if wanted & {HAS_THESIS, PUBLISHED_THESIS}:
         for company_id, flags in _thesis_flags(db, [c.id for c in companies]).items():
