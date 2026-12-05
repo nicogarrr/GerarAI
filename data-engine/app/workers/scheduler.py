@@ -616,6 +616,13 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # a max_connections (el 503 del 15-nov-2026 no lo vio nadie). Cada 5 min.
     _register(scheduler, partial(enqueue_for_all_tenants, dispatch_db_connection_watchdog),
               "interval", job_id="db_connection_watchdog", minutes=5)
+    # Vigilante de error_events (Telegram al propietario). Apagado por defecto: sin
+    # ERROR_WATCHER_ENABLED no se registra. Directo en el planificador (sin cola):
+    # lock Redis + tope de 30 s dentro del job; ver app/services/error_watcher.py.
+    if get_settings().error_watcher_enabled:
+        from app.services.error_watcher import run_job as run_error_watcher
+
+        _register(scheduler, run_error_watcher, "interval", job_id="error_watcher", minutes=5)
     # F17: precios intradia de la cartera (Yahoo, retardo ~15 min declarado
     # en la UI) durante la sesion US. Ventana 13-21 UTC cubre EDT y EST.
     _register(

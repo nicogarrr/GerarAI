@@ -74,6 +74,7 @@
 #   services/investor_videos.py: YouTube feed fixed host, redirects off
 #   services/macro_calendar_service.py: fixed public data API
 #   services/manager_holding_ingestion_service.py: SEC fixed host
+#   services/error_watcher.py: Telegram API from settings (owner chat), not user input
 #   services/market_observation_service.py: fixed market-data host
 #   services/money_flows.py: fixed public data API
 #   services/notification_service.py: Telegram API + operator-configured webhook from settings (not user input)
@@ -166,6 +167,7 @@ rules:
     - /data-engine/app/services/macro_calendar_service.py
     - /data-engine/app/services/manager_holding_ingestion_service.py
     - /data-engine/app/services/market_observation_service.py
+    - /data-engine/app/services/error_watcher.py
     - /data-engine/app/services/money_flows.py
     - /data-engine/app/services/politician_trades.py
     - /data-engine/app/services/notification_service.py
