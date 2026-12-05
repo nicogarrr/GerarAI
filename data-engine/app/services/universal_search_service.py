@@ -575,10 +575,36 @@ class UniversalSearchService:
         ):
             if not self._allowed(entity_type, entity_types):
                 continue
-            statement = select(model, Company).join(Company, model.company_id == Company.id)
+            # Sin indice tsvector sobre metric, el FTS barrido completo de
+            # financial_facts (JOIN companies) costaba ~55s por busqueda aunque
+            # ninguna metrica casara. Se resuelven primero los NOMBRES de
+            # metrica candidatos (consulta pequena sobre la columna indexada)
+            # y solo si alguno casa se lanza el join, ya acotado por metrica.
+            if db.bind and db.bind.dialect.name == "postgresql":
+                tsquery = func.websearch_to_tsquery("simple", query)
+                matching_metrics = list(
+                    db.scalars(
+                        select(model.metric)
+                        .distinct()
+                        .where(
+                            func.to_tsvector("simple", func.coalesce(model.metric, "")).op("@@")(tsquery)
+                        )
+                    ).all()
+                )
+                if not matching_metrics:
+                    continue
+                statement = (
+                    select(model, Company)
+                    .join(Company, model.company_id == Company.id)
+                    .where(model.metric.in_(matching_metrics))
+                )
+            else:
+                statement = select(model, Company).join(Company, model.company_id == Company.id)
             if company_id is not None:
                 statement = statement.where(model.company_id == company_id)
-            statement = self._fts(statement, model.metric, query, db).limit(500)
+            if not (db.bind and db.bind.dialect.name == "postgresql"):
+                statement = self._fts(statement, model.metric, query, db)
+            statement = statement.limit(500)
             for row, row_company in _rows(db, statement):
                 result.append(
                     SearchCandidate(

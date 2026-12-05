@@ -60,6 +60,13 @@ CREATE TABLE dca_signal_states (
 """
 
 
+@pytest.fixture(autouse=True)
+def _clear_margin_cache():
+    scm._margin_cache.clear()
+    yield
+    scm._margin_cache.clear()
+
+
 @pytest.fixture
 def db():
     engine = create_engine("sqlite:///:memory:")
@@ -311,3 +318,38 @@ def test_margin_of_safety_duplicate_base_newest_wins_and_warns(db, caplog):
         obs = context_observations(db, {"margen_seguridad"})
     assert obs[pool.id]["margen_seguridad"].value == Decimal("0.1")
     assert any("duplicado" in record.message for record in caplog.records)
+
+
+def test_margin_of_safety_cached_serves_second_call_without_requery(db, monkeypatch):
+    """La lectura de margenes hidrata tesis y valoraciones de TODO el universo
+    (~95 s en prod): la segunda corrida dentro del TTL sirve la cache y no
+    reconsulta."""
+    company = _company(db, "CACHE1")
+    _valuation(db, company, version=1, status="ok", mos="0.30")
+    calls = {"n": 0}
+    real = scm._margin_of_safety
+    def counting(db_session):
+        calls["n"] += 1
+        return real(db_session)
+    monkeypatch.setattr(scm, "_margin_of_safety", counting)
+    first = scm._margin_of_safety_cached(db)
+    second = scm._margin_of_safety_cached(db)
+    assert calls["n"] == 1
+    assert first == second
+
+
+def test_margin_of_safety_cache_expires_and_recomputes(db, monkeypatch):
+    import time as _time
+    company = _company(db, "CACHE2")
+    _valuation(db, company, version=1, status="ok", mos="0.30")
+    calls = {"n": 0}
+    real = scm._margin_of_safety
+    def counting(db_session):
+        calls["n"] += 1
+        return real(db_session)
+    monkeypatch.setattr(scm, "_margin_of_safety", counting)
+    scm._margin_of_safety_cached(db)
+    real_monotonic = scm.time.monotonic
+    monkeypatch.setattr(_time, "monotonic", lambda: real_monotonic() + 1000)
+    scm._margin_of_safety_cached(db)
+    assert calls["n"] == 2
