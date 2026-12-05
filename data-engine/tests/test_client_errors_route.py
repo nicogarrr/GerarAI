@@ -448,3 +448,59 @@ def test_contract_per_signature_throttle_allows_exactly_one_per_minute(env):
     post(env)
     post(env)
     assert len(env.calls) == 1
+
+
+def test_route_checks_ip_and_global_buckets_with_literal_limits(env, monkeypatch):
+    seen = []
+
+    async def spy(bucket, ident, limit):
+        seen.append((bucket, limit))
+        return True
+
+    monkeypatch.setattr(ce, "_hit", spy)
+    assert post(env).status_code == 204
+    assert seen[:2] == [("ip", 20), ("global", 200)]
+
+
+def test_hit_allows_exactly_the_limit_then_refuses():
+    import asyncio
+
+    rate_limit._local_hits.clear()
+    settings = SimpleNamespace(
+        is_local_environment=True, is_production=False, redis_url="", rate_limit_enabled=True
+    )
+    original = rate_limit.get_settings
+    rate_limit.get_settings = lambda: settings
+    ce_get = ce.get_settings
+    ce.get_settings = lambda: settings
+    try:
+        results = [asyncio.run(ce._hit("global", "all", 200)) for _ in range(201)]
+    finally:
+        rate_limit.get_settings = original
+        ce.get_settings = ce_get
+        rate_limit._local_hits.clear()
+    assert results == [True] * 200 + [False]
+
+
+@pytest.mark.parametrize(("declared", "status"), [("8192", 422), ("8193", 413), ("99999", 413), ("abc", 422)])
+def test_declared_content_length_over_8192_is_413_before_reading_the_body(monkeypatch, declared, status):
+    import asyncio
+
+    from starlette.requests import Request
+
+    monkeypatch.setattr(
+        ce, "get_settings", lambda: SimpleNamespace(rate_limit_enabled=False, app_build_sha="")
+    )
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/client-errors",
+        "headers": [(b"content-length", declared.encode())],
+        "query_string": b"",
+    }
+    response = asyncio.run(ce.client_errors(Request(scope, receive)))
+    assert response.status_code == status

@@ -11,6 +11,7 @@ digest de Next. No llevan datos de usuario.
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0157_error_events_front_meta"
