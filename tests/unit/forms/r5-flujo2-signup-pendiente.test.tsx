@@ -37,8 +37,11 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
     it('pendiente: enseña la pantalla de cuenta pendiente y la URL pasa a /cuenta-pendiente', async () => {
         signUpWithEmail.mockResolvedValue({ success: true, accountStatus: 'pending' });
         await submitValidForm();
-        expect(await screen.findByRole('heading', { name: 'Cuenta creada. Pendiente de aprobación' })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: 'Solicitud recibida' })).toBeInTheDocument();
         expect(screen.getByText(/te avisaremos por email/i)).toBeInTheDocument();
+        // Neutra: no afirma que la cuenta se haya creado (un email ya registrado ve lo mismo).
+        expect(screen.queryByText(/cuenta creada/i)).not.toBeInTheDocument();
+        expect(screen.getByText(/si ya ten[ií]as una cuenta con ese email, no se ha creado otra/i)).toBeInTheDocument();
         expect(replaceState).toHaveBeenCalledWith(null, '', '/cuenta-pendiente?estado=pendiente');
         expect(push).not.toHaveBeenCalled();
     });
@@ -93,7 +96,7 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
         await screen.findByRole('alert');
         signUpWithEmail.mockResolvedValueOnce({ success: true, accountStatus: 'pending' });
         fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
-        await screen.findByRole('heading', { name: 'Cuenta creada. Pendiente de aprobación' });
+        await screen.findByRole('heading', { name: 'Solicitud recibida' });
         expect(screen.queryByRole('alert')).toBeNull();
     });
 
