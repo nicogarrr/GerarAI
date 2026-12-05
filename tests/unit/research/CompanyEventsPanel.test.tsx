@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CompanyEventsPanel } from '@/components/research/CompanyEventsPanel';
-import { eventFilings, eventFilingUrl, knownHour } from '@/lib/research/company-events';
+import { eventFilings, eventFilingUrl, filingItems, filingLabel, knownHour, meetingFilings } from '@/lib/research/company-events';
 import type { CompanyEventsData, CompanyFilingsData } from '@/lib/research/company-events';
 
 const SEC = 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm';
@@ -36,10 +36,10 @@ describe('CompanyEventsPanel', () => {
   });
   it('lista solo formularios de evento, recientes primero, con enlace solo a sec.gov/Archives', () => {
     render(<CompanyEventsPanel data={{ events, filings }} locale="es" />);
-    const items = screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
+    const items = Array.from(document.querySelectorAll('li:not([data-testid])')).map((li) => li.textContent ?? '');
     const forms = items.filter((x) => /Abrir en la SEC|sin enlace verificado/.test(x));
     expect(forms.map((x) => x.split(' · ')[0])).toEqual(['10-Q', '8-K', 'DEF 14A']);
-    expect(screen.getAllByRole('link', { name: 'Abrir en la SEC' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Abrir en la SEC' })).toHaveLength(3); // 2 en la lista + 1 DEF 14A en Juntas
     expect(screen.getAllByText('sin enlace verificado')).toHaveLength(1);
     expect(screen.queryByText(/^4 ·/)).toBeNull();
   });
@@ -47,7 +47,7 @@ describe('CompanyEventsPanel', () => {
     const { rerender } = render(<CompanyEventsPanel data={{ events: null, filings: null }} locale="es" />);
     expect(screen.getByText(/Calendario de resultados no disponible/)).toBeInTheDocument();
     expect(screen.getByText(/Historial de resultados no disponible/)).toBeInTheDocument();
-    expect(screen.getByText(/Índice de la SEC no disponible/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Índice de la SEC no disponible/)).toHaveLength(2);
     rerender(<CompanyEventsPanel data={{ events: { ...events, calendar_status: 'partial', next_event: null, history: [] }, filings: { ...filings, sec_status: 'partial', filings: [] } }} locale="es" />);
     expect(screen.getByText(/Calendario parcial/)).toBeInTheDocument();
     expect(screen.getByText(/Sin próxima fecha en el calendario/)).toBeInTheDocument();
@@ -59,7 +59,7 @@ describe('CompanyEventsPanel', () => {
     render(<CompanyEventsPanel data={{ events, filings }} locale="en" />);
     expect(screen.getByText('Events and results')).toBeInTheDocument();
     expect(screen.getByText(/after market close/)).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Open on SEC' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Open on SEC' })).toHaveLength(3);
   });
 });
 
@@ -78,7 +78,7 @@ describe('estados con cuerpo presente', () => {
     expect(screen.getByText(/Índice de la SEC no disponible/)).toBeInTheDocument();
     rerender(<CompanyEventsPanel data={{ events, filings: { ...filings, sec_status: 'unavailable' } }} locale="es" />);
     expect(screen.queryByText(/Índice de la SEC no disponible/)).toBeNull();
-    expect(screen.getAllByRole('link', { name: 'Abrir en la SEC' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Abrir en la SEC' })).toHaveLength(3); // 2 en la lista + 1 DEF 14A en Juntas
   });
 });
 
@@ -137,5 +137,56 @@ describe('helpers', () => {
     const out = eventFilings(many);
     expect(out).toHaveLength(12);
     expect(out[0].accession).toBe('X19');
+  });
+});
+
+describe('juntas: N/D nunca 0', () => {
+  it('filed_at nulo en una fila de junta sale N/D', () => {
+    const data: CompanyFilingsData = { ...filings, filings: [filing({ accession: 'V9', items: '5.07', filed_at: null })] };
+    render(<CompanyEventsPanel data={{ events, filings: data }} locale="es" />);
+    expect(screen.getByTestId('meeting-row').textContent).toMatch(/presentado el N\/D/);
+  });
+});
+
+describe('juntas y etiquetas de filing', () => {
+  const mk = (over: Partial<CompanyFilingsData['filings'][number]>) => filing({ accession: 'Z', ...over });
+  it('etiqueta por formulario o Item exacto; 15.07 no es 5.07; sin items no se etiqueta', () => {
+    expect(filingLabel(mk({ form: 'DEF 14A' }))).toBe('proxy');
+    expect(filingLabel(mk({ form: '8-K/A', items: '5.07' }))).toBe('vote');
+    expect(filingLabel(mk({ items: '5.07,9.01' }))).toBe('vote');
+    expect(filingLabel(mk({ items: '2.02, 9.01' }))).toBe('results');
+    expect(filingLabel(mk({ items: '5.07,2.02' }))).toBe('vote');
+    expect(filingLabel(mk({ items: '15.07' }))).toBeNull();
+    expect(filingLabel(mk({ items: null }))).toBeNull();
+    expect(filingLabel(mk({ form: '10-Q', items: '5.07' }))).toBeNull();
+    expect(filingItems(mk({ items: ' 5.07 , ,9.01' }))).toEqual(['5.07', '9.01']);
+    expect(filingItems(mk({}))).toEqual([]);
+  });
+  it('meetingFilings: solo proxy y 5.07, recientes primero, máximo 6', () => {
+    const data: CompanyFilingsData = { ...filings, filings: [
+      mk({ accession: 'P1', form: 'DEF 14A', filed_at: '2026-04-01' }),
+      mk({ accession: 'V1', items: '5.07', filed_at: '2026-06-01' }),
+      mk({ accession: 'R1', items: '2.02', filed_at: '2026-07-01' }),
+      ...Array.from({ length: 8 }, (_, i) => mk({ accession: `Q${i}`, form: 'DEF 14A', filed_at: `2020-01-0${i + 1}` })),
+    ] };
+    const out = meetingFilings(data);
+    expect(out).toHaveLength(6);
+    expect(out.slice(0, 2).map((f) => f.accession)).toEqual(['V1', 'P1']);
+    expect(out.some((f) => f.accession === 'R1')).toBe(false);
+    expect(meetingFilings(null)).toEqual([]);
+  });
+  it('el panel muestra la sección Juntas con aviso de que no se lee la fecha de la junta; vacía dice que no confirma', () => {
+    const data: CompanyFilingsData = { ...filings, filings: [mk({ accession: 'V1', items: '5.07', filed_at: '2026-06-01' }), mk({ accession: 'P1', form: 'DEF 14A', filed_at: '2026-04-01' })] };
+    const { rerender } = render(<CompanyEventsPanel data={{ events, filings: data }} locale="es" />);
+    const rows = screen.getAllByTestId('meeting-row').map((r) => r.textContent ?? '');
+    expect(rows[0]).toMatch(/Resultado de votaciones \(8-K Item 5\.07\) · presentado el 2026-06-01/);
+    expect(rows[1]).toMatch(/Proxy de la junta \(DEF 14A\)/);
+    expect(screen.getByText(/La fecha de celebración de la junta consta en el propio documento/)).toBeInTheDocument();
+    expect(screen.getByText(/resultado de votaciones de la junta/)).toBeInTheDocument();
+    rerender(<CompanyEventsPanel data={{ events, filings: { ...filings, filings: [] } }} locale="es" />);
+    expect(screen.queryAllByTestId('meeting-row')).toHaveLength(0);
+    expect(screen.getByText(/no confirma que no haya habido junta/)).toBeInTheDocument();
+    rerender(<CompanyEventsPanel data={{ events, filings: null }} locale="es" />);
+    expect(screen.getAllByText(/Índice de la SEC no disponible/)).toHaveLength(2);
   });
 });

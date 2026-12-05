@@ -2661,6 +2661,15 @@
     "period": "period {date}",
     "openSec": "Open on SEC",
     "noLink": "no verified link",
+    "labelProxy": "meeting proxy",
+    "labelVote": "meeting vote results",
+    "labelResults": "results (Item 2.02)",
+    "labelProxyShort": "Meeting proxy (DEF 14A)",
+    "labelVoteShort": "Vote results (8-K Item 5.07)",
+    "filedOn": "filed {date}",
+    "meetingsTitle": "Shareholder meetings",
+    "meetingsNone": "No proxy or vote results in the index read. The index does not cover the full history, so this does not confirm there was no meeting.",
+    "meetingsCaveat": "The meeting date is in the document itself; here only the filing date is shown.",
     "footer": "Sources: Finnhub (calendar and EPS) and SEC EDGAR. The earnings presentation and exhibits are under Calendar, Results."
   },
   "fichaSecEventos": "Events and results"

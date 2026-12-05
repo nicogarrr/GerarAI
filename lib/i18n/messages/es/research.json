@@ -2661,6 +2661,15 @@
     "period": "periodo {date}",
     "openSec": "Abrir en la SEC",
     "noLink": "sin enlace verificado",
+    "labelProxy": "proxy de la junta",
+    "labelVote": "resultado de votaciones de la junta",
+    "labelResults": "resultados (Item 2.02)",
+    "labelProxyShort": "Proxy de la junta (DEF 14A)",
+    "labelVoteShort": "Resultado de votaciones (8-K Item 5.07)",
+    "filedOn": "presentado el {date}",
+    "meetingsTitle": "Juntas de accionistas",
+    "meetingsNone": "Sin proxy ni resultado de votaciones en el índice leído. El índice no cubre todo el histórico, así que no confirma que no haya habido junta.",
+    "meetingsCaveat": "La fecha de celebración de la junta consta en el propio documento; aquí solo se ve cuándo se presentó.",
     "footer": "Fuentes: Finnhub (calendario y BPA) y SEC EDGAR. La presentación de resultados y sus anexos están en Calendario, Resultados."
   },
   "fichaSecEventos": "Eventos y resultados"

@@ -17,7 +17,7 @@ export type CompanyEventsData = {
   next_event: CompanyNextEvent | null; history: CompanyEventHistory[]; source: string; note: string | null;
 };
 /** Forma de GET /api/companies/{t}/filings. */
-export type CompanyFilingItem = { form: string; filed_at: string | null; period: string | null; accession: string; url: string; source: string };
+export type CompanyFilingItem = { form: string; filed_at: string | null; period: string | null; items?: string | null; accession: string; url: string; source: string };
 export type CompanyFilingsData = {
   ticker: string; as_of: string; sec_status: string; filings: CompanyFilingItem[]; source: string | null; note: string | null;
 };
@@ -45,3 +45,31 @@ export const knownHour = (hour: string | null): 'bmo' | 'amc' | null => {
   const h = (hour ?? '').toLowerCase();
   return h === 'bmo' || h === 'amc' ? h : null;
 };
+
+/** Items del 8-K que EDGAR declara ("2.02,9.01"); token exacto, nunca por subcadena (15.07 no es 5.07). */
+export const filingItems = (filing: CompanyFilingItem): string[] =>
+  typeof filing.items === 'string' ? filing.items.split(',').map((x) => x.trim()).filter(Boolean) : [];
+
+export const MEETING_SHOWN = 6;
+
+/** Qué es el filing para la ficha: solo lo que el propio formulario o sus Items declaran; el resto no se etiqueta. */
+export type FilingLabel = 'proxy' | 'vote' | 'results';
+export function filingLabel(filing: CompanyFilingItem): FilingLabel | null {
+  const form = String(filing.form).toUpperCase();
+  if (form === 'DEF 14A') return 'proxy';
+  if (form === '8-K' || form === '8-K/A') {
+    const items = filingItems(filing);
+    if (items.includes('5.07')) return 'vote';
+    if (items.includes('2.02')) return 'results';
+  }
+  return null;
+}
+
+/** Juntas de accionistas en el índice leído: DEF 14A (proxy) y 8-K Item 5.07 (resultado de votaciones). Más recientes primero. */
+export function meetingFilings(data: CompanyFilingsData | null): CompanyFilingItem[] {
+  if (!data) return [];
+  return data.filings
+    .filter((f) => { const l = filingLabel(f); return l === 'proxy' || l === 'vote'; })
+    .sort((a, b) => (b.filed_at ?? '').localeCompare(a.filed_at ?? ''))
+    .slice(0, MEETING_SHOWN);
+}
