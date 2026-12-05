@@ -30,13 +30,15 @@ export async function fetchLatestTranscript(args: {
   tickerRaw: string;
   notFoundError: string;
   unavailableError: string;
+  invalidTickerError: string;
+  backendDownError: string;
 }): Promise<FetchTranscriptResult> {
-  const { tickerRaw, notFoundError, unavailableError } = args;
+  const { tickerRaw, notFoundError, unavailableError, invalidTickerError, backendDownError } = args;
   if (!/^[A-Za-z0-9.^=-]{1,15}$/.test(tickerRaw)) {
-    return { ok: false, response: NextResponse.json({ error: 'Ticker no valido' }, { status: 400 }) };
+    return { ok: false, response: NextResponse.json({ error: invalidTickerError }, { status: 400 }) };
   }
   if (!BACKEND_URL) {
-    return { ok: false, response: NextResponse.json({ error: 'Backend no configurado' }, { status: 503 }) };
+    return { ok: false, response: NextResponse.json({ error: backendDownError }, { status: 503 }) };
   }
   const path = `/api/sources/transcripts/${encodeURIComponent(tickerRaw.toUpperCase())}/latest`;
   const identity = await researchIdentityHeaders({ method: 'GET', path });
