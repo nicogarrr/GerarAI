@@ -158,7 +158,7 @@ function liveQuoteCaption(
   quote: { price: number; kind: 'live' | 'close'; asOf: string | null } | null | undefined,
   currency: string | null | undefined,
   locale: Locale,
-  t: (key: string, values?: Record<string, string | number>) => string,
+  t: TranslateFn,
   formatDate: (value: string) => string,
 ): string | null {
   if (!quote || !Number.isFinite(quote.price) || quote.price <= 0) return null;
