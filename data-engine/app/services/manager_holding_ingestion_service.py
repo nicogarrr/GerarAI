@@ -69,6 +69,12 @@ REVIEWED_MANAGERS: dict[str, str] = {
     "0001103804": "VIKING GLOBAL INVESTORS LP",
 }
 
+DEFAULT_PERIODS = 2
+# Cota del backfill: el submissions de la SEC solo trae en "recent" los ultimos
+# ~1000 filings del gestor; pedir mas periodos de los que hay devuelve los que
+# existan, nunca inventa.
+MAX_PERIODS = 40
+
 LIMITATIONS = [
     "Quarterly cadence with up to a 45-day reporting lag",
     "Long-only US-listed positions; no shorts, no non-13F securities",
@@ -294,7 +300,17 @@ class ManagerHoldingIngestionService:
     def __init__(self, client: httpx.Client | None = None) -> None:
         self.client = client
 
-    def sync_manager(self, db: Session, *, cik: str) -> dict[str, Any]:
+    def sync_manager(
+        self, db: Session, *, cik: str, periods: int = DEFAULT_PERIODS
+    ) -> dict[str, Any]:
+        """Guarda los ``periods`` ultimos periodos 13F (por defecto 2, el cron semanal).
+
+        Un backfill pide mas periodos con el mismo camino oficial (EDGAR submissions
+        + information table); es idempotente porque cada fila se identifica por
+        accession + cusip + clase + put/call.
+        """
+        if isinstance(periods, bool) or not isinstance(periods, int) or not 1 <= periods <= MAX_PERIODS:
+            raise ValueError(f"periods must be an integer between 1 and {MAX_PERIODS}")
         cik = str(cik).strip().zfill(10)
         if cik not in REVIEWED_MANAGERS:
             return {
@@ -313,7 +329,9 @@ class ManagerHoldingIngestionService:
             db.flush()
 
         try:
-            filings = form13f.recent_13f_filings(cik, client=self.client)
+            filings = form13f.recent_13f_filings(
+                cik, limit=max(8, periods * 4), client=self.client
+            )
         except Exception as exc:  # noqa: BLE001 - honest unavailable, never break
             # Detalle completo al log (redactado); la respuesta solo lleva un
             # codigo estable: texto de excepcion al cliente = py/stack-trace-exposure.
@@ -346,9 +364,9 @@ class ManagerHoldingIngestionService:
                 "provenance": provenance(SOURCE, SourceKind.OFFICIAL, coverage=Coverage.UNAVAILABLE),
             }
 
-        # Latest two report periods (base filings + their amendments), so a
-        # quarter-over-quarter comparison is computable from stored rows.
-        report_dates = list(dict.fromkeys(f["report_date"] for f in filings))[:2]
+        # Latest ``periods`` report periods (base filings + their amendments); with
+        # the default 2 a quarter-over-quarter comparison is computable from stored rows.
+        report_dates = list(dict.fromkeys(f["report_date"] for f in filings))[:periods]
         latest_report = report_dates[0]
         group = [f for f in filings if f["report_date"] in report_dates]
         ingested = 0
@@ -497,9 +515,11 @@ class ManagerHoldingIngestionService:
             ),
         }
 
-    def sync_all(self, db: Session) -> dict[str, Any]:
+    def sync_all(self, db: Session, *, periods: int = DEFAULT_PERIODS) -> dict[str, Any]:
         return {
-            "results": [self.sync_manager(db, cik=cik) for cik in REVIEWED_MANAGERS],
+            "results": [
+                self.sync_manager(db, cik=cik, periods=periods) for cik in REVIEWED_MANAGERS
+            ],
             "limitations": LIMITATIONS,
         }
 
