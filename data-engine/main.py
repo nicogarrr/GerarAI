@@ -138,6 +138,14 @@ async def lifespan(_: FastAPI):
     if settings.app_env.lower() == "production":
         _start_embedder_warmup(settings)
         _start_pdf_warmup()
+        if settings.cache_prewarm_top_n > 0:
+            from app.core.cache_prewarm import start_cache_prewarm
+
+            start_cache_prewarm(
+                SessionLocal,
+                top_n=settings.cache_prewarm_top_n,
+                delay_seconds=settings.cache_prewarm_delay_seconds,
+            )
         # Cestas de mercado en el mismo single-flight que las peticiones:
         # el primer usuario no paga las descargas tras reiniciar un proceso.
         from app.api.routes.market import start_themes_warmup
