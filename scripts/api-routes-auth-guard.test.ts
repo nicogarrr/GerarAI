@@ -24,6 +24,11 @@ const API = join(root, 'app', 'api');
 //   sesión; los protege el token HMAC de un solo uso firmado con
 //   BETTER_AUTH_SECRET (ver lib/auth/account-approval.ts), no una cookie.
 //   Sus propiedades se auditan en el describe de abajo.
+// - admin/signup-gate y admin/signup-gate/auto-approved: kill switch y
+//   revocación de la puerta de altas; los protege un Bearer con alcance
+//   `gate` firmado con BETTER_AUTH_SECRET (denyGateAdmin en
+//   lib/auth/signup-gate-admin.ts: 401 + límite de intentos 429), no una
+//   cookie de sesión. Sus propiedades se auditan en el describe de abajo.
 const PUBLIC_ROUTES = new Set([
     'app/api/auth/[...all]/route.ts',
     'app/api/calendar-feed/[token]/route.ts',
@@ -31,6 +36,8 @@ const PUBLIC_ROUTES = new Set([
     'app/api/[...rest]/route.ts',
     'app/api/admin/approvals/route.ts',
     'app/api/admin/approvals/decide/route.ts',
+    'app/api/admin/signup-gate/route.ts',
+    'app/api/admin/signup-gate/auto-approved/route.ts',
 ]);
 
 function routes(dir: string): string[] {
@@ -111,6 +118,36 @@ describe('excepciones públicas app/api/admin/approvals: propiedades exigidas', 
         assert.match(postBody, /matchedCount/);
         assert.doesNotMatch(postBody, /Nada quedó decidido/);
         assert.match(postBody, /410/);
+    });
+});
+
+describe('excepciones públicas app/api/admin/signup-gate: propiedades exigidas', () => {
+    for (const rel of ['app/api/admin/signup-gate/route.ts', 'app/api/admin/signup-gate/auto-approved/route.ts']) {
+        const source = files.find((f) => f.rel === rel)?.source ?? '';
+        it(`${rel}: existe, exige el Bearer gate antes de leer nada y no usa sesión ni cookies`, () => {
+            assert.ok(source, `falta la ruta pública ${rel}`);
+            assert.match(source, /await denyGateAdmin\(request\)/, 'sin la puerta de admin');
+            assert.doesNotMatch(source, /requireAuthenticatedUser|cookies\(/, 'no debe usar sesión');
+            for (const handler of source.matchAll(/export async function (GET|POST)\(request: NextRequest\) \{/g)) {
+                const body = source.slice(handler.index);
+                const denied = body.indexOf('await denyGateAdmin(request)');
+                const firstUse = body.search(/request\.json\(|NextResponse\.json\(\{ (mode|accounts|revoked)/);
+                assert.ok(denied >= 0 && (firstUse < 0 || denied < firstUse),
+                    `${handler[1]}: el control del token va después de leer el cuerpo o responder`);
+            }
+        });
+        it(`${rel}: sin caché y force-dynamic`, () => {
+            assert.match(source, /GATE_ADMIN_NO_STORE/);
+            assert.match(source, /export const dynamic = 'force-dynamic'/);
+        });
+    }
+    it('lib/auth/signup-gate-admin.ts: verifica el token gate, rechaza con 401 y limita con 429', () => {
+        const helper = readFileSync(join(root, 'lib', 'auth', 'signup-gate-admin.ts'), 'utf8');
+        assert.match(helper, /verifyGateAdminToken\(/, 'sin verificación del token');
+        assert.match(helper, /status: 401/, 'el rechazo no es 401');
+        assert.match(helper, /status: 429/, 'sin límite de intentos');
+        assert.match(helper, /'Cache-Control': 'no-store'/, 'sin no-store');
+        assert.doesNotMatch(helper, /cookies\(|getSession/, 'no debe mirar la sesión');
     });
 });
 

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { hashIp } from '@/lib/access-request-ip';
 import {
     evaluateSignup,
+    gateRejectMessage,
     isDisposableEmail,
     resolveGateConfig,
     verifyFormToken,
@@ -10,6 +11,7 @@ import {
     type GateDecision,
     type GateInputs,
 } from '@/lib/auth/signup-gate';
+import { LOCALE_COOKIE, parseLocale, type Locale } from '@/lib/i18n/locale';
 
 type Env = Record<string, string | undefined>;
 
@@ -58,6 +60,18 @@ export function gateClientIp(headers: Headers | undefined): string | null {
 
 export type GateResult = { decision: GateDecision; attemptId: string | null };
 
+/** Idioma de la interfaz (cookie de Ajustes) para el copy de rechazo; sin cookie, espanol. */
+function gateLocale(headers: Headers | undefined): Locale {
+    const pair = (headers?.get('cookie') ?? '').split(';').map((p) => p.trim())
+        .find((p) => p.startsWith(`${LOCALE_COOKIE}=`));
+    return parseLocale(pair ? pair.slice(LOCALE_COOKIE.length + 1) : null);
+}
+
+/** Traduce el copy de un rechazo; cualquier otra decision pasa intacta. */
+function withLocaleMessage(decision: GateDecision, locale: Locale): GateDecision {
+    return decision.action === 'reject' ? { ...decision, message: gateRejectMessage(decision.code, locale) } : decision;
+}
+
 /**
  * Decide un alta y deja constancia. Nunca lanza: cualquier fallo interno =
  * pending (fail-closed). Con la puerta apagada no hace NADA (ni lecturas ni
@@ -73,6 +87,7 @@ export async function decideSignup(args: {
 }): Promise<GateResult> {
     const { body, headers, env, deps } = args;
     const config = resolveGateConfig(env);
+    const locale = gateLocale(headers);
     if (!config.enabled) return { decision: { action: 'pending', reason: 'disabled' }, attemptId: null };
     const nowMs = args.nowMs ?? Date.now();
     const limit = args.ioTimeoutMs ?? GATE_IO_TIMEOUT_MS;
@@ -97,7 +112,8 @@ export async function decideSignup(args: {
             config, email, honeypot, formToken: 'missing', switchMode: null, counters: null,
         });
         if (hard.action === 'reject' && (hard.reason === 'honeypot' || isDisposableEmail(email))) {
-            return { decision: hard, attemptId: await record(hard) };
+            const decision = withLocaleMessage(hard, locale);
+            return { decision, attemptId: await record(decision) };
         }
         if (ip === null) {
             const decision: GateDecision = { action: 'pending', reason: 'ip_unknown' };
@@ -147,7 +163,7 @@ export async function decideSignup(args: {
         if (reserved && decision.action !== 'approve') {
             await deps.releaseCounter(globalKey).catch(() => undefined);
         }
-        return { decision, attemptId };
+        return { decision: withLocaleMessage(decision, locale), attemptId };
     } catch {
         return { decision: { action: 'pending', reason: 'gate_error' }, attemptId: null };
     }
