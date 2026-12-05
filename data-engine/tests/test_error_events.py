@@ -108,12 +108,18 @@ def test_migration_chain_and_up_down_on_sqlite():
 
 
 def test_migration_matches_model():
-    migration = _load("0156_error_events")
+    first, second = _load("0156_error_events"), _load("0157_error_events_front_meta")
     engine = create_engine("sqlite://")
     with engine.begin() as conn:
-        migration.op = Operations(MigrationContext.configure(conn))
-        migration.upgrade()
+        ops = Operations(MigrationContext.configure(conn))
+        for migration in (first, second):
+            migration.op = ops
+            migration.upgrade()
         mig_cols = {c["name"]: c["nullable"] for c in sa.inspect(conn).get_columns("error_events")}
+        assert second.down_revision == "0156_error_events"
+        second.downgrade()
+        after = {c["name"] for c in sa.inspect(conn).get_columns("error_events")}
+        assert not {"build", "ua_class", "digest"} & after
     model_cols = {c.name: c.nullable for c in ErrorEvent.__table__.columns}
     assert mig_cols == model_cols
 
@@ -125,7 +131,7 @@ def test_single_alembic_head():
     root = Path(__file__).parents[1]
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0156_error_events"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["0157_error_events_front_meta"]
 
 
 # --- upsert -------------------------------------------------------------------

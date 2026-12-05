@@ -36,6 +36,8 @@ PUBLIC = (
     # Enlace publico de tesis: token portador en la URL, solo GET.
     re.compile(r"^/api/thesis/share/\{token\}$"),
     re.compile(r"^/api/telegram/"),
+    # Errores del navegador: sin auth, 8KB, limite por IP y global, 204 sin cuerpo.
+    re.compile(r"^/api/client-errors$"),
     re.compile(r"^/(openapi\.json|docs|redoc)"),
     # Diagnostico de memoria (#6575): no usa la firma Research OS; tiene su
     # propio gate (flag apagada = 404 identico a ruta inexistente, y con la

@@ -454,6 +454,8 @@ class Settings(BaseSettings):
     error_tracking_environment: str | None = None
     # Guarda cada error 500/de worker por firma en la tabla error_events (autoarreglo).
     error_events_enabled: bool = True
+    # SHA del build desplegado (APP_BUILD_SHA): /client-errors descarta ChunkLoadError de builds viejos.
+    app_build_sha: str = ""
     telegram_link_secret: str | None = Field(default=None, repr=False)
     telegram_enabled: bool = False
     telegram_bot_token: str | None = Field(default=None, repr=False)
