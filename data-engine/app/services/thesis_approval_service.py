@@ -62,6 +62,26 @@ AUTO_PUBLISH_MAX_ABS_MARGIN = 1.0
 AUTO_PUBLISH_VIA = "universe-sweep"
 
 
+def is_confirmed_catalyst(item: object) -> bool:
+    """Catalizador con fecha real: ni inferido por cadencia ni de fecha sin confirmar.
+
+    ``estimated: True`` (cadencia SEC/earnings/dividendos) nunca cuenta; los
+    resultados del calendario solo si ``confirmed`` es True (None = desconocido
+    = estimado, igual que ``_earnings_label``); el resto exige fecha.
+    """
+    if not isinstance(item, dict) or item.get("estimated") is True:
+        return False
+    if not str(item.get("date") or "").strip():
+        return False
+    if item.get("source") == "earnings_calendar":
+        return item.get("confirmed") is True
+    return True
+
+
+def has_confirmed_catalyst(catalysts: object) -> bool:
+    return isinstance(catalysts, list) and any(is_confirmed_catalyst(c) for c in catalysts)
+
+
 def auto_publish_enabled() -> bool:
     """Interruptor: THESIS_SWEEP_AUTOPUBLISH=0/false/off/no lo apaga (defecto: activo)."""
     raw = os.environ.get("THESIS_SWEEP_AUTOPUBLISH")
@@ -83,6 +103,11 @@ def auto_publish_swept_thesis(db: Session, thesis: ThesisVersion) -> bool:
             return False
         margin = thesis.margin_of_safety
         if margin is None or abs(float(margin)) > AUTO_PUBLISH_MAX_ABS_MARGIN:
+            return False
+        # Publicar menos, defender mas: sin un catalizador con fecha confirmada
+        # la tesis queda `final` y pendiente de aprobacion manual.
+        if not has_confirmed_catalyst(getattr(thesis, "catalysts", None)):
+            logger.info("autopublicacion omitida: tesis %s sin catalizador confirmado", thesis.id)
             return False
         apply_approval_decision(db, thesis.id, DECISION_APPROVE, via=AUTO_PUBLISH_VIA)
         return True

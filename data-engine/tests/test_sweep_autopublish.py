@@ -10,8 +10,11 @@ import pytest
 from app.services import thesis_approval_service as svc
 
 
-def _thesis(status="final", margin=Decimal("0.30"), tid=11):
-    return SimpleNamespace(id=tid, status=status, margin_of_safety=margin)
+CONFIRMED = [{"label": "Próximos resultados", "date": "2026-12-20", "source": "earnings_calendar", "confirmed": True}]
+
+
+def _thesis(status="final", margin=Decimal("0.30"), tid=11, catalysts=CONFIRMED):
+    return SimpleNamespace(id=tid, status=status, margin_of_safety=margin, catalysts=catalysts)
 
 
 class _Db:
@@ -80,3 +83,34 @@ def test_fallo_de_la_aprobacion_no_lanza_y_hace_rollback(monkeypatch):
 def test_constantes_de_la_decision():
     assert svc.AUTO_PUBLISH_MAX_ABS_MARGIN == 1.0
     assert svc.AUTO_PUBLISH_VIA == "universe-sweep"
+
+
+def _cat(**kw):
+    base = {"label": "x", "date": "2026-12-20", "source": "official_catalyst"}
+    base.update(kw)
+    return base
+
+
+@pytest.mark.parametrize(
+    "catalysts,expected",
+    [
+        (None, False),
+        ([], False),
+        ("no-es-lista", False),
+        (["texto"], False),
+        ([_cat(estimated=True)], False),
+        ([_cat(source="sec_filing_cadence", estimated=True)], False),
+        ([_cat(date=None)], False),
+        ([_cat(date="  ")], False),
+        ([_cat(source="earnings_calendar")], False),
+        ([_cat(source="earnings_calendar", confirmed=False)], False),
+        ([_cat(source="earnings_calendar", confirmed=True)], True),
+        ([_cat()], True),
+        ([_cat(source="dividend_calendar")], True),
+        ([_cat(estimated=False)], True),
+        ([_cat(estimated=True), _cat(source="earnings_calendar", confirmed=True)], True),
+    ],
+)
+def test_solo_se_autopublica_con_catalizador_confirmado(calls, catalysts, expected):
+    assert svc.auto_publish_swept_thesis(_Db(), _thesis(catalysts=catalysts)) is expected
+    assert len(calls) == (1 if expected else 0)
