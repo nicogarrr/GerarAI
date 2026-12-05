@@ -162,16 +162,19 @@ def test_attention_translation_with_final_period_does_not_double_it():
 
 
 def _seed_many(db, rows):
-    """rows: (change_id, company_id, score, day)."""
+    """rows: (change_id, company_id, score, day[, impact_direction])."""
     db.add_all([
         Company(id=1, ticker="ASTS", name="AST", exchange="NASDAQ", company_type="equity", valuation_model="dcf"),
         Company(id=2, ticker="NVDA", name="Nvidia", exchange="NASDAQ", company_type="equity", valuation_model="dcf"),
         WatchItem(tenant_id=1, symbol="ASTS"),
         WatchItem(tenant_id=1, symbol="NVDA"),
     ])
-    for cid, company, score, day in rows:
+    for row in rows:
+        cid, company, score, day = row[:4]
+        direction = row[4] if len(row) > 4 else "neutral"
         db.add(ThesisChange(id=cid, tenant_id=1, company_id=company, summary=f"C{cid}",
-                            materiality_score=score, created_at=datetime(2026, 10, day, tzinfo=UTC)))
+                            materiality_score=score, impact_direction=direction,
+                            created_at=datetime(2026, 10, day, tzinfo=UTC)))
         db.add(ResearchReview(tenant_id=1, company_id=company, thesis_change_id=cid,
                               status="open", review_type="thesis", title="R"))
     db.flush()
@@ -183,8 +186,9 @@ def test_attention_per_company_one_item_with_count_and_severity_order():
     tables = [Company.__table__, Position.__table__, ResearchReview.__table__, ThesisChange.__table__, WatchItem.__table__, NewsEvent.__table__]
     Base.metadata.create_all(engine, tables=tables)
     with Session(engine) as db:
-        # ASTS: 3 cambios (el mas severo es el 2, no el mas reciente); NVDA: 1 de 9.
-        _seed_many(db, [(1, 1, 7, 1), (2, 1, 8, 2), (3, 1, 6, 3), (4, 2, 9, 1)])
+        # ASTS: 3 cambios (el mas severo es el 2, no el mas reciente); NVDA: 1 de 9
+        # negativo (critical solo lo es con direccion negativa).
+        _seed_many(db, [(1, 1, 7, 1), (2, 1, 8, 2), (3, 1, 6, 3), (4, 2, 9, 1, "negative")])
         rows = pending_thesis_changes(db, per_company=True)
         assert [r["id"] for r in rows] == [4, 2]  # severidad desc; uno por empresa
         assert [(r["symbol"], r["count"], r["score"], r["severity"]) for r in rows] == [
@@ -193,6 +197,13 @@ def test_attention_per_company_one_item_with_count_and_severity_order():
         db.query(ThesisChange).filter(ThesisChange.id == 3).update({"materiality_score": 8})
         db.flush()
         assert [r["id"] for r in pending_thesis_changes(db, per_company=True) if r["symbol"] == "ASTS"] == [3]
+        # El orden sigue el score, no la etiqueta: un 9 positivo encabeza y
+        # la tarjeta lo etiqueta «high» (no «critical»), como la bandeja.
+        db.query(ThesisChange).filter(ThesisChange.id == 4).update({"impact_direction": "positive"})
+        db.flush()
+        rows = pending_thesis_changes(db, per_company=True)
+        assert [(r["symbol"], r["score"], r["severity"]) for r in rows] == [
+            ("NVDA", 9, "high"), ("ASTS", 8, "high")]
         # Sin per_company se mantiene el comportamiento antiguo (todos los cambios).
         assert len(pending_thesis_changes(db)) == 4
         assert pending_thesis_changes(db)[0]["count"] == 1
@@ -203,7 +214,30 @@ def test_attention_per_company_one_item_with_count_and_severity_order():
 def test_severity_label_thresholds():
     from app.services.home_attention_service import severity_label
 
-    assert [severity_label(s) for s in (None, 6, 7, 8, 9, 10)] == ["medium", "medium", "medium", "high", "critical", "critical"]
+    # Sin direccion negativa (o sin direccion) 9-10 es high, nunca critical.
+    assert [severity_label(s) for s in (None, 6, 7, 8, 9, 10)] == ["medium", "medium", "medium", "high", "high", "high"]
+    assert [severity_label(s, "negative") for s in (8, 9, 10)] == ["high", "critical", "critical"]
+    assert [severity_label(9, d) for d in ("positive", "mixed", "neutral")] == ["high", "high", "high"]
+
+
+def test_severity_label_matches_review_priority_rule():
+    """La tarjeta de Inicio y la bandeja de revision etiquetan igual el mismo cambio.
+
+    La prioridad de ResearchReview/ResearchAlert (ReviewAlertService._severity)
+    es critical solo con materialidad >=9 y direccion negativa; la tarjeta
+    recalculaba sin la direccion y un 9-10 positivo salia «critical» en Inicio
+    y «high» en la bandeja y el aviso (medido en main)."""
+    from app.services.home_attention_service import severity_label
+    from app.services.review_alert_service import _severity
+
+    for score in (5, 6, 7, 8, 9, 10):
+        for direction in ("negative", "positive", "mixed", "neutral"):
+            review_priority = _severity(score, direction == "negative")
+            card = severity_label(score, direction)
+            # La tarjeta no usa «low» (suelo medium): se exige igualdad en
+            # todo el rango que puede llegar a la bandeja de revision.
+            if review_priority != "low":
+                assert card == review_priority, (score, direction, review_priority, card)
 
 
 def test_attention_per_company_tie_on_severity_orders_companies_by_recency():

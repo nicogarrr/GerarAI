@@ -15,10 +15,17 @@ SEVERITY_HIGH_MIN = 8
 _COLLAPSE_SCAN_LIMIT = 2000
 
 
-def severity_label(score: int | None) -> str:
-    """Severidad visible a partir de la materialidad: critical >=9, high 8, medium resto."""
+def severity_label(score: int | None, direction: str | None = None) -> str:
+    """Severidad visible: la misma regla que la prioridad de la revisión.
+
+    critical es >=9 SOLO con dirección negativa (una invalidación); un 9-10
+    positivo o mixto es high, como en `ReviewAlertService._severity`. Antes
+    la tarjeta de Inicio recalculaba la severidad sin la dirección y el mismo
+    cambio se veía «critical» en Inicio y «high» en la bandeja de revisión y
+    en el aviso (medido: score 9-10 positive/mixed/neutral).
+    """
     value = score or 0
-    if value >= SEVERITY_CRITICAL_MIN:
+    if value >= SEVERITY_CRITICAL_MIN and direction == "negative":
         return "critical"
     if value >= SEVERITY_HIGH_MIN:
         return "high"
@@ -56,7 +63,7 @@ def pending_thesis_changes(db: Session, limit: int = 100, *, per_company: bool =
         "summary": _summary_en_castellano(change, events.get(change.id)),
         "direction": change.impact_direction,
         "createdAt": change.created_at.isoformat(),
-        "severity": severity_label(change.materiality_score),
+        "severity": severity_label(change.materiality_score, change.impact_direction),
         "score": int(change.materiality_score or 0),
         "count": counts.get(change.company_id, 1),
     } for change, ticker in rows]
