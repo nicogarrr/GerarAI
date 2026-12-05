@@ -79,19 +79,36 @@ _margin_cache_lock = threading.Lock()
 
 
 def _margin_of_safety_cached(db: Session) -> dict[int, Any]:
+    """Margenes por tenant con TTL + single-flight.
+
+    La cache puede servir un margen de hace <=15 min (los inputs son
+    persistidos y solo cambian con la ingesta/revaloracion diaria). En frio,
+    UN solo hilo rehace el barrido del universo; los demas esperan su lock y
+    reutilizan el resultado (sin esto, N peticiones simultaneas lanzaban N
+    recalculos de ~95 s).
+    """
     tenant_id = db.info.get("tenant_id")
     now = time.monotonic()
     with _margin_cache_lock:
         hit = _margin_cache.get(tenant_id)
-        if hit is not None and now - hit["at"] < _MARGIN_CACHE_TTL_SECONDS:
+        if hit is not None and hit["value"] is not None and now - hit["at"] < _MARGIN_CACHE_TTL_SECONDS:
             return {cid: obs for cid, obs in hit["value"].items()}
-    value = _margin_of_safety(db)
-    with _margin_cache_lock:
-        if len(_margin_cache) >= 32:
-            oldest = min(_margin_cache, key=lambda k: _margin_cache[k]["at"])
-            _margin_cache.pop(oldest, None)
-        _margin_cache[tenant_id] = {"at": now, "value": value}
-    return value
+        if hit is None:
+            hit = {"at": 0.0, "value": None, "lock": threading.Lock()}
+            _margin_cache[tenant_id] = hit
+        if len(_margin_cache) > 32:
+            oldest = min((k for k, v in _margin_cache.items() if v["value"] is not None), key=lambda k: _margin_cache[k]["at"], default=None)
+            if oldest is not None:
+                _margin_cache.pop(oldest, None)
+    with hit["lock"]:
+        with _margin_cache_lock:
+            entry = _margin_cache.get(tenant_id)
+            if entry is not None and entry["value"] is not None and time.monotonic() - entry["at"] < _MARGIN_CACHE_TTL_SECONDS:
+                return {cid: obs for cid, obs in entry["value"].items()}
+        value = _margin_of_safety(db)
+        with _margin_cache_lock:
+            _margin_cache[tenant_id] = {"at": time.monotonic(), "value": value, "lock": hit["lock"]}
+        return value
 
 
 def _margin_of_safety(db: Session) -> dict[int, Any]:

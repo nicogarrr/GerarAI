@@ -453,3 +453,14 @@ def _hy4_window_open_unless_test_sets_it(request, monkeypatch):
     from app.llm import hy4
 
     monkeypatch.setattr(hy4, "promotion_ended", lambda: False)
+
+
+# La cache de margenes del screener (TTL 15 min) es de proceso: sin limpiarla
+# entre tests, una valoracion sembrada en un test apareceria servida en otro.
+@pytest.fixture(autouse=True)
+def _clear_screener_margin_cache():
+    from app.services import screener_context_metrics as scm
+
+    scm._margin_cache.clear()
+    yield
+    scm._margin_cache.clear()

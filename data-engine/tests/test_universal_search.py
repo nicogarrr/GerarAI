@@ -299,3 +299,54 @@ def test_filtro_de_principios_por_empresa_en_postgres_usa_jsonb():
     expr = json_list_contains(InvestmentPrinciple.applies_to_company_ids, 7, "postgresql")
     sql = str(select(InvestmentPrinciple.id).where(expr).compile(dialect=postgresql.dialect()))
     assert "@>" in sql and "LIKE" not in sql.upper()
+
+
+def _seed_metric_fact(db, metric="return_on_invested_capital"):
+    tenant = Tenant(external_id="metric-test", name="Metric test")
+    db.add(tenant)
+    db.flush()
+    db.info["tenant_id"] = tenant.id
+    company = Company(
+        ticker="MTST", name="Metric Co", exchange="TEST", currency="USD",
+        sector="Test", industry="Test", company_type="standard",
+        valuation_model="standard_dcf", special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(company)
+    db.flush()
+    filing = Document(company_id=company.id, title="f", source_type="sec_filing",
+                      source_url="https://www.sec.gov/x")
+    db.add(filing)
+    db.flush()
+    db.add(FinancialFact(company_id=company.id, metric=metric, value=Decimal("0.18"),
+                         unit="decimal", period="FY2025", fiscal_year=2025,
+                         source_id=filing.id, source_type="sec_filing",
+                         confidence=Decimal("0.95")))
+    db.commit()
+
+
+def _fts_real(statement, column, query, db_):
+    return statement.where(column.contains(query))
+
+
+def test_metric_candidates_sin_match_no_lanza_candidatos(monkeypatch):
+    """Pre-check de nombres: si ningun nombre de metrica casa, no hay
+    candidatos de metricas (y el join pesado ni se ejecuta)."""
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        _seed_metric_fact(db)
+        monkeypatch.setattr(UniversalSearchService, "_fts", staticmethod(_fts_real))
+        svc = UniversalSearchService()
+        assert svc._metric_candidates(db, "zzzz_sin_match", None, None) == []
+
+
+def test_metric_candidates_con_match_devuelve_la_metrica(monkeypatch):
+    """Con un nombre de metrica que casa, el join acotado devuelve su candidato."""
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        _seed_metric_fact(db)
+        monkeypatch.setattr(UniversalSearchService, "_fts", staticmethod(_fts_real))
+        svc = UniversalSearchService()
+        out = svc._metric_candidates(db, "return_on_invested", None, None)
+        assert any(c.entity_type == "financial_fact" and c.ticker == "MTST" for c in out)
