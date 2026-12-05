@@ -18,6 +18,7 @@ from app.core.log_redaction import (
     _BEARER_RE,
     _HEADER_RE,
     _mask,
+    mask_userinfo,
     redact_structured,
     redact_telegram_tokens,
 )
@@ -50,8 +51,8 @@ _SECRET_QUERY_RE = re.compile(
 # Credenciales en userinfo de URL (esquema://usuario:password@host): un DSN
 # de Redis o Postgres lleva la password ahi, y el traceback de un fallo de
 # conexion a cache/broker la muestra entera. El usuario se conserva porque
-# no es secreto y ayuda a correlacionar.
-_USERINFO_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]{0,31}://[^/\s:@]{0,128}):([^@\s/]{1,1024})@")
+# no es secreto y ayuda a correlacionar. Enmascarado lineal: mask_userinfo
+# (log_redaction), sin regex con cuantificadores anidados.
 
 # Pares clave=valor de passwords en textos de error ("password=hunter2" en
 # un fallo de conexion a base de datos). token/apikey/... ya los cubre
@@ -97,7 +98,7 @@ def redact_secrets(text: str) -> str:
             _SECRET_KV_RE.sub(
                 r"\1=REDACTED",
                 _SECRET_QUERY_RE.sub(
-                    r"\1=REDACTED", _USERINFO_RE.sub(r"\1:REDACTED@", redact_telegram_tokens(text))
+                    r"\1=REDACTED", mask_userinfo(redact_telegram_tokens(text), keep_user=True, redacted="REDACTED")
                 ),
             )
         )
