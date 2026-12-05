@@ -329,9 +329,10 @@ class ManagerHoldingIngestionService:
             db.flush()
 
         try:
-            filings = form13f.recent_13f_filings(
-                cik, limit=max(8, periods * 4), client=self.client
-            )
+            # Con el defecto no se pasa limit: se conserva el contrato previo
+            # (limit=8 del conector). Solo un backfill amplia la ventana.
+            limit_kw = {"limit": periods * 4} if periods > DEFAULT_PERIODS else {}
+            filings = form13f.recent_13f_filings(cik, client=self.client, **limit_kw)
         except Exception as exc:  # noqa: BLE001 - honest unavailable, never break
             # Detalle completo al log (redactado); la respuesta solo lleva un
             # codigo estable: texto de excepcion al cliente = py/stack-trace-exposure.

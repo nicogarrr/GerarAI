@@ -95,13 +95,21 @@ def test_el_limite_de_filings_escala_con_periods(db, monkeypatch, periods, limit
     seen = {}
     original = form13f.recent_13f_filings
 
-    def spy(cik, *, limit, client=None):
+    def spy(cik, *, limit=8, client=None):
         seen["limit"] = limit
         return original(cik, limit=limit, client=client)
 
     monkeypatch.setattr(form13f, "recent_13f_filings", spy)
     ManagerHoldingIngestionService(client=_client()).sync_manager(db, cik=CIK, periods=periods)
     assert seen["limit"] == limit
+
+
+def test_con_el_defecto_no_se_pasa_limit_al_conector(db, monkeypatch):
+    """Contrato previo: un doble `lambda cik, client=None` sigue valiendo con periods=2."""
+    monkeypatch.setattr(form13f, "recent_13f_filings", lambda cik, client=None: [])
+    result = ManagerHoldingIngestionService().sync_manager(db, cik=CIK)
+    assert result["status"] == "unavailable"
+    assert result["reason"] == "no 13F-HR filings found"
 
 
 def test_sync_all_propaga_periods(db, monkeypatch):
