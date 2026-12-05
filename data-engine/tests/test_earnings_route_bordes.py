@@ -199,3 +199,30 @@ def test_runs_limite_fuera_de_rango_es_422(env, limit):
     client, _ = env
     res = client.get(f"/earnings/ACME/runs?limit={limit}")
     assert res.status_code == 422
+
+
+def test_runs_limite_por_defecto_es_20_y_el_maximo_100_es_valido(env):
+    client, db = env
+    from datetime import timedelta
+
+    from app.models import EarningsRun
+
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    db.add_all(
+        [
+            EarningsRun(
+                id=100 + i, company_id=1, tenant_id=1, fiscal_year=2000 + i, fiscal_quarter="FY",
+                status="completed", created_at=base + timedelta(days=i),
+            )
+            for i in range(25)
+        ]
+    )
+    db.commit()
+
+    por_defecto = client.get("/earnings/ACME/runs").json()
+    assert len(por_defecto) == 20
+    assert por_defecto[0]["id"] == 124 and por_defecto[-1]["id"] == 105  # las 20 mas nuevas, desc
+
+    assert len(client.get("/earnings/ACME/runs?limit=100").json()) == 25
+    assert len(client.get("/earnings/ACME/runs?limit=1").json()) == 1
+    assert client.get("/earnings/ACME/runs?limit=101").status_code == 422
