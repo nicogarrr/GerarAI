@@ -308,3 +308,11 @@ def test_no_warning_when_the_excess_is_fully_removed(factory, caplog):
     _fill(factory, 5003, "resuelto")
     assert run(factory)["capped"] == 3
     assert "sobre el tope" not in caplog.text
+
+
+def test_age_and_cap_in_the_same_run_leave_exactly_the_cap(factory):
+    _fill(factory, 300, "resuelto", start_days=40, prefix="o")
+    _fill(factory, 5200, "ignorado", prefix="i")
+    result = run(factory)
+    assert result["resolved"] == 300 and result["capped"] == 200
+    assert len(sigs(factory)) == 5000
