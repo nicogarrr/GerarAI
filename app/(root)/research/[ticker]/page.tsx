@@ -80,6 +80,7 @@ import { FileUploadInputLazy as FileUploadInput } from '@/components/forms/FileU
 import { HeaderQuoteBlock } from '@/components/research/HeaderQuoteBlock';
 import { CompanyHeaderQuoteSkeleton } from '@/components/research/CompanyHeaderQuoteSkeleton';
 import { ChangesSinceVisit } from '@/components/research/ChangesSinceVisit';
+import { CompanyNovelties } from '@/components/research/CompanyNovelties';
 import { DocumentsList } from '@/components/research/DocumentsList';
 import { ChangesFeed } from '@/components/research/ChangesFeed';
 import { DeferredResearchSection } from '@/components/research/DeferredResearchSection';
@@ -2202,6 +2203,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           ) : null}
           <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} /></div>}><HeaderQuoteBlock compact={activeView !== 'overview'} market={marketPromise} quote={headerQuotePromise} /></Suspense>
           <ChangesSinceVisit ticker={ticker} />
+          <CompanyNovelties ticker={ticker} />
           {/* Analistas/historial/DCA solo en Resumen y Finanzas: en el resto
               de pestañas empujaban el contenido propio ~1588px abajo (medido
               por Piloto en Tesis, móvil). La puerta vive en
