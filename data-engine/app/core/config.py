@@ -452,6 +452,8 @@ class Settings(BaseSettings):
     # ERROR_TRACKING_ENVIRONMENT (por defecto APP_ENV).
     error_tracking_dsn: str | None = Field(default=None, repr=False)
     error_tracking_environment: str | None = None
+    # Guarda cada error 500/de worker por firma en la tabla error_events (autoarreglo).
+    error_events_enabled: bool = True
     telegram_link_secret: str | None = Field(default=None, repr=False)
     telegram_enabled: bool = False
     telegram_bot_token: str | None = Field(default=None, repr=False)

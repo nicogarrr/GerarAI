@@ -3639,3 +3639,34 @@ class ThesisInvestorFollowEvent(TenantOwnedMixin, Base, TimestampMixin):
     __tablename__ = "thesis_investor_follow_events"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[str] = mapped_column(String(160))
+
+
+
+class ErrorEvent(Base, TimestampMixin):
+    """Una fila por firma de error (autoarreglo de bugs): contador y ultima vez.
+
+    Sin datos de usuario ni de tenant: solo componente, ruta (sin query), tipo,
+    mensaje y traceback ya redactados con ``redact_secrets`` y acotados.
+    ``status``: nuevo | en_curso | resuelto. Una reaparicion de un error
+    resuelto lo devuelve a ``nuevo`` (regresion)."""
+
+    __tablename__ = "error_events"
+    __table_args__ = (
+        UniqueConstraint("signature", name="uq_error_events_signature"),
+        Index("ix_error_events_status_last_seen", "status", "last_seen"),
+        CheckConstraint("component in ('back','front','worker')", name="ck_error_events_component"),
+        CheckConstraint("status in ('nuevo','en_curso','resuelto')", name="ck_error_events_status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    signature: Mapped[str] = mapped_column(String(64))
+    component: Mapped[str] = mapped_column(String(10))
+    route: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    error_type: Mapped[str] = mapped_column(String(200))
+    message: Mapped[str] = mapped_column(Text, default="")
+    traceback: Mapped[str] = mapped_column(Text, default="")
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(20), default="nuevo")
+    pr_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
