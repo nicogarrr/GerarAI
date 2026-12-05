@@ -144,9 +144,7 @@ def is_external_provider_error(error_type: str, message: str, traceback: str) ->
 
 def _has_own_frame(component: str, traceback: str) -> bool:
     if component == "front":
-        return any(
-            _FRONT_OWN.search(line) for line in traceback.splitlines() if "node_modules" not in line
-        )
+        return any(_FRONT_OWN.search(line) for line in traceback.splitlines() if "node_modules" not in line)
     for path in _PY_FRAME.findall(traceback):
         if "site-packages" in path or "dist-packages" in path:
             continue
@@ -155,7 +153,9 @@ def _has_own_frame(component: str, traceback: str) -> bool:
     return False
 
 
-def classify(*, component: str, route: str | None, error_type: str, message: str, traceback: str) -> str | None:
+def classify(
+    *, component: str, route: str | None, error_type: str, message: str, traceback: str
+) -> str | None:
     """LOGICA, NEGOCIO, o None si es un error de proveedor externo (sin aviso)."""
     if is_external_provider_error(error_type, message, traceback):
         return None
@@ -306,7 +306,9 @@ def send_telegram(settings, text: str, timeout: float | None = None) -> str:
     endpoint = f"{settings.telegram_api_base_url.rstrip('/')}/bot{settings.telegram_bot_token}/sendMessage"
     try:
         with httpx.Client(timeout=timeout or settings.telegram_timeout_seconds) as client:
-            client.post(endpoint, json={"chat_id": settings.telegram_chat_id, "text": text}).raise_for_status()
+            client.post(
+                endpoint, json={"chat_id": settings.telegram_chat_id, "text": text}
+            ).raise_for_status()
     except Exception as exc:  # noqa: BLE001 - un fallo de Telegram nunca rompe al vigilante
         logger.warning("error_watcher telegram failed: %s", type(exc).__name__)
         return "failed"
@@ -397,7 +399,9 @@ def _send_summary(db: Session, now: datetime, deliver, result: dict, remaining, 
     last = _state_get(db, "summary_last")
     if last is not None and now - datetime.fromisoformat(last) < SUMMARY_EVERY:
         return
-    text = f"{pending} firmas mas sin aviso individual (tope de {DAILY_CAP} avisos al dia). Revisa error_events."
+    text = (
+        f"{pending} firmas mas sin aviso individual (tope de {DAILY_CAP} avisos al dia). Revisa error_events."
+    )
     if deliver(text, timeout=timeout_for_send()) == "delivered":
         _state_set(db, "summary_pending", "0", now)
         _state_set(db, "summary_last", now.isoformat(), now)
