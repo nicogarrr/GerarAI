@@ -2648,7 +2648,7 @@
     "hourBmo": "before market open",
     "hourAmc": "after market close",
     "quarter": "Q{quarter} {year}",
-    "estimates": "EPS estimate {eps}, revenue {revenue}",
+    "estimates": "EPS estimate {eps}",
     "historyTitle": "Recent quarters",
     "historyUnavailable": "Results history unavailable right now.",
     "historyNone": "No results history in the source.",

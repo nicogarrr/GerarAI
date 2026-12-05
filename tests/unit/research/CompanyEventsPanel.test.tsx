@@ -29,9 +29,10 @@ describe('CompanyEventsPanel', () => {
     expect(screen.getByText(/2027-02-25/)).toBeInTheDocument();
     expect(screen.getByText(/tras el cierre/)).toBeInTheDocument();
     expect(screen.getByText(/T4 2027/)).toBeInTheDocument();
-    expect(screen.getByText(/ingresos N\/D|ingresos n\/d/i)).toBeInTheDocument();
+    // Finnhub no da la unidad de revenue_estimate verificada: no se pinta ninguna cifra de ingresos.
+    expect(document.body.textContent).not.toMatch(/ingresos/i);
     expect(screen.getByText(/BPA real N\/D/i)).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/ingresos 0|BPA real 0/);
+    expect(document.body.textContent).not.toMatch(/BPA real 0|estimado 0/);
   });
   it('lista solo formularios de evento, recientes primero, con enlace solo a sec.gov/Archives', () => {
     render(<CompanyEventsPanel data={{ events, filings }} locale="es" />);
@@ -93,6 +94,28 @@ describe('getCompanyEventsHub', () => {
     expect(await getCompanyEventsHub(' nvda ')).toEqual({ events, filings: null });
     expect(request).toHaveBeenCalledWith('/api/companies/NVDA/events', expect.anything());
     vi.doUnmock('@/lib/research/client');
+  });
+});
+
+describe('regla N/D nunca 0 y enlaces seguros', () => {
+  it('estimación de BPA nula en el historial sale N/D', () => {
+    render(<CompanyEventsPanel data={{ events: { ...events, history: [{ ...events.history[0], eps_actual: 1.1, eps_estimate: null }] }, filings }} locale="es" />);
+    expect(screen.getByText(/BPA real 1,10 frente a estimado N\/D/)).toBeInTheDocument();
+  });
+  it('filed_at nulo en un filing sale N/D', () => {
+    render(<CompanyEventsPanel data={{ events, filings: { ...filings, filings: [filing({ accession: 'N1', filed_at: null })] } }} locale="es" />);
+    const row = Array.from(document.querySelectorAll('li:not([data-testid])')).find((li) => /^8-K/.test(li.textContent ?? ''));
+    expect(row?.textContent).toMatch(/^8-K · N\/D · /);
+    expect(row?.textContent).not.toMatch(/ 0 · /);
+  });
+  it('todo enlace externo abre en pestaña nueva con noopener noreferrer', () => {
+    render(<CompanyEventsPanel data={{ events, filings }} locale="es" />);
+    const links = screen.getAllByRole('link', { name: 'Abrir en la SEC' });
+    expect(links.length).toBeGreaterThan(0);
+    for (const a of links) {
+      expect(a).toHaveAttribute('target', '_blank');
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    }
   });
 });
 

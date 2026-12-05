@@ -29,7 +29,7 @@ export function CompanyEventsPanel({ data, locale = 'es' }: { data: CompanyEvent
           ? <p className="mt-1 text-sm text-gray-300">
               {next.date}{hour ? ` · ${hour === 'bmo' ? t('research.companyEvents.hourBmo') : t('research.companyEvents.hourAmc')}` : ''}
               {next.quarter && next.year ? ` · ${t('research.companyEvents.quarter', { quarter: next.quarter, year: next.year })}` : ''}
-              {' · '}{t('research.companyEvents.estimates', { eps: num(next.eps_estimate, locale) ?? na, revenue: num(next.revenue_estimate, locale, 0) ?? na })}
+              {' · '}{t('research.companyEvents.estimates', { eps: num(next.eps_estimate, locale) ?? na })}
               <span className="ml-2 text-xs text-gray-500">{next.source}</span>
             </p>
           : <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.nextNone')}</p>}

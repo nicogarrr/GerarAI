@@ -2648,7 +2648,7 @@
     "hourBmo": "antes de apertura",
     "hourAmc": "tras el cierre",
     "quarter": "T{quarter} {year}",
-    "estimates": "estimación BPA {eps}, ingresos {revenue}",
+    "estimates": "estimación BPA {eps}",
     "historyTitle": "Últimos trimestres",
     "historyUnavailable": "Historial de resultados no disponible ahora.",
     "historyNone": "Sin historial de resultados en la fuente.",
