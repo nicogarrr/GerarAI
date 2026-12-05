@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildMemoPdf } from '@/lib/thesis/memo-pdf';
+import { buildMemoPdf, FOOTER_TEXT, HEADING_MIN_ROOM, headingNeedsNewPage } from '@/lib/thesis/memo-pdf';
 
 /** Páginas reales: objetos `/Type /Page` (no `/Pages`) del PDF generado. */
 /** Streams FlateDecode del PDF ya inflados (para inspeccionar CMaps y contenido). */
@@ -102,5 +102,58 @@ describe('buildMemoPdf', () => {
         const pdf = await buildMemoPdf(markdown);
         expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
         expect(pageCount(pdf)).toBe(1);
+    });
+
+    describe('título de sección huérfano', () => {
+        /** Operadores de texto de la página 1 (cada línea pintada es uno). */
+        const page1TextOps = (pdf: Buffer) => {
+            const raw = pdf.toString('latin1');
+            for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g)) {
+                try {
+                    const text = inflateSync(Buffer.from(match[1], 'latin1')).toString('latin1');
+                    if (text.includes(' Tf')) return (text.match(/\bT[jJ]\b/g) ?? []).length;
+                } catch {
+                    // no flate
+                }
+            }
+            return -1;
+        };
+        const lines = (k: number) => Array.from({ length: k }, (_, i) => `LINEA ${i}`).join('\n\n');
+
+        it('el umbral es exacto: justo en el límite cabe, un punto más salta de página', () => {
+            expect(HEADING_MIN_ROOM).toBe(90);
+            const bottom = 842 - 56;
+            expect(headingNeedsNewPage(bottom - HEADING_MIN_ROOM, 842, 56)).toBe(false);
+            expect(headingNeedsNewPage(bottom - HEADING_MIN_ROOM + 1, 842, 56)).toBe(true);
+            expect(headingNeedsNewPage(100, 842, 56)).toBe(false);
+        });
+
+        it('un «##» que quedaría al pie pasa a la página siguiente con su contenido', async () => {
+            let guarded = 0;
+            for (let k = 20; k <= 80; k += 1) {
+                const base = await buildMemoPdf(`# T\n\n${lines(k)}`);
+                const withHeading = await buildMemoPdf(`# T\n\n${lines(k)}\n\n## Sección\n\nFIN`);
+                if (pageCount(base) === 1 && pageCount(withHeading) === 2) {
+                    guarded += 1;
+                    // La página 1 no gana ni un operador de texto: el título no se quedó abajo.
+                    expect(page1TextOps(base)).toBeGreaterThan(0);
+                    expect(page1TextOps(withHeading)).toBe(page1TextOps(base));
+                }
+            }
+            // Control positivo: el barrido sí cruzó el caso (si no, el test pasaría en vacío).
+            expect(guarded).toBeGreaterThan(0);
+        });
+    });
+
+    describe('idioma del pie', () => {
+        const streams = async (locale?: 'es' | 'en') => inflatedStreams(await buildMemoPdf('# T\n\ncuerpo', locale ? { locale } : {}));
+        it('por defecto el pie es el castellano de siempre (las tesis no cambian)', async () => {
+            expect(await streams()).toBe(await streams('es'));
+            expect(FOOTER_TEXT.es).toBe('GerarAI — documento informativo, no es asesoramiento financiero');
+        });
+        it('en inglés el pie cambia', async () => {
+            expect(await streams('en')).not.toBe(await streams('es'));
+            expect(FOOTER_TEXT.en).toBe('GerarAI — informational document, not financial advice');
+        });
     });
 });
