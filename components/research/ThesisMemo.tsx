@@ -154,6 +154,19 @@ function ScoreBar({ label, value, scale = 'quality', legend }: { label: string; 
   );
 }
 
+function liveQuoteCaption(
+  quote: { price: number; kind: 'live' | 'close'; asOf: string | null } | null | undefined,
+  currency: string | null | undefined,
+  locale: Locale,
+  t: TranslateFn,
+  formatDate: (value: string) => string,
+): string | null {
+  if (!quote || !Number.isFinite(quote.price) || quote.price <= 0) return null;
+  const price = money(quote.price, currency, locale);
+  if (quote.kind === 'live') return t('research.memo.livePriceNow', { price });
+  return quote.asOf ? t('research.memo.closePriceOn', { price, date: formatDate(quote.asOf) }) : null;
+}
+
 function ScenarioCell({
   label,
   value,
@@ -234,9 +247,12 @@ export default function ThesisMemo({
   currency,
   debateBody,
   model,
+  liveQuote,
   extraSections = [],
   locale = 'es',
 }: {
+  /** Cotización junto al precio guardado: 'live' = hoy; 'close' = cierre fechado. */
+  liveQuote?: { price: number; kind: 'live' | 'close'; asOf: string | null } | null;
   thesis: ResearchThesis;
   /** Ticker para el debate bull/bear (bloque interactivo de abajo). */
   ticker?: string;
@@ -395,7 +411,10 @@ export default function ThesisMemo({
             label={t('research.memo.modelPrice')}
             value={thesis.current_price}
             currency={currency}
-            caption={thesis.valuation_basis?.price_as_of ? t('research.memo.quoteAsOf', { date: formatUserDate(thesis.valuation_basis.price_as_of) }) : null}
+            caption={[
+              thesis.valuation_basis?.price_as_of ? t('research.memo.quoteAsOf', { date: formatUserDate(thesis.valuation_basis.price_as_of) }) : null,
+              liveQuoteCaption(liveQuote, currency, locale, t, formatUserDate),
+            ].filter(Boolean).join(' · ') || null}
           />
           <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Bear${scenarios.label}`} value={scenarios.values.bear} currency={currency} probability={probabilities['bear']} glossaryKey="bear" />
           <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Base${scenarios.label}`} value={scenarios.values.base} currency={currency} probability={probabilities['base']} highlight glossaryKey="base" />
