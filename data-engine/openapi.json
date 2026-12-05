@@ -8744,17 +8744,6 @@
             ],
             "title": "Items"
           },
-          "items": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Items"
-          },
           "period": {
             "anyOf": [
               {
@@ -37981,6 +37970,20 @@
         "summary": "Chat",
         "tags": [
           "chat"
+        ]
+      }
+    },
+    "/api/client-errors": {
+      "post": {
+        "operationId": "client_errors_api_client_errors_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Client Errors",
+        "tags": [
+          "client-errors"
         ]
       }
     },

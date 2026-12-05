@@ -166,10 +166,10 @@ def test_secrets_are_redacted_in_message_and_stack(env):
 
 
 def test_same_signature_upserts_and_different_numbers_share_it(env):
-    post(env, body(message="Fallo 123 en 550e8400-e29b-41d4-a716-446655440000"))
+    post(env, body(message="Fallo 123 en aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))
     env.settings.rate_limit_enabled = False  # sin tope por firma en este test
-    post(env, body(message="Fallo 456 en 123e4567-e89b-12d3-a456-426614174000"))
-    post(env, body(message="Fallo 789 en 0fffffff-e89b-12d3-a456-426614174000"))
+    post(env, body(message="Fallo 456 en ffffffff-aaaa-bbbb-cccc-dddddddddddd"))
+    post(env, body(message="Fallo 789 en 0fffffff-eeee-ffff-aaaa-bbbbbbbbbbbb"))
     (row,) = rows(env)
     assert row.count == 3
 
@@ -331,3 +331,120 @@ def test_main_app_serves_the_route_without_csrf_or_auth(monkeypatch):
     big = client.post("/api/client-errors", content=b" " * (ce.MAX_BODY_BYTES + 1))
     assert big.status_code == 413
     assert client.put("/api/client-errors", content=b"{}").status_code in (401, 403, 405)
+
+
+def test_chunked_body_over_limit_is_413_in_the_handler(monkeypatch):
+    app = FastAPI()
+    app.include_router(ce.router, prefix="/api")
+    settings = SimpleNamespace(rate_limit_enabled=False, app_build_sha="")
+    monkeypatch.setattr(ce, "get_settings", lambda: settings)
+
+    def chunks():
+        yield b" " * ce.MAX_BODY_BYTES
+        yield b" "
+
+    r = TestClient(app).post("/api/client-errors", content=chunks())
+    assert r.status_code == 413 and r.content == b""
+
+
+def test_csrf_exemption_is_only_post_client_errors():
+    from app.core import csrf
+
+    assert ("POST", "/api/client-errors") in csrf._EXCLUDED_METHOD_PATHS
+    assert (
+        frozenset({("POST", "/api/telegram/link-proof"), ("POST", "/api/client-errors")})
+        == csrf._EXCLUDED_METHOD_PATHS
+    )
+    assert not any("client-errors" in p for p in csrf._EXCLUDED_PATH_PREFIXES)
+
+
+def test_main_app_still_requires_csrf_on_other_post_routes(monkeypatch):
+    import main
+
+    client = TestClient(main.app)
+    assert client.post("/api/client-errors-otra", content=b"{}").status_code == 403
+    assert client.post("/api/watchlist", content=b"{}").status_code == 403
+    assert client.delete("/api/client-errors").status_code == 403
+
+
+def test_raw_body_cap_only_lowers_the_limit_for_its_path():
+    import asyncio
+
+    seen = []
+
+    async def downstream(scope, receive, send):
+        seen.append(scope["path"])
+
+    async def run(path, size):
+        sent = []
+
+        async def receive():
+            return {"type": "http.request", "body": b"x" * size, "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        mw = RawBodyMiddleware(downstream, max_body_bytes_cap_by_path={"/api/client-errors": 100})
+        await mw({"type": "http", "path": path, "headers": []}, receive, send)
+        return sent
+
+    assert asyncio.run(run("/api/client-errors", 101))[0]["status"] == 413
+    assert asyncio.run(run("/api/client-errors", 100)) == []
+    assert asyncio.run(run("/api/otra", 101)) == []
+    assert seen == ["/api/client-errors", "/api/otra"]
+
+
+# --- limites del contrato con numeros literales (no con las constantes del codigo) ---
+
+
+@pytest.mark.parametrize(
+    ("over", "status"),
+    [
+        ({"message": "m" * 500}, 204),
+        ({"message": "m" * 501}, 422),
+        ({"stack": "s" * 4000}, 204),
+        ({"stack": "s" * 4001}, 422),
+        ({"route": "/" + "r" * 199}, 204),
+        ({"route": "/" + "r" * 200}, 422),
+        ({"digest": "d" * 64}, 204),
+        ({"digest": "d" * 65}, 422),
+        ({"build": "b" * 40}, 204),
+        ({"build": "b" * 41}, 422),
+    ],
+)
+def test_contract_size_limits_with_literal_numbers(env, over, status):
+    assert post(env, body(**over)).status_code == status
+
+
+def test_contract_body_limit_is_8192_bytes(env):
+    base = json.dumps(body())
+    assert post(env, raw=base + " " * (8192 - len(base))).status_code == 204
+    assert post(env, raw=base + " " * (8193 - len(base))).status_code == 413
+
+
+def test_contract_rate_limits_are_20_per_ip_and_200_global(env):
+    codes = [post(env, body(message="ip " + chr(97 + i) * 3)).status_code for i in range(21)]
+    assert codes == [204] * 20 + [429]
+    rate_limit._local_hits.clear()
+    codes = []
+    for i in range(201):
+        client = TestClient(env.client.app, client=(f"10.2.{i // 100}.{i % 100}", 1))
+        codes.append(
+            client.post("/api/client-errors", content=json.dumps(body(message="g" * (i + 1)))).status_code
+        )
+    assert codes == [204] * 200 + [429]
+
+
+def test_contract_signature_uses_three_stack_lines(env):
+    env.settings.rate_limit_enabled = False
+    post(env, body(stack="E\n a (x.js:1:1)\n b (y.js:1:1)\n c (z.js:1:1)"))
+    post(env, body(stack="E\n a (x.js:1:1)\n b (y.js:1:1)\n OTRA (q.js:9:9)"))
+    assert [r.count for r in rows(env)] == [2]
+    post(env, body(stack="E\n a (x.js:1:1)\n DISTINTA (y.js:1:1)\n c (z.js:1:1)"))
+    assert len(rows(env)) == 2
+
+
+def test_contract_per_signature_throttle_allows_exactly_one_per_minute(env):
+    post(env)
+    post(env)
+    assert len(env.calls) == 1
