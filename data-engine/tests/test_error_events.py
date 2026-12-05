@@ -109,14 +109,20 @@ def test_migration_chain_and_up_down_on_sqlite():
 
 def test_migration_matches_model():
     first, second = _load("0156_error_events"), _load("0157_error_events_front_meta")
+    third = _load("0158_error_watcher")
     engine = create_engine("sqlite://")
     with engine.begin() as conn:
         ops = Operations(MigrationContext.configure(conn))
         for migration in (first, second):
             migration.op = ops
             migration.upgrade()
+        mig_cols_before = {c["name"] for c in sa.inspect(conn).get_columns("error_events")}
+        assert not {"resolved_at", "last_notified_at"} & mig_cols_before
+        third.op = ops
+        third.upgrade()
         mig_cols = {c["name"]: c["nullable"] for c in sa.inspect(conn).get_columns("error_events")}
         assert second.down_revision == "0156_error_events"
+        third.downgrade()
         second.downgrade()
         after = {c["name"] for c in sa.inspect(conn).get_columns("error_events")}
         assert not {"build", "ua_class", "digest"} & after
@@ -131,7 +137,7 @@ def test_single_alembic_head():
     root = Path(__file__).parents[1]
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0157_error_events_front_meta"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["0158_error_watcher"]
 
 
 # --- upsert -------------------------------------------------------------------
@@ -170,7 +176,7 @@ def test_status_reopens_only_when_resolved_and_keeps_pr_url(factory):
         db.commit()
     assert _rec(factory)
     (row,) = _rows(factory)
-    assert (row.status, row.count, row.pr_url) == ("nuevo", 3, "https://github.com/o/r/pull/1")
+    assert (row.status, row.count, row.pr_url) == ("reabierto", 3, "https://github.com/o/r/pull/1")
 
 
 def test_message_and_traceback_are_redacted_and_bounded(factory):
