@@ -39,6 +39,17 @@ describe('HomeAttention', () => {
         expect(screen.getByText('Nivel DCA 4X')).toBeInTheDocument();
         expect(screen.getByText(/Mes en formación/)).toBeInTheDocument();
     });
+    it('shows the per-company pending count only when it is more than one', async () => {
+        // El endpoint agrupa por empresa (#6750): sin el contador, 605 cambios
+        // de una empresa parecían uno solo.
+        get.mockResolvedValue({ ...empty, thesis: { unavailable: false, items: [
+            { id: 1, symbol: 'ASTS', summary: 'Noticia material', direction: 'negative', createdAt: '2026-10-28', count: 605 },
+            { id: 2, symbol: 'NVDA', summary: 'Resultados', direction: 'positive', createdAt: '2026-10-27', count: 1 },
+        ] } });
+        render(<HomeAttention />);
+        expect(await screen.findByText('605 cambios pendientes')).toBeInTheDocument();
+        expect(screen.queryByText('1 cambios pendientes')).not.toBeInTheDocument();
+    });
     it('partial failure remains visible and can retry', async () => {
         get.mockResolvedValueOnce({ ...empty, thesis: { unavailable: true, items: [] } }).mockResolvedValue(empty);
         render(<HomeAttention />); fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
