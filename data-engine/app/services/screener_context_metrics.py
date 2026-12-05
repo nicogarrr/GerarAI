@@ -19,10 +19,9 @@ criterio o formula de ranking:
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
-
-import logging
 from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from typing import Any
