@@ -151,7 +151,7 @@ def test_build_scheduler_con_ibkr_dedicado_y_retencion(monkeypatch):
     monkeypatch.setattr(
         scheduler,
         "get_settings",
-        lambda: SimpleNamespace(ibkr_dedicated_sync_enabled=True, retention_job_enabled=True),
+        lambda: SimpleNamespace(ibkr_dedicated_sync_enabled=True, retention_job_enabled=True, error_watcher_enabled=False, error_events_retention_enabled=False),
     )
     sched = scheduler.build_scheduler(background=True)
     ids = {job.id for job in sched.get_jobs()}

@@ -3647,15 +3647,20 @@ class ErrorEvent(Base, TimestampMixin):
 
     Sin datos de usuario ni de tenant: solo componente, ruta (sin query), tipo,
     mensaje y traceback ya redactados con ``redact_secrets`` y acotados.
-    ``status``: nuevo | en_curso | resuelto. Una reaparicion de un error
-    resuelto lo devuelve a ``nuevo`` (regresion)."""
+    ``status``: nuevo | en_curso | resuelto | reabierto | ignorado. Una
+    reaparicion de un error resuelto lo pasa a ``reabierto`` (regresion).
+    ``resolved_at`` lo escribe quien marca ``resuelto`` (el piloto);
+    ``last_notified_at`` lo escribe el vigilante al avisar por Telegram."""
 
     __tablename__ = "error_events"
     __table_args__ = (
         UniqueConstraint("signature", name="uq_error_events_signature"),
         Index("ix_error_events_status_last_seen", "status", "last_seen"),
         CheckConstraint("component in ('back','front','worker')", name="ck_error_events_component"),
-        CheckConstraint("status in ('nuevo','en_curso','resuelto')", name="ck_error_events_status"),
+        CheckConstraint(
+            "status in ('nuevo','en_curso','resuelto','reabierto','ignorado')",
+            name="ck_error_events_status",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -3670,3 +3675,32 @@ class ErrorEvent(Base, TimestampMixin):
     count: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(20), default="nuevo")
     pr_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Solo errores del front: ultimo build (SHA), clase de dispositivo y digest.
+    build: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    ua_class: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ErrorEventBucket(Base):
+    """Ocurrencias de una firma por cubo de 5 min (serie temporal del vigilante).
+
+    Sin FK: ``signature`` es la clave natural y el hook de escritura no necesita
+    leer la fila antes. El vigilante purga los cubos de mas de 48 h."""
+
+    __tablename__ = "error_event_buckets"
+
+    signature: Mapped[str] = mapped_column(String(64), primary_key=True)
+    bucket_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ErrorWatchState(Base):
+    """Estado minimo del vigilante (avisos del dia, resumen por hora, reintentos)."""
+
+    __tablename__ = "error_watch_state"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

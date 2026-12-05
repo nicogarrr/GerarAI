@@ -207,6 +207,8 @@ app.add_middleware(
     # Sin cabecera de firma el request no puede pasar la auth: tope de 1MB
     # en vez de bufferizar 10-16MB antes de rechazarlo.
     max_unsigned_body_bytes=1024 * 1024,
+    # Errores del navegador: publica y sin firma, 8KB (mas -> 413 sin bufferizar).
+    max_body_bytes_cap_by_path={"/api/client-errors": 8 * 1024},
     max_body_bytes_by_prefix={
         # La ruta de subida valida contra MAX_DOCUMENT_BYTES (15MB); el
         # middleware le deja pasar hasta 16MB para que sea ella quien
@@ -483,6 +485,12 @@ app.include_router(
     memory_diagnostics_router,
     prefix="/api",
 )
+
+# Errores del front (POST /api/client-errors): publica, sin firma ni datos de
+# vuelta; su propio limite por IP hash y global dentro de la ruta.
+from app.api.routes.client_errors import router as client_errors_router  # noqa: E402
+
+app.include_router(client_errors_router, prefix="/api", tags=["client-errors"])
 
 app.include_router(
     research_api_router,
