@@ -273,11 +273,14 @@ def test_margin_of_safety_query_count_is_constant(db):
         return statements
 
     _seed(3, "QA")
+    scm._margin_cache.clear()
     n_small = _count(lambda: context_observations(db, [scm.MARGIN_OF_SAFETY]))
     _seed(17, "QB")
+    scm._margin_cache.clear()
     n_big = _count(lambda: context_observations(db, [scm.MARGIN_OF_SAFETY]))
     assert n_big == n_small, f"crece con las empresas: 3 -> {n_small}, 20 -> {n_big}"
     # Y el valor sigue siendo el del modelo mas reciente de cada empresa.
+    scm._margin_cache.clear()
     result = context_observations(db, [scm.MARGIN_OF_SAFETY])
     assert len(result) == 20
 
@@ -311,3 +314,83 @@ def test_margin_of_safety_duplicate_base_newest_wins_and_warns(db, caplog):
         obs = context_observations(db, {"margen_seguridad"})
     assert obs[pool.id]["margen_seguridad"].value == Decimal("0.1")
     assert any("duplicado" in record.message for record in caplog.records)
+
+
+def test_margin_of_safety_cached_serves_second_call_without_requery(db, monkeypatch):
+    """La lectura de margenes hidrata tesis y valoraciones de TODO el universo
+    (~95 s en prod): la segunda corrida dentro del TTL sirve la cache y no
+    reconsulta."""
+    company = _company(db, "CACHE1")
+    _valuation(db, company, version=1, status="ok", mos="0.30")
+    calls = {"n": 0}
+    real = scm._margin_of_safety
+    def counting(db_session):
+        calls["n"] += 1
+        return real(db_session)
+    monkeypatch.setattr(scm, "_margin_of_safety", counting)
+    first = scm._margin_of_safety_cached(db)
+    second = scm._margin_of_safety_cached(db)
+    assert calls["n"] == 1
+    assert first == second
+
+
+def test_margin_of_safety_cache_expires_and_recomputes(db, monkeypatch):
+    import time as _time
+    company = _company(db, "CACHE2")
+    _valuation(db, company, version=1, status="ok", mos="0.30")
+    calls = {"n": 0}
+    real = scm._margin_of_safety
+    def counting(db_session):
+        calls["n"] += 1
+        return real(db_session)
+    monkeypatch.setattr(scm, "_margin_of_safety", counting)
+    scm._margin_of_safety_cached(db)
+    real_monotonic = scm.time.monotonic
+    monkeypatch.setattr(_time, "monotonic", lambda: real_monotonic() + 1000)
+    scm._margin_of_safety_cached(db)
+    assert calls["n"] == 2
+
+
+def test_margin_cache_isolated_per_tenant(db, monkeypatch):
+    """La cache esta clavada por tenant_id: ningun tenant ve margenes de otro."""
+    company = _company(db, "TENANT1")
+    _valuation(db, company, version=1, status="ok", mos="0.30")
+    calls = {"n": 0}
+    real = scm._margin_of_safety
+    def counting(db_session):
+        calls["n"] += 1
+        return real(db_session)
+    monkeypatch.setattr(scm, "_margin_of_safety", counting)
+    db.info["tenant_id"] = 1
+    first = scm._margin_of_safety_cached(db)
+    assert calls["n"] == 1
+    db.info["tenant_id"] = 2
+    scm._margin_of_safety_cached(db)
+    assert calls["n"] == 2  # otro tenant: no hereda la cache del 1
+    db.info["tenant_id"] = 1
+    third = scm._margin_of_safety_cached(db)
+    assert calls["n"] == 2  # el tenant 1 sigue servido por SU cache
+    assert first == third
+
+
+def test_margin_cache_single_flight(db, monkeypatch):
+    """En frio, N llamadas concurrentes lanzan UN solo recalculo."""
+    import threading as _threading
+    calls = {"n": 0}
+    started = _threading.Event()
+    def slow(db_session):
+        calls["n"] += 1
+        started.set()
+        _threading.Event().wait(0.2)
+        return {1: {"value": 0.3}}
+    monkeypatch.setattr(scm, "_margin_of_safety", slow)
+    results = []
+    def worker():
+        results.append(scm._margin_of_safety_cached(db))
+    threads = [_threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert calls["n"] == 1
+    assert len(results) == 4
