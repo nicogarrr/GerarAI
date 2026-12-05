@@ -2624,5 +2624,18 @@
     "invalidTicker": "Invalid ticker",
     "backendDown": "Backend not configured",
     "footerDisclaimer": "GerarAI — informational document, not financial advice"
+  },
+  "companyNovelties": {
+    "title": "News from the last 2 weeks",
+    "unavailable": "News not available right now. That does not mean there is none.",
+    "none": "N/A: no stored news in the last {days} days. That does not confirm nothing happened.",
+    "evidenceConfirmed": "confirmed (primary source)",
+    "evidenceReported": "reported (2+ outlets)",
+    "evidenceSingle": "reported only (1 outlet)",
+    "open": "Open source",
+    "noLink": "no verified link",
+    "moreStories": "{count} more stories are stored in the window.",
+    "partial": "Partial read: more news is stored than was reviewed.",
+    "footer": "Shows only news already stored. The evidence level comes from the source (SEC, FCC, ITU or issuer domain = confirmed), not from a model. An outlet that copies another can count as two."
   }
 }

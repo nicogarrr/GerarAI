@@ -2624,5 +2624,18 @@
     "invalidTicker": "Ticker no valido",
     "backendDown": "Backend no configurado",
     "footerDisclaimer": "GerarAI — documento informativo, no es asesoramiento financiero"
+  },
+  "companyNovelties": {
+    "title": "Novedades de las últimas 2 semanas",
+    "unavailable": "Novedades no disponibles ahora. Eso no significa que no las haya.",
+    "none": "N/D: no hay noticias guardadas en los últimos {days} días. Eso no confirma que no haya pasado nada.",
+    "evidenceConfirmed": "confirmado (fuente primaria)",
+    "evidenceReported": "reportado (2 o más medios)",
+    "evidenceSingle": "solo reportado (1 medio)",
+    "open": "Abrir fuente",
+    "noLink": "sin enlace verificado",
+    "moreStories": "Hay {count} historias más guardadas en la ventana.",
+    "partial": "Lectura parcial: hay más noticias guardadas de las que se han revisado.",
+    "footer": "Solo muestra noticias ya guardadas. El nivel de evidencia sale de la fuente (SEC, FCC, ITU o dominio del emisor = confirmado), no de un modelo. Un medio que copia a otro puede contar como dos."
   }
 }
