@@ -16,6 +16,7 @@ no vuelva a abrirse si alguien mueve o recorta el extra.
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
@@ -23,10 +24,11 @@ UV_LOCK = Path(__file__).resolve().parents[1] / "uv.lock"
 
 
 def test_fakeredis_declarado_en_extra_test() -> None:
-    contenido = PYPROJECT.read_text()
-    extra = re.search(r"(?m)^test = \[(.*?)\]", contenido)
+    # tomllib, no regex: el extra `fakeredis[lua]` lleva corchetes y un regex
+    # no voraz cortaba la lista en el primer `]` (nightly 5-dic).
+    extra = tomllib.loads(PYPROJECT.read_text())["project"]["optional-dependencies"].get("test")
     assert extra, "pyproject.toml: no se encuentra el extra 'test'"
-    assert re.search(r'"fakeredis[^"]*"', extra.group(1)), (
+    assert any(re.match(r"fakeredis\b", dep) for dep in extra), (
         "fakeredis no esta en el extra 'test': los tests de Redis del carril "
         "de colas vuelven a saltarse en silencio fuera de los venvs locales"
     )
