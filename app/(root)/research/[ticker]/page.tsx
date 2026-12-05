@@ -1473,6 +1473,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const t = await getT();
     const fmt = await getFormat();
     const data = await viewData('thesis');
+    const thesisLivePrice = overviewLivePrice(await marketPromise.catch(() => null));
     return (
       <div className="min-w-0 max-w-full space-y-6 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center gap-3">
@@ -1540,6 +1541,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               ticker={ticker}
               locale={locale}
               currency={company.currency}
+              livePrice={thesisLivePrice}
               model={snapshot?.model_summary}
               extraSections={data.sections.filter((section) => section.section_key !== 'thesis_debate')}
               debateBody={

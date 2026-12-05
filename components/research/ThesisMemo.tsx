@@ -234,9 +234,12 @@ export default function ThesisMemo({
   currency,
   debateBody,
   model,
+  livePrice,
   extraSections = [],
   locale = 'es',
 }: {
+  /** Cotización viva de hoy; solo se muestra junto al precio guardado. */
+  livePrice?: number | null;
   thesis: ResearchThesis;
   /** Ticker para el debate bull/bear (bloque interactivo de abajo). */
   ticker?: string;
@@ -395,7 +398,10 @@ export default function ThesisMemo({
             label={t('research.memo.modelPrice')}
             value={thesis.current_price}
             currency={currency}
-            caption={thesis.valuation_basis?.price_as_of ? t('research.memo.quoteAsOf', { date: formatUserDate(thesis.valuation_basis.price_as_of) }) : null}
+            caption={[
+              thesis.valuation_basis?.price_as_of ? t('research.memo.quoteAsOf', { date: formatUserDate(thesis.valuation_basis.price_as_of) }) : null,
+              typeof livePrice === 'number' && Number.isFinite(livePrice) ? t('research.memo.livePriceNow', { price: money(livePrice, currency, locale) }) : null,
+            ].filter(Boolean).join(' · ') || null}
           />
           <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Bear${scenarios.label}`} value={scenarios.values.bear} currency={currency} probability={probabilities['bear']} glossaryKey="bear" />
           <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Base${scenarios.label}`} value={scenarios.values.base} currency={currency} probability={probabilities['base']} highlight glossaryKey="base" />
