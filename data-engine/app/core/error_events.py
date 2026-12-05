@@ -21,7 +21,7 @@ from sqlalchemy import case, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import redact_secrets
+from app.core.errors import MAX_REDACT_INPUT, redact_secrets
 
 logger = logging.getLogger("gerarai.error_events")
 
@@ -61,8 +61,8 @@ def record_error_event(
         "component": component,
         "route": (route or None) and route[:MAX_ROUTE],
         "error_type": error_type[:200],
-        "message": redact_secrets(message)[:MAX_MESSAGE],
-        "traceback": redact_secrets(traceback_text)[-MAX_TRACEBACK:],
+        "message": redact_secrets(message[:MAX_REDACT_INPUT])[:MAX_MESSAGE],
+        "traceback": redact_secrets(traceback_text[-MAX_REDACT_INPUT:])[-MAX_TRACEBACK:],
     }
     signature = make_signature(component, error_type, fingerprint)
     try:

@@ -26,7 +26,7 @@ _HEADER_RE = re.compile(
     rf"(?i)\b((?:{_KEYS})\s*[:=]\s*)(?:(?:bearer|basic)\s+)?[^\s,;'\"&)]+"
 )
 _BEARER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
-_USERINFO_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
+_USERINFO_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]{0,31}://)[^/\s:@]{1,128}:[^/\s@]{1,1024}@")
 
 # Token de la ruta del feed ICS (/api/calendar/feed/gfc_<token>.ics): el secreto va
 # en el PATH, no en la query, y uvicorn.access lo imprime. Se enmascara el token

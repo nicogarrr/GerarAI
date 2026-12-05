@@ -51,7 +51,7 @@ _SECRET_QUERY_RE = re.compile(
 # de Redis o Postgres lleva la password ahi, y el traceback de un fallo de
 # conexion a cache/broker la muestra entera. El usuario se conserva porque
 # no es secreto y ayuda a correlacionar.
-_USERINFO_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^/\s:@]*):([^@\s/]+)@")
+_USERINFO_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]{0,31}://[^/\s:@]{0,128}):([^@\s/]{1,1024})@")
 
 # Pares clave=valor de passwords en textos de error ("password=hunter2" en
 # un fallo de conexion a base de datos). token/apikey/... ya los cubre
@@ -77,6 +77,11 @@ def _redact_extra(text: str) -> str:
     text = _JWT_RE.sub("[REDACTED]", text)
     text = _AWS_KEY_RE.sub("[REDACTED]", text)
     return _EMAIL_RE.sub("[EMAIL]", text)
+
+
+# Tope de entrada que los llamadores aplican ANTES de redactar (defensa en profundidad
+# frente a regex lentas con entradas enormes; lo guardado es mucho menor).
+MAX_REDACT_INPUT = 64 * 1024
 
 
 def redact_secrets(text: str) -> str:
