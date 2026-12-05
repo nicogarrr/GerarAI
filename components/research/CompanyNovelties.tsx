@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useFormat, useT } from '@/lib/i18n/client';
+import type { TranslationKey } from '@/lib/i18n/t';
 
 export type NoveltyEvidence = 'confirmado' | 'reportado' | 'solo_reportado';
 
@@ -23,7 +24,7 @@ export interface NoveltiesPayload {
     motivo_nd?: string;
 }
 
-const EVIDENCE_KEYS: Record<NoveltyEvidence, string> = {
+const EVIDENCE_KEYS: Record<NoveltyEvidence, TranslationKey> = {
     confirmado: 'research.companyNovelties.evidenceConfirmed',
     reportado: 'research.companyNovelties.evidenceReported',
     solo_reportado: 'research.companyNovelties.evidenceSingle',

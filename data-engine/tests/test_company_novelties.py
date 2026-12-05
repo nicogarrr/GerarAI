@@ -36,8 +36,8 @@ def _db():
     return db, cs[0], cs[1]
 
 
-def _ev(db, c, title, url, source="rss", days_ago=1, sec_id=None, hours=0):
-    db.add(NewsEvent(company_id=c.id, title=title, url=url, source=source,
+def _ev(db, c, title, url, source="rss", days_ago=1, sec_id=None, hours=0, tenant=None):
+    db.add(NewsEvent(tenant_id=tenant, company_id=c.id, title=title, url=url, source=source,
                      date=NOW - timedelta(days=days_ago, hours=hours), sec_filing_identity=sec_id))
     db.flush()
 
@@ -55,6 +55,7 @@ def _ev(db, c, title, url, source="rss", days_ago=1, sec_id=None, hours=0):
     ("https://evilsec.gov/x", None, False),
     ("https://www.businesswire.com/x", None, False),
     (None, None, False),
+    ("https://ir.example.com/x", None, False),
     (None, "0001-23-45", True),
 ])
 def test_is_primary(url, ident, expected):
@@ -238,3 +239,36 @@ def test_primary_with_http_url_is_confirmed_but_not_linked():
     _ev(db, a, "Filing Kestrel merger announced publicly", "http://www.sec.gov/Archives/k", source="SEC", days_ago=1)
     item = novelties(db, a, now=NOW)["items"][0]
     assert item["evidencia"] == EVIDENCE_CONFIRMED and item["url"] is None
+
+
+def test_other_tenant_news_not_returned():
+    db, a, _ = _db()
+    _ev(db, a, "Own tenant story about Quokka", "https://own.com/a", days_ago=1, tenant=1)
+    _ev(db, a, "Other tenant story about Zanzibar", "https://other.com/a", days_ago=1, tenant=2)
+    db.info["tenant_id"] = 1  # tras sembrar: el guard de escritura bloquea cruzar tenants
+    titles = [i["titulo"] for i in novelties(db, a, now=NOW)["items"]]
+    assert titles == ["Own tenant story about Quokka"]
+
+
+def test_blank_headlines_are_skipped():
+    db, a, _ = _db()
+    _ev(db, a, "   ", "https://blank.com/a", days_ago=1)
+    _ev(db, a, "Real story about Tasmania antenna", "https://real.com/a", days_ago=1)
+    out = novelties(db, a, now=NOW)
+    assert [i["titulo"] for i in out["items"]] == ["Real story about Tasmania antenna"]
+    assert out["total_historias"] == 1
+    _ev(db, a, "", "https://blank.com/b", days_ago=1)
+    assert novelties(db, a, now=NOW)["total_historias"] == 1
+
+
+def test_explicit_tenant_predicate_is_fail_closed_without_context(monkeypatch):
+    """Segunda capa: sin tenant en produccion, falla en vez de leer todos los tenants."""
+    from types import SimpleNamespace
+
+    from app.core import tenancy
+
+    db, a, _ = _db()
+    _ev(db, a, "Story about Quokka merger", "https://own.com/a", days_ago=1, tenant=2)
+    monkeypatch.setattr(tenancy, "get_settings", lambda: SimpleNamespace(research_auth_required=True, is_production=True))
+    with pytest.raises(RuntimeError, match="Tenant context is required"):
+        novelties(db, a, now=NOW)
