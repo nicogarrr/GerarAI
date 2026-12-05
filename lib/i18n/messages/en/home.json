@@ -38,6 +38,7 @@
     "ctaReviewChange": "Review change",
     "ctaReviewThesis": "Review thesis",
     "reviewPending": "Pending review · {date}",
+    "pendingCount": "{n} pending changes",
     "dcaTitle": "DCA level {level}X",
     "dcaInPortfolio": "Review the contribution to your position.",
     "dcaNotInPortfolio": "Consider an entry, after reviewing the thesis.",
