@@ -53,6 +53,17 @@ export function loadPopularStocks(
     return inflight;
 }
 
+/**
+ * Precalienta la cache compartida SIN abrir el buscador (intencion en el
+ * gatillo o navegador libre): la primera apertura — Ctrl+K incluido — no
+ * espera la rafaga del proveedor (informe QA 5-dic: «Cargando acciones…»
+ * >12 s en la primera apertura bajo la carga del 03-dic). El fallo se traga
+ * a proposito: la apertura reintenta y avisa (la cache nunca guarda fallos).
+ */
+export function warmPopularStocks(fetcher: Fetcher): void {
+    void loadPopularStocks(fetcher).catch(() => {});
+}
+
 /** Solo para tests: reinicia la cache del modulo. */
 export function _resetPopularStocksForTests(): void {
     cached = null;

@@ -1,0 +1,52 @@
+/**
+ * Guardas del calentado de las populares del buscador (Ctrl+K).
+ *
+ * Informe QA 5-dic: en la pasada del 03-dic la primera apertura mostro
+ * «Cargando acciones…» >12 s bajo carga alta: los datos solo se pedian al
+ * abrir la paleta. Ahora se calientan con la intencion (pointerdown/focus)
+ * y en cuanto el navegador queda libre.
+ * Ejecución: node --experimental-strip-types --test scripts/search-popular-warm-guard.test.ts
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const source = (p: string): string => readFileSync(join(root, p), 'utf8');
+
+describe('calentado de las populares del buscador', () => {
+    const trigger = source('components/SearchCommand.tsx');
+    const loader = source('lib/popular-stocks-loader.ts');
+
+    it('el gatillo eager calienta los datos SIN importar la action en estático', () => {
+        assert.ok(trigger.includes("import('@/lib/actions/finnhub.actions')"), 'import dinámico de la action');
+        assert.doesNotMatch(trigger, /from\s+['"][^'"]*finnhub\.actions['"]/, 'sin import estático (chunk eager limpio, guard SearchCommand.lazy)');
+        assert.ok(trigger.includes("import { warmPopularStocks } from \"@/lib/popular-stocks-loader\";"));
+    });
+
+    it('calienta con intención (pointerdown/focus) y al abrir', () => {
+        assert.ok(/onPointerDown=\{preloadSearch\}/.test(trigger), 'intención ratón/táctil');
+        assert.ok(/onFocus=\{preloadSearch\}/.test(trigger), 'intención teclado');
+        assert.ok(/const preloadSearch = \(\) => \{[\s\S]*warmSearchData\(\);/.test(trigger), 'preloadSearch calienta datos además del chunk');
+    });
+
+    it('calienta en idle con fallback para Safari (sin requestIdleCallback)', () => {
+        assert.ok(trigger.includes('requestIdleCallback(warmSearchData'), 'idle');
+        assert.ok(trigger.includes('cancelIdleCallback'), 'limpieza del idle');
+        assert.ok(trigger.includes('setTimeout(warmSearchData'), 'fallback setTimeout');
+        assert.ok(trigger.includes('clearTimeout'), 'limpieza del fallback');
+    });
+
+    it('el fallo del calentado se traga en los dos niveles (import y fetch)', () => {
+        assert.ok(loader.includes('void loadPopularStocks(fetcher).catch(() => {});'), 'loader: fallo tragado, nunca cacheado');
+        const warm = trigger.slice(trigger.indexOf('const warmSearchData'));
+        assert.ok(warm.slice(0, warm.indexOf('};')).includes('.catch(() => {})'), 'gatillo: import fallido tragado');
+    });
+
+    it('la paleta sigue cargando perezoso al abrir (dedup con el calentado)', () => {
+        const dialog = source('components/SearchCommandDialog.tsx');
+        assert.ok(dialog.includes('loadPopularStocks(getPopularStocks)'), 'la carga perezosa de apertura sigue intacta');
+    });
+});

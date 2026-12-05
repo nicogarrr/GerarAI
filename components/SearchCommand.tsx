@@ -11,6 +11,7 @@ import {
     ensureSearchCommandShortcutListener,
     openSearchCommand,
 } from "@/lib/search/search-command-store";
+import { warmPopularStocks } from "@/lib/popular-stocks-loader";
 
 // La paleta (cmdk + Finnhub, ~42 KB gzip) solo se descarga al abrir el
 // buscador: antes viajaba en el bundle inicial de TODAS las páginas
@@ -23,6 +24,25 @@ const SearchCommandDialog = dynamic(() => import('@/components/SearchCommandDial
     loading: () => null,
 });
 const preloadDialog = () => void import('@/components/SearchCommandDialog');
+
+// Calienta las populares sin abrir la paleta: la primera apertura (atajo
+// Ctrl+K incluido) no espera la rafaga del proveedor (informe QA 5-dic:
+// «Cargando acciones…» >12 s en la primera apertura bajo la carga del
+// 03-dic). Import DINAMICO de la action: el chunk eager no puede importar
+// finnhub.actions en estatico (guard SearchCommand.lazy). El fallo se traga:
+// al abrir, la carga perezosa de la paleta reintenta y avisa (la cache
+// compartida nunca guarda fallos).
+const warmSearchData = () => {
+    void import('@/lib/actions/finnhub.actions')
+        .then((actions) => warmPopularStocks(actions.getPopularStocks))
+        .catch(() => {});
+};
+
+// Intencion de apertura (puntero o foco): chunk + datos a la vez.
+const preloadSearch = () => {
+    preloadDialog();
+    warmSearchData();
+};
 
 export default function SearchCommand({ renderAs = 'button', label, initialStocks }: SearchCommandProps) {
     const t = useT();
@@ -63,8 +83,20 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
         });
     }, [instanceId]);
 
+    // Calentado en segundo plano: cuando el navegador queda libre tras
+    // montar el shell, las populares quedan listas antes del primer Ctrl+K.
+    // El loader deduplica entre instancias (desktop, icono movil, drawer).
+    useEffect(() => {
+        if (!('requestIdleCallback' in window)) {
+            const id = window.setTimeout(warmSearchData, 4000);
+            return () => window.clearTimeout(id);
+        }
+        const id = window.requestIdleCallback(warmSearchData, { timeout: 8000 });
+        return () => window.cancelIdleCallback(id);
+    }, []);
+
     const openSearch = () => {
-        preloadDialog();
+        preloadSearch();
         openSearchCommand(instanceId);
     };
 
@@ -112,7 +144,7 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
                     type="button"
                     ref={triggerRef}
                     onClick={openSearch}
-                    onPointerDown={preloadDialog}
+                    onPointerDown={preloadSearch}
                     className="search-text"
                     data-testid="search-command-trigger"
                 >
@@ -123,7 +155,7 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
                     type="button"
                     ref={triggerRef}
                     onClick={openSearch}
-                    onPointerDown={preloadDialog}
+                    onPointerDown={preloadSearch}
                     aria-label={t('ui.search.openAria')}
                     data-testid="search-command-trigger"
                     className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white"
@@ -135,8 +167,8 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
                     type="button"
                     ref={triggerRef}
                     onClick={openSearch}
-                    onPointerDown={preloadDialog}
-                    onFocus={preloadDialog}
+                    onPointerDown={preloadSearch}
+                    onFocus={preloadSearch}
                     className="flex h-9 max-sm:min-h-11 w-full items-center gap-2.5 rounded-lg border border-gray-700/70 bg-surface-1/90 px-3.5 text-sm text-gray-400 shadow-xs backdrop-blur-sm transition-all duration-150 hover:border-gray-600 hover:bg-surface-2/90 hover:text-gray-200"
                     data-testid="search-command-trigger"
                 >
