@@ -24,7 +24,7 @@ import uuid
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
-from app.core.errors import redact_secrets
+from app.core.errors import MAX_REDACT_INPUT, redact_secrets
 
 logger = logging.getLogger("gerarai.error_tracking")
 
@@ -88,13 +88,13 @@ def build_event(exc: BaseException, *, ref: str, method: str | None, path: str |
         "transaction": f"{method or ''} {path or ''}".strip() or None,
         "exception": {"values": [{
             "type": type(exc).__name__,
-            "value": redact_secrets(str(exc))[:500],
+            "value": redact_secrets(str(exc)[:MAX_REDACT_INPUT])[:500],
             "stacktrace": {"frames": [
                 {"filename": f.filename.rsplit("/app/", 1)[-1], "function": f.name, "lineno": f.lineno}
                 for f in frames[-30:]
             ]},
         }]},
-        "extra": {"traceback": redact_secrets("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))[-8000:]},
+        "extra": {"traceback": redact_secrets("".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-MAX_REDACT_INPUT:])[-8000:]},
         "fingerprint": [type(exc).__name__, last.filename if last else "", str(last.lineno if last else "")],
     }
 
