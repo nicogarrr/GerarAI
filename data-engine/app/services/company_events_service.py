@@ -85,8 +85,12 @@ CALENDAR_FUTURE_DAYS = 120
 # EVENTS_CACHE_TTL_SECONDS de antiguedad. Solo se cachean respuestas validas
 # (nunca "no disponible"/error): un fallo se reintenta en la siguiente peticion.
 EVENTS_CACHE_TTL_SECONDS = 3600.0
+# Un trozo de calendario o un historial EPS VACIO ([]) es ambiguo: puede ser real
+# o un hueco transitorio de Finnhub. Se cachea poco para no fijar una hora un
+# "sin resultados" que quiza era un fallo pasajero.
+EVENTS_EMPTY_CACHE_TTL_SECONDS = 60.0
 EVENTS_CACHE_MAX = 512
-_events_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
+_events_cache: dict[tuple[Any, ...], tuple[float, Any, float]] = {}
 _events_cache_lock = threading.Lock()
 
 
@@ -98,16 +102,17 @@ def clear_events_cache() -> None:
 def _cache_get(key: tuple[Any, ...]) -> Any | None:
     with _events_cache_lock:
         hit = _events_cache.get(key)
-    if hit is not None and time.monotonic() - hit[0] < EVENTS_CACHE_TTL_SECONDS:
+    if hit is not None and time.monotonic() - hit[0] < hit[2]:
         return hit[1]
     return None
 
 
-def _cache_put(key: tuple[Any, ...], value: Any) -> None:
+def _cache_put(key: tuple[Any, ...], value: Any, *, empty: bool = False) -> None:
+    ttl = EVENTS_EMPTY_CACHE_TTL_SECONDS if empty else EVENTS_CACHE_TTL_SECONDS
     with _events_cache_lock:
         if len(_events_cache) >= EVENTS_CACHE_MAX:
             _events_cache.clear()
-        _events_cache[key] = (time.monotonic(), value)
+        _events_cache[key] = (time.monotonic(), value, ttl)
 
 
 # Tipo de los fetchers inyectables: mismas firmas que los métodos reales.
@@ -170,8 +175,9 @@ class CompanyEventsService:
             return None
         if not isinstance(payload, dict):
             return None
-        if isinstance(payload.get("earningsCalendar"), list):
-            _cache_put(key, payload)
+        rows = payload.get("earningsCalendar")
+        if isinstance(rows, list):
+            _cache_put(key, payload, empty=not rows)
         return payload
 
     async def _fetch_eps_history(self, symbol: str) -> list[dict[str, Any]] | None:
@@ -188,7 +194,7 @@ class CompanyEventsService:
             return None
         if not isinstance(payload, list):
             return None
-        _cache_put(key, payload)
+        _cache_put(key, payload, empty=not payload)
         return payload
 
     async def _fetch_submissions(self, cik: str) -> dict[str, Any] | None:
