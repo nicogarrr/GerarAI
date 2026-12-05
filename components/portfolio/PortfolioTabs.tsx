@@ -28,6 +28,7 @@ const PortfolioNavChart = dynamic(() => import('./PortfolioNavChart'), {
 });
 import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
 import RefreshPortfolioButton from '@/components/portfolio/RefreshPortfolioButton';
+import PortfolioReportButton from '@/components/portfolio/PortfolioReportButton';
 // Las vistas de cada pestaña secundaria solo se montan al abrirla (los
 // TabsContent de Radix no renderizan el panel inactivo), pero con imports
 // estáticos su JS viajaba igual en el bundle inicial de /portfolio
@@ -282,6 +283,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
                             <AddTransactionButton userId={userId} />
                             <CashBalanceDialog baseCurrency={summary.baseCurrency} />
+                            <PortfolioReportButton />
                             <RefreshPortfolioButton userId={userId} />
                         </div>
                     </div>
