@@ -68,6 +68,17 @@ describe('/track-record', () => {
         expect(markup).not.toContain('(0/0)');
     });
 
+    it('sin empresas medidas: estado vacío con acción hacia Research, no una lista vacía', async () => {
+        mocks.getTenantTrackRecord.mockResolvedValue({ ...tenant, tickers: [] });
+        const markup = await html();
+        expect(markup).toContain('Aún no hay tesis con 6 o 12 meses cumplidos.');
+        expect(markup).not.toContain('Por empresa');
+        const cta = markup.match(/<a[^>]*href="([^"]*)"[^>]*>\s*Ir a Research\s*<\/a>/);
+        expect(cta, 'CTA Ir a Research').not.toBeNull();
+        expect(cta![1]).toBe('/research');
+        expect(cta![0]).toContain('min-h-11');
+    });
+
     it('los links de ticker y «volver» son objetivo táctil de 44px (tokens exactos)', async () => {
         const markup = await html();
         for (const href of ['/research/ASTS', '/research']) {
@@ -98,5 +109,19 @@ describe('/track-record', () => {
         expect(markup).not.toContain('Por empresa');
         expect(markup).not.toContain('track-record-card-stub');
         expect(markup).not.toMatch(/\d\s*%/);
+    });
+});
+
+describe('i18n: emptyTitle ajenos intactos', () => {
+    it('solo cambia el de trackRecordPage; las otras 5 pantallas conservan su texto', () => {
+        const expected: Record<string, string[]> = {
+            es: ['Aún no hay tesis con 6 o 12 meses cumplidos.', 'Todavía no hay ninguna empresa con research.', 'Sin eventos de noticias todavía.', 'Aún no hay lecciones de decisiones.', 'Sin operaciones simuladas para esta empresa.', 'Todavía no hay hechos financieros persistidos.'],
+            en: ['No theses have reached 6 or 12 months yet.', 'There are no companies with research yet.', 'No news events yet.', 'No decision lessons yet.', 'No paper trades for this company.', 'There are no stored financial facts yet.'],
+        };
+        for (const lang of ['es', 'en']) {
+            const src = readFileSync(`lib/i18n/messages/${lang}/research.json`, 'utf8');
+            const values = [...src.matchAll(/"emptyTitle": "([^"]*)"/g)].map((m) => m[1]);
+            expect(values).toEqual(expected[lang]);
+        }
     });
 });
