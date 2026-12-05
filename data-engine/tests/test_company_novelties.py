@@ -133,3 +133,38 @@ def test_route_validates_days_and_404(monkeypatch):
         assert c.get(f"/api/companies/AST/novedades?days={bad}").status_code == 422
     for ok in ("1", "14", "30"):
         assert c.get(f"/api/companies/AST/novedades?days={ok}").status_code == 404
+
+
+def test_empty_publisher_does_not_count_as_second():
+    assert classify_evidence([_m("", None), _m("a", "https://a.com/1")]) == EVIDENCE_SINGLE
+
+
+def test_more_publishers_first_within_same_evidence_even_if_older():
+    db, a, _ = _db()
+    _ev(db, a, "Spectrum auction winner declared Zanzibar region", "https://one.com/a", days_ago=1)
+    _ev(db, a, "Antenna patent granted Tasmania office", "https://two.com/a", days_ago=6)
+    _ev(db, a, "Antenna patent granted Tasmania office today", "https://three.com/a", days_ago=6, hours=1)
+    out = novelties(db, a, now=NOW)
+    assert [i["evidencia"] for i in out["items"]] == [EVIDENCE_REPORTED, EVIDENCE_SINGLE]
+    assert out["items"][0]["n_publicadores"] == 2
+
+
+def test_primary_link_wins_over_newer_representative():
+    db, a, _ = _db()
+    _ev(db, a, "Merger agreement Kestrel Holdings announced publicly", "https://news.com/a", days_ago=1)
+    _ev(db, a, "Merger agreement Kestrel Holdings announced publicly", "https://www.sec.gov/Archives/k", source="SEC", days_ago=1, hours=2)
+    item = novelties(db, a, now=NOW)["items"][0]
+    assert item["evidencia"] == EVIDENCE_CONFIRMED and item["url"] == "https://www.sec.gov/Archives/k"
+
+
+def test_scan_limit_marks_partial(monkeypatch):
+    from app.services import company_novelties_service as mod
+
+    db, a, _ = _db()
+    for i, w in enumerate(["launches", "merger", "spectrum", "lawsuit", "dividend"]):
+        _ev(db, a, f"{w} unique{i:02d}zz", f"https://s{i}.com/x", days_ago=1, hours=i)
+    monkeypatch.setattr(mod, "SCAN_LIMIT", 3)
+    out = mod.novelties(db, a, now=NOW)
+    assert out["parcial"] is True and out["total_historias"] == 3
+    monkeypatch.setattr(mod, "SCAN_LIMIT", 5)
+    assert mod.novelties(db, a, now=NOW)["parcial"] is False
