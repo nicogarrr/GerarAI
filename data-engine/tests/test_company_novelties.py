@@ -1,0 +1,135 @@
+"""Top novedades: ventana, evidencia determinista, tope 10 y N/D."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.models.entities import Base, Company, NewsEvent
+from app.services.company_novelties_service import (
+    EVIDENCE_CONFIRMED,
+    EVIDENCE_REPORTED,
+    EVIDENCE_SINGLE,
+    TOP_N,
+    classify_evidence,
+    is_primary,
+    novelties,
+)
+
+NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+
+
+def _db():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    db = Session(engine)
+    cs = []
+    for t in ("AST", "OTH"):
+        c = Company(ticker=t, name=f"{t} Corp", exchange="TEST", currency="USD", sector="x", industry="x",
+                    company_type="standard", valuation_model="standard_dcf")
+        db.add(c)
+        cs.append(c)
+    db.flush()
+    return db, cs[0], cs[1]
+
+
+def _ev(db, c, title, url, source="rss", days_ago=1, sec_id=None, hours=0):
+    db.add(NewsEvent(company_id=c.id, title=title, url=url, source=source,
+                     date=NOW - timedelta(days=days_ago, hours=hours), sec_filing_identity=sec_id))
+    db.flush()
+
+
+@pytest.mark.parametrize("url,ident,expected", [
+    ("https://www.sec.gov/Archives/x", None, True),
+    ("https://efts.sec.gov/x", None, True),
+    ("https://docs.fcc.gov/x", None, True),
+    ("https://www.itu.int/x", None, True),
+    ("https://investor.ast.com/news", None, True),
+    ("https://ir.ast.com/news", None, True),
+    ("https://notsec.gov.evil.com/x", None, False),
+    ("https://evilsec.gov/x", None, False),
+    ("https://www.businesswire.com/x", None, False),
+    (None, None, False),
+    (None, "0001-23-45", True),
+])
+def test_is_primary(url, ident, expected):
+    assert is_primary(url, ident) is expected
+
+
+def _m(source, url, primary=False):
+    return {"source": source, "url": url, "primary": primary}
+
+
+def test_classify_evidence_levels():
+    assert classify_evidence([_m("a", "https://a.com/1", True)]) == EVIDENCE_CONFIRMED
+    assert classify_evidence([_m("a", "https://a.com/1"), _m("b", "https://b.com/1")]) == EVIDENCE_REPORTED
+    assert classify_evidence([_m("a", "https://a.com/1"), _m("a", "https://www.a.com/2")]) == EVIDENCE_SINGLE
+    assert classify_evidence([_m("a", "https://news.a.com/1"), _m("a", "https://a.com/2")]) == EVIDENCE_SINGLE
+    assert classify_evidence([_m("Yahoo", None), _m("Moomoo", None)]) == EVIDENCE_REPORTED
+    assert classify_evidence([_m("Yahoo", None), _m("yahoo", None)]) == EVIDENCE_SINGLE
+    assert classify_evidence([_m("", None)]) == EVIDENCE_SINGLE
+    assert classify_evidence([_m("a", "https://a.com/1"), _m("b", "https://b.com/1", True)]) == EVIDENCE_CONFIRMED
+
+
+def test_window_company_and_nd():
+    db, a, b = _db()
+    _ev(db, a, "AST SpaceMobile launches BlueBird satellites", "https://x.com/1", days_ago=3)
+    _ev(db, a, "Old satellite story from long ago", "https://x.com/2", days_ago=15)
+    _ev(db, b, "Other company news today", "https://x.com/3", days_ago=1)
+    out = novelties(db, a, days=14, now=NOW)
+    assert [i["titulo"] for i in out["items"]] == ["AST SpaceMobile launches BlueBird satellites"]
+    assert "motivo_nd" not in out
+    wide = novelties(db, a, days=30, now=NOW)
+    assert len(wide["items"]) == 2
+    empty = novelties(db, b, days=1, now=NOW - timedelta(days=10))
+    assert empty["items"] == [] and empty["motivo_nd"] == "sin_noticias_guardadas_en_la_ventana"
+    assert out["desde"] == (NOW - timedelta(days=14)).isoformat()
+
+
+def test_future_events_excluded():
+    db, a, _ = _db()
+    _ev(db, a, "Future dated oddity headline", "https://x.com/f", days_ago=-2)
+    assert novelties(db, a, now=NOW)["items"] == []
+
+
+def test_same_story_two_publishers_is_reported_and_orders_by_evidence():
+    db, a, _ = _db()
+    _ev(db, a, "AST SpaceMobile secures regulatory approval Blackwater satellites", "https://reuters.com/a", days_ago=2)
+    _ev(db, a, "AST SpaceMobile secures regulatory approval for Blackwater satellites", "https://cnbc.com/b", days_ago=2, hours=1)
+    _ev(db, a, "Quarterly filing submitted today", "https://www.sec.gov/Archives/z", source="SEC", days_ago=5)
+    _ev(db, a, "Lonely rumour about acquisition target Zebulon", "https://blog.io/r", days_ago=1)
+    out = novelties(db, a, now=NOW)
+    assert [i["evidencia"] for i in out["items"]] == [EVIDENCE_CONFIRMED, EVIDENCE_REPORTED, EVIDENCE_SINGLE]
+    rep = out["items"][1]
+    assert rep["n_publicadores"] == 2 and rep["n_eventos"] == 2
+    assert out["items"][0]["url"] == "https://www.sec.gov/Archives/z"
+
+
+_WORDS = ['launches','merger','spectrum','lawsuit','dividend','outage','contract','layoffs','audit','recall','license','tariff','upgrade','probe']
+
+
+def test_top_n_cap_and_total():
+    db, a, _ = _db()
+    for i in range(TOP_N + 4):
+        _ev(db, a, f"{_WORDS[i]} {_WORDS[(i + 7) % 14]}er alpha{i:02d}xx", f"https://s{i}.com/x", days_ago=1, hours=i)
+    out = novelties(db, a, now=NOW)
+    assert len(out["items"]) == TOP_N and out["total_historias"] == TOP_N + 4
+    assert out["items"][0]["fecha"] > out["items"][-1]["fecha"]
+
+
+def test_route_validates_days_and_404(monkeypatch):
+    from app.api.routes import companies as mod
+    from app.core.database import get_db
+
+    app = FastAPI()
+    app.include_router(mod.router, prefix="/api/companies")
+    app.dependency_overrides[get_db] = lambda: None
+    monkeypatch.setattr(mod, "resolve_company", lambda db, t: None)
+    c = TestClient(app)
+    for bad in ("0", "31", "-1", "x"):
+        assert c.get(f"/api/companies/AST/novedades?days={bad}").status_code == 422
+    for ok in ("1", "14", "30"):
+        assert c.get(f"/api/companies/AST/novedades?days={ok}").status_code == 404
