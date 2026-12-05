@@ -460,6 +460,11 @@ class Settings(BaseSettings):
     # Autoarreglo: pasa las firmas LOGICA nuevas a en_curso (cola minima del piloto).
     # APAGADO: el flujo de autoarreglo aun no esta activo. Env: ERROR_WATCHER_AUTOFIX_ENABLED.
     error_watcher_autofix_enabled: bool = False
+    # Retencion de error_events (resueltas >30 dias, tope de filas, cubos >48 h).
+    # APAGADA y, al encenderla, en simulacro: no borra hasta poner el simulacro en False.
+    # Env: ERROR_EVENTS_RETENTION_ENABLED, ERROR_EVENTS_RETENTION_DRY_RUN.
+    error_events_retention_enabled: bool = False
+    error_events_retention_dry_run: bool = True
     # SHA del build desplegado (APP_BUILD_SHA): /client-errors descarta ChunkLoadError de builds viejos.
     app_build_sha: str = ""
     telegram_link_secret: str | None = Field(default=None, repr=False)

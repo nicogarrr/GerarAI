@@ -623,6 +623,13 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         from app.services.error_watcher import run_job as run_error_watcher
 
         _register(scheduler, run_error_watcher, "interval", job_id="error_watcher", minutes=5)
+    # Retencion de error_events: apagada por defecto y en simulacro al encenderla.
+    if get_settings().error_events_retention_enabled:
+        from app.services.error_events_retention import run_job as run_error_events_retention
+
+        _register(
+            scheduler, run_error_events_retention, "cron", job_id="error_events_retention", hour=4, minute=50, jitter=600
+        )
     # F17: precios intradia de la cartera (Yahoo, retardo ~15 min declarado
     # en la UI) durante la sesion US. Ventana 13-21 UTC cubre EDT y EST.
     _register(
