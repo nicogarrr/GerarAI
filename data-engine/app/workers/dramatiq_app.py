@@ -6091,8 +6091,10 @@ def retry_deferred_tenant_ibkr_connections() -> dict[str, Any]:
                 .group_by(IBKRSyncReceipt.tenant_id)
                 .subquery()
             )
-            ids = set(admin.scalars(
-                select(IBKRConnection.tenant_id)
+            from app.services import ibkr_connection_service as ibkr_conn
+
+            candidates = (admin.execute(
+                select(IBKRConnection.tenant_id, IBKRConnection.revision)
                 .join(latest, latest.c.tenant_id == IBKRConnection.tenant_id)
                 .join(IBKRSyncReceipt, IBKRSyncReceipt.id == latest.c.receipt_id)
                 .where(
@@ -6105,6 +6107,9 @@ def retry_deferred_tenant_ibkr_connections() -> dict[str, Any]:
                     IBKRSyncReceipt.started_at >= datetime.now(UTC) - timedelta(hours=24),
                 ).execution_options(include_all_tenants=True)
             ).all())
+            # Atascados >24 h en not_ready: solo el sync programado diario,
+            # sin esta segunda oportunidad (1 intento/dia, no 2).
+            ids = {tid for tid, rev in candidates if not ibkr_conn.not_ready_stalled(admin, tid, rev)}
         actor = (sync_one_tenant_ibkr_dedicated
                  if get_settings().ibkr_dedicated_sync_enabled else sync_one_tenant_ibkr)
         scheduled = 0
@@ -6150,7 +6155,12 @@ def sync_one_tenant_ibkr(tenant_id: int, user_id: str) -> dict[str, Any]:
                         # caliente martillea la Flex Web API.
                         from app.workers.rate_limit_retry import retries_exhausted
 
-                        if not retries_exhausted():
+                        # Atascado >24 h: ya no es espera, es un atasco. Sin
+                        # reintento horario; queda el sync programado diario.
+                        stalled = revision is not None and ibkr.not_ready_stalled(
+                            db, tenant_id, revision
+                        )
+                        if not retries_exhausted() and not stalled:
                             raise dramatiq.Retry(
                                 "IBKR PyG aun no disponible; reintento en una hora",
                                 delay=3_600_000,
