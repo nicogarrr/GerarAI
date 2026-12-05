@@ -289,3 +289,19 @@ def test_limit_fuera_de_1_a_8_es_422(monkeypatch, limit):
 def test_limit_en_los_extremos_pasa_la_validacion(monkeypatch, limit):
     # empresa desconocida: 404 prueba que la validacion dejo pasar la peticion
     assert _client(monkeypatch).get(f"/api/companies/TSLA/results-materials?limit={limit}").status_code == 404
+
+
+@pytest.mark.parametrize("subs", [
+    {"_fallback": True},
+    {"_fallback": True, "filings": {"recent": {"form": [], "items": [], "filingDate": [], "accessionNumber": []}}},
+    {"_fallback": True, "filings": {"recent": {"form": ["10-K"], "items": [""], "filingDate": ["2026-02-01"], "accessionNumber": ["k-1"]}}},
+])
+def test_submissions_de_respaldo_son_no_disponible_y_nunca_sin_resultados(subs):
+    """Un respaldo (_fallback) sin filings 8-K no es "esta empresa no tiene resultados": es un fallo."""
+    svc.reset_cache()
+    assert _run(FakeSEC(subs, {})) == {"status": "no_disponible", "items": []}
+    assert svc._cache == {}
+    # contraste: el mismo cuerpo sin _fallback y sin 8-K 2.02 si es "ok" y vacio (ausencia real)
+    real = {k: v for k, v in subs.items() if k != "_fallback"}
+    if real:
+        assert _run(FakeSEC(real, {})) == {"status": "ok", "items": []}
