@@ -102,6 +102,7 @@ class ResultsMaterialItemOut(BaseModel):
     accession: str | None = None
     form: str | None = None
     period_label: str | None = None
+    partial: bool = False
     documents: list[MaterialDocOut] = []
 
 

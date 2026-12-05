@@ -474,6 +474,7 @@ async def resolve_filing_materials(*, sec: Any, cik: str, filing: dict[str, str]
 
     El periodo no viene del calendario: lo declara la nota de prensa del propio filing y con ese
     cierre se confirma cada anexo (``check_period``). Sin periodo declarado no se enlaza nada.
+    Estados: ``ok``, ``periodo_no_verificado`` (ningun anexo declara un cierre reciente) y ``no_disponible``.
     """
     filed = date.fromisoformat(filing["filed_at"])
     base = sec.filing_index_url(cik, filing["accession"])
@@ -509,11 +510,12 @@ async def resolve_filing_materials(*, sec: Any, cik: str, filing: dict[str, str]
             continue
         kind = classify_exhibit(head)
         documents.append({"kind": kind, "label": KIND_LABEL[kind], "exhibit": exhibit["type"], "url": exhibit["url"]})
-    if incomplete and not documents:
-        return None
-    if not documents:
-        return _result("periodo_no_coincide", filed_at=filing["filed_at"], filing_url=index_url, period_label=label, **extra)
-    return _result("ok", filed_at=filing["filed_at"], filing_url=index_url, documents=documents, period_label=label, **extra)
+    # El periodo sale de la nota que lo declara, y esa nota se confirma a si misma: documents nunca queda vacio.
+    # Un anexo que fallo deja el resultado ``partial``: se muestra, pero no se memoriza (el siguiente intento lo completa).
+    return _result(
+        "ok", filed_at=filing["filed_at"], filing_url=index_url, documents=documents, period_label=label,
+        partial=incomplete, **extra,
+    )
 
 
 async def history_materials(
@@ -566,7 +568,8 @@ async def history_materials(
         if value is None:
             return
         out[filing["accession"]] = value
-        _cache[f"hist|{cik}|{filing['accession']}"] = (time.monotonic(), value)
+        if not value.get("partial"):
+            _cache[f"hist|{cik}|{filing['accession']}"] = (time.monotonic(), value)
 
     if pending:
         tasks = [asyncio.create_task(one(f)) for f in pending]

@@ -111,6 +111,24 @@ def test_2_02_de_produccion_sin_periodo_declarado_no_enlaza_nada():
     assert prod["filing_url"]
 
 
+def test_solo_la_nota_de_prensa_declara_el_periodo_un_documento_cualquiera_no():
+    prod = "<html><body><h1>Tesla Releases Production and Deliveries</h1><p>quarter ended September 30, 2026</p></body></html>"
+    sec = FakeSEC(_subs([("8-K", "2.02", "2026-10-02", ACC_PROD)]), _docs(ACC_PROD, _index("EX-99.1", prefix="pr"), prex991=prod))
+    item = _run(sec)["items"][0]
+    assert item["status"] == "periodo_no_verificado" and item["documents"] == []
+
+
+def test_anexo_caido_con_periodo_ya_declarado_se_muestra_parcial_y_no_se_memoriza():
+    sec = FakeSEC(_subs(ROWS[:1]), _docs(ACC_Q3, _index("EX-99.1", "EX-99.2", prefix="q3"), q3ex991=PRESS, q3ex992=DECK), fail=("q3ex992.htm",))
+    item = _run(sec)["items"][0]
+    assert item["status"] == "ok" and item["partial"] is True
+    assert [d["exhibit"] for d in item["documents"]] == ["EX-99.1"]
+    assert svc._cache == {}
+    sec.fail.clear()
+    full = _run(sec)["items"][0]
+    assert full["partial"] is False and [d["exhibit"] for d in full["documents"]] == ["EX-99.1", "EX-99.2"]
+
+
 def test_comparativa_del_año_previo_no_es_periodo():
     sec = FakeSEC(_subs(ROWS[:1]), _docs(ACC_Q3, _index("EX-99.1", prefix="q3"), q3ex991=OLD_ONLY))
     item = _run(sec)["items"][0]
@@ -127,7 +145,7 @@ def test_anexo_que_contradice_el_periodo_no_se_enlaza():
 def test_fallos_de_red_son_no_disponible_nunca_sin_material():
     assert _run(FakeSEC(_subs(ROWS), {}, fail=("cik",))) == {"status": "no_disponible", "items": []}
     assert _run(FakeSEC(_subs(ROWS), {}, fail=("submissions",))) == {"status": "no_disponible", "items": []}
-    assert _run(FakeSEC({"_fallback": True, "filings": {}}, {})) == {"status": "no_disponible", "items": []}
+    assert _run(FakeSEC({**_subs(ROWS), "_fallback": True}, {})) == {"status": "no_disponible", "items": []}
     # indice del filing caido: el item sale no_disponible (con su filing), no vacio ni ok
     out = _run(FakeSEC(_subs(ROWS[:1]), {}))
     assert out["status"] == "ok" and out["items"][0]["status"] == "no_disponible" and out["items"][0]["documents"] == []
