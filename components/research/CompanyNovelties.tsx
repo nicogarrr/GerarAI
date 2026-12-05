@@ -1,0 +1,89 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useFormat, useT } from '@/lib/i18n/client';
+
+export type NoveltyEvidence = 'confirmado' | 'reportado' | 'solo_reportado';
+
+export interface NoveltyItem {
+    id: number;
+    titulo: string;
+    fecha: string;
+    evidencia: NoveltyEvidence;
+    fuente: string;
+    url: string | null;
+    n_publicadores: number;
+}
+
+export interface NoveltiesPayload {
+    dias: number;
+    total_historias: number;
+    items: NoveltyItem[];
+    parcial?: boolean;
+    motivo_nd?: string;
+}
+
+const EVIDENCE_KEYS: Record<NoveltyEvidence, string> = {
+    confirmado: 'research.companyNovelties.evidenceConfirmed',
+    reportado: 'research.companyNovelties.evidenceReported',
+    solo_reportado: 'research.companyNovelties.evidenceSingle',
+};
+
+function isNoveltiesPayload(value: unknown): value is NoveltiesPayload {
+    const v = value as NoveltiesPayload | null;
+    return !!v && Array.isArray(v.items) && typeof v.dias === 'number';
+}
+
+/** Top novedades guardadas de las ultimas 2 semanas. Evidencia por regla del backend, sin LLM. */
+export function CompanyNovelties({ ticker }: { ticker: string }) {
+    const t = useT();
+    const { formatDate } = useFormat();
+    const [data, setData] = useState<NoveltiesPayload | null | 'error'>(null);
+    useEffect(() => {
+        let disposed = false;
+        const controller = new AbortController();
+        fetch(`/api/companies/${encodeURIComponent(ticker)}/novedades?days=14`, {
+            cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((value) => { if (!disposed) setData(isNoveltiesPayload(value) ? value : 'error'); })
+            .catch(() => { if (!disposed) setData('error'); });
+        return () => { disposed = true; controller.abort(); };
+    }, [ticker]);
+
+    if (data === null) return null;
+    return (
+        <section aria-label={t('research.companyNovelties.title')} className="rounded-lg border border-gray-700 bg-gray-900/40 px-3 py-3 text-sm text-gray-300">
+            <h2 className="font-medium text-gray-100">{t('research.companyNovelties.title')}</h2>
+            {data === 'error' ? (
+                <p className="mt-1 text-xs text-amber-300">{t('research.companyNovelties.unavailable')}</p>
+            ) : data.items.length === 0 ? (
+                <p className="mt-1 text-xs text-gray-400">{t('research.companyNovelties.none', { days: data.dias })}</p>
+            ) : (
+                <>
+                    <ol className="mt-2 list-decimal space-y-2 pl-5">
+                        {data.items.map((item) => (
+                            <li key={item.id}>
+                                <span className="text-gray-100">{item.titulo}</span>
+                                <span className="ml-2 rounded border border-gray-600 px-1.5 py-0.5 text-[11px] text-gray-300" data-evidence={item.evidencia}>
+                                    {t(EVIDENCE_KEYS[item.evidencia])}
+                                </span>
+                                <p className="text-xs text-gray-500">
+                                    {formatDate(item.fecha)} · {item.fuente}
+                                    {item.url && /^https:\/\//.test(item.url) ? (
+                                        <> · <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">{t('research.companyNovelties.open')}</a></>
+                                    ) : <> · {t('research.companyNovelties.noLink')}</>}
+                                </p>
+                            </li>
+                        ))}
+                    </ol>
+                    {data.total_historias > data.items.length ? (
+                        <p className="mt-2 text-xs text-gray-500">{t('research.companyNovelties.moreStories', { count: data.total_historias - data.items.length })}</p>
+                    ) : null}
+                    {data.parcial ? <p className="mt-1 text-xs text-amber-300">{t('research.companyNovelties.partial')}</p> : null}
+                </>
+            )}
+            <p className="mt-2 text-xs text-gray-500">{t('research.companyNovelties.footer')}</p>
+        </section>
+    );
+}

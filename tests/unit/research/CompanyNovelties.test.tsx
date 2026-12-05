@@ -1,0 +1,89 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CompanyNovelties } from '@/components/research/CompanyNovelties';
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const item = (over: Record<string, unknown> = {}) => ({
+    id: 1, titulo: 'Titular uno', fecha: '2026-12-04T12:00:00+00:00', evidencia: 'confirmado',
+    fuente: 'SEC', url: 'https://www.sec.gov/Archives/a', n_publicadores: 1, ...over,
+});
+
+describe('CompanyNovelties', () => {
+    let fetchMock: ReturnType<typeof vi.fn>;
+    beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal('fetch', fetchMock); });
+
+    it('pide 14 dias con el ticker codificado y pinta lista numerada con nivel de evidencia', async () => {
+        fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 3, items: [
+            item(),
+            item({ id: 2, titulo: 'Titular dos', evidencia: 'reportado', fuente: 'Reuters', url: 'https://reuters.com/b', n_publicadores: 2 }),
+            item({ id: 3, titulo: 'Titular tres', evidencia: 'solo_reportado', fuente: 'blog', url: null }),
+        ] }));
+        render(<CompanyNovelties ticker="BRK/B" />);
+        await screen.findByText('Titular uno');
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/companies/BRK%2FB/novedades?days=14');
+        expect(screen.getAllByRole('listitem')).toHaveLength(3);
+        const tags = Array.from(document.querySelectorAll('[data-evidence]')).map((n) => [n.getAttribute('data-evidence'), n.textContent]);
+        expect(tags).toEqual([
+            ['confirmado', 'confirmado (fuente primaria)'],
+            ['reportado', 'reportado (2 o más medios)'],
+            ['solo_reportado', 'solo reportado (1 medio)'],
+        ]);
+        expect(screen.getAllByRole('link')).toHaveLength(2);
+        expect(screen.getByText(/sin enlace verificado/)).toBeTruthy();
+    });
+
+    it('solo enlaza https y con rel seguro', async () => {
+        fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 2, items: [
+            item({ url: 'http://x.com/a' }), item({ id: 2, titulo: 'js', url: 'javascript:alert(1)' }),
+        ] }));
+        render(<CompanyNovelties ticker="AST" />);
+        await screen.findByText('Titular uno');
+        expect(screen.queryAllByRole('link')).toHaveLength(0);
+        expect(screen.getAllByText(/sin enlace verificado/)).toHaveLength(2);
+    });
+
+    it('enlace https lleva noopener noreferrer', async () => {
+        fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 1, items: [item()] }));
+        render(<CompanyNovelties ticker="AST" />);
+        const link = await screen.findByRole('link', { name: 'Abrir fuente' });
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(link.getAttribute('target')).toBe('_blank');
+    });
+
+    it('sin items: N/D con motivo y sin lista', async () => {
+        fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 0, items: [], motivo_nd: 'sin_noticias_guardadas_en_la_ventana' }));
+        render(<CompanyNovelties ticker="AST" />);
+        await screen.findByText(/N\/D: no hay noticias guardadas en los últimos 14 días/);
+        expect(screen.queryByRole('list')).toBeNull();
+    });
+
+    it('error de red o respuesta no valida: aviso de no disponible, nunca "sin novedades"', async () => {
+        fetchMock.mockRejectedValueOnce(new Error('x'));
+        const { unmount } = render(<CompanyNovelties ticker="AST" />);
+        await screen.findByText(/Novedades no disponibles ahora/);
+        expect(screen.queryByText(/N\/D: no hay noticias/)).toBeNull();
+        unmount();
+        fetchMock.mockResolvedValueOnce(json({ status: 'unavailable' }, 502));
+        render(<CompanyNovelties ticker="AST" />);
+        await screen.findByText(/Novedades no disponibles ahora/);
+        unmount();
+        fetchMock.mockResolvedValueOnce(json({ foo: 1 }));
+        render(<CompanyNovelties ticker="AST" />);
+        await screen.findByText(/Novedades no disponibles ahora/);
+    });
+
+    it('muestra cuantas historias mas hay y el aviso de lectura parcial solo cuando toca', async () => {
+        fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 14, items: [item()], parcial: true }));
+        const { unmount } = render(<CompanyNovelties ticker="AST" />);
+        await screen.findByText(/Hay 13 historias más/);
+        expect(screen.getByText(/Lectura parcial/)).toBeTruthy();
+        unmount();
+        fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 1, items: [item()], parcial: false }));
+        render(<CompanyNovelties ticker="AST" />);
+        await waitFor(() => expect(screen.getByText('Titular uno')).toBeTruthy());
+        expect(screen.queryByText(/Hay \d+ historias más/)).toBeNull();
+        expect(screen.queryByText(/Lectura parcial/)).toBeNull();
+    });
+});
