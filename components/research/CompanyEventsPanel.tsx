@@ -2,7 +2,7 @@ import { Panel } from '@/components/ui/panel';
 import { naFor } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
-import { eventFilings, eventFilingUrl, knownHour, type CompanyEventsHub } from '@/lib/research/company-events';
+import { eventFilings, eventFilingUrl, filingLabel, knownHour, meetingFilings, type CompanyEventsHub } from '@/lib/research/company-events';
 
 const num = (v: number | null | undefined, locale: Locale, digits = 2): string | null =>
   typeof v === 'number' && Number.isFinite(v) ? new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v) : null;
@@ -19,6 +19,7 @@ export function CompanyEventsPanel({ data, locale = 'es' }: { data: CompanyEvent
   const next = events?.next_event ?? null;
   const hour = knownHour(next?.hour ?? null);
   const list = eventFilings(filings);
+  const meetings = meetingFilings(filings);
   return <Panel title={t('research.companyEvents.title')}>
     <p className="mb-3 text-sm text-gray-400">{t('research.companyEvents.intro')}</p>
     <section className="mb-4" aria-label={t('research.companyEvents.nextTitle')}>
@@ -54,12 +55,27 @@ export function CompanyEventsPanel({ data, locale = 'es' }: { data: CompanyEvent
           : <ul className="mt-1 space-y-1 text-sm text-gray-300">{list.map((f) => {
               const href = eventFilingUrl(f.url);
               return <li key={f.accession}>
-                <span className="font-medium">{f.form}</span>{' · '}{f.filed_at ?? na}
+                <span className="font-medium">{f.form}</span>{filingLabel(f) === 'proxy' ? ` · ${t('research.companyEvents.labelProxy')}` : filingLabel(f) === 'vote' ? ` · ${t('research.companyEvents.labelVote')}` : filingLabel(f) === 'results' ? ` · ${t('research.companyEvents.labelResults')}` : ''}{' · '}{f.filed_at ?? na}
                 {f.period ? ` · ${t('research.companyEvents.period', { date: f.period })}` : ''}
                 {' · '}{href ? <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={href} target="_blank" rel="noopener noreferrer">{t('research.companyEvents.openSec')}</a> : <span className="text-gray-500">{t('research.companyEvents.noLink')}</span>}
               </li>;
             })}</ul>}
       {filings?.sec_status === 'partial' ? <p className="mt-1 text-xs text-amber-300">{t('research.companyEvents.filingsPartial')}</p> : null}
+    </section>
+    <section className="mt-4" aria-label={t('research.companyEvents.meetingsTitle')}>
+      <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.meetingsTitle')}</h3>
+      {filings === null
+        ? <p className="mt-1 text-sm text-amber-300">{t('research.companyEvents.filingsUnavailable')}</p>
+        : meetings.length === 0
+          ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.meetingsNone')}</p>
+          : <ul className="mt-1 space-y-1 text-sm text-gray-300">{meetings.map((f) => {
+              const href = eventFilingUrl(f.url);
+              return <li key={`m-${f.accession}`} data-testid="meeting-row">
+                <span className="font-medium">{filingLabel(f) === 'proxy' ? t('research.companyEvents.labelProxyShort') : t('research.companyEvents.labelVoteShort')}</span>{' · '}{t('research.companyEvents.filedOn', { date: f.filed_at ?? na })}
+                {' · '}{href ? <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={href} target="_blank" rel="noopener noreferrer">{t('research.companyEvents.openSec')}</a> : <span className="text-gray-500">{t('research.companyEvents.noLink')}</span>}
+              </li>;
+            })}</ul>}
+      <p className="mt-1 text-xs text-gray-500">{t('research.companyEvents.meetingsCaveat')}</p>
     </section>
     <p className="mt-3 text-xs text-gray-500">{t('research.companyEvents.footer')}</p>
   </Panel>;

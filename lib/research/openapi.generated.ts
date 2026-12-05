@@ -10564,6 +10564,8 @@ export interface components {
             filed_at?: string | null;
             /** Form */
             form: string;
+            /** Items */
+            items?: string | null;
             /** Period */
             period?: string | null;
             /** Source */
