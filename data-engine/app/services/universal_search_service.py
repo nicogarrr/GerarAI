@@ -583,11 +583,7 @@ class UniversalSearchService:
             # join) y solo si alguno casa se lanza el join, ya acotado por
             # metrica. ORDER BY determinista: con >500 filas el subconjunto
             # del LIMIT era arbitrario.
-            matching_metrics = list(
-                db.scalars(
-                    self._fts(select(model.metric).distinct(), model.metric, query, db)
-                ).all()
-            )
+            matching_metrics = self._matching_metric_names(db, model, query)
             if not matching_metrics:
                 continue
             statement = (
@@ -619,6 +615,54 @@ class UniversalSearchService:
                     )
                 )
         return result
+
+    def _matching_metric_names(self, db: Session, model: Any, query: str) -> list[str]:
+        """Nombres de metrica del tenant que casan con la consulta FTS.
+
+        Para ``financial_facts`` en PostgreSQL el DISTINCT con el ``@@`` evaluaba
+        ``to_tsvector`` sobre CADA fila del tenant (sin indice FTS sobre metric):
+        con millones de filas era la parte dominante del corpus. Aqui se saltan
+        los duplicados con una sonda por metrica sobre ``ix_facts_tenant_metric``
+        (0122; mismo patron que ``screener_service._distinct_facts_metrics``) y el
+        FTS se evalua solo sobre los nombres distintos (decenas). Mismo conjunto
+        de nombres que el DISTINCT. Sin contexto de tenant o fuera de PostgreSQL
+        (y para calculated_metrics, sin indice de salto sin filtrar por status)
+        se conserva la consulta anterior.
+        """
+        tenant_id = db.info.get("tenant_id")
+        if (
+            model is FinancialFact
+            and tenant_id is not None
+            and db.bind
+            and db.bind.dialect.name == "postgresql"
+        ):
+            table = FinancialFact.__table__
+            seed = (
+                select(table.c.metric)
+                .where(table.c.tenant_id == tenant_id)
+                .order_by(table.c.metric)
+                .limit(1)
+            )
+            walk = select(seed.subquery().c.metric).cte("metric_walk", recursive=True)
+            probe = table.alias("probe")
+            next_metric = (
+                select(probe.c.metric)
+                .where(probe.c.tenant_id == tenant_id, probe.c.metric > walk.c.metric)
+                .order_by(probe.c.metric)
+                .limit(1)
+                .scalar_subquery()
+            )
+            walk = walk.union_all(select(next_metric).where(walk.c.metric.is_not(None)))
+            statement = self._fts(
+                select(walk.c.metric).where(walk.c.metric.is_not(None)),
+                walk.c.metric,
+                query,
+                db,
+            )
+            return [row[0] for row in db.execute(statement).all()]
+        return list(
+            db.scalars(self._fts(select(model.metric).distinct(), model.metric, query, db)).all()
+        )
 
     def _knowledge_corpus(
         self,
