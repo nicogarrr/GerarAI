@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 
 import type { TranscriptPayload, TranscriptTurn } from './fetch-transcript';
+import esResearch from '../i18n/messages/es/research.json' with { type: 'json' };
 
 /**
  * PDF limpio de una transcripcion oficial de earnings: cabecera con titulo,
@@ -81,7 +82,17 @@ function formatDate(iso: string | null): string | null {
 }
 
 /** Convierte la transcripcion en un PDF listo para descargar. */
-export async function buildTranscriptPdf(transcript: TranscriptPayload): Promise<Buffer> {
+/** Copy del PDF inyectado por la ruta (idioma de la cookie); por defecto, espanol. */
+export type TranscriptPdfCopy = { footerDisclaimer?: string };
+
+/** Pie discreto: fuente oficial si la hay; si no, el aviso (inyectado por la ruta). */
+export function transcriptFooterLeft(transcript: TranscriptPayload, copy: TranscriptPdfCopy = {}): string {
+    return transcript.source_url
+        ? `Fuente: ${transcript.source_url}`
+        : (copy.footerDisclaimer ?? esResearch.transcriptsPdf.footerDisclaimer);
+}
+
+export async function buildTranscriptPdf(transcript: TranscriptPayload, copy: TranscriptPdfCopy = {}): Promise<Buffer> {
   const doc = new PDFDocument({
     size: 'A4',
     bufferPages: true,
@@ -118,9 +129,7 @@ export async function buildTranscriptPdf(transcript: TranscriptPayload): Promise
   }
 
   // Pie de cada pagina: fuente oficial + pagina, discreto.
-  const footerLeft = transcript.source_url
-    ? `Fuente: ${transcript.source_url}`
-    : 'GerarAI — documento informativo, no es asesoramiento financiero';
+  const footerLeft = transcriptFooterLeft(transcript, copy);
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i += 1) {
     doc.switchToPage(i);

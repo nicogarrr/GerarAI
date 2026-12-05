@@ -2612,5 +2612,12 @@
     "source": "Source",
     "date": "Date",
     "note": "An inferred date is not a confirmation. If there is no source and date, the app says so."
+  },
+  "transcriptsPdf": {
+    "noTranscript": "There is no transcript for this ticker yet",
+    "pdfUnavailable": "PDF unavailable",
+    "invalidTicker": "Invalid ticker",
+    "backendDown": "Backend not configured",
+    "footerDisclaimer": "GerarAI — informational document, not financial advice"
   }
 }
