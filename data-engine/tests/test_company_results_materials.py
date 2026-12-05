@@ -208,3 +208,18 @@ def test_ruta_acota_limit_y_devuelve_404_si_la_empresa_no_existe(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(route.get_company_results_materials("nope", limit=6, db=None))
     assert exc.value.status_code == 404
+
+
+def test_presupuesto_agotado_devuelve_parcial_con_no_disponible_para_los_pendientes(monkeypatch):
+    class Slow(FakeSEC):
+        async def filing_document(self, url):
+            if ACC_PROD in url:
+                await asyncio.sleep(5)
+            return await super().filing_document(url)
+
+    monkeypatch.setattr(svc, "TOTAL_BUDGET_S", 0.2)
+    out = _run(Slow(_subs(ROWS), _docset()), limit=2)
+    assert out["status"] == "ok"
+    assert [i["status"] for i in out["items"]] == ["ok", "no_disponible"]
+    assert out["items"][1]["accession"] == ACC_PROD and out["items"][1]["documents"] == []
+    assert ACC_PROD not in " ".join(svc._cache)
