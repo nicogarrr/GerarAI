@@ -221,3 +221,13 @@ def test_backend_only_returns_https_links():
     _ev(db, a, "Secure story about Tasmania antenna", "https://secure.com/a", days_ago=3)
     urls = {i["titulo"].split()[0]: i["url"] for i in novelties(db, a, now=NOW)["items"]}
     assert urls == {"Plain": None, "Scheme": None, "Secure": "https://secure.com/a"}
+
+
+def test_http_links_still_count_for_publisher_domain_and_uppercase_scheme_ok():
+    db, a, _ = _db()
+    _ev(db, a, "Zanzibar spectrum auction result declared", "http://same.com/a", source="A", days_ago=1)
+    _ev(db, a, "Zanzibar spectrum auction result declared again", "http://same.com/b", source="B", days_ago=1, hours=1)
+    _ev(db, a, "Quokka antenna patent granted Tasmania", "HTTPS://secure.com/a", days_ago=2)
+    items = {i["titulo"].split()[0]: i for i in novelties(db, a, now=NOW)["items"]}
+    assert items["Zanzibar"]["n_publicadores"] == 1 and items["Zanzibar"]["url"] is None
+    assert items["Quokka"]["url"] == "HTTPS://secure.com/a"

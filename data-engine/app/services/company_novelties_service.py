@@ -140,7 +140,7 @@ def novelties(
         group = index.find(event, company, sig)
         member = {
             "source": event.source,
-            "url": _https_link(event.url),
+            "url": event.url,
             "primary": is_primary(event.url, event.sec_filing_identity),
         }
         if group is None:
@@ -156,7 +156,7 @@ def novelties(
         ms = members[idx]
         evidence = classify_evidence(ms)
         rep = group.event
-        primary_url = next((m["url"] for m in ms if m["primary"] and m["url"]), None)
+        primary_url = next((_https_link(m["url"]) for m in ms if m["primary"] and _https_link(m["url"])), None)
         items.append(
             {
                 "id": rep.id,
