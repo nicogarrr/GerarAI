@@ -20,6 +20,7 @@ from dramatiq.middleware import CurrentMessage
 from app.core.config import get_settings
 from app.core.errors import redact_secrets
 from app.workers.bounded_broker import BoundedRedisBroker, QueueCapacityError, max_pending
+from app.workers.error_events_middleware import ErrorEventsMiddleware
 from app.workers.sec_batch import ACTOR_TIME_LIMIT_MS, SecBatch, bounded_poll
 from app.workers.task_trace import TaskTraceMiddleware
 from app.workers.tenant_llm_middleware import TenantLLMSettingsMiddleware
@@ -31,6 +32,7 @@ broker = BoundedRedisBroker(url=settings.redis_url)
 broker.add_middleware(TaskTraceMiddleware())
 broker.add_middleware(TenantLLMSettingsMiddleware())
 broker.add_middleware(CurrentMessage())
+broker.add_middleware(ErrorEventsMiddleware())
 dramatiq.set_broker(broker)
 
 
@@ -325,6 +327,16 @@ def _retry_jitter_ms(max_ms: int = 30_000) -> int:
     return random.randint(0, max_ms)
 
 
+def _report_permanent(actor: str, exc: Exception) -> None:
+    """Error permanente (no reintentable) del actor: a error_events, sin romper nada."""
+    try:
+        from app.core.error_reporting import report_exception
+
+        report_exception(exc, ref=f"actor:{actor}", path=f"actor:{actor}", component="worker")
+    except Exception:  # noqa: BLE001 - el seguimiento nunca rompe el worker
+        logger.warning("error_events report failed for actor %s", actor)
+
+
 def _handle_actor_error(actor: str, exc: Exception, **context: Any) -> dict[str, Any]:
     """Re-raise transient errors so Dramatiq retries; record permanent ones.
 
@@ -350,6 +362,7 @@ def _handle_actor_error(actor: str, exc: Exception, **context: Any) -> dict[str,
         return {"status": "skipped", "actor": actor, "reason": "rate_limited_retries_exhausted"}
     if _is_transient(exc):
         raise exc
+    _report_permanent(actor, exc)
     return _failure(actor, exc, **context)
 
 
