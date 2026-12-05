@@ -34,14 +34,15 @@ def pools(monkeypatch):
     ("production", True, "off"), ("development", False, "off"), ("test", False, "off"),
     ("production", True, "on"), ("production", True, "flag_sin_token"), ("production", True, "token_sin_flag"),
 ])
-def test_lifespan_runs_only_environment_appropriate_steps(monkeypatch, pools, env, workers, diag):
+@pytest.mark.parametrize("top_n", [0, 20])
+def test_lifespan_runs_only_environment_appropriate_steps(monkeypatch, pools, env, workers, diag, top_n):
     from app.api.routes import market
     from app.core import gc_tuning, memdiag, pool_probe, route_warmup, slow_query
     from app.workers import scheduler
 
     settings = SimpleNamespace(
         app_env=env, model_fields_set={"app_env"}, workers_enabled=workers,
-        cache_prewarm_top_n=20, cache_prewarm_delay_seconds=0.0,
+        cache_prewarm_top_n=top_n, cache_prewarm_delay_seconds=0.0,
         memory_diagnostics_enabled=diag in ("on", "flag_sin_token"),
         memory_diagnostics_token="t" * 40 if diag in ("on", "token_sin_flag") else None,
     )
@@ -80,7 +81,8 @@ def test_lifespan_runs_only_environment_appropriate_steps(monkeypatch, pools, en
     assert diag_start.call_count == (diag == "on")
     close.assert_called_once()
     assert themes_warmup.call_count == (env == "production")
-    assert prewarm.call_count == (env == "production")
+    # Interruptor: top_n=0 (defecto) = apagado aunque sea produccion.
+    assert prewarm.call_count == (env == "production" and top_n > 0)
     assert observed["init_db"].call_count == (env == "test")
     assert observed["ensure_company_master"].call_count == (env != "production")
     assert observed["apply_master_taxonomy_to_stubs"].call_count == (env == "production")

@@ -1,4 +1,4 @@
-"""Precalentado de caches en proceso tras arrancar (ficha fria: 28,55 s vs 1,07 s).
+"""Precalentado de caches en proceso tras arrancar.
 
 Las caches de donante de hechos publicos (shared_public_fundamentals) y de
 margen de seguridad (screener_context_metrics) viven en cada proceso: tras un
