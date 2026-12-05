@@ -86,4 +86,16 @@ describe('CompanyNovelties', () => {
         expect(screen.queryByText(/Hay \d+ historias más/)).toBeNull();
         expect(screen.queryByText(/Lectura parcial/)).toBeNull();
     });
+
+    it.each([
+        ['sin items', { foo: 1 }],
+        ['items no es lista', { items: 'x', dias: 14 }],
+        ['dias no es numero', { items: [], dias: '14' }],
+        ['null', null],
+    ])('payload invalido (%s): no disponible', async (_name, body) => {
+        fetchMock.mockResolvedValueOnce(json(body));
+        render(<CompanyNovelties ticker="AST" />);
+        await screen.findByText(/Novedades no disponibles ahora/);
+        expect(screen.queryByText(/N\/D: no hay noticias/)).toBeNull();
+    });
 });
