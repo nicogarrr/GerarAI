@@ -127,3 +127,50 @@ def test_la_clave_del_calendario_incluye_ambos_extremos(svc):
     run(svc._fetch_calendar_chunk("2025-01-01", "2025-03-31"))
     run(svc._fetch_calendar_chunk("2025-01-01", "2025-04-30"))
     assert len(svc._finnhub.calls) == 2
+
+
+def _clock(monkeypatch, start=100.0):
+    clock = [start]
+    monkeypatch.setattr(ces.time, "monotonic", lambda: clock[0])
+    return clock
+
+
+def test_trozo_de_calendario_vacio_se_cachea_solo_ttl_corto(svc, monkeypatch):
+    clock = _clock(monkeypatch)
+    calls = svc._finnhub.calls
+
+    async def empty(path, params):
+        calls.append(path)
+        return {"earningsCalendar": []}
+
+    svc._finnhub._get = empty
+    run(svc._fetch_calendar_chunk("a", "b"))
+    clock[0] += 59
+    run(svc._fetch_calendar_chunk("a", "b"))
+    assert len(calls) == 1
+    clock[0] += 2  # pasado el TTL corto, muy por debajo de 1 h
+    run(svc._fetch_calendar_chunk("a", "b"))
+    assert len(calls) == 2
+    assert ces.EVENTS_EMPTY_CACHE_TTL_SECONDS == 60.0
+
+
+def test_historial_eps_vacio_se_cachea_solo_ttl_corto(svc, monkeypatch):
+    clock = _clock(monkeypatch)
+    svc._finnhub.eps_payload = []
+    run(svc._fetch_eps_history("ABC"))
+    clock[0] += 59
+    run(svc._fetch_eps_history("ABC"))
+    assert len(svc._finnhub.calls) == 1
+    clock[0] += 2
+    run(svc._fetch_eps_history("ABC"))
+    assert len(svc._finnhub.calls) == 2
+
+
+def test_respuesta_con_datos_sigue_con_ttl_largo(svc, monkeypatch):
+    clock = _clock(monkeypatch)
+    run(svc._fetch_calendar_chunk("a", "b"))
+    run(svc._fetch_eps_history("ABC"))
+    clock[0] += ces.EVENTS_EMPTY_CACHE_TTL_SECONDS + 5
+    run(svc._fetch_calendar_chunk("a", "b"))
+    run(svc._fetch_eps_history("ABC"))
+    assert len(svc._finnhub.calls) == 2
