@@ -45,8 +45,8 @@
 
 <table>
   <tr>
-    <td width="70%"><img src="docs/images/readme/screener-desktop.jpg" alt="Screener on desktop: one-click filters with a save button each, and a results table for ROIC of at least 15 % over eight demo companies" /></td>
-    <td width="30%"><img src="docs/images/readme/screener-mobile.jpg" alt="Screener on a 390 px phone: one-click filters and the start of the results" /></td>
+    <td width="65%"><img src="docs/images/readme/screener-desktop.jpg" alt="Screener on desktop: one-click filters with a save button each, and a results table for ROIC of at least 15 % over eight demo companies" /></td>
+    <td width="35%"><img src="docs/images/readme/screener-mobile.jpg" alt="Screener on a 390 px phone: the results section with one full result card for a demo company" /></td>
   </tr>
 </table>
 
