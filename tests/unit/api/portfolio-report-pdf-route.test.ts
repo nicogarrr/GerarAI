@@ -55,4 +55,13 @@ describe('GET /api/portfolio/report/pdf', () => {
         await GET();
         expect(buildMemoPdf.mock.calls[0][0]).toContain('# Portfolio report');
     });
+    it('el pie del PDF sale en el idioma del usuario (en y es)', async () => {
+        for (const l of ['en', 'es']) {
+            buildMemoPdf.mockClear();
+            locale.mockResolvedValue(l);
+            const { GET } = await import('@/app/api/portfolio/report/pdf/route');
+            await GET();
+            expect(buildMemoPdf.mock.calls[0][1]).toEqual({ locale: l });
+        }
+    });
 });
