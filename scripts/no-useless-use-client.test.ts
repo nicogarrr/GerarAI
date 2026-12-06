@@ -165,6 +165,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
         'vista interactiva del radar DCA: useState/useEffect para filtros y paginación (onClick/onChange) consultando oportunidades via server action',
     'components/pwa/ServiceWorkerRegister.tsx':
         'registro del service worker: useEffect + navigator.serviceWorker (API del navegador); sustituye al script inline del layout para la CSP con nonce',
+    'components/pwa/InstallPromptBanner.tsx':
+        'useState/useEffect escuchan beforeinstallprompt/appinstalled del navegador, localStorage recuerda el «ahora no» 14 días y onClick lanza el prompt nativo de instalación.',
     // Directivas reales que faltaban en la lista (QA 27-oct, fallo #20):
     'components/forms/InputField.tsx':
         'campo de formulario con useState (mostrar/ocultar contraseña), onClick y spread de props de react-hook-form',
