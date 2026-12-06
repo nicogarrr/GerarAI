@@ -371,3 +371,25 @@ def test_yahoo_symbol_tolera_company_sin_atributo_isin() -> None:
 
     company = SimpleNamespace(ticker="IBG", exchange="BME", currency="EUR")
     assert yahoo_symbol(company) == "IBG.MC"
+
+
+@pytest.mark.parametrize(
+    ("exchange", "currency", "expected"),
+    [
+        ("BME", "EUR", "T.MC"),
+        ("BOLSA DE MADRID", "EUR", "T.MC"),
+        ("NEW YORK STOCK EXCHANGE, INC.", "USD", "T"),
+        ("NASDAQ NMS - GLOBAL MARKET", "USD", "T"),
+        ("UNKNOWN", "USD", "T"),
+        ("NYSE MKT LLC", "USD", "T"),
+        ("BATS EXCHANGE", "USD", "T"),
+        ("OTC MARKETS", "USD", "T"),
+    ],
+)
+def test_bolsas_reales_de_prod_sin_isin_resuelven_simbolo(exchange, currency, expected) -> None:
+    """Las 8 combinaciones bolsa/divisa de las 290 empresas sin ISIN en prod
+    (medido por el piloto 7-dic-2026): ninguna cae a N/D."""
+    from app.services.propicks_price_service import yahoo_symbol
+
+    company = SimpleNamespace(ticker="T", exchange=exchange, currency=currency, isin=None)
+    assert yahoo_symbol(company) == expected
