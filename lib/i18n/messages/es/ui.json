@@ -98,7 +98,11 @@
     "iosMid": " y después",
     "iosAddHome": "Añadir a pantalla de inicio",
     "iosPost": ". Hazlo desde Safari.",
-    "manualInstructions": "Tu navegador no ofrece el botón de instalar aquí. En Chrome o Edge abre el menú y elige «Instalar GerarAI» (o «Añadir a la pantalla de inicio» en el móvil)."
+    "manualInstructions": "Tu navegador no ofrece el botón de instalar aquí. En Chrome o Edge abre el menú y elige «Instalar GerarAI» (o «Añadir a la pantalla de inicio» en el móvil).",
+    "bannerAria": "Sugerencia de instalación",
+    "bannerText": "Instala GerarAI como app: la misma información, sin la barra del navegador. Necesita conexión.",
+    "bannerInstall": "Instalar",
+    "bannerDismiss": "Ahora no"
   },
   "sectionError": {
     "network": "No se pudo conectar con el servicio. Reintenta en unos segundos.",

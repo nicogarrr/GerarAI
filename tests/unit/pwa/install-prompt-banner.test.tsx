@@ -1,0 +1,94 @@
+import { act, fireEvent, render } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import InstallPromptBanner from '@/components/pwa/InstallPromptBanner';
+
+vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
+
+const standalone = vi.fn(() => false);
+vi.mock('@/lib/pwa/platform', () => ({ isStandalone: () => standalone() }));
+
+// Banner discreto de instalación (PWA fase 1): solo sale cuando el navegador
+// declara la app instalable, «Ahora no» se recuerda 14 días y con la app
+// instalada nunca aparece.
+function dispatchInstallPrompt(): { prompt: ReturnType<typeof vi.fn>; userChoice: Promise<{ outcome: 'accepted' }> } {
+    const prompt = vi.fn(() => Promise.resolve());
+    const userChoice = Promise.resolve({ outcome: 'accepted' as const });
+    const event = Object.assign(new Event('beforeinstallprompt'), { prompt, userChoice });
+    act(() => window.dispatchEvent(event));
+    return { prompt, userChoice };
+}
+
+beforeEach(() => {
+    window.localStorage.clear();
+    standalone.mockReturnValue(false);
+});
+
+describe('InstallPromptBanner', () => {
+    it('no pinta nada hasta que el navegador declara la app instalable', () => {
+        const { container } = render(<InstallPromptBanner />);
+        expect(container).toBeEmptyDOMElement();
+    });
+
+    it('con beforeinstallprompt sale el banner con textos i18n y botones', () => {
+        const { getByRole, getByText } = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(getByRole('region', { name: 'ui.pwa.bannerAria' })).toBeTruthy();
+        expect(getByText('ui.pwa.bannerText')).toBeTruthy();
+        expect(getByRole('button', { name: 'ui.pwa.bannerInstall' })).toBeTruthy();
+        expect(getByRole('button', { name: 'ui.pwa.bannerDismiss' })).toBeTruthy();
+    });
+
+    it('«Ahora no» oculta el banner y lo recuerda: no vuelve a salir en 14 días', () => {
+        const first = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        fireEvent.click(first.getByRole('button', { name: 'ui.pwa.bannerDismiss' }));
+        expect(first.queryByRole('region')).toBeNull();
+        expect(window.localStorage.getItem('pwa-install-dismissed-at')).not.toBeNull();
+        first.unmount();
+        // Segunda visita (otro montaje): el evento vuelve a llegar pero no sale.
+        const second = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(second.queryByRole('region')).toBeNull();
+    });
+
+    it('pasados 14 días vuelve a ofrecerse', () => {
+        window.localStorage.setItem('pwa-install-dismissed-at', String(Date.now() - 15 * 24 * 60 * 60 * 1000));
+        const { getByRole } = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(getByRole('region', { name: 'ui.pwa.bannerAria' })).toBeTruthy();
+    });
+
+    it('«Instalar» lanza el prompt nativo una sola vez y cierra el banner', async () => {
+        const { getByRole, queryByRole } = render(<InstallPromptBanner />);
+        const { prompt } = dispatchInstallPrompt();
+        fireEvent.click(getByRole('button', { name: 'ui.pwa.bannerInstall' }));
+        await vi.waitFor(() => expect(queryByRole('region')).toBeNull());
+        expect(prompt).toHaveBeenCalledOnce();
+    });
+
+    it('con la app ya instalada (standalone) nunca sale', () => {
+        standalone.mockReturnValue(true);
+        const { container } = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(container).toBeEmptyDOMElement();
+    });
+
+    it('appinstalled cierra el banner si estaba abierto', () => {
+        const { queryByRole } = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(queryByRole('region')).not.toBeNull();
+        act(() => window.dispatchEvent(new Event('appinstalled')));
+        expect(queryByRole('region')).toBeNull();
+    });
+
+    it('sin localStorage disponible (modo privado) no insiste: se da por descartado', () => {
+        const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+            throw new Error('denegado');
+        });
+        const { container } = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(container).toBeEmptyDOMElement();
+        spy.mockRestore();
+    });
+});
