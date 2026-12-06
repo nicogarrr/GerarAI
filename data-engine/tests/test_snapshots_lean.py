@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
 from app.api.routes import companies as routes
@@ -19,6 +19,7 @@ from app.models.entities import (
     ThesisVersion,
     ValuationModel,
 )
+from app.schemas.api import CompanySnapshotLeanOut
 from app.services.company_snapshot_service import CompanySnapshotService
 
 
@@ -135,3 +136,90 @@ def test_lean_ignores_unpersisted_companies(db):
         special_sources=[], special_risks=[], factor_tags=[],
     )
     assert CompanySnapshotService().build_lean_many(db, [transient]) == {}
+
+
+OTHER_TENANT = 999
+MY_TENANT = 1
+
+
+@pytest.fixture
+def tenant_db(db):
+    """Sesion con tenant entero valido (session_tenant_id ignora los no enteros,
+    y entonces la valoracion compartida no se activa)."""
+    db.info["tenant_id"] = MY_TENANT
+    return db
+
+
+def _other_tenant_rows(db: Session, company: Company, *, thesis_status: str, vm_status: str, tag: str) -> None:
+    """Filas de OTRO tenant (el insert se estampa con db.info['tenant_id'])."""
+    mine = db.info["tenant_id"]
+    db.info["tenant_id"] = OTHER_TENANT
+    db.add(ThesisVersion(company_id=company.id, version=1, status=thesis_status,
+                         thesis_markdown="# T", executive_summary=f"resumen {tag}"))
+    db.add(ValuationModel(company_id=company.id, model_type="dcf", version=1, status=vm_status))
+    db.commit()
+    db.info["tenant_id"] = mine
+
+
+def other_thesis_id(db: Session, company: Company) -> int:
+    return db.execute(
+        select(ThesisVersion.id)
+        .where(ThesisVersion.company_id == company.id, ThesisVersion.tenant_id == OTHER_TENANT)
+        .execution_options(include_all_tenants=True)
+    ).scalar_one()
+
+
+def _f(snapshot, name: str):
+    """Campo de un snapshot full (objeto) o lean (dict)."""
+    return snapshot[name] if isinstance(snapshot, dict) else getattr(snapshot, name)
+
+
+def _results(db: Session, companies: list[Company]) -> dict[str, tuple]:
+    service = CompanySnapshotService()
+    full = service.build_many(db, companies)
+    lean = service.build_lean_many(db, companies)
+    return {
+        "full": {c.ticker: full[c.id] for c in companies},
+        "lean": {c.ticker: lean[c.id] for c in companies},
+    }
+
+
+def test_cross_tenant_only_published_content_crosses_in_lean_and_full(tenant_db):
+    db = tenant_db
+    """Cruza SOLO lo marcado published (tesis) / final (valoracion), igual en
+    lean y en full. Borradores y modelos no finales de otro tenant NO cruzan."""
+    shared = _company(db, "SHR", full=False)
+    draft_only = _company(db, "DRF", full=False)
+    _other_tenant_rows(db, shared, thesis_status="published", vm_status="final", tag="publicada-ajena")
+    _other_tenant_rows(db, draft_only, thesis_status="draft", vm_status="draft", tag="borrador-ajeno")
+    got = _results(db, [shared, draft_only])
+
+    for kind in ("full", "lean"):
+        shr = got[kind]["SHR"]
+        assert _f(shr, "latest_thesis") is not None, kind
+        assert _f(shr, "latest_thesis").status == "published" and _f(shr, "latest_thesis").shared is True, kind
+        assert _f(shr, "latest_thesis").id == other_thesis_id(db, shared), kind
+        assert _f(shr, "valuation_summary").status == "final", kind
+
+        drf = got[kind]["DRF"]
+        assert _f(drf, "latest_thesis") is None, kind
+        assert _f(drf, "valuation_summary").status == "not_generated", kind
+    dumped = [CompanySnapshotLeanOut.model_validate(item).model_dump(mode="json") for item in got["lean"].values()]
+    assert "borrador-ajeno" not in str(dumped)
+
+
+def test_cross_tenant_non_final_valuation_and_own_published_precedence(tenant_db):
+    db = tenant_db
+    both = _company(db, "OWN", full=False)
+    own = ThesisVersion(company_id=both.id, version=1, status="published",
+                        thesis_markdown="# T", executive_summary="resumen propia")
+    db.add(own)
+    db.commit()
+    own_id = own.id
+    _other_tenant_rows(db, both, thesis_status="published", vm_status="ok", tag="ajena")
+    got = _results(db, [both])
+    for kind in ("full", "lean"):
+        snap = got[kind]["OWN"]
+        assert _f(snap, "latest_thesis").id == own_id, kind
+        assert _f(snap, "latest_thesis").shared is False, kind
+        assert _f(snap, "valuation_summary").status == "not_generated", kind
