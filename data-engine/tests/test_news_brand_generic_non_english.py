@@ -56,7 +56,7 @@ def test_cada_palabra_generica_no_cita_suelta(palabra):
 
 
 def test_lista_exacta_de_palabras_genericas():
-    assert _GENERIC_NON_ENGLISH_NAME_WORDS == frozenset(_PALABRAS)
+    assert frozenset(_PALABRAS) == _GENERIC_NON_ENGLISH_NAME_WORDS
 
 
 def test_falso_negativo_aceptado_caixa_seguridade():
