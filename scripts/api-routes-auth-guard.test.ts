@@ -23,6 +23,10 @@ const API = join(root, 'app', 'api');
 //   tope de 8 KB. Sus propiedades se auditan en el describe de abajo.
 // - [...rest]: 404 de rutas de API inexistentes; respuesta constante que no
 //   revela nada, y exigir sesión diría 401 de algo que ni existe.
+// - telegram/link-proof: relay público de vinculación Telegram; la
+//   autenticación ES la firma HMAC del cuerpo con el secreto compartido
+//   (la verifica el backend), no una cookie. Proxy puro: reenvía cuerpo y
+//   cabeceras X-Asistenta-* intactos, tope de 8 KB.
 // - admin/approvals y admin/approvals/decide: Nico llega desde el correo, sin
 //   sesión; los protege el token HMAC de un solo uso firmado con
 //   BETTER_AUTH_SECRET (ver lib/auth/account-approval.ts), no una cookie.
@@ -37,6 +41,7 @@ const PUBLIC_ROUTES = new Set([
     'app/api/calendar-feed/[token]/route.ts',
     'app/api/health/route.ts',
     'app/api/client-errors/route.ts',
+    'app/api/telegram/link-proof/route.ts',
     'app/api/[...rest]/route.ts',
     'app/api/admin/approvals/route.ts',
     'app/api/admin/approvals/decide/route.ts',
