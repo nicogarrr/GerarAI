@@ -176,3 +176,58 @@ def test_acciones_oficiales_no_llevan_etiqueta_de_fuente_no_oficial(db):
     snap = FinancialSnapshotBuilder().build(db, company)
     assert snap.facts["shares_diluted"].source_type == "ESEF"
     assert "shares_diluted" not in snap.bridge_provenance
+
+
+def _fmp(db, company, metric, value, year=2025):
+    doc = Document(company_id=company.id, title="d", source_type="FMP")
+    db.add(doc)
+    db.flush()
+    db.add(
+        FinancialFact(
+            company_id=company.id,
+            metric=metric,
+            value=Decimal(str(value)),
+            unit="shares",
+            period=f"{year}-12-31:FY",
+            fiscal_year=year,
+            fiscal_quarter="FY",
+            source_id=doc.id,
+            source_type="FMP",
+            is_reported=False,
+            confidence=Decimal("0.6"),
+        )
+    )
+    db.commit()
+
+
+def test_la_tesis_no_llama_diluidas_a_las_ordinarias_del_balance(db):
+    """R1: la nota «sin media diluida; acciones ordinarias a cierre» llega a la tesis."""
+    from app.services.thesis_service import estimated_inputs_markdown
+
+    company = _company(db)
+    _official(db, company, "revenue", 3.14e9)
+    _official(db, company, "free_cash_flow", 1.4e8)
+    _official(db, company, "cash_and_equivalents", 3.4e8)
+    refresh_gaps_from_yahoo(db, company, fetcher=_fetcher())
+    snap = FinancialSnapshotBuilder().build(db, company)
+    provenance = snap.bridge_provenance["shares_diluted"]
+    assert provenance["method"] == "acciones ordinarias a cierre (Yahoo)"
+    assert "sin media diluida; acciones ordinarias a cierre" in provenance["note"]
+    md = estimated_inputs_markdown({"estimated_inputs": [provenance]})
+    assert "acciones ordinarias a cierre (Yahoo)" in md
+    assert "sin media diluida; acciones ordinarias a cierre" in md
+
+
+def test_shares_de_fmp_tambien_pasan_por_el_cruce(db):
+    """R2: FMP es agregador no oficial: sus acciones van al resolutor, no directas."""
+    company = _company(db)
+    _official(db, company, "revenue", 3.14e9)
+    _official(db, company, "free_cash_flow", 1.4e8)
+    _official(db, company, "cash_and_equivalents", 3.4e8)
+    _fmp(db, company, "shares_diluted", 35182858)
+    snap = FinancialSnapshotBuilder().build(db, company)
+    assert snap.facts["shares_diluted"].source_type == "FMP"
+    provenance = snap.bridge_provenance["shares_diluted"]
+    assert provenance["status"] == "single_source"
+    assert "Financial Modeling Prep" in provenance["note"]
+    assert provenance["method"] == "acciones diluidas declaradas"
