@@ -34,11 +34,15 @@ class AnalystConsensusSnapshot(TenantOwnedMixin, Base, TimestampMixin):
     id: Mapped[int] = mapped_column(primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     period: Mapped[date] = mapped_column(Date)  # primer dia del mes que publica Finnhub
-    strong_buy: Mapped[int] = mapped_column(Integer, default=0)
-    buy: Mapped[int] = mapped_column(Integer, default=0)
-    hold: Mapped[int] = mapped_column(Integer, default=0)
-    sell: Mapped[int] = mapped_column(Integer, default=0)
-    strong_sell: Mapped[int] = mapped_column(Integer, default=0)
+    # NULL = la fuente NO publico esa categoria (ausente != 0); 0 = la fuente
+    # publico cero. Un ausente nunca se sirve como "0 analistas" (veracidad
+    # de dinero, escaneo de seguridad semanal 6-dic-2026). Sin default: una
+    # fila creada sin la cifra queda NULL, no 0.
+    strong_buy: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    buy: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hold: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sell: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    strong_sell: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source: Mapped[str] = mapped_column(String(40), default="finnhub")
     attribution: Mapped[str] = mapped_column(String(255), default=FINNHUB_ATTRIBUTION)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)  # fila cruda de la fuente

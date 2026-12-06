@@ -47,11 +47,19 @@ def _parse_period(value: Any) -> date | None:
         return None
 
 
-def _as_int(value: Any) -> int:
+def _as_int(value: Any) -> int | None:
+    """Entero publicado por la fuente; None si no lo publica (ausente != 0).
+
+    Veracidad de dinero (escaneo de seguridad semanal, 6-dic-2026): antes
+    ``int(value or 0)`` convertia un dato AUSENTE en "0 analistas". Un valor
+    ilegible tampoco es un 0: se trata como ausente.
+    """
+    if value is None:
+        return None
     try:
-        return int(value or 0)
+        return int(value)
     except (TypeError, ValueError):
-        return 0
+        return None
 
 
 async def capture_consensus(
@@ -129,7 +137,11 @@ def latest_consensus(db: Session, company: Company, tenant_id: int) -> dict[str,
     )
     if snap is None:
         return None
-    total = snap.strong_buy + snap.buy + snap.hold + snap.sell + snap.strong_sell
+    # Total de firmas: si la fuente no publico alguna categoria, el total
+    # es desconocido (None, la API lo sirve como null/N-D), no una suma que
+    # oculta el hueco.
+    counts = [snap.strong_buy, snap.buy, snap.hold, snap.sell, snap.strong_sell]
+    total = None if any(c is None for c in counts) else sum(counts)
     return {
         "ticker": company.ticker,
         "period": snap.period.isoformat(),

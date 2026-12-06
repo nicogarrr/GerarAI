@@ -277,3 +277,58 @@ def test_route_404_for_other_tenants_and_without_data(db):
     with pytest.raises(HTTPException) as exc2:
         analyst_recommendations("AAPL", db=db)  # empresa inexistente
     assert exc2.value.status_code == 404
+
+
+def test_cifra_ausente_se_guarda_none_y_se_sirve_null(db):
+    """Ausente != 0: una categoria que Finnhub no publica queda NULL y se sirve null."""
+    rows = [{"period": "2026-11-01", "buy": 20, "hold": 12}]  # sin strongBuy/sell/strongSell
+    assert asyncio.run(svc.capture_consensus(db, _company(db), 2, client=FakeFinnhub(rows))) == 1
+    snap = db.execute(select(AnalystConsensusSnapshot)).scalars().one()
+    assert snap.strong_buy is None and snap.sell is None and snap.strong_sell is None
+    assert snap.buy == 20 and snap.hold == 12
+    out = svc.latest_consensus(db, _company(db), 2)
+    assert out["strong_buy"] is None and out["sell"] is None and out["strong_sell"] is None
+    assert out["buy"] == 20 and out["hold"] == 12
+    assert out["firms"] is None  # total desconocido: falta una categoria
+
+
+def test_cero_real_se_conserva_cero(db):
+    """Un 0 publicado por la fuente es un dato: se conserva y el total suma."""
+    rows = [{"period": "2026-11-01", "strongBuy": 0, "buy": 3, "hold": 2, "sell": 0, "strongSell": 0}]
+    assert asyncio.run(svc.capture_consensus(db, _company(db), 2, client=FakeFinnhub(rows))) == 1
+    snap = db.execute(select(AnalystConsensusSnapshot)).scalars().one()
+    assert snap.strong_buy == 0 and snap.sell == 0 and snap.strong_sell == 0
+    out = svc.latest_consensus(db, _company(db), 2)
+    assert out["strong_buy"] == 0 and out["firms"] == 5
+
+
+def test_valor_ilegible_es_ausente_no_cero(db):
+    """Un valor que no se puede leer tampoco es un 0: se trata como ausente."""
+    rows = [{"period": "2026-11-01", "strongBuy": "manchego", "buy": 3, "hold": 2, "sell": 1, "strongSell": 0}]
+    assert asyncio.run(svc.capture_consensus(db, _company(db), 2, client=FakeFinnhub(rows))) == 1
+    snap = db.execute(select(AnalystConsensusSnapshot)).scalars().one()
+    assert snap.strong_buy is None and snap.buy == 3
+
+
+def test_route_sirve_null_no_cero_cuando_la_fuente_no_publica(db):
+    """El contrato de la API sirve null (N/D), nunca 0, para una categoria ausente."""
+    db.info["tenant_id"] = 2
+    rows = [{"period": "2026-11-01", "buy": 20, "hold": 12}]
+    asyncio.run(svc.capture_consensus(db, _company(db), 2, client=FakeFinnhub(rows)))
+    out = analyst_recommendations("NVDA", db=db)
+    assert out["strong_buy"] is None and out["sell"] is None and out["strong_sell"] is None
+    assert out["firms"] is None
+    assert out["buy"] == 20 and out["hold"] == 12
+
+
+def test_fila_creada_sin_conteos_queda_null_no_cero(db):
+    """Sin default 0 en el modelo: una fila creada sin la cifra queda NULL."""
+    company = _company(db)
+    db.add(AnalystConsensusSnapshot(
+        tenant_id=2, company_id=company.id, period=date(2026, 11, 1),
+        source="finnhub", attribution=FINNHUB_ATTRIBUTION, payload={},
+    ))
+    db.commit()
+    snap = db.execute(select(AnalystConsensusSnapshot)).scalars().one()
+    assert snap.strong_buy is None and snap.buy is None and snap.hold is None
+    assert snap.sell is None and snap.strong_sell is None
