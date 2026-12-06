@@ -211,3 +211,11 @@ def test_plain_dry_run_never_simulates():
     db = _db()
     _seed(db)
     assert "simulacion" not in script.run(db, apply=False, copia_confirmada=False, is_production=False)
+
+
+def test_simulate_skips_versions_that_already_have_a_row():
+    db = _db()
+    _seed(db)
+    refresh_track_record(db, today=TODAY)
+    sim = script.run(db, apply=False, copia_confirmada=True, is_production=False, simular=True)["simulacion"]
+    assert sim == {"empresas": 0, "versiones": 0, "se_crearian": 0, "empresas_con_error": 0, "errores": []}
