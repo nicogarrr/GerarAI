@@ -13,6 +13,8 @@ sondas de B no pueden ver el marcador de A ni alterar su canal.
 
 from __future__ import annotations
 
+import io
+import zipfile
 from uuid import uuid4
 
 import pytest
@@ -113,39 +115,75 @@ def _seed_transaction(env, marker_qty: float) -> None:
 # ---------------------------------------------------------------- tesis
 
 
+def _zip_texts(content: bytes) -> str:
+    """Texto legible de TODAS las entradas de un zip (epub, obsidian)."""
+    with zipfile.ZipFile(io.BytesIO(content)) as zf:
+        return "\n".join(
+            zf.read(name).decode("utf-8", "replace") for name in zf.namelist()
+        )
+
+
+def _pdf_text(content: bytes) -> str:
+    """Texto extraido del PDF: los bytes crudos estan comprimidos y una
+    busqueda sobre ellos nunca encontraria nada (sonda vacia)."""
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(content))
+    return "\n".join(page.extract_text() or "" for page in reader.pages)
+
+
 def test_thesis_exports_cross_tenant(env):
     call = env["call"]
     marker = f"MarcadorPrivado-{env['suffix']}"
     _seed_draft_thesis(env, marker)
 
+    # Contiene-en-A ruta a ruta (tras descomprimir/extraer): sin esto la
+    # ausencia en B no prueba nada.
     own_epub = call("a", "GET", "/api/thesis/MSFT/epub")
     assert own_epub.status_code == 200, own_epub.text
-    assert marker.encode() in own_epub.content
+    assert marker in _zip_texts(own_epub.content)
 
-    for path in (
-        "/api/thesis/MSFT/epub",
-        "/api/thesis/MSFT/pdf",
-        "/api/thesis/MSFT/obsidian.zip",
+    own_pdf = call("a", "GET", "/api/thesis/MSFT/pdf")
+    assert own_pdf.status_code == 200, own_pdf.text
+    assert marker in _pdf_text(own_pdf.content)
+
+    own_zip = call("a", "GET", "/api/thesis/MSFT/obsidian.zip")
+    assert own_zip.status_code == 200, own_zip.text
+    assert marker in _zip_texts(own_zip.content)
+
+    for path, extractor in (
+        ("/api/thesis/MSFT/epub", _zip_texts),
+        ("/api/thesis/MSFT/pdf", _pdf_text),
+        ("/api/thesis/MSFT/obsidian.zip", _zip_texts),
     ):
         response = call("b", "GET", path)
         assert response.status_code < 500, f"{path}: {response.text[:200]}"
-        assert marker.encode() not in response.content, (
-            f"{path} filtra contenido de la tesis en borrador de A: "
-            f"HTTP {response.status_code}"
-        )
+        if response.status_code == 200:
+            assert marker not in extractor(response.content), (
+                f"{path} filtra contenido de la tesis en borrador de A"
+            )
 
 
 def test_obsidian_vault_cross_tenant(env):
     call = env["call"]
-    marker_qty = 7.777
-    _seed_transaction(env, marker_qty)
+    # Marcador que el vault SI escribe: el markdown de la tesis en borrador
+    # aparece en "Tesis MSFT v1.md" (las cantidades no se renderizan).
+    marker = f"VaultPrivado-{env['suffix']}"
+    _seed_draft_thesis(env, marker)
+    # El vault solo incluye empresas en cartera/watchlist: la posicion mete
+    # MSFT (y su tesis marcada) en el vault de A.
+    _seed_transaction(env, 5.0)
 
     own = call("a", "GET", "/api/obsidian/vault.zip")
     assert own.status_code == 200, own.text
+    assert marker in _zip_texts(own.content)
 
     vault_b = call("b", "GET", "/api/obsidian/vault.zip")
     assert vault_b.status_code < 500, vault_b.text[:200]
-    assert b"7.777" not in vault_b.content
+    if vault_b.status_code == 200:
+        assert marker not in _zip_texts(vault_b.content), (
+            "vault.zip de B filtra la tesis en borrador de A"
+        )
 
 
 # ---------------------------------------------------------------- export anual
@@ -207,3 +245,15 @@ def test_calendar_feed_channel_cross_tenant(env):
     # Token desconocido: el mismo 404 uniforme (sin oraculo de validez).
     unknown = env["client"].get("/api/calendar/feed/gfc_" + "x" * 43 + ".ics")
     assert unknown.status_code == 404
+
+
+def test_calendar_feed_token_mal_formado_mismo_404(env):
+    """Tokens con formato invalido reciben el MISMO 404 que uno desconocido:
+    sin oraculo de formato ni de validez."""
+    unknown = env["client"].get("/api/calendar/feed/gfc_" + "x" * 43 + ".ics")
+    assert unknown.status_code == 404
+
+    for bad in ("sinprefijovalido123", "gfc_" + "y" * 100, "gfc_ñoño"):
+        response = env["client"].get(f"/api/calendar/feed/{bad}.ics")
+        assert response.status_code == 404, f"{bad}: {response.status_code}"
+        assert response.text == unknown.text
