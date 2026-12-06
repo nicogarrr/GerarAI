@@ -73,9 +73,9 @@ def env(monkeypatch):
     suffix = uuid4().hex[:8]
     client = TestClient(main.app, raise_server_exceptions=False)
 
-    def call(tenant: str, method: str, path: str, json_body=None, params=None, headers=None):
+    def call(tenant: str, method: str, path: str, json_body=None, params=None, headers=None, user=None):
         return signed_request(
-            client, SECRET, f"{tenant}-{suffix}", f"user-{tenant}-{suffix}",
+            client, SECRET, f"{tenant}-{suffix}", user or f"user-{tenant}-{suffix}",
             method, path, json_body=json_body, params=params, headers=headers,
         )
 
@@ -252,53 +252,85 @@ def test_thesis_share_cross_tenant(env):
         assert row is not None and row.revoked_at is None
 
 
-def test_thesis_comment_edit_delete_other_user(env):
-    call = env["call"]
-    thesis = _seed_published_thesis(env)
-    with SessionLocal() as db:
-        comment = ThesisComment(
-            tenant_id=env["tenant_id"]("a"),
-            user_id=f"user-a-{env['suffix']}",
-            thesis_version_id=thesis.id,
-            company_id=env["company_id"](),
-            body="comentario original de A",
-        )
-        db.add(comment)
-        db.commit()
-        db.refresh(comment)
-        comment_id = comment.id
-
-    # B con nombre publico firmado: la sonda llega al check de propiedad,
-    # no se queda en la puerta de «falta username».
+def _comment_edit_request(env, tenant: str, user: str, body: bytes):
+    """PATCH /api/thesis/MSFT/comment con username firmado: la sonda llega al
+    check de propiedad, no se queda en la puerta de «falta username»."""
     import time
 
     timestamp = str(int(time.time()))
     nonce = uuid4().hex
-    username = "usuariob1"
+    username = f"u{uuid4().hex[:9]}"
     signature = auth_module.sign_username_identity(
         SECRET,
-        tenant_id=f"b-{env['suffix']}",
-        user_id=f"user-b-{env['suffix']}",
+        tenant_id=f"{tenant}-{env['suffix']}",
+        user_id=user,
         timestamp=timestamp,
         nonce=nonce,
         username=username,
     )
     bound = bound_headers(
-        SECRET, f"b-{env['suffix']}", f"user-b-{env['suffix']}",
+        SECRET, f"{tenant}-{env['suffix']}", user,
         method="PATCH", path="/api/thesis/MSFT/comment",
-        body=b'{"body": "editado por B"}', timestamp=timestamp, nonce=nonce,
+        body=body, timestamp=timestamp, nonce=nonce,
     )
     bound["Content-Type"] = "application/json"
     bound["X-CavaAI-Username"] = username
     bound["X-CavaAI-Username-Signature"] = signature
-    edit_b = env["client"].request(
-        "PATCH", "/api/thesis/MSFT/comment",
-        headers=bound, content=b'{"body": "editado por B"}',
+    return env["client"].request(
+        "PATCH", "/api/thesis/MSFT/comment", headers=bound, content=body,
     )
+
+
+def _seed_comment(env, user: str, body: str = "comentario original de A") -> int:
+    thesis = _seed_published_thesis(env)
+    with SessionLocal() as db:
+        comment = ThesisComment(
+            tenant_id=env["tenant_id"]("a"),
+            user_id=user,
+            thesis_version_id=thesis.id,
+            company_id=env["company_id"](),
+            body=body,
+        )
+        db.add(comment)
+        db.commit()
+        db.refresh(comment)
+        return comment.id
+
+
+def test_thesis_comment_edit_delete_cross_tenant(env):
+    call = env["call"]
+    comment_id = _seed_comment(env, f"user-a-{env['suffix']}")
+
+    edit_b = _comment_edit_request(env, "b", f"user-b-{env['suffix']}", b'{"body": "editado por B"}')
     _assert_denied(edit_b, "editar comentario ajeno")
 
     delete_b = call("b", "DELETE", "/api/thesis/MSFT/comment")
     assert delete_b.status_code < 500, delete_b.text
+
+    with SessionLocal() as db:
+        row = db.get(ThesisComment, comment_id)
+        assert row is not None
+        assert row.body == "comentario original de A"
+        assert row.edited_at is None
+
+
+def test_thesis_comment_same_tenant_other_user(env):
+    """Segunda capa: otro USUARIO del MISMO tenant tampoco toca el comentario.
+
+    Mata el mutante que quita el filtro user_id de _own(): con solo tenant_id
+    este usuario podria editar y borrar el comentario de su companero.
+    """
+    call = env["call"]
+    owner = f"user-a-{env['suffix']}"
+    other = f"user2-a-{env['suffix']}"
+    comment_id = _seed_comment(env, owner)
+
+    edit_other = _comment_edit_request(env, "a", other, b'{"body": "editado por el otro"}')
+    assert edit_other.status_code == 404, edit_other.text
+
+    delete_other = call("a", "DELETE", "/api/thesis/MSFT/comment", user=other)
+    assert delete_other.status_code < 500, delete_other.text
+    assert delete_other.json().get("deleted") is not True
 
     with SessionLocal() as db:
         row = db.get(ThesisComment, comment_id)
@@ -372,6 +404,38 @@ def test_push_subscription_remove_cross_tenant(env):
         assert db.get(PushSubscription, sub_id) is not None
 
 
+def test_push_subscription_remove_same_tenant_other_user(env):
+    """Segunda capa: otro USUARIO del MISMO tenant no da de baja el dispositivo.
+
+    Mata los dos mutantes del remove: sin tenant+user explicitos y sin
+    user_id (solo tenant): con solo tenant esta sonda borraria la fila.
+    """
+    call = env["call"]
+    endpoint_a = f"https://push.example/sub/{env['suffix']}"
+    with SessionLocal() as db:
+        sub = PushSubscription(
+            tenant_id=env["tenant_id"]("a"),
+            user_id=f"user-a-{env['suffix']}",
+            endpoint=endpoint_a,
+            endpoint_hash=endpoint_hash(endpoint_a),
+            p256dh="p256dh-a",
+            auth_secret="auth-a",
+            user_agent="agent-a",
+        )
+        db.add(sub)
+        db.commit()
+        db.refresh(sub)
+        sub_id = sub.id
+
+    removed_other = call("a", "POST", "/api/alerts/push/subscriptions/remove",
+                         {"endpoint": endpoint_a}, user=f"user2-a-{env['suffix']}")
+    assert removed_other.status_code < 500, removed_other.text
+    assert removed_other.json().get("removed") is not True
+
+    with SessionLocal() as db:
+        assert db.get(PushSubscription, sub_id) is not None
+
+
 def test_email_preferences_cross_tenant(env):
     call = env["call"]
     with SessionLocal() as db:
@@ -404,7 +468,9 @@ def test_email_preferences_cross_tenant(env):
 
 def test_telegram_subscriptions_cross_tenant(env):
     call = env["call"]
-    chat_a = f"9{env['suffix'][:9].ljust(9, '0')}"
+    # chat_id valido segun el schema (^[1-9][0-9]{0,19}$): si contiene letras
+    # la sonda muere en el 422 del schema y NUNCA ejercita el guard de binding.
+    chat_a = str(9_000_000_000 + int(env["suffix"], 16) % 999_999_999)
     with SessionLocal() as db:
         db.add(TelegramChatBinding(
             tenant_id=env["tenant_id"]("a"),
@@ -425,10 +491,12 @@ def test_telegram_subscriptions_cross_tenant(env):
     assert chat_a not in listed_b.text
 
     # La sonda peligrosa: ACTIVAR entregas al chat de A. Sin un binding de
-    # Telegram propio (tenant B + user B + chat de A) debe ser 403.
+    # Telegram propio (tenant B + user B + chat de A) debe ser 403 del guard
+    # de binding: con chat_id valido el schema ya no da un 422 que lo tape.
     put_b = call("b", "PUT", "/api/alerts/telegram-subscriptions/price_alert",
                  {"enabled": True, "chat_id": chat_a})
-    _assert_denied(put_b, "activar telegram hacia chat ajeno")
+    assert put_b.status_code == 403, put_b.text
+    assert put_b.json()["detail"] == "Vincula y confirma este chat con Asistenta antes de activarlo"
 
     with SessionLocal() as db:
         row = db.scalar(select(AlertSubscription).where(
