@@ -307,11 +307,15 @@ def test_emisor_bme_consulta_el_simbolo_mc_no_el_ticker_pelado() -> None:
 
 
 def test_emisor_no_us_sin_simbolo_seguro_no_consulta_nada() -> None:
-    def boom(symbol: str) -> Any:
-        raise AssertionError(f"no debia consultar {symbol}")
+    asked: list[str] = []
 
-    assert load_consensus(_db(), _listed("IBG", "MERCADO DESCONOCIDO", "EUR"), loader=boom) is None
-    assert load_consensus(_db(), _listed("IBG", "", ""), loader=boom) is None
+    def spy(symbol: str) -> Any:
+        asked.append(symbol)
+        return None
+
+    assert load_consensus(_db(), _listed("IBG", "MERCADO DESCONOCIDO", "EUR"), loader=spy) is None
+    assert load_consensus(_db(), _listed("IBG", "", ""), loader=spy) is None
+    assert asked == []
 
 
 def test_emisor_us_en_usd_sigue_usando_el_ticker() -> None:

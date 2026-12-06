@@ -7,8 +7,6 @@ al consultar Yahoo con el ticker pelado (3-dic-2026).
 import asyncio
 from types import SimpleNamespace
 
-import pytest
-
 from app.api.routes import valuation as route
 from app.services.analyst_targets_service import analyst_targets_service
 
