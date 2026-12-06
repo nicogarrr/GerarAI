@@ -173,3 +173,18 @@ def test_solo_cuentan_hechos_sec_reportados_y_el_filtro_explicito_de_tenant():
     assert rep["items"] == 2 and rep["tesis"] == 1
     assert rep["por_clase"]["vencido_sin_evidencia"] == 1 and rep["por_clase"]["vencido_con_candidata"] == 0
     assert rep["fechas"]["a_mas_de_800_dias"] == 1
+
+
+def test_frontera_800_dias():
+    init_db()
+    with SessionLocal() as db:
+        t1 = _tenant(db, "cf800")
+        co = _company(db)
+        d800 = date.fromordinal(TODAY.toordinal() + 800).isoformat()
+        d801 = date.fromordinal(TODAY.toordinal() + 801).isoformat()
+        db.add(_tv(co.id, t1, [{"label": "a", "date": d800, "source": "earnings_calendar"},
+                               {"label": "b", "date": d801, "source": "earnings_calendar"}]))
+        db.commit()
+    with SessionLocal() as db:
+        db.info["tenant_id"] = t1
+        assert catalyst_followup_report(db, today=TODAY)["fechas"]["a_mas_de_800_dias"] == 1
