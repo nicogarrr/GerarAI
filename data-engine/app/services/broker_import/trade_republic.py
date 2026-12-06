@@ -195,16 +195,21 @@ class TradeRepublicParser:
                 fee_abs = abs(fee) if fee is not None else Decimal(0)
                 original = number_or_none(get("original_amount"), mark)
                 original_ccy = get("original_currency").upper()
+                account_currency = currency
+                fee_in_account_currency = False
                 if amount_matches(expected, abs(amount), fee_abs):
                     pass
                 elif (
                     original is not None
                     and original_ccy
                     and original_ccy != currency
-                    and amount_matches(expected, abs(original), fee_abs)
+                    and amount_matches(expected, abs(original), Decimal(0))
                 ):
                     try:
                         currency = normalize_currency_cell(original_ccy)
+                        # La comision viene en la divisa de la cuenta, no en la
+                        # del precio: va como fila ``fee`` aparte (sin convertir).
+                        fee_in_account_currency = fee_abs != 0
                     except ValueError:
                         skipped.add(
                             "amount", "divisa original no reconocida: no se importa sin contrastar", row_idx
@@ -228,10 +233,23 @@ class TradeRepublicParser:
                         action=kind.lower(),
                         quantity=float(abs(shares)),
                         price=float(price),
-                        fees=float(abs(fee)) if fee is not None else 0.0,
+                        fees=0.0 if fee_in_account_currency else float(fee_abs),
                         currency=currency,
                     )
                 )
+                if fee_in_account_currency:
+                    items.append(
+                        ParsedTransaction(
+                            row_number=row_idx,
+                            ticker=symbol,
+                            date=day.isoformat(),
+                            action="fee",
+                            quantity=1.0,
+                            price=float(fee_abs),
+                            fees=0.0,
+                            currency=account_currency,
+                        )
+                    )
             else:
                 if amount < 0:
                     skipped.add("amount", "DIVIDEND negativo (reversion o ajuste)", row_idx)

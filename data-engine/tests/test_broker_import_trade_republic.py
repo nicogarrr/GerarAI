@@ -498,3 +498,109 @@ def test_buy_sell_with_wrong_or_empty_category_are_never_imported_nor_called_cas
     assert "BUY con categoria CASH distinta de TRADING" in text
     assert "SELL con categoria CORPORATE_ACTION distinta de TRADING" in text
     assert "movimiento de efectivo" not in text
+
+
+def test_fee_in_account_currency_is_a_separate_fee_row_when_price_is_in_original_currency():
+    res = _preview(
+        _buy(
+            shares="2",
+            price="100",
+            amount="-176.5",
+            fee="-1",
+            original_amount="-200",
+            original_currency="USD",
+        )
+    )
+    buy, fee = res.preview_items
+    assert (buy.currency, buy.price, buy.fees) == ("USD", 100.0, 0.0)
+    assert (fee.action, fee.quantity, fee.price, fee.currency, fee.ticker, fee.date, fee.fees) == (
+        "fee",
+        1.0,
+        1.0,
+        "EUR",
+        ISIN_A,
+        "2026-03-10",
+        0.0,
+    )
+    assert buy.row_number == fee.row_number == 2
+    # Sin comision no hay fila fee; con la cuenta cuadrando la comision va en la fila.
+    assert (
+        len(
+            _preview(
+                _buy(
+                    shares="2",
+                    price="100",
+                    amount="-176.5",
+                    fee="",
+                    original_amount="-200",
+                    original_currency="USD",
+                )
+            ).preview_items
+        )
+        == 1
+    )
+    inline = _preview(
+        _buy(
+            shares="2", price="100", amount="-201", fee="-1", original_amount="-200", original_currency="USD"
+        )
+    )
+    assert (
+        len(inline.preview_items) == 1
+        and inline.preview_items[0].fees == 1.0
+        and inline.preview_items[0].currency == "EUR"
+    )
+
+
+def test_original_amount_is_contrasted_against_shares_times_price():
+    # Importe de la cuenta no cuadra y el original TAMPOCO: no se rescata.
+    for original in ("-300", "-198.97", "-201.6"):
+        res = _preview(
+            _buy(
+                shares="2",
+                price="100",
+                amount="-500",
+                fee="",
+                original_amount=original,
+                original_currency="USD",
+            )
+        )
+        assert res.valid_rows_count == 0 and "no cuadra con cantidad x precio" in _warn_text(res), original
+    # Original positivo (venta) cuadra con el signo ignorado; limite de tolerancia literal (esperado 200: 1,02).
+    sell = _preview(
+        _buy(
+            type="SELL",
+            shares="-2",
+            price="100",
+            amount="176",
+            fee="",
+            original_amount="201.02",
+            original_currency="USD",
+        )
+    )
+    assert sell.valid_rows_count == 1 and sell.preview_items[0].currency == "USD"
+    edge = _preview(
+        _buy(
+            shares="2", price="100", amount="-500", fee="", original_amount="-201.03", original_currency="USD"
+        )
+    )
+    assert edge.valid_rows_count == 0
+
+
+def test_unrecognized_original_currency_warning_has_field_and_message():
+    res = _preview(
+        _buy(shares="2", price="100", amount="-500", fee="", original_amount="-200", original_currency="ZZZ")
+    )
+    assert res.valid_rows_count == 0 and not res.errors
+    (w,) = res.warnings
+    assert w.field == "amount" and w.row_number == 2
+    assert w.message == "Omitida: divisa original no reconocida: no se importa sin contrastar"
+
+
+def test_original_amount_is_not_adjusted_by_the_fee_which_is_in_account_currency():
+    # El original (USD) esta fuera de tolerancia salvo que se le sumara la comision (EUR): no se rescata.
+    res = _preview(
+        _buy(
+            shares="2", price="100", amount="-500", fee="-5", original_amount="-205", original_currency="USD"
+        )
+    )
+    assert res.valid_rows_count == 0 and "no cuadra con cantidad x precio" in _warn_text(res)
