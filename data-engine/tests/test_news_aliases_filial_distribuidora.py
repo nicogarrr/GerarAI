@@ -80,7 +80,9 @@ def _two_company_matcher(brk_aliases: list[AliasTerm]) -> _Matcher:
     )
     records = {
         "BRK.B": AliasRecord(ticker="BRK.B", aliases=brk_aliases),
-        "GUMG": AliasRecord(ticker="GUMG", aliases=[]),
+        "GUMG": AliasRecord(ticker="GUMG", aliases=[
+            AliasTerm(termino="GumGum", tipo="marca", fuente="wikidata", qid="Q9"),
+        ]),
     }
     return _Matcher([brk, other], {"empresas": {}}, relations=False, data_records=records)
 
@@ -91,7 +93,7 @@ def test_pie_de_agencia_no_roba_la_noticia_a_la_empresa_real():
     matcher = _two_company_matcher([
         AliasTerm(termino="Business Wire", tipo="filial", fuente="wikidata", qid="Q636192"),
     ])
-    links = matcher.matches("GumGum Holdings lanza un equipo de alianzas. (Business Wire)")
+    links = matcher.matches("GumGum lanza un equipo de alianzas. (Business Wire)")
     assert [link.ticker for link in links] == ["GUMG"]
 
 
