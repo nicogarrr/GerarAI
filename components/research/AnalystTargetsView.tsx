@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { analystRatingEs } from '@/lib/research/analyst-rating-es';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { analystTargetsNote, referencePriceSourceText } from '@/lib/research/analyst-targets-copy';
+import { analystPrice, analystUpside } from '@/lib/research/analyst-upside';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import type { components } from '@/lib/research/openapi.generated';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 type AnalystTargets = components['schemas']['AnalystTargets'];
-export function AnalystTargetsView({data,currency}:{data:AnalystTargets|null;currency?:string|null}) {
+export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTargets|null;currency?:string|null;headerQuote?:ExtendedQuote|null}) {
     // Only this response can declare the unit of its target prices. The
     // company master may use a different scale (e.g. GBP versus GBX).
     const t = useT();
@@ -19,6 +21,10 @@ export function AnalystTargetsView({data,currency}:{data:AnalystTargets|null;cur
     const rows = data?.rows.slice(current * 5, (current + 1) * 5) ?? [];
     const cur = data?.currency?.trim() || null;
     const note = analystTargetsNote(data, t);
+    // Un solo precio: la cotización de la cabecera manda sobre el precio de referencia del backend.
+    const basePrice = cur ? analystPrice(cur, data?.reference_price, headerQuote) : null;
+    const upsideOf = (row: { price_target?: number | null; upside_percent?: number | null }) =>
+        !cur ? null : analystUpside(row.price_target, row.upside_percent, basePrice);
     const fmtTarget = (value: number | null | undefined) =>
         value === null || value === undefined
             ? fmt.na
@@ -69,7 +75,7 @@ export function AnalystTargetsView({data,currency}:{data:AnalystTargets|null;cur
                                     <span>{analystRatingEs(row.rating, locale) ?? fmt.na} · {fmt.formatMarketDate(row.date)}{row.source_url ? (
                                         <> · <a className="underline decoration-gray-600 underline-offset-2" href={row.source_url} target="_blank" rel="noreferrer noopener">{row.source}</a></>
                                     ) : null}</span>
-                                    <span className="tabular-nums">{t('research.analystTargets.priorLabel', { value: fmtTarget(row.prior_target) })} · <span title={t('research.analystTargets.upsideTitle')}>{t('research.analystTargets.upside')}</span> {!cur || row.upside_percent === null || row.upside_percent === undefined ? fmt.na : fmt.formatPercent(row.upside_percent, { fromRatio: false, signDisplay: 'always' })}</span>
+                                    <span className="tabular-nums">{t('research.analystTargets.priorLabel', { value: fmtTarget(row.prior_target) })} · <span title={t('research.analystTargets.upsideTitle')}>{t('research.analystTargets.upside')}</span> {upsideOf(row) === null ? fmt.na : fmt.formatPercent(upsideOf(row) as number, { fromRatio: false, signDisplay: 'always' })}</span>
                                 </div>
                             </li>
                         ))}
@@ -96,7 +102,7 @@ export function AnalystTargetsView({data,currency}:{data:AnalystTargets|null;cur
                                         <td className="py-1.5 pr-3 text-gray-300">{analystRatingEs(row.rating, locale) ?? fmt.na}</td>
                                         <td className="py-1.5 pr-3 text-right tabular-nums text-gray-100">{fmtTarget(row.price_target)}</td>
                                         <td className="py-1.5 pr-3 text-right tabular-nums text-gray-400">{fmtTarget(row.prior_target)}</td>
-                                        <td className="py-1.5 pr-3 text-right tabular-nums text-gray-300">{!cur || row.upside_percent === null || row.upside_percent === undefined ? fmt.na : fmt.formatPercent(row.upside_percent, { fromRatio: false, signDisplay: 'always' })}</td>
+                                        <td className="py-1.5 pr-3 text-right tabular-nums text-gray-300">{upsideOf(row) === null ? fmt.na : fmt.formatPercent(upsideOf(row) as number, { fromRatio: false, signDisplay: 'always' })}</td>
                                         <td className="py-1.5 text-gray-400">{fmt.formatMarketDate(row.date)}</td>
                                     </tr>
                                 ))}
@@ -110,7 +116,7 @@ export function AnalystTargetsView({data,currency}:{data:AnalystTargets|null;cur
                     ) : null}
                     <p className="mt-2 text-xs text-gray-500">
                         {t('research.analystTargets.fetched', { date: fmt.formatUserDateTime(data.fetched_at * 1000) })}
-                        {cur && data.reference_price ? t('research.analystTargets.upsideVs', { price: fmtTarget(data.reference_price), source: referencePriceSourceText(data, t) ?? t('research.analystTargets.referencePrice') }) : t('research.analystTargets.noReference')}
+                        {cur && basePrice ? t('research.analystTargets.upsideVs', { price: fmtTarget(basePrice.price), source: basePrice.basis === 'header' ? t('research.analystTargets.headerPrice') : (referencePriceSourceText(data, t) ?? t('research.analystTargets.referencePrice')) }) : t('research.analystTargets.noReference')}
                         {t('research.analystTargets.thirdParty')}
                     </p>
                 </>
