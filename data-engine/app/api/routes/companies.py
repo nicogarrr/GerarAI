@@ -44,6 +44,7 @@ from app.schemas import (
     CompanySearchOut,
     CompanySnapshotOut,
     CompanySnapshotsBatchOut,
+    CompanySnapshotsLeanBatchOut,
     FinancialFactOut,
     FinancialRefreshResponse,
     ThesisTickersOut,
@@ -393,21 +394,12 @@ def _record_snapshots_timing(
         logger.debug("snapshots timing failed", exc_info=True)
 
 
-@router.get("/snapshots", response_model=CompanySnapshotsBatchOut)
-def company_snapshots_batch(
-    tickers: str = Query(..., min_length=1),
-    db: Session = Depends(get_db),
-    response: Response = None,  # type: ignore[assignment]  # FastAPI lo inyecta; None en llamadas directas
-) -> CompanySnapshotsBatchOut:
-    """Snapshots de varias empresas en UNA llamada (indice de research).
+def _enter_snapshots_batch(tickers: str) -> list[str]:
+    """Tickers unicos en mayuscula (orden de llegada) y entrada al limitador.
 
-    Sustituye el fan-out de ~40 GET /{ticker}/snapshot por visita del
-    indice: la resolucion de tickers va en 1-2 queries IN (politica de
-    alias de sufijos de resolve_company) y las del snapshot agregadas por
-    IN(company_ids) (~13 para todo el lote, no 5 por empresa). Limites
-    honestos: maximo MAX_SNAPSHOT_BATCH_TICKERS tickers por llamada (400
-    por encima); los tickers sin company en el registro vuelven en
-    ``missing`` y NUNCA se fabrican snapshots vacios para ellos.
+    400 si pasa del tope por llamada; 503 con Retry-After si ya hay
+    SNAPSHOTS_MAX_INFLIGHT lotes en curso. Quien tenga exito DEBE llamar a
+    _snapshots_leave() en un finally.
     """
     requested: list[str] = []
     seen: set[str] = set()
@@ -427,6 +419,26 @@ def company_snapshots_batch(
             detail="Servidor ocupado con otros lotes de snapshots; reintenta en unos segundos",
             headers={"Retry-After": str(SNAPSHOTS_RETRY_AFTER_SECONDS)},
         )
+    return requested
+
+
+@router.get("/snapshots", response_model=CompanySnapshotsBatchOut)
+def company_snapshots_batch(
+    tickers: str = Query(..., min_length=1),
+    db: Session = Depends(get_db),
+    response: Response = None,  # type: ignore[assignment]  # FastAPI lo inyecta; None en llamadas directas
+) -> CompanySnapshotsBatchOut:
+    """Snapshots de varias empresas en UNA llamada (indice de research).
+
+    Sustituye el fan-out de ~40 GET /{ticker}/snapshot por visita del
+    indice: la resolucion de tickers va en 1-2 queries IN (politica de
+    alias de sufijos de resolve_company) y las del snapshot agregadas por
+    IN(company_ids) (~13 para todo el lote, no 5 por empresa). Limites
+    honestos: maximo MAX_SNAPSHOT_BATCH_TICKERS tickers por llamada (400
+    por encima); los tickers sin company en el registro vuelven en
+    ``missing`` y NUNCA se fabrican snapshots vacios para ellos.
+    """
+    requested = _enter_snapshots_batch(tickers)
     try:
         started = time.perf_counter()
         companies, missing = resolve_companies(db, requested)
@@ -439,6 +451,30 @@ def company_snapshots_batch(
         )
         _record_snapshots_timing(response, len(requested), resolved - started, built - resolved)
         return result
+    finally:
+        _snapshots_leave()
+
+
+@router.get("/snapshots/lean", response_model=CompanySnapshotsLeanBatchOut)
+def company_snapshots_lean_batch(
+    tickers: str = Query(..., min_length=1),
+    db: Session = Depends(get_db),
+) -> CompanySnapshotsLeanBatchOut:
+    """Como /snapshots pero SOLO tesis, valoracion y modelo (clasificar).
+
+    No calcula ni devuelve counts, research_health ni recent_changes: no se
+    envian como 0, simplemente no existen en esta respuesta. Mismo tope de
+    tickers y mismo limitador de lotes que /snapshots. Para ordenar por
+    cobertura (research_health) o pintar tarjetas usa /snapshots.
+    """
+    requested = _enter_snapshots_batch(tickers)
+    try:
+        companies, missing = resolve_companies(db, requested)
+        lean = CompanySnapshotService().build_lean_many(db, companies)
+        return CompanySnapshotsLeanBatchOut(
+            snapshots={company.ticker: lean[company.id] for company in companies},
+            missing=missing,
+        )
     finally:
         _snapshots_leave()
 
