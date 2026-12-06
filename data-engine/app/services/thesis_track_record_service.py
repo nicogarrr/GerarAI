@@ -307,24 +307,72 @@ def _load_prices(db: Session, company_id: int, start: date, end: date) -> list[P
     return out
 
 
+def ineligibility_reason(version: ThesisVersion) -> str | None:
+    """Motivo por el que una version NO entra en «Nuestro acierto», o None si entra.
+
+    Misma regla que usa ``_eligible_versions``; el diagnostico del backfill la
+    reutiliza para no contar como "faltante" lo que se excluye a proposito.
+    """
+    if version.status in EXCLUDED_STATUSES:
+        return "status_excluido"
+    if fair_value_of(version)[0] is None:
+        return "sin_valor_razonable"
+    basis = version.valuation_basis if isinstance(version.valuation_basis, dict) else {}
+    # Un borrador con valoración NO publicable es una orientación, no una
+    # llamada: no entra en el acierto. Las versiones antiguas sin el flag
+    # conservan el comportamiento anterior.
+    if version.status == "draft" and basis.get("valuation_publishable") is False:
+        return "borrador_no_publicable"
+    return None
+
+
 def _eligible_versions(db: Session) -> list[ThesisVersion]:
     stmt = (
         select(ThesisVersion)
         .where(ThesisVersion.status.not_in(EXCLUDED_STATUSES), *tenant_filters(db, ThesisVersion))
         .order_by(ThesisVersion.company_id, ThesisVersion.created_at, ThesisVersion.id)
     )
-    out: list[ThesisVersion] = []
-    for version in db.scalars(stmt).all():
-        if fair_value_of(version)[0] is None:
-            continue
-        basis = version.valuation_basis if isinstance(version.valuation_basis, dict) else {}
-        # Un borrador con valoración NO publicable es una orientación, no una
-        # llamada: no entra en el acierto. Las versiones antiguas sin el flag
-        # conservan el comportamiento anterior.
-        if version.status == "draft" and basis.get("valuation_publishable") is False:
-            continue
-        out.append(version)
-    return out
+    return [v for v in db.scalars(stmt).all() if ineligibility_reason(v) is None]
+
+
+def missing_rows_report(db: Session, *, status: str = "published") -> dict[str, Any]:
+    """Solo lectura: versiones con ``status`` sin fila en thesis_realized_returns, por motivo.
+
+    Motivos: los de ``ineligibility_reason`` (exclusion legitima: backfillear no
+    crea fila), ``empresa_sin_precios`` (elegible pero sin ningun precio: la fila
+    nacera con entrada ausente) y ``elegible_pendiente`` (deberia haberla creado el
+    job diario: el unico caso que un backfill arregla).
+    """
+    have = set(
+        db.scalars(select(ThesisRealizedReturn.thesis_version_id).where(*tenant_filters(db, ThesisRealizedReturn))).all()
+    )
+    versions = db.scalars(
+        select(ThesisVersion).where(ThesisVersion.status == status, *tenant_filters(db, ThesisVersion))
+        .order_by(ThesisVersion.id)
+    ).all()
+    missing = [v for v in versions if v.id not in have]
+    with_prices = set(
+        db.scalars(
+            select(MarketPrice.company_id).where(MarketPrice.company_id.in_({v.company_id for v in missing}))
+            .distinct()
+        ).all()
+    ) if missing else set()
+    reasons: dict[str, int] = {}
+    pending_ids: list[int] = []
+    for v in missing:
+        reason = ineligibility_reason(v)
+        if reason is None:
+            reason = "elegible_pendiente" if v.company_id in with_prices else "empresa_sin_precios"
+            pending_ids.append(v.id)
+        reasons[reason] = reasons.get(reason, 0) + 1
+    return {
+        "status": status,
+        "versiones": len(versions),
+        "con_fila": len(versions) - len(missing),
+        "sin_fila": len(missing),
+        "por_motivo": dict(sorted(reasons.items())),
+        "ids_elegibles_sin_fila": pending_ids[:50],
+    }
 
 
 def _score_company(
