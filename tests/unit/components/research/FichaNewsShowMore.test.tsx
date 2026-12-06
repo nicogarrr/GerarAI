@@ -1,0 +1,83 @@
+import { fireEvent, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+
+import { FichaNewsShowMore } from '@/components/research/FichaNewsShowMore';
+
+vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
+
+// «Ver más» de noticias en la ficha (item 3): la sección mantiene todas las
+// filas en el DOM (anclajes y búsqueda en página intactos) y solo las oculta
+// por CSS hasta pulsar el botón. jsdom no aplica CSS, así que se fija el
+// cableado: clases de ocultación, data-expanded, aria y condición del botón.
+describe('FichaNewsShowMore', () => {
+    it('empieza colapsado con las clases de ocultación literales n+4 (móvil) y n+6 (desktop)', () => {
+        const { container } = render(
+            <FichaNewsShowMore hasHidden>
+                <div>
+                    <table>
+                        <tbody>
+                            <tr>
+                                <td>fila</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </FichaNewsShowMore>,
+        );
+        const section = container.querySelector('section');
+        expect(section).not.toBeNull();
+        // Los literales equivalen a FICHA_NEWS_SHOW_MORE_MOBILE+1 y
+        // _DESKTOP+1 (Tailwind no genera clases interpoladas; los valores de
+        // las constantes los fija tests/unit/ficha-news-display.test.ts).
+        expect(section?.className).toContain('[&>div>table>tbody>tr:nth-of-type(n+4)]:hidden');
+        expect(section?.className).toContain('md:[&>div>table>tbody>tr:nth-of-type(n+6)]:hidden');
+        expect(section).toHaveAttribute('data-expanded', 'false');
+    });
+
+    it('el botón alterna expandido/colapsado y su aria-expanded, sin quitar la sección', () => {
+        const { container, getByRole } = render(
+            <FichaNewsShowMore hasHidden>
+                <div>contenido</div>
+            </FichaNewsShowMore>,
+        );
+        const button = getByRole('button');
+        expect(button).toHaveAttribute('aria-expanded', 'false');
+        expect(button.textContent).toBe('research.flow.showMore');
+        fireEvent.click(button);
+        const section = container.querySelector('section');
+        expect(section).toHaveAttribute('data-expanded', 'true');
+        expect(button).toHaveAttribute('aria-expanded', 'true');
+        expect(button.textContent).toBe('research.flow.showLess');
+        expect(section?.className).not.toContain('nth-of-type');
+        fireEvent.click(button);
+        expect(section).toHaveAttribute('data-expanded', 'false');
+        expect(section?.className).toContain('nth-of-type(n+4)');
+    });
+
+    it('sin filas ocultas no hay botón (hasHidden=false)', () => {
+        const { queryByRole } = render(
+            <FichaNewsShowMore hasHidden={false}>
+                <div>contenido</div>
+            </FichaNewsShowMore>,
+        );
+        expect(queryByRole('button')).toBeNull();
+    });
+});
+
+// Cableado en el flujo: solo la ficha (inFicha) lleva el «Ver más» y la
+// condición del botón compara con el cap de móvil (el menor de los dos).
+describe('NewsEventsFlow integra el «Ver más» solo en la ficha', () => {
+    const flow = readFileSync('components/research/NewsEventsFlow.tsx', 'utf8');
+
+    it('envuelve con FichaNewsShowMore solo cuando inFicha, con hasHidden sobre el cap móvil', () => {
+        expect(flow).toContain("import { FichaNewsShowMore } from '@/components/research/FichaNewsShowMore';");
+        expect(flow).toContain("import { FICHA_NEWS_SHOW_MORE_MOBILE } from '@/lib/ficha-news-display';");
+        expect(flow).toContain('return inFicha ? (');
+        expect(flow).toContain('<FichaNewsShowMore hasHidden={events.length > FICHA_NEWS_SHOW_MORE_MOBILE}>{flowContent}</FichaNewsShowMore>');
+    });
+
+    it('fuera de la ficha la sección se pinta en servidor como antes', () => {
+        expect(flow).toContain('<section className="rounded-lg border border-gray-800 bg-surface-1 p-5">{flowContent}</section>');
+    });
+});

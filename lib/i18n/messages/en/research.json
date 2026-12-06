@@ -439,6 +439,8 @@
       "one": "{count} event on page {page}",
       "other": "{count} events on page {page}"
     },
+    "showMore": "Show more news",
+    "showLess": "Show less",
     "macroArchive": "The macro source has had no new data since {date}; ingestion keeps retrying. Showing the recent archive with its real date.",
     "emptyMacroTitle": "No macro events available.",
     "emptyTitle": "No news events yet.",

@@ -92,6 +92,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/portfolio/CashBalanceDialog.tsx':
     'Diálogo controlado: useState para las filas y el estado de envío, useEffect carga los saldos al abrir, handlers de submit/cierre guardan y useRouter refresca la cartera.',
   'components/research/DcaPreparingRefresh.tsx': 'useEffect and useRouter subscribe to bounded card status polling and refresh once after completion.',
+  'components/research/FichaNewsShowMore.tsx':
+    'useState y onClick alternan el «Ver más» de noticias de la ficha sin recargar (las filas ocultas quedan en el DOM vía CSS); useT lee el locale del cliente para el botón.',
   'components/research/WaccRefreshButton.tsx':
     'onClick con useTransition lanza el recálculo del WACC, useState muestra el motivo de bloqueo y useRouter refresca la tesis al terminar.',
   'components/research/InferInputsButton.tsx':
