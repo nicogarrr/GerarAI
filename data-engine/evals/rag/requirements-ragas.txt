@@ -28,7 +28,7 @@
 # langchain-core reciente y el pin de langchain-community de aqui no debe
 # arrastrar al servicio. Venv aislado siempre.
 
-ragas==0.4.3
+ragas==0.4.4rc1
 langchain-community==0.4.1
 langchain-core==1.7.0
 langchain==1.4.7
