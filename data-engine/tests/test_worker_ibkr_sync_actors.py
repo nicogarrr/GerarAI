@@ -19,9 +19,10 @@ from app.workers import dramatiq_app as worker
 
 
 class FakeErr(Exception):
-    def __init__(self, kind):
+    def __init__(self, kind, reason=None):
         super().__init__(kind)
         self.kind = kind
+        self.reason = reason
 
 
 @pytest.fixture()
@@ -31,7 +32,7 @@ def env(monkeypatch):
     db = Session(engine)
     db.info["tenant_id"] = 1
     monkeypatch.setattr(worker, "_session", lambda tenant, user: db)
-    e = SimpleNamespace(db=db, failures=[], import_result={"status": "ok"},
+    e = SimpleNamespace(db=db, failures=[], reasons=[], import_result={"status": "ok"},
                         download_error=None, download_args=None, busy=False,
                         exhausted=False, credentials_ok=True)
 
@@ -58,8 +59,8 @@ def env(monkeypatch):
     monkeypatch.setattr(ibkr, "error_kind",
                         lambda exc: getattr(exc, "kind", "timeout"))
     monkeypatch.setattr(ibkr, "record_failure",
-                        lambda db_, revision, receipt_id=None, error_code=None:
-                        e.failures.append(error_code))
+                        lambda db_, revision, receipt_id=None, error_code=None, error_reason=None:
+                        (e.failures.append(error_code), e.reasons.append(error_reason)))
     monkeypatch.setattr(rlr, "retries_exhausted", lambda: e.exhausted)
     return e
 
@@ -89,6 +90,20 @@ def test_error_no_transitorio_no_reintenta(env):
     out = worker.sync_one_tenant_ibkr.fn(tenant_id=1, user_id="u")
     assert out["status"] == "error" and "anteriores" in out["message"]
     assert env.failures == ["bad_credentials"]
+
+
+def test_error_report_pasa_la_subcausa_al_receipt(env):
+    env.download_error = FakeErr("report", reason="dates_differ")
+    out = worker.sync_one_tenant_ibkr.fn(tenant_id=1, user_id="u")
+    assert out["status"] == "error"
+    assert env.failures == ["report"]
+    assert env.reasons == ["dates_differ"]
+
+
+def test_error_sin_subcausa_pasa_none(env):
+    env.download_error = FakeErr("bad_credentials")
+    worker.sync_one_tenant_ibkr.fn(tenant_id=1, user_id="u")
+    assert env.reasons == [None]
 
 
 def test_lease_ocupado_devuelve_busy(env):
