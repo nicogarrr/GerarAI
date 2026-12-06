@@ -67,3 +67,43 @@ def test_agencia_normaliza_variantes_de_escritura():
         AliasTerm(termino="business wire", tipo="filial", fuente="wikidata", qid="Q636192"),
     ])
     assert matcher.matches("Nota distribuida por business wire") == []
+
+
+# --- Colisión cruzada (deuda de #6805): dos empresas en el mismo texto ---
+
+
+def _two_company_matcher(brk_aliases: list[AliasTerm]) -> _Matcher:
+    brk = _company()
+    other = Company(
+        ticker="GUMG", name="GumGum Holdings Inc.", exchange="NASDAQ",
+        currency="USD", company_type="standard", valuation_model="standard_dcf",
+    )
+    records = {
+        "BRK.B": AliasRecord(ticker="BRK.B", aliases=brk_aliases),
+        "GUMG": AliasRecord(ticker="GUMG", aliases=[
+            AliasTerm(termino="GumGum", tipo="marca", fuente="wikidata", qid="Q9"),
+        ]),
+    }
+    return _Matcher([brk, other], {"empresas": {}}, relations=False, data_records=records)
+
+
+def test_pie_de_agencia_no_roba_la_noticia_a_la_empresa_real():
+    # El titular cita a la empresa real y el pie a la agencia: solo debe
+    # vincular la real, nunca BRK.B por la vía filial de la agencia.
+    matcher = _two_company_matcher([
+        AliasTerm(termino="Business Wire", tipo="filial", fuente="wikidata", qid="Q636192"),
+    ])
+    links = matcher.matches("GumGum lanza un equipo de alianzas. (Business Wire)")
+    assert [link.ticker for link in links] == ["GUMG"]
+
+
+def test_filial_real_y_pie_de_agencia_vinculan_solo_por_la_filial_real():
+    # GEICO (filial real) y el pie de agencia en el mismo texto: BRK.B vincula
+    # por GEICO, y la vía de la agencia no aparece en ningún vínculo.
+    matcher = _two_company_matcher([
+        AliasTerm(termino="Business Wire", tipo="filial", fuente="wikidata", qid="Q636192"),
+        AliasTerm(termino="GEICO", tipo="filial", fuente="wikidata", qid="Q3"),
+    ])
+    links = matcher.matches("GEICO sube tarifas un 5% en Texas. (Business Wire)")
+    assert [link.ticker for link in links] == ["BRK.B"]
+    assert all("Business Wire" not in link.via for link in links)
