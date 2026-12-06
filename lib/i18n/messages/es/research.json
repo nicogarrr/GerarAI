@@ -1598,6 +1598,7 @@
     "fetched": "Obtenido el {date}",
     "upsideVs": " · potencial frente a {price} ({source})",
     "referencePrice": "precio de referencia",
+    "headerPrice": "cotización de la cabecera",
     "noReference": " · sin precio de referencia con unidad verificada: potencial N/D",
     "thirdParty": ". Terceros, no verificado por GerarAI."
   },

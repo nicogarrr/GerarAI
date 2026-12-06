@@ -1598,6 +1598,7 @@
     "fetched": "Fetched on {date}",
     "upsideVs": " · upside vs. {price} ({source})",
     "referencePrice": "reference price",
+    "headerPrice": "header quote",
     "noReference": " · no reference price with a verified unit: upside N/A",
     "thirdParty": ". Third-party data, not verified by GerarAI."
   },

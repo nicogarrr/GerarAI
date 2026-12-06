@@ -5,6 +5,7 @@ import { readAnalystHistory, readAnalystTargets } from '@/lib/actions/analyst-pa
 import { AnalystTargetsView } from './AnalystTargetsView';
 import { AnalystHistorySkeleton, AnalystHistoryView } from './AnalystHistoryView';
 import type { AnalystTargets } from '@/lib/research/analyst-targets';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { useT } from '@/lib/i18n/client';
 
 function usePanel<T>(symbol: string, read: (symbol: string) => Promise<T | null>, initial?: Promise<T | null>) {
@@ -21,10 +22,14 @@ function usePanel<T>(symbol: string, read: (symbol: string) => Promise<T | null>
     return loaded?.symbol === symbol ? loaded : null;
 }
 
-export function DeferredAnalystTargets({ symbol, currency, initial }: { symbol: string; currency?: string | null; initial?: Promise<AnalystTargets | null> }) {
+const noQuote = async (): Promise<ExtendedQuote | null> => null;
+
+/** `quote`: la cotización de la cabecera (nunca rechaza); el panel espera a que resuelva para no cambiar de precio después de pintar. */
+export function DeferredAnalystTargets({ symbol, currency, initial, quote }: { symbol: string; currency?: string | null; initial?: Promise<AnalystTargets | null>; quote?: Promise<ExtendedQuote | null> }) {
     const data = usePanel(symbol, readAnalystTargets, initial);
+    const header = usePanel(symbol, noQuote, quote);
     const t = useT();
-    return data ? <AnalystTargetsView data={data.value} currency={currency} />
+    return data && header ? <AnalystTargetsView data={data.value} currency={currency} headerQuote={header.value} />
         : <p role="status" className="p-3 text-xs text-gray-400">{t('common.states.loading')}</p>;
 }
 
