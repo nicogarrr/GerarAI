@@ -218,6 +218,30 @@ def test_propick_run_lectura_compartida_solo_lectura(env):
         assert candidate.tenant_id == env["tenant_id"]("a")
 
 
+def test_propick_run_fallback_solo_runs_utiles(env):
+    """El fallback shared de GET /runs/{id} sigue la misma regla que
+    list_runs: solo sirve runs COMPLETED con passed_count>0. Un run vacio o
+    fallido de otro tenant es 404: no se enumeran metadatos por id
+    secuencial."""
+    call = env["call"]
+    for status, passed in (("completed", 0), ("failed", 3), ("running", 5)):
+        with SessionLocal() as db:
+            run = ProPickRun(
+                tenant_id=env["tenant_id"]("a"), as_of=datetime.now(UTC),
+                status=status, funnel_version="t", universe_size=10,
+                passed_count=passed, top_n=20, params={},
+            )
+            db.add(run)
+            db.commit()
+            db.refresh(run)
+            run_id = run.id
+
+        response = call("b", "GET", f"/api/propicks/runs/{run_id}")
+        assert response.status_code == 404, (
+            f"run {status}/passed={passed} servido a B: {response.status_code}"
+        )
+
+
 def test_propick_snapshot_mensual_aislado(env):
     call = env["call"]
     marker = f"SnapshotPrivado-{env['suffix']}"
