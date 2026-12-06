@@ -280,3 +280,35 @@ def test_sin_instancia_o_sin_segmentos_devuelve_motivo(db):
         db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), _fetchers(bare)))
     )
     assert out.skipped_reason == "sin hechos de segmento"
+
+
+def test_cuadre_en_el_borde_de_la_tolerancia(db):
+    # Brecha de ~0,4 % sobre el consolidado: dentro de 0,5 %, escribe.
+    company = _company(db)
+    _consolidated(db, company, round(601799000 * 1.004))
+    out = backfill_segment_facts(
+        db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), _fetchers(_instance())))
+    )
+    assert out.skipped_periods == () and "2025-12-31:FY" in out.periods
+    assert len([k for k in _facts(db) if k[1] == "2025-12-31:FY"]) == 6
+
+
+def test_desfase_de_0_6_por_ciento_salta_el_ejercicio(db):
+    # Brecha de ~0,6 % sobre el consolidado: fuera de 0,5 %, no escribe.
+    company = _company(db)
+    _consolidated(db, company, round(601799000 * 1.006))
+    out = backfill_segment_facts(
+        db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), _fetchers(_instance())))
+    )
+    assert out.skipped_periods == ("2025-12-31:FY",)
+    assert [k for k in _facts(db) if k[1] == "2025-12-31:FY"] == []
+
+
+def test_brecha_exactamente_en_la_tolerancia_todavia_escribe(db):
+    # Suma de segmentos 201.000.000 frente a un consolidado de 200.000.000: brecha
+    # de 1.000.000 = 0,5 % exacto del consolidado. El borde es inclusivo.
+    company = _company(db)
+    _consolidated(db, company, 200000000)
+    fetchers = _fetchers(_instance(space_revenue="1958"))
+    out = backfill_segment_facts(db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), fetchers)))
+    assert out.skipped_periods == () and "2025-12-31:FY" in out.periods
