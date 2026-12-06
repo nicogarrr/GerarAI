@@ -57,6 +57,16 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+# CVE-2026-140229..140252 (node-tar < 8.0): ninguna imagen base de node ni npm
+# publicado trae tar 8 (npm 12.2.3 empaqueta 7.5.22), asi que el fix es no
+# distribuir esas copias. El runtime solo ejecuta `node server.js`: npm, npx,
+# corepack y yarn sobran, y next/dist/compiled/tar solo lo usa download-swc.js
+# (build/dev), nunca el servidor standalone. El stage builder no llega a la imagen final.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
+    && find /app -type d -path '*/next/dist/compiled/tar' -prune -exec rm -rf {} +
+
 USER nextjs
 
 EXPOSE 3000
