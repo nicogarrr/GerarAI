@@ -11,7 +11,9 @@ ENV XDG_CACHE_HOME=/tmp/.cache
 # para no duplicar la sonda ni enmascarar el estado real del compose.
 
 # System deps for scipy / numpy / arch
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Parches de Debian al construir: el escaneo semanal (6-dic-2026) marco apt, openssl y libzstd1 con
+# CVE HIGH que ya tienen version corregida en el repo. `upgrade` los trae sin anadir paquetes.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
     gcc \
     g++ \
     libffi-dev \
