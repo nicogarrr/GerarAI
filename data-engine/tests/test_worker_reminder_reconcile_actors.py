@@ -199,11 +199,18 @@ def _patch_admin(monkeypatch, ids, stalled=()):
     from app.services import ibkr_connection_service as ibkr_conn
 
     admin = MagicMock()
-    admin.execute.return_value.all.return_value = [(tid, 1) for tid in sorted(ids)]
+    revisions = {tid: 10 + tid for tid in ids}  # revision distinta por tenant: el actor debe pasar la suya
+    admin.execute.return_value.all.return_value = [(tid, revisions[tid]) for tid in sorted(ids)]
     admin.__enter__.return_value = admin
     admin.__exit__.return_value = False
     monkeypatch.setattr(database_module, "SessionLocal", lambda: admin)
-    monkeypatch.setattr(ibkr_conn, "not_ready_stalled", lambda db, tid, rev: tid in set(stalled))
+    # Un fake que ignora la revision dejaria pasar un actor que consulta con la revision equivocada: aqui
+    # una revision distinta de la del candidato cuenta como atascado y el tenant se descarta.
+    monkeypatch.setattr(
+        ibkr_conn,
+        "not_ready_stalled",
+        lambda db, tid, rev: tid in set(stalled) or rev != revisions[tid],
+    )
     return admin
 
 
@@ -248,6 +255,19 @@ def test_retry_deferred_excluye_atascados_mas_de_24h(env, monkeypatch):
 
     assert out == {"scheduled": 1}
     assert sent_default == [(2, "two")]
+
+
+def test_retry_deferred_programa_todos_los_candidatos_no_atascados(env, monkeypatch):
+    _patch_admin(monkeypatch, {2, 3, 4}, stalled={4})
+    monkeypatch.setattr(worker, "get_settings", lambda: SimpleNamespace(ibkr_dedicated_sync_enabled=False))
+    monkeypatch.setattr(worker, "tenant_contexts", lambda: [(2, "two"), (3, "three"), (4, "four")])
+    sent_default = []
+    monkeypatch.setattr(worker.sync_one_tenant_ibkr, "send", lambda *a: sent_default.append(a))
+
+    out = worker.retry_deferred_tenant_ibkr_connections.fn()
+
+    assert out == {"scheduled": 2}
+    assert sent_default == [(2, "two"), (3, "three")]
 
 
 def test_retry_deferred_error_estructurado(env, monkeypatch):
