@@ -82,3 +82,30 @@ def test_record_failure_persists_only_known_reasons_in_counts(db):
     none = service.start_receipt(db, revision=1)
     service.record_failure(db, revision=1, receipt_id=none, error_code="report")
     assert "error_reason" not in db.get(IBKRSyncReceipt, none).counts
+
+
+def test_manual_route_stores_the_reason_of_a_report_failure(monkeypatch):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.api.routes import settings as routes
+    from tests.test_ibkr_tenant_connection import settings
+
+    init_db()
+    monkeypatch.setattr(routes, "get_settings", settings)
+
+    async def download(*args, **kwargs):
+        return report(position_date="20200101")  # posiciones fechadas fuera del periodo
+
+    monkeypatch.setattr(service, "download", download)
+    with SessionLocal() as db:
+        owner = tenant(db)
+        save(db)
+        with pytest.raises(HTTPException):
+            asyncio.run(routes.sync_ibkr_connection(db))
+    with SessionLocal() as db:
+        db.info["tenant_id"] = owner
+        last = service.view(db)["last_sync"]
+        assert last["error_code"] == "report"
+        assert last["counts"]["error_reason"] == "dates_differ"
