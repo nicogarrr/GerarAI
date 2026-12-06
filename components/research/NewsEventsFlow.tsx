@@ -11,7 +11,7 @@ import { formatPercent, formatTimeAgo, formatUserDate, formatUserDateTime, naFor
 import { NewsHeadline } from '@/components/research/NewsHeadline';
 import { NewsSummary } from './NewsSummary';
 import { FichaNewsShowMore } from '@/components/research/FichaNewsShowMore';
-import { FICHA_NEWS_SHOW_MORE_MOBILE } from '@/lib/ficha-news-display';
+import { FICHA_NEWS_SHOW_MORE_DESKTOP, FICHA_NEWS_SHOW_MORE_MOBILE } from '@/lib/ficha-news-display';
 import { NewsSecondOrder } from '@/components/research/NewsSecondOrder';
 import { etiquetaDireccionImpacto, etiquetaTemaMacro, etiquetaTierFuente, etiquetaTipoEvento } from "@/lib/labels";
 
@@ -269,7 +269,8 @@ export async function NewsEventsFlow({
   const macroArchiveDate = macroArchive && events[0] ? eventDateText(events[0].date, locale) : null;
   // En la ficha el flujo va envuelto en el «Ver más» cliente: 3 filas en
   // móvil y 5 en desktop de entrada; el resto se oculta por CSS sin salir del
-  // DOM, así que los anclajes de la ficha y la búsqueda en página siguen yendo.
+  // DOM, así que los anclajes de la ficha siguen yendo (Ctrl+F no encuentra
+  // las filas ocultas hasta expandir; ver FichaNewsShowMore).
   const flowContent = (
     <>
         <div className="mb-4 flex items-center gap-2">
@@ -428,7 +429,7 @@ export async function NewsEventsFlow({
     </>
   );
   return inFicha ? (
-    <FichaNewsShowMore hasHidden={events.length > FICHA_NEWS_SHOW_MORE_MOBILE}>{flowContent}</FichaNewsShowMore>
+    <FichaNewsShowMore hasHidden={events.length > FICHA_NEWS_SHOW_MORE_MOBILE} hasHiddenDesktop={events.length > FICHA_NEWS_SHOW_MORE_DESKTOP}>{flowContent}</FichaNewsShowMore>
   ) : (
     <section className="rounded-lg border border-gray-800 bg-surface-1 p-5">{flowContent}</section>
   );

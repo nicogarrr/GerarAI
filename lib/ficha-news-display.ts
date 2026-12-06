@@ -6,7 +6,8 @@
  * 390 px: la sección de noticias ocupaba 4.902 px, el 36 % de la página). De
  * entrada se ven 3 filas en móvil y 5 en desktop; el resto permanece en el
  * DOM, solo oculto por CSS, para no romper los anclajes de la ficha
- * (#noticias, #dividendos, ...) ni la búsqueda en página.
+ * (#noticias, #dividendos, ...). Limitación conocida: Ctrl+F no encuentra
+ * las filas ocultas hasta expandir (la búsqueda ignora display:none).
  *
  * Estas constantes son la fuente única del corte: el CSS que oculta las filas
  * (clases literales n+4 / n+6 en FichaNewsShowMore.tsx, necesarias para que
