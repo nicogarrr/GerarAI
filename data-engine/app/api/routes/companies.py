@@ -1,11 +1,12 @@
 import logging
 import threading
+import time
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import case, desc, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -370,10 +371,33 @@ async def company_extended_quote(ticker: str, db: Session = Depends(get_db)) -> 
 
 
 
+def _record_snapshots_timing(
+    response: Response | None, n_tickers: int, resolve_s: float, build_s: float
+) -> None:
+    """Observabilidad pura: Server-Timing + una linea de log por lote.
+
+    Mide el tiempo DENTRO de la ruta (resolver tickers, build_many); no incluye
+    cola del threadpool, serializacion de la respuesta ni red. Nunca cambia el
+    cuerpo y nunca rompe la peticion.
+    """
+    try:
+        if response is not None:
+            response.headers["Server-Timing"] = (
+                f"resolve;dur={resolve_s * 1000:.1f}, build;dur={build_s * 1000:.1f}"
+            )
+        logger.info(
+            "snapshots batch: tickers=%d resolve_ms=%.1f build_ms=%.1f",
+            n_tickers, resolve_s * 1000, build_s * 1000,
+        )
+    except Exception:  # noqa: BLE001 - observabilidad: jamas rompe la peticion
+        logger.debug("snapshots timing failed", exc_info=True)
+
+
 @router.get("/snapshots", response_model=CompanySnapshotsBatchOut)
 def company_snapshots_batch(
     tickers: str = Query(..., min_length=1),
     db: Session = Depends(get_db),
+    response: Response = None,  # type: ignore[assignment]  # FastAPI lo inyecta; None en llamadas directas
 ) -> CompanySnapshotsBatchOut:
     """Snapshots de varias empresas en UNA llamada (indice de research).
 
@@ -404,12 +428,17 @@ def company_snapshots_batch(
             headers={"Retry-After": str(SNAPSHOTS_RETRY_AFTER_SECONDS)},
         )
     try:
+        started = time.perf_counter()
         companies, missing = resolve_companies(db, requested)
+        resolved = time.perf_counter()
         snapshots = CompanySnapshotService().build_many(db, companies)
-        return CompanySnapshotsBatchOut(
+        built = time.perf_counter()
+        result = CompanySnapshotsBatchOut(
             snapshots={company.ticker: snapshots[company.id] for company in companies},
             missing=missing,
         )
+        _record_snapshots_timing(response, len(requested), resolved - started, built - resolved)
+        return result
     finally:
         _snapshots_leave()
 
