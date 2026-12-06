@@ -59,6 +59,29 @@ describe('WatchlistAddButton: ticker ya seguido', () => {
         expect(within(dialog).queryByRole('button', { name: /por su símbolo/ })).not.toBeInTheDocument();
     });
 
+    it('tras añadirlo desde la búsqueda NO dice «Ya sigues»: el alta acaba de confirmarse', async () => {
+        // Prod 7-dic-2026 (cuenta Instinct Audit): al elegir MCD en el buscador el
+        // alta salía bien (toast «MCD añadido a la watchlist») pero el diálogo
+        // mostraba a la vez «Ya sigues «MCD»: está en tu watchlist». El buscador
+        // deja el símbolo escrito al elegir (TickerSearchInput.choose) y el alta
+        // lo mete en `followed` de sesión, disparando el aviso alreadyFollowed.
+        const { addToWatchlistCanonical } = await import('@/lib/actions/watchlist.actions');
+        vi.mocked(addToWatchlistCanonical).mockResolvedValue({ success: true } as never);
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok',
+            stocks: [{ symbol: 'MCD', name: "McDonald's Corp", exchange: '', type: '', isInWatchlist: false }],
+        } as never);
+        const dialog = await openDialog([]);
+        const input = within(dialog).getByLabelText('Buscar acciones para añadir a la watchlist');
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: 'mcdonald' } });
+        await flush(400);
+        fireEvent.click(screen.getByRole('option', { name: /MCD/ }));
+        await flush(400);
+        expect(vi.mocked(addToWatchlistCanonical)).toHaveBeenCalledWith('MCD', "McDonald's Corp");
+        expect(within(dialog).queryByText(/Ya sigues/)).not.toBeInTheDocument();
+    });
+
     it('no muestra el aviso para un ticker que no sigues', async () => {
         const dialog = await openDialog(['AAPL']);
         const input = within(dialog).getByLabelText('Buscar acciones para añadir a la watchlist');

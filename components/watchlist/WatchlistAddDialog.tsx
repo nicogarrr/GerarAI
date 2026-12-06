@@ -41,7 +41,13 @@ export default function WatchlistAddDialog({ followedSymbols }: { followedSymbol
         !followed.has(manualSymbol);
     // Prueba real 27/10: escribir un ticker que ya sigues (AAPL) dejaba el
     // diálogo en blanco, porque la búsqueda oculta los símbolos seguidos.
-    const alreadyFollowed = manualSymbol.length > 0 && followed.has(manualSymbol);
+    // Solo cuenta lo seguido ANTES de abrir el diálogo: al añadir desde la
+    // búsqueda, el buscador deja el símbolo escrito (TickerSearchInput.choose)
+    // y, si contaran los añadidos de sesión, el aviso «Ya sigues» salía junto
+    // al toast de «añadido», contradiciéndolo (prod 7-dic-2026).
+    const alreadyFollowed =
+        manualSymbol.length > 0 &&
+        followedSymbols.some((s) => s.toUpperCase() === manualSymbol);
 
     const handleAdd = async (stock: StockWithWatchlistStatus) => {
         if (adding || followed.has(stock.symbol.toUpperCase())) return;
