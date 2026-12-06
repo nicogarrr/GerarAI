@@ -43,6 +43,12 @@ _IMPORTABLE_CLASSES = {"STOCK", "FUND", "CRYPTO"}
 _DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
 
 
+def _amount_matches(expected: Decimal, value: Decimal, fee: Decimal) -> bool:
+    """``value`` cuadra con cantidad x precio, con la comision dentro, fuera o sin ella."""
+    tolerance = Decimal("0.02") + expected * Decimal("0.005")
+    return any(abs(value - (expected + delta)) <= tolerance for delta in (Decimal(0), fee, -fee))
+
+
 class TradeRepublicParser:
     name = "trade_republic"
 
@@ -69,11 +75,17 @@ class TradeRepublicParser:
             is_trade = category == "TRADING" and kind in ("BUY", "SELL")
             if not is_trade and kind != "DIVIDEND":
                 label = "/".join(p for p in (category, kind) if p) or "sin tipo"
-                reason = (
-                    f"operacion corporativa o de cartera no soportada ({label}); revisa tu posicion a mano"
-                    if category in ("TRADING", "CORPORATE_ACTION", "DELIVERY")
-                    else f"movimiento de efectivo ({label}), no es una operacion de cartera"
-                )
+                if kind in ("BUY", "SELL"):
+                    # Compra/venta con categoria inesperada o vacia: no es
+                    # efectivo, pero tampoco se importa sin la categoria TRADING.
+                    reason = (
+                        f"{kind} con categoria {category or 'vacia'} distinta de TRADING: "
+                        "no se importa sin contrastar, anadela a mano"
+                    )
+                elif category in ("TRADING", "CORPORATE_ACTION", "DELIVERY"):
+                    reason = f"operacion corporativa o de cartera no soportada ({label}); revisa tu posicion a mano"
+                else:
+                    reason = f"movimiento de efectivo ({label}), no es una operacion de cartera"
                 skipped.add("type", reason, row_idx)
                 continue
 
@@ -178,6 +190,37 @@ class TradeRepublicParser:
                             field="shares",
                             message="Cantidad, precio o comision fuera de rango",
                         )
+                    )
+                    continue
+                # Contraste de coste: |importe| debe cuadrar con cantidad x precio
+                # (con o sin la comision). Si el extracto trae divisa original,
+                # el importe en esa divisa decide en cual esta el precio. Sin
+                # cuadre no se importa un coste sin contrastar.
+                expected = abs(shares) * price
+                fee_abs = abs(fee) if fee is not None else Decimal(0)
+                original = number_or_none(get("original_amount"), mark)
+                original_ccy = get("original_currency").upper()
+                if _amount_matches(expected, abs(amount), fee_abs):
+                    pass
+                elif (
+                    original is not None
+                    and original_ccy
+                    and original_ccy != currency
+                    and _amount_matches(expected, abs(original), fee_abs)
+                ):
+                    try:
+                        currency = normalize_currency_cell(original_ccy)
+                    except ValueError:
+                        skipped.add(
+                            "amount", "divisa original no reconocida: no se importa sin contrastar", row_idx
+                        )
+                        continue
+                else:
+                    skipped.add(
+                        "amount",
+                        f"{kind} cuyo importe no cuadra con cantidad x precio (ni en la divisa original): "
+                        "no se importa un coste sin contrastar, revisala y anadela a mano",
+                        row_idx,
                     )
                     continue
                 if (number_or_none(get("tax"), mark) or Decimal(0)) != 0:

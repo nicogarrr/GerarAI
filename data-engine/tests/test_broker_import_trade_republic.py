@@ -401,3 +401,100 @@ def test_unreadable_amount_or_fee_is_an_error_not_a_silent_zero():
         )
     )
     assert bad_div.errors[0].field == "amount"
+
+
+def test_cost_must_match_shares_times_price_with_fee_in_or_out():
+    ok = _preview(
+        _buy(shares="2", price="100", amount="-200", fee="-1", transaction_id="c1"),  # sin comision
+        _buy(
+            shares="2", price="100", amount="-201", fee="-1", transaction_id="c2"
+        ),  # comision dentro (compra)
+        _buy(
+            shares="2", price="100", amount="199", fee="-1", transaction_id="c3"
+        ),  # comision descontada (venta)
+    )
+    assert ok.valid_rows_count == 3 and not ok.warnings
+
+
+def test_cost_mismatch_is_warned_and_not_imported():
+    res = _preview(_buy(shares="2", price="100", amount="-500", fee="-1"))
+    assert res.valid_rows_count == 0 and res.success and not res.errors
+    text = _warn_text(res)
+    assert "no cuadra con cantidad x precio" in text and "sin contrastar" in text
+
+
+def test_cost_tolerance_boundary_is_literal():
+    # esperado 100: tolerancia = 0,02 + 0,5% = 0,52
+    assert _preview(_buy(shares="1", price="100", amount="-100.52", fee="")).valid_rows_count == 1
+    assert _preview(_buy(shares="1", price="100", amount="-100.53", fee="")).valid_rows_count == 0
+    assert _preview(_buy(shares="1", price="100", amount="-99.48", fee="")).valid_rows_count == 1
+    assert _preview(_buy(shares="1", price="100", amount="-99.47", fee="")).valid_rows_count == 0
+    # la comision se suma o resta al esperado con el mismo margen
+    assert _preview(_buy(shares="1", price="100", amount="-101.52", fee="-1")).valid_rows_count == 1
+    assert _preview(_buy(shares="1", price="100", amount="-101.53", fee="-1")).valid_rows_count == 0
+    assert _preview(_buy(shares="1", price="100", amount="-98.48", fee="-1")).valid_rows_count == 1
+    assert _preview(_buy(shares="1", price="100", amount="-98.47", fee="-1")).valid_rows_count == 0
+
+
+def test_price_in_original_currency_is_detected_by_the_original_amount():
+    usd = _preview(
+        _buy(
+            shares="2",
+            price="100",
+            amount="-176.5",
+            fee="",
+            original_amount="-200",
+            original_currency="USD",
+            fx_rate="1.133",
+        )
+    )
+    assert usd.valid_rows_count == 1 and usd.preview_items[0].currency == "USD"
+    assert usd.preview_items[0].price == 100.0
+    # Si cuadra con el importe de la cuenta, manda la divisa de la cuenta.
+    eur = _preview(
+        _buy(shares="2", price="100", amount="-200", fee="", original_amount="-200", original_currency="USD")
+    )
+    assert eur.preview_items[0].currency == "EUR"
+    # Divisa original igual a la de la cuenta no rescata un importe que no cuadra.
+    same = _preview(
+        _buy(shares="2", price="100", amount="-500", fee="", original_amount="-200", original_currency="EUR")
+    )
+    assert same.valid_rows_count == 0 and "no cuadra" in _warn_text(same)
+    # Ni el original sin divisa, ni sin importe original.
+    assert (
+        _preview(
+            _buy(shares="2", price="100", amount="-500", fee="", original_amount="-200")
+        ).valid_rows_count
+        == 0
+    )
+    assert (
+        _preview(
+            _buy(shares="2", price="100", amount="-500", fee="", original_currency="USD")
+        ).valid_rows_count
+        == 0
+    )
+    # Divisa original no reconocida: aviso, no se importa.
+    junk = _preview(
+        _buy(
+            shares="2", price="100", amount="-500", fee="", original_amount="-200", original_currency="XXXXX"
+        )
+    )
+    assert junk.valid_rows_count == 0 and "divisa original no reconocida" in _warn_text(junk)
+    odd = _preview(
+        _buy(shares="2", price="100", amount="-500", fee="", original_amount="-200", original_currency="ZZZ")
+    )
+    assert odd.valid_rows_count == 0 and "divisa original no reconocida" in _warn_text(odd)
+
+
+def test_buy_sell_with_wrong_or_empty_category_are_never_imported_nor_called_cash():
+    res = _preview(
+        _buy(category="", transaction_id="m1"),
+        _buy(category="CASH", transaction_id="m2"),
+        _buy(category="CORPORATE_ACTION", type="SELL", transaction_id="m3"),
+    )
+    assert res.valid_rows_count == 0 and res.success
+    text = _warn_text(res)
+    assert "BUY con categoria vacia distinta de TRADING" in text
+    assert "BUY con categoria CASH distinta de TRADING" in text
+    assert "SELL con categoria CORPORATE_ACTION distinta de TRADING" in text
+    assert "movimiento de efectivo" not in text
