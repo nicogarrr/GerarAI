@@ -236,7 +236,22 @@ def test_la_metodologia_no_enmascara_un_manual_en_el_motor(db):
     assert "segment_space_systems_valuation_multiple" in items
 
 
-def test_los_ingresos_de_otro_tenant_no_se_usan():
+@pytest.fixture()
+def sin_loader_criteria():
+    """Quita el loader criteria global: deja SOLO los predicados explicitos de tenant."""
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    from app.core import database
+
+    event.remove(Session, "do_orm_execute", database._scope_tenant_queries)
+    try:
+        yield
+    finally:
+        event.listen(Session, "do_orm_execute", database._scope_tenant_queries)
+
+
+def _two_tenants():
     from app.models import Tenant
 
     engine = create_engine("sqlite:///:memory:")
@@ -246,19 +261,42 @@ def test_los_ingresos_de_otro_tenant_no_se_usan():
         s.info["tenant_id"] = 2
         s.add_all([Tenant(id=2, external_id="t2"), Tenant(id=11, external_id="t11")])
         s.commit()
-        company = _company(s)
-    for tenant in (11,):
-        with factory() as s:
-            s.info["tenant_id"] = tenant
-            company = s.get(Company, company.id)
-            _fact(s, company, "segment_launch_revenue", 199042000)
-            _fact(s, company, "segment_space_systems_revenue", 402757000)
+        company_id = _company(s).id
+    return factory, company_id
+
+
+def test_los_ingresos_de_otro_tenant_no_se_usan(sin_loader_criteria):
+    factory, company_id = _two_tenants()
+    with factory() as s:
+        s.info["tenant_id"] = 11
+        company = s.get(Company, company_id)
+        _fact(s, company, "segment_launch_revenue", 199042000)
+        _fact(s, company, "segment_space_systems_revenue", 402757000)
     with factory() as s:
         s.info["tenant_id"] = 2
-        company = s.get(Company, company.id)
+        company = s.get(Company, company_id)
         out = apply_sotp_methodology(s, company)
         assert out.written == [] and out.reason == "sin ingresos por segmento"
     with factory() as s:
         s.info["tenant_id"] = 11
-        company = s.get(Company, company.id)
+        company = s.get(Company, company_id)
         assert len(apply_sotp_methodology(s, company).written) == 5
+
+
+def test_un_dato_de_otro_tenant_no_bloquea_la_escritura(sin_loader_criteria):
+    factory, company_id = _two_tenants()
+    for tenant in (2, 11):
+        with factory() as s:
+            s.info["tenant_id"] = tenant
+            company = s.get(Company, company_id)
+            _fact(s, company, "segment_launch_revenue", 199042000)
+            _fact(s, company, "segment_space_systems_revenue", 402757000)
+    with factory() as s:
+        s.info["tenant_id"] = 11
+        company = s.get(Company, company_id)
+        _fact(s, company, "holding_company_discount", 0.2, unit="decimal", source_type="manual")
+    with factory() as s:
+        s.info["tenant_id"] = 2
+        company = s.get(Company, company_id)
+        out = apply_sotp_methodology(s, company)
+        assert "holding_company_discount" in out.written
