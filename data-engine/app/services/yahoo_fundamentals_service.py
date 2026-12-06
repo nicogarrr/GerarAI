@@ -170,6 +170,14 @@ GAP_METRICS: tuple[str, ...] = ("total_debt", "net_debt", "cash_and_equivalents"
 GAP_EXTRA_ROWS: list[tuple[str, str, list[str], bool | str]] = [
     ("net_debt", "balance", ["Net Debt"], False),
 ]
+# Emisores (EBRO, VID) cuyo income_stmt de Yahoo no trae «Diluted Average Shares»
+# (medido en vivo 6-dic-2026): se cae a las acciones ordinarias del balance
+# (netas de autocartera, a cierre de ejercicio). NO es la media diluida: la
+# nota viaja en el metadata del documento y la fuente sigue siendo no oficial.
+GAP_SHARES_FALLBACK_LABELS: list[str] = ["Ordinary Shares Number"]
+GAP_SHARES_FALLBACK_NOTE = (
+    "sin media diluida; acciones ordinarias a cierre, Yahoo, una sola fuente"
+)
 GAP_TITLE_PREFIX = "Yahoo Finance huecos del puente (fuente no oficial)"
 SINGLE_SOURCE_NOTE = "una sola fuente, no oficial (Yahoo Finance)"
 
@@ -398,6 +406,14 @@ def _refresh(
             coverage[metric] = sorted(by_period, reverse=True)
             periods_by_metric[metric] = by_period
 
+    shares_fallback_used = False
+    if gap_only and "shares_diluted" not in periods_by_metric:
+        fallback = _row_by_period(data.get("balance"), GAP_SHARES_FALLBACK_LABELS)
+        if fallback:
+            periods_by_metric["shares_diluted"] = fallback
+            coverage["shares_diluted"] = sorted(fallback, reverse=True)
+            shares_fallback_used = True
+
     if gap_only:
         # Deuda neta sin fila «Net Debt» (Yahoo la omite con caja neta, p. ej.
         # PLTR): deuda total menos caja del MISMO balance de Yahoo.
@@ -468,6 +484,7 @@ def _refresh(
         "last_refreshed_at": retrieved_at,
         "verified_against": list(entry.get("verified_against") or []),
         **({"gap_only": True, "single_source": True, "note": SINGLE_SOURCE_NOTE} if gap_only else {}),
+        **({"shares_diluted_fallback": GAP_SHARES_FALLBACK_NOTE} if shares_fallback_used else {}),
         **(
             {"mode": "full_unreviewed", "single_source": True, "note": SINGLE_SOURCE_NOTE}
             if strict and not gap_only

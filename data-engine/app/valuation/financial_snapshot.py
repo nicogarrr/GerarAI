@@ -154,6 +154,8 @@ def _period_type(period: str | None, fiscal_quarter: str | None) -> str:
 
 
 _PRIMARY_SOURCE_TYPES = ("SEC", "ESEF", "CNMV")
+# Agregadores no oficiales con etiqueta propia en el resolutor de puente.
+_UNOFFICIAL_AGGREGATORS = frozenset({"YAHOO_FUNDAMENTALS", "FMP"})
 
 
 def _facts_for_metric(db: Session, company_id: int, metric: str) -> list[FinancialFact]:
@@ -813,7 +815,11 @@ class FinancialSnapshotBuilder:
                 }
                 snapshot.warnings.append(f"net_debt resuelta por cruce de fuentes: {resolved.note}.")
 
-        if "shares_diluted" not in snapshot.facts:
+        shares_pick = snapshot.facts.get("shares_diluted")
+        # Un shares_diluted ya elegido que NO es de una fuente oficial (Yahoo, p. ej.
+        # EBRO/VID con acciones ordinarias a cierre) tambien pasa por el cruce de
+        # fuentes: sale etiquetado «una sola fuente, no oficial», no como cifra oficial.
+        if shares_pick is None or bs._source_key(shares_pick) in _UNOFFICIAL_AGGREGATORS:
             diluted = bs.newest_per_source(facts_for("shares_diluted"), not_after=not_after, not_before=not_before)
             outstanding = bs.newest_per_source(
                 facts_for("shares_outstanding"), not_after=not_after, not_before=not_before
@@ -839,16 +845,27 @@ class FinancialSnapshotBuilder:
                 )
                 if factor != 1.0:
                     snapshot.split_factors["shares_diluted"] = factor
+                # Respaldo del modo huecos de Yahoo (EBRO/VID): la cifra son
+                # las acciones ORDINARIAS a cierre, no la media diluida. La
+                # nota del documento viaja hasta estimated_inputs y la tesis:
+                # la tesis no puede llamar «diluidas» a una cifra que no lo es.
+                fallback_note = (
+                    getattr(getattr(chosen_fact, "source", None), "metadata_", None) or {}
+                ).get("shares_diluted_fallback")
+                if resolved.chosen in approx:
+                    method = "acciones en circulación (sin dilución)"
+                elif fallback_note:
+                    method = "acciones ordinarias a cierre (Yahoo)"
+                else:
+                    method = "acciones diluidas declaradas"
+                note = f"{resolved.note}; {fallback_note}" if fallback_note else resolved.note
                 snapshot.bridge_provenance["shares_diluted"] = {
                     **resolved.as_dict(),
-                    "method": (
-                        "acciones en circulación (sin dilución)"
-                        if resolved.chosen in approx
-                        else "acciones diluidas declaradas"
-                    ),
+                    "method": method,
+                    "note": note,
                     "estimated": True,
                 }
-                snapshot.warnings.append(f"shares_diluted resueltas por cruce de fuentes: {resolved.note}.")
+                snapshot.warnings.append(f"shares_diluted resueltas por cruce de fuentes: {note}.")
 
     def build(
         self,
