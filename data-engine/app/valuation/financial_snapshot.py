@@ -154,6 +154,8 @@ def _period_type(period: str | None, fiscal_quarter: str | None) -> str:
 
 
 _PRIMARY_SOURCE_TYPES = ("SEC", "ESEF", "CNMV")
+# Agregadores no oficiales con etiqueta propia en el resolutor de puente.
+_UNOFFICIAL_AGGREGATORS = frozenset({"YAHOO_FUNDAMENTALS", "FMP"})
 
 
 def _facts_for_metric(db: Session, company_id: int, metric: str) -> list[FinancialFact]:
@@ -813,7 +815,11 @@ class FinancialSnapshotBuilder:
                 }
                 snapshot.warnings.append(f"net_debt resuelta por cruce de fuentes: {resolved.note}.")
 
-        if "shares_diluted" not in snapshot.facts:
+        shares_pick = snapshot.facts.get("shares_diluted")
+        # Un shares_diluted ya elegido que NO es de una fuente oficial (Yahoo, p. ej.
+        # EBRO/VID con acciones ordinarias a cierre) tambien pasa por el cruce de
+        # fuentes: sale etiquetado «una sola fuente, no oficial», no como cifra oficial.
+        if shares_pick is None or bs._source_key(shares_pick) in _UNOFFICIAL_AGGREGATORS:
             diluted = bs.newest_per_source(facts_for("shares_diluted"), not_after=not_after, not_before=not_before)
             outstanding = bs.newest_per_source(
                 facts_for("shares_outstanding"), not_after=not_after, not_before=not_before
