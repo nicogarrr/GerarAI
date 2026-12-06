@@ -68,6 +68,7 @@
 #   services/etf_holdings.py: fixed ETF issuer pages; links regex-pinned per issuer
 #   services/finnhub_profile_backfill.py: Finnhub fixed host
 #   services/historical_stress_service.py: fixed market-data host
+#   services/hf_transcript_import_service.py: host fijo https://datasets-server.huggingface.co/filter (dataset publico kurry/sp500_earnings_transcripts); ticker validado por regex como parametro, sin URL de usuario ni redirects, 5 paginas maximo
 #   services/insider_service.py: SEC fixed host
 #   services/fund_holders.py: SEC fixed host (Form N-PORT Data Sets); dataset links regex-pinned to /files/ on www.sec.gov
 #   services/institutional_holders.py: SEC fixed host (Form 13F Data Sets); dataset links regex-pinned to /files/ on www.sec.gov
@@ -160,6 +161,7 @@ rules:
     - /data-engine/app/services/etf_holdings.py
     - /data-engine/app/services/finnhub_profile_backfill.py
     - /data-engine/app/services/historical_stress_service.py
+    - /data-engine/app/services/hf_transcript_import_service.py
     - /data-engine/app/services/insider_service.py
     - /data-engine/app/services/fund_holders.py
     - /data-engine/app/services/institutional_holders.py

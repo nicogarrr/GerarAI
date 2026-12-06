@@ -14,6 +14,12 @@ regexes = [
   '0123456789abcdef0123456789abcdef',
   # Placeholder de .env.production.example (se sustituye en el despliegue).
   'GKgenera-GK-mas-24-hex',
+  # Secreto sintetico compartido por los tests del signup-gate y del PDF de transcripts (no es una credencial).
+  'synthetic-secret-for-tests-0123456789abcdef',
+  # Claves de campo de guidance/estimate ("guidance.revenue.fy2026"): nombres de dato, no secretos.
+  '''^(guidance|estimate)\.[a-z_]+\.(fy|q[1-4]_)?\d{4}$''',
+  # JWT de ejemplo de jwt.io (sub 1234567890, firma ficticia) usado por el test de redaccion.
+  'eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcDEF123_-xyz',
 ]
 
 # Reglas propias para lo que las reglas por defecto no vieron en el historial
