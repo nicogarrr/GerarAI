@@ -72,6 +72,9 @@ class _FakeRedis:
 
 
 class _FakeMacroDB:
+    def in_transaction(self):
+        return False
+
     def rollback(self):
         pass
 
