@@ -32,13 +32,15 @@ _GREETING_TOKEN = (
 )
 # Cortesías que no son el saludo canónico: sin pregunta, no hay nada que buscar.
 _COURTESY_TOKEN = (
-    r"hola+|buen\s+d[ií]a|saludos|ey|perfecto|genial|estupendo|fenomenal|guay|"
+    r"buen\s+d[ií]a|saludos|ey|perfecto|genial|estupendo|fenomenal|guay|"
     r"entendido|de\s+acuerdo|de\s+nada|thanks|thank\s+you|thx|"
     r"good\s+(?:morning|afternoon|evening|night)|bye|chao|ciao|"
     r"hasta\s+(?:ma[ñn]ana|pronto)|(?:ja|je){2,}|gerar(?:ai)?|cerebro|"
     r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
 )
-_SMALL_TALK_TOKEN = rf"{_GREETING_TOKEN}|{_COURTESY_TOKEN}"
+# Los tokens son excluyentes entre sí (ningún texto casa con dos): si no, el grupo repetido
+# de SMALL_TALK_RE explora 2^n repartos (ReDoS). «hola+» sustituye a «hola», no se suma.
+_SMALL_TALK_TOKEN = rf"{_GREETING_TOKEN.replace('hola|', 'hola+|', 1)}|{_COURTESY_TOKEN}"
 # Saludos compuestos: "hola, buenos dias", "hola que tal", "buenas!", "perfecto, gracias".
 SMALL_TALK_RE = re.compile(
     rf"^\s*(?:[¿¡]\s*)?(?:{_SMALL_TALK_TOKEN})(?:[\s!.,¡¿?]+(?:{_SMALL_TALK_TOKEN}))*"

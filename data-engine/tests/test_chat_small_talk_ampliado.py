@@ -136,3 +136,27 @@ def test_saludos_responden_con_la_presentacion_en_castellano(text):
     answer = small_talk_answer(text)
     assert answer.startswith("¡Hola! Soy el Cerebro de GerarAI")
     assert "Hello" not in answer
+
+
+# Un ejemplo por token: repetido muchas veces y cerrado con una letra suelta, la regex
+# tiene que fallar rápido (ReDoS: dos tokens que casan con el mismo texto explotan 2^n).
+TOKEN_SAMPLES = [
+    "hola", "holaaa", "buenas", "buenos días", "buenas tardes", "buenas noches", "hey", "hi",
+    "hello", "qué tal", "cómo estás", "estás", "gracias", "muchas gracias", "ok", "vale",
+    "adiós", "hasta luego", "buen día", "saludos", "ey", "perfecto", "genial", "estupendo",
+    "fenomenal", "guay", "entendido", "de acuerdo", "de nada", "thanks", "thank you", "thx",
+    "good morning", "good night", "bye", "chao", "ciao", "hasta mañana", "hasta pronto",
+    "jaja", "jejeje", "gerar", "gerarai", "cerebro", "👍", "✅",
+]
+
+
+@pytest.mark.parametrize("sample", TOKEN_SAMPLES)
+def test_sin_redos_con_cada_token_repetido(sample):
+    import time
+
+    assert SMALL_TALK_RE.match(" ".join([sample] * 40))
+    # 24 repeticiones primero: con un solapamiento ya son segundos y el test falla en vez de colgarse.
+    for text in (" ".join([sample] * 24) + " x", (sample + " ") * 5000 + "x"):
+        started = time.perf_counter()
+        assert SMALL_TALK_RE.match(text) is None
+        assert time.perf_counter() - started < 0.5, sample
