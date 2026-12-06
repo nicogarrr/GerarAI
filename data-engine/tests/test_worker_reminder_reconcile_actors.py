@@ -193,12 +193,17 @@ def test_management_alignment_error_rollback(env, monkeypatch):
 # --- retry_deferred_tenant_ibkr_connections ------------------------------------
 
 
-def _patch_admin(monkeypatch, ids):
+def _patch_admin(monkeypatch, ids, stalled=()):
+    """El actor lee (tenant_id, revision) con admin.execute(...).all() y descarta los atascados >24 h
+    con ibkr_connection_service.not_ready_stalled (una sola oportunidad diaria)."""
+    from app.services import ibkr_connection_service as ibkr_conn
+
     admin = MagicMock()
-    admin.scalars.return_value.all.return_value = sorted(ids)
+    admin.execute.return_value.all.return_value = [(tid, 1) for tid in sorted(ids)]
     admin.__enter__.return_value = admin
     admin.__exit__.return_value = False
     monkeypatch.setattr(database_module, "SessionLocal", lambda: admin)
+    monkeypatch.setattr(ibkr_conn, "not_ready_stalled", lambda db, tid, rev: tid in set(stalled))
     return admin
 
 
@@ -232,12 +237,25 @@ def test_retry_deferred_usa_actor_dedicado_si_el_ajuste_lo_activa(env, monkeypat
     assert sent_default == []
 
 
+def test_retry_deferred_excluye_atascados_mas_de_24h(env, monkeypatch):
+    _patch_admin(monkeypatch, {2, 3}, stalled={3})
+    monkeypatch.setattr(worker, "get_settings", lambda: SimpleNamespace(ibkr_dedicated_sync_enabled=False))
+    monkeypatch.setattr(worker, "tenant_contexts", lambda: [(2, "two"), (3, "three")])
+    sent_default = []
+    monkeypatch.setattr(worker.sync_one_tenant_ibkr, "send", lambda *a: sent_default.append(a))
+
+    out = worker.retry_deferred_tenant_ibkr_connections.fn()
+
+    assert out == {"scheduled": 1}
+    assert sent_default == [(2, "two")]
+
+
 def test_retry_deferred_error_estructurado(env, monkeypatch):
     admin = MagicMock()
     boom = ConnectionError("pg caido")
     admin.__enter__.return_value = admin
     admin.__exit__.return_value = False
-    admin.scalars.side_effect = boom
+    admin.execute.side_effect = boom
     monkeypatch.setattr(database_module, "SessionLocal", lambda: admin)
 
     out = worker.retry_deferred_tenant_ibkr_connections.fn()

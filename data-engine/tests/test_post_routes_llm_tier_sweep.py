@@ -38,6 +38,7 @@ NO_LLM_REVIEWED = frozenset(
     "/api/cache/invalidate/portfolio",
     "/api/cache/stats/reset",
     "/api/calendar/feed",
+    "/api/client-errors",  # revisada: guarda un error del navegador en error_events (redactado, sin LLM ni pago)
     "/api/companies/ensure",
     "/api/companies/verify-identity",
     "/api/companies/{ticker}/decision-journal",
