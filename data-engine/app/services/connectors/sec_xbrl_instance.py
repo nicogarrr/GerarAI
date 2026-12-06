@@ -41,7 +41,16 @@ ECSO_TAG = "EntityCommonStockSharesOutstanding"
 # estructural valida; sin `unitRef` se conserva la compatibilidad sintetica.
 _EPS_UNITS = frozenset({"uUSD", "usd", "USD", "EUR", "iso4217:EUR", "iso4217:USD", "usdPerShare"})
 _SHARE_UNITS = frozenset({"ushares", "shares", "xbrli:shares", "pure"})
+# Magnitudes monetarias por segmento (RKLB: ingresos, coste de ingresos, beneficio bruto).
+# Solo con ``extra_tags``: nunca alimentan METRIC_TAGS ni el carril de clases.
+SEGMENT_MONEY_TAGS: tuple[str, ...] = (
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "CostOfRevenue",
+    "GrossProfit",
+)
+_MONEY_UNITS = frozenset({"usd", "USD", "iso4217:USD"})
 ALLOWED_UNITS: dict[str, frozenset[str]] = {
+    **dict.fromkeys(SEGMENT_MONEY_TAGS, _MONEY_UNITS),
     "EarningsPerShareDiluted": _EPS_UNITS,
     "EarningsPerShareBasic": _EPS_UNITS,
     "WeightedAverageNumberOfDilutedSharesOutstanding": _SHARE_UNITS,
@@ -85,6 +94,12 @@ def _unit_allowed(tag: str, unit_ref: str, units: dict[str, tuple[tuple[str, ...
     if structure is None:
         return False
     numerator, denominator = structure
+    if allowed is _MONEY_UNITS:
+        return (
+            len(numerator) == 1
+            and numerator[0] == "{" + _ISO4217_NS + "}USD"
+            and not denominator
+        )
     if allowed is _EPS_UNITS:
         return (
             len(numerator) == 1
@@ -161,6 +176,7 @@ def parse_instance_dimensioned_facts(
     *,
     min_days: int = 300,
     max_days: int = 380,
+    extra_tags: frozenset[str] = frozenset(),
 ) -> list[DimensionedFact]:
     """Hechos con dimension de miembro y duracion anual de una instancia XBRL.
 
@@ -173,6 +189,7 @@ def parse_instance_dimensioned_facts(
     el literal escalado por `scale` y con `sign="-"` negada (FIX5-5). Un
     `unitRef` que la metrica no admite descarta el hecho entero.
     """
+    wanted_tags = _ALL_TAGS | extra_tags
     contexts: dict[str, tuple[date | None, date | None, date | None, tuple[tuple[str, str], ...]]] = {}
     units: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {}
     facts: list[DimensionedFact] = []
@@ -231,7 +248,7 @@ def parse_instance_dimensioned_facts(
                     instant = _parse_date(node.text)
             contexts[el.get("id") or ""] = (start, end, instant, members)
             el.clear()
-        elif tag in _ALL_TAGS:
+        elif tag in wanted_tags:
             raw = (el.text or "").strip()
             try:
                 value = Decimal(raw)
