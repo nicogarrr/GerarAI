@@ -355,6 +355,7 @@ def catalysts_for(db: Any, company: Any, *, today: date | None = None) -> list[d
                            source_kind=kind, document_id=doc.id, title=doc.title):
             # Clave de dedup, no frontera criptografica: usedforsecurity=False
             # (misma pauta que sec_edgar; ademas corre bajo Python en modo FIPS).
+            # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- hash sin uso de seguridad (clave de deduplicacion), usedforsecurity=False ya puesto; no se migra a sha256 para no cambiar las claves.
             key = hashlib.sha1(
                 f"{cat.url}|{cat.kind}|{cat.summary[:120]}".encode(), usedforsecurity=False
             ).hexdigest()

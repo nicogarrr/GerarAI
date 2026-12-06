@@ -3965,6 +3965,7 @@ _GDELT_COMPANY_CACHE_TTL = {"tracked": 20 * 60, "all": 5 * 3600}
 def _gdelt_company_cache_key(scope: str, query: str, max_records: int) -> str:
     import hashlib
 
+    # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- clave de cache, sin uso de seguridad; usedforsecurity=False. No se migra a sha256 para no invalidar las claves en cache.
     digest = hashlib.sha1(f"{query}|{max_records}".encode(), usedforsecurity=False).hexdigest()
     return f"gdelt:company:{scope}:{digest}"
 

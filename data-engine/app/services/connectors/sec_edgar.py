@@ -326,6 +326,7 @@ async def mirror_get_json(url: str, *, direct_error: Exception | None = None) ->
     # es frontera criptografica: el manifest lo publica el mismo operador que
     # sirve el contenido). Migrar a sha256 exigiria cambiar escritor y lector
     # y republicar el dataset: queda abierto como mejora futura.
+    # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- verificacion de integridad contra el manifest publicado por el mismo operador, sin uso de seguridad; usedforsecurity=False ya puesto (ver comentario de arriba).
     actual_hash = hashlib.sha1(raw, usedforsecurity=False).hexdigest()
     if actual_hash != declared_hash:
         raise RuntimeError(
