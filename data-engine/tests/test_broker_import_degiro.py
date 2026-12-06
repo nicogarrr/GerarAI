@@ -428,3 +428,10 @@ def test_transactions_local_value_must_match_number_times_price():
     # venta: valor local positivo
     sell = _preview(TX_HEADER, [_tx(qty="-2", price="50", local="100")])
     assert sell.preview_items[0].action == "sell"
+
+
+def test_transactions_rows_equal_except_order_id_are_not_merged():
+    # Dos ejecuciones iguales de ordenes distintas (o de una orden en dos fills): ambas cuentan.
+    res = _preview(TX_HEADER, [_tx(qty="3", oid="order-A"), _tx(qty="3", oid="order-B")])
+    assert res.valid_rows_count == 2 and not res.warnings
+    assert [i.row_number for i in res.preview_items] == [2, 3]
