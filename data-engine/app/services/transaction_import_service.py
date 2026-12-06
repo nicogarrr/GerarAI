@@ -526,6 +526,15 @@ class TransactionImportService:
         """Parsea el archivo, valida cada registro y genera el informe previo de errores."""
         headers, data_rows = parse_file_rows(file_bytes, filename)
 
+        # Extracto de un broker conocido (por cabeceras, no por nombre de
+        # fichero): parser propio. Un mapeo manual del usuario lo desactiva.
+        if not custom_mapping:
+            from app.services.broker_import import detect_broker_parser
+
+            broker = detect_broker_parser(headers)
+            if broker is not None:
+                return broker.parse(headers, data_rows)
+
         detected_mapping = auto_detect_columns(headers)
         if custom_mapping:
             detected_mapping.update(custom_mapping)

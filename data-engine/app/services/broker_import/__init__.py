@@ -1,0 +1,39 @@
+"""Importadores de extractos de brokers (autodeteccion por cabeceras).
+
+Cada broker es un modulo con ``matches(headers)`` y ``parse(headers, rows)``;
+``detect_broker_parser`` elige por las CABECERAS del fichero, nunca por su
+nombre. El resultado es el mismo ``TransactionImportPreviewResponse`` del
+importador generico, asi que el commit (dedupe por identidad economica,
+auditoria, ledger) es el de siempre. Politica comun:
+
+- Nunca se descarta una fila en silencio: lo que no es una operacion de
+  cartera o no se puede importar con fiabilidad sale como AVISO (agrupado por
+  tipo cuando son muchas, p. ej. pagos con tarjeta).
+- Ningun dato se inventa: sin precio o importe en el extracto la fila no se
+  importa, se avisa.
+- El fichero crudo no se guarda: se parsea en memoria y los avisos no llevan
+  IBAN ni contrapartes.
+"""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+from app.services.transaction_import_service import TransactionImportPreviewResponse
+
+
+class BrokerParser(Protocol):
+    name: str
+
+    def matches(self, headers: list[str]) -> bool: ...
+
+    def parse(self, headers: list[str], rows: list[list[str]]) -> TransactionImportPreviewResponse: ...
+
+
+def detect_broker_parser(headers: list[str]) -> BrokerParser | None:
+    from app.services.broker_import import trade_republic
+
+    for parser in (trade_republic.PARSER,):
+        if parser.matches(headers):
+            return parser
+    return None
