@@ -122,13 +122,20 @@ def _seed_run(env) -> int:
 
 def test_paper_proposals_y_scoreboard_aislados(env):
     call = env["call"]
+    # Linea base de B ANTES de sembrar A: la ausencia de marcador no basta
+    # (una clave podria no renderizarse); la estadistica de B no puede moverse.
+    base_props = call("b", "GET", "/api/paper-trading/proposals")
+    assert base_props.status_code == 200, base_props.text
+    base_score = call("b", "GET", "/api/paper-trading/scoreboard")
+    assert base_score.status_code == 200, base_score.text
+
     key = f"ClavePrivada-{env['suffix']}"
     created = call("a", "POST", "/api/paper-trading/proposals", _proposal_body(key))
     assert created.status_code == 201, created.text
 
     proposals_b = call("b", "GET", "/api/paper-trading/proposals")
     assert proposals_b.status_code == 200, proposals_b.text
-    assert key not in proposals_b.text
+    assert proposals_b.json() == base_props.json()
 
     by_ticker_b = call("b", "GET", "/api/paper-trading/proposals", params={"ticker": "MSFT"})
     assert by_ticker_b.status_code == 200, by_ticker_b.text
@@ -136,7 +143,15 @@ def test_paper_proposals_y_scoreboard_aislados(env):
 
     scoreboard_b = call("b", "GET", "/api/paper-trading/scoreboard")
     assert scoreboard_b.status_code == 200, scoreboard_b.text
-    assert key not in scoreboard_b.text
+
+    def _estable(payload: dict) -> dict:
+        # calculado_en se genera por llamada; el resto del cuadro es
+        # funcion de las filas y no puede moverse con la siembra de A.
+        estable = {k: (dict(v) if isinstance(v, dict) else v) for k, v in payload.items()}
+        estable.get("calibracion", {}).pop("calculado_en", None)
+        return estable
+
+    assert _estable(scoreboard_b.json()) == _estable(base_score.json())
 
 
 def test_paper_close_cruzado_404_uniforme_sin_escritura(env):
@@ -218,7 +233,10 @@ def test_propick_snapshot_mensual_aislado(env):
 
     snapshots_b = call("b", "GET", "/api/propicks/snapshots")
     assert snapshots_b.status_code == 200, snapshots_b.text
-    assert marker not in snapshots_b.text
+    # Ni el mes ni la longitud (passed_count) del snapshot de A: B no tiene
+    # snapshots, asi que la lista debe estar vacia del todo.
+    assert snapshots_b.json() == []
+    assert "2024-01" not in snapshots_b.text
 
     track_b = call("b", "GET", "/api/propicks/track-record")
     assert track_b.status_code == 200, track_b.text
