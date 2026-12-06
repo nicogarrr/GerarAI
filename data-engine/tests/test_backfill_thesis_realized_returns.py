@@ -219,3 +219,55 @@ def test_simulate_skips_versions_that_already_have_a_row():
     refresh_track_record(db, today=TODAY)
     sim = script.run(db, apply=False, copia_confirmada=True, is_production=False, simular=True)["simulacion"]
     assert sim == {"empresas": 0, "versiones": 0, "se_crearian": 0, "empresas_con_error": 0, "errores": []}
+
+
+# ---- deuda de tests del audit de #6925: mensajes de error del backfill ----
+
+_SECRET = "hunter2-SECRETO-9f3a"
+
+
+def _many_failing_companies(db, n=25):
+    for i in range(n):
+        c = _company(db, f"E{i:02d}")
+        _v(db, c)
+    db.commit()
+
+
+def _boom_with_secret(monkeypatch):
+    from app.services import thesis_track_record_service as svc
+
+    def boom(*_a, **_k):
+        raise RuntimeError(f"fallo password={_SECRET} " + "x" * 600)
+
+    monkeypatch.setattr(svc, "_score_company", boom)
+
+
+def _assert_error_message_redacted_and_truncated(message):
+    assert _SECRET not in message
+    assert "REDACTED" in message
+    # Prefijo del tipo + exactamente 200 chars del texto ya redactado.
+    assert len(message) == len("RuntimeError: ") + 200
+
+
+def test_simulate_error_messages_are_redacted_truncated_and_capped_at_20(monkeypatch):
+    from app.services.thesis_track_record_service import simulate_missing_scoring
+
+    db = _db()
+    _many_failing_companies(db)
+    _boom_with_secret(monkeypatch)
+    sim = simulate_missing_scoring(db, today=TODAY)
+    assert sim["empresas_con_error"] == 25
+    assert len(sim["errores"]) == 20
+    for e in sim["errores"]:
+        _assert_error_message_redacted_and_truncated(e["error"])
+
+
+def test_refresh_error_messages_are_redacted_truncated_and_capped_at_20(monkeypatch):
+    db = _db()
+    _many_failing_companies(db)
+    _boom_with_secret(monkeypatch)
+    res = refresh_track_record(db, today=TODAY)
+    assert res["status"] == "partial" and res["errors_count"] == 25
+    assert len(res["errors"]) == 20
+    for e in res["errors"]:
+        _assert_error_message_redacted_and_truncated(e["error"])
