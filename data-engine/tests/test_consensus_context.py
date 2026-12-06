@@ -68,7 +68,7 @@ class Row:
 
 
 def _company(*, company_id: int | None = COMPANY_ID) -> SimpleNamespace:
-    return SimpleNamespace(id=company_id, ticker="ACME")
+    return SimpleNamespace(id=company_id, ticker="ACME", exchange="NASDAQ", currency="USD")
 
 
 def _db(*, tenant: Any = TENANT) -> SimpleNamespace:
@@ -121,7 +121,7 @@ def test_sin_ticker_no_consulta() -> None:
     def boom(ticker: str) -> Any:
         raise AssertionError("no debería llamarse")
 
-    assert load_consensus(_db(), SimpleNamespace(id=COMPANY_ID, ticker="  "), loader=boom) is None
+    assert load_consensus(_db(), SimpleNamespace(id=COMPANY_ID, ticker="  ", exchange="NASDAQ", currency="USD"), loader=boom) is None
 
 
 def test_estado_fetch_failed_manda() -> None:
@@ -288,3 +288,38 @@ def test_as_dict_es_serializable(monkeypatch) -> None:
         "reason": "supuesto de Firm A con fuente",
     }
     assert payload["rows"][0]["as_of"] == "2026-10-01"
+
+
+# ------------------------------------------- simbolo del listado real (IBG, 3-dic-2026)
+def _listed(ticker: str, exchange: str, currency: str) -> SimpleNamespace:
+    return SimpleNamespace(id=COMPANY_ID, ticker=ticker, exchange=exchange, currency=currency, isin=None)
+
+
+def test_emisor_bme_consulta_el_simbolo_mc_no_el_ticker_pelado() -> None:
+    asked: list[str] = []
+
+    def spy(symbol: str) -> Any:
+        asked.append(symbol)
+        return Targets(consensus=SimpleNamespace(mean=1.0, median=1.0, low=1.0, high=1.0), rows=[])
+
+    load_consensus(_db(), _listed("IBG", "BME", "EUR"), loader=spy)
+    assert asked == ["IBG.MC"]
+
+
+def test_emisor_no_us_sin_simbolo_seguro_no_consulta_nada() -> None:
+    def boom(symbol: str) -> Any:
+        raise AssertionError(f"no debia consultar {symbol}")
+
+    assert load_consensus(_db(), _listed("IBG", "MERCADO DESCONOCIDO", "EUR"), loader=boom) is None
+    assert load_consensus(_db(), _listed("IBG", "", ""), loader=boom) is None
+
+
+def test_emisor_us_en_usd_sigue_usando_el_ticker() -> None:
+    asked: list[str] = []
+
+    def spy(symbol: str) -> Any:
+        asked.append(symbol)
+        return None
+
+    load_consensus(_db(), _listed("ACME", "NASDAQ", "USD"), loader=spy)
+    assert asked == ["ACME"]
