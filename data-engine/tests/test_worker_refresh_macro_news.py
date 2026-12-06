@@ -218,3 +218,26 @@ def test_cache_get_fallo_de_redis_y_payload_corrupto_son_miss():
     ok = FakeRedis()
     ok.store[worker._gdelt_macro_cache_key("tema")] = "{json roto"
     assert worker._gdelt_macro_cache_get(ok, "tema") is None
+
+
+def test_libera_la_transaccion_antes_de_cada_poll_gdelt(env, monkeypatch):
+    """EV-5007: ninguna consulta GDELT corre con transaccion abierta."""
+    from sqlalchemy import text
+
+    estados = []
+
+    class LeakyService:
+        async def poll_gdelt(self, query, ticker=None, max_records=15):
+            estados.append(env.db.in_transaction())
+            return _ok()
+
+        def ingest_news_result(self, db_, result, **kw):
+            # Como la ingesta real: una lectura deja la sesion en transaccion
+            # y nadie hace commit.
+            db_.execute(text("SELECT 1"))
+            return {"created": 1}
+
+    monkeypatch.setattr(fis, "FeedIngestionService", LeakyService)
+    out = worker.refresh_macro_news.fn(tenant_id=1, user_id="u")
+    assert out["themes_processed"] == 2
+    assert estados == [False, False]

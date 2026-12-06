@@ -4874,7 +4874,16 @@ def refresh_macro_news(
                     break
                 result = _gdelt_macro_cache_get(cache_client, theme)
                 if result is None:
+                    # EV-5007: la ingesta del tema anterior puede dejar la
+                    # sesion en transaccion (autobegin por SELECT de dedupe).
+                    # poll_gdelt hace red con pacing de hasta 120 s, igual al
+                    # idle_in_transaction_session_timeout (120000 ms): Postgres
+                    # mata la conexion y el siguiente INSERT falla. Se libera
+                    # antes de la red; si el commit falla, el except de abajo
+                    # hace rollback y cuenta el fallo (fail closed).
                     try:
+                        if db.in_transaction():
+                            db.commit()
                         result = _run(service.poll_gdelt(query, ticker=None, max_records=max_records))
                     except Exception as exc:
                         _rollback(db)
