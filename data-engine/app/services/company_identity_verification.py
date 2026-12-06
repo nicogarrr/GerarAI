@@ -75,6 +75,10 @@ def _distinctive_tokens(name: str) -> set[str]:
     }
 
 
+def _generic_tokens(name: str) -> set[str]:
+    return {t for t in _norm_text(name).split() if t in _GENERIC_DESCRIPTORS}
+
+
 def names_compatible(sec_name: str, provider_name: str) -> bool:
     """Compatibilidad conservadora de razón social entre SEC y proveedor.
 
@@ -97,8 +101,11 @@ def names_compatible(sec_name: str, provider_name: str) -> bool:
     # TODOS los consumidores (regresión medida por el auditor en v2), y
     # endurecerlo solo en sec_identity_mismatch rompería refrescos 20-F
     # legítimos («Toyota» es subconjunto de «Toyota Motor Corp»).
+    # Quitar genericos NO puede hacer mas permisivo el subconjunto («Alpha
+    # Real Estate» vs «Alpha Mining Corp»: falso aceptado, peor que un falso
+    # rechazo): ambos lados deben llevar el MISMO conjunto de genericos.
     if shorter and shorter <= longer:
-        return True
+        return _generic_tokens(sec_name) == _generic_tokens(provider_name)
     return bool(overlap) and len(overlap) >= 2 and len(overlap) >= (2 * min(len(a), len(b)) + 2) // 3
 
 

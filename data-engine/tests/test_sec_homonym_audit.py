@@ -312,3 +312,24 @@ def test_cik_of_sec_listing_prefiere_el_manifest(db, monkeypatch):
     monkeypatch.setattr(sec_module.sec_edgar, "manifest_cik", lambda *_a, **_k: "0001234567")
     client = sec_module.SECClient()
     assert asyncio.run(client.cik_of_sec_listing("LRE")) == "0001234567"
+
+
+def test_cik_of_sec_listing_normaliza_el_ticker_a_mayusculas(monkeypatch):
+    from app.services.connectors import sec as sec_module
+
+    seen = []
+    monkeypatch.setattr(sec_module.sec_edgar, "manifest_cik", lambda t, *_a, **_k: seen.append(t) or None)
+
+    class _Idx:
+        def lookup(self, t):
+            seen.append(t)
+            return "0000000042"
+
+    client = sec_module.SECClient()
+
+    async def _idx():
+        return _Idx()
+
+    monkeypatch.setattr(client, "_ticker_index", _idx)
+    assert asyncio.run(client.cik_of_sec_listing("lre")) == "0000000042"
+    assert seen == ["LRE", "LRE"]

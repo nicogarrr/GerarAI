@@ -181,3 +181,22 @@ def test_sec_identity_mismatch_detects_lead_real_estate_case():
         sec_entity_name="Lead Real Estate Co Ltd",
     )
     assert problem is not None and "Lead Real Estate" in problem
+
+
+def test_quitar_genericos_no_hace_mas_permisivo_el_subconjunto():
+    """Auditor #6924: un nombre con «real estate» + UN token propio no casa
+    con un homonimo que solo comparte ese token (falso aceptado)."""
+    assert not names_compatible("Alpha Real Estate", "Alpha Mining Corp")
+    assert not names_compatible("Zeta Estate Holdings", "Zeta Foods")
+    assert not names_compatible("Real Estate Alpha SA", "Alpha Therapeutics Inc")
+    assert not names_compatible("Prime Real Estate", "Prime Bank")
+    # Simetria y mismo conjunto de genericos en ambos lados: casa.
+    assert not names_compatible("Alpha Mining Corp", "Alpha Real Estate")
+    assert names_compatible("Alpha Real Estate", "Alpha Real Estate Inc")
+    assert names_compatible("Alpha Real Estate", "Alpha Real Estate Trust")
+
+
+def test_lista_de_descriptores_genericos_esta_pineada():
+    from app.services.company_identity_verification import _GENERIC_DESCRIPTORS
+
+    assert {"real", "estate"} == _GENERIC_DESCRIPTORS
