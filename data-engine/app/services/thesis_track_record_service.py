@@ -452,6 +452,38 @@ def _score_company(
     return created, updated, unchanged
 
 
+def simulate_missing_scoring(db: Session, *, today: date | None = None) -> dict[str, Any]:
+    """Puntua en un SAVEPOINT que SIEMPRE se revierte las versiones elegibles sin fila.
+
+    Mismo codigo que el job (``_score_company``), sin persistir nada: devuelve
+    cuantas filas nacerian y los errores por empresa. Escribe y revierte, asi que
+    solo se usa sobre una copia (el script lo exige).
+    """
+    today = today or datetime.now(UTC).date()
+    have = set(db.scalars(select(ThesisRealizedReturn.thesis_version_id).where(*tenant_filters(db, ThesisRealizedReturn))).all())
+    by_company: dict[int, list[ThesisVersion]] = defaultdict(list)
+    for v in _eligible_versions(db):
+        if v.id not in have:
+            by_company[v.company_id].append(v)
+    tickers = dict(db.execute(select(Company.id, Company.ticker).where(Company.id.in_(list(by_company)))).all()) if by_company else {}
+    would_create = 0
+    errors: list[dict[str, Any]] = []
+    tenant_id = session_tenant_id(db)
+    for company_id, items in by_company.items():
+        nested = db.begin_nested()
+        try:
+            c, _u, _n = _score_company(db, company_id, items, existing={}, tickers=tickers, today=today,
+                                       now=datetime.now(UTC), tenant_id=tenant_id)
+            would_create += c
+        except Exception as exc:  # noqa: BLE001 - aislar la empresa, igual que el job
+            errors.append({"company_id": company_id, "ticker": tickers.get(company_id),
+                           "versions": len(items), "error": f"{type(exc).__name__}: {redact_secrets(str(exc))[:200]}"})
+        finally:
+            nested.rollback()
+    return {"empresas": len(by_company), "versiones": sum(len(i) for i in by_company.values()),
+            "se_crearian": would_create, "empresas_con_error": len(errors), "errores": errors[:20]}
+
+
 def refresh_track_record(db: Session, *, today: date | None = None) -> dict[str, Any]:
     """Rellena/actualiza las filas del tenant de la sesión. Idempotente."""
     today = today or datetime.now(UTC).date()

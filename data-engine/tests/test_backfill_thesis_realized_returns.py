@@ -15,7 +15,11 @@ from sqlalchemy.orm import Session
 from app.models import Company, MarketPrice, ThesisVersion
 from app.models.entities import Base
 from app.models.thesis_realized_return import ThesisRealizedReturn
-from app.services.thesis_track_record_service import ineligibility_reason, missing_rows_report, refresh_track_record
+from app.services.thesis_track_record_service import (
+    ineligibility_reason,
+    missing_rows_report,
+    refresh_track_record,
+)
 
 _spec = importlib.util.spec_from_file_location(
     "backfill_trr", Path(__file__).resolve().parent.parent / "scripts" / "backfill_thesis_realized_returns.py"
@@ -155,3 +159,55 @@ def test_refresh_service_unchanged_behaviour_on_closed_rows():
     refresh_track_record(db, today=TODAY)
     res = refresh_track_record(db, today=TODAY)
     assert res["created"] == 0 and res["errors_count"] == 0
+
+
+def test_simulate_scores_in_a_rolled_back_savepoint_and_persists_nothing():
+    db = _db()
+    _seed(db)
+    out = script.run(db, apply=False, copia_confirmada=True, is_production=False, simular=True)
+    assert out["applied"] is False and "refresh" not in out
+    sim = out["simulacion"]
+    assert sim["empresas"] == 2 and sim["versiones"] == 3 and sim["se_crearian"] == 3
+    assert sim["empresas_con_error"] == 0 and sim["errores"] == []
+    assert db.scalar(select(func.count()).select_from(ThesisRealizedReturn)) == 0
+    db.commit()
+    assert db.scalar(select(func.count()).select_from(ThesisRealizedReturn)) == 0
+
+
+def test_simulate_reports_company_errors_like_the_job_does(monkeypatch):
+    from app.services import thesis_track_record_service as svc
+
+    db = _db()
+    ok, nop = _seed(db)
+    real = svc.score_version
+
+    def boom(**kw):
+        if kw["stored_price"] == 100.0 and not kw["prices"]:
+            raise ValueError("precio raro")
+        return real(**kw)
+
+    monkeypatch.setattr(svc, "score_version", boom)
+    sim = script.run(db, apply=False, copia_confirmada=True, is_production=False, simular=True)["simulacion"]
+    assert sim["empresas_con_error"] == 1 and sim["errores"][0]["ticker"] == "NOP"
+    assert sim["errores"][0]["error"].startswith("ValueError: precio raro") and sim["errores"][0]["versions"] == 1
+    assert sim["se_crearian"] == 2
+    assert db.scalar(select(func.count()).select_from(ThesisRealizedReturn)) == 0
+
+
+def test_simulate_refused_in_production_without_copy_flag_and_in_main(monkeypatch):
+    db = _db()
+    _seed(db)
+    with pytest.raises(SystemExit, match="is_production"):
+        script.run(db, apply=False, copia_confirmada=True, is_production=True, simular=True)
+    with pytest.raises(SystemExit, match="copia-confirmada"):
+        script.run(db, apply=False, copia_confirmada=False, is_production=False, simular=True)
+    monkeypatch.setattr(script, "get_settings", lambda: SimpleNamespace(is_production=True))
+    monkeypatch.setattr(script, "SessionLocal", lambda: pytest.fail("no debe abrir sesion"))
+    with pytest.raises(SystemExit, match="is_production"):
+        script.main(["--tenant-id", "2", "--simular", "--copia-confirmada"])
+
+
+def test_plain_dry_run_never_simulates():
+    db = _db()
+    _seed(db)
+    assert "simulacion" not in script.run(db, apply=False, copia_confirmada=False, is_production=False)
