@@ -195,6 +195,18 @@ def test_no_filing_after_good_read_but_failures_are_not_absence():
     assert _run(partial, date(2026, 7, 22))["status"] == "no_disponible"
 
 
+def test_fallback_submissions_are_unavailable_never_absence():
+    """Un respaldo parcial NO prueba que no haya filing: sin la guarda saldria sin_filing."""
+    for subs in (
+        {**TSLA, "_fallback": True},
+        {"_fallback": True},
+        {"_fallback": True, "filings": {"recent": {"form": [], "items": [], "filingDate": [], "accessionNumber": []}}},
+    ):
+        # fecha sin filing coincidente: la lectura buena daria sin_filing (ausencia)
+        assert _run(FakeSEC(subs), date(2026, 10, 21))["status"] == "no_disponible"
+    assert _run(FakeSEC({k: v for k, v in TSLA.items()}), date(2026, 10, 21))["status"] == "sin_filing"
+
+
 def test_unreadable_exhibit_is_not_memoized_as_valid():
     sec = FakeSEC(TSLA, {"0001628280-26-049213-index.htm": INDEX}, fail=["exhibit991.htm", "deck.htm"])
     assert _run(sec, date(2026, 7, 22)) is None

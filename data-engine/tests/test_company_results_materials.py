@@ -305,3 +305,15 @@ def test_submissions_de_respaldo_son_no_disponible_y_nunca_sin_resultados(subs):
     real = {k: v for k, v in subs.items() if k != "_fallback"}
     if real:
         assert _run(FakeSEC(real, {})) == {"status": "ok", "items": []}
+
+
+def test_valor_del_marcador_de_respaldo_se_interpreta_por_veracidad_no_por_presencia_ni_tipo():
+    """_fallback falsy = lectura completa (ok); cualquier valor verdadero (True, texto, 1) = respaldo parcial."""
+    svc.reset_cache()
+    for marker in (True, "efts", 1, ["x"]):
+        out = _run(FakeSEC({**_subs(ROWS), "_fallback": marker}, {}))
+        assert out == {"status": "no_disponible", "items": []}, marker
+    for marker in (False, None, 0, ""):
+        svc.reset_cache()
+        out = _run(FakeSEC({**_subs(ROWS), "_fallback": marker}, {}))
+        assert out["status"] == "ok" and out["items"], marker

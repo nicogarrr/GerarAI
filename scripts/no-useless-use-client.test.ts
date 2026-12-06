@@ -75,6 +75,8 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/errors/ClientErrorListeners.tsx':
+    'useEffect registra los listeners window error/unhandledrejection del navegador; no hay equivalente en servidor.',
   'components/GuidedTour.tsx':
     'useState mantiene el paso actual del tour, useRef/useEffect enfocan la acción principal por paso, usePathname/useRouter/useSearchParams navegan entre pestañas y onClick avanza o cierra (#6328)',
   'components/research/ThesisCommunityCard.tsx':

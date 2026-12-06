@@ -18,6 +18,9 @@ const API = join(root, 'app', 'api');
 //   no tienen sesión); sus propiedades se auditan en el describe de abajo.
 // - health: sonda de vida pública a propósito (balanceador y monitorización);
 //   respuesta constante sin sesión, DB, secretos ni llamadas a terceros.
+// - client-errors: relé público de errores del navegador al backend (que es público
+//   a propósito: sendBeacon no lleva firma); sin sesión, cookies ni datos de vuelta,
+//   tope de 8 KB. Sus propiedades se auditan en el describe de abajo.
 // - [...rest]: 404 de rutas de API inexistentes; respuesta constante que no
 //   revela nada, y exigir sesión diría 401 de algo que ni existe.
 // - admin/approvals y admin/approvals/decide: Nico llega desde el correo, sin
@@ -33,6 +36,7 @@ const PUBLIC_ROUTES = new Set([
     'app/api/auth/[...all]/route.ts',
     'app/api/calendar-feed/[token]/route.ts',
     'app/api/health/route.ts',
+    'app/api/client-errors/route.ts',
     'app/api/[...rest]/route.ts',
     'app/api/admin/approvals/route.ts',
     'app/api/admin/approvals/decide/route.ts',
@@ -72,6 +76,22 @@ describe('app/api/**/route.ts exige sesión (401 sin ella)', () => {
             assert.ok(wrapped || manual401, 'ni withAuthErrors ni catch con 401');
         });
     }
+});
+
+describe('excepción pública app/api/client-errors: propiedades exigidas', () => {
+    const source = files.find((f) => f.rel === 'app/api/client-errors/route.ts')?.source ?? '';
+    it('existe, no usa sesión ni cookies y no reenvía cabeceras del cliente salvo X-Forwarded-For', () => {
+        assert.ok(source, 'falta la ruta pública client-errors');
+        assert.doesNotMatch(source, /requireAuthenticatedUser|cookies\(|researchIdentityHeaders|request\.headers\.get\('(cookie|authorization)'/i);
+        assert.match(source, /export async function POST/);
+        assert.doesNotMatch(source, /export (async function|const) (GET|PUT|PATCH|DELETE)/);
+    });
+    it('tope de 8 KB, sin caché y sin devolver cuerpo', () => {
+        assert.match(source, /MAX_BODY_BYTES = 8 \* 1024/);
+        assert.match(source, /export const dynamic = 'force-dynamic'/);
+        assert.match(source, /new NextResponse\(null/);
+        assert.doesNotMatch(source, /NextResponse\.json|response\.(json|text)\(/);
+    });
 });
 
 describe('excepciones públicas app/api/admin/approvals: propiedades exigidas', () => {

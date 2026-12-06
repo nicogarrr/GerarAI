@@ -58,6 +58,12 @@ const nextConfig: NextConfig = {
         },
     },
     
+    // SHA del build para los informes de errores del navegador (el backend descarta
+    // ChunkLoadError de builds viejos comparando con su APP_BUILD_SHA).
+    env: {
+        NEXT_PUBLIC_BUILD_SHA: (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.APP_BUILD_SHA ?? '').slice(0, 40),
+    },
+
     typescript: {
         ignoreBuildErrors: false, // Habilitar verificación de TypeScript
     },

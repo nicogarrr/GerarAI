@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
+import { reportClientError } from '@/lib/report-client-error';
 
 const BACKEND_UNAVAILABLE_RE =
   /fetch failed|econnrefused|backend_unavailable|external_api_error|networkerror|failed to fetch|etimedout/;
@@ -31,6 +32,7 @@ export function RouteErrorView({
   const t = useT();
   useEffect(() => {
     console.error(error);
+    reportClientError(error, 'boundary');
   }, [error]);
 
   return (
