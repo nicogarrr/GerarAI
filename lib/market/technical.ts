@@ -191,6 +191,25 @@ export function stochasticSeries(bars: readonly TechnicalBar[], kPeriod = 14, dP
     return { k, d };
 }
 
+/** Williams %R (14): -100 · (máximo − cierre) / (máximo − mínimo); rango plano → -50.
+ *  Es el %K del estocástico rápido menos 100, con su misma regla de OHLC completo. */
+export function williamsRSeries(bars: readonly TechnicalBar[], period = 14): (number | null)[] {
+    return stochasticSeries(bars, period).k.map((value) => (value === null ? null : value - 100));
+}
+
+/** Media móvil simple de los cierres; null hasta tener `period` cierres. */
+export function smaSeries(closes: readonly number[], period: number): (number | null)[] {
+    const out: (number | null)[] = new Array(closes.length).fill(null);
+    if (!Number.isInteger(period) || period <= 0) return out;
+    let sum = 0;
+    for (let i = 0; i < closes.length; i++) {
+        sum += closes[i];
+        if (i >= period) sum -= closes[i - period];
+        if (i >= period - 1) out[i] = sum / period;
+    }
+    return out;
+}
+
 /** Momentum: cierre − cierre de hace `period` barras; null antes. */
 export function momentumSeries(closes: readonly number[], period = 10): (number | null)[] {
     const out: (number | null)[] = new Array(closes.length).fill(null);

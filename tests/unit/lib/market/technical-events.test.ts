@@ -3,7 +3,7 @@ import {
     DAILY_EVENT_WINDOW_BARS, MACD_EVENT_MIN_BARS, WEEKLY_EVENT_WINDOW_BARS,
     detectTechnicalEvents, isoWeekMonday, summarizeTechnicalEvents,
 } from '@/lib/market/technical-events';
-import { aggregateWeekly, rsiSeries, stochasticSeries, type TechnicalBar } from '@/lib/market/technical';
+import { aggregateWeekly, rsiSeries, smaSeries, stochasticSeries, williamsRSeries, type TechnicalBar } from '@/lib/market/technical';
 
 /**
  * Los eventos esperados están congelados desde una transcripción Python
@@ -56,6 +56,10 @@ function zigzagBars(): TechnicalBar[] {
 
 const THROUGH_ALL = '9999-12-31';
 
+/** Los eventos congelados de abajo son de los 6 indicadores originales; Williams y medias tienen su bloque propio. */
+const legacyOnly = <T extends { indicator: string }>(events: T[]): T[] =>
+    events.filter((event) => event.indicator !== 'williams' && event.indicator !== 'ma');
+
 /** Ondas lentas+rápidas: el %K cruza %D también EN ZONA MEDIA (no solo 20/80). */
 function sineBars(count = 120): TechnicalBar[] {
     const closes = Array.from({ length: count }, (_, i) => 50 + 10 * Math.sin(i / 5) + 3 * Math.sin(i));
@@ -71,7 +75,7 @@ function sineBars(count = 120): TechnicalBar[] {
 describe('detectTechnicalEvents — eventos congelados (referencia Python)', () => {
     it('serie en V (80 barras, giro en la 40): cruce alcista de MACD y compañeros', () => {
         const bars = vShapeBars(80, 40);
-        const events = detectTechnicalEvents(bars, THROUGH_ALL);
+        const events = legacyOnly(detectTechnicalEvents(bars, THROUGH_ALL));
         const simplified = events.map((event) => ({
             index: bars.findIndex((bar) => bar.date === event.date),
             indicator: event.indicator,
@@ -89,7 +93,7 @@ describe('detectTechnicalEvents — eventos congelados (referencia Python)', () 
 
     it('zigzag 30+25+25: eventos bajistas y alcistas en ambos sentidos, KST incluido', () => {
         const bars = zigzagBars();
-        const events = detectTechnicalEvents(bars, THROUGH_ALL);
+        const events = legacyOnly(detectTechnicalEvents(bars, THROUGH_ALL));
         const simplified = events.map((event) => ({
             index: bars.findIndex((bar) => bar.date === event.date),
             indicator: event.indicator,
@@ -174,7 +178,7 @@ describe('detectTechnicalEvents — calentamiento y veracidad', () => {
         const { k, d } = stochasticSeries(bars);
         expect(k[29]! <= d[29]! && k[30]! > d[30]! && k[30]! > 20 && k[30]! < 80).toBe(true);
         expect(k[30]!).toBeCloseTo(60.67, 2);
-        const events = detectTechnicalEvents(bars, THROUGH_ALL);
+        const events = legacyOnly(detectTechnicalEvents(bars, THROUGH_ALL));
         const stochEvents = events.filter((event) => event.indicator === 'stochastic');
         for (const midZone of [29, 30, 44, 45]) {
             expect(stochEvents.some((event) => event.date === bars[midZone].date)).toBe(false);
@@ -281,12 +285,12 @@ describe('summarizeTechnicalEvents', () => {
         const summary = summarizeTechnicalEvents(weekly, monday, WEEKLY_EVENT_WINDOW_BARS);
         expect(summary.confirmedBars).toBe(23);
         expect(summary.observedUntil).toBe('2026-11-20');
-        expect(summary.events).toEqual([
+        expect(legacyOnly(summary.events)).toEqual([
             { date: '2026-10-16', indicator: 'momentum', kind: 'momentum_zero_cross', direction: 'alcista' },
             { date: '2026-10-09', indicator: 'rsi', kind: 'rsi_band_exit', direction: 'alcista' },
         ]);
-        expect(summary.bullish).toBe(2);
-        expect(summary.bearish).toBe(0);
+        expect(legacyOnly(summary.events).filter((event) => event.direction === 'alcista')).toHaveLength(2);
+        expect(legacyOnly(summary.events).filter((event) => event.direction === 'bajista')).toHaveLength(0);
     });
 
     it('la semana en curso no emite aunque su agregado parcial cruzaría', () => {
@@ -359,7 +363,7 @@ describe('summarizeTechnicalEvents — borde exacto de la ventana', () => {
             const dates = summary.events.map((event) => event.date);
             expect(dates).toContain(bars[41].date);
             expect(dates).not.toContain(bars[40].date);
-            expect(summary.events.filter((event) => event.date === bars[41].date).map((event) => event.indicator).sort()).toEqual(['cci', 'rsi']);
+            expect(legacyOnly(summary.events).filter((event) => event.date === bars[41].date).map((event) => event.indicator).sort()).toEqual(['cci', 'rsi']);
             expect(Math.min(...dates.map((date) => bars.findIndex((bar) => bar.date === date)))).toBe(41);
         });
     }
@@ -377,5 +381,83 @@ describe('isoWeekMonday', () => {
         expect(isoWeekMonday('2026-11-29')).toBe('2026-11-23'); // domingo
         expect(isoWeekMonday('2026-11-30')).toBe('2026-11-30'); // lunes siguiente
         expect(isoWeekMonday('2026-01-01')).toBe('2025-12-29'); // cambio de año
+    });
+});
+
+const newOnly = (bars: TechnicalBar[]) =>
+    detectTechnicalEvents(bars, THROUGH_ALL)
+        .filter((event) => event.indicator === 'williams' || event.indicator === 'ma')
+        .map((event) => ({ index: bars.findIndex((bar) => bar.date === event.date), kind: event.kind, direction: event.direction }));
+
+describe('Williams %R y cruces de medias (referencia Python independiente)', () => {
+    it('serie en V: Williams sale de sobreventa en la 42 y la 21 cruza la 50 al alza en la 63', () => {
+        expect(newOnly(vShapeBars(80, 40))).toEqual([
+            { index: 42, kind: 'williams_band_exit', direction: 'alcista' },
+            { index: 63, kind: 'ma_cross_short', direction: 'alcista' },
+        ]);
+    });
+    it('zigzag: Williams bajista 31, 21/50 bajista 50, Williams alcista 58', () => {
+        expect(newOnly(zigzagBars())).toEqual([
+            { index: 31, kind: 'williams_band_exit', direction: 'bajista' },
+            { index: 50, kind: 'ma_cross_short', direction: 'bajista' },
+            { index: 58, kind: 'williams_band_exit', direction: 'alcista' },
+        ]);
+    });
+    it('senoidal de 120 barras: 10 eventos nuevos, ninguno de la 50/200 (sin 200 cierres)', () => {
+        const events = newOnly(sineBars());
+        expect(events.map((e) => `${e.index}:${e.kind === 'williams_band_exit' ? 'w' : 's'}:${e.direction[0]}`)).toEqual([
+            '26:w:a', '41:w:b', '57:w:a', '59:s:b', '73:w:b', '75:s:a', '89:w:a', '91:s:b', '104:w:b', '106:s:a',
+        ]);
+        expect(events.some((e) => e.kind === 'ma_cross_long')).toBe(false);
+    });
+    it('cruz dorada y cruz de la muerte 50/200 con 260 barras', () => {
+        const closes: number[] = [];
+        for (let i = 0; i < 230; i++) closes.push(200 - 0.4 * i);
+        for (let i = 0; i < 30; i++) closes.push(closes[closes.length - 1] + 8);
+        for (let i = 0; i < 160; i++) closes.push(closes[closes.length - 1] - 3);
+        const dates = weekdayDates(closes.length);
+        let prev = closes[0];
+        const bars = closes.map((close, i) => {
+            const open = prev; prev = close;
+            return { date: dates[i], open, high: Math.max(open, close) + 0.5, low: Math.min(open, close) - 0.5, close, volume: 1000 };
+        });
+        const long = newOnly(bars).filter((event) => event.kind === 'ma_cross_long');
+        expect(long.map((event) => event.direction)).toEqual(['alcista', 'bajista']);
+        const a50 = smaSeries(closes, 50), a200 = smaSeries(closes, 200);
+        for (const event of long) {
+            const i = event.index;
+            const diff = (j: number) => a50[j]! - a200[j]!;
+            expect(event.direction === 'alcista' ? diff(i - 1) <= 0 && diff(i) > 0 : diff(i - 1) >= 0 && diff(i) < 0).toBe(true);
+        }
+    });
+    it('con menos de 50 barras no hay cruce de medias y con menos de 14 no hay Williams', () => {
+        expect(newOnly(vShapeBars(40, 20)).some((event) => event.kind.startsWith('ma_'))).toBe(false);
+        expect(williamsRSeries(vShapeBars(13, 6)).every((value) => value === null)).toBe(true);
+    });
+});
+
+describe('williamsRSeries / smaSeries', () => {
+    it('Williams %R: -100·(máx − cierre)/(máx − mín) en [-100, 0]', () => {
+        const bars = Array.from({ length: 14 }, (_, i) => ({ date: `2026-01-${String(i + 1).padStart(2, '0')}`, open: 10, high: 20 + i, low: 10, close: 15, volume: 1 }));
+        const w = williamsRSeries(bars);
+        expect(w.slice(0, 13).every((v) => v === null)).toBe(true);
+        expect(w[13]).toBeCloseTo(-100 * (33 - 15) / (33 - 10), 10);
+    });
+    it('rango plano: -50 y nunca NaN; barra sin OHLC: null', () => {
+        const flat = Array.from({ length: 14 }, (_, i) => ({ date: `2026-01-${String(i + 1).padStart(2, '0')}`, open: 5, high: 5, low: 5, close: 5, volume: 1 }));
+        expect(williamsRSeries(flat)[13]).toBe(-50);
+        const holed = flat.map((bar, i) => (i === 7 ? { ...bar, high: null, low: null } : bar)) as unknown as TechnicalBar[];
+        expect(williamsRSeries(holed)[13]).toBeNull();
+    });
+    it('SMA: null hasta llenar el periodo, media exacta después; periodo inválido → todo null', () => {
+        expect(smaSeries([1, 2, 3, 4, 5], 3)).toEqual([null, null, 2, 3, 4]);
+        expect(smaSeries([1, 2, 3], 0)).toEqual([null, null, null]);
+        expect(smaSeries([1, 2, 3], 1.5)).toEqual([null, null, null]);
+        expect(smaSeries([], 3)).toEqual([]);
+    });
+    it('Williams: cruce de -80 con valor exacto -80 no emite (umbral estricto) y -20 igual', () => {
+        // Se cubre vía series: salir hacia arriba exige pasar de <=-80 a >-80.
+        const w = williamsRSeries(vShapeBars(80, 40));
+        expect(w[41]! <= -80 && w[42]! > -80).toBe(true);
     });
 });

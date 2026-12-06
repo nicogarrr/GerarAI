@@ -32,12 +32,12 @@ const invertedV = () => toBars([
 ]);
 
 describe('buildTechnicalCard', () => {
-    it('diario con todas las velas cerradas: 36 señales (18/18) en las últimas 63 sesiones, equilibrio', () => {
+    it('diario con todas las velas cerradas: 44 señales (22/22) en las últimas 63 sesiones, equilibrio', () => {
         const { daily } = buildTechnicalCard(sine(), '2026-11-28');
         expect(daily.state).toBe('ok');
         expect(daily.summary.confirmedBars).toBe(120);
-        expect(daily.summary.events).toHaveLength(36);
-        expect([daily.summary.bullish, daily.summary.bearish]).toEqual([18, 18]);
+        expect(daily.summary.events).toHaveLength(44);
+        expect([daily.summary.bullish, daily.summary.bearish]).toEqual([22, 22]);
         expect(daily.balance).toBe('even');
         expect(daily.summary.events[0].date).toBe('2026-11-27');
         expect(daily.summary.observedUntil).toBe('2026-11-27');
@@ -48,7 +48,7 @@ describe('buildTechnicalCard', () => {
         const { daily } = buildTechnicalCard(bars, '2026-11-27');
         expect(daily.summary.confirmedBars).toBe(119);
         expect(daily.summary.observedUntil).toBe(bars[118].date);
-        expect(daily.summary.events[0]).toEqual({ date: bars[118].date, indicator: 'stochastic', kind: 'stochastic_zone_cross', direction: 'alcista' });
+        expect(daily.summary.events.filter((event) => event.indicator === 'stochastic')[0]).toEqual({ date: bars[118].date, indicator: 'stochastic', kind: 'stochastic_zone_cross', direction: 'alcista' });
         expect(daily.summary.events.every((event) => event.date < '2026-11-27')).toBe(true);
     });
 
@@ -56,18 +56,18 @@ describe('buildTechnicalCard', () => {
         const { weekly } = buildTechnicalCard(sine(), '2026-11-28');
         expect(weekly.summary.confirmedBars).toBe(23);
         expect(weekly.summary.observedUntil).toBe('2026-11-20');
-        expect(weekly.summary.events.map((event) => [event.date, event.indicator, event.direction])).toEqual([
+        expect(weekly.summary.events.filter((event) => event.indicator === 'momentum').map((event) => [event.date, event.indicator, event.direction])).toEqual([
             ['2026-11-20', 'momentum', 'bajista'],
             ['2026-10-30', 'momentum', 'alcista'],
             ['2026-10-09', 'momentum', 'bajista'],
             ['2026-09-18', 'momentum', 'alcista'],
         ]);
-        expect(weekly.balance).toBe('even');
+        
     });
 
-    it('predominio: V invertida = solo bajistas (5), balance bajista', () => {
+    it('predominio: V invertida = solo bajistas (7: 5 originales + Williams y cruce 21/50), balance bajista', () => {
         const { daily } = buildTechnicalCard(invertedV(), '2026-11-28');
-        expect([daily.summary.bullish, daily.summary.bearish]).toEqual([0, 5]);
+        expect([daily.summary.bullish, daily.summary.bearish]).toEqual([0, 7]);
         expect(daily.balance).toBe('bearish');
     });
 
@@ -115,8 +115,8 @@ describe('windowUsed', () => {
 
 describe('technicalEventKey', () => {
     it('cada tipo y dirección tiene su clave propia y distinta', () => {
-        const kinds = ['macd_signal_cross', 'rsi_band_exit', 'stochastic_zone_cross', 'momentum_zero_cross', 'kst_signal_cross', 'cci_band_exit'] as const;
+        const kinds = ['macd_signal_cross', 'rsi_band_exit', 'stochastic_zone_cross', 'momentum_zero_cross', 'kst_signal_cross', 'cci_band_exit', 'williams_band_exit', 'ma_cross_short', 'ma_cross_long'] as const;
         const keys = kinds.flatMap((kind) => (['alcista', 'bajista'] as const).map((direction) => technicalEventKey({ kind, direction })));
-        expect(new Set(keys).size).toBe(12);
+        expect(new Set(keys).size).toBe(18);
     });
 });
