@@ -28,7 +28,7 @@ import re
 import unicodedata
 from decimal import Decimal
 
-from app.services.broker_import.common import SkipLedger, file_decimal_mark, number_or_none
+from app.services.broker_import.common import SkipLedger, amount_matches, file_decimal_mark, number_or_none
 from app.services.transaction_import_service import (
     _ISIN_RE,
     _MAX_NUMERIC_20_2,
@@ -202,6 +202,18 @@ class DegiroTransactionsParser:
                 )
                 continue
 
+            # Contraste de coste: Valor local (col. 10) debe cuadrar con
+            # |numero| x precio. Sin cuadre o sin Valor local no se importa un
+            # coste sin contrastar.
+            local_value = number_or_none(_cell(row, 9), mark)
+            if local_value is None or not amount_matches(abs(qty) * price, abs(local_value), Decimal(0)):
+                skipped.add(
+                    "price",
+                    "Valor local ausente o que no cuadra con numero x precio: "
+                    "no se importa un coste sin contrastar, revisala y anadela a mano",
+                    row_idx,
+                )
+                continue
             fee_raw = number_or_none(_cell(row, 14), mark)
             if fee_raw is None and _cell(row, 14):
                 errors.append(

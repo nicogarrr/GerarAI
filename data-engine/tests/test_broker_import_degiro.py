@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+from decimal import Decimal
 
 from app.services.broker_import import detect_broker_parser
 from app.services.transaction_import_service import TransactionImportService
@@ -65,7 +66,16 @@ def _tx(
     tccy="EUR",
     oid="o-1",
     fx="",
+    local=None,
 ):
+    if local is None:
+        try:
+            value = -abs(Decimal(qty.replace(",", ".") or "0")) * Decimal(price.replace(",", ".") or "0")
+            local = f"{value:.4f}"
+        except Exception:  # noqa: BLE001 - fila de prueba con numeros rotos a proposito
+            local = "0"
+        if "," in price + qty:
+            local = local.replace(".", ",")
     return [
         date,
         "14:02",
@@ -76,14 +86,14 @@ def _tx(
         qty,
         price,
         pccy,
-        "-8.85",
+        local,
         pccy,
-        "-8.85",
+        local,
         pccy,
         fx,
         fee,
         fccy,
-        "-8.85",
+        local,
         tccy,
         oid,
     ]
@@ -402,3 +412,19 @@ def test_transactions_fee_range_and_unreadable_fee_are_errors():
         and "no numericos" in junk.errors[0].message
         and junk.valid_rows_count == 0
     )
+
+
+def test_transactions_local_value_must_match_number_times_price():
+    # numero x precio = 100; tolerancia 0,02 + 0,5% = 0,52 (limites literales)
+    ok = _preview(
+        TX_HEADER,
+        [_tx(qty="1", price="100", local="-100.52"), _tx(qty="1", price="100", local="-99.48", oid="b")],
+    )
+    assert ok.valid_rows_count == 2
+    for bad, oid in (("-100.53", "c"), ("-99.47", "d"), ("", "e"), ("abc", "f"), ("-500", "g")):
+        res = _preview(TX_HEADER, [_tx(qty="1", price="100", local=bad, oid=oid)])
+        assert res.valid_rows_count == 0 and res.success and not res.errors
+        assert "no se importa un coste sin contrastar" in _warn(res)
+    # venta: valor local positivo
+    sell = _preview(TX_HEADER, [_tx(qty="-2", price="50", local="100")])
+    assert sell.preview_items[0].action == "sell"
