@@ -167,6 +167,8 @@ def test_la_tesis_cita_la_fuente_y_marca_metodologia(db):
     assert DAMODARAN_URL in text and "https://doi.org/10.1016/0304-405x(94)00798-6" in text
     assert "Múltiplo EV/ventas del segmento launch 3,57" in text
     assert "Descuento de holding 0,13" in text
+    # La etiqueta de estado va primero entre parentesis (no solo la nota).
+    assert "launch 3,57 (metodología, no dato de mercado propio; múltiplo EV/ventas sectorial" in text
     # NAV = (199,042M + 402,757M) x 3,57 - deuda neta (-100M) = 2.248,6M; / 500M acciones; x (1 - 0,13)
     nav_ps = (601_799_000 * 3.57 + 100_000_000) / 500_000_000
     assert result["trace"]["sotp"]["value_per_share"] == pytest.approx(nav_ps)
@@ -179,3 +181,16 @@ def test_sin_metodologia_el_sotp_sigue_sin_dato(db):
     result = ValuationService().value_company(db, company)
     assert result["status"] != "ok"
     assert "holding_company_discount" in result["missing_inputs"]
+
+
+def test_hechos_ajenos_a_la_metodologia_no_se_etiquetan_como_metodologia(db):
+    company = _company(db)
+    _seed(db, company)
+    for seg in ("launch", "space_systems"):
+        _fact(db, company, f"segment_{seg}_operating_metric", 100, source_type="SEC")
+        _fact(db, company, f"segment_{seg}_valuation_multiple", 4, unit="x", source_type="SEC")
+    _fact(db, company, "holding_company_discount", 0.1, unit="decimal", source_type="SEC")
+    result = ValuationService().value_company(db, company)
+    assert result["status"] == "ok"
+    assert result["trace"]["holding_discount_source"] == "financial_facts"
+    assert not [i for i in result.get("estimated_inputs") or [] if i.get("status") == "metodologia"]
