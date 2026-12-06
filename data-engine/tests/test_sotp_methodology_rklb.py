@@ -91,9 +91,15 @@ def test_escribe_metrica_operativa_multiplo_y_descuento_con_fuente(db):
     assert multiple.fiscal_year == 2026 and multiple.period == "2026-01-01:FY"
     doc = db.get(Document, multiple.source_id)
     assert doc.source_url == DAMODARAN_URL and doc.metadata_["methodology"] is True
+    # URLs fijadas en literal: una constante cambiada no puede pasar con el test.
+    literal = "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/psdata.html"
+    assert doc.source_url == literal and doc.metadata_["source_url"] == literal
     (discount,) = _facts(db, company, "holding_company_discount")
     assert discount.value == Decimal("0.13")
-    assert "Berger" in db.get(Document, discount.source_id).metadata_["source_name"]
+    discount_doc = db.get(Document, discount.source_id)
+    assert "Berger" in discount_doc.metadata_["source_name"]
+    berger = "https://doi.org/10.1016/0304-405x(94)00798-6"
+    assert discount_doc.source_url == berger and discount_doc.metadata_["source_url"] == berger
 
 
 def test_es_idempotente_y_no_pisa(db):
