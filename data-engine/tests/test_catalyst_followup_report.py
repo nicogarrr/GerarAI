@@ -123,3 +123,53 @@ def test_ventana_de_resultados_frontera_exacta():
         assert bool(mod._candidates(item, due, pool)) is ok, d
     assert mod._candidates({"date": "2026-11-10", "source": "official_catalyst"}, due,
                            {**pool, "hechos": [{"fecha": "2026-11-10"}]}) == []
+
+
+def test_ventana_de_dividendos_frontera_exacta_y_estimada():
+    due = date(2026, 11, 10)
+    for estimated, span in [(False, 3), (True, 7)]:
+        item = {"date": "2026-11-10", "source": "dividend_calendar", "estimated": estimated}
+        for off, ok in [(-span, True), (-span - 1, False), (span, True), (span + 1, False)]:
+            d = date.fromordinal(due.toordinal() + off).isoformat()
+            pool = {"documentos": [], "hechos": [], "dividendos": [{"fecha": d}]}
+            assert bool(mod._candidates(item, due, pool)) is ok, (estimated, off)
+    # un dividendo no es candidata de un item de resultados y viceversa
+    pool = {"documentos": [], "hechos": [{"fecha": "2026-11-10"}], "dividendos": [{"fecha": "2026-11-10"}]}
+    assert mod._candidates({"source": "dividend_cadence"}, due, pool) == pool["dividendos"]
+    assert mod._candidates({"source": "earnings_cadence"}, due, pool) == pool["hechos"]
+
+
+def test_solo_cuentan_hechos_sec_reportados_y_el_filtro_explicito_de_tenant():
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    from app.core.database import _scope_tenant_queries
+
+    init_db()
+    with SessionLocal() as db:
+        t1, t2 = _tenant(db, "cs1"), _tenant(db, "cs2")
+        co = _company(db)
+        db.add_all([
+            Document(company_id=co.id, tenant_id=t1, title="10-Q falso", source_type="IR",
+                     published_at=datetime(2026, 11, 10, tzinfo=UTC)),
+            FinancialFact(company_id=co.id, tenant_id=t1, metric="m", value=Decimal(1), period="Q",
+                          source_type="manual", is_reported=True, filed=date(2026, 11, 10)),
+            FinancialFact(company_id=co.id, tenant_id=t1, metric="m2", value=Decimal(1), period="Q",
+                          source_type="SEC", is_reported=False, filed=date(2026, 11, 10)),
+            _tv(co.id, t1, [
+                {"label": "a", "date": "2026-11-10", "source": "earnings_calendar"},
+                {"label": "lejos", "date": "2031-01-01", "source": "earnings_calendar"},
+            ]),
+            _tv(co.id, t2, [{"label": "b", "date": "2026-11-10", "source": "earnings_calendar"}], n=2),
+        ])
+        db.commit()
+    event.remove(Session, "do_orm_execute", _scope_tenant_queries)
+    try:
+        with SessionLocal() as db:
+            db.info["tenant_id"] = t1
+            rep = catalyst_followup_report(db, today=TODAY)
+    finally:
+        event.listen(Session, "do_orm_execute", _scope_tenant_queries)
+    assert rep["items"] == 2 and rep["tesis"] == 1
+    assert rep["por_clase"]["vencido_sin_evidencia"] == 1 and rep["por_clase"]["vencido_con_candidata"] == 0
+    assert rep["fechas"]["a_mas_de_800_dias"] == 1
