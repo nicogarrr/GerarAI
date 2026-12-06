@@ -18,6 +18,8 @@ regexes = [
   'synthetic-secret-for-tests-0123456789abcdef',
   # Claves de campo de guidance/estimate ("guidance.revenue.fy2026"): nombres de dato, no secretos.
   '''^(guidance|estimate)\.[a-z_]+\.(fy|q[1-4]_)?\d{4}$''',
+  # Contrasena ficticia del test de redaccion de errores del backfill (no es una credencial).
+  'hunter2-SECRETO-9f3a',
   # JWT de ejemplo de jwt.io (sub 1234567890, firma ficticia) usado por el test de redaccion.
   'eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcDEF123_-xyz',
 ]

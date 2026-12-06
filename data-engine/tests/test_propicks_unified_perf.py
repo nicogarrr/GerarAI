@@ -297,6 +297,7 @@ def test_latest_pb_lateral_without_tenant_keeps_id_tiebreak():
 
 
 def test_latest_pb_lateral_returns_rows_by_company():
+    # nosemgrep: gerarai-orm-fake-simplenamespace -- filas de resultado de una consulta SQL falsa; company_id es solo el valor devuelto, sin scoping que probar
     rows = [SimpleNamespace(company_id=1, id=10), SimpleNamespace(company_id=2, id=20)]
     calls = []
 
@@ -367,6 +368,7 @@ def test_latest_prices_postgres_branch(monkeypatch):
         def all(self):
             return self.data
 
+    # nosemgrep: gerarai-orm-fake-simplenamespace -- filas de resultado de una consulta SQL falsa; company_id es solo el valor devuelto, sin scoping que probar
     rows = [SimpleNamespace(company_id=1, id=5)]
 
     class FakeDb:

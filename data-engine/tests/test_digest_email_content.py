@@ -56,6 +56,7 @@ def test_digest_english_labels():
 
 
 def test_notification_service_uses_digest_template():
+    # nosemgrep: gerarai-orm-fake-simplenamespace -- el renderer del email solo lee atributos de la alerta; no hay consulta ni gate de tenant que ejecutar
     alert = SimpleNamespace(
         alert_type="daily_digest",
         metadata_={
