@@ -39,6 +39,24 @@ def test_check_report_marks_the_failed_validation(xml, reason):
     assert service.error_reason(exc.value) == reason
 
 
+@pytest.mark.parametrize("bad_date", ["not-a-date", "2026-13-45", "20261345"])
+def test_unparseable_report_date_maps_to_dates_differ(monkeypatch, bad_date):
+    # validate_flex_xml rechaza antes una fecha ilegible (incomplete_or_pending); se anula para
+    # fijar la rama defensiva de check_report que convierte el ValueError de parseo.
+    monkeypatch.setattr(service, "validate_flex_xml", lambda xml: [])
+    with pytest.raises(service.SyncError) as exc:
+        service.check_report(report(position_date=bad_date), "U123456")
+    assert exc.value.kind == "report"
+    assert exc.value.reason == "dates_differ"
+
+
+def test_reason_vocabulary_is_exactly_these_seven():
+    assert service.ERROR_REASONS == frozenset({
+        "too_large", "incomplete_or_pending", "account_or_date_mismatch", "missing_sections",
+        "missing_report_date", "dates_differ", "statement_older",
+    })
+
+
 def test_older_statement_has_its_own_reason(db):
     save(db)
     row = service.connection(db)
