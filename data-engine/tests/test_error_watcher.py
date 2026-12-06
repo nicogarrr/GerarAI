@@ -191,6 +191,82 @@ def test_classify_none_route_and_message_markers():
     assert not ew.is_external_provider_error("X", "error 4290", "")
 
 
+WORKER_TB = (
+    'Traceback (most recent call last):\n'
+    '  File "/app/app/workers/dramatiq_app.py", line 4930, in refresh_macro_news\n'
+    '    service.ingest_news_result(db, result)\n'
+    '  File "/usr/lib/site-packages/psycopg/cursor.py", line 100, in execute\n'
+    'psycopg.errors.IdleInTransactionSessionTimeout: terminating connection due to idle-in-transaction timeout'
+)
+# Como queda en error_events: recortado, solo frames de librerias.
+TRUNCATED_TB = (
+    'Traceback (most recent call last):\n'
+    '  File "/usr/lib/site-packages/sqlalchemy/engine/base.py", line 1964, in _exec_single_context\n'
+    '  File "/usr/lib/site-packages/psycopg/cursor.py", line 100, in execute\n'
+    'psycopg.errors.IdleInTransactionSessionTimeout: terminating connection due to idle-in-transaction timeout'
+)
+EV5007_MSG = (
+    "terminating connection due to idle-in-transaction timeout "
+    "INSERT INTO documents (company_id, title, source_type, source_url, storage_uri, publ"
+)
+
+
+def test_classify_ev5007_real_truncated_traceback_is_logica():
+    for error_type in ("IdleInTransactionSessionTimeout", "InternalError"):
+        assert (
+            ew.classify(
+                component="worker",
+                route="actor:refresh_macro_news",
+                error_type=error_type,
+                message=EV5007_MSG,
+                traceback=TRUNCATED_TB,
+            )
+            == "LOGICA"
+        )
+
+
+def test_classify_txn_lifecycle_with_own_frame_beats_negocio_words():
+    assert (
+        ew.classify(
+            component="worker",
+            route="send_digest",
+            error_type="InternalError",
+            message="idle-in-transaction timeout, provider cost insert",
+            traceback=WORKER_TB,
+        )
+        == "LOGICA"
+    )
+
+
+def test_classify_txn_lifecycle_contrasts_stay_negocio_or_silent():
+    actor = dict(component="worker", route="actor:refresh_macro_news", traceback=TRUNCATED_TB)
+    assert ew.classify(**actor, error_type="InternalError", message="disk full") == "NEGOCIO"
+    assert ew.classify(**actor, error_type="InternalError", message="connection refused") == "NEGOCIO"
+    assert ew.classify(**actor, error_type="OperationalError", message=EV5007_MSG) == "NEGOCIO"
+    assert ew.classify(**actor, error_type="ReadTimeout", message=EV5007_MSG) is None
+    # sin ser actor ni tener frame propio: no hay defecto atribuible
+    assert (
+        ew.classify(
+            component="worker",
+            route="/api/x",
+            error_type="InternalError",
+            message=EV5007_MSG,
+            traceback=TRUNCATED_TB,
+        )
+        == "NEGOCIO"
+    )
+    assert (
+        ew.classify(
+            component="front",
+            route="actor:x",
+            error_type="InternalError",
+            message=EV5007_MSG,
+            traceback="at f (./components/a.tsx:1:1)",
+        )
+        == "NEGOCIO"
+    )
+
+
 # --- reglas ---------------------------------------------------------------------------------
 
 

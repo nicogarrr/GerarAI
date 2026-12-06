@@ -100,6 +100,24 @@ _LOGICA_TYPES = frozenset(
     {"TypeError", "KeyError", "AttributeError", "IndexError", "ZeroDivisionError", "ValidationError"}
 )
 _FRONT_LOGICA_TYPES = frozenset({"TypeError", "ReferenceError", "RangeError", "RenderError"})
+
+# Ciclo de vida de transaccion por codigo propio (EV-5007). Defecto, no pico de negocio.
+# OperationalError queda fuera a proposito: una caida real de la BD no abre hotfix.
+_TXN_LIFECYCLE_TYPES = frozenset(
+    {
+        "IdleInTransactionSessionTimeout",
+        "InFailedSqlTransaction",
+        "PendingRollbackError",
+        "InvalidRequestError",
+        "InternalError",
+    }
+)
+_TXN_LIFECYCLE_MESSAGE = re.compile(
+    r"idle.in.transaction|current transaction is aborted|pending rollback"
+    r"|rolled back due to a previous exception|terminating connection due to"
+    r"|connection (?:was )?(?:closed|terminated|aborted)",
+    re.IGNORECASE,
+)
 _EXTERNAL_TYPES = frozenset(
     {
         "ConnectError",
@@ -153,12 +171,30 @@ def _has_own_frame(component: str, traceback: str) -> bool:
     return False
 
 
+def is_txn_lifecycle_error(error_type: str, message: str) -> bool:
+    if error_type == "IdleInTransactionSessionTimeout":
+        return True
+    return error_type in _TXN_LIFECYCLE_TYPES and bool(_TXN_LIFECYCLE_MESSAGE.search(message))
+
+
+def _is_own_code(component: str, route: str | None, traceback: str) -> bool:
+    # Un actor ES codigo de app: error_events recorta el traceback a 8000
+    # caracteres y puede no conservar frames /app/ (EV-5007).
+    if component == "worker" and (route or "").startswith("actor:"):
+        return True
+    return _has_own_frame(component, traceback)
+
+
 def classify(
     *, component: str, route: str | None, error_type: str, message: str, traceback: str
 ) -> str | None:
     """LOGICA, NEGOCIO, o None si es un error de proveedor externo (sin aviso)."""
     if is_external_provider_error(error_type, message, traceback):
         return None
+    if component != "front" and is_txn_lifecycle_error(error_type, message) and _is_own_code(
+        component, route, traceback
+    ):
+        return LOGICA
     lowered_route = (route or "").lower()
     if any(word in lowered_route for word in _NEGOCIO_ROUTE_WORDS) or _NEGOCIO_MESSAGE.search(message):
         return NEGOCIO
