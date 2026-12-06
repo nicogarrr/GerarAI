@@ -327,3 +327,47 @@ def test_emisor_us_en_usd_sigue_usando_el_ticker() -> None:
 
     load_consensus(_db(), _listed("ACME", "NASDAQ", "USD"), loader=spy)
     assert asked == ["ACME"]
+
+
+# --------------------------------------- ramas del ISIN (seguimiento #6958)
+def _spy_for(asked: list[str]):
+    def spy(symbol: str) -> Any:
+        asked.append(symbol)
+        return None
+
+    return spy
+
+
+def test_isin_revisado_con_divisa_coincidente_consulta_el_simbolo_del_listado() -> None:
+    asked: list[str] = []
+    company = SimpleNamespace(
+        id=COMPANY_ID, ticker="BFIT", exchange="", currency="EUR", isin="NL0011872650"
+    )
+    load_consensus(_db(), company, loader=_spy_for(asked))
+    assert asked == ["BFIT.AS"]
+
+
+def test_isin_revisado_con_divisa_discordante_no_consulta() -> None:
+    asked: list[str] = []
+    company = SimpleNamespace(
+        id=COMPANY_ID, ticker="BFIT", exchange="NASDAQ", currency="USD", isin="NL0011872650"
+    )
+    assert load_consensus(_db(), company, loader=_spy_for(asked)) is None
+    assert asked == []
+
+
+@pytest.mark.parametrize("isin", [None, "", "  ", "XX0000000000"])
+def test_isin_ausente_o_no_revisado_cae_a_la_regla_de_bolsa(isin) -> None:
+    asked: list[str] = []
+    company = SimpleNamespace(
+        id=COMPANY_ID, ticker="IBG", exchange="BME", currency="EUR", isin=isin
+    )
+    load_consensus(_db(), company, loader=_spy_for(asked))
+    assert asked == ["IBG.MC"]
+
+
+def test_yahoo_symbol_tolera_company_sin_atributo_isin() -> None:
+    from app.services.propicks_price_service import yahoo_symbol
+
+    company = SimpleNamespace(ticker="IBG", exchange="BME", currency="EUR")
+    assert yahoo_symbol(company) == "IBG.MC"

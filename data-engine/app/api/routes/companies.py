@@ -154,7 +154,9 @@ ROUTE_BUDGET_SECONDS = 13.0
 
 
 @router.get("/{ticker}/analyst-targets", response_model=AnalystTargets)
-async def company_analyst_targets(ticker: str, press: bool = False) -> AnalystTargets:
+async def company_analyst_targets(
+    ticker: str, press: bool = False, db: Session = Depends(get_db)
+) -> AnalystTargets:
     """Per-firm analyst price targets (Yahoo Finance via yfinance, free and
     unofficial). Every row carries its source and date; a failed or empty
     source is reported as such, never filled in. Tickers without coverage on
@@ -168,7 +170,25 @@ async def company_analyst_targets(ticker: str, press: bool = False) -> AnalystTa
     import time as _time
 
     deadline = _time.monotonic() + ROUTE_BUDGET_SECONDS
-    result = await analyst_targets_service.get(ticker, press=press, deadline=deadline)
+    # Yahoo resuelve el ticker pelado en la linea US (IBG, BME, devolvia el
+    # homonimo americano): se consulta el simbolo del LISTADO REAL de la
+    # empresa guardada. Sin simbolo seguro, sin consenso; ticker desconocido
+    # para la base: comportamiento anterior.
+    query_symbol = ticker
+    company = resolve_company(db, ticker)
+    if company is not None:
+        from app.services.propicks_price_service import yahoo_symbol
+
+        query_symbol = yahoo_symbol(company) or ""
+        if not query_symbol:
+            return AnalystTargets(
+                symbol=ticker.strip().upper(),
+                status="empty",
+                fetched_at=int(_time.time()),
+                note="Sin simbolo seguro del listado: no se consulta el ticker pelado.",
+                note_code="no_targets",
+            )
+    result = await analyst_targets_service.get(query_symbol, press=press, deadline=deadline)
     if result.status != "empty":
         return result
     # Listado revisado (mapa de fundamentales no oficiales): si Yahoo no
