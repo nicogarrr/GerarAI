@@ -68,7 +68,7 @@ def _lane_predicado(lane: str):
     el predicado de un indice parcial (0125), y la clave del ->> tambien va
     en linea por el mismo motivo."""
     assert lane in _NEWS_LANES_INDEXADOS
-    # nosemgrep: gerarai-sql-injection -- lane sale del Literal fijo de la ruta (assert arriba), nunca de entrada libre.
+    # nosemgrep: gerarai-sql-injection, python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- lane sale del Literal fijo de la ruta (assert arriba), nunca de entrada libre.
     return sa.text(f"{_NEWS_LANE_FRAGMENTO} = '{lane}'")
 
 

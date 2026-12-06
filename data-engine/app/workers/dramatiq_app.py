@@ -3965,7 +3965,7 @@ _GDELT_COMPANY_CACHE_TTL = {"tracked": 20 * 60, "all": 5 * 3600}
 def _gdelt_company_cache_key(scope: str, query: str, max_records: int) -> str:
     import hashlib
 
-    digest = hashlib.sha1(f"{query}|{max_records}".encode()).hexdigest()
+    digest = hashlib.sha1(f"{query}|{max_records}".encode(), usedforsecurity=False).hexdigest()
     return f"gdelt:company:{scope}:{digest}"
 
 

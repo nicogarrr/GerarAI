@@ -34,6 +34,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/minio /usr/bin/minio
 # Como la imagen oficial: root, para conservar los permisos del volumen existente.
+# Riesgo aceptado (hallazgo de escaneo: USER no root): servicio SOLO de desarrollo local, el
+# volumen /data ya existe con propietario root y un USER distinto romperia sus permisos; el
+# servicio esta en migracion a Garage. Revisar si deja de ser solo local.
 VOLUME ["/data"]
 EXPOSE 9000 9001
 ENTRYPOINT ["/usr/bin/minio"]
