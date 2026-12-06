@@ -19,6 +19,7 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
 
 import AlertsManager from '@/components/alerts/AlertsManager';
 import { menuItem } from './alerts-menu';
+import { toast } from 'sonner';
 import type { Alert } from '@/lib/actions/alerts.actions';
 
 const make = (id: number, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
@@ -168,5 +169,28 @@ describe('reglas de invalidación de tesis', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Invalidación de tesis' }));
         expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
         expect(screen.getByTestId('alert-row')).toHaveTextContent('BKNG');
+    });
+});
+
+describe('recargas tras mutación', () => {
+    it('silenciar una regla conserva la búsqueda y el filtro de la lista', async () => {
+        await load();
+        // La recarga tarda como en red: si desmonta la lista, el estado se pierde.
+        api.getUserAlertsResult.mockImplementationOnce(
+            () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, alerts: many }), 30)),
+        );
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T01' } });
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T01 · 3 alertas');
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T01' }));
+        fireEvent.click(await menuItem('Silenciar'));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Silenciar' }));
+
+        await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        await waitFor(() => expect(api.getUserAlertsResult.mock.calls.length).toBeGreaterThanOrEqual(2));
+        // La recarga posterior no tumba la lista: búsqueda y contenido se conservan.
+        expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T01');
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T01 · 3 alertas');
     });
 });

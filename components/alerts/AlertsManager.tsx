@@ -392,8 +392,11 @@ function AlertsManager() {
     const [analysisData, setAnalysisData] = useState<AlertAnalysisRead | null>(null);
     const [analysisError, setAnalysisError] = useState<string | null>(null);
 
-    const loadAlerts = async () => {
-        setLoading(true);
+    // Tras una mutación (alta, edición, silencio, borrado) la recarga va en
+    // segundo plano: el spinner desmontaría la lista y el usuario perdería
+    // filtro, búsqueda y página que tuviera aplicados.
+    const loadAlerts = async (background = false) => {
+        if (!background) setLoading(true);
         setLoadError(null);
         try {
             // getUserAlertsResult resuelve la causa en servidor, donde el
@@ -428,7 +431,7 @@ function AlertsManager() {
             // su toast: no tienen otro feedback visible.
             setLoadError({ message: cardT('common.states.alertsLoadError'), cause: 'unknown' });
         } finally {
-            setLoading(false);
+            if (!background) setLoading(false);
         }
     };
 
@@ -528,7 +531,7 @@ function AlertsManager() {
                     value: '',
                 },
             });
-            loadAlerts();
+            loadAlerts(true);
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
             if (classifyError(error) === 'offline') {
@@ -562,7 +565,7 @@ function AlertsManager() {
             await updateAlert(editing._id, input);
             setEditing(null);
             setEditData(null);
-            await loadAlerts();
+            await loadAlerts(true);
             toast.success(ti('alerts.toast.updated'));
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
@@ -585,7 +588,7 @@ function AlertsManager() {
         setSnoozing(snoozeTarget._id);
         try {
             await setAlertSnooze(snoozeTarget._id, until);
-            await loadAlerts();
+            await loadAlerts(true);
             setSnoozeTarget(null);
             toast.success(ti('alerts.toast.snoozed', { date: f.formatUserDate(snoozeDate) }));
         } catch (error) {
@@ -601,7 +604,7 @@ function AlertsManager() {
         setSnoozing(alert._id);
         try {
             await setAlertSnooze(alert._id, null);
-            await loadAlerts();
+            await loadAlerts(true);
             toast.success(ti('alerts.toast.reactivated'));
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
@@ -621,7 +624,7 @@ function AlertsManager() {
         setDeleting(alertId);
         try {
             await deleteAlert(alertId);
-            await loadAlerts();
+            await loadAlerts(true);
             toast.success(ti('alerts.toast.deleted'));
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
