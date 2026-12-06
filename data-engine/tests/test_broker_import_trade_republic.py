@@ -382,3 +382,22 @@ def test_cash_and_portfolio_skips_use_different_reasons():
     assert "no es una operacion de cartera" in _warn_text(cash) and "a mano" not in _warn_text(cash)
     port = _preview(_row(date="2026-01-09", category="TRADING", type="SPINOFF", transaction_id="z2"))
     assert "a mano" in _warn_text(port) and "no es una operacion de cartera" not in _warn_text(port)
+
+
+def test_unreadable_amount_or_fee_is_an_error_not_a_silent_zero():
+    bad_fee = _preview(_buy(fee="abc"))
+    assert bad_fee.valid_rows_count == 0 and bad_fee.errors[0].field == "fee"
+    bad_amount = _preview(_buy(amount="abc", transaction_id="u2"))
+    assert bad_amount.valid_rows_count == 0 and bad_amount.errors[0].field == "amount"
+    assert not bad_amount.warnings
+    bad_div = _preview(
+        _row(
+            date="2026-06-01",
+            category="CASH",
+            type="DIVIDEND",
+            symbol=ISIN_A,
+            amount="x",
+            transaction_id="u3",
+        )
+    )
+    assert bad_div.errors[0].field == "amount"

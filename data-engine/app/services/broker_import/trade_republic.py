@@ -137,6 +137,11 @@ class TradeRepublicParser:
                 continue
 
             amount = number_or_none(get("amount"), mark)
+            if amount is None and get("amount"):
+                errors.append(
+                    RowValidationError(row_number=row_idx, field="amount", message="Importe no numerico")
+                )
+                continue
             if amount is None or amount == 0:
                 skipped.add(
                     "amount",
@@ -148,6 +153,11 @@ class TradeRepublicParser:
             if is_trade:
                 shares, price = number_or_none(get("shares"), mark), number_or_none(get("price"), mark)
                 fee = number_or_none(get("fee"), mark)
+                if fee is None and get("fee"):
+                    errors.append(
+                        RowValidationError(row_number=row_idx, field="fee", message="Comision no numerica")
+                    )
+                    continue
                 if shares is None or price is None or abs(shares) < _MIN_STORED_QUANTITY or price <= 0:
                     errors.append(
                         RowValidationError(
