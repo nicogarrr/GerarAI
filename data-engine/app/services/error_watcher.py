@@ -114,8 +114,7 @@ _TXN_LIFECYCLE_TYPES = frozenset(
 )
 _TXN_LIFECYCLE_MESSAGE = re.compile(
     r"idle.in.transaction|current transaction is aborted|pending rollback"
-    r"|rolled back due to a previous exception|terminating connection due to"
-    r"|connection (?:was )?(?:closed|terminated|aborted)",
+    r"|rolled back due to a previous exception",
     re.IGNORECASE,
 )
 _EXTERNAL_TYPES = frozenset(

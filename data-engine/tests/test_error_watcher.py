@@ -267,6 +267,63 @@ def test_classify_txn_lifecycle_contrasts_stay_negocio_or_silent():
     )
 
 
+_ACTOR = dict(component="worker", route="actor:x", traceback=TRUNCATED_TB)
+
+
+@pytest.mark.parametrize(
+    ("error_type", "message"),
+    [
+        ("InternalError", "terminating connection due to idle-in-transaction timeout"),
+        ("InFailedSqlTransaction", "current transaction is aborted, commands ignored until end of transaction block"),
+        ("PendingRollbackError", "Can't reconnect until invalid transaction is rolled back (pending rollback)"),
+        ("InvalidRequestError", "This Session's transaction has been rolled back due to a previous exception during flush"),
+        ("IdleInTransactionSessionTimeout", "cualquier mensaje"),
+    ],
+)
+def test_classify_each_txn_lifecycle_type_and_phrase_is_logica(error_type, message):
+    assert ew.classify(**_ACTOR, error_type=error_type, message=message) == "LOGICA"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "terminating connection due to idle-in-transaction timeout",
+        "current transaction is aborted, commands ignored until end of transaction block",
+        "Can't reconnect until invalid transaction is rolled back (pending rollback)",
+        "This Session's transaction has been rolled back due to a previous exception during flush",
+    ],
+)
+def test_classify_txn_phrase_with_unlisted_type_stays_negocio(message):
+    assert ew.classify(**_ACTOR, error_type="RuntimeError", message=message) == "NEGOCIO"
+
+
+def test_classify_admin_shutdown_and_connection_drops_stay_negocio():
+    for message in (
+        "terminating connection due to administrator command",
+        "server closed the connection unexpectedly",
+        "connection was terminated",
+        "connection refused",
+    ):
+        assert ew.classify(**_ACTOR, error_type="InternalError", message=message) == "NEGOCIO"
+
+
+def test_actor_route_only_counts_as_own_code_in_worker_component():
+    assert (
+        ew.classify(
+            component="back",
+            route="actor:x",
+            error_type="IdleInTransactionSessionTimeout",
+            message=EV5007_MSG,
+            traceback=TRUNCATED_TB,
+        )
+        == "NEGOCIO"
+    )
+    assert ew._is_own_code("worker", "actor:x", "") is True
+    assert ew._is_own_code("worker", "/api/x", "") is False
+    assert ew._is_own_code("back", "actor:x", "") is False
+    assert ew._is_own_code("back", None, WORKER_TB) is True
+
+
 # --- reglas ---------------------------------------------------------------------------------
 
 
