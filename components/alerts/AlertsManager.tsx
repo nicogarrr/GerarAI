@@ -336,6 +336,8 @@ function AlertsManager() {
     };
     const [alerts, setAlerts] = useState<Alert[]>([]);
     const [loading, setLoading] = useState(true);
+    /** Secuencia de recargas: manda la última; las tardías se descartan. */
+    const loadSeq = useRef(0);
     const [ready, setReady] = useState(false);
     const [loadError, setLoadError] = useState<{ message: string; cause: AlertsLoadCause } | null>(null);
     // Deep-link desde QuickAlertButton (/alerts?symbol=MSFT&type=price_below&value=300):
@@ -396,6 +398,10 @@ function AlertsManager() {
     // segundo plano: el spinner desmontaría la lista y el usuario perdería
     // filtro, búsqueda y página que tuviera aplicados.
     const loadAlerts = async (background = false) => {
+        // Dos mutaciones solapadas (crear, editar o borrar no tienen guarda
+        // como `snoozing`) encadenan dos recargas: sin secuencia, la respuesta
+        // más lenta y vieja pisaba la lista hasta la siguiente recarga.
+        const seq = ++loadSeq.current;
         if (!background) setLoading(true);
         setLoadError(null);
         try {
@@ -409,6 +415,9 @@ function AlertsManager() {
                 getTelegramStatus().catch(() => null),
                 getRecentTriggeredAlerts(10).catch(() => [] as TriggeredAlertDelivery[]),
             ]);
+            // Una recarga posterior ya aplicó (o aplicará) su respuesta:
+            // esta llegó tarde y no debe pisar la lista.
+            if (seq !== loadSeq.current) return;
             if (!result.ok) {
                 const message = result.cause === 'session'
                     ? cardT('common.states.alertsLoadErrorSession')
@@ -425,6 +434,7 @@ function AlertsManager() {
             setTriggered(recent);
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
+            if (seq !== loadSeq.current) return;
             // El fallo de CARGA queda en el estado inline con Reintentar;
             // un segundo toast con el mismo fallo era ruido duplicado.
             // Los errores de MUTACIÓN (crear/borrar/revisar) sí conservan
