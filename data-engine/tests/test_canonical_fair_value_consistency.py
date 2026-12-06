@@ -32,6 +32,7 @@ from app.services import thesis_share_service as share_service
 from app.services.company_snapshot_service import CompanySnapshotService
 from app.services.screener_context_metrics import context_observations
 from app.services.thesis_pdf_service import export_thesis_pdf_for_ticker
+from app.services.thesis_service import _last_official_close_date
 
 
 @pytest.fixture()
@@ -223,7 +224,10 @@ def test_screener_mos_uses_canonical_fair_value_shared_adr_and_gbp_parity(world)
             )
         )
 
-        close_day = date.today() - timedelta(days=1)
+        # Ultimo cierre oficial que la tesis (creada "now") pudo conocer: un cierre
+        # posterior la desplazaria (inputs_nuevos). "Ayer" no vale: en domingo/lunes
+        # es sabado/domingo, posterior al ultimo cierre (viernes), y la tesis perdia.
+        close_day = _last_official_close_date(now)
         db.add_all(
             [
                 MarketPrice(
@@ -580,3 +584,20 @@ def test_pdf_export_supports_shared_published_thesis_and_decision_summary(world)
         assert "Margen bruto por debajo del 65 %" in full_text
         assert "Ventaja competitiva" in full_text
         assert "FUENTES OFICIALES" in full_text
+
+
+@pytest.mark.parametrize(
+    "now,expected",
+    [
+        (datetime(2026, 12, 6, 5, 30, tzinfo=UTC), date(2026, 12, 4)),  # domingo -> viernes
+        (datetime(2026, 12, 7, 5, 30, tzinfo=UTC), date(2026, 12, 4)),  # lunes antes de la sesion -> viernes
+        (datetime(2026, 12, 8, 5, 30, tzinfo=UTC), date(2026, 12, 7)),  # martes antes de la sesion -> lunes
+        (datetime(2026, 12, 8, 22, 0, tzinfo=UTC), date(2026, 12, 8)),  # martes tras el cierre -> martes
+    ],
+)
+def test_ultimo_cierre_oficial_no_es_ayer_en_fin_de_semana(now, expected):
+    """Raiz del nightly del 6-dic: «ayer» (sabado/domingo) iba por delante del ultimo cierre oficial."""
+    anchor = _last_official_close_date(now)
+    assert anchor == expected
+    yesterday = now.date() - timedelta(days=1)
+    assert (yesterday > anchor) is (now.weekday() in (6, 0))
