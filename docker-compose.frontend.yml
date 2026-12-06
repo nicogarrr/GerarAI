@@ -8,6 +8,8 @@ services:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?Set HTTPS frontend origin}
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?Set HTTPS frontend origin}
         NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
+        # SHA del commit a desplegar (git rev-parse HEAD); vacío = build "unknown" y el descarte de ChunkLoadError por build queda inactivo.
+        APP_BUILD_SHA: ${APP_BUILD_SHA:-}
     restart: unless-stopped
     env_file: ${FRONTEND_ENV_FILE:-.env.frontend.production}
     environment:
