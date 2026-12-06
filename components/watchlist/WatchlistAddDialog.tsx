@@ -27,6 +27,12 @@ export default function WatchlistAddDialog({ followedSymbols }: { followedSymbol
     const [term, setTerm] = useState('');
     const [adding, setAdding] = useState<string | null>(null);
     const [added, setAdded] = useState<Set<string>>(new Set());
+    // Lo seguido AL ABRIR el diálogo, congelado: la prop followedSymbols
+    // cambia cuando handleAdd hace router.refresh() y el servidor devuelve la
+    // lista ya con el símbolo añadido; con la prop viva, el aviso «Ya sigues»
+    // reaparecía a los pocos cientos de ms junto al toast de «añadido»
+    // (sonda del auditor sobre #6961).
+    const [followedAtOpen] = useState(() => new Set(followedSymbols.map((s) => s.toUpperCase())));
     const followed = new Set([...followedSymbols.map((s) => s.toUpperCase()), ...added]);
     // Alta por símbolo (realqa-1): si la búsqueda no encuentra la empresa
     // (proveedor sin clave, ticker poco común, mercado no cubierto), el
@@ -41,13 +47,11 @@ export default function WatchlistAddDialog({ followedSymbols }: { followedSymbol
         !followed.has(manualSymbol);
     // Prueba real 27/10: escribir un ticker que ya sigues (AAPL) dejaba el
     // diálogo en blanco, porque la búsqueda oculta los símbolos seguidos.
-    // Solo cuenta lo seguido ANTES de abrir el diálogo: al añadir desde la
-    // búsqueda, el buscador deja el símbolo escrito (TickerSearchInput.choose)
-    // y, si contaran los añadidos de sesión, el aviso «Ya sigues» salía junto
-    // al toast de «añadido», contradiciéndolo (prod 7-dic-2026).
-    const alreadyFollowed =
-        manualSymbol.length > 0 &&
-        followedSymbols.some((s) => s.toUpperCase() === manualSymbol);
+    // Solo cuenta lo seguido AL ABRIR el diálogo (followedAtOpen): al añadir
+    // desde la búsqueda, el buscador deja el símbolo escrito
+    // (TickerSearchInput.choose) y el aviso «Ya sigues» saldría junto al toast
+    // de «añadido», contradiciéndolo (prod 7-dic-2026).
+    const alreadyFollowed = manualSymbol.length > 0 && followedAtOpen.has(manualSymbol);
 
     const handleAdd = async (stock: StockWithWatchlistStatus) => {
         if (adding || followed.has(stock.symbol.toUpperCase())) return;

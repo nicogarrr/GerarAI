@@ -82,6 +82,33 @@ describe('WatchlistAddButton: ticker ya seguido', () => {
         expect(within(dialog).queryByText(/Ya sigues/)).not.toBeInTheDocument();
     });
 
+    it('ni tras el refresh del servidor: «Ya sigues» no reaparece cuando la prop se actualiza (sonda auditor #6961)', async () => {
+        // El alta hace router.refresh() y la página devuelve followedSymbols ya
+        // con MCD; con la prop viva el aviso reaparecía a los pocos cientos de
+        // ms. El conjunto «seguido al abrir» queda congelado y el aviso no vuelve.
+        const { addToWatchlistCanonical } = await import('@/lib/actions/watchlist.actions');
+        vi.mocked(addToWatchlistCanonical).mockResolvedValue({ success: true } as never);
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok',
+            stocks: [{ symbol: 'MCD', name: "McDonald's Corp", exchange: '', type: '', isInWatchlist: false }],
+        } as never);
+        const { rerender } = render(<WatchlistAddButton followedSymbols={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: /Añadir empresa/ }));
+        for (let i = 0; i < 50 && !screen.queryByRole('dialog'); i++) await flush(100);
+        const dialog = screen.getByRole('dialog');
+        const input = within(dialog).getByLabelText('Buscar acciones para añadir a la watchlist');
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: 'mcdonald' } });
+        await flush(400);
+        fireEvent.click(screen.getByRole('option', { name: /MCD/ }));
+        await flush(400);
+        expect(vi.mocked(addToWatchlistCanonical)).toHaveBeenCalledWith('MCD', "McDonald's Corp");
+        // Lo que llega tras router.refresh(): la prop ya incluye MCD.
+        rerender(<WatchlistAddButton followedSymbols={['MCD']} />);
+        await flush(300);
+        expect(within(dialog).queryByText(/Ya sigues/)).not.toBeInTheDocument();
+    });
+
     it('no muestra el aviso para un ticker que no sigues', async () => {
         const dialog = await openDialog(['AAPL']);
         const input = within(dialog).getByLabelText('Buscar acciones para añadir a la watchlist');
