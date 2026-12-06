@@ -51,10 +51,10 @@ def test_unparseable_report_date_maps_to_dates_differ(monkeypatch, bad_date):
 
 
 def test_reason_vocabulary_is_exactly_these_seven():
-    assert service.ERROR_REASONS == frozenset({
+    assert frozenset({
         "too_large", "incomplete_or_pending", "account_or_date_mismatch", "missing_sections",
         "missing_report_date", "dates_differ", "statement_older",
-    })
+    }) == service.ERROR_REASONS
 
 
 def test_older_statement_has_its_own_reason(db):
