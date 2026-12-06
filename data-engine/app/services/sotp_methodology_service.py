@@ -128,6 +128,28 @@ def _exists(db: Session, company: Company, metric: str, period: str, source_id: 
     )
 
 
+def _has_other_source(db: Session, company: Company, metric: str) -> bool:
+    """¿Hay ya un hecho de esta metrica de otra fuente (manual, ingerido, revisado)?
+
+    La metodologia solo rellena huecos: un hecho nuevo con ejercicio 2026 y
+    created_at reciente taparia en el motor ("ultimo hecho por metrica") el dato
+    previo de otra fuente, aunque tenga otro documento y otro periodo.
+    """
+    return (
+        db.scalar(
+            select(FinancialFact.id)
+            .where(
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric == metric,
+                FinancialFact.source_type != METHODOLOGY_SOURCE_TYPE,
+                *tenant_filters(db, FinancialFact),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def apply_sotp_methodology(db: Session, company: Company) -> MethodologyResult:
     """Escribe operating metric + multiplo por segmento y el descuento de holding."""
     ticker = (company.ticker or "").strip().upper()
@@ -183,6 +205,9 @@ def apply_sotp_methodology(db: Session, company: Company) -> MethodologyResult:
     )
 
     def add(metric, value, unit, doc, period, fiscal_year, confidence, filed):
+        if _has_other_source(db, company, metric):
+            result.skipped.append(f"{metric}: ya hay un dato de otra fuente")
+            return
         if _exists(db, company, metric, period, doc.id):
             result.skipped.append(f"{metric}: ya existe")
             return

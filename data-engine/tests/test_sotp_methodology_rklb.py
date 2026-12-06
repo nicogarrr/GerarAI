@@ -86,7 +86,9 @@ def test_escribe_metrica_operativa_multiplo_y_descuento_con_fuente(db):
     assert launch_metric.fiscal_year == 2025
     (multiple,) = _facts(db, company, "segment_launch_valuation_multiple")
     assert multiple.value == Decimal("3.57") and multiple.source_type == METHODOLOGY_SOURCE_TYPE
-    assert multiple.is_reported is False
+    assert multiple.is_reported is False and multiple.unit == "x"
+    assert multiple.confidence == Decimal("0.5")
+    assert multiple.fiscal_year == 2026 and multiple.period == "2026-01-01:FY"
     doc = db.get(Document, multiple.source_id)
     assert doc.source_url == DAMODARAN_URL and doc.metadata_["methodology"] is True
     (discount,) = _facts(db, company, "holding_company_discount")
@@ -164,6 +166,7 @@ def test_la_tesis_cita_la_fuente_y_marca_metodologia(db):
     assert result["trace"]["holding_discount_source"] == "methodology"
     text = estimated_inputs_markdown(result)
     assert "metodología, no dato de mercado propio" in text
+    assert "; fuente: Damodaran (NYU Stern)" in text
     assert DAMODARAN_URL in text and "https://doi.org/10.1016/0304-405x(94)00798-6" in text
     assert "Múltiplo EV/ventas del segmento launch 3,57" in text
     assert "Descuento de holding 0,13" in text
@@ -194,3 +197,68 @@ def test_hechos_ajenos_a_la_metodologia_no_se_etiquetan_como_metodologia(db):
     assert result["status"] == "ok"
     assert result["trace"]["holding_discount_source"] == "financial_facts"
     assert not [i for i in result.get("estimated_inputs") or [] if i.get("status") == "metodologia"]
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [
+        "segment_launch_valuation_multiple",
+        "segment_launch_operating_metric",
+        "segment_space_systems_valuation_multiple",
+        "segment_space_systems_operating_metric",
+        "holding_company_discount",
+    ],
+)
+@pytest.mark.parametrize("source_type", ["manual", "SEC"])
+def test_no_tapa_un_dato_previo_de_otra_fuente(db, metric, source_type):
+    company = _company(db)
+    _seed(db, company)
+    _fact(db, company, metric, 6, unit="x", year=2024, source_type=source_type)
+    out = apply_sotp_methodology(db, company)
+    db.commit()
+    assert metric not in out.written
+    assert f"{metric}: ya hay un dato de otra fuente" in out.skipped
+    rows = _facts(db, company, metric)
+    assert [r.source_type for r in rows] == [source_type]
+    # El resto de metricas si se escribe.
+    assert len(out.written) == 4
+
+
+def test_la_metodologia_no_enmascara_un_manual_en_el_motor(db):
+    company = _company(db)
+    _seed(db, company)
+    _fact(db, company, "segment_launch_valuation_multiple", 6, unit="x", source_type="manual", year=2024)
+    apply_sotp_methodology(db, company)
+    db.commit()
+    result = ValuationService().value_company(db, company)
+    items = {i["metric"] for i in result.get("estimated_inputs") or []}
+    assert "segment_launch_valuation_multiple" not in items
+    assert "segment_space_systems_valuation_multiple" in items
+
+
+def test_los_ingresos_de_otro_tenant_no_se_usan():
+    from app.models import Tenant
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    with factory() as s:
+        s.info["tenant_id"] = 2
+        s.add_all([Tenant(id=2, external_id="t2"), Tenant(id=11, external_id="t11")])
+        s.commit()
+        company = _company(s)
+    for tenant in (11,):
+        with factory() as s:
+            s.info["tenant_id"] = tenant
+            company = s.get(Company, company.id)
+            _fact(s, company, "segment_launch_revenue", 199042000)
+            _fact(s, company, "segment_space_systems_revenue", 402757000)
+    with factory() as s:
+        s.info["tenant_id"] = 2
+        company = s.get(Company, company.id)
+        out = apply_sotp_methodology(s, company)
+        assert out.written == [] and out.reason == "sin ingresos por segmento"
+    with factory() as s:
+        s.info["tenant_id"] = 11
+        company = s.get(Company, company.id)
+        assert len(apply_sotp_methodology(s, company).written) == 5
