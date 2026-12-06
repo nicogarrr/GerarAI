@@ -1023,7 +1023,13 @@
     "techEvKstUp": "El KST cruza por encima de su señal",
     "techEvKstDown": "El KST cruza por debajo de su señal",
     "techEvCciUp": "El CCI sale de sobreventa (sube por encima de -100)",
-    "techEvCciDown": "El CCI sale de sobrecompra (baja por debajo de +100)"
+    "techEvCciDown": "El CCI sale de sobrecompra (baja por debajo de +100)",
+    "techEvWilliamsUp": "El Williams %R sale de sobreventa (sube por encima de -80)",
+    "techEvWilliamsDown": "El Williams %R sale de sobrecompra (baja por debajo de -20)",
+    "techEvMaShortUp": "La media de 21 cruza por encima de la de 50",
+    "techEvMaShortDown": "La media de 21 cruza por debajo de la de 50",
+    "techEvMaLongUp": "Cruz dorada: la media de 50 cruza por encima de la de 200",
+    "techEvMaLongDown": "Cruz de la muerte: la media de 50 cruza por debajo de la de 200"
   },
   "memo": {
     "catalystNextEarnings": "Próximos resultados",

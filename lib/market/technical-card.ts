@@ -67,6 +67,9 @@ const EVENT_KEYS: Record<TechnicalEventKind, { alcista: TranslationKey; bajista:
     momentum_zero_cross: { alcista: 'research.chart.techEvMomentumUp', bajista: 'research.chart.techEvMomentumDown' },
     kst_signal_cross: { alcista: 'research.chart.techEvKstUp', bajista: 'research.chart.techEvKstDown' },
     cci_band_exit: { alcista: 'research.chart.techEvCciUp', bajista: 'research.chart.techEvCciDown' },
+    williams_band_exit: { alcista: 'research.chart.techEvWilliamsUp', bajista: 'research.chart.techEvWilliamsDown' },
+    ma_cross_short: { alcista: 'research.chart.techEvMaShortUp', bajista: 'research.chart.techEvMaShortDown' },
+    ma_cross_long: { alcista: 'research.chart.techEvMaLongUp', bajista: 'research.chart.techEvMaLongDown' },
 };
 
 export function technicalEventKey(event: Pick<TechnicalEvent, 'kind' | 'direction'>): TranslationKey {

@@ -1023,7 +1023,13 @@
     "techEvKstUp": "KST crosses above its signal line",
     "techEvKstDown": "KST crosses below its signal line",
     "techEvCciUp": "CCI leaves oversold (rises above -100)",
-    "techEvCciDown": "CCI leaves overbought (falls below +100)"
+    "techEvCciDown": "CCI leaves overbought (falls below +100)",
+    "techEvWilliamsUp": "Williams %R leaves oversold (rises above -80)",
+    "techEvWilliamsDown": "Williams %R leaves overbought (falls below -20)",
+    "techEvMaShortUp": "The 21-day average crosses above the 50-day",
+    "techEvMaShortDown": "The 21-day average crosses below the 50-day",
+    "techEvMaLongUp": "Golden cross: the 50-day average crosses above the 200-day",
+    "techEvMaLongDown": "Death cross: the 50-day average crosses below the 200-day"
   },
   "memo": {
     "catalystNextEarnings": "Upcoming earnings",

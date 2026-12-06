@@ -1,5 +1,5 @@
 import {
-    cciSeries, kstSeries, macdSeries, momentumSeries, rsiSeries, stochasticSeries, type TechnicalBar,
+    cciSeries, kstSeries, macdSeries, momentumSeries, rsiSeries, smaSeries, stochasticSeries, williamsRSeries, type TechnicalBar,
 } from './technical';
 
 /**
@@ -19,14 +19,17 @@ import {
  */
 
 export type TechnicalEventDirection = 'alcista' | 'bajista';
-export type TechnicalEventIndicator = 'macd' | 'rsi' | 'stochastic' | 'momentum' | 'kst' | 'cci';
+export type TechnicalEventIndicator = 'macd' | 'rsi' | 'stochastic' | 'momentum' | 'kst' | 'cci' | 'williams' | 'ma';
 export type TechnicalEventKind =
     | 'macd_signal_cross'
     | 'rsi_band_exit'
     | 'stochastic_zone_cross'
     | 'momentum_zero_cross'
     | 'kst_signal_cross'
-    | 'cci_band_exit';
+    | 'cci_band_exit'
+    | 'williams_band_exit'
+    | 'ma_cross_short'
+    | 'ma_cross_long';
 
 export type TechnicalEvent = {
     /** Fecha de la barra que produjo la señal (AAAA-MM-DD). */
@@ -49,6 +52,10 @@ const STOCH_OVERSOLD = 20;
 const STOCH_OVERBOUGHT = 80;
 const CCI_LOW = -100;
 const CCI_HIGH = 100;
+const WILLIAMS_OVERSOLD = -80;
+const WILLIAMS_OVERBOUGHT = -20;
+/** Cruces de medias: 21/50 (corto) y 50/200 (largo: cruz dorada / cruz de la muerte). */
+export const MA_PERIODS = { short: 21, mid: 50, long: 200 } as const;
 
 function crossUp(prev: number | null, next: number | null, level: number): boolean {
     return prev !== null && next !== null && prev <= level && next > level;
@@ -79,6 +86,10 @@ export function detectTechnicalEvents(bars: readonly TechnicalBar[], confirmedTh
     const momentum = momentumSeries(closes);
     const kst = kstSeries(closes);
     const cci = cciSeries(bars);
+    const williams = williamsRSeries(bars);
+    const ma21 = smaSeries(closes, MA_PERIODS.short);
+    const ma50 = smaSeries(closes, MA_PERIODS.mid);
+    const ma200 = smaSeries(closes, MA_PERIODS.long);
     for (let i = 1; i < bars.length; i++) {
         const date = bars[i].date;
         if (date >= confirmedThrough) continue;
@@ -113,6 +124,21 @@ export function detectTechnicalEvents(bars: readonly TechnicalBar[], confirmedTh
             events.push({ date, indicator: 'cci', kind: 'cci_band_exit', direction: 'alcista' });
         } else if (crossDown(cci[i - 1], cci[i], CCI_HIGH)) {
             events.push({ date, indicator: 'cci', kind: 'cci_band_exit', direction: 'bajista' });
+        }
+        if (crossUp(williams[i - 1], williams[i], WILLIAMS_OVERSOLD)) {
+            events.push({ date, indicator: 'williams', kind: 'williams_band_exit', direction: 'alcista' });
+        } else if (crossDown(williams[i - 1], williams[i], WILLIAMS_OVERBOUGHT)) {
+            events.push({ date, indicator: 'williams', kind: 'williams_band_exit', direction: 'bajista' });
+        }
+        if (crossUpPair(ma21[i - 1], ma50[i - 1], ma21[i], ma50[i])) {
+            events.push({ date, indicator: 'ma', kind: 'ma_cross_short', direction: 'alcista' });
+        } else if (crossDownPair(ma21[i - 1], ma50[i - 1], ma21[i], ma50[i])) {
+            events.push({ date, indicator: 'ma', kind: 'ma_cross_short', direction: 'bajista' });
+        }
+        if (crossUpPair(ma50[i - 1], ma200[i - 1], ma50[i], ma200[i])) {
+            events.push({ date, indicator: 'ma', kind: 'ma_cross_long', direction: 'alcista' });
+        } else if (crossDownPair(ma50[i - 1], ma200[i - 1], ma50[i], ma200[i])) {
+            events.push({ date, indicator: 'ma', kind: 'ma_cross_long', direction: 'bajista' });
         }
     }
     return events;
