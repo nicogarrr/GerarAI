@@ -955,6 +955,45 @@ def test_shared_published_rules_apply_only_when_own_thesis_not_final():
     engine.dispose()
 
 
+def test_three_final_versions_follow_latest_and_reactivate_without_duplicates(db):
+    # v1 {A,B} -> v2 {B,C} -> v3 {A}: en cada paso solo vigila la ultima version.
+    # A vuelve en v3: se reactiva la MISMA fila (no se duplica) y apunta a v3.
+    a = {"metric": "precio", "operator": "<", "threshold": 250}
+    b = {"metric": "margen_seguridad_pct", "operator": "<", "threshold": -10}
+    c = {"metric": "precio", "operator": ">", "threshold": 400}
+    company = _company(db)
+
+    def state():
+        rows = db.scalars(select(AlertRule).where(AlertRule.rule_type == RULE_TYPE)).all()
+        return rows, {(r.target["metric"], r.condition["operator"]): r for r in rows if r.active}
+
+    _thesis(db, company, version=1, rules=[a, b])
+    sync_thesis_rules(db, company)
+    db.commit()
+    rows, act = state()
+    assert len(rows) == 2 and set(act) == {("precio", "<"), ("margen_seguridad_pct", "<")}
+    a_id = act[("precio", "<")].id
+
+    _thesis(db, company, version=2, rules=[b, c])
+    sync_thesis_rules(db, company)
+    db.commit()
+    rows, act = state()
+    assert len(rows) == 3
+    assert set(act) == {("margen_seguridad_pct", "<"), ("precio", ">")}
+    assert all(r.target["thesis_version"] == 2 for r in act.values())
+    assert db.get(AlertRule, a_id).active is False
+
+    _thesis(db, company, version=3, rules=[a])
+    sync_thesis_rules(db, company)
+    db.commit()
+    rows, act = state()
+    assert len(rows) == 3  # sin filas duplicadas
+    assert set(act) == {("precio", "<")}
+    assert act[("precio", "<")].id == a_id
+    assert act[("precio", "<")].target["thesis_version"] == 3
+    assert sum(1 for r in rows if r.active) == 1
+
+
 def test_draft_after_published_keeps_published_rules(db):
     # v1 published con reglas activas; llega v2 borrador (incluso con reglas
     # basura guardadas de antes del gate): las alertas siguen las de la v1.
