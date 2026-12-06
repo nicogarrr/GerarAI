@@ -138,3 +138,22 @@ def test_main_pasa_los_argumentos_y_devuelve_codigo(db, script, monkeypatch, cap
     assert script.main() == code
     assert seen == {"tenant_id": 2, "ticker": "RKLB", "confirm": True}
     assert '"ok"' in capsys.readouterr().out
+
+
+def test_run_fija_el_tenant_en_la_sesion_y_lo_estampa(db, script):
+    """Sesion nueva de CLI, sin contexto: run() fija tenant_id y los hechos lo llevan."""
+    tenant_id = db.info["test_tenant"]
+    _rklb(db)
+    del db.info["tenant_id"]  # SessionLocal() de main() arranca sin tenant
+    fetch_json, fetch_bytes = _fetchers(_instance())
+    out = script.run(
+        db,
+        tenant_id=tenant_id,
+        ticker="RKLB",
+        confirm=True,
+        fetch_json=fetch_json,
+        fetch_bytes=fetch_bytes,
+    )
+    assert out["ok"] and db.info["tenant_id"] == tenant_id
+    facts = db.scalars(select(FinancialFact)).all()
+    assert facts and all(f.tenant_id == tenant_id for f in facts)
