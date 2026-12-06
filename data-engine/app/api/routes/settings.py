@@ -562,7 +562,7 @@ async def sync_ibkr_connection(db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except Exception as exc:
         await run_in_threadpool(ibkr.record_failure, db, revision=revision, receipt_id=receipt_id,
-                                error_code=ibkr.error_kind(exc))
+                                error_code=ibkr.error_kind(exc), error_reason=ibkr.error_reason(exc))
         detail = str(exc) if isinstance(exc, ibkr.ConnectionError) else "No se pudo sincronizar IBKR. Conservamos los datos anteriores."
         raise HTTPException(status_code=422, detail=detail) from None
     finally:

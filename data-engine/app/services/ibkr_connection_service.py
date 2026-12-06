@@ -51,9 +51,24 @@ ERROR_KINDS = frozenset({
 class SyncError(ConnectionError):
     """Fallo de sincronizacion con tipo corto persistible en el receipt."""
 
-    def __init__(self, kind: str, message: str) -> None:
+    def __init__(self, kind: str, message: str, reason: str | None = None) -> None:
         super().__init__(message)
         self.kind = kind
+        self.reason = reason
+
+
+# Subcausa del error "report", de vocabulario cerrado: se guarda en counts del receipt para saber
+# cual de las validaciones fallo sin persistir mensajes ni datos del extracto.
+ERROR_REASONS = frozenset({
+    "too_large", "incomplete_or_pending", "account_or_date_mismatch", "missing_sections",
+    "missing_report_date", "dates_differ", "statement_older",
+})
+
+
+def error_reason(exc: BaseException) -> str | None:
+    """Subcausa de vocabulario cerrado, o None si no la hay o no es conocida."""
+    reason = getattr(exc, "reason", None)
+    return reason if reason in ERROR_REASONS else None
 
 
 def error_kind(exc: BaseException) -> str:
@@ -206,15 +221,15 @@ def check_report(xml: str, account_id: str) -> date:
     # Strict gate: unlike manual imports this automatic path never partially
     # imports malformed rows or combines cash/positions from different dates.
     if len(xml) > 20_000_000:
-        raise SyncError("report", "El extracto es demasiado grande. Reduce el período de la consulta Flex.")
+        raise SyncError("report", "El extracto es demasiado grande. Reduce el período de la consulta Flex.", reason="too_large")
     validation_errors = validate_flex_xml(xml)
     if validation_errors:
         if any(_PNL_NOT_READY_MESSAGE in error for error in validation_errors):
             raise SyncError("not_ready", "IBKR aún prepara los costes del extracto. Reintenta más tarde.")
-        raise SyncError("report", "El extracto Flex está incompleto o IBKR aún prepara los costes. Revisa la consulta y vuelve a intentarlo más tarde.")
+        raise SyncError("report", "El extracto Flex está incompleto o IBKR aún prepara los costes. Revisa la consulta y vuelve a intentarlo más tarde.", reason="incomplete_or_pending")
     root = DefusedElementTree.fromstring(xml)
     if _statement_identity_blockers(root, expected_account_id=account_id, max_age_days=5):
-        raise SyncError("report", "La cuenta o la fecha del extracto no coincide. Selecciona una sola cuenta y un extracto reciente en IBKR.")
+        raise SyncError("report", "La cuenta o la fecha del extracto no coincide. Selecciona una sola cuenta y un extracto reciente en IBKR.", reason="account_or_date_mismatch")
     statement = next(e for e in root.iter() if e.tag.rsplit('}', 1)[-1] == "FlexStatement")
 
     def _day(raw: str) -> date:
@@ -230,7 +245,7 @@ def check_report(xml: str, account_id: str) -> date:
     from_date = _day(raw_from) if raw_from else report_date
     tags = {e.tag.rsplit('}', 1)[-1] for e in statement.iter()}
     if not {"OpenPositions", "CashReport"}.issubset(tags):
-        raise SyncError("report", "La consulta debe incluir Open Positions y Cash Report, también cuando estén vacíos.")
+        raise SyncError("report", "La consulta debe incluir Open Positions y Cash Report, también cuando estén vacíos.", reason="missing_sections")
     for element in statement.iter():
         if element.tag.rsplit('}', 1)[-1] not in {"OpenPosition", "CashReportCurrency", "CashReport"}:
             continue
@@ -238,13 +253,13 @@ def check_report(xml: str, account_id: str) -> date:
             continue
         raw = element.attrib.get("reportDate") or element.attrib.get("asOfDate") or element.attrib.get("toDate")
         if not raw:
-            raise SyncError("report", "Incluye la fecha del informe en posiciones y caja para no mezclar fechas.")
+            raise SyncError("report", "Incluye la fecha del informe en posiciones y caja para no mezclar fechas.", reason="missing_report_date")
         try:
             element_date = _day(raw)
         except ValueError:
-            raise SyncError("report", "Las posiciones y la caja tienen fechas distintas. Revisa la consulta Flex.") from None
+            raise SyncError("report", "Las posiciones y la caja tienen fechas distintas. Revisa la consulta Flex.", reason="dates_differ") from None
         if not from_date <= element_date <= report_date:
-            raise SyncError("report", "Las posiciones y la caja tienen fechas distintas. Revisa la consulta Flex.")
+            raise SyncError("report", "Las posiciones y la caja tienen fechas distintas. Revisa la consulta Flex.", reason="dates_differ")
     return report_date
 
 
@@ -342,7 +357,7 @@ def save_connection(db: Session, settings: Settings, *, token: str, query_id: st
     # Keep the high-water mark even when credentials were disconnected. A
     # renewed token/query must never make an older report eligible for import.
     if row and row.statement_date and statement_date < row.statement_date:
-        raise SyncError("report", "El extracto es anterior al último verificado. Conservamos los datos más recientes.")
+        raise SyncError("report", "El extracto es anterior al último verificado. Conservamos los datos más recientes.", reason="statement_older")
     # Preserve the existing owner-only legacy source account, never switch it.
     if settings.ibkr_flex_tenant_id == tenant_id and settings.ibkr_flex_account_id and settings.ibkr_flex_account_id.upper() != account_id:
         raise ConnectionError("La cuenta no coincide con la fuente IBKR existente de esta cartera.")
@@ -403,14 +418,14 @@ def import_report(db: Session, xml: str, account_id: str, revision: int, *, rece
     if not row or not row.enabled or row.revision != revision:
         raise SyncError("connection_changed", "La conexión cambió durante la descarga. No se ha importado nada.")
     if row.statement_date and report_date < row.statement_date:
-        raise SyncError("report", "El extracto es anterior al último verificado. Conservamos los datos más recientes.")
+        raise SyncError("report", "El extracto es anterior al último verificado. Conservamos los datos más recientes.", reason="statement_older")
     if receipt_id is None:
         receipt_id = start_receipt(db, revision=revision, origin="manual")
         row = connection(db, lock=True)
         if not row or not row.enabled or row.revision != revision:
             raise SyncError("connection_changed", "La conexión cambió durante la descarga. No se ha importado nada.")
         if row.statement_date and report_date < row.statement_date:
-            raise SyncError("report", "El extracto es anterior al último verificado. Conservamos los datos más recientes.")
+            raise SyncError("report", "El extracto es anterior al último verificado. Conservamos los datos más recientes.", reason="statement_older")
     receipt = db.scalar(select(IBKRSyncReceipt).where(IBKRSyncReceipt.id == receipt_id))
     if not receipt or receipt.revision != revision or receipt.result != "running":
         raise SyncError("connection_changed", "El intento de sincronización ya no es válido.")
@@ -574,7 +589,7 @@ def _stamp_period(db: Session, receipt_id: int | None, xml: str) -> None:
 
 
 def record_failure(db: Session, *, revision: int | None, receipt_id: int | None = None,
-                   error_code: str = "sync_failed") -> None:
+                   error_code: str = "sync_failed", error_reason: str | None = None) -> None:
     """Only the connection revision that started the failed request may change.
 
     No credentials obtained means no report request was attributed to a revision.
@@ -589,6 +604,8 @@ def record_failure(db: Session, *, revision: int | None, receipt_id: int | None 
             receipt.result = "error"
             receipt.error_code = error_code if error_code in ERROR_KINDS else "sync_failed"
             receipt.finished_at = datetime.now(UTC)
+            if error_reason in ERROR_REASONS:
+                receipt.counts = {**dict(receipt.counts or {}), "error_reason": error_reason}
             db.flush()
             if receipt.error_code == "not_ready":
                 streak, _ = not_ready_streak(db, receipt.tenant_id, revision)

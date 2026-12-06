@@ -6157,7 +6157,7 @@ def sync_one_tenant_ibkr(tenant_id: int, user_id: str) -> dict[str, Any]:
                 except Exception as exc:
                     kind = ibkr.error_kind(exc)
                     ibkr.record_failure(db, revision=revision, receipt_id=receipt_id,
-                                        error_code=kind)
+                                        error_code=kind, error_reason=ibkr.error_reason(exc))
                     if kind == "not_ready":
                         # IBKR entrego el extracto antes de calcular su PyG:
                         # transitorio por definicion. Mismo trato que el flujo
