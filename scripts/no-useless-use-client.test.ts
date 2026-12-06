@@ -77,6 +77,10 @@ const APP_EXCEPTIONS: Record<string, string> = {};
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/errors/ClientErrorListeners.tsx':
     'useEffect registra los listeners window error/unhandledrejection del navegador; no hay equivalente en servidor.',
+  'components/portfolio/PortfolioReportButton.tsx':
+    'useT lee el locale del cliente para el texto del botón de informe (#6871).',
+  'components/research/CompanyNovelties.tsx':
+    'useState/useEffect cargan las novedades de 14 días con fetch y cancelación al desmontar; useT/useFormat leen el locale y los formatos del cliente (#6893).',
   'components/GuidedTour.tsx':
     'useState mantiene el paso actual del tour, useRef/useEffect enfocan la acción principal por paso, usePathname/useRouter/useSearchParams navegan entre pestañas y onClick avanza o cierra (#6328)',
   'components/research/ThesisCommunityCard.tsx':
