@@ -357,7 +357,7 @@ export default function ThesisMemo({
             <div className="mt-3">
               <InferInputsButton
                 ticker={ticker}
-                formatKey={(key) => frameworkTerm(key, locale) ?? metricLabel(key, locale)}
+                locale={locale}
               />
             </div>
           ) : null}

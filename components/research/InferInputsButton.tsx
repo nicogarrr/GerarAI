@@ -9,6 +9,9 @@ import { Button } from '@/components/ui/button';
 import { inferThesisInputs, type InferThesisInputsResult } from '@/lib/actions/research.actions';
 import { showErrorToast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/client';
+import type { Locale } from '@/lib/i18n/locale';
+import { frameworkTerm } from '@/lib/research/framework-terms';
+import { metricLabel } from '@/lib/research/metric-labels';
 
 /**
  * Botón «Inferencia cerebro» del bloque DATOS PENDIENTES: el cerebro estima
@@ -19,13 +22,18 @@ import { useT } from '@/lib/i18n/client';
  */
 export default function InferInputsButton({
   ticker,
-  formatKey,
+  locale,
 }: {
   ticker: string;
-  /** Rótulo visible de cada input (mismo que la lista de pendientes). */
-  formatKey: (key: string) => string;
+  /**
+   * Idioma para el rótulo de cada input. Se pasa el locale (serializable) y no
+   * una función: ThesisMemo es server component y una función como prop de un
+   * client component rompe el render RSC (React #441).
+   */
+  locale: Locale;
 }) {
   const t = useT();
+  const formatKey = (key: string) => frameworkTerm(key, locale) ?? metricLabel(key, locale);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<InferThesisInputsResult | null>(null);

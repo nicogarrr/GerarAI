@@ -12,7 +12,8 @@ vi.mock('sonner', () => ({ toast }));
 
 import InferInputsButton from '@/components/research/InferInputsButton';
 
-const formatKey = (key: string) => `etiqueta:${key}`;
+vi.mock('@/lib/research/framework-terms', () => ({ frameworkTerm: (key: string) => `etiqueta:${key}` }));
+vi.mock('@/lib/research/metric-labels', () => ({ metricLabel: (key: string) => key }));
 
 describe('InferInputsButton', () => {
     beforeEach(() => {
@@ -31,7 +32,7 @@ describe('InferInputsButton', () => {
             pending: [],
             requiresRegeneration: true,
         });
-        render(<InferInputsButton ticker="ASTS" formatKey={formatKey} />);
+        render(<InferInputsButton ticker="ASTS" locale="es" />);
 
         fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
 
@@ -50,7 +51,7 @@ describe('InferInputsButton', () => {
             pending: [{ inputKey: 'monthly_arpu', reason: 'sin_fuentes' }],
             requiresRegeneration: false,
         });
-        render(<InferInputsButton ticker="ASTS" formatKey={formatKey} />);
+        render(<InferInputsButton ticker="ASTS" locale="es" />);
 
         fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
 
@@ -62,7 +63,7 @@ describe('InferInputsButton', () => {
     it('fallo de red: el Reintentar del toast vuelve a inferir', async () => {
         inferThesisInputs.mockRejectedValueOnce(new Error('Failed to fetch'))
             .mockResolvedValue({ inferred: [], pending: [], requiresRegeneration: false });
-        render(<InferInputsButton ticker="ASTS" formatKey={formatKey} />);
+        render(<InferInputsButton ticker="ASTS" locale="es" />);
 
         fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
         await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
@@ -78,7 +79,7 @@ describe('InferInputsButton', () => {
         let release: (value: unknown) => void = () => {};
         inferThesisInputs.mockRejectedValueOnce(new Error('Failed to fetch'))
             .mockReturnValueOnce(new Promise((r) => { release = r as (value: unknown) => void; }));
-        render(<InferInputsButton ticker="ASTS" formatKey={formatKey} />);
+        render(<InferInputsButton ticker="ASTS" locale="es" />);
 
         fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
         await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
