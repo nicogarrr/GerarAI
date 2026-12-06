@@ -357,21 +357,24 @@ def test_ingesta_pasa_bolsa_de_la_ficha_al_resolver(db, monkeypatch):
     assert captura == {"ticker": "PRM", "entity_name": "PRIM, S.A.", "exchange": "BME"}
 
 
-def test_tracked_refresh_pasa_bolsa_de_la_ficha_al_resolver(db, monkeypatch):
-    """Misma garantía en la retirada de homónimos del refresco rastreado."""
+def test_tracked_refresh_resuelve_el_listado_sec_sin_contraste(db, monkeypatch):
+    """La retirada de homónimos del refresco rastreado pide el CIK del ticker
+    SEC SIN contraste de identidad: el contraste es la propia auditoría
+    (sec_identity_mismatch sobre el entityName de company_facts). Pedirlo en
+    la resolución era circular y dejaba la vía orgánica muerta (LRE, #6415)."""
     from app.services import tracked_financial_refresh as tracked
 
     captura = {}
 
     class _Fake:
-        async def cik_for_ticker(self, ticker, entity_name=None, exchange=None):
-            captura.update(ticker=ticker, entity_name=entity_name, exchange=exchange)
+        async def cik_of_sec_listing(self, ticker):
+            captura["ticker"] = ticker
             return None
 
     monkeypatch.setattr(tracked, "SECClient", _Fake)
     company = _company(db, ticker="PRM", name="PRIM, S.A.", exchange="BME")
     assert asyncio.run(tracked.retire_sec_homonym_facts(db, company)) is False
-    assert captura == {"ticker": "PRM", "entity_name": "PRIM, S.A.", "exchange": "BME"}
+    assert captura == {"ticker": "PRM"}
 
 
 # -- Cableado ruta -> servicio (los mutantes M-K y M-L sobrevivian) -------------

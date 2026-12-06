@@ -435,6 +435,27 @@ class SECClient:
             return index.lookup_foreign_base(ticker, name)
         return None
 
+    async def cik_of_sec_listing(self, ticker: str) -> str | None:
+        """CIK que la SEC tiene bajo ``ticker``, SIN contraste de identidad.
+
+        Solo para la auditoría de homónimos (retire_sec_homonym_facts): la
+        pregunta allí es «qué emisor tiene la SEC bajo este símbolo» y el
+        contraste lo hace el caller con el entityName de company_facts
+        (sec_identity_mismatch). Pedir el contraste aquí sería circular: el
+        CIK que hace falta es justo el del emisor que NO casa (con
+        cik_for_ticker la vía orgánica de la auditoría era código muerto
+        para fichas extranjeras: lookup_named devuelve None exactamente
+        cuando el nombre no casa, que es el caso que hay que limpiar; LRE /
+        Lead Real Estate, medido por el piloto en la simulación #6415).
+        Nunca usar para ingerir hechos: la ingesta exige identidad
+        contrastada (cik_for_ticker)."""
+        ticker = ticker.upper()
+        manifest_cik = sec_edgar.manifest_cik(ticker)
+        if manifest_cik:
+            return manifest_cik
+        index = await self._ticker_index()
+        return index.lookup(ticker)
+
     async def _ticker_index(self) -> CikIndex:
         """Indice del mapa de la SEC, uno por entrada de cache.
 

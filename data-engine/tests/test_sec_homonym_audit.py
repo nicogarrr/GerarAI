@@ -66,7 +66,7 @@ def _facts(db, company, source_type):
 
 def _fake(monkeypatch, entity, *, cik="0000000077", calls=None):
     class _Fake:
-        async def cik_for_ticker(self, ticker, entity_name=None, exchange=None):
+        async def cik_of_sec_listing(self, ticker):
             if calls is not None:
                 calls.append(ticker)
             if isinstance(cik, Exception):
@@ -249,3 +249,66 @@ def test_backfill_with_sec_filtro_explicito_de_tenant(db):
     ids = backfill._candidate_ids(s, now=now, limit=100)
     assert suspect.id not in ids
     s.close()
+
+
+def _real_sec(monkeypatch, sec_ticker, cik, title, entity_name):
+    """SECClient real con indice ticker->CIK sintetico, SIN red y SIN mockear
+    la resolucion: lookup/lookup_named corren de verdad sobre CikIndex; solo
+    se sustituyen el indice, el manifest y la descarga de company_facts."""
+    from app.services.connectors import sec as sec_module
+    from app.services.sec_ticker import CikIndex
+
+    client = sec_module.SECClient()
+
+    async def _index():
+        return CikIndex([(sec_ticker, cik, title)])
+
+    async def company_facts(_cik):
+        return {"cik": int(cik), "entityName": entity_name, "facts": {}}
+
+    client._ticker_index = _index  # type: ignore[method-assign]
+    client.company_facts = company_facts  # type: ignore[method-assign]
+    monkeypatch.setattr(sec_module.sec_edgar, "manifest_cik", lambda *_a, **_k: None)
+    monkeypatch.setattr(svc, "SECClient", lambda *a, **k: client)
+
+
+def test_via_organica_resuelve_el_indice_real_y_retira_el_caso_lre(db, monkeypatch):
+    """La SEC dice que LRE es Lead Real Estate Co Ltd; la ficha es Lar
+    Espana (BME). Con cik_for_ticker esta via era codigo muerto: lookup_named
+    devuelve None justo cuando el nombre no casa, que es el caso a limpiar
+    (medido por el piloto en la simulacion #6415)."""
+    company = _company(db, "LRE", "Lar España Real Estate SOCIMI, S.A.")
+    _seed_sec(db, company, esef=True)
+    _real_sec(monkeypatch, "LRE", "0001888980", "Lead Real Estate Co Ltd", "Lead Real Estate Co Ltd")
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    db.expire_all()
+    assert result["reason"] == "sec_homonimo_retirado"
+    assert _facts(db, company, "SEC") == []
+    assert len(_facts(db, company, "ESEF")) == 1  # lo de otras fuentes no se toca
+
+
+def test_via_organica_conserva_entidad_compatible(db, monkeypatch):
+    company = _company(db, "XYZ", "Banco Alfa Industrias, S.A.")
+    _seed_sec(db, company)
+    _real_sec(monkeypatch, "XYZ", "0000000077", "BANCO ALFA INDUSTRIAS SA", "BANCO ALFA INDUSTRIAS SA")
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "emisor_no_sec"
+    assert len(_facts(db, company, "SEC")) == 1
+
+
+def test_via_organica_sin_registro_sec_no_toca_nada(db, monkeypatch):
+    company = _company(db, "ZZZ", "Zeta Industrias, S.A.")
+    _seed_sec(db, company)
+    _real_sec(monkeypatch, "QQQ", "0000000077", "Omega Solutions, Inc.", "Omega Solutions, Inc.")
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "emisor_no_sec"
+    assert len(_facts(db, company, "SEC")) == 1
+
+
+def test_cik_of_sec_listing_prefiere_el_manifest(db, monkeypatch):
+    """El manifest revisado manda sobre el indice, igual que en cik_for_ticker."""
+    from app.services.connectors import sec as sec_module
+
+    monkeypatch.setattr(sec_module.sec_edgar, "manifest_cik", lambda *_a, **_k: "0001234567")
+    client = sec_module.SECClient()
+    assert asyncio.run(client.cik_of_sec_listing("LRE")) == "0001234567"

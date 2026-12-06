@@ -4,6 +4,7 @@ from app.services.company_identity_verification import (
     compare_identities,
     is_us_exchange,
     names_compatible,
+    sec_identity_mismatch,
 )
 
 BWMX_SEC = {"cik_str": 1823744, "ticker": "BWMX", "title": "Betterware de Mexico, S.A.P.I. de C.V."}
@@ -157,3 +158,26 @@ def test_q6_pin_related_token_ambiguo_en_ambas_direcciones():
     # Y el legítimo sigue pasando en ambas direcciones
     assert sec_name_related_to_card("Banco Bilbao Vizcaya Argentaria, S.A.", "BBVA") is True
     assert sec_name_related_to_card("BBVA", "Banco Bilbao Vizcaya Argentaria, S.A.") is True
+
+
+def test_generic_sector_tokens_do_not_prove_identity():
+    # Homonimo real de prod (piloto, simulacion #6415): «real estate» llevo a
+    # LRE (Lar Espana, BME) los hechos SEC de LEAD REAL ESTATE CO LTD.
+    assert not names_compatible("LEAD REAL ESTATE CO LTD", "Lar España Real Estate SOCIMI, S.A.")
+    # Los descriptores genericos solos nunca casan, aunque sean identicos.
+    assert not names_compatible("REAL ESTATE CO LTD", "Real Estate Company")
+    # «Group»/«holdings» (sufijos legales) tampoco prueban identidad.
+    assert not names_compatible("Alfa Group Holdings", "Omega Group Holdings")
+    # La identidad la prueban los tokens propios, que siguen mandando.
+    assert names_compatible("Blackstone Real Estate Income Trust", "Blackstone Real Estate Income Trust Inc")
+    assert names_compatible("Home Real Estate Co", "Home Real Estate")
+    assert names_compatible("Lar España Real Estate SOCIMI, S.A.", "LAR ESPANA REAL ESTATE SOCIMI SA")
+
+
+def test_sec_identity_mismatch_detects_lead_real_estate_case():
+    problem = sec_identity_mismatch(
+        company_name="Lar España Real Estate SOCIMI, S.A.",
+        exchange="BME",
+        sec_entity_name="Lead Real Estate Co Ltd",
+    )
+    assert problem is not None and "Lead Real Estate" in problem

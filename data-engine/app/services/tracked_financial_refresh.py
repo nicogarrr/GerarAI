@@ -112,11 +112,14 @@ async def retire_sec_homonym_facts(db: Session, company: Company) -> bool:
     ticker = company.ticker.upper()
     try:
         sec = SECClient()
-        cik = await sec.cik_for_ticker(
-            ticker,
-            entity_name=str(company.name or ""),
-            exchange=str(company.exchange or ""),
-        )
+        # El CIK del ticker SEC SIN contraste de identidad: el contraste ES
+        # la auditoría (sec_identity_mismatch sobre el entityName de
+        # company_facts). Con cik_for_ticker esta vía era código muerto para
+        # fichas extranjeras: exige lookup_named, que devuelve None justo
+        # cuando la razón social no casa — el caso que hay que limpiar (LRE,
+        # simulación #6415 en prod). Decisión: arreglar el lookup (método
+        # dedicado cik_of_sec_listing), no eliminar el camino.
+        cik = await sec.cik_of_sec_listing(ticker)
         if not cik:
             return False
         facts = await sec.company_facts(cik)

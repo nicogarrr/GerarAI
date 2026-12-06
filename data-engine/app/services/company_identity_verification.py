@@ -45,6 +45,17 @@ _LEGAL_SUFFIXES = {
     "class",
 }
 
+# Descriptores genéricos de sector (no societarios): tampoco prueban
+# identidad por sí solos. «Real estate» hizo compatible a LAR ESPAÑA REAL
+# ESTATE SOCIMI con LEAD REAL ESTATE CO LTD (homónimo real de prod, medido
+# por el piloto en la simulación #6415, 6-dic-2026): el solape {real,
+# estate} bastaba para la regla del 2/3. «Group»/«holdings» ya viven en
+# ``_LEGAL_SUFFIXES``. Consecuencia fail closed: un nombre formado SOLO por
+# tokens genéricos no prueba identidad aunque sea idéntico en ambos lados.
+_GENERIC_DESCRIPTORS = {
+    "real", "estate",
+}
+
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
@@ -57,7 +68,11 @@ def _norm_text(value: str) -> str:
 
 
 def _distinctive_tokens(name: str) -> set[str]:
-    return {t for t in _norm_text(name).split() if t not in _LEGAL_SUFFIXES and len(t) > 1}
+    return {
+        t
+        for t in _norm_text(name).split()
+        if t not in _LEGAL_SUFFIXES and t not in _GENERIC_DESCRIPTORS and len(t) > 1
+    }
 
 
 def names_compatible(sec_name: str, provider_name: str) -> bool:
@@ -65,7 +80,9 @@ def names_compatible(sec_name: str, provider_name: str) -> bool:
 
     Exige que TODOS los tokens distintivos del nombre más corto estén en el
     otro (Betterware de Mexico ⊆ Betterware de Mexico SAPI de CV) o que el
-    solape cubra al menos dos tercios de ambos lados con 2+ tokens. Cualquier
+    solape cubra al menos dos tercios de ambos lados con 2+ tokens. Los
+    tokens genéricos de sector (``_GENERIC_DESCRIPTORS``: «real estate») no
+    son distintivos y no prueban identidad ni solos ni acompañados. Cualquier
     otra cosa se trata como NO coincidente (fail closed).
     """
     a, b = _distinctive_tokens(sec_name), _distinctive_tokens(provider_name)
