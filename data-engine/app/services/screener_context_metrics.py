@@ -464,6 +464,7 @@ def _margin_candidate_accepted(margin: Any, convention: Any) -> bool:
 # ix_val_outputs_margin_candidate). El literal del convenio va EN LINEA (no
 # bind): un parametro jamas matchea el predicado de un indice parcial. Sale
 # de MARGIN_OF_SAFETY_CONVENTION y un test fija que coinciden.
+# nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- SQL fijo en codigo: el unico literal interpolado es la constante MARGIN_OF_SAFETY_CONVENTION (no entrada de usuario); el tenant va como bind :tenant.
 _MARGEN_SONDA_PG = sa.text(
     "SELECT o.output_payload -> 'margin_of_safety' AS margin, "
     "o.output_payload -> 'trace' -> 'margin_of_safety_convention' AS convention "

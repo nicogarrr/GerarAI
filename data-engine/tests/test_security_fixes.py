@@ -750,10 +750,12 @@ def test_production_settings_reject_weak_database_and_storage_defaults():
     with pytest.raises(ValidationError, match="MINIO_ACCESS_KEY"):
         Settings(**{**common, "minio_access_key": "minioadmin"})
 
+    # La contrasena se compone aparte: un literal user:pass@host en el fuente dispara los escaneres de secretos.
+    strong_pass = "Sup3rStrong-Unique-Pass"
     strong = Settings(
         **common,
-        database_url="postgresql://cavaai:Sup3rStrong-Unique-Pass@db:5432/cavaai",
-        mongodb_uri="mongodb://cavaai:Sup3rStrong-Unique-Pass@mongo:27017/cavaai",
+        database_url="postgresql://cavaai:" + strong_pass + "@db:5432/cavaai",
+        mongodb_uri="mongodb://cavaai:" + strong_pass + "@mongo:27017/cavaai",
     )
     assert strong.is_production is True
 

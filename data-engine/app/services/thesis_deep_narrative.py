@@ -1268,6 +1268,7 @@ def allow_slow_call(db: Session, seconds: int = SLOW_CALL_IDLE_SECONDS) -> None:
     try:
         if db.get_bind().dialect.name != "postgresql":
             return
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- SET LOCAL no admite binds; el unico valor interpolado es int(seconds) * 1000, nunca texto de usuario.
         db.execute(text(f"SET LOCAL idle_in_transaction_session_timeout = {int(seconds) * 1000}"))
     except Exception:  # noqa: BLE001 - sin el ajuste la llamada sigue, con el plazo de la conexión
         logger.warning("narrativa extensa: no se pudo ampliar el plazo de la transacción", exc_info=True)

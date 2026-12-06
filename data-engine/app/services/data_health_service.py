@@ -108,7 +108,7 @@ def _coverage_groups(db: Session, *, table: str, source_col: str,
     # el orden de ix_market_prices_source_cov (source, company_id, updated_at):
     # index-only scan en todas las sondas. El primer company_id es el mismo.
     company_order = "company_id, updated_at" if prices else "company_id"
-    # nosemgrep: gerarai-tenant-raw-sql -- every tenant-owned probe includes tenant_id=:tenant; global prices are intentionally shared, as before.
+    # nosemgrep: gerarai-tenant-raw-sql, python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- every tenant-owned probe includes tenant_id=:tenant; global prices are intentionally shared, as before.
     statement = sa.text(f"""
       WITH RECURSIVE sources(src) AS (
         SELECT * FROM (SELECT {source_col} FROM {table} WHERE {filters}
