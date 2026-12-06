@@ -20,6 +20,7 @@ from decimal import Decimal
 
 from app.services.broker_import.common import (
     SkipLedger,
+    amount_matches,
     cell_getter,
     file_decimal_mark,
     header_index,
@@ -41,12 +42,6 @@ _REQUIRED = {"transaction_id", "asset_class", "counterparty_name"}
 _NUMERIC = ("shares", "price", "amount", "fee", "tax")
 _IMPORTABLE_CLASSES = {"STOCK", "FUND", "CRYPTO"}
 _DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
-
-
-def _amount_matches(expected: Decimal, value: Decimal, fee: Decimal) -> bool:
-    """``value`` cuadra con cantidad x precio, con la comision dentro, fuera o sin ella."""
-    tolerance = Decimal("0.02") + expected * Decimal("0.005")
-    return any(abs(value - (expected + delta)) <= tolerance for delta in (Decimal(0), fee, -fee))
 
 
 class TradeRepublicParser:
@@ -200,13 +195,13 @@ class TradeRepublicParser:
                 fee_abs = abs(fee) if fee is not None else Decimal(0)
                 original = number_or_none(get("original_amount"), mark)
                 original_ccy = get("original_currency").upper()
-                if _amount_matches(expected, abs(amount), fee_abs):
+                if amount_matches(expected, abs(amount), fee_abs):
                     pass
                 elif (
                     original is not None
                     and original_ccy
                     and original_ccy != currency
-                    and _amount_matches(expected, abs(original), fee_abs)
+                    and amount_matches(expected, abs(original), fee_abs)
                 ):
                     try:
                         currency = normalize_currency_cell(original_ccy)

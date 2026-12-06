@@ -58,3 +58,9 @@ def number_or_none(raw: str, mark: str | None) -> Decimal | None:
     if not raw or not raw.strip():
         return None
     return _parse_decimal(raw, mark)
+
+
+def amount_matches(expected: Decimal, value: Decimal, fee: Decimal) -> bool:
+    """``value`` cuadra con cantidad x precio, con la comision dentro, fuera o sin ella."""
+    tolerance = Decimal("0.02") + expected * Decimal("0.005")
+    return any(abs(value - (expected + delta)) <= tolerance for delta in (Decimal(0), fee, -fee))
