@@ -2,13 +2,16 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RouteErrorView } from '@/components/errors/RouteErrorView';
+const report = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/report-client-error', () => ({ reportClientError: report }));
+
 import { LocaleProvider } from '@/lib/i18n/client';
 
 const view = (error: Error & { digest?: string }, reset = vi.fn()) =>
     render(<LocaleProvider locale="en"><RouteErrorView error={error} reset={reset} /></LocaleProvider>);
 
 let spy: ReturnType<typeof vi.spyOn>;
-beforeEach(() => { spy = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+beforeEach(() => { report.mockReset(); spy = vi.spyOn(console, 'error').mockImplementation(() => {}); });
 afterEach(() => spy.mockRestore());
 
 describe('RouteErrorView', () => {
@@ -32,6 +35,13 @@ describe('RouteErrorView', () => {
         expect(screen.getByText('Something unexpected went wrong. Please try again.')).toBeInTheDocument();
         view(new Error('Hydration failed because ... failed to fetch'));
         expect(screen.getAllByText('Something unexpected went wrong. Please try again.')).toHaveLength(2);
+    });
+
+    it('informa el error del límite como boundary, una vez por render', () => {
+        const error = new Error('boom');
+        view(error);
+        expect(report).toHaveBeenCalledTimes(1);
+        expect(report).toHaveBeenCalledWith(error, 'boundary');
     });
 
     it('un error sin mensaje cae al caso inesperado', () => {

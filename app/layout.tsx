@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Toaster } from "@/components/ui/sonner";
 import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
+import ClientErrorListeners from "@/components/errors/ClientErrorListeners";
 import { EARLY_OPEN_CAPTURE_JS } from "@/lib/early-open";
 import { LocaleProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
@@ -96,6 +97,7 @@ export default async function RootLayout({
         <Toaster />
         {/* Service worker (app shell + fallback offline). Solo en build de
             producción: en dev las cachés del SW estorban al hot-reload. */}
+<ClientErrorListeners />
 {process.env.NODE_ENV === 'production' ? <ServiceWorkerRegister /> : null}
       </body>
     </html>

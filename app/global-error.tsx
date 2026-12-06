@@ -4,6 +4,8 @@
 // sin este import el documento sale sin Tailwind ni tokens (texto sin fondo).
 import './globals.css';
 
+import { useEffect } from 'react';
+import { reportClientError } from '@/lib/report-client-error';
 import errorsEn from '@/lib/i18n/messages/en/errors.json';
 import errorsEs from '@/lib/i18n/messages/es/errors.json';
 
@@ -25,6 +27,9 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    reportClientError(error, 'global');
+  }, [error]);
   const strings = globalErrorStrings();
   return (
     <html lang={strings.htmlLang} className="dark">
