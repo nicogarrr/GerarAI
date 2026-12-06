@@ -30,9 +30,18 @@ _GREETING_TOKEN = (
     r"qu[eé]\s+tal|c[oó]mo\s+est[aá]s|est[aá]s|gracias|muchas\s+gracias|ok|vale|"
     r"adi[oó]s|hasta\s+luego"
 )
-# Saludos compuestos: "hola, buenos dias", "hola que tal", "buenas!".
+# Cortesías que no son el saludo canónico: sin pregunta, no hay nada que buscar.
+_COURTESY_TOKEN = (
+    r"hola+|buen\s+d[ií]a|saludos|ey|perfecto|genial|estupendo|fenomenal|guay|"
+    r"entendido|de\s+acuerdo|de\s+nada|thanks|thank\s+you|thx|"
+    r"good\s+(?:morning|afternoon|evening|night)|bye|chao|ciao|"
+    r"hasta\s+(?:ma[ñn]ana|pronto)|(?:ja|je){2,}|gerar(?:ai)?|cerebro|"
+    r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
+)
+_SMALL_TALK_TOKEN = rf"{_GREETING_TOKEN}|{_COURTESY_TOKEN}"
+# Saludos compuestos: "hola, buenos dias", "hola que tal", "buenas!", "perfecto, gracias".
 SMALL_TALK_RE = re.compile(
-    rf"^\s*(?:[¿¡]\s*)?(?:{_GREETING_TOKEN})(?:[\s!.,¡¿?]+(?:{_GREETING_TOKEN}))*"
+    rf"^\s*(?:[¿¡]\s*)?(?:{_SMALL_TALK_TOKEN})(?:[\s!.,¡¿?]+(?:{_SMALL_TALK_TOKEN}))*"
     r"[\s!.,¡¿?]*$",
     re.IGNORECASE,
 )
@@ -50,17 +59,22 @@ _SMALL_TALK_ANSWER = (
 )
 
 
+_THANKS_RE = re.compile(r"\b(?:gracias|thanks|thank you|thx|de nada)\b")
+_BYE_RE = re.compile(r"\b(?:adios|hasta (?:luego|manana|pronto)|bye|chao|ciao)\b")
+_ACK_RE = re.compile(r"\b(?:ok|vale|perfecto|genial|estupendo|fenomenal|guay|entendido|de acuerdo)\b")
+
+
 def small_talk_answer(question: str) -> str:
     """Respuesta fija de cortesía, en castellano y con la marca GerarAI."""
     normalized = "".join(
         char for char in unicodedata.normalize("NFD", question.lower())
         if unicodedata.category(char) != "Mn"
     ).strip(" \t\n!.,¡¿?")
-    if normalized in {"gracias", "muchas gracias"}:
+    if _THANKS_RE.search(normalized):
         return "De nada."
-    if normalized in {"adios", "hasta luego"}:
+    if _BYE_RE.search(normalized):
         return "Hasta luego."
-    if normalized in {"ok", "vale"}:
+    if _ACK_RE.search(normalized) and not re.search(r"\bhola+\b|\bbuen", normalized):
         return "De acuerdo."
     return _SMALL_TALK_ANSWER
 
