@@ -44,7 +44,7 @@ def _company(db, ticker="AAA"):
     return company
 
 
-def _fact(db, company, metric, year, value, *, filed=None, source_type="SEC", tenant_id=1):
+def _fact(db, company, metric, year, value, *, filed=None, source_type="SEC", tenant_id=1, reported=True):
     fact = FinancialFact(
         tenant_id=tenant_id,
         company_id=company.id,
@@ -55,6 +55,7 @@ def _fact(db, company, metric, year, value, *, filed=None, source_type="SEC", te
         fiscal_year=year,
         source_type=source_type,
         filed=filed,
+        is_reported=reported,
     )
     db.add(fact)
     return fact
@@ -990,4 +991,103 @@ def test_duplicate_same_filed_winner_is_highest_id():
     db.commit()
     flag = _flags(db, company)["tata_accruals"]
     assert flag["inputs"]["net_income"]["value"] == 222.0
+    engine.dispose()
+
+
+def test_unrelated_metric_is_ignored():
+    """Una metrica que el servicio no usa no puede colarse en ningun flag
+    (mata el mutante que quita el filtro metric.in_ del select)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _seed(db, company, BASE)
+    baseline = _flags(db, company)
+    _fact(db, company, "ebitda", 2024, 999999)
+    _fact(db, company, "ebitda", 2023, 1)
+    db.commit()
+    assert _flags(db, company) == baseline
+    engine.dispose()
+
+
+def test_unreported_facts_are_ignored():
+    """Un duplicado no reportado (is_reported=False), aunque sea mas reciente
+    y con id mayor, nunca gana al reportado (mata el mutante que quita
+    is_reported.is_(True) del select)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _seed(db, company, BASE)
+    baseline = _flags(db, company)
+    _fact(db, company, "net_income", 2024, 999999, filed=date(2026, 1, 1), reported=False)
+    _fact(db, company, "net_income", 2023, 999999, filed=date(2026, 1, 1), reported=False)
+    db.commit()
+    assert _flags(db, company) == baseline
+    engine.dispose()
+
+
+def test_cross_tenant_duplicate_cannot_win():
+    """Duplicado de OTRO tenant con filed posterior e id mayor: sin el filtro
+    de tenant del select ganaria el (mata el mutante tenant_filters(db,)).
+    """
+    engine, db = _make_db()
+    company = _company(db)
+    _seed(db, company, BASE)
+    db.info["tenant_id"] = 2
+    db.add(Tenant(id=2, external_id="u"))
+    _fact(db, company, "net_income", 2024, 999999, filed=date(2026, 1, 1), tenant_id=2)
+    db.commit()  # el listener exige tenant 2 activo al persistir filas de tenant 2
+    db.info["tenant_id"] = 1
+    assert _flags(db, company)["tata_accruals"]["inputs"]["net_income"]["value"] == 80.0
+    engine.dispose()
+
+
+def test_filed_fact_wins_over_null_filed():
+    """Entre duplicados, el que TIENE filed gana al que no (filed.is_(None)
+    ordena los nulos al final), aunque el nulo tenga id mayor."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    _seed(db, company, data)
+    _fact(db, company, "net_income", 2024, 111, filed=date(2025, 3, 1))
+    _fact(db, company, "net_income", 2024, 222)
+    db.commit()
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["inputs"]["net_income"]["value"] == 111.0
+    engine.dispose()
+
+
+def test_query_fails_closed_without_tenant_context(monkeypatch):
+    """Sin tenant en la sesion y con auth obligatoria, el select levanta en
+    vez de leer todos los tenants (fail-closed via tenant_filters)."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "app.core.tenancy.get_settings",
+        lambda: SimpleNamespace(research_auth_required=True, is_production=False),
+    )
+    engine, db = _make_db()
+    company = _company(db)
+    _seed(db, company, BASE)
+    del db.info["tenant_id"]
+    with pytest.raises(RuntimeError, match="Tenant context is required"):
+        compute_red_flags(db, company)
+    engine.dispose()
+
+
+def test_older_consecutive_pair_declares_notice_in_detail():
+    """BASE en 2025, 2020 y 2019: el par consecutivo usable es (2020, 2019),
+    no el mas reciente. Los flags de variacion computan con ese par y lo
+    DECLARAN en detail (avisar en vez de ocultar)."""
+    engine, db = _make_db()
+    company = _company(db)
+    for metric, (value_t, value_prev) in BASE.items():
+        _fact(db, company, metric, 2025, value_t)
+        _fact(db, company, metric, 2020, value_t)
+        _fact(db, company, metric, 2019, value_prev)
+    db.commit()
+    flags = _flags(db, company)
+    for key in ("leverage_drift", "gross_margin_index", "incremental_roic", "share_dilution"):
+        assert flags[key]["status"] in ("ok", "alerta"), key
+        assert "Aviso: FY 2025 sin ejercicio previo consecutivo" in (flags[key]["detail"] or ""), key
+        assert "FY 2020" in flags[key]["detail"], key
+    assert flags["share_dilution"]["inputs"]["shares_diluted"]["fiscal_year"] == 2020
+    assert flags["share_dilution"]["inputs"]["shares_diluted_prev"]["fiscal_year"] == 2019
     engine.dispose()
