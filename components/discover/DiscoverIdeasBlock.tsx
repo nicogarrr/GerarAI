@@ -30,7 +30,7 @@ export default async function DiscoverIdeasBlock() {
                 <h2 id="discover-ideas-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">
                     <span>{t('discover.ideas.unavailable')}</span>{' '}
-                    <a className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.ideas.retry')}</a>
+                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.ideas.retry')}</a>
                 </p>
             </section>
         );
@@ -43,7 +43,7 @@ export default async function DiscoverIdeasBlock() {
                 <h2 id="discover-ideas-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">
                     <span>{t('discover.ideas.unavailable')}</span>{' '}
-                    <a className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.ideas.retry')}</a>
+                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.ideas.retry')}</a>
                 </p>
             </section>
         );
