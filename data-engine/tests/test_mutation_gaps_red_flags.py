@@ -1124,3 +1124,40 @@ def test_latest_fiscal_year_wins_even_when_inserted_first():
     assert flag["inputs"]["net_income"]["fiscal_year"] == 2024
     assert flag["inputs"]["net_income"]["value"] == 80.0
     engine.dispose()
+
+
+def test_dilution_nonconsecutive_branch_is_exact_dict():
+    """Dilucion sin par consecutivo: dict EXACTO de la rama (mata los XX/
+    None/mayusculas de label y formula del flag sin_datos)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _seed_nonconsecutive(db, company)
+    flag = _flags(db, company)["share_dilution"]
+    _assert_flag(
+        flag,
+        key="share_dilution",
+        label="Dilucion por acciones (SBC)",
+        formula="acciones diluidas FYt / FYt-1 - 1",
+        status="sin_datos",
+        value=None,
+        threshold=0.03,
+        inputs={},
+        missing=["ejercicio previo no consecutivo"],
+        detail=None,
+    )
+    engine.dispose()
+
+
+def test_dilution_zero_prev_shares_gives_none_not_crash():
+    """shares_diluted FYt-1 = 0: growth es None (guarda == 0), status ok,
+    sin excepcion (mata el mutante que degrada la guarda a `and False`)."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    data["shares_diluted"] = (100, 0)
+    _seed(db, company, data)
+    flag = _flags(db, company)["share_dilution"]
+    assert flag["status"] == "ok"
+    assert flag["value"] is None
+    assert flag["inputs"]["shares_diluted_prev"]["value"] == 0.0
+    engine.dispose()
