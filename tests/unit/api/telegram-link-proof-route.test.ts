@@ -51,11 +51,13 @@ describe('POST /api/telegram/link-proof (relay firmado Asistenta)', () => {
   it('413 por Content-Length declarado, sin llamar al backend', async () => {
     const res = await post('{}', { 'content-length': String(9 * 1024) });
     expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'Cuerpo demasiado grande.' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it('413 por cuerpo real mayor de 8 KB, sin llamar al backend', async () => {
     const res = await post('x'.repeat(8 * 1024 + 1));
     expect(res.status).toBe(413);
+    expect(res.headers.get('cache-control')).toBe('no-store');
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it('8 KB exactos pasan', async () => {
@@ -65,5 +67,6 @@ describe('POST /api/telegram/link-proof (relay firmado Asistenta)', () => {
     fetchMock.mockRejectedValue(new Error('down'));
     const res = await post('{}');
     expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'Motor no disponible.' });
   });
 });

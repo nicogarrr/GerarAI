@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Toaster } from "@/components/ui/sonner";
 import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
+import InstallPromptBanner from "@/components/pwa/InstallPromptBanner";
 import ClientErrorListeners from "@/components/errors/ClientErrorListeners";
 import { EARLY_OPEN_CAPTURE_JS } from "@/lib/early-open";
 import { LocaleProvider } from "@/lib/i18n/client";
@@ -98,7 +99,14 @@ export default async function RootLayout({
         {/* Service worker (app shell + fallback offline). Solo en build de
             producción: en dev las cachés del SW estorban al hot-reload. */}
 <ClientErrorListeners />
-{process.env.NODE_ENV === 'production' ? <ServiceWorkerRegister /> : null}
+{process.env.NODE_ENV === 'production' ? (
+  <>
+    <ServiceWorkerRegister />
+    {/* Banner discreto de instalación: solo existe donde el SW registra
+        (producción), y solo sale si el navegador declara la app instalable. */}
+    <InstallPromptBanner />
+  </>
+) : null}
       </body>
     </html>
   );
