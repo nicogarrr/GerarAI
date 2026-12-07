@@ -1465,6 +1465,7 @@ class ThesisService:
             scenario_probabilities=scenario_probabilities,
             history_markdown=self._history_markdown(db, company),
             adjusted_multiple_line=self._adjusted_multiple_line(db, company, valuation),
+            comparables_markdown=self._comparables_markdown(db, company),
             fact_sources=resolve_fact_sources(
                 db,
                 company.id,
@@ -3250,6 +3251,87 @@ class ThesisService:
             f"(múltiplo ajustado). {motivo}"
         )
 
+    def _comparables_markdown(self, db: Session, company: Company) -> str:
+        """Comparables con cifra y fuente (listón B).
+
+        El selector de pares (misma industria, o sector con factor de
+        negocio común) y el motor de métricas trazadas deciden la muestra;
+        aquí solo se publican los comparables cuyo margen operativo llega
+        con status ok, su periodo y los hechos origen. Con menos de 2
+        comparables con dato no se publica contraste: el hueco se declara
+        con los conteos reales, nunca se completa con cifras inventadas.
+        La fuente se resuelve por id de hecho (los ids ya vienen vetados
+        por el servicio de comparables, que aplica tenant y fundamental
+        público compartido); sin fuente registrada se declara.
+        """
+        from app.services.peer_comparison_service import PeerComparisonService
+
+        comparison = PeerComparisonService().compare(
+            db, company, limit=6, metrics=["operating_margin"]
+        )
+        rows: list[tuple[str, dict]] = []
+        for row in comparison["companies"]:
+            if row["is_target"]:
+                continue
+            payload = row["metrics"]["operating_margin"]
+            if payload["status"] != "ok" or payload["value"] is None:
+                continue
+            rows.append((row["ticker"], payload))
+            if len(rows) == 3:
+                break
+        if len(rows) < 2:
+            return (
+                f"La ingesta ofrece {len(rows)} comparables con margen "
+                f"operativo trazado (el listón pide al menos 2; "
+                f"seleccionados {comparison['peer_count_selected']} por "
+                "misma industria o sector con factor común): hueco "
+                "declarado, no se publica contraste con menos de 2 cifras."
+            )
+        fact_ids = sorted(
+            {fid for _, payload in rows for fid in payload["source_fact_ids"]}
+        )
+        facts = (
+            {
+                fact.id: fact
+                for fact in db.scalars(
+                    select(FinancialFact).where(FinancialFact.id.in_(fact_ids))
+                ).all()
+            }
+            if fact_ids
+            else {}
+        )
+        lines = [
+            f"Comparables por misma industria o sector con factor común: "
+            f"{len(rows)} con margen operativo trazado de "
+            f"{comparison['peer_count_selected']} seleccionados.",
+            "| Comparable | Margen operativo | Periodo | Fuente |",
+            "| --- | --- | --- | --- |",
+        ]
+        # Orden por ticker: salida determinista para una misma corrida.
+        for ticker, payload in sorted(rows):
+            sources: list[str] = []
+            for fid in payload["source_fact_ids"]:
+                fact = facts.get(fid)
+                if fact is None:
+                    continue
+                label = (
+                    f"{fact.source_type} #{fact.source_id}"
+                    if fact.source_id is not None
+                    else fact.source_type
+                )
+                if label not in sources:
+                    sources.append(label)
+            fuente = (
+                ", ".join(sources)
+                if sources
+                else "sin fuente registrada (hueco declarado)"
+            )
+            lines.append(
+                f"| {ticker} | {percent_es(float(payload['value']))} | "
+                f"{payload['period']} | {fuente} |"
+            )
+        return "\n".join(lines)
+
     def _render_markdown(
         self,
         company: Company,
@@ -3268,6 +3350,7 @@ class ThesisService:
         excluded_present: list | None = None,
         history_markdown: str | None = None,
         adjusted_multiple_line: str | None = None,
+        comparables_markdown: str | None = None,
     ) -> str:
         reverse = valuation.get("reverse_dcf") or {}
         required_growth = reverse.get("required_revenue_growth")
@@ -3319,6 +3402,9 @@ class ThesisService:
         adjusted_section = adjusted_multiple_line or (
             "Múltiplo ajustado no disponible en esta corrida (pendiente)."
         )
+        comparables_section = comparables_markdown or (
+            "Comparables no disponibles en esta corrida (pendiente)."
+        )
         contratesis_section = self._contratesis_markdown(company)
 
         return f"""# Tesis de {company.ticker} — v{version}
@@ -3365,6 +3451,8 @@ Recompras, dilución y dividendos se consultan en las pestañas «Dilución y re
 
 ## 12. Competencia y foso
 {self._moat_markdown(company, valuation)}
+
+{comparables_section}
 
 ## 13. Valoración
 {self._valuation_markdown(valuation, excluded_present=excluded_present)}

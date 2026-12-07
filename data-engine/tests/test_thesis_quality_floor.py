@@ -1210,3 +1210,204 @@ def test_multiplo_ajustado_fcf_infinito_no_se_publica():
     )
     assert "no es positivo y finito" in md
     engine.dispose()
+# --- B: >=2 comparables con cifra y fuente (seccion 12) ---
+
+def _peer_company(db, ticker, industry="Application Software"):
+    peer = _company()
+    peer.ticker = ticker
+    peer.name = f"{ticker} Co"  # nombre distinto: si no, el selector lo excluye como mismo emisor
+    peer.industry = industry
+    db.add(peer)
+    db.flush()
+    return peer
+
+
+def _seed_peer_facts(db, peer, revenue=1000, ebit=250, year=2025):
+    _fact(db, peer, "market_cap", year, 1000)
+    _fact(db, peer, "revenue", year, revenue)
+    _fact(db, peer, "operating_income", year, ebit)
+    db.commit()
+
+
+def test_comparables_dos_con_cifra_y_fuente():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1, ebit=300)   # margen 30,0 %
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)   # margen 10,0 %
+    md = ThesisService()._comparables_markdown(db, target)
+    assert md.startswith(
+        "Comparables por misma industria o sector con factor común: "
+        "2 con margen operativo trazado de 2 seleccionados.\n"
+        "| Comparable | Margen operativo | Periodo | Fuente |"
+    )
+    assert "| P1 | 30,0 % | FY2025 | SEC |" in md
+    assert "| P2 | 10,0 % | FY2025 | SEC |" in md
+    assert "no ofrece" not in md
+    engine.dispose()
+
+
+def test_comparables_uno_solo_avisa():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "ofrece 1 comparables" in md and "al menos 2" in md
+    assert "| P1 |" not in md  # con menos de 2 no se publica contraste
+    engine.dispose()
+
+
+def test_comparables_cero_avisa():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "ofrece 0 comparables" in md and "al menos 2" in md
+    engine.dispose()
+
+
+def test_comparables_par_sin_datos_no_cuenta():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1, ebit=300)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    _peer_company(db, "P3")  # sin hechos: no es muestra
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P1 |" in md and "| P2 |" in md and "| P3 |" not in md
+    engine.dispose()
+
+
+def test_seccion_12_muestra_comparables_cuando_hay_tabla():
+    md = _render(comparables_markdown="| Comparable | Margen operativo | Periodo | Fuente |\n| P1 | 30,0 % | FY2025 | SEC |")
+    section = md.split("## 12. Competencia y foso", 1)[1].split("## 13.", 1)[0]
+    assert "| P1 | 30,0 % | FY2025 | SEC |" in section
+
+
+def test_seccion_12_sin_comparables_aviso_honesto():
+    md = _render(comparables_markdown=None)
+    section = md.split("## 12. Competencia y foso", 1)[1].split("## 13.", 1)[0]
+    assert "no disponible" in section or "pendiente" in section
+
+
+def test_comparables_cap_tres_filas():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    for ticker, ebit in (("P1", 300), ("P2", 100), ("P3", 200), ("P4", 400)):
+        peer = _peer_company(db, ticker)
+        _seed_peer_facts(db, peer, ebit=ebit)
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P1 |" in md and "| P2 |" in md and "| P3 |" in md
+    assert "| P4 |" not in md  # el liston muestra 3, nunca mas
+    engine.dispose()
+
+
+def test_comparables_tabla_texto_exacto():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1, ebit=300)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    md = ThesisService()._comparables_markdown(db, target)
+    assert md == (
+        "Comparables por misma industria o sector con factor común: "
+        "2 con margen operativo trazado de 2 seleccionados.\n"
+        "| Comparable | Margen operativo | Periodo | Fuente |\n"
+        "| --- | --- | --- | --- |\n"
+        "| P1 | 30,0 % | FY2025 | SEC |\n"
+        "| P2 | 10,0 % | FY2025 | SEC |"
+    )
+    engine.dispose()
+
+
+def test_comparables_aviso_texto_exacto():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    md = ThesisService()._comparables_markdown(db, target)
+    assert md == (
+        "La ingesta ofrece 1 comparables con margen operativo trazado "
+        "(el listón pide al menos 2; seleccionados 1 por misma industria "
+        "o sector con factor común): hueco declarado, no se publica "
+        "contraste con menos de 2 cifras."
+    )
+    engine.dispose()
+
+
+def test_comparables_fuente_con_id_de_documento():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1, ebit=300)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    for fact in db.query(FinancialFact).filter_by(company_id=p1.id).all():
+        fact.source_id = 42
+    db.commit()
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P1 | 30,0 % | FY2025 | SEC #42 |" in md
+    assert "| P2 | 10,0 % | FY2025 | SEC |" in md
+    engine.dispose()
+
+
+def test_comparables_dos_fuentes_en_un_par():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1, ebit=300)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    ebit_fact = db.query(FinancialFact).filter_by(company_id=p1.id, metric="operating_income").one()
+    ebit_fact.source_type = "EDGAR"
+    db.commit()
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P1 | 30,0 % | FY2025 | EDGAR, SEC |" in md
+    engine.dispose()
+
+
+def test_comparables_limite_del_selector_es_seis():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    # Par lejano en tamano pero de la misma industria: elegible, ultimo por
+    # puntuacion; con limit=6 del selector queda fuera de la muestra.
+    for ticker in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"):
+        peer = _peer_company(db, ticker)
+        _seed_peer_facts(db, peer)
+    db.commit()
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "de 6 seleccionados." in md  # limit=6: 8 elegibles, entran 6
+    assert md.count("\n| P") == 3  # exactamente 3 filas de comparables
+    engine.dispose()
