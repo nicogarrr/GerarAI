@@ -76,7 +76,8 @@ def run(
                 gap("sin_def14a", ticker)
                 continue
             url, filed = found
-                res = parse_proxy_pay(fetch_text(url), source_url=url)
+            age = (today - date.fromisoformat(filed)).days
+            res = parse_proxy_pay(fetch_text(url), source_url=url)
         except Exception as exc:  # noqa: BLE001
             gap(f"error:{type(exc).__name__}", ticker)
             continue
@@ -92,7 +93,6 @@ def run(
             gap("sin_ceo_total", ticker)
             continue
         with_ceo += 1
-        age = (today - date.fromisoformat(filed)).days
         is_old = age > MAX_AGE_DAYS
         old += is_old
         by_ticker[ticker] = {
