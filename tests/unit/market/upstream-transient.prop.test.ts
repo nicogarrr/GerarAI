@@ -22,6 +22,16 @@ import fc from 'fast-check';
 import { isTransientHttpStatus, isTransientUpstreamError } from '@/lib/market/upstream-transient';
 import { ExternalAPIError, RateLimitError } from '@/lib/types/errors';
 
+// Semilla fija en CI (auditor 6): un rojo se reproduce con el mismo comando.
+// En local se explora con semilla aleatoria y fast-check la imprime en cada
+// fallo; FAST_CHECK_SEED la fija a mano para replicar un rojo concreto.
+const assertParams =
+    process.env.FAST_CHECK_SEED !== undefined
+        ? { seed: Number(process.env.FAST_CHECK_SEED) }
+        : process.env.CI
+          ? { seed: 20261207 }
+          : {};
+
 describe('isTransientHttpStatus (propiedad #6840)', () => {
     it('equivale a la especificacion para cualquier status entero', () => {
         // Los bordes se muestrean SIEMPRE: con un entero uniforme en
@@ -74,6 +84,36 @@ describe('isTransientUpstreamError (propiedad #6840)', () => {
             fc.property(fc.string(), (message) => {
                 expect(isTransientUpstreamError(new ExternalAPIError(message, 'test-svc'))).toBe(true);
             }),
+            assertParams,
+        );
+    });
+
+    it('ExternalAPIError con status numerico clasifica como el status (auditor 6)', () => {
+        // La rama que cachea una negativa real: 404 -> NO transitorio
+        // (cacheable); 429/500 -> transitorio. Bordes muestreados siempre.
+        const status = fc.oneof(
+            fc.constantFrom(399, 400, 403, 404, 408, 425, 429, 499, 500, 503),
+            fc.integer({ min: -1000, max: 2000 }),
+        );
+        fc.assert(
+            fc.property(fc.string(), status, (message, code) => {
+                const error = new ExternalAPIError(message, 'test-svc', { status: code });
+                expect(isTransientUpstreamError(error)).toBe(isTransientHttpStatus(code));
+            }),
+            assertParams,
+        );
+    });
+
+    it('RateLimitError es transitorio por la rama propia, no por el return final', () => {
+        // RateLimitError tiene statusCode 429 en AppError pero NO originalError:
+        // si cayera en la rama ExternalAPIError seria transitorio por accidente
+        // (sin status numerico). La rama instanceof es la que decide.
+        expect(new RateLimitError('x')).not.toBeInstanceOf(ExternalAPIError);
+        fc.assert(
+            fc.property(fc.string(), (message) => {
+                expect(isTransientUpstreamError(new RateLimitError(message))).toBe(true);
+            }),
+            assertParams,
         );
     });
 });
