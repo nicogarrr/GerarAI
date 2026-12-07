@@ -1,12 +1,14 @@
 """Bounded add-only analysis using the existing durable thesis outbox."""
 import logging
 import os
+import re
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.models import Company, FinancialFact, Position, ThesisVersion, WatchItem, WorkflowRun
+from app.models.entities import InstrumentReference
 from app.services.thesis_job_service import (
     WORKFLOW_NAME,
     _lock_generation,
@@ -374,6 +376,52 @@ def _insufficient_with_new_data(db: Session, tenant) -> list[str]:
     return [tickers[cid] for cid in sorted(tickers)]
 
 
+
+_PREFERRED_TICKER_RE = re.compile(r"-P[A-Z]{1,2}$")
+_FUND_NAME_RE = re.compile(r"\b(fund|etf|currencyshares)\b", re.IGNORECASE)
+
+
+def capital_markets_nd_reason(ref_industry: str | None, ticker: str) -> str | None:
+    """N/D declarado para «Capital Markets» sin clasificar (decisión 7-dic-2026).
+
+    La referencia no distingue gestora de broker (APO y JEF llevan la misma
+    etiqueta): un modelo dudoso es peor que «sin tesis». Solo los tickers con
+    motor propio (PENDING_GENERAL_RULE: KKR/BN/CGEO.L/HASI) se salvan.
+    """
+    from app.valuation.engines.registry import PENDING_GENERAL_RULE
+
+    if (ref_industry or "").lower() != "capital markets":
+        return None
+    if (ticker or "").strip().upper() in PENDING_GENERAL_RULE:
+        return None
+    return (
+        "mercados de capital sin clasificar (broker o gestora): N/D declarado, "
+        "un modelo dudoso es peor que sin tesis"
+    )
+
+
+def non_thesis_instrument_reason(ticker: str, name: str | None, ordinary_exists) -> str | None:
+    """Motivo por el que un instrumento NO genera tesis propia, o None.
+
+    Preferentes (sufijo ``-P<x>``, p. ej. AHL-PD) y fondos/ETFs (nombre con
+    FUND/ETF/CURRENCYSHARES) no son una empresa con caja libre: una tesis DCF
+    sobre ellos sería inventada (decisión 7-dic-2026: heredar de la ordinaria
+    si la hay —el motivo la nombra y su tesis la cubre— y si no, excluir del
+    universo de tesis con motivo visible). «Trust» a secas NO marca: MSB
+    (Mesabi Trust) es una empresa real.
+    """
+    symbol = (ticker or "").strip().upper()
+    match = _PREFERRED_TICKER_RE.search(symbol)
+    if match:
+        ordinary = symbol[: match.start()]
+        if ordinary_exists(ordinary):
+            return f"preferente de {ordinary}: la tesis la lleva la ordinaria"
+        return "instrumento preferente sin ordinaria en el universo"
+    if _FUND_NAME_RE.search(name or ""):
+        return "fondo/ETF, no una empresa con caja libre"
+    return None
+
+
 def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
     """Encola la tesis de empresas del universo sin ninguna version para el tenant.
 
@@ -417,7 +465,23 @@ def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
             Company.id.not_in(with_version),
         ).order_by(Company.id)
     ).all()
+    # Preferentes y fondos/ETFs no generan tesis propia (decisión 7-dic-2026):
+    # se excluyen con motivo visible, nombrando a la ordinaria cuando existe.
+    universe = dict(
+        db.execute(
+            select(Company.ticker, Company.name).where(Company.delisted_at.is_(None))
+        ).all()
+    )
+    company_names = {t.strip().upper(): n for t, n in universe.items() if t}
+    ref_industries = {
+        t.strip().upper(): i
+        for t, i in db.execute(
+            select(InstrumentReference.ticker_normalized, InstrumentReference.industry)
+        ).all()
+        if t
+    }
     enqueued: list[str] = []
+    excluded: list[dict] = []
     # Primero las «datos insuficientes» con datos NUEVOS desde su ultima version:
     # son las que mas probablemente se convierten (el hueco pudo cerrarse) y no
     # entran por el reintento de reloj de la watchlist.
@@ -428,10 +492,16 @@ def sweep_universe_theses(db: Session, *, limit: int | None = None) -> dict:
         symbol = ticker.strip().upper()
         if symbol in recent or symbol in paused or symbol in enqueued:
             continue
+        instrument_reason = non_thesis_instrument_reason(
+            symbol, company_names.get(symbol), company_names.__contains__
+        ) or capital_markets_nd_reason(ref_industries.get(symbol), symbol)
+        if instrument_reason is not None:
+            excluded.append({"ticker": symbol, "reason": instrument_reason})
+            continue
         run, _created = enqueue_generation(
             db, symbol, request_id=f"universe:{now.date()}", universe_sweep=True
         )
         if run is not None:
             enqueued.append(symbol)
     logger.info("barrido universo tesis tenant=%s encoladas=%d tope=%d", tenant, len(enqueued), cap)
-    return {"status": "ok", "enqueued": enqueued, "limit": cap}
+    return {"status": "ok", "enqueued": enqueued, "limit": cap, "excluded": excluded}

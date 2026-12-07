@@ -36,6 +36,8 @@ EXPECTED_ENGINES = {
     # y KRKNF del maestro y por tests/test_scenario_engine.py.
     "scenario",
 }
+# Los motores N/D declarados (NON_VALUING_ENGINES, p. ej. nd_capital_markets)
+# no tienen casos: nunca producen una cifra que evaluar.
 
 # 8 motores x 12 casos = el minimo del encargo.
 MIN_CASES = 96
@@ -136,9 +138,10 @@ def test_every_registered_gate_is_applied_by_some_case(dataset: dict, report: di
 
 def test_registry_and_dataset_agree_on_the_engine_list(dataset: dict) -> None:
     """El dataset no puede cubrir un motor que el registro ya no tenga."""
-    from app.valuation.engines.registry import VALUATION_ENGINES
+    from app.valuation.engines.registry import NON_VALUING_ENGINES, VALUATION_ENGINES
 
-    assert set(VALUATION_ENGINES) == EXPECTED_ENGINES
+    assert set(VALUATION_ENGINES) - NON_VALUING_ENGINES == EXPECTED_ENGINES
+    assert set(VALUATION_ENGINES) >= NON_VALUING_ENGINES
     assert {case["engine"] for case in dataset["cases"]} <= set(VALUATION_ENGINES)
 
 

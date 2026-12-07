@@ -9,7 +9,7 @@ from sqlalchemy.orm import object_session
 
 from app.models import Company
 from app.services.company_types import is_holding_company_type
-from app.valuation.engines.base import ValuationEngine
+from app.valuation.engines.base import ValuationContext, ValuationEngine, insufficient_from_context
 from app.valuation.engines.commodity import CommodityCycleEngine
 from app.valuation.engines.holding_company import HoldingCompanyEngine
 from app.valuation.engines.pre_revenue import PreRevenueScenarioEngine
@@ -22,6 +22,32 @@ from app.valuation.engines.sector_specific import (
 from app.valuation.engines.sotp_engine import SOTPEngine
 from app.valuation.engines.standard_dcf import StandardDCFEngine
 
+
+class CapitalMarketsNDEngine(ValuationEngine):
+    """«Capital Markets» sin clasificar: N/D declarado, nunca un DCF de caja.
+
+    La referencia financedatabase no distingue broker de gestora (JEF y APO
+    llevan la misma etiqueta) y un modelo dudoso es peor que sin tesis
+    (decision 7-dic-2026). Cualquier ruta que resuelva este motor —barrido,
+    generacion manual de watchlist o worker— publica el mismo N/D con motivo.
+    Solo los tickers con motor propio (PENDING_GENERAL_RULE: KKR/BN/CGEO.L
+    holding, HASI bank) se salvan, y salen antes en classification_engine_key.
+    """
+
+    key = "nd_capital_markets"
+
+    def value(self, context: ValuationContext) -> dict:
+        return insufficient_from_context(
+            context,
+            missing=["capital_markets_classification"],
+            reason=(
+                "Mercados de capital sin clasificar (broker o gestora): la "
+                "referencia del instrumento no los distingue y un modelo "
+                "dudoso es peor que sin tesis. N/D declarado."
+            ),
+        )
+
+
 VALUATION_ENGINES: dict[str, type[ValuationEngine]] = {
     "standard_dcf": StandardDCFEngine,
     "sotp": SOTPEngine,
@@ -32,7 +58,13 @@ VALUATION_ENGINES: dict[str, type[ValuationEngine]] = {
     "insurer": InsurerValuationEngine,
     "reit": ReitValuationEngine,
     "scenario": ScenarioValuationEngine,
+    "nd_capital_markets": CapitalMarketsNDEngine,
 }
+
+# Motores que NUNCA producen una valoración (N/D declarado): no tienen casos
+# en el dataset de evals porque no hay cifra que evaluar. El contrato de
+# evals (test_valuation_engine_evals) cubre VALUATION_ENGINES - esto.
+NON_VALUING_ENGINES = frozenset({"nd_capital_markets"})
 
 
 _REIT_RE = re.compile(r"\breits?\b|real estate investment trust", re.IGNORECASE)
@@ -127,6 +159,22 @@ def declared_method_engines(method: str) -> frozenset[str] | None:
 _SCENARIO_REPLACES = frozenset({"standard_dcf", "pre_revenue"})
 
 
+# Residuo sin regla general todavía (ver classification_engine_key): gestoras
+# alternativas y holdings de inversión por ticker. El barrido de tesis lee este
+# mapa para NO declarar N/D a quien tiene motor propio.
+PENDING_GENERAL_RULE = {
+    "KKR": "holding_company",  # gestora alternativa: AUM/NAV, no FCF genérico
+    "BN": "holding_company",  # Brookfield: holding + gestora
+    # Georgia Capital: entidad de inversión NIIF 10 (NAV = patrimonio).
+    # Un DCF sobre su flujo de explotación (-5,8 M GEL) no tiene sentido.
+    "CGEO.L": "holding_company",
+    # HASI: financiera de infraestructuras (prestamista especializado);
+    # su ref «Payments & Specialty Finance» no puede tener regla global
+    # (movería a V/MA), así que va por ticker como KKR/BN/CGEO.L.
+    "HASI": "bank",
+}
+
+
 def resolve_engine_key(company: Company) -> str:
     """Motor que corre: la familia de escenarios declarada o la clasificación."""
     key = classification_engine_key(company)
@@ -191,6 +239,11 @@ def classification_engine_key(company: Company) -> str:
     # un DCF de caja libre.
     if "bank" in industry:
         return "bank"
+    # REIT hipotecario por industria propia («REIT - Mortgage»): su activo
+    # son préstamos, no inmuebles con NOI: se valora como un prestamista
+    # (decisión 7-dic-2026), nunca con un DCF de caja libre.
+    if "reit" in industry and "mortgage" in industry:
+        return "bank"
     # REITs de renta por industria: la de la ficha (FMP/Yahoo «REIT -
     # Residential», GICS «... (REITs)») o, cuando esa es la taxonomía gruesa
     # de Finnhub («Real Estate», la que hay en prod para CPT, O, PLD), la de
@@ -203,6 +256,22 @@ def classification_engine_key(company: Company) -> str:
         reference_industry(company)
     ):
         return "reit"
+    # La referencia del instrumento (financedatabase) distingue lo que la
+    # ficha gruesa no puede: los research_candidate llegan con industry
+    # «Unknown» y caían en el DCF de caja (47 bloqueados medidos en prod,
+    # 7-dic-2026). Prestamistas (bancos, consumer lending, mortgage finance,
+    # REITs hipotecarios) van al motor bank; aseguradoras al insurer
+    # (brokers excluidos, como en la regla propia). «Capital Markets» va al
+    # motor N/D declarado (la ref no distingue gestora de broker y un modelo
+    # dudoso es peor que un N/D, decisión 7-dic-2026): solo KKR/BN/CGEO.L
+    # mantienen holding por ticker (precedente). Va DESPUÉS de las reglas de industria
+    # propia para no mover a V/MA/CME, que ya clasifican arriba;
+    # «Payments & Specialty Finance» sin regla global por eso mismo.
+    ref = (reference_industry(company) or "").lower()
+    if ref in {"banks", "consumer lending", "mortgage finance", "mortgage reits"}:
+        return "bank"
+    if "insurance" in ref and "broker" not in ref:
+        return "insurer"
     # Residuo sin regla general todavía: gestoras alternativas y holdings de
     # inversión. Su industria en los perfiles guardados es la misma que la de
     # bolsas, brokers o pagos («Financial Services» / «Capital Markets»), así
@@ -210,15 +279,14 @@ def classification_engine_key(company: Company) -> str:
     # aquí hasta que exista una señal de datos (company_type clasificado o
     # NAV/AUM ingeridos). Aseguradoras (CB) y REITs (CPT) ya salen por reglas.
     ticker = (getattr(company, "ticker", "") or "").upper()
-    pending_general_rule = {
-        "KKR": "holding_company",  # gestora alternativa: AUM/NAV, no FCF genérico
-        "BN": "holding_company",  # Brookfield: holding + gestora
-        # Georgia Capital: entidad de inversión NIIF 10 (NAV = patrimonio).
-        # Un DCF sobre su flujo de explotación (-5,8 M GEL) no tiene sentido.
-        "CGEO.L": "holding_company",
-    }
-    if ticker in pending_general_rule:
-        return pending_general_rule[ticker]
+    if ticker in PENDING_GENERAL_RULE:
+        return PENDING_GENERAL_RULE[ticker]
+    # «Capital Markets» sin clasificar: N/D declarado en TODAS las rutas
+    # (barrido, enqueue directo, watchlist manual, worker), no solo en el
+    # barrido: antes caian en standard_dcf y un broker como JEF salia con un
+    # DCF de caja inventado (decision 7-dic-2026).
+    if ref == "capital markets":
+        return "nd_capital_markets"
     if "reit" in company_type:
         return "reit"
     return "standard_dcf"

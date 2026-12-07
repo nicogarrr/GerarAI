@@ -354,7 +354,9 @@ logger = logging.getLogger(__name__)
 
 
 # Motores con su propio N/D honesto o ya genericos: sin respaldo por multiplos.
-_NO_SECTOR_FALLBACK = frozenset({"standard_dcf", "pre_revenue", "relative_multiples", "scenario"})
+_NO_SECTOR_FALLBACK = frozenset(
+    {"standard_dcf", "pre_revenue", "relative_multiples", "scenario", "nd_capital_markets"}
+)
 # Motores sobre flujo de caja libre con ingresos: llevan el contraste por
 # múltiplos de comparables (el de escenarios parte del mismo DCF).
 _RELATIVE_CROSS_CHECK_ENGINES = frozenset({"standard_dcf", "scenario"})

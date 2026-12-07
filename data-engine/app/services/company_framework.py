@@ -306,6 +306,10 @@ def resolve_company_framework(company: Company) -> CompanyFramework:
     industry = (getattr(company, "industry", None) or "").lower()
     if "insur" in industry and "broker" not in industry:
         return FRAMEWORKS["insurer"]
+    # REIT hipotecario: activo = préstamos, no NOI; marco de prestamista,
+    # como su motor (registry.py, decisión 7-dic-2026).
+    if "reit" in industry and "mortgage" in industry:
+        return FRAMEWORKS["bank"]
     if "reit" in industry:
         return FRAMEWORKS["reit"]
     # Misma regla que el motor (registry.resolve_engine_key): si la ficha
@@ -316,6 +320,14 @@ def resolve_company_framework(company: Company) -> CompanyFramework:
 
     if is_equity_reit_industry(reference_industry(company)):
         return FRAMEWORKS["reit"]
+    # Misma regla que el motor (registry.resolve_engine_key, 7-dic-2026):
+    # la referencia distingue prestamistas y aseguradoras cuando la ficha
+    # trae «Unknown» (research_candidate). Marco y motor coinciden.
+    ref = (reference_industry(company) or "").lower()
+    if ref in {"banks", "consumer lending", "mortgage finance", "mortgage reits"}:
+        return FRAMEWORKS["bank"]
+    if "insurance" in ref and "broker" not in ref:
+        return FRAMEWORKS["insurer"]
     if any(
         word in industry
         for word in ("telecom", "cable", "fitness", "gym", "leisure", "streaming", "subscription")
