@@ -13,6 +13,7 @@ from app.models import (
     CashBalance,
     CashDailySnapshot,
     FxConversion,
+    Portfolio,
     PortfolioDailySnapshot,
     Position,
     PositionDailySnapshot,
@@ -72,6 +73,17 @@ class PortfolioSnapshotService:
         snapshot_date = as_of or local_today()
         portfolio = self.fx.ensure_portfolio(db)
         db.flush()  # autoflush=False: incluir posiciones/caja pendientes del caller
+        # EV-5013: dos capturas del mismo dia a la vez (refresco intradia y horario
+        # o manual) borraban e insertaban los hijos entrelazados y la segunda
+        # chocaba con uq_position_daily_snapshot_company. El lock de fila del
+        # portfolio las serializa con FOR NO KEY UPDATE (no choca con el FOR KEY SHARE
+        # que Postgres toma en cada INSERT de hijo con FK, p.ej. ibkr_import en su
+        # tx larga; sin deadlock). La segunda espera al commit de la primera y
+        # lee posiciones/foto ya actualizadas). Cubre tambien la creacion de la
+        # foto del dia. No-op en SQLite.
+        db.execute(
+            select(Portfolio.id).where(Portfolio.id == portfolio.id).with_for_update(key_share=True)
+        ).all()
         positions = list(
             db.scalars(
                 select(Position)
