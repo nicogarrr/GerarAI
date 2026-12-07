@@ -36,10 +36,10 @@ export default function ThesisExportMenu({
   const sharedNote = sharedPublishedVersion !== null && !hasPublished;
   const draftTitle = sharedNote
     ? t('research.thesisAudio.pdfSharedTitle', { draft: latestDraftVersion ?? 0, published: sharedPublishedVersion ?? 0 })
-    : `PDF de la v${latestDraftVersion} en borrador, sin veredicto ni cifras.`;
+    : t('research.thesisExport.pdfDraftTitle', { version: latestDraftVersion ?? 0 });
   const draftLabel = sharedNote
     ? t('research.thesisAudio.pdfSharedLabel', { draft: latestDraftVersion ?? 0 })
-    : `Descargar PDF (borrador v${latestDraftVersion})`;
+    : t('research.thesisExport.pdfDraftLabel', { version: latestDraftVersion ?? 0 });
   const pdfButton = hasPublished || hasDraft ? (
     <a
       className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-teal-700 px-4 py-2 text-sm font-medium text-teal-200 transition hover:bg-teal-950/40 sm:min-h-0"
@@ -48,7 +48,7 @@ export default function ThesisExportMenu({
       title={hasPublished ? undefined : draftTitle}
     >
       <FileDown className="h-4 w-4" />
-      {hasPublished ? 'Descargar PDF' : draftLabel}
+      {hasPublished ? t('research.thesisExport.pdf') : draftLabel}
     </a>
   ) : null;
   if (!hasPublished) return pdfButton;
@@ -58,25 +58,25 @@ export default function ThesisExportMenu({
     <DropdownMenu>
       <DropdownMenuTrigger className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-4 py-2 text-sm font-medium text-gray-200 transition hover:border-teal-700 hover:text-teal-200 sm:min-h-0">
         <FileDown className="h-4 w-4" />
-        Leer / Descargar
+        {t('research.thesisExport.readDownload')}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuItem asChild className="min-h-[44px] sm:min-h-0">
           <a href={`/research/${encoded}/tesis`}>
             <BookOpen className="mr-2 h-4 w-4" />
-            Leer la tesis
+            {t('research.thesisExport.read')}
           </a>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="min-h-[44px] sm:min-h-0">
           <a href={`/api/thesis/${encoded}/pdf`} download>
             <FileDown className="mr-2 h-4 w-4" />
-            Descargar PDF
+            {t('research.thesisExport.pdf')}
           </a>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="min-h-[44px] sm:min-h-0">
           <a href={`/api/thesis-memo/${encoded}`} download>
             <FileText className="mr-2 h-4 w-4" />
-            Descargar Markdown
+            {t('research.thesisExport.markdown')}
           </a>
         </DropdownMenuItem>
       </DropdownMenuContent>
