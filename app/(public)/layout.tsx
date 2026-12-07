@@ -132,6 +132,17 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                                 {link.label}
                             </Link>
                         ))}
+                        {/* AGPL-3.0, art. 13: el servicio desplegado en red debe
+                            ofrecer el codigo fuente. Enlace visible en el pie de
+                            las paginas publicas (auditoria 2026-12-07, G5b). */}
+                        <a
+                            href="https://github.com/nicogarrr/GerarAI"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-11 items-center public-footer-link"
+                        >
+                            {t('landing.footer.sourceCode')}
+                        </a>
                         {SUPPORT_EMAIL && (
                             <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-11 items-center public-footer-link">
                                 {SUPPORT_EMAIL}
