@@ -95,6 +95,8 @@ OPERATING_SEGMENTS_MEMBER = "OperatingSegmentsMember"
 #: El nombre de metrica admite 120 caracteres: prefijo + miembro + metrica.
 MAX_SLUG = 60
 
+NO_INSTANCE_REASON = "sin instancia 10-K bajo este CIK"
+
 #: Tolerancia entre la suma de un eje y el ingreso consolidado ya guardado.
 RECONCILE_TOLERANCE = Decimal("0.005")
 
@@ -193,7 +195,7 @@ def backfill_segment_facts(
     if url is None:
         # Sucesor tras una reorganizacion (XOM: ExxonMobil Holdings, CIK nuevo, el
         # 10-K sigue bajo el CIK antiguo) o filer sin instancia *_htm.xml.
-        return SegmentFactsResult(ticker, 0, (), skipped_reason="sin instancia 10-K bajo este CIK")
+        return SegmentFactsResult(ticker, 0, (), skipped_reason=NO_INSTANCE_REASON)
     parsed = parse_instance_dimensioned_facts(
         io.BytesIO(fetch_bytes(url)), extra_tags=frozenset(SEGMENT_MONEY_TAGS)
     )

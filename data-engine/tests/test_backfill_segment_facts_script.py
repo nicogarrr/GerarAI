@@ -92,7 +92,6 @@ def test_confirm_escribe(db, script):
 @pytest.mark.parametrize(
     ("ticker", "tenant", "cik", "error"),
     [
-        ("ZZZ", None, CIK, "sin segmentos revisados"),
         ("RKLB", 999, CIK, "tenant no encontrado"),
         ("RKLB", None, "", "sin CIK"),
     ],
@@ -157,3 +156,91 @@ def test_run_fija_el_tenant_en_la_sesion_y_lo_estampa(db, script):
     assert out["ok"] and db.info["tenant_id"] == tenant_id
     facts = db.scalars(select(FinancialFact)).all()
     assert facts and all(f.tenant_id == tenant_id for f in facts)
+
+
+def _us(db, ticker, cik=CIK, isin="US0000000001"):
+    company = Company(
+        ticker=ticker,
+        name=ticker,
+        exchange="NASDAQ",
+        currency="USD",
+        sector="S",
+        industry="I",
+        company_type="operating",
+        valuation_model="sotp",
+        cik=cik,
+        isin=isin,
+    )
+    db.add(company)
+    db.commit()
+    return company
+
+
+def test_universo_es_dry_run_filtra_us_con_cik_y_lista_sin_instancia(db, script):
+    _us(db, "RKLB")
+    _us(db, "XOM")
+    _us(db, "SAN", isin="ES0113900J37")
+    _us(db, "NOCIK", cik="")
+    fetch_json, fetch_bytes = _fetchers(_instance())
+
+    def fj(url):
+        if "CIK0000000099" in url:
+            return {"filings": {"recent": {"form": []}}}
+        return fetch_json(url)
+
+    xom = db.scalar(select(Company).where(Company.ticker == "XOM"))
+    xom.cik = "0000000099"
+    db.commit()
+    out = script.run_universe(
+        db, tenant_id=db.info["test_tenant"], limit=10, fetch_json=fj, fetch_bytes=fetch_bytes
+    )
+    assert out["ok"] and out["dry_run"] is True and out["examined"] == 2
+    assert set(out["by_ticker"]) == {"RKLB", "XOM"}
+    assert out["sin_instancia_bajo_su_cik"] == ["XOM"]
+    assert out["with_facts"] == 1 and out["facts_by_axis"]["segment"] == 7
+    assert _count(db) == 0
+
+
+def test_universo_un_emisor_roto_no_corta_el_informe(db, script):
+    _us(db, "AAA", cik="0000000042")
+    _us(db, "RKLB")
+    fetch_json, fetch_bytes = _fetchers(_instance())
+
+    def fj(url):
+        if "CIK0000000042" in url:
+            raise RuntimeError("boom")
+        return fetch_json(url)
+
+    out = script.run_universe(
+        db, tenant_id=db.info["test_tenant"], limit=10, fetch_json=fj, fetch_bytes=fetch_bytes
+    )
+    assert out["errors"] == 1 and out["by_ticker"]["AAA"] == {"error": "RuntimeError"}
+    assert out["by_ticker"]["RKLB"]["facts"] == 7
+
+
+def test_universo_respeta_limit_y_offset(db, script):
+    for t in ("AAA", "BBB", "CCC"):
+        _us(db, t)
+    out = script.run_universe(
+        db,
+        tenant_id=db.info["test_tenant"],
+        limit=1,
+        offset=1,
+        fetch_json=lambda u: {"filings": {"recent": {"form": []}}},
+        fetch_bytes=lambda u: b"",
+    )
+    assert list(out["by_ticker"]) == ["BBB"]
+
+
+def test_main_universo_no_admite_confirm(db, script, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["x", "--tenant-id", "2", "--universe", "--confirm"])
+    with pytest.raises(SystemExit) as exc:
+        script.main()
+    assert exc.value.code == 2
+
+
+def test_main_exige_ticker_o_universo(db, script, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["x", "--tenant-id", "2"])
+    with pytest.raises(SystemExit) as exc:
+        script.main()
+    assert exc.value.code == 2
