@@ -10,7 +10,7 @@ const captured = vi.hoisted(() => ({
     events: { events: [], averageCost: null as number | null, firstBuyDate: '2025-08-29' as string | null, holdingNotice: null as string | null, target: null as number | null, targetCurrency: 'USD' as string | null },
 }));
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: vi.fn() }));
-vi.mock('@/lib/actions/price-events.actions', () => ({ getChartEvents: vi.fn(async () => captured.events) }));
+vi.mock('@/lib/research/chart-events-fetch', () => ({ fetchChartEvents: vi.fn(async () => captured.events) }));
 vi.mock('lightweight-charts', () => {
     const stub = (): unknown => new Proxy({}, { get: (_t, key) => (key === 'then' ? undefined : vi.fn(() => stub())) });
     return {

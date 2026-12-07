@@ -23,8 +23,8 @@ const EVENTS: PriceEvent[] = [
 const SPANISH = /Resultados|Fecha confirmada|Ex-dividendo|por acción|compra acciones|vende acciones|Un directivo|Operación de|formulario/;
 
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: vi.fn() }));
-vi.mock('@/lib/actions/price-events.actions', () => ({
-    getChartEvents: vi.fn(async () => ({ events: EVENTS, averageCost: null, firstBuyDate: null, target: null, targetCurrency: null })),
+vi.mock('@/lib/research/chart-events-fetch', () => ({
+    fetchChartEvents: vi.fn(async () => ({ events: EVENTS, averageCost: null, firstBuyDate: null, target: null, targetCurrency: null })),
 }));
 vi.mock('lightweight-charts', () => ({ createChart: () => { throw new Error('no canvas in jsdom'); } }));
 

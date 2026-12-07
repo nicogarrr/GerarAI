@@ -14,7 +14,8 @@ import { TRADINGVIEW_URL } from '@/lib/market/candles';
 import { CHART_RANGES, type CompanyChartRange } from '@/lib/market/chart-ranges';
 import { normalizeChartPriceUnits } from '@/lib/market/chart-price-units';
 import { adx, cleanBars, dailyPivots, fibonacci, preferCandlesticks, rangeBars, sma, structure } from '@/lib/market/technical';
-import { getChartEvents, type ChartEvents } from '@/lib/actions/price-events.actions';
+import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
+import type { ChartEvents } from '@/lib/actions/price-events.actions';
 import { barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
 import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
@@ -99,7 +100,7 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     useEffect(() => {
         if (!eventsKey || !firstDay || !lastDay) return;
         let cancelled = false;
-        getChartEvents(snapshot.ticker, firstDay, lastDay).then((data) => {
+        fetchChartEvents(snapshot.ticker, firstDay, lastDay).then((data) => {
             if (!cancelled) setChartEvents({ key: eventsKey, data });
         }).catch(() => undefined);
         return () => { cancelled = true; };
