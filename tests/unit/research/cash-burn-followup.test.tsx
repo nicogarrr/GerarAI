@@ -61,3 +61,16 @@ describe('ValuationView: vista de valoración bloqueada', () => {
         expect(view.slice(call, call + 120)).toContain('if (blocked) return blocked;');
     });
 });
+
+describe('textos de quema_de_caja salen de i18n, no de español a mano', () => {
+    it('thesisCodeLabel traduce el identificador', async () => {
+        const { thesisCodeLabel } = await import('@/lib/research/thesis-code-label');
+        expect(thesisCodeLabel('quema_de_caja')).toBe('quema de caja');
+        expect(thesisCodeLabel('insufficient_data')).toBe('datos insuficientes');
+    });
+    it('la página de tesis etiqueta estado y rating con la clave, en es y en en', () => {
+        const page = readFileSync('app/(root)/research/[ticker]/tesis/page.tsx', 'utf8');
+        expect(page.match(/if \(isCashBurn\((status|rating)\)\) return t\('research\.cashBurn\.badge'\);/g)).toHaveLength(2);
+        expect(page).not.toMatch(/quema_de_caja: 'quema de caja'/);
+    });
+});

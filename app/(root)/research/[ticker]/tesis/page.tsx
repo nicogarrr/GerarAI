@@ -78,7 +78,6 @@ const STATUS_LABELS: Record<string, string> = {
   stale: 'desactualizada',
   superseded: 'sustituida',
   insufficient_data: 'datos insuficientes',
-  quema_de_caja: 'quema de caja',
   changes_requested: 'cambios solicitados',
 };
 
@@ -99,11 +98,13 @@ const PROVENANCE_GROUP_KEYS: Record<string, TranslationKey> = {
 /** En español, los mapas de arriba tal cual; en inglés, las claves del memo. */
 function statusLabel(status: string | null | undefined, t: TranslateFn, locale: Locale): string {
   if (!status) return t('research.thesisDoc.statusUnknown');
+  if (isCashBurn(status)) return t('research.cashBurn.badge');
   if (locale === 'en') return Object.hasOwn(STATUS_KEYS, status) ? t(STATUS_KEYS[status]) : t('research.thesisDoc.statusUnknown');
   return STATUS_LABELS[status] ?? 'desconocido';
 }
 
 function ratingLabel(rating: string, t: TranslateFn, locale: Locale): string {
+  if (isCashBurn(rating)) return t('research.cashBurn.badge');
   if (locale === 'en') return Object.hasOwn(RATING_KEYS, rating) ? t(RATING_KEYS[rating]) : rating.replaceAll('_', ' ');
   return RATING_LABELS[rating] ?? rating;
 }
@@ -115,7 +116,6 @@ const RATING_LABELS: Record<string, string> = {
   attractive: 'atractiva', expensive: 'cara',
   incomplete_price: 'precio incompleto', blocked: 'bloqueada',
   insufficient_data: 'datos insuficientes',
-  quema_de_caja: 'quema de caja',
 };
 
 function money(value: string | number | null | undefined, currency: string | null | undefined, locale: Locale = 'es'): string {

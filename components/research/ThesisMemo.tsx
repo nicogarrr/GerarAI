@@ -57,7 +57,6 @@ const RATING_LABELS: Record<string, string> = {
   incomplete_price: 'precio incompleto',
   blocked: 'bloqueada',
   insufficient_data: 'datos insuficientes',
-  quema_de_caja: 'quema de caja',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -71,7 +70,6 @@ const STATUS_LABELS: Record<string, string> = {
   draft_failed_audit: 'borrador (auditoría no superada)',
   changes_requested: 'cambios solicitados',
   insufficient_data: 'datos insuficientes',
-  quema_de_caja: 'quema de caja',
 };
 
 /** Franjas horarias conocidas del calendario de resultados (misma convencion

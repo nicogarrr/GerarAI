@@ -10,7 +10,7 @@ type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 
 export const NOT_VALUABLE = 'No valorable / falta evidencia';
 /** Veredicto, no hueco: la empresa quema caja y el motor no publica rango. */
-export const CASH_BURN_VERDICT = 'Sin valoración: quema de caja';
+export const CASH_BURN_VERDICT = 'cash_burn_verdict';
 
 export type ResearchValuabilitySnapshot = {
   latest_thesis?: { status: string; rating?: string | null } | null;
