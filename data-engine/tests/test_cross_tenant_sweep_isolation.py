@@ -539,6 +539,99 @@ def test_email_preferences_cross_user_mismo_tenant(env):
         assert row_b is not None and row_b.enabled is False
 
 
+def test_email_preferences_mismo_user_id_en_dos_tenants(env):
+    """El MISMO user_id existe en tenant A y tenant B: B no ve ni pisa la fila de A.
+
+    Caso (a) de la revision de A1 en #7108: con user_ids distintos entre
+    tenants, un select sin filtro de tenant no se nota (el user_id ya
+    desempata). Con el mismo user_id en ambos, el filtro de tenant es lo
+    unico que separa las filas.
+    """
+    call = env["call"]
+    shared_user = f"user-compartido-{env['suffix']}"
+    with SessionLocal() as db:
+        db.add(
+            EmailPreference(
+                tenant_id=env["tenant_id"]("a"),
+                user_id=shared_user,
+                event_type="daily_digest",
+                enabled=True,
+            )
+        )
+        db.commit()
+
+    # El mismo user_id en tenant B no ve la preferencia que tiene en A.
+    listed_b = call("b", "GET", "/api/alerts/email-preferences", user=shared_user)
+    assert listed_b.status_code == 200, listed_b.text
+    prefs_b = {row["event_type"]: row["enabled"] for row in listed_b.json().get("preferences", [])}
+    assert prefs_b.get("daily_digest") is not True
+
+    # Su PUT en B escribe la fila de B; la de A queda intacta.
+    put_b = call(
+        "b", "PUT", "/api/alerts/email-preferences/daily_digest", {"enabled": False}, user=shared_user
+    )
+    assert put_b.status_code == 200, put_b.text
+
+    with SessionLocal() as db:
+        row_a = db.scalar(
+            select(EmailPreference).where(
+                EmailPreference.tenant_id == env["tenant_id"]("a"),
+                EmailPreference.user_id == shared_user,
+                EmailPreference.event_type == "daily_digest",
+            )
+        )
+        assert row_a is not None and row_a.enabled is True
+        row_b = db.scalar(
+            select(EmailPreference).where(
+                EmailPreference.tenant_id == env["tenant_id"]("b"),
+                EmailPreference.user_id == shared_user,
+                EmailPreference.event_type == "daily_digest",
+            )
+        )
+        assert row_b is not None and row_b.enabled is False
+
+
+def test_email_preferences_put_solo_toca_su_event_type(env):
+    """Dos event_types sembrados para A: el PUT a uno deja el otro intacto.
+
+    Caso (b) de la revision de A1 en #7108: un select del PUT sin filtro de
+    event_type encontraria la fila equivocada (o varias) y el PUT apagaria
+    preferencias que no le tocan.
+    """
+    call = env["call"]
+    user_a = f"user-a-dos-eventos-{env['suffix']}"
+    with SessionLocal() as db:
+        # El select mutante (sin event_type) devuelve la primera fila del
+        # indice unico (tenant_id, user_id, event_type): diariamente "daily_"
+        # antes que "earnings". El PUT va al que ordena SEGUNDO para que el
+        # mutante apague la fila equivocada.
+        for event in ("daily_digest", "earnings"):
+            db.add(
+                EmailPreference(
+                    tenant_id=env["tenant_id"]("a"),
+                    user_id=user_a,
+                    event_type=event,
+                    enabled=True,
+                )
+            )
+        db.commit()
+
+    put_a = call("a", "PUT", "/api/alerts/email-preferences/earnings", {"enabled": False}, user=user_a)
+    assert put_a.status_code == 200, put_a.text
+
+    with SessionLocal() as db:
+        rows = {
+            row.event_type: row.enabled
+            for row in db.scalars(
+                select(EmailPreference).where(
+                    EmailPreference.tenant_id == env["tenant_id"]("a"),
+                    EmailPreference.user_id == user_a,
+                )
+            )
+        }
+    assert rows == {"daily_digest": True, "earnings": False}
+
+
 def test_telegram_subscriptions_cross_tenant(env):
     call = env["call"]
     # chat_id valido segun el schema (^[1-9][0-9]{0,19}$): si contiene letras
