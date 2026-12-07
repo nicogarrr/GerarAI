@@ -61,7 +61,7 @@ export function buildClientErrorPayload(
   kind: ClientErrorKind,
   env: { href?: string | null; userAgent?: string | null; build?: string | null } = {},
 ): ClientErrorPayload {
-  const message = textOf(error).trim().slice(0, MAX_MESSAGE) || 'Error desconocido';
+  const message = textOf(error).trim().slice(0, MAX_MESSAGE) || 'unknown_error';
   const stack = error instanceof Error && typeof error.stack === 'string' ? error.stack.slice(0, MAX_STACK) : undefined;
   const rawDigest = (error as { digest?: unknown } | null)?.digest;
   const digest = typeof rawDigest === 'string' && rawDigest ? rawDigest.slice(0, MAX_DIGEST) : undefined;

@@ -54,7 +54,7 @@ describe('buildClientErrorPayload', () => {
     expect(buildClientErrorPayload('fallo', 'unhandledrejection').message).toBe('fallo');
     expect(buildClientErrorPayload({ a: 1 }, 'onerror').message).toBe('{"a":1}');
     expect(buildClientErrorPayload(new Error(''), 'onerror').message).toBe('Error');
-    expect(buildClientErrorPayload(undefined, 'onerror').message).toBe('Error desconocido');
+    expect(buildClientErrorPayload(undefined, 'onerror').message).toBe('unknown_error');
     const p = buildClientErrorPayload('x', 'onerror');
     expect(p.build).toBe('unknown');
     expect(p.stack).toBeUndefined();
