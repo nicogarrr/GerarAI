@@ -30,7 +30,10 @@ def _ts(y, mo, d, h, mi, s=0) -> int:
         (_ts(2026, 12, 7, 21, 0, 1), date(2026, 12, 7)),  # 16:00:01 ET: el cierre real de FMP (medido)
         (_ts(2026, 12, 7, 21, 5, 0), date(2026, 12, 7)),  # 16:05:00, justo dentro de la tolerancia
         (_ts(2026, 12, 7, 21, 5, 1), None),  # 16:05:01, after-hours
-        (_ts(2026, 11, 27, 18, 0, 1), date(2026, 11, 27)),  # medio dia (vie tras Accion de Gracias): 13:00:01 ET
+        (
+            _ts(2026, 11, 27, 18, 0, 1),
+            date(2026, 11, 27),
+        ),  # medio dia (vie tras Accion de Gracias): 13:00:01 ET
         (_ts(2026, 11, 27, 18, 5, 1), None),  # 13:05:01 ET en medio dia
         (_ts(2026, 11, 27, 19, 0), None),  # 14:00 ET en medio dia: ya es after-hours
         (_ts(2026, 11, 26, 16, 0), None),  # Accion de Gracias: festivo
@@ -107,3 +110,13 @@ def test_finnhub_cierre_real_16_00_00_se_acepta_con_fecha_ny():
     observations, errors = _run(finnhub_ts=1796418000, as_of=date(2026, 12, 4))
     assert errors == []
     assert next(iter(observations.values())).price_date == date(2026, 12, 4)
+
+
+def test_ticker_nuevo_con_ambos_proveedores_rechazados_queda_sin_precio_y_sin_inventar():
+    # Reserva del auditor 2: sin fila previa y con FMP y Finnhub fuera de sesion
+    # regular, no hay observacion (ni excepcion): el precio llega con el sync de cierre.
+    observations, errors = _run(fmp_ts=OVERNIGHT, finnhub_ts=OVERNIGHT, as_of=AS_OF)
+    assert observations == {}
+    assert [e["reason"] for e in errors] == [
+        "FMP:quote_outside_regular_session,Finnhub:quote_outside_regular_session"
+    ]
