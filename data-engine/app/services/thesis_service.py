@@ -142,6 +142,7 @@ _ESTIMATED_STATUS_ES = {
     "single_source": "estimado: una sola fuente, no oficial",
     "discrepancy": "estimado: fuentes en desacuerdo",
     "primary_only": "estimado: fuente oficial de otro cierre",
+    "metodologia": "metodología, no dato de mercado propio",
 }
 
 
@@ -154,13 +155,33 @@ def estimated_inputs_markdown(valuation: dict) -> str:
         return ""
     parts = []
     for item in items:
-        metric = _ESTIMATED_METRIC_ES.get(str(item.get("metric")), str(item.get("metric")))
+        raw_metric = str(item.get("metric"))
+        metric = _ESTIMATED_METRIC_ES.get(raw_metric, raw_metric)
+        if raw_metric == "holding_company_discount":
+            metric = "Descuento de holding"
+        elif raw_metric.startswith("segment_") and raw_metric.endswith("_valuation_multiple"):
+            segment = raw_metric[len("segment_") : -len("_valuation_multiple")].replace("_", " ")
+            metric = f"Múltiplo EV/ventas del segmento {segment}"
         status = _ESTIMATED_STATUS_ES.get(str(item.get("status")), "estimado")
         value = item.get("value")
-        shown = f"{float(value):,.0f}".replace(",", ".") if isinstance(value, (int, float)) else "N/D"
+        if not isinstance(value, (int, float)):
+            shown = "N/D"
+        elif abs(value) < 100 and float(value) != int(value):
+            # Ratios (multiplos, descuentos): ,0f los dejaba en 0 o 4.
+            shown = f"{float(value):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        else:
+            shown = f"{float(value):,.0f}".replace(",", ".")
+        cited = ""
+        if item.get("status") == "metodologia":
+            sources = [
+                f"{src.get('source')} ({src.get('url')})" if src.get("url") else str(src.get("source"))
+                for src in (item.get("sources") or [])
+                if isinstance(src, dict) and src.get("source")
+            ]
+            cited = f"; fuente: {' y '.join(sources)}" if sources else "; fuente no disponible"
         parts.append(
             f"{metric} {shown} ({status}; {item.get('method') or 'cruce de fuentes'}; "
-            f"periodo {item.get('period') or 'N/D'}; {item.get('note') or ''})".replace("; )", ")")
+            f"periodo {item.get('period') or 'N/D'}; {item.get('note') or ''}{cited})".replace("; )", ")")
         )
     return "\nInputs estimados (no salen del cierre ancla oficial): " + " · ".join(parts) + "."
 
