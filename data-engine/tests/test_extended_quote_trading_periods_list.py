@@ -42,3 +42,13 @@ def test_tradingperiods_ilegible_no_lanza(bad):
     node["meta"]["tradingPeriods"] = bad
     quote = parse_extended_chart("SAN.MC", node, node["timestamp"][-1] + 60)
     assert quote.ticker == "SAN.MC"
+
+
+@pytest.mark.parametrize(
+    "bad", [{"regular": 5}, {"regular": [None]}, {"regular": [[None, "x", 3]]}, {"pre": "x"}]
+)
+def test_tradingperiods_dict_con_basura_no_lanza_y_no_cuenta(bad):
+    node = _node()
+    node["meta"]["tradingPeriods"] = bad
+    quote = parse_extended_chart("SAN.MC", node, node["timestamp"][-1] + 60)
+    assert quote.ticker == "SAN.MC"
