@@ -336,6 +336,16 @@
         "title": "Infraestructura: autoalojada",
         "text": "Frontend y backend autoalojados en una máquina propia (servidor de Oracle Cloud, servido detrás de Caddy). Sin cuota cloud: solo energía y hardware del host."
       }
+    },
+    "moatEvidence": {
+      "title": "Foso por evidencia: política de puntuación",
+      "intro": "Cada categoría de foso se puntúa solo con evidencia trazable a una fuente primaria. La versión vigente del método aparece junto a cada evaluación.",
+      "tier1": "Solo sostienen una puntuación las fuentes primarias identificadas: regulador, la propia empresa y transcripciones de llamadas.",
+      "tier2": "Prensa, datos de proveedor, semillas de arranque y notas del usuario documentan contexto: se reportan, no puntúan.",
+      "ruleContradict": "La evidencia en contra resta con el mismo peso que la a favor.",
+      "ruleBreadth": "La amplitud cuenta: hacen falta al menos 2 referencias con confianza media suficiente; una sola fuente repetida no demuestra un foso.",
+      "ruleCeiling": "La confianza tiene techo: por mucha evidencia que haya, nunca se declara certeza total.",
+      "ruleNotEvaluable": "Sin evidencia suficiente, la categoría se declara no evaluable y queda fuera del agregado: nunca se muestra como un 0."
     }
   },
   "privacidad": {

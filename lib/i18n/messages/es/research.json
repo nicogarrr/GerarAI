@@ -629,6 +629,16 @@
       "against": "Evidencia en contra",
       "for": "Evidencia a favor",
       "unclassified": "Relación sin clasificar"
+    },
+    "method": {
+      "label": "Método de puntuación del foso",
+      "title": "Cómo se puntúa este foso",
+      "aggregate": "Foso agregado",
+      "notEvaluable": "No evaluable: falta evidencia de fuente primaria suficiente. No es un 0; es ausencia de dato.",
+      "evaluatedCount": "{evaluated} de {total} categorías con puntuación trazable",
+      "unevaluatedTitle": "Consideradas y no puntuadas",
+      "version": "Método {version}",
+      "link": "Ver la política completa en Metodología"
     }
   },
   "shareCapital": {

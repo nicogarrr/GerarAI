@@ -456,11 +456,41 @@ type ResearchPeerAnalysis = {
   methodology: string;
 };
 
+export type ResearchMoatCategory = {
+  type: string;
+  strength: number | null;
+  trend: string;
+  persistence: string;
+  confidence: number;
+  status: string;
+  evaluable: boolean;
+  status_label: string;
+  supporting_claim_ids: number[];
+  contradicting_claim_ids: number[];
+  evidence_for: string[];
+  evidence_against: string[];
+  evidence_to_review: string[];
+  trace: Record<string, unknown>;
+};
+
 export type ResearchMoat = {
   qualitative_checklist?: Array<{ id: string; question: string; status: string; excerpts: Array<{ quote: string; source_url: string; source_title: string; relation: string; published_at: string | null }> }>; 
   ticker: string;
   status: string;
   methodology: string;
+  company_type?: string | null;
+  note?: string;
+  score_version?: string;
+  categories_total?: number;
+  categories_evaluated?: number;
+  aggregate?: {
+    strength: number | null;
+    comparable: boolean;
+    method: string;
+    evaluated_categories: string[];
+    excluded_categories: Array<{ type: string; status: string }>;
+  };
+  unevaluated_moats?: ResearchMoatCategory[];
   nico_mapping?: { version: string; types: Record<string, string>; mapping: Record<string, string>; unclassified: string[] };
   moats: Array<{
     type: string;

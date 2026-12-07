@@ -382,6 +382,18 @@ export default async function MetodologiaPage() {
         <p className="mt-4 rounded-xl border border-gray-800 bg-black/30 p-4 text-sm leading-6 text-gray-400">
           {t('landing.metodologia.moat.noteEsef')}
         </p>
+        <div id="moat-evidencia" className="mt-4 scroll-mt-24 rounded-xl border border-gray-800 bg-black/30 p-4">
+          <h3 className="text-sm font-semibold text-gray-100">{t('landing.metodologia.moatEvidence.title')}</h3>
+          <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.metodologia.moatEvidence.intro')}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
+            <li>{t('landing.metodologia.moatEvidence.tier1')}</li>
+            <li>{t('landing.metodologia.moatEvidence.tier2')}</li>
+            <li>{t('landing.metodologia.moatEvidence.ruleContradict')}</li>
+            <li>{t('landing.metodologia.moatEvidence.ruleBreadth')}</li>
+            <li>{t('landing.metodologia.moatEvidence.ruleCeiling')}</li>
+            <li>{t('landing.metodologia.moatEvidence.ruleNotEvaluable')}</li>
+          </ul>
+        </div>
       </section>
 
       <section className="min-w-0">
