@@ -244,5 +244,6 @@ async def data_sources_health(request: Request) -> dict:
     agotar y cuando.
     """
     if not await _full_detail_access(request):
-        return {"overall_status": get_data_source_registry().summary()["overall_status"]}
+        # Sin summary(): el carril anonimo no serializa vendors ni estados.
+        return {"overall_status": get_data_source_registry().overall_status()}
     return _data_sources_detail()

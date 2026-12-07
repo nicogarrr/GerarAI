@@ -101,3 +101,52 @@ def test_token_ops_invalido_es_403_no_binario_anonimo(signed_client, monkeypatch
     monkeypatch.setattr(health_module, "get_settings", lambda: settings)
     res = signed_client.get("/api/health/data-sources", headers={"x-data-sources-token": "token-incorrecto"})
     assert res.status_code == 403
+
+
+def test_cabeceras_de_identidad_parciales_no_dan_detalle(signed_client):
+    """Contrato todo-o-nada: el mutante all->any en _full_detail_access dejaria
+    pasar una peticion con SOLO algunas cabeceras (get_research_principal es
+    laxo cuando research_auth_required=false y devuelve None)."""
+    ts = str(int(time.time()))
+    parciales = {
+        "x-cavaai-user": "u1",
+        "x-cavaai-tenant": "t1",
+        "x-cavaai-timestamp": ts,
+        # sin x-cavaai-signature
+    }
+    res = signed_client.get("/api/health/data-sources", headers=parciales)
+    assert res.status_code == 200
+    assert set(res.json()) == {"overall_status"}
+    solo_firma = {"x-cavaai-signature": "0" * 64}
+    res = signed_client.get("/api/health/data-sources", headers=solo_firma)
+    assert res.status_code == 200
+    assert set(res.json()) == {"overall_status"}
+
+
+def test_anonimo_no_serializa_fuentes(signed_client, monkeypatch):
+    """El carril anonimo no computa summary() (vendors, estados): basta
+    overall_status(). Si alguien "optimiza" devolviendo summary() entero,
+    este test lo frena."""
+    from app.services.data_source_health import DataSourceHealthRegistry
+
+    def _boom(self):
+        raise AssertionError("summary() no debe llamarse en el carril anonimo")
+
+    monkeypatch.setattr(DataSourceHealthRegistry, "summary", _boom)
+    res = signed_client.get("/api/health/data-sources")
+    assert res.status_code == 200
+    assert set(res.json()) == {"overall_status"}
+
+
+def test_overall_status_ligero_coincide_con_summary():
+    from app.services.data_source_health import CircuitState, DataSourceHealthRegistry
+
+    registry = DataSourceHealthRegistry.__new__(DataSourceHealthRegistry)
+    registry._init_registry()
+    assert registry.overall_status() == registry.summary()["overall_status"]
+    # Y con una fuente degradada.
+    first = next(iter(registry.sources.values()))
+    first.state = CircuitState.HALF_OPEN
+    first.last_checked_at = __import__("datetime").datetime.now(__import__("datetime").UTC)
+    assert registry.overall_status() == "degraded"
+    assert registry.summary()["overall_status"] == "degraded"
