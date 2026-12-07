@@ -111,3 +111,16 @@ def test_report_daily_cap_is_per_user_inside_a_tenant(engine, monkeypatch):
         tc.report_comment(x, c2, "spam")
     assert exc.value.status_code == 429
     assert tc.report_comment(y, c2, "spam") == {"reported": True}  # el cupo de x no cuenta para y
+
+
+def test_unfollow_only_drops_the_followed_author_not_their_tenant_mates(engine):
+    _setup(engine)
+    cx = _comment(engine, 2, "x", "autor_x")
+    cy = _comment(engine, 2, "y", "autor_y")
+    b = _s(engine, 1, "b")
+    tc.follow_comment_author(b, cx)
+    tc.follow_comment_author(b, cy)
+    assert _count(b, "thesis_investor_follows") == 2
+    tc.unfollow_comment_author(b, cx)  # filtro followed_user_id: y sigue seguido
+    rows = b.execute(text("SELECT followed_user_id FROM thesis_investor_follows")).all()
+    assert rows == [("y",)]
