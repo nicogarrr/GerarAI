@@ -278,6 +278,21 @@ def _llm_budget_exceeded(deadline: float | None) -> bool:
     return deadline is not None and time.monotonic() >= deadline
 
 
+def _release_tx_before_llm(db: Session, detect_company: bool) -> None:
+    """EV-5007: libera la transaccion de lectura antes de una llamada LLM (Jev).
+
+    Los SELECT previos (dedupe, materialidad) abren transaccion y la llamada Jev
+    es red sin tope propio; Postgres mata la conexion a los 120 s en
+    idle-in-transaction. Solo en carriles sin empresa (detect_company=False, p.ej.
+    macro): ahi ``_analyze_news`` ya termina con ``db.commit()`` y no hay nada
+    pendiente de la noticia antes del LLM, asi que commitear antes no cambia el
+    contrato. Con empresa (o analisis manual) el llamador es dueno de la
+    transaccion y no se toca. Nunca dentro de un savepoint.
+    """
+    if not detect_company and db.in_transaction() and not db.in_nested_transaction():
+        db.commit()
+
+
 class NewsService:
     def __init__(self) -> None:
         self.materiality = MaterialityService()
@@ -502,6 +517,7 @@ class NewsService:
             try:
                 from app.services.jev_gates import NEWS_ACTION_THRESHOLD, jev_news_action_sync
 
+                _release_tx_before_llm(db, detect_company)
                 decision = jev_news_action_sync(text)
                 if (
                     decision is not None
@@ -654,6 +670,7 @@ class NewsService:
                 jev_metadata,
             )
 
+            _release_tx_before_llm(db, detect_company)
             doc_type = jev_metadata(classify_doc_type_sync(text))
             if doc_type is not None:
                 news_metadata["jev_doc_type"] = doc_type
