@@ -14,6 +14,9 @@ describe('#6260 guarda estructural: decisión compacta en la primera pantalla m�
 
   it('ambas tarjetas leen la misma cotización que la cabecera (headerQuotePromise): un solo precio actual por ficha', () => {
     expect((page.match(/<LiveThesisDecisionCard[^>]*quote=\{headerQuotePromise\}|<LiveThesisDecisionCard\s+(?:compact\s+)?(?:[^>]*\s)?quote=\{headerQuotePromise\}/g) || []).length).toBe(2);
-    expect(page).toMatch(/<CompanyHeaderQuote[^>]*initialQuote=\{headerQuotePromise\}/);
+    // La cabecera se monta vía HeaderQuoteBlock, que reenvía la misma promesa a
+    // CompanyHeaderQuote como initialQuote: se fijan los dos eslabones.
+    expect(page).toMatch(/<HeaderQuoteBlock[^>]*quote=\{headerQuotePromise\}/);
+    expect(readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8')).toMatch(/<CompanyHeaderQuote[^>]*initialQuote=\{quote\}/);
   });
 });
