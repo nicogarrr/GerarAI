@@ -13,7 +13,7 @@ import test from 'node:test';
 const source = readFileSync('components/alerts/AlertsManager.tsx', 'utf8');
 
 test('la carga fallida no dispara toast además del estado inline', () => {
-    const loadBlock = source.match(/const loadAlerts = async \(\) => \{[\s\S]*?\n    \};/);
+    const loadBlock = source.match(/const loadAlerts = async \([^)]*\) => \{[\s\S]*?\n    \};/);
     assert.ok(loadBlock, 'loadAlerts no encontrado');
     assert.match(loadBlock[0], /setLoadError/);
     assert.doesNotMatch(loadBlock[0], /showErrorToast/);
