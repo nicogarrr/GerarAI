@@ -104,8 +104,52 @@ def test_pct_absent_when_net_income_missing_or_not_positive(setup):
 def test_zero_amount_has_no_pct(setup):
     db, company, _ = setup
     fact(setup, "asset_impairment", 0)
+    fact(setup, "gain_on_sale_business", 0, "2024-12-31:FY")
     fact(setup, "net_income", 100)
+    items = build_non_recurring(db, company, TODAY)["items"]
+    assert [(i["pct_of_net_income"], i["direction"]) for i in items] == [(None, "nulo")] * 2
+
+
+def test_net_income_zero_gives_no_pct_and_no_crash(setup):
+    db, company, _ = setup
+    fact(setup, "restructuring_charges", 5)
+    fact(setup, "net_income", 0)
     assert build_non_recurring(db, company, TODAY)["items"][0]["pct_of_net_income"] is None
+
+
+def test_negative_amount_pct_uses_absolute_value(setup):
+    db, company, _ = setup
+    fact(setup, "gain_on_sale_business", -20)
+    fact(setup, "net_income", 100)
+    assert build_non_recurring(db, company, TODAY)["items"][0]["pct_of_net_income"] == 20
+
+
+def test_fiscal_year_ending_today_is_included_and_non_finite_ignored(setup):
+    db, company, _ = setup
+    fact(setup, "restructuring_charges", 5, "2026-12-07:FY")
+    items = build_non_recurring(db, company, TODAY)["items"]
+    assert [i["date"] for i in items] == ["2026-12-07"]
+
+
+def test_non_finite_value_is_ignored():
+    """SQLite no guarda NaN; Postgres numeric si: se prueba con filas en memoria."""
+    from types import SimpleNamespace as NS
+
+    doc = NS(source_url="https://www.sec.gov/x")
+    row = NS(
+        metric="restructuring_charges",
+        value=Decimal("NaN"),
+        unit="USD",
+        period="2025-12-31:FY",
+        fiscal_quarter="FY",
+        is_reported=True,
+        source_type="SEC",
+        source=doc,
+        id=1,
+        filed=None,
+    )
+    db = NS(scalars=lambda _q: NS(all=lambda: [row]))
+    assert build_non_recurring(db, NS(id=1, ticker="T"), TODAY)["items"] == []
 
 
 def test_directions(setup):
