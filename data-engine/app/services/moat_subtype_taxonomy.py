@@ -9,6 +9,8 @@ evidencia no sostiene. Nada aqui modifica el score, el agregado ni la
 persistencia: es vocabulario para leer el resultado, no evidencia nueva.
 """
 
+from copy import deepcopy
+
 SUBTYPE_DOMAINS = {
     "demanda": "Demanda",
     "suministro": "Suministro",
@@ -104,8 +106,9 @@ def editorial_subtypes(result: dict) -> dict:
     result["editorial_subtypes"] = {
         "version": SUBTYPES_VERSION,
         "basis": "Capa editorial sobre la categoría puntuable; no modifica el score ni añade evidencia.",
-        "domains": SUBTYPE_DOMAINS,
+        # Copias: mutar el resultado nunca corrompe los globales del modulo.
+        "domains": deepcopy(SUBTYPE_DOMAINS),
         "by_category": {category: subtypes_for_category(category) for category in sorted(categories)},
-        "unmapped": UNMAPPED_SUBTYPES,
+        "unmapped": deepcopy(UNMAPPED_SUBTYPES),
     }
     return result
