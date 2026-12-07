@@ -105,6 +105,20 @@ describe('service worker: política de caché', () => {
         expect(fireFetch(sw, 'https://cdn.example.com/lib.js').respondWith).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['estático versionado ajeno', 'https://cdn.example.com/_next/static/chunk.js', undefined],
+        ['/assets ajeno', 'https://cdn.example.com/assets/icons/icon-192.png', undefined],
+        ['navegación a otro origen', 'https://otro.example.com/research/GOOGL', 'navigate'],
+        ['subdominio del mismo sitio', 'https://api.gerarai.duckdns.org/_next/static/chunk.js', undefined],
+    ])('petición cross-origin (%s): el SW no la intercepta, ni red ni caché', (_name, url, mode) => {
+        const sw = makeSw();
+        const { respondWith } = fireFetch(sw, url, mode ? { mode } : undefined);
+        expect(respondWith).not.toHaveBeenCalled();
+        expect(sw.fetchMock).not.toHaveBeenCalled();
+        expect(sw.cachesMock.match).not.toHaveBeenCalled();
+        expect(sw.put).not.toHaveBeenCalled();
+    });
+
     it('estáticos versionados: cache-hit no va a red', async () => {
         const sw = makeSw();
         const cached = new Response('desde caché');
