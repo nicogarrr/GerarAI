@@ -11,6 +11,7 @@
     "gainers": "Top gainers",
     "losers": "Top losers",
     "moversUnavailable": "Movers could not be loaded.",
+    "retry": "Retry",
     "moversEmpty": "No comparable moves in the latest session."
   },
   "ideas": {
@@ -33,6 +34,7 @@
     "empty": "No earnings or dividends in the next 7 days.",
     "emptyNoFollow": "You have no companies in your portfolio or watchlist.",
     "unavailable": "The calendar could not be loaded.",
+    "retry": "Retry",
     "partial": "Partial calendar: sources or days are missing.",
     "more": "{count} more in the calendar",
     "earnings": "Earnings",

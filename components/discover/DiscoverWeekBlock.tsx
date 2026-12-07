@@ -56,7 +56,10 @@ export default async function DiscoverWeekBlock() {
         return (
             <section aria-labelledby="discover-week-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
                 <h2 id="discover-week-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.week.title')}</h2>
-                <p className="mt-2 text-sm text-gray-500">{t('discover.week.unavailable')}</p>
+                <p className="mt-2 text-sm text-gray-500">
+                    <span>{t('discover.week.unavailable')}</span>{' '}
+                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.week.retry')}</a>
+                </p>
             </section>
         );
     }
@@ -86,7 +89,12 @@ export default async function DiscoverWeekBlock() {
                 <p className="text-sm text-gray-500">{t('discover.week.emptyNoFollow')}</p>
             ) : visible.length === 0 ? (
                 <p className="text-sm text-gray-500">
-                    {calendar.status === 'unavailable' ? t('discover.week.unavailable') : t('discover.week.empty')}
+                    {calendar.status === 'unavailable' ? (
+                        <>
+                            <span>{t('discover.week.unavailable')}</span>{' '}
+                            <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.week.retry')}</a>
+                        </>
+                    ) : t('discover.week.empty')}
                 </p>
             ) : (
                 <ul className="divide-y divide-gray-700/40">

@@ -11,6 +11,7 @@
     "gainers": "Mayores subidas",
     "losers": "Mayores bajadas",
     "moversUnavailable": "No se pudieron cargar los movimientos.",
+    "retry": "Reintentar",
     "moversEmpty": "Sin movimientos comparables en la última sesión."
   },
   "ideas": {
@@ -33,6 +34,7 @@
     "empty": "Sin resultados ni dividendos en los próximos 7 días.",
     "emptyNoFollow": "No tienes empresas en cartera ni en la watchlist.",
     "unavailable": "No se pudo cargar el calendario.",
+    "retry": "Reintentar",
     "partial": "Calendario parcial: faltan fuentes o días.",
     "more": "{count} más en el calendario",
     "earnings": "Resultados",
