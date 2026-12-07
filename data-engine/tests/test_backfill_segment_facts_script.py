@@ -207,9 +207,9 @@ def test_universo_un_emisor_roto_no_corta_el_informe(db, script):
     fetch_json, fetch_bytes = _fetchers(_instance())
 
     def fj(url):
-        if "CIK0001819994" in url:
-            return fetch_json(url)
-        raise RuntimeError("boom")
+        if "CIK0000000042" in url:
+            raise RuntimeError("boom")
+        return fetch_json(url)
 
     out = script.run_universe(
         db, tenant_id=db.info["test_tenant"], limit=10, fetch_json=fj, fetch_bytes=fetch_bytes
