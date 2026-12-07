@@ -154,11 +154,11 @@ export default function PlanContributionDialog({
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label htmlFor="contribution-date" className="text-gray-300">{t('plan.contribution.dateLabel')}</Label>
-                            <Input id="contribution-date" aria-invalid={errorField === 'date' || undefined} aria-describedby={errorField === 'date' ? 'contribution-error' : undefined} type="date" value={date} max={todayLocal()} onChange={(e) => setDate(e.target.value)} />
+                            <Input className="max-sm:min-h-11" id="contribution-date" aria-invalid={errorField === 'date' || undefined} aria-describedby={errorField === 'date' ? 'contribution-error' : undefined} type="date" value={date} max={todayLocal()} onChange={(e) => setDate(e.target.value)} />
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="contribution-amount" className="text-gray-300">{t('plan.contribution.amountLabel')}</Label>
-                            <Input id="contribution-amount" aria-invalid={errorField === 'amount' || undefined} aria-describedby={errorField === 'amount' ? 'contribution-error' : undefined} inputMode="decimal" autoComplete="off" placeholder={t('plan.contribution.amountPlaceholder')} value={amount} onChange={(e) => setAmount(e.target.value)} />
+                            <Input className="max-sm:min-h-11" id="contribution-amount" aria-invalid={errorField === 'amount' || undefined} aria-describedby={errorField === 'amount' ? 'contribution-error' : undefined} inputMode="decimal" autoComplete="off" placeholder={t('plan.contribution.amountPlaceholder')} value={amount} onChange={(e) => setAmount(e.target.value)} />
                         </div>
                     </div>
                     <div className="space-y-1.5">
@@ -174,7 +174,7 @@ export default function PlanContributionDialog({
                     </div>
                     <div className="space-y-1.5">
                         <Label htmlFor="contribution-note" className="text-gray-300">{t('plan.contribution.noteLabel')}</Label>
-                        <Input id="contribution-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('plan.contribution.notePlaceholder')} />
+                        <Input className="max-sm:min-h-11" id="contribution-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('plan.contribution.notePlaceholder')} />
                     </div>
                     {error ? <p id="contribution-error" role="alert" className="text-sm text-red-400">{error}</p> : null}
                     <div className="flex justify-end gap-2">
