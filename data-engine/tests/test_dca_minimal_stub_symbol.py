@@ -25,3 +25,5 @@ def test_enriched_company_rules_unchanged():
     assert _yahoo_symbol_for(_item(exchange="BME", currency="EUR")) == "DCATST.MC"
     # divisa vacia pero bolsa conocida: no es una ficha minima
     assert _yahoo_symbol_for(_item(exchange="BME", currency="")) == "DCATST.MC"
+    # bolsa distinta de UNKNOWN y divisa vacia: tampoco es la ficha minima
+    assert _yahoo_symbol_for(_item(exchange="NYSE", currency="")) is None
