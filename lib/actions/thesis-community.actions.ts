@@ -3,6 +3,7 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { USERNAME_REQUIRED_CODE } from '@/lib/auth/username-policy';
 import { getT } from '@/lib/i18n/server';
+import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { AppError } from '@/lib/types/errors';
 
@@ -56,14 +57,16 @@ export type CommunityWrite<T> =
 
 const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.';
 
-function writeError<T>(error: unknown): CommunityWrite<T> {
+async function writeError<T>(error: unknown): Promise<CommunityWrite<T>> {
   if (error instanceof AppError) {
     // 5xx y caídas del motor llevan ruta interna y texto en inglés: al
     // usuario solo le sirve el mensaje genérico, nunca ese detalle.
     if (error.statusCode >= 500 || error.code === 'EXTERNAL_API_ERROR') {
       return { ok: false, status: error.statusCode, message: GENERIC_ERROR };
     }
-    return { ok: false, status: error.statusCode, message: error.message || GENERIC_ERROR };
+    // El motor re-lanza detalles de otros servicios (thesis_comments.py:140), a veces en inglés.
+    const detail = error.message;
+    return { ok: false, status: error.statusCode, message: detail ? await backendMessageForRequest(detail) : GENERIC_ERROR };
   }
   return { ok: false, status: null, message: GENERIC_ERROR };
 }

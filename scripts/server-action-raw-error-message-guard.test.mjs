@@ -18,7 +18,6 @@ const RAW = /(?:message\s*:\s*|return\s+)(?:error|err)\.message\b/;
 const ALLOWED = {
     'knowledge-chat.actions.ts': 'ValidationError es propio de la app (copy en español)',
     'sotp.actions.ts': '422 del PUT sotp: ValueError del servicio, texto en español',
-    'thesis-community.actions.ts': 'CommentError del motor: copy en español; 5xx ya es genérico',
     'username.actions.ts': 'código de cooldown propio mapeado en lib/auth/endpoint',
 };
 
