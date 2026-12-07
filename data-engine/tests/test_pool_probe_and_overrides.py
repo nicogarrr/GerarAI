@@ -1,5 +1,6 @@
 import logging
 
+import pytest
 from sqlalchemy import create_engine, text
 
 from app.core import pool_probe
@@ -124,8 +125,8 @@ def test_query_summary_edges():
     assert pool_probe.query_summary(b"") == "-"
     assert pool_probe.query_summary("limit=5") == "limit=5"
     # valor permitido pero con forma sospechosa: solo el nombre
-    assert pool_probe.query_summary(b"lane=macro%20x%3Bdrop") == "lane"
-    assert pool_probe.query_summary(b"ticker=a%2Fb") == "ticker"
+    assert pool_probe.query_summary(b"lane=macro%20x%3Bdrop") == "lane=?"
+    assert pool_probe.query_summary(b"ticker=a%2Fb") == "ticker=?"
     # nombre raro: nunca se vuelca tal cual
     assert pool_probe.query_summary(b"secret%20key=1") == "?"
     assert len(pool_probe.query_summary(("&".join(f"p{i}=1" for i in range(500))).encode())) <= 200
@@ -151,3 +152,29 @@ def test_slow_request_log_carries_query_summary_without_secrets(caplog):
         asyncio.run(run())
     assert "query=lane=macro,limit=100,token" in caplog.text
     assert "secret" not in caplog.text
+
+
+@pytest.mark.parametrize("field", ["lane", "sort", "scope", "press", "limit", "offset", "ticker"])
+@pytest.mark.parametrize("secret", ["TOKEN-DEMO-123456", "abc123secret", "sk_live_9", "123456", "A-B-C-D"])
+def test_query_summary_never_echoes_unlisted_value_under_any_field(field, secret):
+    summary = pool_probe.query_summary(f"{field}={secret}".encode())
+    assert secret not in summary and secret.upper() not in summary
+    assert summary == f"{field}=?"
+
+
+def test_query_summary_closed_catalogs_pass_real_values():
+    for lane in ("empresa", "macro", "gobierno"):
+        assert pool_probe.query_summary(f"lane={lane}".encode()) == f"lane={lane}"
+    for scope in ("tenant", "shared", "letters", "library", "followed", "all"):
+        assert pool_probe.query_summary(f"scope={scope}".encode()) == f"scope={scope}"
+    for sort in ("trades", "late", "recent", "on_time"):
+        assert pool_probe.query_summary(f"sort={sort}".encode()) == f"sort={sort}"
+    for press in ("true", "false", "0", "1"):
+        assert pool_probe.query_summary(f"press={press}".encode()) == f"press={press}"
+    assert pool_probe.query_summary(b"limit=100&offset=20") == "limit=100,offset=20"
+    assert pool_probe.query_summary(b"limit=99999") == "limit=99999"
+    assert pool_probe.query_summary(b"limit=100000") == "limit=?"
+    for ticker in ("AAPL", "BRK-B", "BRK.B", "PNG.V", "KRKNF"):
+        assert pool_probe.query_summary(f"ticker={ticker}".encode()) == f"ticker={ticker}"
+    assert pool_probe.query_summary(b"ticker=aapl") == "ticker=AAPL"
+    assert pool_probe.query_summary(b"ticker=0700.HK") == "ticker=0700.HK"

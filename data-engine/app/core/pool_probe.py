@@ -78,34 +78,52 @@ def install(engine, *, threshold: int = 10, min_interval_s: float = 30.0) -> Non
 
 SLOW_REQUEST_SECONDS = 5.0
 
-# Valores de query que SI se loguean (acotan el coste y no son secretos); del
-# resto solo el NOMBRE del parametro. `tickers` (lista) solo con su recuento.
-_LOGGED_QUERY_VALUES = frozenset({"lane", "limit", "offset", "sort", "scope", "press"})
-_SAFE_VALUE = re.compile(r"^[A-Za-z0-9_.\-]{1,20}$")
+# Catalogo CERRADO por campo: solo estos valores salen al log. Cualquier otro
+# valor, aunque tenga forma de token, se registra como `?` (un secreto corto bajo
+# un nombre permitido no se filtra). Las listas son las de las rutas reales
+# (news lane; scope de bottlenecks/knowledge/sources/thesis_track_record; sort de politicians).
+_QUERY_CATALOG: dict[str, frozenset[str]] = {
+    "lane": frozenset({"empresa", "macro", "gobierno"}),
+    "scope": frozenset({"tenant", "shared", "letters", "library", "followed", "all"}),
+    "sort": frozenset({"trades", "late", "recent", "on_time"}),
+    "press": frozenset({"true", "false", "0", "1"}),
+}
+_NUMERIC_FIELDS = frozenset({"limit", "offset"})
+_NUMERIC_VALUE = re.compile(r"^[0-9]{1,5}$")
+# Ticker real: mayusculas/digitos (<=6) con un sufijo opcional tras punto o guion (<=3)
+# y al menos una letra (un numero suelto no es un ticker).
+_TICKER_VALUE = re.compile(r"^[A-Z0-9]{1,6}([.\-][A-Z0-9]{1,3})?$")
+_FIELD_NAME = re.compile(r"^[a-z_]{1,30}$")
 _QUERY_SUMMARY_MAX = 200
 
 
+def _summary_part(key: str, value: str) -> str:
+    if key in _QUERY_CATALOG:
+        return f"{key}={value}" if value in _QUERY_CATALOG[key] else f"{key}=?"
+    if key in _NUMERIC_FIELDS:
+        return f"{key}={value}" if _NUMERIC_VALUE.match(value) else f"{key}=?"
+    if key == "ticker":
+        candidate = value.upper()
+        ok = _TICKER_VALUE.match(candidate) and any(ch.isalpha() for ch in candidate)
+        return f"ticker={candidate}" if ok else "ticker=?"
+    if key == "tickers":
+        return f"tickers=n{len([t for t in value.split(',') if t.strip()])}"
+    return key
+
+
 def query_summary(raw: bytes | str | None) -> str:
-    """Resumen seguro de la query string: nombres de parametros, valores solo de
-    los permitidos (y solo si son tokens cortos), `ticker` y recuento de `tickers`.
-    Nunca devuelve valores de parametros no listados (tokens, claves, busquedas)."""
+    """Resumen seguro de la query string: nombres de parametros; valores solo de
+    los campos con catalogo cerrado (lane, scope, sort, press), limit/offset
+    numericos (<=5 digitos), ticker con formato de ticker real y `tickers` como
+    recuento. Cualquier otro valor -> `?`; de los demas parametros, solo el nombre."""
     if not raw:
         return "-"
     try:
         text = raw.decode("latin-1") if isinstance(raw, bytes) else raw
         parts: list[str] = []
         for name, value in parse_qsl(text, keep_blank_values=True)[:20]:
-            key = name.lower()[:30]
-            if not _SAFE_VALUE.match(key):
-                key = "?"
-            if key in _LOGGED_QUERY_VALUES and _SAFE_VALUE.match(value):
-                parts.append(f"{key}={value}")
-            elif key == "ticker" and _SAFE_VALUE.match(value):
-                parts.append(f"ticker={value.upper()}")
-            elif key == "tickers":
-                parts.append(f"tickers=n{len([t for t in value.split(',') if t.strip()])}")
-            else:
-                parts.append(key)
+            key = name.lower()
+            parts.append(_summary_part(key, value) if _FIELD_NAME.match(key) else "?")
         return ",".join(parts)[:_QUERY_SUMMARY_MAX] or "-"
     except Exception:  # noqa: BLE001 - observabilidad: jamas rompe la peticion
         return "?"
