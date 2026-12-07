@@ -46,8 +46,9 @@ DISPATCH_RECHECK = timedelta(minutes=5)
 REDISPATCH_BACKOFF_MAX_SHIFT = 4  # 5m -> 10 -> 20 -> 40 -> 80m tope
 REDISPATCH_MAX = 24  # ~28 h de cobertura con backoff antes del fallo honesto
 # Fallos de envio consecutivos (broker caido): misma escalera y cap propio.
-# 6 reintentos = ~4 h (5+10+20+40+80+80m); una via de envio caida tanto
-# tiempo no vuelve martilleandola: fallo honesto y re-encolado por el alta.
+# 6 fallos = alta + 5 reintentos (5+10+20+40+80m, ~2,6 h + tick); una via de
+# envio caida tanto tiempo no vuelve martilleandola: fallo honesto y
+# re-encolado por el alta.
 DISPATCH_FAIL_MAX = 6
 
 # Real phases instrumented inside ThesisService._generate_atomic. Order matters.
