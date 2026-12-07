@@ -184,6 +184,8 @@ function rawFetchCalls(file: string): { calls: Call[]; dynamic: number } {
  *  - sec-universe-search (2026-11-19): SEC_TICKERS_URL es la constante literal
  *    'https://www.sec.gov/files/company_tickers_exchange.json' (registro OFICIAL
  *    de emisores de la SEC, dominio externo fijo); ninguna toca '/api/'.
+ *  - report-client-error (2026-12-07): fetch(CLIENT_ERRORS_ENDPOINT, ...) usa la constante literal
+ *    '/api/client-errors' (existe app/api/client-errors/route.ts, POST); es el respaldo de sendBeacon.
  */
 const DYNAMIC_KNOWN: Record<string, number> = {
     'lib/research/zip-proxy.ts': 1,
@@ -199,6 +201,7 @@ const DYNAMIC_KNOWN: Record<string, number> = {
     'lib/utils/propicksSignals.ts': 1,
     'components/PersonalizedOverview.tsx': 1,
     'lib/market/sec-universe-search.ts': 1,
+    'lib/report-client-error.ts': 1,
 };
 
 test('contrato: todo fetch() crudo a /api/ apunta a una ruta que existe', () => {
