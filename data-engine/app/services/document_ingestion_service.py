@@ -283,6 +283,14 @@ class DocumentIngestionService:
                 "warnings": [warning],
             }
 
+        # EV-5007: los SELECT de dedupe abren transaccion y lo que sigue es CPU
+        # (parseo), IO (almacen de objetos) y una llamada LLM (tipo Jev) ANTES
+        # del INSERT. Con idle_in_transaction_session_timeout de 120 s Postgres
+        # mata la conexion y el INSERT falla. Se libera antes (mismo patron que
+        # _release_before_fetch: si el commit falla, falla cerrado).
+        if db.in_transaction():
+            db.commit()
+
         ext = _extension(filename, content_type)
         if ext not in SUPPORTED_EXTENSIONS:
             raise ValueError(f"Unsupported document extension: {ext}")
