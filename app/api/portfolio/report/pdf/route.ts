@@ -20,7 +20,7 @@ async function getHandler() {
     summary = await getPortfolioSummary(user.id);
   } catch (error) {
     console.error('[portfolio-report] summary failed', error);
-    return NextResponse.json({ error: 'Report unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ error: 'Informe no disponible' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
   const tearsheet = await getPortfolioTearsheet(user.id);
   const now = new Date();
