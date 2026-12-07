@@ -155,6 +155,14 @@ _BRAND_NAME_WORDS = frozenset({
 _GENERIC_NON_ENGLISH_NAME_WORDS = frozenset({
     "banco", "banca", "banque", "grupo", "groupe", "gruppo", "gruppe",
     "sociedad", "sociedade", "societe", "compania", "empresa", "caixa", "cajas",
+    # Medido en el catálogo de prod (7-dic-2026, primer token compartido por 2+
+    # EMISORES distintos y fuera de google-10k): cada una citaba a ambos.
+    "inmobiliaria",  # COL (Colonial) / ISUR (del Sur)
+    "fidelity",      # FIS / FNF
+    "paramount",     # PGRE (Group) / PSKY (Skydance)
+    "patterson",     # PDCO / PTEN (UTI)
+    "mueller",       # MLI (Industries) / MWA (Water)
+    "lineage",       # LCTX (Cell Therapeutics) / LINE (REIT)
 })
 
 # Siglas que son palabras o abreviaturas comunes: solo vinculan con cashtag,
