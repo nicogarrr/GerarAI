@@ -715,8 +715,8 @@ def test_multiplo_ajustado_con_cifras_trazadas():
     _seed_fcf_shares(db, company)  # FCF/accion = 3
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45,
-                      "reverse_dcf": {"required_revenue_growth": 0.08}}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD",
+                      "reverse_dcf": {"status": "ok", "required_revenue_growth": 0.08}}
     )
     assert "15,0x" in md  # precio 45 / FCF por accion 3
     assert "20,0x" in md  # valor base 60 / FCF por accion 3 (el ajustado)
@@ -731,7 +731,7 @@ def test_multiplo_ajustado_sin_fcf_avisa():
     db.flush()
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "no disponible" in md
     assert "x" not in md.split("no disponible")[1]  # ningun multiplo inventado
@@ -745,7 +745,7 @@ def test_multiplo_ajustado_fcf_negativo_no_inventa():
     db.flush()
     _seed_fcf_shares(db, company, fcf=-50)
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "no disponible" in md  # multiplo negativo no se publica como cifra
     engine.dispose()
@@ -759,7 +759,7 @@ def test_multiplo_ajustado_sin_acciones_avisa():
     _fact(db, company, "free_cash_flow", 2025, 300)
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "no disponible" in md
     engine.dispose()
@@ -786,16 +786,17 @@ def test_multiplo_ajustado_texto_exacto_completo():
     db.flush()
     _seed_fcf_shares(db, company)
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45,
-                      "reverse_dcf": {"required_revenue_growth": 0.08}}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD",
+                      "reverse_dcf": {"status": "ok", "required_revenue_growth": 0.08}}
     )
     assert md == (
-        "Con el FCF reportado de 2025 y las acciones diluidas de 2025 "
-        "(fuentes de la sección 5), el FCF por acción es 3,00: el precio "
-        "actual paga 15,0x y el valor base equivale a 20,0x (múltiplo "
-        "ajustado). Motivo del ajuste: el valor base descuenta un "
-        "crecimiento de ingresos del 8,0 % anual (DCF inverso); el "
-        "múltiplo ajustado traduce ese valor al FCF reportado de hoy."
+        "Con el FCF reportado y las acciones diluidas de 2025, el FCF por "
+        "acción es 3,00: el precio actual paga 15,0x y el valor base "
+        "equivale a 20,0x (múltiplo ajustado). Motivo del ajuste: el "
+        "precio descuenta un crecimiento de ingresos del 8,0 % anual "
+        "(DCF inverso); el múltiplo ajustado expresa el valor base del "
+        "modelo en múltiplos del mismo FCF reportado para comparar precio "
+        "y valor en la misma unidad."
     )
     engine.dispose()
 
@@ -807,11 +808,11 @@ def test_multiplo_ajustado_sin_crecimiento_requerido_motivo_sin_cifra():
     db.flush()
     _seed_fcf_shares(db, company)
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert md.endswith(
-        "Motivo del ajuste: el múltiplo ajustado traduce el valor base "
-        "del modelo al FCF reportado de hoy."
+        "Motivo del ajuste: el múltiplo ajustado expresa el valor base "
+        "del modelo en múltiplos del FCF reportado de hoy."
     )
     assert "anual (DCF inverso)" not in md
     engine.dispose()
@@ -857,7 +858,7 @@ def test_multiplo_ajustado_solo_acciones_falta_fcf():
     _fact(db, company, "shares_diluted", 2025, 100)
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert md == (
         "Múltiplo ajustado no disponible: falta el FCF reportado en la "
@@ -874,7 +875,7 @@ def test_multiplo_ajustado_solo_fcf_falta_acciones():
     _fact(db, company, "free_cash_flow", 2025, 300)
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert md == (
         "Múltiplo ajustado no disponible: falta las acciones diluidas "
@@ -889,7 +890,7 @@ def test_multiplo_ajustado_ambos_ausentes_texto_exacto():
     db.add(company)
     db.flush()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert md == (
         "Múltiplo ajustado no disponible: falta el FCF reportado y las "
@@ -909,9 +910,9 @@ def test_multiplo_ajustado_fcf_cero_o_acciones_no_positivas():
         db.query(FinancialFact).delete()
         _seed_fcf_shares(db, company, fcf=fcf, shares=shares)
         md = service._adjusted_multiple_line(
-            db, company, {"base_value": 60, "current_price": 45}
+            db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
         )
-        assert md.startswith("Múltiplo ajustado no disponible: el FCF reportado de 2025 no es positivo"), (fcf, shares)
+        assert md.startswith("Múltiplo ajustado no disponible: el FCF reportado de 2025 no es positivo y finito"), (fcf, shares)
     engine.dispose()
 
 
@@ -922,7 +923,7 @@ def test_multiplo_ajustado_fronteras_uno_son_validas():
     db.flush()
     _seed_fcf_shares(db, company, fcf=1, shares=1)
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 1, "current_price": 1}
+        db, company, {"base_value": 1, "current_price": 1, "value_currency": "USD"}
     )
     assert "1,0x" in md and "no disponible" not in md
     engine.dispose()
@@ -937,7 +938,7 @@ def test_multiplo_ajustado_trimestre_no_contamina_el_anual():
     _fact(db, company, "free_cash_flow", 2025, 999999, quarter="Q1")
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "15,0x" in md  # gana el FY reportado, no el Q1 mas reciente
     engine.dispose()
@@ -952,7 +953,7 @@ def test_multiplo_ajustado_ejercicio_marcado_annual():
     _fact(db, company, "shares_diluted", 2025, 100, quarter="ANNUAL")
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "15,0x" in md
     engine.dispose()
@@ -967,7 +968,7 @@ def test_multiplo_ajustado_sin_marca_de_trimestre():
     _fact(db, company, "shares_diluted", 2025, 100, quarter=None)
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "15,0x" in md
     engine.dispose()
@@ -980,12 +981,12 @@ def test_multiplo_ajustado_fcf_no_positivo_texto_exacto():
     db.flush()
     _seed_fcf_shares(db, company, fcf=0)
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert md == (
         "Múltiplo ajustado no disponible: el FCF reportado de 2025 no es "
-        "positivo o las acciones diluidas no lo son; el múltiplo carece "
-        "de sentido económico (hueco declarado)."
+        "positivo y finito o las acciones diluidas no lo son; el múltiplo "
+        "carece de sentido económico (hueco declarado)."
     )
     engine.dispose()
 
@@ -999,7 +1000,7 @@ def test_multiplo_ajustado_otra_compania_no_contamina():
     db.flush()
     _seed_fcf_shares(db, other)  # datos solo de otra compania
     md = ThesisService()._adjusted_multiple_line(
-        db, mine, {"base_value": 60, "current_price": 45}
+        db, mine, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "no disponible" in md
     engine.dispose()
@@ -1015,7 +1016,7 @@ def test_multiplo_ajustado_solo_no_reportados_avisa():
         fact.is_reported = False
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "no disponible" in md
     engine.dispose()
@@ -1030,7 +1031,7 @@ def test_multiplo_ajustado_fuente_seed_no_cuenta():
     _fact(db, company, "shares_diluted", 2025, 100, source_type="seed")
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "no disponible" in md
     engine.dispose()
@@ -1046,7 +1047,7 @@ def test_multiplo_ajustado_sin_ejercicio_fiscal_no_cuenta():
         fact.fiscal_year = None
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "no disponible" in md
     engine.dispose()
@@ -1061,7 +1062,132 @@ def test_multiplo_ajustado_trimestre_vacio_cuenta_como_anual():
     _fact(db, company, "shares_diluted", 2025, 100, quarter="")
     db.commit()
     md = ThesisService()._adjusted_multiple_line(
-        db, company, {"base_value": 60, "current_price": 45}
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
     )
     assert "15,0x" in md
+    engine.dispose()
+
+
+# --- D: divisas, finitud y ejercicio (reservas del auditor) ---
+
+def test_multiplo_ajustado_divisa_distinta_avisa():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _seed_fcf_shares(db, company)
+    fcf = db.query(FinancialFact).filter_by(metric="free_cash_flow").one()
+    fcf.unit = "CNY"
+    db.commit()
+    md = ThesisService()._adjusted_multiple_line(
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
+    )
+    assert md == (
+        "Múltiplo ajustado no disponible: el FCF está en CNY y el precio "
+        "en USD; mezclar divisas invalida el múltiplo (hueco declarado)."
+    )
+    engine.dispose()
+
+
+def test_multiplo_ajustado_sin_moneda_de_valoracion_avisa():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _seed_fcf_shares(db, company)
+    md = ThesisService()._adjusted_multiple_line(
+        db, company, {"base_value": 60, "current_price": 45}
+    )
+    assert md == (
+        "Múltiplo ajustado no disponible: la valoración no declara la "
+        "moneda del precio; no se puede homologar con la del FCF (hueco "
+        "declarado)."
+    )
+    engine.dispose()
+
+
+def test_multiplo_ajustado_no_finitos_ni_bool():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _seed_fcf_shares(db, company)
+    service = ThesisService()
+    for bad in (float("nan"), float("inf"), True):
+        md = service._adjusted_multiple_line(
+            db, company, {"base_value": bad, "current_price": 45, "value_currency": "USD"}
+        )
+        assert "falta el valor base" in md, bad
+        md = service._adjusted_multiple_line(
+            db, company, {"base_value": 60, "current_price": bad, "value_currency": "USD"}
+        )
+        assert "falta el precio de mercado" in md, bad
+    engine.dispose()
+
+
+def test_multiplo_ajustado_reverse_insufficient_sin_cifra_en_motivo():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _seed_fcf_shares(db, company)
+    md = ThesisService()._adjusted_multiple_line(
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD",
+                      "reverse_dcf": {"status": "insufficient", "required_revenue_growth": 0.08}}
+    )
+    assert "8,0 %" not in md
+    assert md.endswith(
+        "Motivo del ajuste: el múltiplo ajustado expresa el valor base "
+        "del modelo en múltiplos del FCF reportado de hoy."
+    )
+    engine.dispose()
+
+
+def test_multiplo_ajustado_fcf_varios_ejercicios_gana_el_reciente():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _fact(db, company, "free_cash_flow", 2023, 500)
+    _fact(db, company, "free_cash_flow", 2025, 300)
+    _fact(db, company, "shares_diluted", 2025, 100)
+    db.commit()
+    md = ThesisService()._adjusted_multiple_line(
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
+    )
+    assert "de 2025" in md and "3,00" in md  # gana el FCF de 2025, no el de 2023
+    engine.dispose()
+
+
+def test_multiplo_ajustado_ejercicios_distintos_avisa():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _fact(db, company, "free_cash_flow", 2025, 300)
+    _fact(db, company, "shares_diluted", 2024, 100)
+    db.commit()
+    md = ThesisService()._adjusted_multiple_line(
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
+    )
+    assert md == (
+        "Múltiplo ajustado no disponible: el FCF reportado es de 2025 y "
+        "las acciones diluidas de 2024; mezclar ejercicios distintos "
+        "distorsiona el múltiplo (hueco declarado)."
+    )
+    engine.dispose()
+
+
+def test_multiplo_ajustado_fcf_infinito_no_se_publica():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _fact(db, company, "free_cash_flow", 2025, Decimal("Infinity"))
+    _fact(db, company, "shares_diluted", 2025, 100)
+    db.commit()
+    md = ThesisService()._adjusted_multiple_line(
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
+    )
+    assert "no es positivo y finito" in md
     engine.dispose()
