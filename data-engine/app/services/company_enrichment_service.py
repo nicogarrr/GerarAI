@@ -416,13 +416,23 @@ def _fill_listing_identity(company: Company) -> bool:
     return changed
 
 
-def ensure_company_stub(db: Session, ticker: str) -> Company:
+def _needs_identity_enrichment(company: Company) -> bool:
+    """Ficha minima nacida SIN enriquecer (bolsa placeholder y divisa vacia, la del alta en watchlist)."""
+    from app.services.listing_identity import PLACEHOLDER_EXCHANGES
+
+    return (company.exchange or "").strip().upper() in PLACEHOLDER_EXCHANGES and not (company.currency or "").strip()
+
+
+def ensure_company_stub(db: Session, ticker: str, *, enrich: bool = True) -> Company:
     """Devuelve la Company para ticker, creando la ficha minima si no existe.
 
     El buscador resuelve tickers via Finnhub que aun no tienen fila en la BD;
     sin ficha, la generacion de tesis falla con "Unknown ticker" aunque la
     empresa exista. Mismo contrato que POST /companies/ensure: stub + enrich
     Finnhub best-effort (si falla, queda el stub; nunca rompe al caller).
+
+    ``enrich=False`` (alta en watchlist, ruta interactiva): solo la ficha minima, sin red y SIN divisa de reserva
+    (no se inventa USD); el worker de tesis la enriquece despues (ver abajo).
     """
     ticker = ticker.strip().upper()
     from app.services.listing_identity import reviewed_listing_for_ticker
@@ -430,6 +440,15 @@ def ensure_company_stub(db: Session, ticker: str) -> Company:
     company = db.scalar(select(Company).where(Company.ticker == ticker))
     if company is not None:
         _fill_listing_identity(company)
+        if enrich and _needs_identity_enrichment(company):
+            # Ficha minima del alta en watchlist: sin esto el worker nunca la enriqueceria (devolvia la existente).
+            try:
+                CompanyEnrichmentService().enrich(db, company)
+            except Exception:  # noqa: BLE001 - el ensure nunca debe fallar por esto
+                logger.warning("enrich fallo para %s", ticker, exc_info=True)
+            fill_default_currency(company)
+            db.commit()
+            db.refresh(company)
         return company
 
     # Listado revisado conocido (BFIT.AS -> Basic-Fit, Euronext Amsterdam,
@@ -458,11 +477,12 @@ def ensure_company_stub(db: Session, ticker: str) -> Company:
 
     db.flush()
     apply_master_taxonomy_to_stubs(db)
-    try:
-        CompanyEnrichmentService().enrich(db, company)
-    except Exception:  # noqa: BLE001 - el ensure nunca debe fallar por esto
-        logger.warning("enrich fallo para %s", ticker, exc_info=True)
-    fill_default_currency(company)
+    if enrich:
+        try:
+            CompanyEnrichmentService().enrich(db, company)
+        except Exception:  # noqa: BLE001 - el ensure nunca debe fallar por esto
+            logger.warning("enrich fallo para %s", ticker, exc_info=True)
+        fill_default_currency(company)
     db.commit()
     db.refresh(company)
     return company
