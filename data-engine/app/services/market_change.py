@@ -181,9 +181,12 @@ def compute_session_changes(
 
     def _entry(day, close, volume, registered, ticker, name, sector, currency, quote_currency) -> dict:
         company = SimpleNamespace(ticker=ticker, currency=currency)
+        # Sin divisa en la ficha NI unidad declarada en el cierre (ficha minima del alta en watchlist) no hay unidad
+        # verificable: N/D con motivo, no un USD deducido del ticker.
+        undeclared = not (currency or "").strip() and not (quote_currency or "").strip()
         currency = listing_currency(ticker, currency)
         normalized = None
-        if close is not None:
+        if close is not None and not undeclared:
             # Divisa de la cotizacion que declara Yahoo (SHEL.L en GBp aunque
             # las cuentas sean USD): el precio se muestra en ESA divisa.
             listed = listing_price(close, quote_currency=quote_currency, company=company)
@@ -195,8 +198,9 @@ def compute_session_changes(
             "ticker": ticker,
             "name": name,
             "sector": sector,
-            "currency": currency,
+            "currency": None if undeclared else currency,
             "price": float(normalized) if normalized is not None else None,
+            **({"price_note": "divisa no declarada"} if undeclared and close is not None else {}),
             # Volumen desconocido o 0 = None (la UI muestra N/D): una sesion
             # negociada no tiene volumen 0, es un dato ausente de la fuente.
             "volume": int(volume) if volume else None,

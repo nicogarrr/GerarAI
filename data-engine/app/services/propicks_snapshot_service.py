@@ -65,7 +65,8 @@ def freeze_monthly_snapshot(db: Session, *, now: datetime | None = None) -> Prop
             {
                 "ticker": c.ticker,
                 "name": c.name,
-                "currency": c.currency,
+                "currency": (c.currency or "").strip() or None,
+                **({} if (c.currency or "").strip() else {"currency_note": "divisa no declarada"}),
                 "score": r.score,
                 "metrics": {k: v for k, v in r.metrics.items() if k != "rank"},
                 "price": float(p.close) if p is not None else None,
