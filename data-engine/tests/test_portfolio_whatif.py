@@ -1,0 +1,205 @@
+"""Simulador «¿qué pasaría si…?» (fase 1): una modificación, en memoria.
+
+Contratos: no persiste nada, vender toda una posición la elimina del
+cálculo, una aportación sin precio es SIN_DATOS (nunca usa el último cierre
+como precio de compra) y un what-if sin cambios es la inteligencia actual.
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.models.entities import (
+    Base,
+    Company,
+    DividendRecord,
+    Portfolio,
+    Position,
+    Transaction,
+)
+from app.schemas.api import PortfolioWhatIfOut
+from app.services.portfolio_whatif_service import (
+    PortfolioWhatIfService,
+    WhatIfError,
+    WhatIfModification,
+    _cache,
+)
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = "tenant-test"
+        yield session
+    _cache.clear()
+
+
+def _company(db, ticker, country="ES"):
+    company = Company(
+        ticker=ticker, name=ticker, exchange="BME", currency="EUR",
+        sector="Tech", industry="Tech", company_type="holding",
+        valuation_model="unassigned", domicile_country=country,
+        special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(company)
+    db.commit()
+    return company
+
+
+def _position(db, company, quantity, value_base):
+    portfolio = db.query(Portfolio).first() or Portfolio(name="Main", base_currency="EUR", is_default=True)
+    if portfolio.id is None:
+        db.add(portfolio)
+        db.commit()
+    position = Position(
+        portfolio_id=portfolio.id, company_id=company.id,
+        quantity=Decimal(str(quantity)), average_cost=Decimal("90"),
+        market_price=Decimal("100"), market_value=Decimal(str(value_base)),
+        market_value_base=Decimal(str(value_base)), currency="EUR", as_of=date.today(),
+    )
+    db.add(position)
+    db.commit()
+    return position
+
+
+def _dividend(db, company, days_ago, amount):
+    db.add(DividendRecord(
+        company_id=company.id, ex_date=date.today() - timedelta(days=days_ago),
+        pay_date=date.today() - timedelta(days=days_ago - 1),
+        amount=Decimal(str(amount)), currency="EUR", source="yahoo",
+    ))
+    db.commit()
+
+
+def _seed(db):
+    aapl = _company(db, "AAPL")
+    msft = _company(db, "MSFT")
+    _position(db, aapl, 10, 1000)
+    _position(db, msft, 10, 1000)
+    for days_ago in (15, 105, 195, 285):
+        _dividend(db, aapl, days_ago, "0.25")
+    return aapl, msft
+
+
+def _state(db):
+    return [
+        (p.company_id, str(p.quantity), str(p.market_value_base))
+        for p in db.query(Position).order_by(Position.id).all()
+    ], db.query(Transaction).count(), db.query(Position).count()
+
+
+def test_no_persiste_nada(db):
+    _seed(db)
+    before = _state(db)
+    out = PortfolioWhatIfService().simulate(
+        db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("4"), price=Decimal("100"))
+    )
+    assert out["not_persisted"] is True
+    assert _state(db) == before
+    # db.new / db.dirty son IdentitySet: vacíos no son == set().
+    assert not db.new
+    assert not db.dirty
+
+
+def test_vender_toda_la_posicion_la_elimina(db):
+    _seed(db)
+    out = PortfolioWhatIfService().simulate(
+        db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("10"))
+    )
+    hypo = out["hypothetical"]
+    assert [p["ticker"] for p in hypo["positions"]] == ["MSFT"]
+    assert hypo["concentration"]["weights"] == {"MSFT": pytest.approx(1.0)}
+    assert hypo["concentration"]["top_1"] == pytest.approx(1.0)
+    assert hypo["total_value_base"] == pytest.approx(1000.0)
+    # El dividendo de la posición vendida desaparece del hipotético…
+    assert hypo["dividend"]["annual_gross_base"] is None
+    # …pero el actual no cambia.
+    assert out["current"]["dividend"]["annual_gross_base"] == pytest.approx(10.0)
+
+
+def test_aportacion_sin_precio_es_sin_datos_no_usa_el_ultimo_cierre(db):
+    _seed(db)
+    out = PortfolioWhatIfService().simulate(
+        db, WhatIfModification(ticker="AAPL", action="contribute", quantity=Decimal("10"))
+    )
+    hypo = out["hypothetical"]
+    aapl = next(p for p in hypo["positions"] if p["ticker"] == "AAPL")
+    assert aapl["quantity"] == pytest.approx(20.0)
+    # Sin precio explícito no se valora la aportación: ni el último cierre
+    # (100 €) ni ningún otro precio inventado; la posición queda sin valor.
+    assert aapl["value_base"] is None
+    assert aapl["weight"] is None
+    assert "AAPL" in hypo["valuation_sin_datos"]
+    # El total hipotético solo cuenta lo valorado (MSFT), no 1000 + 10×100.
+    assert hypo["total_value_base"] == pytest.approx(1000.0)
+
+
+def test_aportacion_con_precio_valora_solo_lo_aportado(db):
+    _seed(db)
+    out = PortfolioWhatIfService().simulate(
+        db, WhatIfModification(ticker="AAPL", action="contribute", quantity=Decimal("10"), price=Decimal("80"))
+    )
+    hypo = out["hypothetical"]
+    aapl = next(p for p in hypo["positions"] if p["ticker"] == "AAPL")
+    assert aapl["quantity"] == pytest.approx(20.0)
+    assert aapl["value_base"] == pytest.approx(1800.0)
+    assert hypo["total_value_base"] == pytest.approx(2800.0)
+    # El dividendo escala con la cantidad: 1 €/acción/año × 20.
+    assert hypo["dividend"]["annual_gross_base"] == pytest.approx(20.0)
+
+
+def test_venta_parcial_reescala_valoracion_y_dividendo(db):
+    _seed(db)
+    out = PortfolioWhatIfService().simulate(
+        db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("5"))
+    )
+    hypo = out["hypothetical"]
+    aapl = next(p for p in hypo["positions"] if p["ticker"] == "AAPL")
+    assert aapl["value_base"] == pytest.approx(500.0)
+    assert hypo["concentration"]["weights"]["AAPL"] == pytest.approx(500 / 1500)
+    assert hypo["dividend"]["annual_gross_base"] == pytest.approx(5.0)
+    # La posición sin dividendos conocidos sigue en SIN_DATOS, no en cero.
+    assert "MSFT" in hypo["dividend"]["sin_datos"]
+
+
+def test_paridad_sin_cambios_es_la_cartera_actual(db):
+    _seed(db)
+    out = PortfolioWhatIfService().simulate(db)
+    assert out["modification"] is None
+    assert out["hypothetical"] == out["current"]
+    assert out["current"]["concentration"]["top_1"] == pytest.approx(0.5)
+    assert out["current"]["concentration"]["herfindahl"] == pytest.approx(0.5)
+    assert out["current"]["total_value_base"] == pytest.approx(2000.0)
+    assert out["current"]["exposures"]["sectors"] == {"Tech": pytest.approx(1.0)}
+    assert out["current"]["exposures"]["currencies"] == {"EUR": pytest.approx(1.0)}
+    PortfolioWhatIfOut.model_validate(out)
+
+
+def test_sobreventa_y_ticker_ausente_son_error(db):
+    _seed(db)
+    with pytest.raises(WhatIfError):
+        PortfolioWhatIfService().simulate(
+            db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("11"))
+        )
+    with pytest.raises(WhatIfError):
+        PortfolioWhatIfService().simulate(
+            db, WhatIfModification(ticker="NOPE", action="sell", quantity=Decimal("1"))
+        )
+    # Ni siquiera el intento fallido persiste nada.
+    assert _state(db)[2] == 2
+
+
+def test_cache_por_fingerprint_del_payload(db):
+    _seed(db)
+    mod = WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("2"), price=Decimal("100"))
+    first = PortfolioWhatIfService().simulate(db, mod)
+    second = PortfolioWhatIfService().simulate(db, mod)
+    assert first["cached"] is False
+    assert second["cached"] is True
+    assert second["fingerprint"] == first["fingerprint"]
+    assert second["hypothetical"] == first["hypothetical"]

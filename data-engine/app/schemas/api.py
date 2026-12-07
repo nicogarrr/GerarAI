@@ -1576,6 +1576,61 @@ class PortfolioIntelligenceOut(BaseModel):
     coverage: PortfolioCoverageOut
 
 
+# --- POST /api/portfolio/what-if ------------------------------------------
+# Simulador desechable sobre la cartera real (una modificación, sin persistir
+# nada). Formas medidas contra PortfolioWhatIfService.simulate: los valores
+# en null son SIN_DATOS (nunca ceros inventados) y `not_persisted` es True.
+
+
+class WhatIfModificationOut(BaseModel):
+    ticker: str
+    action: str
+    quantity: float
+    price: float | None
+
+
+class WhatIfDividendPositionOut(BaseModel):
+    ticker: str
+    annual_gross_base: float | None
+    label: str
+
+
+class WhatIfPositionOut(BaseModel):
+    ticker: str
+    quantity: float
+    value_base: float | None
+    weight: float | None
+
+
+class WhatIfDividendOut(BaseModel):
+    annual_gross_base: float | None
+    positions: list[WhatIfDividendPositionOut]
+    sin_datos: list[str]
+
+
+class WhatIfSnapshotOut(BaseModel):
+    total_value_base: float | None
+    positions: list[WhatIfPositionOut]
+    concentration: PortfolioConcentrationOut
+    exposures: PortfolioExposuresOut
+    dividend: WhatIfDividendOut
+    valuation_sin_datos: list[str]
+    missing_fx: list[str]
+
+
+class PortfolioWhatIfOut(BaseModel):
+    as_of: str
+    base_currency: str
+    not_persisted: bool
+    cached: bool
+    fingerprint: str
+    max_modifications: int
+    modification: WhatIfModificationOut | None
+    current: WhatIfSnapshotOut
+    hypothetical: WhatIfSnapshotOut
+    limitations: list[str]
+
+
 # --- GET /api/portfolio/risk-matrix ----------------------------------------
 # Formas medidas contra PortfolioRiskMatrixService.build (servicio real):
 # claves siempre presentes en el sobre; estimator/covariance_annualized/

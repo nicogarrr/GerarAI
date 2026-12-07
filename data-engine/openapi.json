@@ -18444,6 +18444,71 @@
         "title": "PortfolioValuationHoldOut",
         "type": "object"
       },
+      "PortfolioWhatIfOut": {
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "cached": {
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "current": {
+            "$ref": "#/components/schemas/WhatIfSnapshotOut"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "hypothetical": {
+            "$ref": "#/components/schemas/WhatIfSnapshotOut"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "max_modifications": {
+            "title": "Max Modifications",
+            "type": "integer"
+          },
+          "modification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WhatIfModificationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_persisted": {
+            "title": "Not Persisted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "as_of",
+          "base_currency",
+          "not_persisted",
+          "cached",
+          "fingerprint",
+          "max_modifications",
+          "modification",
+          "current",
+          "hypothetical",
+          "limitations"
+        ],
+        "title": "PortfolioWhatIfOut",
+        "type": "object"
+      },
       "PortfolioXrayRuleOut": {
         "properties": {
           "id": {
@@ -26894,6 +26959,258 @@
           "pts"
         ],
         "title": "WatchlistValuationRankSpreadOut",
+        "type": "object"
+      },
+      "WhatIfDividendOut": {
+        "properties": {
+          "annual_gross_base": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Gross Base"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfDividendPositionOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "sin_datos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sin Datos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "annual_gross_base",
+          "positions",
+          "sin_datos"
+        ],
+        "title": "WhatIfDividendOut",
+        "type": "object"
+      },
+      "WhatIfDividendPositionOut": {
+        "properties": {
+          "annual_gross_base": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Gross Base"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "annual_gross_base",
+          "label"
+        ],
+        "title": "WhatIfDividendPositionOut",
+        "type": "object"
+      },
+      "WhatIfModificationOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "action",
+          "quantity",
+          "price"
+        ],
+        "title": "WhatIfModificationOut",
+        "type": "object"
+      },
+      "WhatIfPositionOut": {
+        "properties": {
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "value_base": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Base"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "ticker",
+          "quantity",
+          "value_base",
+          "weight"
+        ],
+        "title": "WhatIfPositionOut",
+        "type": "object"
+      },
+      "WhatIfRequest": {
+        "description": "Una sola modificaci\u00f3n hipot\u00e9tica sobre una posici\u00f3n ya en cartera.\n\n``price`` es el precio por acci\u00f3n en la divisa de la posici\u00f3n, expl\u00edcito\ny sin defaults: una aportaci\u00f3n sin precio es SIN_DATOS (el \u00faltimo cierre\nno es el precio de compra). En una venta sin precio se reescala la\nvaloraci\u00f3n registrada, sin inventar precio por acci\u00f3n.",
+        "properties": {
+          "action": {
+            "enum": [
+              "sell",
+              "contribute"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "ticker": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "action",
+          "quantity"
+        ],
+        "title": "WhatIfRequest",
+        "type": "object"
+      },
+      "WhatIfSnapshotOut": {
+        "properties": {
+          "concentration": {
+            "$ref": "#/components/schemas/PortfolioConcentrationOut"
+          },
+          "dividend": {
+            "$ref": "#/components/schemas/WhatIfDividendOut"
+          },
+          "exposures": {
+            "$ref": "#/components/schemas/PortfolioExposuresOut"
+          },
+          "missing_fx": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Fx",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfPositionOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "total_value_base": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Value Base"
+          },
+          "valuation_sin_datos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Valuation Sin Datos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total_value_base",
+          "positions",
+          "concentration",
+          "exposures",
+          "dividend",
+          "valuation_sin_datos",
+          "missing_fx"
+        ],
+        "title": "WhatIfSnapshotOut",
         "type": "object"
       },
       "WhatToBelieve": {
@@ -95808,6 +96125,242 @@
           }
         },
         "summary": "Update Transaction",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/api/portfolio/what-if": {
+      "post": {
+        "description": "Simulador desechable \u00ab\u00bfqu\u00e9 pasar\u00eda si\u2026?\u00bb: recomputa concentraci\u00f3n,\nexposici\u00f3n y dividendo proyectado con una posici\u00f3n modificada EN MEMORIA.\nNo persiste nada (ni posiciones, ni operaciones, ni escenarios): la\ncartera real queda intacta. No es paper trading ni estr\u00e9s hist\u00f3rico.",
+        "operationId": "portfolio_what_if_api_portfolio_what_if_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioWhatIfOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portfolio What If",
         "tags": [
           "portfolio"
         ]

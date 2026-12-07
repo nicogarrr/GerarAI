@@ -1,0 +1,230 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Panel } from '@/components/ui/panel';
+import { simulatePortfolioWhatIf, type PortfolioWhatIf } from '@/lib/actions/portfolio.actions';
+import { useFormat, useT } from '@/lib/i18n/client';
+
+export type WhatIfHolding = {
+    symbol: string;
+    quantity: number;
+    currentPrice: number | null;
+    nativeCurrency: string;
+};
+
+function pct(value: number | null | undefined, f: ReturnType<typeof useFormat>): string {
+    if (value == null) return '—';
+    return f.formatPercent(value, { fromRatio: true });
+}
+
+export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[] }) {
+    const ti = useT();
+    const f = useFormat();
+    const [ticker, setTicker] = useState(holdings[0]?.symbol ?? '');
+    const [action, setAction] = useState<'sell' | 'contribute'>('sell');
+    const [quantity, setQuantity] = useState('');
+    const [price, setPrice] = useState('');
+    const [result, setResult] = useState<PortfolioWhatIf | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [isSimulating, setIsSimulating] = useState(false);
+
+    const selected = holdings.find((h) => h.symbol === ticker);
+
+    async function handleSimulate() {
+        setError(null);
+        setResult(null);
+        const qty = Number(quantity.replace(',', '.'));
+        if (!ticker || !Number.isFinite(qty) || qty <= 0) {
+            setError(ti('portfolio.whatIf.failed'));
+            return;
+        }
+        const parsedPrice = price.trim() === '' ? null : Number(price.replace(',', '.'));
+        if (parsedPrice !== null && (!Number.isFinite(parsedPrice) || parsedPrice <= 0)) {
+            setError(ti('portfolio.whatIf.failed'));
+            return;
+        }
+        setIsSimulating(true);
+        try {
+            const out = await simulatePortfolioWhatIf({
+                ticker,
+                action,
+                quantity: qty,
+                price: parsedPrice,
+            });
+            setResult(out);
+        } catch {
+            setError(ti('portfolio.whatIf.failed'));
+        } finally {
+            setIsSimulating(false);
+        }
+    }
+
+    if (holdings.length === 0) {
+        return (
+            <Panel title={ti('portfolio.whatIf.title')}>
+                <p>{ti('portfolio.whatIf.noHoldings')}</p>
+                <Link href="/portfolio" className="mt-4 inline-flex items-center gap-2 text-sm text-teal-300 hover:text-teal-200">
+                    <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+                    {ti('portfolio.whatIf.backToPortfolio')}
+                </Link>
+            </Panel>
+        );
+    }
+
+    const rows = result
+        ? ([
+              {
+                  label: ti('portfolio.whatIf.totalValue'),
+                  current: result.current.total_value_base,
+                  hypo: result.hypothetical.total_value_base,
+                  money: true,
+              },
+              {
+                  label: ti('portfolio.whatIf.top1'),
+                  current: result.current.concentration.top_1,
+                  hypo: result.hypothetical.concentration.top_1,
+                  money: false,
+              },
+              {
+                  label: ti('portfolio.whatIf.top5'),
+                  current: result.current.concentration.top_5,
+                  hypo: result.hypothetical.concentration.top_5,
+                  money: false,
+              },
+              {
+                  label: ti('portfolio.whatIf.herfindahl'),
+                  current: result.current.concentration.herfindahl,
+                  hypo: result.hypothetical.concentration.herfindahl,
+                  money: false,
+              },
+              {
+                  label: ti('portfolio.whatIf.annualDividend'),
+                  current: result.current.dividend.annual_gross_base,
+                  hypo: result.hypothetical.dividend.annual_gross_base,
+                  money: true,
+              },
+          ] as const)
+        : [];
+
+    return (
+        <div className="space-y-6">
+            <Panel title={ti('portfolio.whatIf.title')}>
+                <p className="text-sm text-gray-300">{ti('portfolio.whatIf.subtitle')}</p>
+                <p className="mt-2 text-sm text-gray-400">{ti('portfolio.whatIf.disclaimer')}</p>
+                <p className="mt-2 text-sm font-medium text-amber-300">{ti('portfolio.whatIf.notPersisted')}</p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <label className="block text-sm">
+                        <span className="mb-1 block font-medium">{ti('portfolio.whatIf.ticker')}</span>
+                        <select
+                            value={ticker}
+                            onChange={(e) => setTicker(e.target.value)}
+                            className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
+                        >
+                            {holdings.map((h) => (
+                                <option key={h.symbol} value={h.symbol}>
+                                    {h.symbol} — {f.formatNumber(h.quantity)} · {h.nativeCurrency}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="block text-sm">
+                        <span className="mb-1 block font-medium">{ti('portfolio.whatIf.action')}</span>
+                        <select
+                            value={action}
+                            onChange={(e) => setAction(e.target.value as 'sell' | 'contribute')}
+                            className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
+                        >
+                            <option value="sell">{ti('portfolio.whatIf.sell')}</option>
+                            <option value="contribute">{ti('portfolio.whatIf.contribute')}</option>
+                        </select>
+                    </label>
+                    <label className="block text-sm">
+                        <span className="mb-1 block font-medium">{ti('portfolio.whatIf.quantity')}</span>
+                        <Input
+                            type="text"
+                            inputMode="decimal"
+                            value={quantity}
+                            onChange={(e) => setQuantity(e.target.value)}
+                            placeholder={selected ? String(selected.quantity) : ''}
+                        />
+                    </label>
+                    <label className="block text-sm">
+                        <span className="mb-1 block font-medium">
+                            {ti('portfolio.whatIf.price')} ({ti('portfolio.whatIf.priceOptional')})
+                        </span>
+                        <Input
+                            type="text"
+                            inputMode="decimal"
+                            value={price}
+                            onChange={(e) => setPrice(e.target.value)}
+                            placeholder={selected?.currentPrice != null ? String(selected.currentPrice) : ''}
+                        />
+                        <span className="mt-1 block text-xs text-gray-400">
+                            {action === 'sell' ? ti('portfolio.whatIf.priceHintSell') : ti('portfolio.whatIf.priceHintContribute')}
+                        </span>
+                    </label>
+                </div>
+                <div className="mt-4">
+                    <Button onClick={handleSimulate} disabled={isSimulating}>
+                        {isSimulating ? ti('portfolio.whatIf.simulating') : ti('portfolio.whatIf.simulate')}
+                    </Button>
+                </div>
+                {error && (
+                    <p role="alert" className="mt-3 text-sm text-red-300">
+                        {error}
+                    </p>
+                )}
+            </Panel>
+
+            {result && (
+                <Panel title={ti('portfolio.whatIf.results')}>
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="border-b border-gray-700 text-left">
+                                <th className="py-2 pr-2 font-medium" />
+                                <th className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.current')}</th>
+                                <th className="py-2 font-medium">{ti('portfolio.whatIf.hypothetical')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map((row) => (
+                                <tr key={row.label} className="border-b border-gray-800">
+                                    <td className="py-2 pr-2 text-gray-300">{row.label}</td>
+                                    <td className="py-2 pr-2">
+                                        {row.current == null
+                                            ? ti('portfolio.whatIf.noData')
+                                            : row.money
+                                              ? f.formatMoney(row.current, result.base_currency)
+                                              : pct(row.current, f)}
+                                    </td>
+                                    <td className="py-2">
+                                        {row.hypo == null
+                                            ? ti('portfolio.whatIf.noData')
+                                            : row.money
+                                              ? f.formatMoney(row.hypo, result.base_currency)
+                                              : pct(row.hypo, f)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {result.hypothetical.valuation_sin_datos.length > 0 && (
+                        <p className="mt-3 text-sm text-amber-300">
+                            {ti('portfolio.whatIf.valuationNoData')} ({result.hypothetical.valuation_sin_datos.join(', ')})
+                        </p>
+                    )}
+                    {result.hypothetical.dividend.sin_datos.length > 0 && (
+                        <p className="mt-2 text-sm text-amber-300">
+                            {ti('portfolio.whatIf.dividendNoData')} ({result.hypothetical.dividend.sin_datos.join(', ')})
+                        </p>
+                    )}
+                    <p className="mt-4 text-xs text-gray-400">{ti('portfolio.whatIf.limits')}</p>
+                </Panel>
+            )}
+        </div>
+    );
+}
