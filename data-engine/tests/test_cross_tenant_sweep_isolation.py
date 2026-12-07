@@ -339,6 +339,28 @@ def test_thesis_comment_same_tenant_other_user(env):
         assert row.edited_at is None
 
 
+def test_thesis_comment_same_user_id_cross_tenant(env):
+    """Mata el mutante que quita tenant_id de _own(): el MISMO user_id
+    autenticado en tenant B tampoco puede tocar el comentario de A.
+    """
+    call = env["call"]
+    owner = f"user-a-{env['suffix']}"
+    comment_id = _seed_comment(env, owner)
+
+    edit_b = _comment_edit_request(env, "b", owner, b'{"body": "editado desde B"}')
+    assert edit_b.status_code == 404, edit_b.text
+
+    delete_b = call("b", "DELETE", "/api/thesis/MSFT/comment", user=owner)
+    assert delete_b.status_code < 500, delete_b.text
+    assert delete_b.json().get("deleted") is not True
+
+    with SessionLocal() as db:
+        row = db.get(ThesisComment, comment_id)
+        assert row is not None
+        assert row.body == "comentario original de A"
+        assert row.edited_at is None
+
+
 # ---------------------------------------------------------------- noticias
 
 
