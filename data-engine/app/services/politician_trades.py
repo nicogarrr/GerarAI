@@ -142,6 +142,12 @@ def ingest_year(
     effective_tenant = tenant_id if tenant_id is not None else db.info.get("tenant_id")
     rows = index_rows if index_rows is not None else house_ptr.fetch_index(year, client)
     known = _stored_doc_ids(db, effective_tenant)
+    # EV-5007: el SELECT anterior abre transaccion y lo que sigue es red (party map y
+    # hasta ``max_new`` PDFs). Se libera antes; los Document se acumulan sin flush
+    # (autoflush apagado) y se escriben en el commit final.
+    from app.services.tx_release import release_read_transaction
+
+    release_read_transaction(db)
     parties = party_map if party_map is not None else fetch_party_map()
     stats = {"year": year, "index_ptrs": len(rows), "new": 0, "scanned": 0, "trades": 0, "errors": []}
     budget = max_new
