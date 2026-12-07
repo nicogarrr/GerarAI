@@ -139,3 +139,9 @@ def _text(html: str) -> str:
     from app.services.business_affinity import plain_text
 
     return plain_text(html)
+
+
+def test_una_mencion_posterior_con_menos_filas_no_pisa_la_tabla_buena():
+    mention = "<p>Item 9. x</p><p>Information about our Executive Officers</p><p>Jane Q. Doe 54 Chief Executive Officer</p>"
+    rows = extract_executives(_text(EXEC_TABLE + mention))
+    assert len(rows) == 3
