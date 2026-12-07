@@ -24,7 +24,8 @@ async function getHandler() {
   }
   const tearsheet = await getPortfolioTearsheet(user.id);
   const now = new Date();
-  const pdf = await buildMemoPdf(buildPortfolioReportMarkdown(summary, tearsheet, now, await getLocale()));
+  const locale = await getLocale();
+  const pdf = await buildMemoPdf(buildPortfolioReportMarkdown(summary, tearsheet, now, locale), { locale });
   return new NextResponse(new Uint8Array(pdf), {
     status: 200,
     headers: {
