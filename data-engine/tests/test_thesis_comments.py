@@ -454,3 +454,13 @@ def test_owner_user_id_in_another_tenant_cannot_moderate(engine, monkeypatch):
     assert exc.value.status_code == 403
     # El propietario real (tenant 6, usuario owner) sigue pasando.
     assert tc.review_queue(_s(engine, 6, "owner"))["hidden"][0]["id"] == cid
+def test_session_without_user_never_owns_a_comment_of_user_named_none(engine):
+    """str(None) == "None": una sesion con tenant y sin usuario no es dueña de nada."""
+    _setup(engine, holders=(1,))
+    tc.create_comment(_s(engine, 1, "None"), "PLTR", GOOD)
+    anon = _s(engine, 1)
+    del anon.info["user_id"]
+    out = tc.list_comments(anon, "PLTR")["comments"]
+    assert [c["mine"] for c in out] == [False]
+    owner = tc.list_comments(_s(engine, 1, "None"), "PLTR")["comments"]
+    assert [c["mine"] for c in owner] == [True]
