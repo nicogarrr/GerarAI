@@ -2,16 +2,16 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/actions/watchlist.actions', () => ({
-    getExtendedQuotes: vi.fn(),
+vi.mock('@/lib/market/extended-quotes-fetch', () => ({
+    fetchExtendedQuotes: vi.fn(),
 }));
 
-import { getExtendedQuotes } from '@/lib/actions/watchlist.actions';
+import { fetchExtendedQuotes } from '@/lib/market/extended-quotes-fetch';
 import { requestCache } from '@/lib/cache/requestCache';
 import { LocaleProvider } from '@/lib/i18n/client';
 import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
 
-const mocked = vi.mocked(getExtendedQuotes);
+const mocked = vi.mocked(fetchExtendedQuotes);
 
 // Post-cierre ya pasado (sesión distinta): «Último post-cierre · <fecha hora>».
 const QUOTE = {
