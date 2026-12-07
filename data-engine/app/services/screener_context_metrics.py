@@ -213,10 +213,11 @@ def _margin_of_safety(db: Session) -> dict[int, Any]:
     # ORDER BY (modelo, id) da un orden de lectura estable por modelo; la
     # eleccion del margen se hace en memoria ("base" mas reciente primero,
     # ver el bucle de abajo).
+    # quema_de_caja tiene margen None: no es candidata a margen de seguridad.
     candidates = {
         company_id: model
         for company_id, model in latest.items()
-        if model.status != "insufficient_data"
+        if model.status not in ("insufficient_data", "quema_de_caja")
     }
     if not candidates:
         return result
@@ -511,7 +512,11 @@ def _any_margin_of_safety(db: Session) -> bool:
     ).where(*tenant_filters(db, ValuationModel))
       .order_by(ValuationModel.company_id, desc(ValuationModel.version))).all():
         latest.setdefault(model.company_id, model)
-    ids = [model.id for model in latest.values() if model.status != "insufficient_data"]
+    ids = [
+        model.id
+        for model in latest.values()
+        if model.status not in ("insufficient_data", "quema_de_caja")
+    ]
     # Existence only: no calculation_trace, scenario projections or full output
     # payloads need to cross the database connection. The convention still
     # comes from the stored trace, never from the numeric column or its date.

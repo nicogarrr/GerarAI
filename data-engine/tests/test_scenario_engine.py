@@ -432,5 +432,11 @@ def test_normalized_margin_does_not_turn_a_cash_burner_into_scenarios(db, monkey
     # Con el tope de la normalización (nunca por encima del mejor margen FCF
     # real de 5 ejercicios, aquí negativo) ya ni se normaliza: el DCF base se
     # niega por el margen reportado negativo, que es lo que este caso protege.
-    assert "burns cash" in fallback["detail"]
+    assert fallback["detail"] == (
+        "Quema de caja: margen FCF reportado -15.02 %; un DCF FCFF sobre "
+        "caja negativa daría un valor por acción menor que cero, y el "
+        "capital propio no vale menos de cero: no publicamos rango de "
+        "valoración. Hace falta un margen FCF normalizado con fuente o un "
+        "modelo de funding-gap/dilución."
+    )
     assert trace["engine"] == "pre_revenue"

@@ -31,6 +31,7 @@ from app.valuation.dcf_fcff import (
 from app.valuation.engines.base import (
     MODEL_VERSION,
     NET_DEBT_REQUIRED_REASON,
+    QUEMA_DE_CAJA,
     ValuationContext,
     ValuationEngine,
     adr_ratio,
@@ -432,11 +433,25 @@ class PreRevenueScenarioEngine(ValuationEngine):
                 context,
                 missing=["non_negative_fcf_margin"],
                 reason=(
-                    f"El margen FCF reportado es {margin:.4f} (quema de caja): "
-                    "un DCF FCFF daria un valor por acción negativo. No se "
-                    "publica rango por acción sin un margen normalizado con "
-                    "fuente."
+                    "Quema de caja: no hay FCF reportado y el único margen "
+                    f"disponible (inferido, con fuente) es {margin * 100:.2f} %, "
+                    "no positivo. Un modelo de descuento de flujos sobre caja "
+                    "negativa daría un valor por acción menor que cero, y el "
+                    "capital propio no vale menos de cero: no publicamos rango "
+                    "de valoración. Para valorarla haría falta un margen FCF "
+                    "normalizado con fuente, o tratarla como empresa "
+                    "pre-beneficio con escenarios."
                 ),
+                status=QUEMA_DE_CAJA,
+                # Aqui el margen <= 0 solo puede venir de un objetivo INFERIDO:
+                # un margen/FCF reportado no positivo ya salio por
+                # _reported_non_positive_fcf (arriba) con su propio veredicto.
+                # La traza lo nombra como lo que es: inferred, nunca reported.
+                input_source="inferred_inputs",
+                extra_trace={
+                    "inferred_fcf_margin": float(margin),
+                    "inferred_fcf_margin_unit": "decimal",
+                },
             )
 
         # Near-zero revenue speculative names: still allow but flag low confidence.
@@ -712,13 +727,24 @@ class PreRevenueScenarioEngine(ValuationEngine):
             engine_key=self.key,
             current_price=current_price,
             missing=list(snapshot.missing_inputs) + ["non_negative_fcf_margin"],
+            input_source="financial_facts",
             reason=(
-                "El FCF o margen FCF reportado es cero o negativo; un margen "
-                "inferido no puede sustituir ese dato. Sin valor por acción "
-                "hasta tener un margen normalizado con fuente."
+                "Quema de caja: "
+                + "; ".join(
+                    f"{'margen FCF' if metric == 'fcf_margin' else 'FCF'} reportado {value * 100:.2f} %"
+                    if metric == "fcf_margin"
+                    else f"FCF reportado {value:,.0f}"
+                    for metric, value in sorted(rejected.items())
+                )
+                + ". Un margen inferido no puede sustituir ese dato: no "
+                "publicamos valor por acción hasta tener un margen "
+                "normalizado con fuente."
             ),
             snapshot=snapshot,
+            status=QUEMA_DE_CAJA,
             extra_trace={
+                "reported_fcf_margin": (float(rejected["fcf_margin"]) if "fcf_margin" in rejected else None),
+                "reported_fcf_margin_unit": "decimal",
                 "rejected_reported_fcf": rejected,
                 "observed_cash_burn": {
                     metric: float(value)

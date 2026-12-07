@@ -21,6 +21,7 @@ from app.valuation.dcf_fcff import DCFInputs, TerminalFCFNotPositiveError, run_d
 from app.valuation.engines.base import (
     MODEL_VERSION,
     NET_DEBT_REQUIRED_REASON,
+    QUEMA_DE_CAJA,
     ValuationContext,
     ValuationEngine,
     adr_ratio,
@@ -444,10 +445,19 @@ class StandardDCFEngine(ValuationEngine):
                 context,
                 missing=["non_negative_fcf_margin"],
                 reason=(
-                    f"Sourced FCF margin is {margin:.4f} (the company burns cash). "
-                    "A FCFF DCF cannot value a negative FCF margin without "
-                    "misrepresenting it; use a funding-gap / dilution model."
+                    "Quema de caja: margen FCF reportado "
+                    f"{margin * 100:.2f} %; un DCF FCFF sobre caja negativa daría "
+                    "un valor por acción menor que cero, y el capital propio "
+                    "no vale menos de cero: no publicamos rango de "
+                    "valoración. Hace falta un margen FCF normalizado con "
+                    "fuente o un modelo de funding-gap/dilución."
                 ),
+                status=QUEMA_DE_CAJA,
+                input_source="financial_facts",
+                extra_trace={
+                    "reported_fcf_margin": float(margin),
+                    "reported_fcf_margin_unit": "decimal",
+                },
             )
 
         growth = snapshot.value("revenue_growth")

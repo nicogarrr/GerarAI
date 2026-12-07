@@ -269,6 +269,8 @@ def test_relaxation_only_fills_absent_fcf_not_reported_fcf(db, fcf):
         db, company, input_key="fcf_margin", value=Decimal("0.25"), base=BASE, source_urls=URLS
     )
     result = _value(db, company, {**BURN, "free_cash_flow": fcf})
-    assert result["status"] == "insufficient_data"
+    # Sigue sin relajarse con el margen inferido; desde 7-dic-2026 el rechazo
+    # por FCF reportado no positivo es el veredicto quema_de_caja.
+    assert result["status"] == "quema_de_caja"
     assert result["base_value"] is None
     assert result.get("trace", {}).get("inferred_inputs", []) == []

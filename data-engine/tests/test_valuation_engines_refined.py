@@ -355,7 +355,9 @@ def test_edge_negative_earnings_refused_not_sign_flipped():
         for ticker in tickers:
             company = db.scalar(select(Company).where(Company.ticker == ticker))
             result = ValuationService().value_company(db, company)
-            assert result["status"] == "insufficient_data", (ticker, result["status"])
+            # 7-dic-2026: la negativa es el veredicto quema_de_caja (dato
+            # reportado), no un insufficient_data generico.
+            assert result["status"] == "quema_de_caja", (ticker, result["status"])
             assert "non_negative_fcf_margin" in result["missing_inputs"], ticker
             # No se publica ningun valor: ni positivo (inventado) ni negativo.
             for field in ("bear_value", "base_value", "bull_value", "expected_value"):

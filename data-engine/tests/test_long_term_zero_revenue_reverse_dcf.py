@@ -7,7 +7,8 @@ from decimal import Decimal
 from sqlalchemy import delete, select
 
 from app.core.database import SessionLocal, init_db
-from app.models import Company, FinancialFact, MarketPrice
+from app.models import CalculatedMetric, Company, FinancialFact, MarketPrice
+from app.models.entities import InferredInput
 from app.services.long_term_model_service import LongTermModelService
 
 TICKER = "ZRVX"
@@ -17,12 +18,34 @@ def _cleanup() -> None:
     init_db()
     db = SessionLocal()
     try:
+        # Huerfanos de tests que borraron su company sin borrar sus filas:
+        # SQLite reutiliza el id y el dato ajeno se pegaria a este test.
+        for model in (InferredInput, CalculatedMetric):
+            db.execute(
+                delete(model)
+                .where(~model.company_id.in_(select(Company.id)))
+                .execution_options(include_all_tenants=True)
+            )
         company = db.scalar(select(Company).where(Company.ticker == TICKER))
         if company:
             db.execute(delete(FinancialFact).where(FinancialFact.company_id == company.id))
             db.execute(delete(MarketPrice).where(MarketPrice.company_id == company.id))
+            # SQLite reutiliza el id de la company borrada: una inferencia
+            # huerfana de otro test con el mismo id cambiaria el resultado.
+            db.execute(
+                delete(InferredInput)
+                .where(InferredInput.company_id == company.id)
+                .execution_options(include_all_tenants=True)
+            )
+            # Mismo riesgo con metricas calculadas huerfanas (p. ej. un WACC
+            # de otro test haria el WACC "trazable" y el modelo publicable).
+            db.execute(
+                delete(CalculatedMetric)
+                .where(CalculatedMetric.company_id == company.id)
+                .execution_options(include_all_tenants=True)
+            )
             db.delete(company)
-            db.commit()
+        db.commit()
     finally:
         db.close()
 

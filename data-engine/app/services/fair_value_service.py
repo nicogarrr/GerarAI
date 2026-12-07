@@ -653,9 +653,13 @@ def _engine_block(model: ValuationModel) -> EngineBlock:
     missing = tuple(str(item) for item in trace.get("missing_inputs") or [] if item)
     detail = str(trace.get("reason") or "").strip()
     as_of = _as_date(model.created_at)
+    # En quema_de_caja el veredicto del motor (dato reportado) es el motivo;
+    # no se sustituye por la lista de inputs que faltan.
+    is_quema = str(model.status) == "quema_de_caja"
     return EngineBlock(
-        kind="insufficient_data",
-        reason=_insufficient_reason(detail, missing, as_of=as_of),
+        # quema_de_caja viaja con su nombre: es un veredicto con dato, no un hueco.
+        kind=str(model.status),
+        reason=_insufficient_reason(detail, () if is_quema else missing, as_of=as_of),
         missing_inputs=missing,
         as_of=as_of,
     )
@@ -811,7 +815,7 @@ def persisted_engine_readings(
         ).label("rank"),
     ).where(
         ValuationModel.company_id.in_(ids),
-        ValuationModel.status.in_(("final", "draft", "insufficient_data")),
+        ValuationModel.status.in_(("final", "draft", "insufficient_data", "quema_de_caja")),
         *tenant_filters(db, ValuationModel),
     ).subquery()
     own_models = list(
@@ -829,12 +833,18 @@ def persisted_engine_readings(
         if gaps is not None:
             gaps.update({int(company_id): EngineGap(kind=ENGINE_GAP_NO_RUN) for company_id in ids})
         return {}, {}
+    # quema_de_caja es un veredicto con valores None: bloquea como el N/D y
+    # NUNCA entra en own_by_model (sus outputs nulos no son cifras).
     blocks = {
         int(model.company_id): _engine_block(model)
         for model in own_models
-        if model.status == "insufficient_data"
+        if model.status in ("insufficient_data", "quema_de_caja")
     }
-    own_by_model = {model.id: model for model in own_models if model.status != "insufficient_data"}
+    own_by_model = {
+        model.id: model
+        for model in own_models
+        if model.status not in ("insufficient_data", "quema_de_caja")
+    }
     shared_by_model = {model.id: model for model in shared_models}
     by_model = {**own_by_model, **shared_by_model}
     from app.services.fair_value_projection import output_reading_statement, reading_payload
@@ -1022,9 +1032,9 @@ def resolve_fair_value(
                     publishable=bool(result.get("publishable")),
                     warnings=_engine_warnings(result),
                 )
-            elif result.get("status") == "insufficient_data":
-                # El motor respondio: con los datos actuales no hay cifra.
-                # La razon (inputs que faltan) viaja con el «Sin valor justo».
+            elif result.get("status") in ("insufficient_data", "quema_de_caja"):
+                # El motor respondio: con los datos actuales no hay cifra (o hay
+                # veredicto de quema de caja). La razon viaja con el «Sin valor justo».
                 trace = result.get("trace") if isinstance(result.get("trace"), dict) else {}
                 missing = tuple(
                     str(item)
@@ -1032,9 +1042,11 @@ def resolve_fair_value(
                     if item
                 )
                 detail = str(trace.get("reason") or "").strip()
+                is_quema = result.get("status") == "quema_de_caja"
                 block = EngineBlock(
-                    kind="insufficient_data",
-                    reason=_insufficient_reason(detail, missing),
+                    # quema_de_caja viaja con su nombre: veredicto, no hueco.
+                    kind=str(result.get("status")),
+                    reason=_insufficient_reason(detail, () if is_quema else missing),
                     missing_inputs=missing,
                     as_of=today,
                 )

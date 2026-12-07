@@ -528,7 +528,7 @@ def test_pre_revenue_engine_refuses_negative_per_share_value_on_cash_burn(compan
         )
     )
 
-    assert result["status"] == "insufficient_data"
+    assert result["status"] == "quema_de_caja"
     assert result["publishable"] is False
     assert "non_negative_fcf_margin" in result["missing_inputs"]
     for field in ("bear_value", "base_value", "bull_value", "expected_value"):

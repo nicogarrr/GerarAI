@@ -865,7 +865,7 @@ class ValuationService:
                         }
         if (
             currency_gate["status"] != "blocked"
-            and result.get("status") == "insufficient_data"
+            and result.get("status") in ("insufficient_data", "quema_de_caja")
             and _engine_that_ran(result, company) not in _NO_SECTOR_FALLBACK
         ):
             result = _sector_fallback(
@@ -1016,9 +1016,12 @@ class ValuationService:
         *,
         commit: bool = True,
     ) -> ValuationModel | None:
-        if not valuation.get("publishable") and valuation.get("status") == "insufficient_data":
+        if not valuation.get("publishable") and valuation.get("status") in (
+            "insufficient_data",
+            "quema_de_caja",
+        ):
             # Persist a draft trace so audits can show why valuation was blocked.
-            status = "insufficient_data"
+            status = valuation.get("status")
         else:
             status = "final" if valuation.get("publishable") else "draft"
 

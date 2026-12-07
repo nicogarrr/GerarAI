@@ -184,6 +184,11 @@ class ValuationContext:
         return self.price_as_of or self.as_of
 
 
+# Veredicto propio para margen FCF reportado negativo (decision 7-dic-2026):
+# la quema de caja es un hecho con dato y fuente, no un hueco de cobertura.
+QUEMA_DE_CAJA = "quema_de_caja"
+
+
 def insufficient_result(
     *,
     ticker: str,
@@ -194,13 +199,17 @@ def insufficient_result(
     reason: str,
     snapshot: FinancialSnapshot | None = None,
     extra_trace: dict | None = None,
+    status: str = "insufficient_data",
+    input_source: str = "insufficient_data",
 ) -> dict:
+    # input_source declara el origen real de las entradas: un veredicto con
+    # dato reportado (quema_de_caja) dice "financial_facts", no "insufficient_data".
     trace: dict[str, Any] = {
         "method": model_type,
         "engine": engine_key,
-        "input_source": "insufficient_data",
+        "input_source": input_source,
         "publishable": False,
-        "status": "insufficient_data",
+        "status": status,
         "missing_inputs": missing_inputs,
         "reason": reason,
         "model_version": MODEL_VERSION,
@@ -223,7 +232,7 @@ def insufficient_result(
     return {
         "ticker": ticker,
         "model_type": model_type,
-        "status": "insufficient_data",
+        "status": status,
         "publishable": False,
         "current_price": current_price,
         "bear_value": None,
@@ -260,6 +269,8 @@ def insufficient_with_moat(
     reason: str,
     snapshot: FinancialSnapshot | None = None,
     extra_trace: dict | None = None,
+    status: str = "insufficient_data",
+    input_source: str = "insufficient_data",
 ) -> dict:
     """``insufficient_result`` con el marco de moat vacio adjunto.
 
@@ -276,6 +287,8 @@ def insufficient_with_moat(
         reason=reason,
         snapshot=snapshot,
         extra_trace=extra_trace,
+        status=status,
+        input_source=input_source,
     )
     result["moat"] = empty_moat_framework(
         company.company_type,
@@ -286,7 +299,13 @@ def insufficient_with_moat(
 
 
 def insufficient_from_context(
-    context: ValuationContext, *, missing: list[str], reason: str, extra_trace: dict | None = None
+    context: ValuationContext,
+    *,
+    missing: list[str],
+    reason: str,
+    extra_trace: dict | None = None,
+    status: str = "insufficient_data",
+    input_source: str = "insufficient_data",
 ) -> dict:
     """Atajo de :func:`insufficient_with_moat` para motores con ``ValuationContext``."""
     return insufficient_with_moat(
@@ -297,6 +316,8 @@ def insufficient_from_context(
         reason=reason,
         snapshot=context.snapshot,
         extra_trace=extra_trace,
+        status=status,
+        input_source=input_source,
     )
 
 

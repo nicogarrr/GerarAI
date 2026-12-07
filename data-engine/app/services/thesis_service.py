@@ -416,6 +416,11 @@ def _ltm_version_es(version: object) -> str:
     return f"`{version}`" if version not in (None, "") else "sin versión persistida"
 
 
+# Estados de "sin valoracion publicable": la tesis no usa precio, se deduplica
+# por firma y no puntua como final. quema_de_caja es un veredicto con dato
+# reportado (decision 7-dic-2026), no un hueco de datos, pero comparte flujo.
+_NON_VALUATION_STATUSES = frozenset({"insufficient_data", "quema_de_caja"})
+
 _LTM_STATUS_ES = {
     "ok": "completo",
     "insufficient_data": "datos insuficientes (faltan ingresos, margen de caja o acciones)",
@@ -1034,7 +1039,7 @@ class ThesisService:
     @staticmethod
     def _same_insufficient_signature(existing, signature: dict | None) -> bool:
         """True solo con evidencia previa explicita e identica; sin firma previa NO se deduplica."""
-        if signature is None or existing.status != "insufficient_data":
+        if signature is None or existing.status not in _NON_VALUATION_STATUSES:
             return False
         basis = existing.valuation_basis
         if not isinstance(basis, dict):
@@ -1331,12 +1336,12 @@ class ThesisService:
             valuation,
             long_term_model,
             news_items,
-            include_price=valuation.get("status") != "insufficient_data",
+            include_price=valuation.get("status") not in _NON_VALUATION_STATUSES,
         )
 
         existing = self.latest(db, ticker)
         if existing and not force_new_version:
-            if valuation.get("status") == "insufficient_data":
+            if valuation.get("status") in _NON_VALUATION_STATUSES:
                 # QA-6: la decision depende de la firma estructurada completa
                 # (motivo, motor, metodo, entradas faltantes, evidencia sin
                 # precio). El atajo por fingerprint NO aplica aqui: no incluye
@@ -1402,8 +1407,8 @@ class ThesisService:
         version = (previous.version + 1) if previous else 1
 
         publishable = bool(valuation.get("publishable"))
-        if valuation.get("status") == "insufficient_data":
-            status = "insufficient_data"
+        if valuation.get("status") in _NON_VALUATION_STATUSES:
+            status = valuation.get("status")
         elif valuation.get("status") == "partial":
             # Rango indicativo con precio: parcial-publicable, nunca final.
             status = "draft_failed_audit" if not audit.passed else "draft"
@@ -1553,7 +1558,7 @@ class ThesisService:
             # Trazabilidad del modelo que redacto la narrativa (Go real vs
             # fallback): se persiste con la version, fuera del fingerprint.
             valuation_basis = {**(valuation_basis or {}), "narrative_model": narrative_model_trace}
-        if valuation.get("status") == "insufficient_data":
+        if valuation.get("status") in _NON_VALUATION_STATUSES:
             valuation_basis = {
                 **(valuation_basis or {}),
                 "insufficient_signature": self._insufficient_signature(
@@ -1727,7 +1732,7 @@ class ThesisService:
         backed = sum(1 for claim in material if claim.get("source_id"))
         coverage = backed / len(material) if material else 0.0
         missing = len(valuation.get("missing_inputs") or [])
-        if valuation.get("status") == "insufficient_data":
+        if valuation.get("status") in _NON_VALUATION_STATUSES:
             floor, ceiling = 5, 35
         elif not facts:
             floor, ceiling = 10, 40
@@ -2314,8 +2319,8 @@ class ThesisService:
         status: str | None,
         publishable: bool = True,
     ) -> str:
-        if status == "insufficient_data":
-            return "insufficient_data"
+        if status in _NON_VALUATION_STATUSES:
+            return status
         if not audit_passed or not publishable:
             return "blocked"
         if margin_of_safety is None:
@@ -2383,7 +2388,14 @@ class ThesisService:
                 if key not in missing_all:
                     missing_all.append(key)
         ask, _pres = _split_missing_ask(missing_all, excluded_items)
-        if valuation.get("status") == "insufficient_data":
+        if valuation.get("status") == "quema_de_caja":
+            # Veredicto del motor (dato reportado, fuente y motivo): no es un
+            # hueco de datos, no decimos "faltan".
+            base = (valuation.get("trace") or {}).get("reason") or (
+                "Quema de caja: el margen FCF reportado es negativo; no "
+                "publicamos rango de valoración."
+            )
+        elif valuation.get("status") == "insufficient_data":
             if ask:
                 missing = ", ".join(term_es(k) for k in ask)
                 faltan = f"faltan {missing}. "
@@ -2566,17 +2578,25 @@ class ThesisService:
                 ):
                     claims[-1]["derived_from"] = list(components)
 
-        if valuation.get("status") == "insufficient_data":
+        if valuation.get("status") in _NON_VALUATION_STATUSES:
+            status = valuation.get("status")
+            if status == "quema_de_caja":
+                claim_text = (
+                    f"El valor razonable de {company.ticker} no se publica: "
+                    f"{(valuation.get('trace') or {}).get('reason') or 'quema de caja (margen FCF reportado negativo)'}."
+                )
+            else:
+                claim_text = (
+                    f"El valor razonable de {company.ticker} está bloqueado a la espera de: "
+                    f"{', '.join(_code_es(m) for m in (valuation.get('missing_inputs') or []))}."
+                )
             claims.append(
                 {
                     "claim_id": f"{company.ticker}:valuation_blocked",
                     "subject": company.ticker,
                     "predicate": "valuation_status",
-                    "object": "insufficient_data",
-                    "claim": (
-                        f"El valor razonable de {company.ticker} está bloqueado a la espera de: "
-                        f"{', '.join(_code_es(m) for m in (valuation.get('missing_inputs') or []))}."
-                    ),
+                    "object": status,
+                    "claim": claim_text,
                     "source_id": None,
                     "source_type": "valuation_engine",
                     "confidence": 1.0,
@@ -2649,6 +2669,17 @@ class ThesisService:
         return faltan, presentes
 
     def _valuation_markdown(self, valuation: dict, excluded_present: list | None = None) -> str:
+        if valuation.get("status") == "quema_de_caja":
+            reason = (valuation.get("trace") or {}).get("reason") or (
+                "La empresa quema caja (margen FCF reportado negativo)."
+            )
+            return (
+                "**SIN VALORACIÓN — quema de caja**\n\n"
+                f"Motor: {term_es((valuation.get('trace') or {}).get('engine', 'unknown'))}\n\n"
+                f"{reason}\n\n"
+                "GerarAI no publica un valor justo a partir de supuestos de arranque."
+            )
+
         if valuation.get("status") == "insufficient_data":
             faltan, presentes = self._missing_split(valuation, excluded_present)
             presentes_block = (

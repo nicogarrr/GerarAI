@@ -472,7 +472,7 @@
       },
       "expected": {
         "engine_key": "standard_dcf",
-        "status": "insufficient_data",
+        "status": "quema_de_caja",
         "publishable": false,
         "missing_inputs": [
           "non_negative_fcf_margin"
@@ -516,7 +516,7 @@
       },
       "expected": {
         "engine_key": "standard_dcf",
-        "status": "insufficient_data",
+        "status": "quema_de_caja",
         "publishable": false,
         "missing_inputs": [
           "non_negative_fcf_margin"
@@ -4961,7 +4961,7 @@
       },
       "expected": {
         "engine_key": "pre_revenue",
-        "status": "insufficient_data",
+        "status": "quema_de_caja",
         "publishable": false,
         "missing_inputs": [
           "non_negative_fcf_margin"
@@ -5172,7 +5172,7 @@
       },
       "expected": {
         "engine_key": "pre_revenue",
-        "status": "insufficient_data",
+        "status": "quema_de_caja",
         "publishable": false,
         "missing_inputs": [
           "net_debt",
@@ -6797,7 +6797,7 @@
       },
       "expected": {
         "engine_key": "scenario",
-        "status": "insufficient_data",
+        "status": "quema_de_caja",
         "publishable": false,
         "missing_inputs": [
           "non_negative_fcf_margin"
@@ -6865,7 +6865,7 @@
       },
       "expected": {
         "engine_key": "scenario",
-        "status": "insufficient_data",
+        "status": "quema_de_caja",
         "publishable": false,
         "missing_inputs": [
           "non_negative_fcf_margin"

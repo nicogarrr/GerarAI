@@ -199,3 +199,37 @@ def test_engine_warnings_reach_the_reading_with_visible_label(db):
     assert 'warnings' not in clean and 'avisos' not in clean['label']
     thesis = fvs._reading('tesis', fvs.Candidate(value=1.0, as_of=None, thesis_version=2, warnings=('a',)), stale=False, rule='x')
     assert 'warnings' not in thesis
+
+
+def test_quema_de_caja_bloquea_como_veredicto_y_nunca_da_cifra(db):
+    """Un modelo quema_de_caja (valores None) no entra en own_by_model ni
+    sirve outputs: la empresa queda sin candidato y con su EngineBlock, que
+    lleva el motivo del motor y el nombre del veredicto."""
+    session = db[0] if isinstance(db, tuple) else db
+    quema = _company(session, "Q1")
+    model = ValuationModel(
+        tenant_id=2, company_id=quema.id, model_type="standard_dcf", version=1,
+        status="quema_de_caja",
+        calculation_trace={
+            "reason": "Quema de caja: margen FCF reportado -15.46 %; no publicamos rango.",
+            "missing_inputs": ["non_negative_fcf_margin"],
+        },
+    )
+    session.add(model)
+    session.flush()
+    # Aunque exista un output (no deberia), sus valores nulos no son cifra.
+    session.add(ValuationOutput(
+        tenant_id=2, valuation_model_id=model.id, scenario="base",
+        output_payload={"expected_value": None, "base_value": None, "current_price": 94.08},
+    ))
+    final_co = _company(session, "F1")
+    _output(session, final_co, {"current_price": 100, "expected_value": 150,
+                                "listed_share_values": {"expected": 150, "base": 150}})
+    session.commit()
+    candidates, blocks = fvs.persisted_engine_readings(session, [int(quema.id), int(final_co.id)])
+    assert int(quema.id) not in candidates
+    assert int(final_co.id) in candidates
+    block = blocks[int(quema.id)]
+    assert block.kind == "quema_de_caja"
+    assert "Quema de caja" in block.reason
+    assert block.missing_inputs == ("non_negative_fcf_margin",)

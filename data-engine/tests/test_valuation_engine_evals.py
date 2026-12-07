@@ -174,7 +174,7 @@ def test_every_case_declares_its_obligations(dataset: dict) -> None:
             if gate in applies:
                 assert key in expected, (case["id"], gate, key)
         if "status" in expected:
-            assert expected["status"] in {"ok", "partial", "insufficient_data"}, case["id"]
+            assert expected["status"] in {"ok", "partial", "insufficient_data", "quema_de_caja"}, case["id"]
         if case.get("expect_gate_failure"):
             assert case["expect_gate_failure"] in applies, case["id"]
 
