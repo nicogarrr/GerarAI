@@ -5265,7 +5265,10 @@ def collect_analyst_estimates(
             # siguiente tick (status "partial": el coalescer no marca fresco).
             deadline = Deadline(COLLECT_ESTIMATES_BUDGET_SECONDS)
             skipped = 0
-            for company in db.scalars(select(Company).where(Company.ticker.in_(symbols or ["-"]))).all():
+            from app.services.analyst_press_estimates import order_by_oldest_refresh
+
+            companies = db.scalars(select(Company).where(Company.ticker.in_(symbols or ["-"]))).all()
+            for company in order_by_oldest_refresh(db, tenant_id, list(companies)):
                 if deadline.expired():
                     skipped += 1
                     continue

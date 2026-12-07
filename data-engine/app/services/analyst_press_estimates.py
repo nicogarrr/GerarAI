@@ -625,6 +625,33 @@ def _mark_collected(db: Any, company: Any, tenant_id: int, report: CollectReport
                        "articles_read": report.articles_read, "with_estimates": len(report.readings)}
 
 
+def order_by_oldest_refresh(db: Any, tenant_id: int, companies: list[Any]) -> list[Any]:
+    """Empresas ordenadas por antiguedad de su ultima recogida de prensa.
+
+    Nunca recogidas primero; despues la ``last_success_at`` mas antigua; empate
+    por ticker (orden estable). Con un presupuesto de tiempo que corta el
+    barrido, las que quedan fuera hoy son las recien refrescadas, no siempre
+    las mismas (EV-5012).
+    """
+    from sqlalchemy import select
+
+    from app.models import ConnectorState
+
+    last = {
+        company_id: ts
+        for company_id, ts in db.execute(select(ConnectorState.company_id, ConnectorState.last_success_at).where(
+            ConnectorState.tenant_id == tenant_id, ConnectorState.connector == COLLECTOR_NAME,
+            ConnectorState.feed_url.is_(None)))
+    }
+    epoch = datetime.min.replace(tzinfo=UTC)
+
+    def key(company: Any) -> tuple[bool, datetime, str]:
+        ts = last.get(company.id)
+        return (ts is not None, ts or epoch, company.ticker)
+
+    return sorted(companies, key=key)
+
+
 STALE_DAYS = 3
 
 
