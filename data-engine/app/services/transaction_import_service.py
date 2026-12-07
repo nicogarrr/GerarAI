@@ -533,6 +533,16 @@ class TransactionImportService:
             if looks_like_html(file_bytes):
                 return preview_html_broker(file_bytes)
 
+            # xlsx de XTB: el libro trae varias hojas, la de operaciones de
+            # efectivo se busca por sus cabeceras. Si no es XTB, sigue el
+            # flujo generico.
+            if file_bytes.startswith(b"PK"):
+                from app.services.broker_import.xtb import preview_xtb_workbook
+
+                xtb = preview_xtb_workbook(file_bytes)
+                if xtb is not None:
+                    return xtb
+
         headers, data_rows = parse_file_rows(file_bytes, filename)
 
         # Extracto de un broker conocido (por cabeceras, no por nombre de
