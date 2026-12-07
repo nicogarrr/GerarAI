@@ -74,7 +74,9 @@ def test_engine_registry_sin_tickers_magicos_y_dirigido_por_master():
     # Allowlist de identidad verificada a mano (e03954e9): BN es el unico ticker
     # literal admitido; BABA/RKLB se deciden solo por company_master.
     assert '"BABA"' not in source and '"RKLB"' not in source
-    assert source.count('"BN"') == 1 and "pending_general_rule" in source
+    # El mapa vive a nivel de módulo (PENDING_GENERAL_RULE) desde 7-dic-2026:
+    # el barrido de tesis lo lee para no declarar N/D a quien tiene motor.
+    assert source.count('"BN"') == 1 and "PENDING_GENERAL_RULE" in source
     # Aseguradoras y REITs salen por industria: sus antiguas entradas (CB, CPT)
     # no pueden volver al registro como tickers literales.
     assert '"CB"' not in source and '"CPT"' not in source

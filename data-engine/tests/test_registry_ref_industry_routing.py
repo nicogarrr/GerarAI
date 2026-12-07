@@ -45,15 +45,55 @@ def test_broker_de_seguros_por_referencia_no_es_insurer():
     assert resolve_engine_key(company) == "standard_dcf"
 
 
-def test_capital_markets_sin_clasificar_no_se_enruta():
+def test_capital_markets_sin_clasificar_va_a_motor_nd():
     """La ref no distingue gestora de broker (APO y JEF llevan la misma
-    etiqueta): sin regla de motor (decisión 7-dic-2026, un modelo dudoso es
-    peor que un N/D); el N/D declarado lo aplica el barrido de tesis."""
+    etiqueta): N/D declarado en el punto común de resolución (decisión
+    7-dic-2026, un modelo dudoso es peor que un N/D), en TODAS las rutas
+    (barrido, enqueue directo, watchlist manual, worker), no standard_dcf.
+    El marco generic_fcf queda inerte: el motor N/D bloquea la tesis antes."""
     db = _db()
     company = _company(db, "ZZCM", industry="Unknown")
     _ref(db, "ZZCM", "Capital Markets")
-    assert resolve_engine_key(company) == "standard_dcf"
-    assert resolve_company_framework(company).key == "generic_fcf"
+    assert resolve_engine_key(company) == "nd_capital_markets"
+
+
+def test_capital_markets_nd_es_nd_con_motivo_en_value_company():
+    """Ruta worker/watchlist/enqueue: value_company publica N/D con motivo,
+    nunca un DCF (caso JEF medido en prod, 7-dic-2026)."""
+    from app.services.valuation_service import ValuationService
+
+    db = _db()
+    company = _company(db, "ZZCM", industry="Unknown")
+    _ref(db, "ZZCM", "Capital Markets")
+    db.commit()
+    result = ValuationService().value_company(db, company)
+    assert result["status"] == "insufficient_data"
+    assert result.get("base_value") is None
+    assert (result.get("trace") or {}).get("engine") == "nd_capital_markets"
+    assert "Mercados de capital sin clasificar" in str((result.get("trace") or {}).get("reason"))
+    assert "capital_markets_classification" in ((result.get("trace") or {}).get("missing_inputs") or [])
+
+
+def test_capital_markets_nd_no_lo_reemplaza_modelo_declarado():
+    """Un valuation_model declarado «dcf» no reabre el DCF: la clasificación
+    manda (veracidad)."""
+    db = _db()
+    company = _company(db, "ZZCM", industry="Unknown")
+    _ref(db, "ZZCM", "Capital Markets")
+    company.valuation_model = "dcf"
+    assert resolve_engine_key(company) == "nd_capital_markets"
+
+
+def test_capital_markets_nd_respeta_pending_general_rule():
+    """Los tickers con motor propio se salvan del N/D (precedente)."""
+    db = _db()
+    company = _company(db, "KKR", industry="Unknown")
+    _ref(db, "KKR", "Capital Markets")
+    assert resolve_engine_key(company) == "holding_company"
+    db2 = _db()
+    company2 = _company(db2, "HASI", industry="Unknown")
+    _ref(db2, "HASI", "Capital Markets")
+    assert resolve_engine_key(company2) == "bank"
 
 
 def test_kkr_mantiene_holding_por_ticker_precedente():
@@ -214,3 +254,22 @@ def test_sweep_declara_nd_a_capital_markets_salvo_tickers_con_motor(monkeypatch)
         assert "N/D declarado" in excluded["JEF"]
         assert "JEF" not in calls
     engine.dispose()
+
+
+def test_capital_markets_nd_sin_respaldo_por_multiplos():
+    """El N/D declarado no se reabre con un valor «orientativo» por comparables:
+    el motor esta en la lista sin respaldo sectorial."""
+    from app.services.valuation_service import _NO_SECTOR_FALLBACK
+
+    assert "nd_capital_markets" in _NO_SECTOR_FALLBACK
+
+
+def test_capital_markets_nd_motor_registrado():
+    from app.valuation.engines.registry import VALUATION_ENGINES, resolve
+
+    db = _db()
+    company = _company(db, "ZZCM", industry="Unknown")
+    _ref(db, "ZZCM", "Capital Markets")
+    engine = resolve(company)
+    assert engine.key == "nd_capital_markets"
+    assert VALUATION_ENGINES["nd_capital_markets"].key == "nd_capital_markets"

@@ -50,8 +50,6 @@ def test_reit_sin_entrada_en_mapa_va_al_motor_reit(industry):
 @pytest.mark.parametrize(
     "industry",
     [
-        "Mortgage REITs",  # cartera de préstamos: no es NAV por NOI
-        "REIT - Mortgage",
         "Real Estate Services",  # CBRE: servicios, no REIT
         "Real Estate - Development",  # Zillow / promotoras
         "Real Estate",  # taxonomía gruesa sin más señal
@@ -60,6 +58,19 @@ def test_reit_sin_entrada_en_mapa_va_al_motor_reit(industry):
 )
 def test_no_reits_siguen_en_dcf(industry):
     assert resolve_engine_key(_co(industry=industry)) == "standard_dcf"
+
+
+@pytest.mark.parametrize(
+    "industry",
+    [
+        "Mortgage REITs",  # cartera de préstamos: no es NAV por NOI
+        "REIT - Mortgage",
+    ],
+)
+def test_reit_hipotecario_va_como_prestamista_no_a_dcf(industry):
+    # Decisión 7-dic-2026: el REIT hipotecario es un prestamista (su activo
+    # son préstamos, no inmuebles con NOI): motor bank, nunca DCF de caja.
+    assert resolve_engine_key(_co(industry=industry)) == "bank"
 
 
 def _db() -> Session:
@@ -120,8 +131,11 @@ def test_referencia_no_reit_o_de_otra_divisa_no_cambia_el_motor():
     colision = _company(db, "ZZEU", currency="EUR")
     _ref(db, "ZZEU", "Office REITs", currency="USD")
     sin_ref = _company(db, "ZZNO")
-    for company in (servicios, hipotecario, colision, sin_ref):
+    for company in (servicios, colision, sin_ref):
         assert resolve_engine_key(company) == "standard_dcf", company.ticker
+    # Decisión 7-dic-2026: el REIT hipotecario por referencia es un
+    # prestamista (motor bank), nunca un DCF de caja.
+    assert resolve_engine_key(hipotecario) == "bank"
 
 
 def test_tipo_y_modelo_decididos_mandan_sobre_la_industria():
