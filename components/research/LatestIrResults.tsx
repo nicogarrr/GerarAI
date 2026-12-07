@@ -35,7 +35,7 @@ export function LatestIrResults({ ticker, today, locale = 'es' }: { ticker: stri
           <ExternalLink aria-hidden="true" className="h-3 w-3" />
         </a>
         {(event.assets ?? []).map((asset) => (
-          <a key={asset.url} className={chip} href={asset.url} target="_blank" rel="noopener noreferrer">
+          <a key={`${asset.kind}:${asset.url}`} className={chip} href={asset.url} target="_blank" rel="noopener noreferrer">
             {t(ASSET_KEY[asset.kind])}
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
           </a>

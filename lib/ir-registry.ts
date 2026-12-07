@@ -790,5 +790,6 @@ export function irLatestPastEventFor(
     if (!entry) return null;
     const past = entry.events.filter((e) => e.date <= today).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     const event = past[0];
-    return event ? { event, section: entry.section, verifiedOn: entry.verifiedOn } : null;
+    // Solo materiales vigentes: un enlace con ``expires`` ya pasado (p. ej. el replay de 90 dias) no se pinta.
+    return event ? { event: { ...event, assets: (event.assets ?? []).filter((a) => isAssetActive(a, today)) }, section: entry.section, verifiedOn: entry.verifiedOn } : null;
 }
