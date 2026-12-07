@@ -33,6 +33,7 @@ from app.api.routes import (
     memory,
     money_flows,
     news,
+    non_recurring,
     obsidian,
     ownership,
     paper_trading,
@@ -87,6 +88,7 @@ api_router.include_router(analyst_report.router, prefix="/companies", tags=["com
 api_router.include_router(debt_leases.router, prefix="/companies", tags=["companies"])
 api_router.include_router(margin_trend.router, prefix="/companies", tags=["companies"])
 api_router.include_router(claim_freshness.router, prefix="/companies", tags=["companies"])
+api_router.include_router(non_recurring.router, prefix="/companies", tags=["companies"])
 api_router.include_router(estimates.router, prefix="/companies", tags=["companies"])
 api_router.include_router(thesis_v2.router, prefix="/companies", tags=["companies"])
 api_router.include_router(thesis_arguments.router, prefix="/companies", tags=["companies"])
