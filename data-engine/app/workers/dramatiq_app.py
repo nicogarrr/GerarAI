@@ -4352,12 +4352,27 @@ def refresh_ticker_news(
                 outcome["ingested"],
                 outcome["errors"],
             )
+            # Noticias a Qdrant (W-G2, app/services/news_rag.py): best-effort
+            # y solo si hay algo nuevo; con NEWS_RAG_ENABLED=false no hace
+            # nada. Un fallo aqui nunca tumba el barrido de noticias.
+            news_rag_stats: dict[str, Any] = {"status": "skipped", "indexed": 0, "skipped": {}}
+            if ingested:
+                try:
+                    from app.services.news_rag import ingest_news_to_rag
+
+                    news_rag_stats = ingest_news_to_rag(
+                        db, tickers=[c.ticker for c in companies if c.ticker]
+                    )
+                except Exception:  # noqa: BLE001 - best-effort, el barrido ya termino
+                    logger.warning("news_rag ingest failed actor=%s", actor_name, exc_info=True)
+                    news_rag_stats = {"status": "error", "indexed": 0, "skipped": {}}
             return {
                 "status": finalize_status(_batch_status(processed, errors), deadline.truncated),
                 "actor": actor_name,
                 "scope": scope,
                 "feeds_processed": processed,
                 "news_ingested": ingested,
+                "news_rag": news_rag_stats,
                 "truncated": deadline.truncated,
                 "errors": errors,
             }

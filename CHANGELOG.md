@@ -33,6 +33,13 @@ cual; la lista completa está en `git log --oneline v0.6.0..HEAD`.
 - **Multidivisa:** reconstrucción de carteras consistente (#5900).
 - **Terminal:** proyección documental, con repetición de CI con workflow nuevo
   (#5898).
+- **Noticias en RAG y valoración (W-G2, sin PR aún):** ingesta de noticias de
+  feed a Qdrant (colección propia `news_rag_v1`, TTL 90 días, decay con
+  half-life 30 días, solo `date_source` verificado) y pack de evidencia de
+  noticias en cada valoración (`result["news_evidence"]`, sin tocar ningún
+  número; `no_news`/`unavailable` explícitos). Apagado por defecto
+  (`NEWS_RAG_ENABLED=false`); gancho de ingesta best-effort en
+  `refresh_ticker_news`. Ver `data-engine/docs/news-rag.md`.
 - **Resto del rango:** el desglose completo (131 `fix`, 44 `feat`, 42 `test` y
   22 `perf`) incluye cambios en research, chat, cartera, fuentes, cerebro,
   watchlist, tesis y workers; no se detallan aquí para no inventar resúmenes no

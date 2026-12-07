@@ -315,6 +315,18 @@ class Settings(BaseSettings):
     # knowledge_rag_v2 lleva 1024 dims.
     knowledge_rag_dense_model: str = "intfloat/multilingual-e5-large"
     knowledge_rag_dense_dims: int = Field(default=1024, ge=1, le=4096)
+    # Noticias en Qdrant (W-G2, ver app/services/news_rag.py). Coleccion
+    # PROPIA, separada de knowledge_rag_v2 y de portfolio_research_documents.
+    # Apagado por defecto: sin el flag ni la ingesta ni la busqueda RAG
+    # tocan Qdrant; la valoracion usa el pack de evidencia desde la BD
+    # (app/services/news_valuation.py). Geometria = la del RAG de
+    # conocimiento (knowledge_rag_dense_model/dims): la migracion de
+    # embeddings es de W-G4, no de este flag.
+    news_rag_enabled: bool = False
+    news_rag_collection: str = "news_rag_v1"
+    news_rag_max_age_days: int = Field(default=90, ge=1, le=365)
+    news_rag_half_life_days: float = Field(default=30.0, ge=1.0, le=365.0)
+    news_rag_top_k: int = Field(default=5, ge=1, le=20)
     minio_endpoint: str = "localhost:9002"
     minio_access_key: str = "portfolio"
     minio_secret_key: str = "portfoliosecret"

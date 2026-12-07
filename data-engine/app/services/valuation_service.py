@@ -933,6 +933,20 @@ class ValuationService:
                 "moats": [],
                 "error": "moat_no_disponible",
             }
+        # Noticias como evidencia (W-G2, app/services/news_valuation.py):
+        # pack con las ultimas noticias (RAG si esta disponible, si no BD),
+        # sin tocar ningun numero. Sin noticias o con el RAG/DB caido, el
+        # pack lo dice (no_news/unavailable) y la valoracion sigue intacta.
+        try:
+            from app.services.news_valuation import build_and_attach_news_evidence
+
+            build_and_attach_news_evidence(db, company, result, as_of=as_of)
+        except Exception:  # noqa: BLE001 - la evidencia nunca rompe la valoracion
+            logger.warning(
+                "news evidence attach failed company_id=%s",
+                getattr(company, "id", None),
+                exc_info=True,
+            )
         result["trace"] = result.get("trace") or {}
         result["trace"].setdefault("engine", resolve_engine_key(company))
         result["trace"].setdefault("model_version", MODEL_VERSION)
