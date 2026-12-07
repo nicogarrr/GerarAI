@@ -53,7 +53,17 @@ test('la carga distingue causa probada en servidor, sin inventarla', () => {
     assert.match(actions, /statusCode === 403\) cause = 'forbidden'/);
     assert.match(actions, /statusCode === 429\) cause = 'rate'/);
     assert.match(actions, /statusCode >= 500\) cause = 'offline'/);
-    assert.match(source, /getUserAlertsResult\(\)/);
+    // La vista ya no llama a la action directamente (b7c5927, perf: UNA GET
+    // /api/alerts/overview en vez de tres server actions de cliente en serie,
+    // ~3,4 s en prod): la causa probada viaja en data.result.cause desde la
+    // ruta, que sigue llamando a getUserAlertsResult() en el servidor, y la
+    // vista ramifica sobre ella igual que antes.
+    const overviewRoute = readFileSync('app/api/alerts/overview/route.ts', 'utf8');
+    assert.match(overviewRoute, /getUserAlertsResult\(\)/);
+    assert.match(source, /fetchAlertsOverview\(\)/);
+    assert.match(source, /result\.cause === 'session'/);
+    assert.match(source, /result\.cause === 'forbidden'/);
+    assert.match(source, /result\.cause === 'rate'/);
     assert.match(source, /alertsLoadErrorSession/);
     assert.match(source, /alertsLoadErrorForbidden/);
     assert.match(source, /alertsLoadErrorRate/);

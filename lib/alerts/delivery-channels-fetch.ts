@@ -27,7 +27,10 @@ export function fetchDeliveryChannels(): Promise<DeliveryChannelsData> {
             if (!res.ok) throw new Error(`delivery channels http ${res.status}`);
             const body = (await res.json()) as { data?: DeliveryChannelsData; error?: string | null };
             if (body.error || !body.data) {
-                throw new Error(body.error ?? 'delivery channels: datos ausentes');
+                // Diagnóstico interno, nunca copy de pantalla: los tres
+                // consumidores ignoran el error y muestran su mensaje
+                // traducido (telegramErrorLoad / errorLoad / loadFailed).
+                throw new Error(body.error ?? 'delivery channels: data missing');
             }
             return body.data;
         })().finally(() => { inflight = null; });
