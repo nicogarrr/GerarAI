@@ -52,7 +52,7 @@ const SavingsProjection = dynamic(() => import('@/components/portfolio/SavingsPr
 const PortfolioForecast = dynamic(() => import('@/components/portfolio/PortfolioForecast'), { loading: TabFallback });
 const PortfolioDividends = dynamic(() => import('@/components/portfolio/PortfolioDividends'), { loading: TabFallback });
 
-import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Gauge, Activity, Coins } from 'lucide-react';
+import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Gauge, Activity, Coins, FlaskConical } from 'lucide-react';
 import type { PortfolioForecast as PortfolioForecastType, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
@@ -430,6 +430,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         </Link>
                         <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/risk">
                             <Gauge aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.tabs.riskLinkExposures')}
+                        </Link>
+                        <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/portfolio/what-if">
+                            <FlaskConical aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.whatIf.openSimulator')}
                         </Link>
                     </div>
 

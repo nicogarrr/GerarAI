@@ -1007,6 +1007,34 @@ export type PortfolioDividendYields = components['schemas']['PortfolioDividendYi
 
 export type PortfolioDividendProjection = components['schemas']['PortfolioDividendProjectionOut'];
 
+export type PortfolioWhatIf = components['schemas']['PortfolioWhatIfOut'];
+
+/** Simulador «¿qué pasaría si…?»: una modificación desechable sobre la
+ * cartera real. No persiste nada en el backend ni invalida lecturas. */
+export async function simulatePortfolioWhatIf(input: {
+    ticker: string;
+    action: 'sell' | 'contribute';
+    quantity: number;
+    price?: number | null;
+}): Promise<PortfolioWhatIf> {
+    await requireAuthenticatedUser();
+    if (!Number.isFinite(input.quantity) || input.quantity <= 0) {
+        throw new ValidationError('La cantidad debe ser positiva.');
+    }
+    if (input.price != null && (!Number.isFinite(input.price) || input.price <= 0)) {
+        throw new ValidationError('El precio debe ser positivo.');
+    }
+    return researchRequest<PortfolioWhatIf>('/api/portfolio/what-if', {
+        method: 'POST',
+        body: jsonBody({
+            ticker: input.ticker.toUpperCase(),
+            action: input.action,
+            quantity: input.quantity,
+            price: input.price ?? null,
+        }),
+    });
+}
+
 export async function getPortfolioDividendProjection(): Promise<PortfolioDividendProjection> {
   // Sin cache: la proyección depende de la última sincronización IBKR y de
   // los dividendos ingeridos, que cambian con cada sync.

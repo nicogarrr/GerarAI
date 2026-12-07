@@ -58,6 +58,7 @@ from app.schemas.api import (
     PortfolioTransactionCreateOut,
     PortfolioTransactionOut,
     PortfolioTransactionPageOut,
+    PortfolioWhatIfOut,
     not_blank,
 )
 from app.schemas.pagination import PageInfo, PaginatedResponse
@@ -90,6 +91,11 @@ from app.services.portfolio_ledger_service import (  # noqa: F401 - export.py lo
     trade_price_fallbacks as _trade_price_fallbacks,
 )
 from app.services.portfolio_snapshot_service import PortfolioSnapshotService
+from app.services.portfolio_whatif_service import (
+    PortfolioWhatIfService,
+    WhatIfError,
+    WhatIfModification,
+)
 from app.services.tax_report_service import (
     CASH_UNIT_QUANTITIES,
     ZERO_COST_REVIEW_LABEL,
@@ -606,6 +612,46 @@ def portfolio_intelligence(
     # GC ciclico en pausa durante el calculo (misma respuesta; ver app/core/gc_pause.py).
     with gc_paused():
         return PortfolioIntelligenceService().build(db, years=years)
+
+
+class WhatIfRequest(BaseModel):
+    """Una sola modificación hipotética sobre una posición ya en cartera.
+
+    ``price`` es el precio por acción en la divisa de la posición, explícito
+    y sin defaults: una aportación sin precio es SIN_DATOS (el último cierre
+    no es el precio de compra). En una venta sin precio se reescala la
+    valoración registrada, sin inventar precio por acción.
+    """
+
+    ticker: str = Field(min_length=1, max_length=20)
+    action: Literal["sell", "contribute"]
+    quantity: Decimal = Field(gt=0, max_digits=20, decimal_places=6)
+    price: Decimal | None = Field(default=None, gt=0, max_digits=20, decimal_places=6)
+
+    @field_validator("ticker")
+    @classmethod
+    def _ticker_upper(cls, value: str) -> str:
+        return value.strip().upper()
+
+
+@router.post("/what-if", response_model=PortfolioWhatIfOut, response_model_exclude_unset=True)
+def portfolio_what_if(payload: WhatIfRequest, db: Session = Depends(get_db)) -> dict:
+    """Simulador desechable «¿qué pasaría si…?»: recomputa concentración,
+    exposición y dividendo proyectado con una posición modificada EN MEMORIA.
+    No persiste nada (ni posiciones, ni operaciones, ni escenarios): la
+    cartera real queda intacta. No es paper trading ni estrés histórico."""
+    try:
+        return PortfolioWhatIfService().simulate(
+            db,
+            WhatIfModification(
+                ticker=payload.ticker,
+                action=payload.action,
+                quantity=payload.quantity,
+                price=payload.price,
+            ),
+        )
+    except WhatIfError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.get("/risk-matrix", response_model=PortfolioRiskMatrixOut, response_model_exclude_unset=True)

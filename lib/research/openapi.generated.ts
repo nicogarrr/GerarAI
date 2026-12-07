@@ -5197,6 +5197,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/what-if": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Portfolio What If
+         * @description Simulador desechable «¿qué pasaría si…?»: recomputa concentración,
+         *     exposición y dividendo proyectado con una posición modificada EN MEMORIA.
+         *     No persiste nada (ni posiciones, ni operaciones, ni escenarios): la
+         *     cartera real queda intacta. No es paper trading ni estrés histórico.
+         */
+        post: operations["portfolio_what_if_api_portfolio_what_if_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/{portfolio_id}/pdf": {
         parameters: {
             query?: never;
@@ -13747,6 +13770,26 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** PortfolioWhatIfOut */
+        PortfolioWhatIfOut: {
+            /** As Of */
+            as_of: string;
+            /** Base Currency */
+            base_currency: string;
+            /** Cached */
+            cached: boolean;
+            current: components["schemas"]["WhatIfSnapshotOut"];
+            /** Fingerprint */
+            fingerprint: string;
+            hypothetical: components["schemas"]["WhatIfSnapshotOut"];
+            /** Limitations */
+            limitations: string[];
+            /** Max Modifications */
+            max_modifications: number;
+            modification: components["schemas"]["WhatIfModificationOut"] | null;
+            /** Not Persisted */
+            not_persisted: boolean;
+        };
         /** PortfolioXrayRuleOut */
         PortfolioXrayRuleOut: {
             /** Id */
@@ -16449,6 +16492,82 @@ export interface components {
              * @description Puntos de rentabilidad mediana frente al SPY: quintil más barato − más caro
              */
             pts: number;
+        };
+        /** WhatIfDividendOut */
+        WhatIfDividendOut: {
+            /** Annual Gross Base */
+            annual_gross_base: number | null;
+            /** Positions */
+            positions: components["schemas"]["WhatIfDividendPositionOut"][];
+            /** Sin Datos */
+            sin_datos: string[];
+        };
+        /** WhatIfDividendPositionOut */
+        WhatIfDividendPositionOut: {
+            /** Annual Gross Base */
+            annual_gross_base: number | null;
+            /** Label */
+            label: string;
+            /** Ticker */
+            ticker: string;
+        };
+        /** WhatIfModificationOut */
+        WhatIfModificationOut: {
+            /** Action */
+            action: string;
+            /** Price */
+            price: number | null;
+            /** Quantity */
+            quantity: number;
+            /** Ticker */
+            ticker: string;
+        };
+        /** WhatIfPositionOut */
+        WhatIfPositionOut: {
+            /** Quantity */
+            quantity: number;
+            /** Ticker */
+            ticker: string;
+            /** Value Base */
+            value_base: number | null;
+            /** Weight */
+            weight: number | null;
+        };
+        /**
+         * WhatIfRequest
+         * @description Una sola modificación hipotética sobre una posición ya en cartera.
+         *
+         *     ``price`` es el precio por acción en la divisa de la posición, explícito
+         *     y sin defaults: una aportación sin precio es SIN_DATOS (el último cierre
+         *     no es el precio de compra). En una venta sin precio se reescala la
+         *     valoración registrada, sin inventar precio por acción.
+         */
+        WhatIfRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "sell" | "contribute";
+            /** Price */
+            price?: number | string | null;
+            /** Quantity */
+            quantity: number | string;
+            /** Ticker */
+            ticker: string;
+        };
+        /** WhatIfSnapshotOut */
+        WhatIfSnapshotOut: {
+            concentration: components["schemas"]["PortfolioConcentrationOut"];
+            dividend: components["schemas"]["WhatIfDividendOut"];
+            exposures: components["schemas"]["PortfolioExposuresOut"];
+            /** Missing Fx */
+            missing_fx: string[];
+            /** Positions */
+            positions: components["schemas"]["WhatIfPositionOut"][];
+            /** Total Value Base */
+            total_value_base: number | null;
+            /** Valuation Sin Datos */
+            valuation_sin_datos: string[];
         };
         /** WhatToBelieve */
         WhatToBelieve: {
@@ -29658,6 +29777,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portfolio_what_if_api_portfolio_what_if_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioWhatIfOut"];
+                };
             };
             /** @description Validation Error */
             422: {
