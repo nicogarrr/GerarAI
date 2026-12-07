@@ -400,3 +400,43 @@ describe('FRPH: comunicado 4-nov tras cierre, llamada 5-nov 9:00 ET (patron REXR
         expect(ev.call?.source).toBe('https://www.accessnewswire.com/newsroom/en/real-estate/frp-holdings-inc.-reports-fiscal-2026-third-quarter-results-1246557');
     });
 });
+
+describe('alias BME: el calendario trae IBE/SAN sin sufijo y el registro usa IBE.MC/SAN.MC', () => {
+    it('con exchange BME resuelve la clave .MC (seccion y evento)', () => {
+        for (const ticker of ['IBE', 'SAN', 'ibe', 'AENA', 'ENG', 'GEST', 'RED', 'VID', 'VIS']) {
+            const links = irLinksFor(ticker, '2026-10-28', undefined, { exchange: 'BME' });
+            expect(links?.section.url, ticker).toMatch(/^https:\/\//);
+            expect(links?.section.url, ticker).toBe(irLinksFor(`${ticker.toUpperCase()}.MC`, '2026-10-28')?.section.url);
+        }
+    });
+    it('acepta los nombres de bolsa que usa el resto del codigo para Madrid', () => {
+        for (const exchange of ['BME', 'Bolsa de Madrid', 'BOLSA DE MADRID', 'MCE', 'XMAD']) {
+            expect(irLinksFor('IBE', '2026-10-28', undefined, { exchange })?.section.url, exchange).toMatch(/^https:\/\//);
+        }
+    });
+    it('literales de prod: SAN es BOLSA DE MADRID y el resto BME; insensible a mayusculas y a espacios', () => {
+        const san = irLinksFor('SAN', '2026-10-28', undefined, { exchange: 'BOLSA DE MADRID' })?.section.url;
+        expect(san).toBe(irLinksFor('SAN.MC', '2026-10-28')?.section.url);
+        expect(san).toMatch(/^https:\/\//);
+        for (const exchange of ['bolsa de madrid', ' Bolsa De Madrid ', 'bme', ' BME ']) {
+            expect(irLinksFor('SAN', '2026-10-28', undefined, { exchange })?.section.url, exchange).toBe(san);
+        }
+        expect(irLinksFor('SAN', '2026-10-28', undefined, { exchange: 'BOLSA DE MADRID SA' })).toBeNull();
+    });
+    it('sin exchange BME NO se inventa: ni sin exchange, ni otra bolsa, ni exchange desconocido', () => {
+        expect(irLinksFor('IBE', '2026-10-28')).toBeNull();
+        for (const exchange of [undefined, null, '', 'NYSE', 'NASDAQ', 'LSE', 'UNKNOWN']) {
+            expect(irLinksFor('IBE', '2026-10-28', undefined, { exchange }), String(exchange)).toBeNull();
+            expect(irLiveAssetFor('IBE', '2026-10-28', undefined, { exchange }), String(exchange)).toBeNull();
+        }
+    });
+    it('la clave exacta gana siempre y un ticker con sufijo no se re-sufija', () => {
+        expect(irLinksFor('IBE.MC', '2026-10-28', undefined, { exchange: 'NYSE' })?.section.url).toMatch(/^https:\/\//);
+        expect(irLinksFor('META', '2026-10-21', undefined, { exchange: 'BME' })?.eventPage?.url).toContain('atmeta.com');
+        expect(irLinksFor('CGEO.L', '2026-10-28', undefined, { exchange: 'BME' })).not.toBeNull();
+        expect(irLinksFor('ZZZZ', '2026-10-28', undefined, { exchange: 'BME' })).toBeNull();
+    });
+    it('solo se aliasan claves BME del registro: un ticker base cuya clave .MC no existe da null', () => {
+        expect(irLinksFor('ITX', '2026-10-28', undefined, { exchange: 'BME' })).toBeNull();
+    });
+});
