@@ -168,6 +168,3 @@ def fingerprint_digest(fingerprint: Any) -> str | None:
     return digest if isinstance(digest, str) and digest else None
 
 
-def fingerprint_matches(stored: Any, current: dict) -> bool:
-    """True solo si la huella guardada tiene el formato actual y es idéntica."""
-    return fingerprint_digest(stored) == fingerprint_digest(current)

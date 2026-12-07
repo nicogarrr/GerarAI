@@ -32,7 +32,6 @@ from app.llm.tenant_config import (
     PROVIDER_CATALOG,
     PROVIDER_CUSTOM,
     TenantLLMConfig,
-    current_tenant_llm_config,
     models_endpoint,
     normalize_model,
     normalize_provider,
@@ -486,11 +485,3 @@ async def probe_connection(
     }
 
 
-def catalog_defaults(provider: str) -> tuple[str, str]:
-    provider = normalize_provider(provider)
-    spec = PROVIDER_CATALOG[provider]
-    return spec.base_url, spec.default_model
-
-
-def current_config_is_tenant() -> bool:
-    return current_tenant_llm_config() is not None

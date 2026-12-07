@@ -361,18 +361,6 @@ class EsefClient:
             filings.extend(rows)
         return [f for f in filings if f.lei == lei]
 
-    async def search_entities_by_name(self, name: str) -> list[tuple[str, str]]:
-        """[(lei, nombre legal)] de las entidades con ese nombre exacto en el indice."""
-        payload = await self._get_json(ENTITIES_API, params={"filter[name]": name})
-        out: list[tuple[str, str]] = []
-        rows = payload.get("data") if isinstance(payload, dict) else None
-        for row in rows if isinstance(rows, list) else []:
-            try:
-                attrs = row["attributes"]
-                out.append((str(attrs["identifier"]), str(attrs["name"])))
-            except (KeyError, TypeError):
-                continue
-        return out
 
     async def get_entity_name(self, lei: str) -> str:
         payload = await self._get_json(f"{ENTITIES_API}/{lei}")
