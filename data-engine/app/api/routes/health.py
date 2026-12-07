@@ -21,7 +21,7 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import text
 
 from app.core.config import get_settings
@@ -155,10 +155,63 @@ async def health() -> dict:
     }
 
 
-@router.get("/health/data-sources")
-@router.get("/data-sources")
-def data_sources_health() -> dict:
-    """Estado, latencia y circuit breakers de las fuentes de datos externas."""
+DETAIL_TOKEN_HEADER = "x-data-sources-token"
+
+
+async def _full_detail_access(request: Request) -> bool:
+    """Quien puede ver el detalle de /api/data-sources.
+
+    El estado agregado (healthy/degraded/unknown) es publico: lo consumen
+    chequeos de orquestacion. El detalle (vendors, latencias, cuota del
+    proveedor, frenos 429 con TTL) es recon util para un atacante (que
+    fuente agotar y cuando), asi que exige una de dos credenciales:
+
+    - token de ops (X-Data-Sources-Token, mismo patron que
+      memory-diagnostics): presentado y valido -> detalle; presentado y
+      NO valido -> 403 (un ops mal configurado se entera, no degrada en
+      silencio);
+    - identidad firmada Research OS valida: detalle; firma invalida ->
+      401 (mismo contrato que el resto de rutas firmadas; no degrada a
+      anonimo porque una firma presentada pero mala no es un anonimo).
+
+    Sin ninguna credencial: anonimo -> estado binario.
+    """
+    from app.core.auth import get_research_principal
+    from app.core.memdiag import token_ok
+
+    given = request.headers.get(DETAIL_TOKEN_HEADER)
+    if given is not None:
+        if token_ok(get_settings().data_sources_token, given):
+            return True
+        raise HTTPException(status_code=403, detail="Forbidden")
+    identity_headers = (
+        "x-cavaai-user",
+        "x-cavaai-tenant",
+        "x-cavaai-timestamp",
+        "x-cavaai-signature",
+    )
+    if all(request.headers.get(h) for h in identity_headers):
+        await get_research_principal(
+            request,
+            x_cavaai_user=request.headers.get("x-cavaai-user"),
+            x_cavaai_tenant=request.headers.get("x-cavaai-tenant"),
+            x_cavaai_timestamp=request.headers.get("x-cavaai-timestamp"),
+            x_cavaai_signature=request.headers.get("x-cavaai-signature"),
+            x_cavaai_nonce=request.headers.get("x-cavaai-nonce"),
+            x_cavaai_method=request.headers.get("x-cavaai-method"),
+            x_cavaai_path=request.headers.get("x-cavaai-path"),
+            x_cavaai_body_hash=request.headers.get("x-cavaai-body-hash"),
+            x_cavaai_email=request.headers.get("x-cavaai-email"),
+            x_cavaai_email_signature=request.headers.get("x-cavaai-email-signature"),
+            x_cavaai_username=request.headers.get("x-cavaai-username"),
+            x_cavaai_username_signature=request.headers.get("x-cavaai-username-signature"),
+        )
+        return True
+    return False
+
+
+def _data_sources_detail() -> dict:
+    """Detalle operativo completo: vendors, latencias, cuota y frenos."""
     registry = get_data_source_registry()
     summary = registry.summary()
     # Alpha Vantage: presupuesto diario del free tier (25 req/día). El health
@@ -178,3 +231,18 @@ def data_sources_health() -> dict:
     except Exception:  # noqa: BLE001 - el estado del freno nunca tumba el health
         summary["provider_brakes"] = []
     return summary
+
+
+@router.get("/health/data-sources")
+@router.get("/data-sources")
+async def data_sources_health(request: Request) -> dict:
+    """Estado, latencia y circuit breakers de las fuentes de datos externas.
+
+    Anonimos: solo el estado agregado (healthy/degraded/unknown), para los
+    chequeos de orquestacion. El detalle exige identidad firmada o el token
+    de ops: vendors, cuota y frenos le dirian a un atacante que proveedor
+    agotar y cuando.
+    """
+    if not await _full_detail_access(request):
+        return {"overall_status": get_data_source_registry().summary()["overall_status"]}
+    return _data_sources_detail()

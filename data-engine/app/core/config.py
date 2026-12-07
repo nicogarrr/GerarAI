@@ -592,6 +592,7 @@ class Settings(BaseSettings):
     # invalido = defecto, no tumba Settings). Env: SNAPSHOTS_MAX_INFLIGHT.
     snapshots_max_inflight: str | None = None
     memory_diagnostics_token: str | None = Field(default=None, repr=False)
+    data_sources_token: str | None = Field(default=None, repr=False)
     langfuse_public_key: str | None = Field(default=None, repr=False)
     langfuse_secret_key: str | None = Field(default=None, repr=False)
     langfuse_host: str = "https://cloud.langfuse.com"

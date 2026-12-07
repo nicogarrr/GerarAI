@@ -111,9 +111,13 @@ curl -f -s http://localhost:8000/api/health | jq .
 
 ### 2. Comprobar Conectores y Fuentes de Datos
 ```bash
-curl -f -s -H "X-CavaAI-Tenant: sys-monitor" http://localhost:8000/api/health/data-sources | jq .
+curl -f -s -H "X-Data-Sources-Token: $DATA_SOURCES_TOKEN" http://localhost:8000/api/health/data-sources | jq .
 ```
-Debe indicar `"all_healthy": true` con circuitos `"CLOSED"`.
+El detalle (fuentes, latencias, cuota, frenos) exige el token de ops
+(`DATA_SOURCES_TOKEN`) o una identidad firmada; sin credencial la respuesta
+es solo el estado agregado (`overall_status`), suficiente para un chequeo
+de "¿está degradado?". Con credencial debe indicar `"all_healthy": true`
+con circuitos `"CLOSED"`.
 
 ### 3. Comprobar Estadísticas de Caché Redis
 ```bash
