@@ -98,7 +98,11 @@
     "iosMid": " and then",
     "iosAddHome": "Add to Home Screen",
     "iosPost": ". Do it from Safari.",
-    "manualInstructions": "Your browser doesn't offer the install button here. In Chrome or Edge, open the menu and choose \"Install GerarAI\" (or \"Add to Home Screen\" on mobile)."
+    "manualInstructions": "Your browser doesn't offer the install button here. In Chrome or Edge, open the menu and choose \"Install GerarAI\" (or \"Add to Home Screen\" on mobile).",
+    "bannerAria": "Install suggestion",
+    "bannerText": "Install GerarAI as an app: the same information, without the browser bar. It needs a connection.",
+    "bannerInstall": "Install",
+    "bannerDismiss": "Not now"
   },
   "sectionError": {
     "network": "Could not connect to the service. Try again in a few seconds.",
@@ -180,5 +184,9 @@
     "remove": "Remove",
     "removeConfirm": "Remove for good?",
     "removeYes": "Yes, remove"
+  },
+  "colToggle": {
+    "button": "Columns",
+    "reset": "Reset"
   }
 }

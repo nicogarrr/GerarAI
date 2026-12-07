@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
+import ColumnToggle from '@/components/tables/ColumnToggle';
 import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import Link from 'next/link';
 import { RefreshCcw } from 'lucide-react';
@@ -305,7 +306,17 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               </div>
               )
             ) : (
-              <OverflowScrollRegion label={t('screener.tableRegionLabel')}>
+              <ColumnToggle
+                tableId="screener"
+                columns={[
+                  { key: 'name', label: t('screener.colName') },
+                  { key: 'price', label: t('screener.colPrice'), priority: true },
+                  { key: 'change', label: t('screener.colChange'), priority: true },
+                  { key: 'mktcap', label: t('screener.colMarketCap') },
+                ]}
+                labels={{ button: t('ui.colToggle.button'), reset: t('ui.colToggle.reset') }}
+              >
+                <OverflowScrollRegion label={t('screener.tableRegionLabel')}>
                 {/*
                   Misma <table> en el DOM en todos los viewports (accesibilidad y
                   tests): en <md las filas se muestran como cards apiladas
@@ -315,18 +326,18 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   <caption className="sr-only">{t('screener.tableCaption')}</caption>
                   <thead className="hidden md:table-header-group">
                     <tr className="border-b border-gray-700/60 text-left text-xs uppercase tracking-wide text-gray-500">
-                      <th className="pb-3 pr-4" scope="col">Ticker</th>
-                      <th className="pb-3 pr-4" scope="col">{t('screener.colName')}</th>
-                      <th className="pb-3 pr-4 text-right" scope="col">{t('screener.colPrice')}</th>
-                      <th className="pb-3 pr-4 text-right" scope="col">{t('screener.colChange')}</th>
-                      <th className="pb-3 pr-4 text-right" scope="col">{t('screener.colMarketCap')}</th>
-                      <th className="pb-3 text-right" scope="col">{t('screener.colFollow')}</th>
+                      <th data-col="ticker" className="pb-3 pr-4" scope="col">Ticker</th>
+                      <th data-col="name" className="pb-3 pr-4" scope="col">{t('screener.colName')}</th>
+                      <th data-col="price" className="pb-3 pr-4 text-right" scope="col">{t('screener.colPrice')}</th>
+                      <th data-col="change" className="pb-3 pr-4 text-right" scope="col">{t('screener.colChange')}</th>
+                      <th data-col="mktcap" className="pb-3 pr-4 text-right" scope="col">{t('screener.colMarketCap')}</th>
+                      <th data-col="follow" className="pb-3 text-right" scope="col">{t('screener.colFollow')}</th>
                     </tr>
                   </thead>
                   <tbody className="block space-y-3 md:table-row-group md:space-y-0">
                     {rows.map((r) => (
                       <tr key={r.symbol} className="surface-card block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 transition-colors hover:bg-surface-2/70 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:shadow-none md:hover:bg-surface-2/40 md:last:border-0">
-                        <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
+                        <td data-col="ticker" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
                           <span className="text-xs text-gray-500 md:hidden">Ticker</span>
                           <Link
                             href={`/research/${r.symbol}`}
@@ -335,13 +346,13 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                             {r.symbol}
                           </Link>
                         </td>
-                        <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
+                        <td data-col="name" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
                           <span className="shrink-0 text-xs text-gray-500 md:hidden">{t('screener.colName')}</span>
                           {/* Mismo destino que el ticker (ya 44 px): el nombre amplía su zona
                               táctil con el pseudo-elemento (48 px efectivos dentro de la tarjeta). */}
                           <Link href={`/research/${r.symbol}`} className="relative max-w-[180px] truncate text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:text-left" title={r.name}>{r.name}</Link>
                         </td>
-                        <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
+                        <td data-col="price" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-xs text-gray-500 md:hidden">{t('screener.colPrice')}</span>
                           <div className="text-right">
                             <span className="font-semibold tabular-nums text-gray-200">{screenerPrice(r.price, r.currency, locale)}</span>
@@ -349,19 +360,19 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                             <div className="text-xs text-gray-500">{r.priceDate ? t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) }) : quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
                           </div>
                         </td>
-                        <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
+                        <td data-col="change" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-xs text-gray-500 md:hidden">{t('screener.colChange')}</span>
                           <span className={`tabular-nums font-mono ${changeToneClass(r.changePercent ?? null)}`}>
                             {r.changePercent == null ? naFor(locale) : formatPercent(r.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, undefined, locale)}
                           </span>
                         </td>
-                        <td className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
+                        <td data-col="mktcap" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-xs text-gray-500 md:hidden">{t('screener.colMarketCap')}</span>
                           <span className="tabular-nums font-mono text-gray-300">
                             {r.marketCap != null && r.marketCap > 0 ? screenerMarketCap(r.marketCap, locale) : naFor(locale)}
                           </span>
                         </td>
-                        <td className="mt-2 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-3 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
+                        <td data-col="follow" className="mt-2 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-3 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
                           <span className="text-xs text-gray-500 md:hidden">{t('screener.colFollow')}</span>
                           <div className="min-w-0 [&_button]:h-auto [&_button]:whitespace-normal">
                             <FollowButton symbol={r.symbol} company={r.name} isFollowed={followed.has(r.symbol.trim().toUpperCase())} stateUnknown={watchlist.unavailable} />
@@ -371,7 +382,8 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                     ))}
                   </tbody>
                 </table>
-              </OverflowScrollRegion>
+                </OverflowScrollRegion>
+              </ColumnToggle>
             )}
           </CardContent>
         </Card>
