@@ -7,6 +7,7 @@
     { "kind": "FIELD_NOT_IN_SCHEMA", "endpoint": "GET /api/propicks/gems", "field": "risks", "reason": "Igual que review_status." },
     { "kind": "FIELD_NOT_IN_SCHEMA", "endpoint": "GET /api/propicks/gems", "field": "invalidation", "reason": "Igual que review_status." },
     { "kind": "FIELD_NOT_IN_SCHEMA", "endpoint": "GET /api/propicks/gems", "field": "confidence", "reason": "Igual que review_status." },
-    { "kind": "FIELD_NOT_IN_SCHEMA", "endpoint": "GET /api/propicks/gems", "field": "veto_reason", "reason": "Igual que review_status." }
+    { "kind": "FIELD_NOT_IN_SCHEMA", "endpoint": "GET /api/propicks/gems", "field": "veto_reason", "reason": "Igual que review_status." },
+    { "kind": "ENDPOINT_NOT_IN_SPEC", "endpoint": "GET /api/moat/ranking", "reason": "Ruta nueva de solo lectura (pieza 3 del foso) sin response_model ni entrada en data-engine/openapi.json; el frontend la tipa a mano en ResearchMoatRanking. Quitar esta entrada al regenerar el OpenAPI con response_model." }
   ]
 }
