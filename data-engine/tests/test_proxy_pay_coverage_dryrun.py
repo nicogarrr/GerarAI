@@ -34,6 +34,7 @@ def test_latest_def14a_elige_la_mas_reciente_y_solo_def14a():
         ("DEF 14A", "0000-26-000002", "new.htm", "2026-02-01"),
         ("DEF 14A", "0000-25-000001", "old.htm", "2025-02-01"),
         ("DEF 14A", "0000-24-000009", "", "2026-09-01"),
+        ("DEFA14A", "0000-26-000003", "add.htm", "2026-03-01"),
     )
     url, filed = mod.latest_def14a(s, "0000320193")
     assert filed == "2026-02-01" and url.endswith("/320193/000026000002/new.htm")
