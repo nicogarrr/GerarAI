@@ -137,7 +137,12 @@ def test_single_alembic_head():
     root = Path(__file__).parents[1]
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0158_error_watcher"]
+    heads = ScriptDirectory.from_config(config).get_heads()
+    # El head se deriva de la carpeta de migraciones (la de numero mas alto),
+    # no se pinea: cada migracion nueva rompia este test sin que hubiera una
+    # segunda cabeza real.
+    latest = sorted((root / "alembic" / "versions").glob("[0-9][0-9][0-9][0-9]_*.py"))[-1].stem
+    assert heads == [latest]
 
 
 # --- upsert -------------------------------------------------------------------

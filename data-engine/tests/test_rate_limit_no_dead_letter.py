@@ -156,6 +156,11 @@ def test_macro_429_en_el_ultimo_intento_termina_en_skipped(monkeypatch):
             raise GdeltRateLimited(60.0)
 
     class _DB:
+        def in_transaction(self):
+            # refresh_macro_news libera la transaccion antes de cada poll_gdelt
+            # (EV-5007); sin este metodo el AttributeError acababa en "error".
+            return False
+
         def rollback(self):
             pass
 
