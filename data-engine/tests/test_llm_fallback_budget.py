@@ -13,7 +13,7 @@ from app.llm.errors import ProviderTransportError
 # máquina cargada (gate con varias suites a la vez: test_slow_primary_and_real_factory_gives_fallback_time
 # 1 de 6 pasadas). Todo se escala igual (K = TOTAL / 0,3): misma geometría (Go 2/3, respaldo 1/3),
 # márgenes ×K.
-TOTAL = 2.0
+TOTAL = 4.0
 K = TOTAL / 0.3
 
 
