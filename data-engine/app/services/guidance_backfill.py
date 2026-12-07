@@ -169,6 +169,10 @@ def ensure_backfill(db: Any, company: Any, tenant_id: int, *, today: date | None
         DeclaredInputValue.input_key.like("guidance.%"), DeclaredInputValue.superseded_at.is_not(None))).all()
     if any((m or {}).get("backfill") for m in rows):
         return {"status": "done_before"}
+    # EV-5007: el SELECT anterior abre transaccion; la descarga SEC no corre con ella abierta.
+    from app.services.tx_release import release_read_transaction
+
+    release_read_transaction(db)
     got = (fetch or fetch_documents)(cik, today=today)
     result = store_backfill(db, company, tenant_id, backfill_rows(got["documents"]))
     return {"status": "ok", "filings": got["filings"], "documents": len(got["documents"]), **result}
