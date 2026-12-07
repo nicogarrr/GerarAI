@@ -1,4 +1,5 @@
 """Free SEC refresh primitive. Caller owns queue, dedupe and user-facing state."""
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -14,6 +15,8 @@ from app.services.company_identity_verification import (
 )
 from app.services.connectors.sec import SECClient
 from app.services.financial_ingestion_service import FinancialIngestionService
+
+logger = logging.getLogger(__name__)
 
 
 def last_sec_refresh(db: Session, company: Company) -> datetime | None:
@@ -102,13 +105,17 @@ def needs_sec_identity_audit(db: Session, company: Company) -> bool:
     )
 
 
-async def retire_sec_homonym_facts(db: Session, company: Company) -> bool:
-    """Retira los hechos SEC de la ficha SOLO si la SEC prueba que son de otro
-    emisor (razon social incompatible con la ficha). Fail closed: sin CIK para
-    el ticker, error de red, nombre compatible o ficha cuyo nombre es el propio
-    ticker (sin evidencia de identidad) no se toca nada."""
+async def audit_sec_homonym(db: Session, company: Company) -> tuple[bool, str]:
+    """Como :func:`retire_sec_homonym_facts` pero con el MOTIVO de la decision.
+
+    Motivos: ``retirado``, ``sin_identidad`` (nombre == ticker), ``sin_cik`` (la
+    SEC no tiene el ticker), ``error:<Tipo>`` (red u otro fallo; falla cerrado),
+    ``nombre_compatible`` (la SEC dice que es el mismo emisor). Antes los cuatro
+    casos sin retiro eran un ``False`` mudo y nadie podia distinguir «no corrio»
+    de «corrio y fallo cerrado» (IBG, 7-dic-2026: 244 hechos SEC de un homonimo
+    seguian en prod sin traza)."""
     if not card_name_carries_identity(company):
-        return False
+        return False, "sin_identidad"
     ticker = company.ticker.upper()
     try:
         sec = SECClient()
@@ -121,19 +128,29 @@ async def retire_sec_homonym_facts(db: Session, company: Company) -> bool:
         # dedicado cik_of_sec_listing), no eliminar el camino.
         cik = await sec.cik_of_sec_listing(ticker)
         if not cik:
-            return False
+            return False, "sin_cik"
         facts = await sec.company_facts(cik)
-    except Exception:
-        return False
+    except Exception as exc:
+        return False, f"error:{type(exc).__name__}"
     problem = sec_identity_mismatch(
         company_name=company.name,
         exchange=company.exchange,
         sec_entity_name=str(facts.get("entityName") or ""),
     )
     if not problem:
-        return False
+        return False, "nombre_compatible"
     FinancialIngestionService()._retire_foreign_sec_data(db, company, ticker, str(cik).zfill(10))
-    return True
+    return True, "retirado"
+
+
+async def retire_sec_homonym_facts(db: Session, company: Company) -> bool:
+    """Retira los hechos SEC de la ficha SOLO si la SEC prueba que son de otro
+    emisor (razon social incompatible con la ficha). Fail closed: sin CIK para
+    el ticker, error de red, nombre compatible o ficha cuyo nombre es el propio
+    ticker (sin evidencia de identidad) no se toca nada."""
+    retired, reason = await audit_sec_homonym(db, company)
+    logger.info("auditoria homonimo SEC %s: %s", company.ticker, reason)
+    return retired
 
 
 async def refresh_free_financials(db: Session, company: Company, *, now: datetime | None = None) -> dict:
@@ -141,9 +158,14 @@ async def refresh_free_financials(db: Session, company: Company, *, now: datetim
     previous = last_sec_refresh(db, company)
     base = {"provider": "SEC", "last_refreshed_at": previous.isoformat() if previous else None, "facts_imported": 0}
     if not sec_eligible(company):
-        if needs_sec_identity_audit(db, company) and await retire_sec_homonym_facts(db, company):
-            return {**base, "status": "skipped", "reason": "sec_homonimo_retirado"}
-        return {**base, "status": "skipped", "reason": "emisor_no_sec"}
+        audit_reason = None
+        if needs_sec_identity_audit(db, company):
+            retired, audit_reason = await audit_sec_homonym(db, company)
+            logger.info("auditoria homonimo SEC %s: %s", company.ticker, audit_reason)
+            if retired:
+                return {**base, "status": "skipped", "reason": "sec_homonimo_retirado"}
+        # sec_audit: None = la auditoria no aplica; si no, por que no retiro.
+        return {**base, "status": "skipped", "reason": "emisor_no_sec", "sec_audit": audit_reason}
     stored = int(db.scalar(select(func.count(FinancialFact.id)).where(
         FinancialFact.company_id == company.id, FinancialFact.source_type == "SEC",
         *tenant_filters(db, FinancialFact),
