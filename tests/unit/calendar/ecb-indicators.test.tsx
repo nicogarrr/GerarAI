@@ -48,6 +48,10 @@ describe('EcbSection', () => {
         view(data(bono({ estado: 'no_disponible', valor: 3.27 })));
         expect(screen.queryByText('3,27 %')).toBeNull();
     });
+    it('estado ok pero sin valor: ni cifra ni periodo suelto', () => {
+        const { container } = view(data(bono({ valor: null })));
+        expect(container.textContent).not.toContain('Dato del');
+    });
     it('datos null o lista vacia: aviso, sin cifras', () => {
         view(null);
         expect(screen.getByRole('status')).toHaveTextContent(t('calendar.macro.ecbUnavailable'));
