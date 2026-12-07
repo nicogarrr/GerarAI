@@ -257,15 +257,17 @@ def test_valor_contradictorio_para_la_misma_clave_se_descarta(db):
     assert not [k for k in _facts(db) if k[1] == "2025-12-31:FY"]
 
 
-def test_emisor_sin_segmentos_revisados_no_escribe(db):
+def test_emisor_no_revisado_descubre_miembros_pero_exige_consolidado(db):
     company = _company(db, ticker="ZZZ")
     out = backfill_segment_facts(
-        db, company, cik=CIK, fetch_json=lambda u: 1 / 0, fetch_bytes=lambda u: 1 / 0
+        db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), _fetchers(_instance())))
     )
-    assert out.facts_written == 0 and out.skipped_reason == "emisor sin segmentos revisados"
+    assert out.facts_written == 0
+    assert "segment:2025-12-31:FY:sin_consolidado" in out.skipped_axes
+    assert "2025-12-31:FY" in out.skipped_periods
 
 
-def test_sin_instancia_o_sin_segmentos_devuelve_motivo(db):
+def test_sin_instancia_o_sin_hechos_devuelve_motivo(db):
     company = _company(db)
     out = backfill_segment_facts(
         db,
@@ -274,12 +276,132 @@ def test_sin_instancia_o_sin_segmentos_devuelve_motivo(db):
         fetch_json=lambda u: {"filings": {"recent": {"form": []}}},
         fetch_bytes=lambda u: b"",
     )
-    assert out.skipped_reason == "sin instancia 10-K"
+    assert out.skipped_reason == "sin instancia 10-K bajo este CIK"
     bare = '<?xml version="1.0"?><xbrl xmlns="http://www.xbrl.org/2003/instance"></xbrl>'
     out = backfill_segment_facts(
         db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), _fetchers(bare)))
     )
-    assert out.skipped_reason == "sin hechos de segmento"
+    assert out.skipped_reason == "sin hechos de segmento, geografia ni producto"
+
+
+GEO = "us-gaap:StatementGeographicalAxis"
+PROD = "srt:ProductOrServiceAxis"
+REV = "us-gaap:Revenues"
+
+
+def _rev(cid: str, value: int, tag: str = "us-gaap:Revenues") -> str:
+    return f'<{tag} contextRef="{cid}" unitRef="usd" scale="3">{value}</{tag}>'
+
+
+def _axes_instance(*, geo_us=300000, geo_row=301799, tag="us-gaap:Revenues") -> str:
+    ctxs = (
+        _ctx("us", [(GEO, "country:USMember")])
+        + _ctx("row", [(GEO, "rklb:RestOfWorldMember")])
+        + _ctx("hw", [(PROD, "rklb:HardwareProductMember")])
+        + _ctx("sv", [(PROD, "rklb:ServicesMember")])
+        + _ctx("a1", [(AXIS, "rklb:IphoneMember"), ("us-gaap:ConsolidationItemsAxis", "us-gaap:OperatingSegmentsMember")])
+        + _ctx("a2", [(AXIS, "rklb:MacMember"), ("us-gaap:ConsolidationItemsAxis", "us-gaap:OperatingSegmentsMember")])
+        + _ctx("tot", [(AXIS, "us-gaap:OperatingSegmentsMember")])
+        + _ctx("bad", [(AXIS, "rklb:MacMember"), ("us-gaap:ConsolidationItemsAxis", "us-gaap:CorporateNonSegmentMember")])
+    )
+    facts = "".join(
+        [
+            _rev("us", geo_us, tag), _rev("row", geo_row, tag),
+            _rev("hw", 400000, tag), _rev("sv", 201799, tag),
+            _rev("a1", 400000, tag), _rev("a2", 201799, tag),
+            _rev("tot", 601799, tag), _rev("bad", 5, tag),
+        ]
+    )
+    return f"""<?xml version="1.0"?>
+<xbrl xmlns="http://www.xbrl.org/2003/instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
+      xmlns:us-gaap="http://fasb.org/us-gaap/2025" xmlns:rklb="http://x">
+  <unit id="usd"><measure>iso4217:USD</measure></unit>{ctxs}{facts}
+</xbrl>"""
+
+
+def _run(db, xml, ticker="ZZZ", consolidated=601799000):
+    company = _company(db, ticker=ticker)
+    _consolidated(db, company, consolidated)
+    return backfill_segment_facts(
+        db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), _fetchers(xml)))
+    )
+
+
+def test_tres_ejes_separados_con_prefijo_y_tag_revenues(db):
+    out = _run(db, _axes_instance())
+    p = "2025-12-31:FY"
+    assert dict(out.written_by_axis) == {"geo": 2, "product": 2, "segment": 2}
+    geo = _facts(db, "geo_")
+    assert geo[("geo_us_revenue", p)].value == Decimal(300000000)
+    assert geo[("geo_rest_of_world_revenue", p)].value == Decimal(301799000)
+    prod = _facts(db, "product_")
+    assert prod[("product_hardware_product_revenue", p)].value == Decimal(400000000)
+    assert prod[("product_services_revenue", p)].value == Decimal(201799000)
+    seg = _facts(db, "segment_")
+    assert seg[("segment_iphone_revenue", p)].value == Decimal(400000000)
+    assert ("segment_mac_revenue", p) in seg
+    assert len(db.scalars(select(FinancialFact).where(FinancialFact.metric != "revenue")).all()) == 6
+
+
+def test_acepta_sales_revenue_net(db):
+    out = _run(db, _axes_instance(tag="us-gaap:SalesRevenueNet"))
+    assert out.facts_written == 6
+
+
+def test_miembro_agregado_y_otra_consolidacion_no_se_escriben(db):
+    _run(db, _axes_instance())
+    names = {f.metric for f in db.scalars(select(FinancialFact)).all()}
+    assert not [n for n in names if "operating_segments" in n]
+    # MacMember con CorporateNonSegment (5) no pisa el hecho real de Mac.
+    assert _facts(db)[("segment_mac_revenue", "2025-12-31:FY")].value == Decimal(201799000)
+
+
+def test_un_eje_que_no_cuadra_se_descarta_y_los_demas_se_escriben(db):
+    out = _run(db, _axes_instance(geo_us=290000))
+    assert "geo:2025-12-31:FY:no_cuadra" in out.skipped_axes
+    assert _facts(db, "geo_") == {}
+    assert dict(out.written_by_axis) == {"product": 2, "segment": 2}
+
+
+def test_geo_sin_consolidado_no_se_escribe(db):
+    company = _company(db, ticker="ZZZ")
+    out = backfill_segment_facts(
+        db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), _fetchers(_axes_instance())))
+    )
+    assert out.facts_written == 0
+    assert "geo:2025-12-31:FY:sin_consolidado" in out.skipped_axes
+
+
+def test_geo_y_producto_no_escriben_coste_ni_beneficio_bruto(db):
+    extra = _ctx("us", [(GEO, "country:USMember")])
+    xml = _axes_instance().replace("</xbrl>", '<us-gaap:GrossProfit contextRef="us" unitRef="usd" scale="3">9</us-gaap:GrossProfit></xbrl>')
+    xml = xml.replace("<unit", extra.replace('id="us"', 'id="usx"') + "<unit", 1)
+    _run(db, xml)
+    assert not [k for k in _facts(db, "geo_") if not k[0].endswith("_revenue")]
+
+
+def test_idempotente_en_los_tres_ejes(db):
+    company = _company(db, ticker="ZZZ")
+    _consolidated(db, company, 601799000)
+    kw = dict(zip(("fetch_json", "fetch_bytes"), _fetchers(_axes_instance())))
+    assert backfill_segment_facts(db, company, cik=CIK, **kw).facts_written == 6
+    assert backfill_segment_facts(db, company, cik=CIK, **kw).facts_written == 0
+
+
+def test_valor_contradictorio_en_geo_descarta_ese_eje(db):
+    xml = _axes_instance().replace("</xbrl>", _rev("us", 1) + "</xbrl>")
+    out = _run(db, xml)
+    assert "geo:2025-12-31:FY:valor_contradictorio" in out.skipped_axes
+    assert _facts(db, "geo_") == {}
+
+
+def test_member_slug():
+    from app.services.segment_facts_service import member_slug
+
+    assert member_slug("country:USMember") == "us"
+    assert member_slug("x:UnitedStatesMember") == "united_states"
+    assert member_slug("x:GreaterChinaMember") == "greater_china"
+    assert member_slug("x:" + "A" * 80 + "Member") is None
 
 
 def test_cuadre_en_el_borde_de_la_tolerancia(db):

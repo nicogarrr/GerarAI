@@ -43,8 +43,12 @@ _EPS_UNITS = frozenset({"uUSD", "usd", "USD", "EUR", "iso4217:EUR", "iso4217:USD
 _SHARE_UNITS = frozenset({"ushares", "shares", "xbrli:shares", "pure"})
 # Magnitudes monetarias por segmento (RKLB: ingresos, coste de ingresos, beneficio bruto).
 # Solo con ``extra_tags``: nunca alimentan METRIC_TAGS ni el carril de clases.
+# "Revenues" y "SalesRevenueNet": NVDA y KO declaran sus ingresos por segmento con
+# ellos (medido 2026-12-07: con solo el primer tag daban 0 hechos).
 SEGMENT_MONEY_TAGS: tuple[str, ...] = (
     "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "Revenues",
+    "SalesRevenueNet",
     "CostOfRevenue",
     "GrossProfit",
 )
