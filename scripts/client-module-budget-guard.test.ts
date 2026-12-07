@@ -87,7 +87,14 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // 90 -> 93 (2026-12-07, medido con el propio caminante): +3 módulos cliente legítimos
     // desde el pin: lib/brain/doctrine-route.ts (#6869, GlobalBrainPanel) y
     // components/errors/ClientErrorListeners.tsx + lib/report-client-error.ts (#6906).
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 93 },
+    // 93 -> 97 (2026-12-07, medido con el propio caminante): +4 módulos cliente legítimos
+    // desde el pin: components/pwa/InstallPromptBanner.tsx (f4045df, PWA fase 1: banner
+    // de instalación en app/layout.tsx) + lib/pwa/platform.ts (creado en 9a05df7, lo
+    // importa el banner) y lib/ai/ai-availability-fetch.ts (8e525a8, perf ficha: el
+    // aviso de disponibilidad del Cerebro global pasa de server action a GET) +
+    // lib/search/popular-stocks-fetch.ts (adb2582, perf inicio: SearchCommand pasa de
+    // server action a GET).
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 97 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 121 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 182 },
     { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 96 },
