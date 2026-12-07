@@ -12,6 +12,14 @@ export async function getTaxHoldings(): Promise<TaxRecord[]> {
     return researchRequest<TaxRecord[]>('/api/taxes/holdings');
 }
 
+/** GET /api/taxes/harvest/{fiscal_year} — escaneo de cosecha fiscal (solo lectura).
+ *  Fuera de noviembre-diciembre solo calcula con force=true (bajo demanda). */
+export async function getTaxHarvest(fiscalYear: number, force = false): Promise<TaxRecord> {
+    await requireAuthenticatedUser();
+    const suffix = force ? '?force=true' : '';
+    return researchRequest<TaxRecord>(`/api/taxes/harvest/${assertYear(fiscalYear, 'fiscalYear')}${suffix}`);
+}
+
 /** GET /api/taxes/report/{fiscal_year} — reporte fiscal anual */
 export async function getTaxReport(fiscalYear: number): Promise<TaxRecord> {
     await requireAuthenticatedUser();

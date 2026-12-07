@@ -1,0 +1,284 @@
+import Link from 'next/link';
+import { AlertTriangle } from 'lucide-react';
+import { formatMoney, formatPrice } from '@/lib/format';
+import { getT } from '@/lib/i18n/server';
+import type { TaxRecord } from '@/lib/actions/taxes.actions';
+
+type HarvestCandidate = {
+    ticker: string;
+    quantity: number;
+    currency: string;
+    price_native: number;
+    price_date: string;
+    price_source: string;
+    price_stale: boolean;
+    proceeds_eur: number;
+    cost_eur: number;
+    latent_loss_eur: number;
+    blocked_loss_eur: number;
+    computable_loss_eur: number;
+    blocked_quantity: number;
+    repurchase_deadline: string;
+    note: string;
+};
+
+type HarvestSinDatos = { ticker: string; reason: string };
+
+function asRecord(value: unknown): TaxRecord | null {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as TaxRecord)
+        : null;
+}
+
+function asNumber(value: unknown): number | null {
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function asString(value: unknown): string | null {
+    return typeof value === 'string' ? value : null;
+}
+
+function asCandidates(value: unknown): HarvestCandidate[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is HarvestCandidate => {
+        const row = asRecord(item);
+        return row !== null && typeof row.ticker === 'string';
+    });
+}
+
+function asSinDatos(value: unknown): HarvestSinDatos[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is HarvestSinDatos => {
+        const row = asRecord(item);
+        return row !== null && typeof row.ticker === 'string' && typeof row.reason === 'string';
+    });
+}
+
+function asTickers(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    return value
+        .map((item) => asString(asRecord(item)?.ticker))
+        .filter((ticker): ticker is string => ticker !== null);
+}
+
+function eur(value: number | null): string {
+    return value === null ? '—' : formatMoney(value, 'EUR');
+}
+
+/** Vista de solo lectura del escaneo de cosecha fiscal (componente de servidor). */
+export default async function TaxHarvestView({
+    harvest,
+    year,
+    force,
+}: {
+    harvest: TaxRecord | null;
+    year: number;
+    force: boolean;
+}) {
+    const t = await getT();
+
+    if (!harvest) {
+        return (
+            <div role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
+                {t('taxes.noReport')}
+            </div>
+        );
+    }
+
+    if (harvest.available === false) {
+        return (
+            <div role="status" className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
+                <h2 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.outOfSeasonTitle')}</h2>
+                <p className="mt-1 text-sm text-gray-400">{t('taxes.harvest.outOfSeasonBody')}</p>
+                {typeof harvest.next_season === 'string' ? (
+                    <p className="mt-1 text-sm text-gray-400">
+                        {t('taxes.harvest.outOfSeasonNext', { date: harvest.next_season })}
+                    </p>
+                ) : null}
+                <Link
+                    href="/taxes/cosecha?force=1"
+                    className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20"
+                >
+                    {t('taxes.harvest.forceButton')}
+                </Link>
+            </div>
+        );
+    }
+
+    const realized = asRecord(harvest.realized);
+    const savingBand = asRecord(harvest.saving_band_eur);
+    const candidates = asCandidates(harvest.candidates);
+    const sinDatos = asSinDatos(harvest.sin_datos);
+    const sinPerdidaTickers = asTickers(harvest.sin_perdida_latente);
+
+    return (
+        <div className="flex flex-col gap-6">
+            <div
+                role="note"
+                className="flex items-start gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200"
+            >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p>
+                    <span className="font-semibold">{t('taxes.harvest.disclaimerTitle')}: </span>
+                    {asString(harvest.disclaimer)}
+                </p>
+            </div>
+
+            <section aria-label={t('taxes.harvest.realizedTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
+                <h2 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.realizedTitle')}</h2>
+                <p className="mt-0.5 text-xs text-gray-500">
+                    {t('taxes.harvest.asOf', { date: asString(harvest.as_of) ?? String(year) })}
+                    {force ? ` · ${t('taxes.harvest.forcedNote')}` : ''}
+                </p>
+                <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                        <dt className="text-xs text-gray-500">{t('taxes.harvest.realizedNet')}</dt>
+                        <dd className="text-lg font-semibold text-gray-100">{eur(asNumber(realized?.net_gyp_base))}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-500">{t('taxes.harvest.priorLossesApplied')}</dt>
+                        <dd className="text-lg font-semibold text-gray-100">{eur(asNumber(realized?.prior_losses_applied_base))}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-500">{t('taxes.harvest.compensable')}</dt>
+                        <dd className="text-lg font-semibold text-gray-100">{eur(asNumber(realized?.compensable_gains_base))}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-500">{t('taxes.harvest.pendingLosses')}</dt>
+                        <dd className="text-lg font-semibold text-gray-100">{eur(asNumber(realized?.pending_losses_remaining_base))}</dd>
+                    </div>
+                </dl>
+                {realized?.loss_compensation_estimativo === true ? (
+                    <p className="mt-2 text-xs text-gray-500">{t('taxes.harvest.lossEstimative')}</p>
+                ) : null}
+                {harvest.fiscal_available === false && typeof harvest.fiscal_unavailable_reason === 'string' ? (
+                    <p role="status" className="mt-2 text-sm text-amber-200">
+                        {t('taxes.harvest.fiscalUnavailable')}: {harvest.fiscal_unavailable_reason}
+                    </p>
+                ) : null}
+            </section>
+
+            <section aria-label={t('taxes.harvest.candidatesTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
+                <h2 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.candidatesTitle')}</h2>
+                <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                        <dt className="text-xs text-gray-500">{t('taxes.harvest.totalComputable')}</dt>
+                        <dd className="text-lg font-semibold text-gray-100">{eur(asNumber(harvest.total_computable_loss_eur))}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-500">{t('taxes.harvest.offset')}</dt>
+                        <dd className="text-lg font-semibold text-gray-100">{eur(asNumber(harvest.offset_gains_eur))}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-500">{t('taxes.harvest.savingBand')}</dt>
+                        <dd className="text-lg font-semibold text-gray-100">
+                            {savingBand
+                                ? `${eur(asNumber(savingBand.min_eur))} – ${eur(asNumber(savingBand.max_eur))}`
+                                : '—'}
+                        </dd>
+                    </div>
+                </dl>
+                {typeof savingBand?.label === 'string' ? (
+                    <p className="mt-2 text-sm text-gray-300">{savingBand.label}</p>
+                ) : null}
+                <p className="mt-1 text-xs text-gray-500">{t('taxes.harvest.savingNote')}</p>
+
+                {candidates.length === 0 ? (
+                    <p role="status" className="mt-4 text-sm text-gray-400">{t('taxes.harvest.noCandidates')}</p>
+                ) : (
+                    <div className="mt-4 overflow-x-auto">
+                        <table className="w-full min-w-[720px] text-left text-sm">
+                            <thead>
+                                <tr className="border-b border-gray-700/60 text-xs uppercase tracking-wide text-gray-500">
+                                    <th scope="col" className="py-2 pr-3">{t('taxes.harvest.colTicker')}</th>
+                                    <th scope="col" className="py-2 pr-3">{t('taxes.harvest.colQuantity')}</th>
+                                    <th scope="col" className="py-2 pr-3">{t('taxes.harvest.colPrice')}</th>
+                                    <th scope="col" className="py-2 pr-3">{t('taxes.harvest.colProceeds')}</th>
+                                    <th scope="col" className="py-2 pr-3">{t('taxes.harvest.colCost')}</th>
+                                    <th scope="col" className="py-2 pr-3">{t('taxes.harvest.colLatentLoss')}</th>
+                                    <th scope="col" className="py-2 pr-3">{t('taxes.harvest.colBlocked')}</th>
+                                    <th scope="col" className="py-2 pr-3">{t('taxes.harvest.colComputable')}</th>
+                                    <th scope="col" className="py-2">{t('taxes.harvest.colDeadline')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {candidates.map((candidate) => (
+                                    <tr key={candidate.ticker} className="border-b border-gray-800 align-top text-gray-200">
+                                        <td className="py-2 pr-3 font-medium">{candidate.ticker}</td>
+                                        <td className="py-2 pr-3">{candidate.quantity}</td>
+                                        <td className="py-2 pr-3">
+                                            {formatPrice(candidate.price_native, candidate.currency)}
+                                            <span className="block text-xs text-gray-500">
+                                                {candidate.price_source === 'cotizacion'
+                                                    ? t('taxes.harvest.priceSourceQuote', { date: candidate.price_date })
+                                                    : t('taxes.harvest.priceSourceSaved', { date: candidate.price_date })}
+                                                {candidate.price_stale ? ` · ${t('taxes.harvest.priceStale')}` : ''}
+                                            </span>
+                                        </td>
+                                        <td className="py-2 pr-3">{eur(candidate.proceeds_eur)}</td>
+                                        <td className="py-2 pr-3">{eur(candidate.cost_eur)}</td>
+                                        <td className="py-2 pr-3">{eur(candidate.latent_loss_eur)}</td>
+                                        <td className="py-2 pr-3">{eur(candidate.blocked_loss_eur)}</td>
+                                        <td className="py-2 pr-3 font-semibold">{eur(candidate.computable_loss_eur)}</td>
+                                        <td className="py-2">
+                                            {candidate.repurchase_deadline}
+                                            <span className="block text-xs text-gray-500">{candidate.note}</span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </section>
+
+            {sinPerdidaTickers.length > 0 ? (
+                <section aria-label={t('taxes.harvest.noLossTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
+                    <h2 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.noLossTitle')}</h2>
+                    <p className="mt-1 text-sm text-gray-400">
+                        {t('taxes.harvest.noLossBody', { tickers: sinPerdidaTickers.join(', ') })}
+                    </p>
+                </section>
+            ) : null}
+
+            {sinDatos.length > 0 ? (
+                <section aria-label={t('taxes.harvest.sinDatosTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
+                    <h2 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.sinDatosTitle')}</h2>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-400">
+                        {sinDatos.map((item) => (
+                            <li key={item.ticker}>
+                                <span className="font-medium text-gray-200">{item.ticker}</span>: {item.reason}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ) : null}
+
+            <section aria-label={t('taxes.harvest.methodTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
+                <h2 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.methodTitle')}</h2>
+                <p className="mt-1 text-sm text-gray-400">{asString(harvest.method)}</p>
+                {(() => {
+                    const sources = asRecord(harvest.sources);
+                    if (!sources) return null;
+                    const labels: Record<string, string> = {
+                        lirpf_art_33_5_f: 'Art. 33.5.f LIRPF',
+                        lirpf_art_37_2: 'Art. 37.2 LIRPF',
+                        lirpf_art_49_1: 'Art. 49.1 LIRPF',
+                        orden_hac_277_2026: 'Orden HAC/277/2026 (Renta 2025)',
+                    };
+                    return (
+                        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+                            {Object.entries(sources).map(([key, url]) => (
+                                <li key={key}>
+                                    <a href={String(url)} target="_blank" rel="noreferrer" className="text-teal-300 underline underline-offset-2">
+                                        {labels[key] ?? key}
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    );
+                })()}
+            </section>
+        </div>
+    );
+}

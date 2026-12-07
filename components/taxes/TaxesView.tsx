@@ -497,11 +497,12 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                         ))}
                     </select>
                 </div>
-                {userId ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <ImportIBKRButton userId={userId} />
-                    </div>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-3">
+                    <Link href="/taxes/cosecha" className="inline-flex min-h-11 items-center rounded-lg border border-gray-600 px-3 font-medium text-gray-300 hover:text-teal-400">
+                        {ti('taxes.harvest.link')}
+                    </Link>
+                    {userId ? <ImportIBKRButton userId={userId} /> : null}
+                </div>
             </div>
             {staleNotice ? (
                 <div

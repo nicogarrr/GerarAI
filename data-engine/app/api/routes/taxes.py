@@ -11,11 +11,32 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services import tax_declarant_service
 from app.services.tax_advisor_export import build_advisor_pack
+from app.services.tax_harvest_service import TaxHarvestService
 from app.services.tax_modelo720_file import Modelo720FileService
 from app.services.tax_modelo720_service import Modelo720Service
 from app.services.tax_report_service import TaxReportService, build_tax_summary_rows
 
 router = APIRouter()
+
+
+@router.get("/harvest/{fiscal_year}")
+def tax_harvest(
+    fiscal_year: int,
+    force: bool = False,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Escaneo de cosecha fiscal de fin de año (candidatos, solo lectura).
+
+    Solo calcula para el ejercicio en curso y, fuera de noviembre-diciembre,
+    solo con ``force=true`` (bajo demanda). No ejecuta nada ni recomienda
+    vender: devuelve candidatos ordenados con el ahorro como banda estimada
+    y el aviso de borrador. Ver ``app.services.tax_harvest_service``.
+    """
+    _validate_year(fiscal_year)
+    try:
+        return TaxHarvestService().scan(db, fiscal_year=fiscal_year, force=force)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/report/{fiscal_year}")

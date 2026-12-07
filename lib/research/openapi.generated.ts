@@ -6256,6 +6256,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/taxes/harvest/{fiscal_year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tax Harvest
+         * @description Escaneo de cosecha fiscal de fin de año (candidatos, solo lectura).
+         *
+         *     Solo calcula para el ejercicio en curso y, fuera de noviembre-diciembre,
+         *     solo con ``force=true`` (bajo demanda). No ejecuta nada ni recomienda
+         *     vender: devuelve candidatos ordenados con el ahorro como banda estimada
+         *     y el aviso de borrador. Ver ``app.services.tax_harvest_service``.
+         */
+        get: operations["tax_harvest_api_taxes_harvest__fiscal_year__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/taxes/holdings": {
         parameters: {
             query?: never;
@@ -32688,6 +32713,54 @@ export interface operations {
                 "application/json": components["schemas"]["DeclarantInput"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tax_harvest_api_taxes_harvest__fiscal_year__get: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                fiscal_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
