@@ -4,7 +4,164 @@ Todos los cambios relevantes de GerarAI. Formato inspirado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/). Cada entrada enlaza a su PR.
 
+## Cambios sin publicar (0.7.1)
+
+**0.7.1 NO está etiquetada ni desplegada.** Rango: desde la etiqueta `v0.7.0`
+(`54a097f`, 3-dic-2026) hasta `26820ba` en `main` (7-dic-2026): **785 commits**
+en el rango completo (`git log --oneline v0.7.0..HEAD`) y **390 en primera
+línea** (`git log --oneline --first-parent v0.7.0..HEAD`). Por prefijo, sobre
+el rango completo: **199 `test`**, **187 `gate`**, **178 `fix`**, **73 `feat`**,
+**31 `perf`** y **14 `chore`**; el resto son `docs`, `tesis`, `noticias`,
+`style`, merges y otros. Los títulos son los de cada commit o PR, tal cual; la
+lista completa está en `git log --oneline v0.7.0..HEAD`.
+
+### Lo más destacado (mergeado tras la v0.7.0, 3-5-dic-2026)
+
+Recogido del README («New since v0.7.0»), con sus PRs verificables en el
+rango:
+
+- **Entradas de tesis inferidas por el cerebro:** botón «Inferencia cerebro»
+  sobre datos pendientes; el pipeline LLM existente lee solo documentos ya
+  ingeridos con URL https y guarda cada estimación como entrada declarada, con
+  su base y su fuente. Sin base suficiente la entrada queda pendiente y nunca
+  se inventa. Límite: 10 llamadas de inferencia por tenant y día (#6826).
+- **Atención en inicio:** «Requieren atención» agrupa por empresa y lleva
+  etiqueta de severidad y contador de alertas por empresa (#6750).
+- **Transcripciones oficiales de earnings calls como PDF limpio**, con
+  hablantes parseados y la fuente oficial en el pie (#6837).
+- **Herramientas del cerebro:** ratio de Sharpe de la cartera real (mínimo 60
+  observaciones; si no, N/D con avisos de calidad de datos) (#6744) y precio
+  teórico y griegas de opciones europeas, calculados de forma determinista a
+  partir de entradas explícitas (#6742).
+- **Puerta de autoaprobación de altas:** fail-closed y apagada por defecto
+  (exige `ALLOW_AUTO_APPROVE=true`), con interruptor para apagarla sin
+  desplegar, cuotas de aprobación por IP y listado de cuentas autoaprobadas en
+  las últimas 24 h, revocable (#6838, #6845).
+
+### Alineación de versiones (0.7.1, sin publicar)
+
+- **El backend declaraba 0.6.0 mientras el frontend ya iba por 0.7.0.**
+  Verificado: `package.json` en 0.7.0 desde el propio commit de release
+  (`54a097f`), pero `data-engine/pyproject.toml`, `data-engine/main.py`
+  (`version="0.6.0"` de la app FastAPI, que alimenta `info.version` de
+  OpenAPI), `data-engine/openapi.json` y `data-engine/uv.lock` seguían en
+  0.6.0. En esta revisión los cuatro pasan a **0.7.0**: una única versión de
+  release en todo el repo.
+- **Ningún sitio compara la versión del frontend con la del backend.**
+  Verificado: ningún código del frontend lee la versión de `package.json` ni
+  la muestra; `/health` del backend devuelve el SHA corto del commit
+  desplegado (`APP_VERSION`, `main-<sha>`), no SemVer; ningún guard ni test
+  fija una versión concreta. La alineación es, por tanto, declarativa: no
+  cambia ningún contrato en tiempo de ejecución.
+- **Rebrand:** la descripción del paquete en `pyproject.toml` decía «FastAPI
+  data engine for CavaAI»; pasa a «FastAPI data engine for GerarAI» (metadato
+  sin consumidores). El nombre de paquete `cavaai-data-engine` **se
+  conserva a propósito** (nombre de proyecto del lock), igual que las
+  cabeceras `X-CavaAI-*`, el secreto `RESEARCH_AUTH_SECRET` y las variables
+  `CAVAAI_*`: son contrato firmado con el frontend y scripts ya desplegados,
+  secreto en producción y variables del `.env` existente. Véase
+  `docs/REBRAND_CAVAAI_TO_GERARAI.md`, que es la referencia de qué se
+  conserva y por qué. No se renombra ninguna variable de entorno ni cabecera
+  con consumidores en producción.
+- **`openapi.json` no se regeneró con el exportador en esta revisión** (no
+  hay `uv`/FastAPI en este entorno); el cambio es la sola línea de
+  `info.version`, que el exportador (`data-engine/scripts/export_openapi.py`)
+  deriva de `main.py`, por lo que una regeneración produce ese mismo cambio.
+
+### Notas de actualización
+
+- **Migraciones en el rango:** 9 nuevas, de `0151` a `0159`
+  (`0151_documents_private_idx`, `0152_docs_tenant_company_idx`,
+  `0153_thesis_company_status_idx`, `0154_analyst_consensus_snapshots`,
+  `0155_facts_tenant_co_upd_idx`, `0156_error_events`,
+  `0157_error_events_front_meta`, `0158_error_watcher`,
+  `0159_analyst_consensus_nullable`). La cabeza Alembic en `main` queda en
+  `0159` (verificado por lectura de los ficheros de migración; **no se
+  ejecutó Alembic**). Antes de desplegar: backup de Postgres y
+  `alembic upgrade head` probado sobre una copia restaurada.
+- **Sin despliegue asociado:** al no existir etiqueta ni despliegue de 0.7.1,
+  nada de lo listado aquí se presenta como desplegado.
+
+## [0.7.0] - 2026-12-03
+
+Desde el último registro del changelog (`c192ea94b`, 19-nov-2026) hasta la
+etiqueta `v0.7.0` (`54a097f`, 3-dic-2026): **792 commits** en el rango
+completo (`git log --oneline c192ea94b..v0.7.0`) y **752 en primera línea**
+(`git log --oneline --first-parent c192ea94b..v0.7.0`). Por prefijo, sobre el
+rango completo: **275 `fix`**, **242 `test`**, **111 `feat`**, **43 `perf`**,
+**14 `chore`**, **13 `cerebro`**, **12 `docs`**; el resto son `style`, `tests`,
+`movil`, `tesis`, `release`, `refactor`, `inicio`, `export` y otros. El rango
+completo desde `v0.6.0` (`60d7e8f1`, 15-nov-2026) hasta `v0.7.0` incluye
+además el borrador 0.6.1 de la sección siguiente, que nunca se etiquetó.
+
+**Etiqueta:** etiqueta anotada `v0.7.0` sobre `54a097f` (3-dic-2026),
+«release: 0.7.0 (#6738)». La versión de `package.json` pasó a `0.7.0` en ese
+mismo commit. Producción en el momento de la release: `gerarai.duckdns.org`
+(frontend y backend `main-18cc190d`); véase `docs/RELEASE_0.7.md`, que es el
+documento de cierre de esta release y la fuente de las cifras siguientes.
+
+### Lo más destacado
+
+- **Cobertura real:** 373 tesis publicadas, 370 empresas visibles y 338
+  empresas con decisión completa (valor, margen, catalizador e invalidación).
+- **0 tesis bloqueadas sin causa declarada.** Cada bloqueo del informe lleva
+  causa y acción; las 491 restantes son datos insuficientes, valoración
+  parcial, rating bloqueado por impulsores o auditoría, no silencios.
+- **Catalizadores con fecha:** se refrescaron 454 tesis con el calendario de
+  resultados (361 fechas). Las fechas no confirmadas llevan `estimated: true`
+  y la etiqueta «(estimado)»; nunca se presentan como confirmadas (#6703).
+- **Panel de defensibilidad** en la ficha: valoración, catalizadores reales e
+  inferidos con fuente y fecha, invalidación, evidencia y datos que faltan
+  (#6705).
+- **Resumen diario por correo** con la paleta oscura de la app, tabla de
+  posiciones, cobertura, CTA y versión en texto plano (#6719, #6720).
+- **Móvil:** la cabecera respeta el notch/status bar del iPhone
+  (`safe-area-inset-top`); logo, buscador, avisos y avatar vuelven a verse.
+- **RAG:** corregido el CLI del corpus gratuito (48 cartas de Buffett),
+  corpus de biblioteca con 586 documentos y 8.733 chunks, y antología
+  completa de Howard Marks (1.641 páginas, en ingesta) para doctrina.
+- **Barrido del universo:** autopublicación guardada de las tesis del barrido
+  (#6722), reintento primero de «datos insuficientes» con datos nuevos
+  (#6721), barrido nocturno del universo sin versión de tesis, con tope de
+  200/noche (#6714), e informe de tesis bloqueadas por dato, con causa y
+  acción (#6697).
+- **Comunidad (tesis):** seguir inversores desde comentarios y botón
+  seguir/siguiendo (#6371, #6382); los comentarios muestran el nombre de
+  usuario congelado (#6353).
+- **Evidencia:** gates de frescura de evidencia con fuente, procedencia y
+  fecha (#6377, #6390) y manifiesto RAG de fuentes oficiales con licencia, URL
+  y fecha (#6373, #6691).
+- **Resto del rango:** 275 `fix` y 242 `test` sobre cobertura, ficha,
+  cartera, chat/cerebro, alertas, fiscalidad, insiders y fuentes; no se
+  detallan uno a uno para no inventar resúmenes no verificados. La lista
+  completa está en `git log --oneline c192ea94b..v0.7.0`.
+
+### Notas de actualización
+
+- **Migraciones en el rango:** 12 nuevas, de `0139` a `0150`
+  (`0139_market_price_volume_bigint`, `0140_news_url_idx`,
+  `0141_transaction_credit_cash`, `0142_tax_report_data_fingerprint`,
+  `0143_thesis_votes`, `0144_thesis_comments`, `0145_thesis_share_links`,
+  `0146_news_tenant_company_date_idx`, `0147_comment_author_username`,
+  `0148_thesis_investor_follows`, `0149_mp_unit_expr_stats`,
+  `0150_documents_kpi_deferred_idx`). La cabeza Alembic en la etiqueta queda
+  en `0150` (verificado por lectura de los ficheros de migración; **no se
+  ejecutó Alembic**).
+- **Límites conocidos de la release** (véase `docs/RELEASE_0.7.md`):
+  fiscalidad sin TME, declarante ni carteras IBKR reales; Telegram sin bot
+  token, username ni opt-ins reales; primera carga en frío de algunos tickers
+  hasta 14–39 s; catalizadores confirmados al 74,8 % (el resto, estimaciones
+  etiquetadas, nunca presentadas como confirmadas).
+- **Desalineación de versiones en la etiqueta:** la 0.7.0 se etiquetó con el
+  backend declarando aún 0.6.0 (`pyproject.toml`, `main.py`,
+  `openapi.json`, `uv.lock`); la alineación a 0.7.0 se recoge en la sección
+  «Cambios sin publicar (0.7.1)» de este mismo changelog.
+
 ## Cambios sin publicar (0.6.1)
+
+**Esta sección era el borrador sin publicar y queda archivada como histórica:
+nunca se etiquetó la 0.6.1, y todo su rango (`v0.6.0..c192ea94b`) quedó
+incluido en la [0.7.0] del 3-dic-2026 (etiqueta `v0.7.0`, `54a097f`).**
 
 **0.6.1 NO está etiquetada ni desplegada.** Rango: desde `v0.6.0` (`60d7e8f1`,
 15-nov-2026) hasta `c192ea94b` en `main` (19-nov-2026, 00:19 CET): **320 commits**
@@ -4377,6 +4534,7 @@ Los títulos son los de cada PR, tal cual.
 
 Primera referencia histórica; su numeración y etiqueta se retiraron el 30-oct-2026. La referencia vigente es v0.5.0 sobre el commit de producción fbfeeea2.
 
-[Unreleased]: https://github.com/nicogarrr/GerarAI/compare/60d7e8f1f67be9487525e0687b38eecb773a5504...main
+[Unreleased]: https://github.com/nicogarrr/GerarAI/compare/v0.7.0...main
+[0.7.0]: https://github.com/nicogarrr/GerarAI/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/nicogarrr/GerarAI/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/nicogarrr/GerarAI/releases/tag/v0.5.0
