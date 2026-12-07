@@ -159,23 +159,11 @@ class CompanySnapshotService:
             ),
         )
 
-    def build_many(
-        self, db: Session, companies: list[Company]
-    ) -> dict[int, CompanySnapshotOut]:
-        """Snapshots de N empresas con queries agregadas (anti fan-out del indice).
-
-        El indice de research pedia un snapshot por empresa: 5 round trips x
-        40 empresas = ~200 queries contra Postgres y 40 llamadas HTTP por
-        visita. Aqui el ultimo thesis/modelo/valoracion por empresa sale con
-        row_number() particionado por company_id, los ultimos 10 cambios por
-        empresa con la misma ventana, y los 8 conteos agrupados con GROUP BY:
-        ~13 queries para TODO el lote, independientemente de N. El caller
-        acota el lote (MAX_SNAPSHOT_BATCH_TICKERS en la ruta). Los payloads
-        completos que no forman parte del bootstrap quedan diferidos con
-        raiseload; acceder a uno por accidente falla en vez de generar N+1.
-        """
+    def _core_many(self, db: Session, companies: list[Company]) -> dict | None:
+        """Parte comun de build_many y build_lean_many: tesis, modelo, valoracion y
+        payloads del motor para N empresas. Sin conteos ni cambios recientes."""
         if not companies:
-            return {}
+            return None
         # inspect().identity da la PK SIN consulta aunque la instancia venga
         # expirada (leer .id re-SELECTaria una por una); las filas se
         # refrescan en UNA query por IN.
@@ -185,7 +173,7 @@ class CompanySnapshotService:
             if (identity := sa_inspect(company).identity) is not None
         ]
         if not company_ids:
-            return {}
+            return None
         companies = list(
             db.scalars(select(Company).where(Company.id.in_(company_ids))).all()
         )
@@ -225,6 +213,83 @@ class CompanySnapshotService:
             if vm.status in ("final", "draft")
         ]
         engine_payloads = self._engine_outputs_by_model(db, vm_pairs)
+        return {
+            "company_ids": company_ids,
+            "companies": companies,
+            "theses": theses,
+            "shared_ids": shared_ids,
+            "models": models,
+            "valuations": valuations,
+            "shared_vm_ids": shared_vm_ids,
+            "engine_payloads": engine_payloads,
+        }
+
+    def build_lean_many(
+        self, db: Session, companies: list[Company]
+    ) -> dict[int, dict]:
+        """Subconjunto del snapshot para CLASIFICAR (indice de research).
+
+        Mismas tesis/modelo/valoracion que build_many (misma logica de
+        _assemble), pero SIN los 8 conteos, SIN research_health (depende de
+        los conteos) y SIN cambios recientes: esas queries eran ~49 % del lote
+        frio en prod. Los campos que no se calculan NO aparecen (nunca un 0
+        inventado). Devuelve dicts con latest_thesis, valuation_summary y
+        model_summary, ya serializables.
+        """
+        core = self._core_many(db, companies)
+        if core is None:
+            return {}
+        zero_counts = {
+            "facts": 0, "calculated_metrics": 0, "documents": 0, "claims": 0,
+            "thesis_versions": 0, "model_versions": 0, "open_reviews": 0, "open_alerts": 0,
+        }
+        out: dict[int, dict] = {}
+        for company in core["companies"]:
+            valuation = core["valuations"].get(company.id)
+            snapshot = self._assemble(
+                company,
+                core["theses"].get(company.id),
+                core["models"].get(company.id),
+                valuation,
+                [],
+                zero_counts,
+                shared_thesis=company.id in core["shared_ids"],
+                valuation_output_payload=(
+                    core["engine_payloads"].get(valuation.id) if valuation else None
+                ),
+            )
+            out[company.id] = {
+                "latest_thesis": snapshot.latest_thesis,
+                "valuation_summary": snapshot.valuation_summary,
+                "model_summary": snapshot.model_summary,
+            }
+        return out
+
+    def build_many(
+        self, db: Session, companies: list[Company]
+    ) -> dict[int, CompanySnapshotOut]:
+        """Snapshots de N empresas con queries agregadas (anti fan-out del indice).
+
+        El indice de research pedia un snapshot por empresa: 5 round trips x
+        40 empresas = ~200 queries contra Postgres y 40 llamadas HTTP por
+        visita. Aqui el ultimo thesis/modelo/valoracion por empresa sale con
+        row_number() particionado por company_id, los ultimos 10 cambios por
+        empresa con la misma ventana, y los 8 conteos agrupados con GROUP BY:
+        ~13 queries para TODO el lote, independientemente de N. El caller
+        acota el lote (MAX_SNAPSHOT_BATCH_TICKERS en la ruta). Los payloads
+        completos que no forman parte del bootstrap quedan diferidos con
+        raiseload; acceder a uno por accidente falla en vez de generar N+1.
+        """
+        core = self._core_many(db, companies)
+        if core is None:
+            return {}
+        company_ids = core["company_ids"]
+        companies = core["companies"]
+        theses = core["theses"]
+        shared_ids = core["shared_ids"]
+        models = core["models"]
+        valuations = core["valuations"]
+        engine_payloads = core["engine_payloads"]
         changes = self._enrich_changes_many(db, self._recent_changes_many(db, company_ids))
         counts = self._counts_many(db, company_ids)
         held = self._held_company_ids(db, company_ids)

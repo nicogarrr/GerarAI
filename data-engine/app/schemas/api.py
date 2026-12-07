@@ -282,6 +282,25 @@ class CompanySnapshotOut(BaseModel):
     recent_changes: list[SnapshotRecentChangeOut] = Field(default_factory=list)
 
 
+class CompanySnapshotLeanOut(BaseModel):
+    """Snapshot reducido para CLASIFICAR en el indice de research.
+
+    Solo tesis, valoracion y modelo. NO incluye counts, research_health ni
+    recent_changes: se calculan con 8 conteos GROUP BY que no hacen falta para
+    clasificar. Los campos ausentes no existen en el contrato (no hay ceros
+    inventados que alguien pueda pintar).
+    """
+
+    latest_thesis: SnapshotThesisSummaryOut | None = None
+    valuation_summary: SnapshotValuationSummaryOut
+    model_summary: SnapshotModelSummaryOut | None = None
+
+
+class CompanySnapshotsLeanBatchOut(BaseModel):
+    snapshots: dict[str, CompanySnapshotLeanOut]
+    missing: list[str] = Field(default_factory=list)
+
+
 class ThesisTickersOut(BaseModel):
     """Tickers con al menos una ThesisVersion persistida.
 
