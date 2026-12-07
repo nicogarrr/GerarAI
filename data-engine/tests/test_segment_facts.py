@@ -456,3 +456,69 @@ def test_brecha_exactamente_en_la_tolerancia_todavia_escribe(db):
     fetchers = _fetchers(_instance(space_revenue="1958"))
     out = backfill_segment_facts(db, company, cik=CIK, **dict(zip(("fetch_json", "fetch_bytes"), fetchers)))
     assert out.skipped_periods == () and "2025-12-31:FY" in out.periods
+
+
+def _aapl_ctx(order: str) -> str:
+    cons = ("us-gaap:ConsolidationItemsAxis", "us-gaap:OperatingSegmentsMember")
+    a, b = (
+        (cons, (AXIS, "rklb:IphoneMember"))
+        if order == "consolidation_first"
+        else ((AXIS, "rklb:IphoneMember"), cons)
+    )
+    return _ctx("a1", [a, b])
+
+
+def _aapl_xml(order: str) -> str:
+    return f"""<?xml version="1.0"?>
+<xbrl xmlns="http://www.xbrl.org/2003/instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
+      xmlns:us-gaap="http://fasb.org/us-gaap/2025" xmlns:rklb="http://x">
+  <unit id="usd"><measure>iso4217:USD</measure></unit>{_aapl_ctx(order)}{_rev("a1", 601799)}
+</xbrl>"""
+
+
+@pytest.mark.parametrize("order", ["consolidation_first", "segment_first"])
+def test_forma_aapl_en_ambos_ordenes_de_dimension(db, order):
+    # Medido en el 10-K real de AAPL: ConsolidationItemsAxis va ANTES del segmento.
+    out = _run(db, _aapl_xml(order))
+    assert out.facts_written == 1
+    assert _facts(db)[("segment_iphone_revenue", "2025-12-31:FY")].value == Decimal(601799000)
+
+
+def test_eje_sin_ingresos_no_se_escribe_aunque_haya_consolidado(db):
+    xml = _aapl_xml("segment_first").replace(
+        _rev("a1", 601799),
+        '<us-gaap:CostOfRevenue contextRef="a1" unitRef="usd" scale="3">5</us-gaap:CostOfRevenue>',
+    )
+    out = _run(db, xml)
+    assert out.facts_written == 0
+    assert "segment:2025-12-31:FY:sin_ingresos_para_cuadrar" in out.skipped_axes
+    assert db.scalars(select(Document).where(Document.title.like("SEC XBRL instance%"))).all() == []
+
+
+def test_no_crea_documento_de_procedencia_si_no_escribe(db):
+    out = _run(db, _axes_instance(geo_us=1), consolidated=1)
+    assert out.facts_written == 0
+    assert db.scalars(select(Document).where(Document.title.like("SEC XBRL instance%"))).all() == []
+
+
+def test_contradiccion_en_coste_descarta_todo_el_eje_de_segmentos(db):
+    xml = _aapl_xml("segment_first").replace(
+        "</xbrl>",
+        '<us-gaap:CostOfRevenue contextRef="a1" unitRef="usd" scale="3">5</us-gaap:CostOfRevenue>'
+        '<us-gaap:CostOfRevenue contextRef="a1" unitRef="usd" scale="3">6</us-gaap:CostOfRevenue></xbrl>',
+    )
+    out = _run(db, xml)
+    assert out.facts_written == 0
+    assert "segment:2025-12-31:FY:valor_contradictorio" in out.skipped_axes
+
+
+def test_las_peticiones_por_defecto_pasan_por_el_pacer_sec(monkeypatch):
+    from app.services import segment_facts_service as svc
+
+    calls: list[str] = []
+    monkeypatch.setattr(svc.sec_pacing.pacer, "wait_sync", lambda: calls.append("wait"))
+    monkeypatch.setattr(svc, "_raw_fetch_json", lambda url: calls.append("json") or {})
+    monkeypatch.setattr(svc, "_raw_fetch_bytes", lambda url: calls.append("bytes") or b"")
+    svc._paced_fetch_json("https://data.sec.gov/x")
+    svc._paced_fetch_bytes("https://www.sec.gov/y")
+    assert calls == ["wait", "json", "wait", "bytes"]

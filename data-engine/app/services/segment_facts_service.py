@@ -44,10 +44,15 @@ from sqlalchemy.orm import Session
 from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact
 from app.services.class_filer_eps_service import (
-    _fetch_bytes,
-    _fetch_json,
+    _fetch_bytes as _raw_fetch_bytes,
+)
+from app.services.class_filer_eps_service import (
+    _fetch_json as _raw_fetch_json,
+)
+from app.services.class_filer_eps_service import (
     _latest_10k_instance_url,
 )
+from app.services.connectors import sec_pacing
 from app.services.connectors.sec_xbrl_instance import (
     SEGMENT_MONEY_TAGS,
     parse_instance_dimensioned_facts,
@@ -129,26 +134,40 @@ def member_slug(member: str) -> str | None:
     return slug if slug and len(slug) <= MAX_SLUG else None
 
 
+def _paced_fetch_json(url: str) -> dict:
+    """Toda peticion a la SEC pasa por el pacer compartido (<=10 req/s por IP)."""
+    sec_pacing.pacer.wait_sync()
+    return _raw_fetch_json(url)
+
+
+def _paced_fetch_bytes(url: str) -> bytes:
+    sec_pacing.pacer.wait_sync()
+    return _raw_fetch_bytes(url)
+
+
 def _classify(fact, reviewed: dict[str, str] | None) -> tuple[str, str] | None:
-    """(prefijo, trozo del miembro) de un hecho dimensionado valido, o None."""
-    members = fact.members
-    if not members:
+    """(prefijo, trozo del miembro) de un hecho dimensionado valido, o None.
+
+    Sin depender del orden de las dimensiones del contexto (AAPL declara primero
+    ConsolidationItemsAxis y despues el segmento, medido 2026-12-07).
+    """
+    by_axis = {_local(axis): member for axis, member in fact.members}
+    if not fact.members or len(by_axis) != len(fact.members):
         return None
-    axis, member = members[0]
-    prefix = AXIS_PREFIX.get(_local(axis))
-    if prefix is None:
+    breakdown = [axis for axis in by_axis if axis in AXIS_PREFIX]
+    if len(breakdown) != 1:
         return None
-    if len(members) == 2:
-        # Segmento + OperatingSegmentsMember (ConsolidationItems): forma habitual de AAPL.
-        other_axis, other_member = members[1]
+    prefix = AXIS_PREFIX[breakdown[0]]
+    member = by_axis[breakdown[0]]
+    extra = [axis for axis in by_axis if axis != breakdown[0]]
+    if extra:
+        # Unica dimension adicional admitida: segmento + OperatingSegmentsMember.
         if not (
             prefix == "segment"
-            and _local(other_axis) == CONSOLIDATION_AXIS
-            and _local(other_member) == OPERATING_SEGMENTS_MEMBER
+            and extra == [CONSOLIDATION_AXIS]
+            and _local(by_axis[CONSOLIDATION_AXIS]) == OPERATING_SEGMENTS_MEMBER
         ):
             return None
-    elif len(members) != 1:
-        return None
     local_member = _local(member)
     if local_member in AGGREGATE_MEMBERS:
         return None
@@ -164,8 +183,8 @@ def backfill_segment_facts(
     company: Company,
     *,
     cik: str,
-    fetch_json: Callable[[str], dict] = _fetch_json,
-    fetch_bytes: Callable[[str], bytes] = _fetch_bytes,
+    fetch_json: Callable[[str], dict] = _paced_fetch_json,
+    fetch_bytes: Callable[[str], bytes] = _paced_fetch_bytes,
 ) -> SegmentFactsResult:
     """Escribe los desgloses del ultimo 10-K de un emisor US, con reconciliacion."""
     ticker = company.ticker.upper()
@@ -202,14 +221,23 @@ def backfill_segment_facts(
     accession_dashed = (
         f"{accession[:10]}-{accession[10:12]}-{accession[12:]}" if len(accession) == 18 else None
     )
-    document = get_or_create_source_document(
-        db,
-        company,
-        title=f"SEC XBRL instance (segment facts) - {ticker}",
-        source_type="SEC",
-        source_url=url,
-        metadata={"provider": "SEC", "xbrl_instance": True},
-    )
+    documents: list = []
+
+    def provenance():
+        # El documento de procedencia solo existe si se escribe algun hecho.
+        if not documents:
+            documents.append(
+                get_or_create_source_document(
+                    db,
+                    company,
+                    title=f"SEC XBRL instance (segment facts) - {ticker}",
+                    source_type="SEC",
+                    source_url=url,
+                    metadata={"provider": "SEC", "xbrl_instance": True},
+                )
+            )
+        return documents[0]
+
     skipped_periods: set[str] = set()
     skipped_axes: list[str] = []
     written_periods: list[str] = []
@@ -244,6 +272,11 @@ def backfill_segment_facts(
             if prefix == "segment":
                 skipped_periods.add(period)
             continue
+        if not revenues and not legacy_unchecked:
+            skipped_axes.append(f"{prefix}:{period}:sin_ingresos_para_cuadrar")
+            if prefix == "segment":
+                skipped_periods.add(period)
+            continue
         if consolidated is not None and revenues:
             gap = abs(sum(revenues) - consolidated)
             if gap > abs(consolidated) * RECONCILE_TOLERANCE:
@@ -274,7 +307,7 @@ def backfill_segment_facts(
                     period=period,
                     fiscal_year=int(period[:4]),
                     fiscal_quarter="FY",
-                    source_id=document.id,
+                    source_id=provenance().id,
                     source_type="SEC",
                     is_reported=True,
                     confidence=Decimal("0.95"),
@@ -285,13 +318,14 @@ def backfill_segment_facts(
             written_by[prefix] += 1
             if period not in written_periods:
                 written_periods.append(period)
-    document.metadata_ = {
-        **(document.metadata_ or {}),
-        "axes": sorted(f"us-gaap:{axis}" for axis in AXIS_PREFIX),
-        "segment_axis": f"us-gaap:{SEGMENT_AXIS}",
-        "segment_members": sorted(reviewed or ()),
-        "instance_url": url,
-    }
+    if documents:
+        documents[0].metadata_ = {
+            **(documents[0].metadata_ or {}),
+            "axes": sorted(f"us-gaap:{axis}" for axis in AXIS_PREFIX),
+            "segment_axis": f"us-gaap:{SEGMENT_AXIS}",
+            "segment_members": sorted(reviewed or ()),
+            "instance_url": url,
+        }
     db.flush()
     return SegmentFactsResult(
         ticker,
