@@ -35,6 +35,18 @@ export function profileInputProblem(body: unknown): string | null {
     if ('name' in record && record.name !== undefined && badText(record.name, PROFILE_NAME_MAX)) {
         return 'name';
     }
+    // username/displayUsername no-string (p. ej. un operador {$ne:null}):
+    // el hook HTTP del plugin los salta pero su hook de base de datos llama
+    // username.toLowerCase() a ciegas y el alta rompe con un 422 genérico
+    // (FAILED_TO_CREATE_USER) en vez de un 400 de validación. Aquí se
+    // rechaza antes de llegar al plugin. Los strings siguen al plugin, que
+    // aplica su propia validación de forma.
+    for (const field of ['username', 'displayUsername'] as const) {
+        const value = record[field];
+        if (value !== undefined && value !== null && typeof value !== 'string') {
+            return field;
+        }
+    }
     for (const field of PROFILE_FIELDS) {
         const value = record[field];
         if (value !== undefined && value !== null && badText(value, PROFILE_FIELD_MAX)) {

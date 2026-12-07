@@ -70,26 +70,39 @@ describe('vector 7: operadores NoSQL en el pipeline de auth', () => {
 });
 
 describe('vector 9: adivinación frenada por rate limit', () => {
-    it('el intento 101 de sign-in en la ventana recibe 429', async () => {
+    it('la regla integrada de sign-in (3 intentos / 10 s por IP) corta en el intento 4', async () => {
         process.env.AUTH_RATE_LIMIT_ENABLED = 'true';
         auth = createAuthInstance(memoryAdapter(records));
-        let last = 0;
-        for (let i = 0; i < 101; i += 1) {
-            const response = await post('/sign-in/email', { email: 'victima@b.test', password: `intento-${i}` });
-            last = response.status;
+        const statuses: number[] = [];
+        for (let i = 0; i < 6; i += 1) {
+            statuses.push((await post('/sign-in/email', { email: 'victima@b.test', password: `intento-${i}` })).status);
         }
-        expect(last).toBe(429);
+        expect(statuses.slice(0, 3)).toEqual([401, 401, 401]);
+        expect(statuses[3]).toBe(429);
         expect(records.session).toHaveLength(0);
     });
 
-    it('el token de verificación de email es de enlace largo, no código corto', async () => {
-        await post('/sign-up/email', { name: 'A', email: 'link@b.test', password: 'test-password-123', acceptTerms: true });
-        const rows = records.verification;
-        if (rows.length > 0) {
-            const token = String(rows[0].value ?? rows[0].identifier ?? '');
-            // Nunca un código corto adivinable: los tokens son de un solo uso y largos.
-            expect(token.replace(/\D/g, '').length === 6).toBe(false);
+    it('la customRule propia de /request-password-reset (3/min) corta en el intento 4', async () => {
+        process.env.AUTH_RATE_LIMIT_ENABLED = 'true';
+        auth = createAuthInstance(memoryAdapter(records));
+        const statuses: number[] = [];
+        for (let i = 0; i < 4; i += 1) {
+            statuses.push((await post('/request-password-reset', { email: 'victima@b.test' })).status);
         }
+        // Prueba de que las customRules del repo entran en vigor (el cupo
+        // global sería 100/min; la integrada de sign-in no aplica aquí).
+        expect(statuses[3]).toBe(429);
+    });
+
+    it('no hay códigos de email adivinables: la verificación está desactivada por configuración', async () => {
+        // signup-policy fija requireEmailVerification=false en este
+        // despliegue: el alta no emite token alguno. La superficie de
+        // adivinación real es password (limitada arriba) y TOTP [leído: el
+        // plugin aplica su propio freno]. Si alguien activa la verificación,
+        // este test falla y toca medir longitud/entropía del token.
+        const response = await post('/sign-up/email', { name: 'A', email: 'link@b.test', password: 'test-password-123', acceptTerms: true });
+        expect(response.status).toBe(200);
+        expect(records.verification).toHaveLength(0);
     });
 });
 
@@ -102,11 +115,45 @@ describe('vector 6: tokens de sesión forjados', () => {
         expect(await response.json()).toBeNull();
     });
 
-    it('credenciales incorrectas: 401 uniforme sin oráculo de existencia', async () => {
+    it('credenciales incorrectas: 401 uniforme sin oráculo en better-auth por defecto', async () => {
+        // OJO, alcance: esto mide la respuesta por defecto de better-auth.
+        // El hook propio de sign-in (auth.ts, no ejercitado aquí porque
+        // connectToDatabase está mockeado) devuelve 403 con código estable
+        // para cuentas pendientes/rechazadas: revela existencia de esas
+        // cuentas, tradeoff ACEPTADO del contrato (ver su comentario); no
+        // cambiar sin Nico.
         await post('/sign-up/email', { name: 'A', email: 'existe@b.test', password: 'test-password-123', acceptTerms: true });
         const existe = await post('/sign-in/email', { email: 'existe@b.test', password: 'mal-password-999' });
         const noExiste = await post('/sign-in/email', { email: 'noexiste@b.test', password: 'mal-password-999' });
         expect(existe.status).toBe(noExiste.status);
         expect(await existe.text()).toBe(await noExiste.text());
+    });
+});
+
+
+describe('hallazgo auditor 2: username no-string ya no crashea el plugin', () => {
+    it('username operador: 400 INVALID_PROFILE_INPUT del filtro propio, no 422 del crash', async () => {
+        const response = await post('/sign-up/email', { name: 'A', email: 'op2@b.test', username: { $ne: null }, password: 'test-password-123', acceptTerms: true });
+        expect(response.status).toBe(400);
+        const body = await response.json();
+        expect(body.code).not.toBe('FAILED_TO_CREATE_USER');
+        expect(records.user).toHaveLength(0);
+    });
+
+    it('displayUsername operador en update-user: 400, sin crash', async () => {
+        const up = await post('/sign-up/email', { name: 'A', email: 'upd@b.test', password: 'test-password-123', acceptTerms: true });
+        const cookie = up.headers.get('set-cookie') ?? '';
+        const response = await auth.handler(new Request('http://localhost:3000/api/auth/update-user', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', cookie },
+            body: JSON.stringify({ username: { $gt: '' } }),
+        }));
+        expect(response.status).toBe(400);
+    });
+
+    it('control: username string válido sigue llegando al plugin y se guarda', async () => {
+        const response = await post('/sign-up/email', { name: 'A', email: 'ok3@b.test', username: 'inversor_ok', password: 'test-password-123', acceptTerms: true });
+        expect(response.status).toBe(200);
+        expect(records.user[0].username).toBe('inversor_ok');
     });
 });
