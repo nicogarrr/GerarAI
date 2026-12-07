@@ -78,8 +78,7 @@ def test_pb_sin_divisa_de_ficha_es_none(db):
 
 
 def test_margen_de_seguridad_dice_divisa_no_verificada_y_no_da_numero(db, monkeypatch):
-    from app.services import chat_service
-    from app.services import fair_value_service
+    from app.services import chat_service, fair_value_service
 
     company = _minimal(db)
     _price(db, company, "100", quote_currency="USD")

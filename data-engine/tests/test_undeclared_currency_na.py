@@ -53,7 +53,8 @@ def test_movers_sin_divisa_declarada_es_nd_con_motivo(db, monkeypatch):
 def test_snapshot_propicks_no_emite_cadena_vacia_como_divisa():
     from app.models.propick_snapshot import PropickSnapshot  # noqa: F401
     from app.services.propicks_snapshot_service import freeze_monthly_snapshot
-    from tests.test_propicks_funnel import _company as funnel_company, _db, _five_good_years, _full_metrics
+    from tests.test_propicks_funnel import _company as funnel_company
+    from tests.test_propicks_funnel import _db, _five_good_years, _full_metrics
 
     with _db() as session:
         c = funnel_company("NOCCY")
