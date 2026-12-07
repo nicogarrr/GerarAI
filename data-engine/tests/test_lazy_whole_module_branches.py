@@ -82,7 +82,8 @@ def test_warm_fallback_success_is_cached(fallback):
     fallback.SentenceTransformer = constructor
     assert RAGIndex.warm_fallback() is model
     assert RAGIndex.warm_fallback() is model
-    constructor.assert_called_once_with('all-MiniLM-L6-v2')
+    # El fallback carga el denso configurado (default MiniLM, id completo).
+    constructor.assert_called_once_with("sentence-transformers/all-MiniLM-L6-v2")
 
 
 def test_warm_fallback_failure_caches_same_exception(fallback):
