@@ -2080,6 +2080,14 @@ class WatchlistAttentionThesisItemOut(BaseModel):
     severity: str
     score: int
     count: int
+    # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
+    # kind="change" es el cambio pendiente de siempre; kind="review_due" es
+    # una tesis publicada caducada por tiempo (id = thesisVersionId, sin
+    # ThesisChange). Los campos extra son None en los cambios.
+    kind: str = "change"
+    thesisVersionId: int | None = None
+    earningsSinceReview: int | None = None
+    lastReviewedAt: str | None = None
 
 
 class WatchlistAttentionThesisOut(BaseModel):

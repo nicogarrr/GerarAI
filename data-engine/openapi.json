@@ -26207,9 +26207,36 @@
             "title": "Direction",
             "type": "string"
           },
+          "earningsSinceReview": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earningssincereview"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "kind": {
+            "default": "change",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lastReviewedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastreviewedat"
           },
           "score": {
             "title": "Score",
@@ -26226,6 +26253,17 @@
           "symbol": {
             "title": "Symbol",
             "type": "string"
+          },
+          "thesisVersionId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thesisversionid"
           }
         },
         "required": [
@@ -125768,7 +125806,7 @@
     },
     "/api/watchlist/attention-thesis": {
       "get": {
-        "description": "Unresolved thesis changes for this tenant's watchlist and open holdings.",
+        "description": "Unresolved thesis changes for this tenant's watchlist and open holdings,\nplus published theses whose scheduled review is overdue (same inbox, one\nitem per company; see docs/REVISION_PROGRAMADA_TESIS.md).",
         "operationId": "home_attention_thesis_api_watchlist_attention_thesis_get",
         "parameters": [
           {

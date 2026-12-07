@@ -1,3 +1,4 @@
+import logging
 import unicodedata
 from datetime import UTC, date, datetime, timedelta
 
@@ -51,6 +52,8 @@ from app.services.tracked_analysis import (
     tracked_statuses,
 )
 from app.valuation.relative_rank import engine_peer_ratios, relative_ranks, value_ratio
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -187,6 +190,17 @@ def upsert_watch_item(
             item.auto_analysis_enabled = payload.auto_analysis_enabled
         db.commit()
     db.refresh(item)
+    if created:
+        # Ficha Company minima (global, idempotente, sin red ni divisa inventada): sin ella el simbolo queda fuera del
+        # calendario de resultados (followed_companies parte de Company). Nunca rompe el alta.
+        try:
+            from app.services.company_enrichment_service import ensure_company_stub
+
+            ensure_company_stub(db, symbol, enrich=False)
+        except Exception:  # noqa: BLE001 - la ficha es best-effort; el worker de tesis la crea si falta
+            db.rollback()
+            logger.warning("watchlist: ficha minima de %s no creada", symbol, exc_info=True)
+        db.refresh(item)
     if (created or resume) and item.auto_analysis_enabled:
         try:
             enqueue_tracked_analysis(db, symbol)
@@ -1379,11 +1393,16 @@ def dca_backtest(
 
 @router.get("/attention-thesis", response_model=WatchlistAttentionThesisOut)
 def home_attention_thesis(db: Session = Depends(get_db)) -> dict:
-    """Unresolved thesis changes for this tenant's watchlist and open holdings."""
+    """Unresolved thesis changes for this tenant's watchlist and open holdings,
+    plus published theses whose scheduled review is overdue (same inbox, one
+    item per company; see docs/REVISION_PROGRAMADA_TESIS.md)."""
     from app.services.home_attention_service import pending_thesis_changes
+    from app.services.thesis_review_due_service import due_thesis_reviews, merge_attention_items
 
     # One extra row lets the UI state that this bounded inbox is truncated.
-    items = pending_thesis_changes(db, limit=100, per_company=True)
+    changes = pending_thesis_changes(db, limit=100, per_company=True)
+    due = due_thesis_reviews(db, limit=100)
+    items = merge_attention_items(changes, due, limit=100)
     return {"items": items[:99], "truncated": len(items) > 99}
 
 

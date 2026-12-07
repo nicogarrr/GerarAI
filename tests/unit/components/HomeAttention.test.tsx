@@ -67,9 +67,25 @@ describe('HomeAttention', () => {
             dca: { unavailable: false, items: [{ id: 'dca-UBER', symbol: 'UBER', level: 4, threshold: 3, signalDate: '2026-10-27', forming: true }] },
         });
         render(<HomeAttention />);
-        expect(await screen.findByText(/Se muestran los 99 cambios de tesis pendientes más recientes/)).toBeInTheDocument();
+        expect(await screen.findByText(/Se muestran los 99 elementos de tesis pendientes más recientes/)).toBeInTheDocument();
         // El paginador cuenta la lista combinada (tesis + DCA) sin contradicción.
         expect(screen.getByText(/100 elementos/)).toBeInTheDocument();
+    });
+    it('shows an overdue scheduled review as a review, not an invalidation', async () => {
+        // Revisión programada vencida: título propio, destino a la ficha de
+        // la tesis (no al ancla de un cambio) y texto que niega la invalidación.
+        get.mockResolvedValue({ ...empty, thesis: { unavailable: false, items: [{
+            id: 42, symbol: 'ASTS', kind: 'review_due', thesisVersionId: 42,
+            summary: 'Tesis sin revisar desde el 01/11/2025: han pasado 13 meses sin revisión (cadencia de 12 meses). No es una invalidación: solo ha vencido el plazo de revisión programada.',
+            direction: 'neutral', createdAt: '2026-11-01', severity: 'medium', score: 5, count: 1,
+            earningsSinceReview: 0, lastReviewedAt: '2025-11-01T00:00:00+00:00',
+        }] } });
+        render(<HomeAttention />);
+        expect(await screen.findByText('Revisión programada pendiente')).toBeInTheDocument();
+        expect(screen.getByText(/No es una invalidación/)).toBeInTheDocument();
+        expect(screen.getByText(/Plazo de revisión vencido el/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Revisar tesis de ASTS/ })).toHaveAttribute('href', '/research/ASTS?view=thesis');
+        expect(screen.queryByText(/Deterioro de tesis|Mejora de tesis|Cambio de tesis/)).not.toBeInTheDocument();
     });
     it('paginates with no hidden remainder', async () => {
         get.mockResolvedValue({ ...empty, thesis: { unavailable: false, items: Array.from({length: 7}, (_,i) => ({ id:i, symbol:`TEST${i}`, summary:`Cambio ${i}`, direction:'neutral', createdAt:'2026-10-28' })) } });
