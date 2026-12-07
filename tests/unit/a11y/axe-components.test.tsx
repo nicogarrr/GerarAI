@@ -17,7 +17,7 @@ vi.mock('@/components/calendar/CompanyLogo', () => ({
     CompanyLogo: ({ ticker }: { ticker: string }) => <span data-testid="logo">{ticker}</span>,
 }));
 const getExtendedQuotes = vi.fn();
-vi.mock('@/lib/actions/watchlist.actions', () => ({ getExtendedQuotes: (...a: unknown[]) => getExtendedQuotes(...a) }));
+vi.mock('@/lib/market/extended-quotes-fetch', () => ({ fetchExtendedQuotes: (...a: unknown[]) => getExtendedQuotes(...a) }));
 
 import UserDropdown from '@/components/UserDropdown';
 import EarningsDayStrip from '@/components/calendar/EarningsDayStrip';

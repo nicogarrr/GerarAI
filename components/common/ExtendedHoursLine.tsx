@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { getExtendedQuotes } from '@/lib/actions/watchlist.actions';
+import { fetchExtendedQuotes } from '@/lib/market/extended-quotes-fetch';
 import { batchedSymbol } from '@/lib/cache/batch-symbols';
 import { requestCache } from '@/lib/cache/requestCache';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
@@ -43,7 +43,7 @@ export default function ExtendedHoursLine({
 
     useEffect(() => {
         let cancelled = false;
-        requestCache.get(`extended-quote:${symbol.toUpperCase()}`, () => batchedSymbol('extended-quote', symbol.toUpperCase(), (symbols) => getExtendedQuotes(symbols)), EXTENDED_QUOTE_TTL_S)
+        requestCache.get(`extended-quote:${symbol.toUpperCase()}`, () => batchedSymbol('extended-quote', symbol.toUpperCase(), (symbols) => fetchExtendedQuotes(symbols)), EXTENDED_QUOTE_TTL_S)
             .then((data) => {
                 if (!cancelled) setQuote(data);
             })

@@ -2,15 +2,15 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/actions/analyst-targets.actions', () => ({
-    getListingAnalystTargetsBatch: vi.fn(),
+vi.mock('@/lib/market/analyst-targets-fetch', () => ({
+    fetchListingAnalystTargetsBatch: vi.fn(),
 }));
 
-import { getListingAnalystTargetsBatch } from '@/lib/actions/analyst-targets.actions';
+import { fetchListingAnalystTargetsBatch } from '@/lib/market/analyst-targets-fetch';
 import { requestCache } from '@/lib/cache/requestCache';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 
-const mocked = vi.mocked(getListingAnalystTargetsBatch);
+const mocked = vi.mocked(fetchListingAnalystTargetsBatch);
 
 const TARGETS = {
     status: 'available', mean: 120, currency: 'USD', count: 12, high: 150, low: 90,

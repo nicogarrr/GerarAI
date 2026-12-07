@@ -2,11 +2,11 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/actions/analyst-targets.actions', () => ({
-    getListingAnalystTargetsBatch: vi.fn(),
+vi.mock('@/lib/market/analyst-targets-fetch', () => ({
+    fetchListingAnalystTargetsBatch: vi.fn(),
 }));
 
-import { getListingAnalystTargetsBatch } from '@/lib/actions/analyst-targets.actions';
+import { fetchListingAnalystTargetsBatch } from '@/lib/market/analyst-targets-fetch';
 import { requestCache } from '@/lib/cache/requestCache';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { convertWithPortfolioFx } from '@/lib/analyst-target-currency';
@@ -15,7 +15,7 @@ import { convertWithPortfolioFx } from '@/lib/analyst-target-currency';
 // La watchlist pinta el precio en libras (GBP) y Cartera en peniques (GBp).
 // Valores derivados a mano: objetivo 300 p = 3,00 £; precio 2,50 £ = 250 p;
 // recorrido (3,00 / 2,50 − 1) × 100 = +20,0 %.
-const mocked = vi.mocked(getListingAnalystTargetsBatch);
+const mocked = vi.mocked(fetchListingAnalystTargetsBatch);
 const target = (mean: number, currency: string) =>
     ({ status: 'available', mean, currency, firms: 12, fetchedAt: null, source: 'Yahoo Finance', note: null }) as never;
 
