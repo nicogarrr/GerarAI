@@ -22,6 +22,10 @@ export function buildAuthRateLimit(
         storage: hasDatabase ? 'database' : 'memory',
         window: 60,
         max: 100,
+        // Sin regla propia para '/sign-in/email': la integrada de better-auth
+        // (3 intentos / 10 s por IP) es mas estricta que cualquier cupo por
+        // minuto, y una customRules aqui la REEMPLAZARIA debilitandola. El
+        // freno por cuenta vive en lib/auth/sign-in-attempt-limit.ts.
         customRules: {
             '/request-password-reset': { window: 60, max: 3 },
             '/reset-password': { window: 60, max: 5 },
