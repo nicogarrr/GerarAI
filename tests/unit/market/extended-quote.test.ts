@@ -30,6 +30,16 @@ describe('extendedQuoteLabel', () => {
         expect(extendedQuoteLabel(q({ session: 'pre', price_session: 'regular', regular_close_timestamp: TS }))).toContain('Cierre · ');
         expect(extendedQuoteLabel(q({ session: 'pre', price_session: 'regular', regular_close_timestamp: TS - 1 }))).toContain('Último precio regular · ');
     });
+    it('overnight: etiqueta propia y fechada, nunca cierre ni precio regular', () => {
+        const label = extendedQuoteLabel(q({ session: 'cerrado', price_session: 'overnight' }));
+        expect(label).toContain('Negociación nocturna · ');
+        expect(label).toContain('15:30');
+        expect(label).not.toMatch(/Cierre|regular/);
+        expect(extendedQuoteLabel(q({ session: 'cerrado', price_session: 'overnight', regular_close_timestamp: TS }))).not.toContain('Cierre');
+        expect(extendedQuoteLabel(q({ session: 'cerrado', price_session: 'overnight' }), 'en')).toContain('Overnight · ');
+        expect(extendedQuoteLabel(q({ session: 'cerrado', price_session: 'overnight', status: 'retrasado' }))).toMatch(/ · Retrasado$/);
+        expect(extendedQuoteLabel(q({ session: 'cerrado', price_session: 'overnight', price: null }))).toBe('N/D');
+    });
     it('marca los datos retrasados', () => {
         expect(extendedQuoteLabel(q({ status: 'retrasado' }))).toMatch(/ · Retrasado$/);
     });

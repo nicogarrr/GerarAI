@@ -8494,7 +8494,8 @@
                   "pre",
                   "regular",
                   "post",
-                  "cerrado"
+                  "cerrado",
+                  "overnight"
                 ],
                 "type": "string"
               },
@@ -8543,7 +8544,8 @@
               "pre",
               "regular",
               "post",
-              "cerrado"
+              "cerrado",
+              "overnight"
             ],
             "title": "Session",
             "type": "string"
