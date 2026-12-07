@@ -128,3 +128,28 @@ def test_el_worker_si_enriquece_una_ficha_minima_nacida_en_el_alta(enrich_calls)
         db.rollback()
     finally:
         db.close()
+
+
+def test_el_worker_solo_enriquece_la_ficha_sin_bolsa_Y_sin_divisa(enrich_calls):
+    """Bolsa UNKNOWN con divisa (import masivo USD) o divisa vacia con bolsa real NO se re-enriquecen: solo la minima del alta."""
+    init_db()
+    db = SessionLocal()
+    try:
+        u = uuid4().hex[:4].upper()
+        unk_usd, nyse_empty = f"ZU{u}", f"ZN{u}"
+        for t, ex, cur in ((unk_usd, "UNKNOWN", "USD"), (nyse_empty, "NYSE", "")):
+            db.add(Company(ticker=t, name=t, exchange=ex, currency=cur,
+                           company_type="research_candidate", valuation_model="unassigned"))
+        db.commit()
+        ces.ensure_company_stub(db, unk_usd)
+        ces.ensure_company_stub(db, nyse_empty)
+        assert enrich_calls == []
+        db.rollback()
+    finally:
+        db.close()
+
+
+def test_un_alias_crea_la_ficha_del_ticker_canonico_no_la_de_lo_escrito(caller, jobs, probes, enrich_calls):  # noqa: F811
+    response = caller(uuid4().hex[:6])("POST", "/api/watchlist", {"symbol": "facebook"})
+    assert response.status_code == 201 and response.json()["symbol"] == "META"
+    assert _companies("FACEBOOK") == [] and len(_companies("META")) == 1
