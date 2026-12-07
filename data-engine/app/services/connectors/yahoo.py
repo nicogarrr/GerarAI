@@ -51,6 +51,11 @@ def _with_exchange_timezone(rows: list[Any], meta: Any) -> list[dict[str, Any]]:
     return [{**row, "exchangeTimezoneName": tz} for row in rows if isinstance(row, dict)]
 
 
+class YahooCircuitOpen(RuntimeError):
+    """El circuito de "yahoo_finance" esta abierto: no se llama a Yahoo hasta que
+    pase el enfriamiento. Los consumidores ya tratan RuntimeError como "sin dato"."""
+
+
 class YahooFinanceClient:
     name = "yahoo"
     base_url = "https://query1.finance.yahoo.com/v8/finance/chart"
@@ -81,6 +86,13 @@ class YahooFinanceClient:
                 "events": "div|split",
             }
         registry = get_data_source_registry()
+        # Tras 3 fallos seguidos (429/999/red) el registry abre el circuito;
+        # antes solo se informaba en el panel y seguiamos golpeando a Yahoo,
+        # que es lo que acaba en baneo de IP. Pasado el enfriamiento, el
+        # primer intento (half-open) decide si se cierra.
+        skip, _fallback = registry.should_use_fallback(REGISTRY_KEY)
+        if skip:
+            raise YahooCircuitOpen("circuito de Yahoo abierto tras fallos consecutivos; sin llamada")
         started = time.perf_counter()
         try:
             async with httpx.AsyncClient(timeout=30) as client:
