@@ -58,7 +58,60 @@ export type IrSectionLabelKey =
     | 'resultsAndReports'
     | 'pressReleases'
     | 'investorRelations';
-export type IrEventPage = { date: string; period: string; url: string; assets?: IrAsset[] };
+/** Hora de la LLAMADA/webcast declarada por una fuente oficial, con texto verificable. Opcional: sin campo = no declarada
+ *  (o no verificada). `date` es la fecha de la llamada y puede diferir de la del evento (la clave `date` del evento es la del
+ *  calendario/comunicado: es por la que se empareja). `time` es hora local de pared en `tz` (IANA): el DST lo resuelve la zona. */
+export type IrCall = {
+    date: string;
+    time: string;
+    tz: string;
+    /** Texto literal de la fuente donde se lee la fecha/hora/zona. */
+    quote: string;
+    /** Pagina oficial (https) donde esta ese texto. */
+    source: string;
+};
+export type IrEventPage = { date: string; period: string; url: string; assets?: IrAsset[]; call?: IrCall };
+/** AAAA-MM-DD que es un dia REAL del calendario (round-trip por UTC). */
+function isRealDay(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [y, m, d] = value.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/** Desfase (ms) de ``tz`` respecto a UTC en el instante ``utcMs``; null si la zona no existe. */
+function tzOffsetMs(utcMs: number, tz: string): number | null {
+    try {
+        const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit',
+        }).formatToParts(new Date(utcMs));
+        const g = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+        return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second')) - Math.floor(utcMs / 1000) * 1000;
+    } catch {
+        return null;
+    }
+}
+
+/** Instante UTC (ISO) de una llamada, resolviendo el DST de ``tz``; null (fail-closed) si fecha, hora o zona no son validas
+ *  o si la hora de pared no existe/es ambigua ese dia (salto de DST). */
+export function callInstantUtc(call: IrCall): string | null {
+    if (!isRealDay(call.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(call.time)) return null;
+    const [y, m, d] = call.date.split('-').map(Number);
+    const [hh, mm] = call.time.split(':').map(Number);
+    const wall = Date.UTC(y, m - 1, d, hh, mm);
+    // Desfases posibles en la ventana de +-1 dia (cubre cualquier salto de DST): cada uno da un instante candidato, y solo vale
+    // si en ese instante la zona vuelve a marcar exactamente esa hora de pared. Exactamente 1 valido: ni inexistente ni ambigua.
+    const offsets = new Set<number>();
+    for (const delta of [-86_400_000, 0, 86_400_000]) {
+        const o = tzOffsetMs(wall + delta, call.tz);
+        if (o === null) return null;
+        offsets.add(o);
+    }
+    const valid = [...offsets].map((o) => wall - o).filter((inst) => tzOffsetMs(inst, call.tz) === wall - inst);
+    return valid.length === 1 ? new Date(valid[0]).toISOString() : null;
+}
+
 export type IrEntry = {
     name: string;
     section: { url: string; labelKey: IrSectionLabelKey };
@@ -101,6 +154,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-11-12',
                 period: 'T3 2026',
                 url: 'https://bn.brookfield.com/events/bn-q3-2026-conference-call-webcast',
+                call: { date: '2026-11-12', time: '10:00', tz: 'America/New_York', quote: 'Brookfield Corporation will host its third quarter 2026 conference call and webcast on Thursday, November 12, 2026, at 10:00 a.m. (ET).', source: 'https://bn.brookfield.com/events/bn-q3-2026-conference-call-webcast' },
                 assets: [
                     { kind: 'presentacion', url: 'https://bn.brookfield.com/sites/brookfield-bn-v2/files/Brookfield-BN-IR-V2/2026/Q3/2026-q3-bn-supplemental.pdf', source: 'https://bn.brookfield.com/events/bn-q3-2026-conference-call-webcast' },
                     { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/a5qsvhzs', source: 'https://bn.brookfield.com/events-news/events-financial-calendar' },
@@ -114,6 +168,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-08-13',
                 period: 'T2 2026',
                 url: 'https://bn.brookfield.com/events/bn-q2-2026-conference-call-webcast',
+                call: { date: '2026-08-13', time: '10:00', tz: 'America/New_York', quote: 'Brookfield Corporation will host its second quarter 2026 conference call and webcast on Thursday, August 13, 2026 at 10:00am (ET).', source: 'https://bn.brookfield.com/events/bn-q2-2026-conference-call-webcast' },
                 assets: [
                     { kind: 'grabacion', url: 'https://bn.brookfield.com/sites/brookfield-bn-v2/files/Brookfield-BN-IR-V2/2026/Q2/brookfield-corporation-2026-q2-conference-call-and-webcast.mp3', source: 'https://bn.brookfield.com/events/bn-q2-2026-conference-call-webcast' },
                     { kind: 'transcripcion', url: 'https://bn.brookfield.com/sites/brookfield-bn-v2/files/Brookfield-BN-IR-V2/2026/Q2/BN%20Q2-2026-transcript.pdf', source: 'https://bn.brookfield.com/events/bn-q2-2026-conference-call-webcast' },
@@ -149,6 +204,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-11-09',
                 period: 'T3 2026',
                 url: 'https://investors.ast-science.com/events',
+                call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Results Mon Nov 09 17:00:00 EST 2026', source: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=QKToBNQI' },
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=QKToBNQI', source: 'https://investors.ast-science.com/events' },
                 ],
@@ -157,6 +213,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-08-10',
                 period: 'T2 2026',
                 url: 'https://investors.ast-science.com/events',
+                call: { date: '2026-08-10', time: '17:00', tz: 'America/New_York', quote: 'Second Quarter 2026 Results Mon Aug 10 17:00:00 EDT 2026', source: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=LzBpQrob' },
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=LzBpQrob', source: 'https://investors.ast-science.com/events' },
                     { kind: 'presentacion', url: 'https://irp.cdn-website.com/bbb776b9/files/uploaded/AST+SpaceMobile+Q2+2026+Business+Update_vF.pdf', source: 'https://investors.ast-science.com/events' },
@@ -198,6 +255,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-11-24',
                 period: 'T3 2026',
                 url: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/',
+                call: { date: '2026-11-24', time: '08:30', tz: 'America/New_York', quote: 'Kraken will release its third quarter 2026 financial results prior to the opening of markets on Tuesday, November 24, 2026. Kraken’s management will hold a conference call at 8:30 a.m. ET the same day', source: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/' },
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=BIq8txT9', source: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/' },
                 ],
@@ -239,6 +297,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-11-09',
                 period: 'T3 2026',
                 url: 'https://ir.kkr.com/media/document/39297093-8255-4c8f-aae0-597950d1d2e8/assets/KKR_Q326_Earnings_Release.pdf?disposition=inline',
+                call: { date: '2026-11-09', time: '10:00', tz: 'America/New_York', quote: 'A conference call to discuss KKR\'s financial results will be held on November 9, 2026 at 10:00 a.m. ET.', source: 'https://ir.kkr.com/media/document/39297093-8255-4c8f-aae0-597950d1d2e8/assets/KKR_Q326_Earnings_Release.pdf?disposition=inline' },
                 assets: [
                     { kind: 'transcripcion', url: 'https://ir.kkr.com/media/document/a67ddf30-f2ff-44ff-be19-b57a090a95bb/assets/KKR_Q326_Earnings_Transcript.pdf?disposition=inline', source: 'https://ir.kkr.com/events-presentations' },
                 ],
@@ -283,7 +342,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Rocket Lab',
         section: { url: 'https://investors.rocketlabcorp.com/events-presentations/events', labelKey: 'eventsAndPresentations' },
         events: [
-            { date: '2026-11-09', period: 'T3 2026', url: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' },
+            { date: '2026-11-09', period: 'T3 2026', url: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call', call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
         ],
         verifiedOn: '2026-11-09',
     },
@@ -295,6 +354,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-11-12',
                 period: 'T3 2026',
                 url: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call',
+                call: { date: '2026-11-12', time: '08:30', tz: 'America/New_York', quote: 'Third Quarter 2026 Earnings Conference Call Nov 12, 2026 • 8:30 am EST', source: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call' },
                 assets: [
                     { kind: 'presentacion', url: 'https://d1io3yog0oux5.cloudfront.net/_bfade721c20366831ed364c6d248d42e/ondas/db/603/4845/conference_call_presentation/Q3_2026_ER_Presentation_ONDS.pdf', source: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call' },
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=p2HHvXFF', source: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call' },
@@ -469,6 +529,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-10-22',
                 period: 'T3 2026',
                 url: 'https://ir.rexfordindustrial.com/news-events/press-releases/detail/381/rexford-industrial-announces-third-quarter-2026-financial-results',
+                call: { date: '2026-10-23', time: '11:00', tz: 'America/New_York', quote: 'A conference call with executive management will be held on Friday, October 23, 2026, at 11:00 a.m. Eastern Time.', source: 'https://ir.rexfordindustrial.com/news-events/press-releases/detail/381/rexford-industrial-announces-third-quarter-2026-financial-results' },
                 assets: [
                     { kind: 'presentacion', url: 'https://d1io3yog0oux5.cloudfront.net/_aedb72fc8626441a86045b167edcc762/rexfordindustrial/db/944/9733/earnings_presentation/Earnings+Deck+Q3+2026+vF.pdf', source: 'https://ir.rexfordindustrial.com/news-events/events-webcasts/detail/20261023-third-quarter-2026-earnings-conference-call' },
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/238759897/guest', source: 'https://ir.rexfordindustrial.com/news-events/events-webcasts/detail/20261023-third-quarter-2026-earnings-conference-call' },
@@ -522,7 +583,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Fairfax Financial',
         section: { url: 'https://www.fairfax.ca/category/press-releases/', labelKey: 'pressReleases' },
         events: [
-            { date: '2026-11-03', period: 'T3 2026', url: 'https://www.fairfax.ca/press-releases/fairfax-financial-holdings-limited-financial-results-for-the-third-quarter/' },
+            { date: '2026-11-03', period: 'T3 2026', url: 'https://www.fairfax.ca/press-releases/fairfax-financial-holdings-limited-financial-results-for-the-third-quarter/', call: { date: '2026-11-04', time: '08:30', tz: 'America/New_York', quote: 'Fairfax will hold a conference call to discuss its third quarter 2026 results at 8:30 a.m. Eastern time on Wednesday November 4, 2026.', source: 'https://www.fairfax.ca/press-releases/fairfax-financial-holdings-limited-financial-results-for-the-third-quarter/' } },
         ],
         verifiedOn: '2026-11-15',
     },
@@ -534,6 +595,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-10-28',
                 period: 'T3 2026',
                 url: 'https://investors.amrize.com/news/detail/141/amrize-reports-third-quarter-2026-results',
+                call: { date: '2026-10-29', time: '07:30', tz: 'America/Chicago', quote: 'Amrize will host a live webcast to discuss the company’s financial results at 7:30 am Central Time on Thursday, October 29, 2026.', source: 'https://investors.amrize.com/news/detail/141/amrize-reports-third-quarter-2026-results' },
                 assets: [
                     { kind: 'transcripcion', url: 'https://investors.amrize.com/_assets/_72932955d4a0fda3f58c771077dfbe6d/amrize/db/938/9666/webcast_transcript/Amrize_Q3_2026_Earnings_Call_Transcript.pdf', source: 'https://investors.amrize.com/news/detail/141/amrize-reports-third-quarter-2026-results' },
                 ],
