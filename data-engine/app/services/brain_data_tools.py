@@ -703,6 +703,32 @@ def _company_consensus_answer(db: Session, question: str, tenant: int) -> ChatRe
     return _response(lines, src, "company_consensus")
 
 
+_ESTIMATES_ASK_RE = re.compile(
+    r"(?i)\b(?:estimaciones?|previsi[oó]n|previsiones|proyecci[oó]n|proyecciones|consenso|objetivo)\b.*\banalistas\b"
+    r"|\banalistas\b.*\b(?:estimaciones?|previsi[oó]n|previsiones|proyecci[oó]n|proyecciones|objetivo|BPA|EPS|ingresos|beneficio)\b"
+    r"|\banalysts?\b.*\b(?:estimates?|forecasts?|price\s+targets?|EPS|revenue|earnings)\b"
+    r"|\b(?:estimates?|forecasts?|price\s+targets?|consensus)\b.*\banalysts?\b"
+    r"|\bconsensus\s+(?:eps|revenue|estimates?|price\s+target)\b|\bprice\s+targets?\s+consensus\b"
+)
+
+
+def _company_estimates_answer(db: Session, question: str) -> ChatResponse | None:
+    """Estimaciones de BPA/ingresos y precio objetivo de analistas: sin fuente oficial guardada, se dice y no se inventa."""
+    if not _ESTIMATES_ASK_RE.search(question or ""):
+        return None
+    company = _company_in_question(db, question)
+    if company is None:
+        return None
+    head = f"**{company.ticker} · {company.name}**"
+    if _english():
+        text = ("I don't have analyst EPS/revenue estimates or price targets from an official or licensed source saved "
+                "for it, so I won't give figures. I haven't checked a provider live.")
+    else:
+        text = ("No tengo estimaciones de BPA/ingresos ni precio objetivo de analistas de fuente oficial guardadas "
+                "de esta empresa, así que no te doy cifras. No he consultado ningún proveedor en directo.")
+    return _response([head, text], [], "company_estimates_unavailable")
+
+
 _MY_THESES_EN_RE = re.compile(
     r"(?i)\b(?:my|active|current|open)\s+(?:investment\s+)?theses\b"
     r"|\b(?:what|which)\s+(?:investment\s+)?theses\s+(?:do\s+i\s+have|have\s+i)\b"
@@ -733,6 +759,9 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
     consensus_answer = _company_consensus_answer(db, question, tenant)
     if consensus_answer is not None:
         return consensus_answer
+    estimates_answer = _company_estimates_answer(db, question)
+    if estimates_answer is not None:
+        return estimates_answer
     news = bool(re.search(r"(?i)\bnoticias?\b", question)) and bool(re.search(r"(?i)\bmis\s+(?:empresas|acciones|posiciones)\b|\bmi\s+cartera\b", question))
     theses = bool(re.search(r"(?i)\btesis\b", question)) and bool(re.search(r"(?i)\b(?:tengo|mis|activas|vigentes)\b", question))
     # «What's the status of my theses?» / «my theses»: antes iban al modelo
