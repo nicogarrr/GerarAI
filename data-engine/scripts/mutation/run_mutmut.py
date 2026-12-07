@@ -163,6 +163,12 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
             "tests/test_thesis_deep_narrative.py",
         ],
     ),
+    "blocked_theses_report": (
+        "scripts/blocked_theses_report.py",
+        [
+            "tests/test_blocked_theses_report_script.py",
+        ],
+    ),
     "thesis_publication_gate": (
         "app/services/thesis_publication_gate.py",
         [
@@ -376,7 +382,9 @@ def prepare(
         _write_scoped_runner(workdir, src, *lines)
     config = (
         "\n[tool.mutmut]\n"
-        'source_paths = ["app"]\n'
+        # app/ mas el toplevel del target (p. ej. scripts/): sin el, un
+        # target fuera de app/ no genera mutantes (score 0/0 falso).
+        f"source_paths = {_toml_list(sorted({Path(src).parts[0], 'app'}))}\n"
         f"only_mutate = {_toml_list([src])}\n"
         f"also_copy = {_toml_list(ALSO_COPY)}\n"
         f"pytest_add_cli_args = {_toml_list(pytest_args)}\n"
