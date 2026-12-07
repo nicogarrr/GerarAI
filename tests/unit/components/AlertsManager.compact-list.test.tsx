@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -19,6 +19,7 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
 
 import AlertsManager from '@/components/alerts/AlertsManager';
 import { menuItem } from './alerts-menu';
+import { toast } from 'sonner';
 import type { Alert } from '@/lib/actions/alerts.actions';
 
 const make = (id: number, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
@@ -168,5 +169,121 @@ describe('reglas de invalidación de tesis', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Invalidación de tesis' }));
         expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
         expect(screen.getByTestId('alert-row')).toHaveTextContent('BKNG');
+    });
+});
+
+describe('recargas tras mutación', () => {
+    it('silenciar una regla conserva la búsqueda y el filtro de la lista', async () => {
+        await load();
+        // La recarga tarda como en red: si desmonta la lista, el estado se pierde.
+        api.getUserAlertsResult.mockImplementationOnce(
+            () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, alerts: many }), 30)),
+        );
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T01' } });
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T01 · 3 alertas');
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T01' }));
+        fireEvent.click(await menuItem('Silenciar'));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Silenciar' }));
+
+        await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        await waitFor(() => expect(api.getUserAlertsResult.mock.calls.length).toBeGreaterThanOrEqual(2));
+        // La recarga posterior no tumba la lista: búsqueda y contenido se conservan.
+        expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T01');
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T01 · 3 alertas');
+    });
+
+    const slowRefetch = () => {
+        api.getUserAlertsResult.mockImplementationOnce(
+            () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, alerts: many }), 30)),
+        );
+    };
+
+    it('reactivar una regla conserva la búsqueda y el filtro de la lista', async () => {
+        await load();
+        slowRefetch();
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T05' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T05' }));
+        fireEvent.click(await menuItem('Reactivar'));
+        await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T05');
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas');
+    });
+
+    it('borrar una regla conserva la búsqueda y el filtro de la lista', async () => {
+        await load();
+        slowRefetch();
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T01' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T01' }));
+        fireEvent.click(await menuItem(/^Eliminar alerta:/));
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+        await waitFor(() => expect(api.deleteAlert).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T01');
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T01 · 3 alertas');
+    });
+
+    it('editar una regla conserva la búsqueda y el filtro de la lista', async () => {
+        await load();
+        slowRefetch();
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T01' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T01' }));
+        fireEvent.click(await menuItem(/^Editar alerta:/));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        await waitFor(() => expect(api.updateAlert).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T01');
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T01 · 3 alertas');
+    });
+
+    it('crear una regla conserva la búsqueda y el filtro de la lista', async () => {
+        api.createAlertResult.mockResolvedValue({ ok: true, alert: make(999, 'XYZ') });
+        await load();
+        slowRefetch();
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T01' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Nueva alerta' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText('Símbolo'), { target: { value: 'XYZ' } });
+        fireEvent.change(within(dialog).getByLabelText('Precio (divisa de la cotización)'), { target: { value: '100' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Crear alerta' }));
+        await waitFor(() => expect(api.createAlertResult).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T01');
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T01 · 3 alertas');
+    });
+
+    it('dos borrados solapados: la recarga lenta y vieja no pisa la lista nueva', async () => {
+        const a = make(901, 'AAA');
+        const b = make(902, 'BBB');
+        let slowFetch!: (value: { ok: true; alerts: Alert[] }) => void;
+        api.getUserAlertsResult
+            .mockResolvedValueOnce({ ok: true, alerts: [a, b] })
+            // Recarga del primer borrado: tarda y trae la lista VIEJA (aún con AAA).
+            .mockImplementationOnce(() => new Promise((resolve) => { slowFetch = resolve; }))
+            // Recarga del segundo borrado: rápida, ya sin AAA.
+            .mockResolvedValue({ ok: true, alerts: [b] });
+        render(<AlertsManager />);
+        await screen.findByTestId('alerts-summary');
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(2);
+
+        fireEvent.click(await menuItem(/^Eliminar alerta:/));
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+        await waitFor(() => expect(api.getUserAlertsResult).toHaveBeenCalledTimes(2));
+
+        // Segundo borrado (BBB) mientras la primera recarga sigue en vuelo.
+        const toggles = await screen.findAllByRole('button', { name: /^Acciones de / });
+        fireEvent.click(toggles[1]);
+        fireEvent.click(await screen.findByRole('menuitem', { name: /^Eliminar alerta:/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+        await waitFor(() => expect(api.getUserAlertsResult).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(screen.getAllByTestId('alert-row')).toHaveLength(1));
+
+        // Llega tarde la recarga del primer borrado, con la lista vieja: se descarta.
+        await act(async () => { slowFetch({ ok: true, alerts: [a, b] }); });
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
+        expect(screen.getByTestId('alert-row')).toHaveTextContent('BBB');
     });
 });
