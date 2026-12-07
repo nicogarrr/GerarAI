@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.core import local_date
+from app.valuation import financial_snapshot as snapshot_module
 from app.valuation.financial_snapshot import FinancialSnapshotBuilder
 from tests.test_snapshot_pit_filed import _db_with_facts
 from tests.test_snapshot_split_adjustment import _split
@@ -19,6 +20,14 @@ from tests.test_snapshot_split_adjustment import _split
 
 def _snapshot_shares(monkeypatch, utc_now: datetime) -> float:
     monkeypatch.setattr(local_date, "_utc_now", lambda: utc_now)
+
+    # Reloj del servidor congelado: date.today() devolveria el dia UTC.
+    class _FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return utc_now.date()
+
+    monkeypatch.setattr(snapshot_module, "date", _FrozenDate)
     db, company = _db_with_facts(filed=date(2025, 3, 1))
     try:
         _split(db, company, date(2026, 12, 7), "4")
