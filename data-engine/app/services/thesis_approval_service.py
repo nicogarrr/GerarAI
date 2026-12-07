@@ -255,7 +255,12 @@ def apply_approval_decision(
             db, thesis, "approved", via=via, note="Tesis publicada."
         )
     else:
-        thesis.status = STATUS_CHANGES_REQUESTED
+        # Rechazar no puede blanquear una version no publicable: pasar
+        # insufficient_data/draft_failed_audit a changes_requested las volvia
+        # aprobables (APPROVABLE_STATUSES) y un approve posterior las publicaba.
+        # Conservan su estado; el rechazo queda anotado en la seccion.
+        if thesis.status not in NON_APPROVABLE_STATUSES:
+            thesis.status = STATUS_CHANGES_REQUESTED
         upsert_approval_section(
             db, thesis, STATUS_CHANGES_REQUESTED, via=via, note="Pendiente de revisi��n."
         )
