@@ -1293,7 +1293,6 @@
   "cashBurn": {
     "ariaLabel": "Verdict: no valuation because of cash burn",
     "title": "No valuation: cash burn",
-    "badge": "cash burn",
     "lead": "The reported data shows the company is burning cash. This is a result of the analysis, not missing data.",
     "reportedLabel": "Reported figure",
     "reportedLabelEngine": "Reported figure (engine text, in Spanish)",

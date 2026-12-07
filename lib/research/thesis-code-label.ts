@@ -9,7 +9,7 @@ import { t as esT } from '../i18n/t.ts';
 /** Only known standalone identifiers. Never rewrite code blocks, URLs or prose. */
 export function thesisCodeLabel(value: string): string {
   const labels: Record<string, string> = {
-    insufficient_data: 'datos insuficientes', quema_de_caja: esT('research.cashBurn.badge'), unknown: 'sin determinar',
+    insufficient_data: 'datos insuficientes', quema_de_caja: esT('researchShared.cashBurn.badge'), unknown: 'sin determinar',
     unassigned: 'sin asignar', preview_only: 'solo vista previa',
     fact_anchored_sensitivity: 'sensibilidad anclada a datos',
     'n/a': 'no disponible', fiscal_year: 'ejercicio fiscal',

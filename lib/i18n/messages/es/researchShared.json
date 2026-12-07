@@ -168,5 +168,8 @@
     "noDate": "Fecha s/d",
     "warningsCount": "{count} aviso(s)"
   },
-  "fairValueModelWarnings": "Avisos del modelo de valor razonable"
+  "fairValueModelWarnings": "Avisos del modelo de valor razonable",
+  "cashBurn": {
+    "badge": "quema de caja"
+  }
 }
