@@ -2100,7 +2100,12 @@ def company_management_alignment(ticker: str, db: Session = Depends(get_db)) -> 
     if data["status"] == "pendiente":
         from app.workers.dramatiq_app import coalesced_send, recompute_management_alignment
         try:
-            coalesced_send(recompute_management_alignment, tenant_id=db.info.get("tenant_id"), company_id=company.id)
+            # EV-5011: el actor exige tenant_id Y user_id (_session); sin user_id
+            # el job moria con ValueError tras encolarse. Sin ambos, no se encola.
+            tenant_id, user_id = db.info.get("tenant_id"), db.info.get("user_id")
+            if tenant_id is None or not user_id:
+                raise ValueError("falta tenant_id o user_id en la sesion")
+            coalesced_send(recompute_management_alignment, tenant_id=tenant_id, user_id=user_id, company_id=company.id)
         except Exception:
             logger.warning("No se pudo encolar alineación %s", ticker, exc_info=True)
             data["reason"] += " No se ha podido encolar el cálculo; el job periódico volverá a intentarlo."
