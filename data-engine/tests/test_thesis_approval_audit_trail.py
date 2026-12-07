@@ -39,9 +39,10 @@ def _thesis(status, user_id=None):
     db.add(company)
     db.flush()
     thesis = ThesisVersion(
-        company_id=company.id, version=1, status=status, thesis_markdown="# TEXTO PRIVADO DE LA TESIS",
+        company_id=company.id, version=3, status=status, thesis_markdown="# TEXTO PRIVADO DE LA TESIS",
         executive_summary="r", rating="watch",
     )
+    db.add(ThesisVersion(company_id=company.id, version=2, status="final", thesis_markdown="x", executive_summary="r", rating="watch"))
     db.add(thesis)
     db.commit()
     return db, thesis
@@ -72,7 +73,7 @@ def test_every_applied_decision_leaves_one_ordered_chained_event(start, seq):
         assert event.resource_type == "thesis_version"
         assert event.resource_id == str(thesis.id)
         assert event.user_id == "u-1"
-        assert event.before_state == {"status": status, "version": 1}
+        assert event.before_state == {"status": status, "version": 3}
         assert set(event.after_state) == {"status", "version", "via"}  # sin contenido de la tesis
         assert event.after_state["via"] == "api"
         status = event.after_state["status"]
