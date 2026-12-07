@@ -2693,5 +2693,10 @@
     "materialsCaveat": "Only the exhibit whose own text confirms the period is linked. Links go to sec.gov; the document is not copied.",
     "footer": "Sources: Finnhub (calendar and EPS) and SEC EDGAR. The earnings presentation and exhibits are under Calendar, Results."
   },
-  "fichaSecEventos": "Events and results"
+  "fichaSecEventos": "Events and results",
+  "transcriptButton": {
+    "label": "Transcript (PDF)",
+    "none": "This ticker has no official transcript yet.",
+    "error": "Could not download the transcript. Try again."
+  }
 }

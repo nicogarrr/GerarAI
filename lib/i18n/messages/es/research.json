@@ -2693,5 +2693,10 @@
     "materialsCaveat": "Solo se enlaza el anexo cuyo propio texto confirma el periodo. Los enlaces llevan a sec.gov; no se copia el documento.",
     "footer": "Fuentes: Finnhub (calendario y BPA) y SEC EDGAR. La presentación de resultados y sus anexos están en Calendario, Resultados."
   },
-  "fichaSecEventos": "Eventos y resultados"
+  "fichaSecEventos": "Eventos y resultados",
+  "transcriptButton": {
+    "label": "Transcripción (PDF)",
+    "none": "Este ticker aún no tiene transcripción oficial.",
+    "error": "No se pudo descargar la transcripción. Inténtalo de nuevo."
+  }
 }
