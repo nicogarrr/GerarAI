@@ -289,18 +289,22 @@ def _fallback_fcf_components(
     snapshot: FinancialSnapshot,
     ocf_candidates: list[FinancialFact] | None,
     capex_candidates: list[FinancialFact] | None,
-) -> tuple[FinancialFact | None, FinancialFact | None]:
-    """Ultimo OCF y capex FY casados por ``fiscal_year`` a <= 2 ejercicios del ancla.
+    revenue_candidates: list[FinancialFact] | None,
+) -> tuple[FinancialFact | None, FinancialFact | None, FinancialFact | None]:
+    """Ultimo ejercicio FY con OCF, capex Y revenue casados a <= 2 años del ancla.
 
-    Casa por ejercicio fiscal y exige la misma unidad; nunca mezcla
-    trimestres/TTM ni ejercicios distintos. Devuelve ``(None, None)`` cuando
-    no hay ejercicio casado dentro del tope: el hueco queda N/D.
+    Casa por ejercicio fiscal (no por string de periodo) y exige la misma
+    unidad en los tres; nunca mezcla trimestres/TTM ni ejercicios distintos.
+    El revenue del MISMO ejercicio es exigible: sin él el motor dividiría el
+    FCF de un año entre los ingresos de otro y publicaría una cifra mezclada
+    (defecto de veracidad A2, 7-dic-2026). Devuelve ``(None, None, None)``
+    cuando no hay ejercicio casado dentro del tope: el hueco queda N/D.
     """
-    if not ocf_candidates or not capex_candidates:
-        return None, None
+    if not ocf_candidates or not capex_candidates or not revenue_candidates:
+        return None, None, None
     anchor_year = snapshot.fiscal_year
     if anchor_year is None:
-        return None, None
+        return None, None, None
 
     def _fy_by_year(facts: list[FinancialFact]) -> dict[int, FinancialFact]:
         latest: dict[int, FinancialFact] = {}
@@ -314,13 +318,19 @@ def _fallback_fcf_components(
 
     ocf_by_year = _fy_by_year(ocf_candidates)
     capex_by_year = _fy_by_year(capex_candidates)
-    for year in sorted(ocf_by_year.keys() & capex_by_year.keys(), reverse=True):
+    revenue_by_year = _fy_by_year(revenue_candidates)
+    years = sorted(
+        ocf_by_year.keys() & capex_by_year.keys() & revenue_by_year.keys(),
+        reverse=True,
+    )
+    for year in years:
         if year > anchor_year or year < anchor_year - 2:
             continue
         ocf, capex = ocf_by_year[year], capex_by_year[year]
-        if (ocf.unit or "") == (capex.unit or ""):
-            return ocf, capex
-    return None, None
+        revenue = revenue_by_year[year]
+        if (ocf.unit or "") == (capex.unit or "") == (revenue.unit or ""):
+            return ocf, capex, revenue
+    return None, None, None
 
 
 def _same_duration_period(anchor: FinancialFact, candidate: FinancialFact) -> bool:
@@ -639,29 +649,36 @@ class FinancialSnapshotBuilder:
         no se deriva.
 
         Fallback (decision 7-dic-2026, medido en prod): si el ancla no tiene
-        OCF y capex casados, se deriva del ultimo ``fiscal_year`` con ambos
-        componentes casados por ejercicio fiscal (no por string de periodo:
-        ENG tiene OCF «2025-01-01:FY» y capex «2025-12-31:FY», ambos FY2025
-        EUR) y misma unidad, con tope de 2 ejercicios fiscales antes del
-        ancla. El periodo del dato queda visible en ``warnings``; el margen
-        solo se deriva con revenue del MISMO ejercicio (nunca mezclado).
+        OCF y capex casados, se deriva del ultimo ``fiscal_year`` con OCF,
+        capex Y revenue casados por ejercicio fiscal (no por string de
+        periodo: ENG tiene OCF «2025-01-01:FY» y capex «2025-12-31:FY», ambos
+        FY2025 EUR), misma unidad y tope de 2 ejercicios fiscales antes del
+        ancla. Sin revenue del mismo ejercicio NO se deriva: el motor
+        dividiría el FCF de un año entre los ingresos de otro (veracidad).
+        El periodo del dato queda visible en ``warnings``.
         """
         if "free_cash_flow" in snapshot.facts or "fcf_margin" in snapshot.facts:
             return
         ocf = snapshot.facts.get("operating_cash_flow")
         capex = snapshot.facts.get("capital_expenditure")
         if ocf is None or capex is None:
-            ocf, capex = _fallback_fcf_components(snapshot, ocf_candidates, capex_candidates)
+            ocf, capex, revenue = _fallback_fcf_components(
+                snapshot, ocf_candidates, capex_candidates, revenue_candidates
+            )
             if ocf is None:
+                snapshot.warnings.append(
+                    "FCF no derivado: ningun ejercicio con OCF, capex y "
+                    f"revenue casados dentro de 2 anos fiscales del ancla "
+                    f"{snapshot.as_of_period}."
+                )
                 return
-            revenue_candidates = revenue_candidates or []
             snapshot.warnings.append(
                 f"free_cash_flow derivado del ejercicio FY{ocf.fiscal_year}: el "
                 f"ancla {snapshot.as_of_period} no tiene OCF y capex casados; "
                 "el dato es del ultimo ejercicio casado (tope 2 ejercicios)."
             )
             FinancialSnapshotBuilder._derive_fcf_from_pair(
-                snapshot, ocf, capex, revenue_candidates, same_year_only=True
+                snapshot, ocf, capex, [revenue], same_year_only=True
             )
             return
         FinancialSnapshotBuilder._derive_fcf_from_pair(
