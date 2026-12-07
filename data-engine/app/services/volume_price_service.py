@@ -9,6 +9,13 @@ Contrato (todo declarado, nada inventado):
 - Volumen relativo = volumen de la ultima sesion cerrada / MEDIANA de las
   ``WINDOW`` (20) sesiones anteriores con volumen > 0. Mediana, no media.
 - Con menos de ``MIN_SESSIONS`` (10) sesiones previas validas: N/D con motivo.
+- N/D con motivo (nunca un ratio engañoso) si la ULTIMA fecha cerrada del emisor
+  trae volumen 0/ausente/NaN (``ultimo_volumen_cero_o_ausente``), tiene filas
+  contradictorias (``ultima_fecha_contradictoria``), o es mas antigua que
+  ``MAX_STALE_DAYS`` (7, DECLARADO, no medido) dias naturales respecto a ``today``
+  (``ultima_sesion_antigua``). Sin estas guardas, un volumen 0 o un dato viejo
+  dejaria como "ultima sesion" una anterior y el ratio parecería actual.
+- La mediana de las previas solo usa volumenes > 0; si aun asi fuese 0, N/D.
 - Una fecha con filas contradictorias (volumen o cierre distintos) se descarta
   entera: no se elige una al azar.
 - Umbral "alto": percentil ``PERCENTILE`` (90, rango mas cercano) de los ratios
@@ -37,6 +44,7 @@ MIN_SESSIONS = 10
 PERCENTILE = 90
 HISTORY = 250
 MIN_RATIOS_FOR_P90 = 60
+MAX_STALE_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -71,8 +79,10 @@ def _num(value: object) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
-def _clean_sessions(rows: Iterable[Row], today: date) -> list[tuple[date, float | None, float]]:
-    """(fecha, cierre, volumen>0) por sesion cerrada, ordenadas; fechas contradictorias fuera."""
+def _clean_sessions(
+    rows: Iterable[Row], today: date
+) -> tuple[list[tuple[date, float | None, float | None]], set[date]]:
+    """(sesiones cerradas ordenadas con volumen posiblemente nulo/0, fechas contradictorias)."""
     by_day: dict[date, set[tuple[float | None, float | None]]] = {}
     for row in rows:
         if row.day >= today:
@@ -81,16 +91,16 @@ def _clean_sessions(rows: Iterable[Row], today: date) -> list[tuple[date, float 
         if close is not None and close <= 0:
             close = None
         by_day.setdefault(row.day, set()).add((close, volume))
-    sessions: list[tuple[date, float | None, float]] = []
+    sessions: list[tuple[date, float | None, float | None]] = []
+    contradictory: set[date] = set()
     for day in sorted(by_day):
         values = by_day[day]
         if len(values) != 1:
+            contradictory.add(day)
             continue
         close, volume = next(iter(values))
-        if volume is None or volume <= 0:
-            continue
         sessions.append((day, close, volume))
-    return sessions
+    return sessions, contradictory
 
 
 def _percentile(values: list[float], pct: int) -> float:
@@ -107,13 +117,26 @@ def _change_pct(prev_close: float | None, close: float | None) -> float | None:
 
 
 def relative_volume(rows: Iterable[Row], *, today: date) -> RelativeVolume:
-    sessions = _clean_sessions(rows, today)
+    all_sessions, contradictory = _clean_sessions(rows, today)
+    newest = max([d for d, _, _ in all_sessions] + list(contradictory), default=None)
+    if newest is None:
+        return RelativeVolume(status="nd", reason="pocas_sesiones")
+    if (today - newest).days > MAX_STALE_DAYS:
+        return RelativeVolume(status="nd", reason="ultima_sesion_antigua", last_date=newest)
+    if newest in contradictory:
+        return RelativeVolume(status="nd", reason="ultima_fecha_contradictoria", last_date=newest)
+    newest_volume = all_sessions[-1][2]
+    if newest_volume is None or newest_volume <= 0:
+        return RelativeVolume(status="nd", reason="ultimo_volumen_cero_o_ausente", last_date=newest)
+    sessions = [(d, c, v) for d, c, v in all_sessions if v is not None and v > 0]
     if len(sessions) < MIN_SESSIONS + 1:
         return RelativeVolume(status="nd", reason="pocas_sesiones", sessions_used=max(0, len(sessions) - 1))
     last_day, last_close, last_volume = sessions[-1]
     prior = sessions[-1 - WINDOW : -1]
     prior_volumes = [v for _, _, v in prior]
     med = median(prior_volumes)
+    if med <= 0:
+        return RelativeVolume(status="nd", reason="mediana_cero", last_date=last_day)
     ratio = last_volume / med
     dollars = [c * v for _, c, v in prior if c is not None]
     prev_close = sessions[-2][1]

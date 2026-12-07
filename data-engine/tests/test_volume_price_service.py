@@ -7,6 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.services.volume_price_service import (
+    MAX_STALE_DAYS,
     MIN_RATIOS_FOR_P90,
     MIN_SESSIONS,
     PERCENTILE,
@@ -74,11 +75,48 @@ def test_volumen_cero_nulo_o_nan_no_cuenta_como_sesion():
     assert out.sessions_used == 12 and out.ratio == 1.5
 
 
-def test_fecha_con_filas_contradictorias_se_descarta_entera():
+def test_ultima_fecha_contradictoria_es_nd_no_se_usa_la_anterior():
     rows = _rows([100] * 15 + [200])
     rows.append(Row(rows[-1].day, 100.0, 999))  # misma fecha, otro volumen
     out = relative_volume(rows, today=TODAY)
-    assert out.last_date == date(2026, 12, 3) and out.volume == 100
+    assert out.status == "nd" and out.reason == "ultima_fecha_contradictoria" and out.ratio is None
+
+
+def test_fecha_intermedia_contradictoria_se_descarta_sin_afectar():
+    rows = _rows([100] * 15 + [200])
+    rows.append(Row(rows[3].day, 100.0, 999))
+    out = relative_volume(rows, today=TODAY)
+    assert out.status == "ok" and out.volume == 200 and out.sessions_used == 14
+
+
+@pytest.mark.parametrize("last", [0, None, float("nan"), -5])
+def test_ultimo_volumen_cero_o_ausente_es_nd_no_ratio_cero(last):
+    out = relative_volume(_rows([100] * 15 + [last]), today=TODAY)
+    assert out.status == "nd" and out.reason == "ultimo_volumen_cero_o_ausente" and out.ratio is None
+
+
+def test_ultima_sesion_antigua_es_nd_con_su_fecha():
+    end = TODAY - timedelta(days=8)
+    out = relative_volume(_rows([100] * 16, end=end), today=TODAY)
+    assert out.status == "nd" and out.reason == "ultima_sesion_antigua" and out.last_date == end
+
+
+def test_siete_dias_naturales_todavia_es_vigente():
+    out = relative_volume(_rows([100] * 16, end=TODAY - timedelta(days=7)), today=TODAY)
+    assert out.status == "ok" and MAX_STALE_DAYS == 7
+
+
+def test_sin_filas_o_solo_hoy_es_nd():
+    assert relative_volume([], today=TODAY).reason == "pocas_sesiones"
+    assert relative_volume([Row(TODAY, 1.0, 5)], today=TODAY).reason == "pocas_sesiones"
+
+
+def test_mediana_cero_es_nd(monkeypatch):
+    from app.services import volume_price_service as svc
+
+    monkeypatch.setattr(svc, "median", lambda values: 0)
+    out = svc.relative_volume(_rows([100] * 16), today=TODAY)
+    assert out.status == "nd" and out.reason == "mediana_cero"
 
 
 def test_fila_duplicada_identica_no_es_contradiccion():
