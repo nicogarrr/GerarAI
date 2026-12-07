@@ -146,6 +146,17 @@ _BRAND_NAME_WORDS = frozenset({
     "amazon", "apple", "expedia", "microsoft", "nvidia", "paypal", "verizon",
 })
 
+# Palabras genericas de nombre de empresa en otros idiomas (banco, grupo,
+# groupe...) que FREQUENT_ENGLISH_WORDS no cubre por ser la lista del ingles.
+# Medido 7-dic-2026: «Banco de España sube tipos» citaba a «Banco Santander»
+# y «Grupo Mexico strike» a «Grupo Bimbo» por la palabra-marca (primer token).
+# Como las genericas inglesas (bank, group, royal...), nunca citan sueltas: el
+# nombre completo de 2+ palabras, el alias o el ticker siguen valiendo.
+_GENERIC_NON_ENGLISH_NAME_WORDS = frozenset({
+    "banco", "banca", "banque", "grupo", "groupe", "gruppo", "gruppe",
+    "sociedad", "sociedade", "societe", "compania", "empresa", "caixa", "cajas",
+})
+
 # Siglas que son palabras o abreviaturas comunes: solo vinculan con cashtag,
 # «(NYSE: X)» o el nombre distintivo de la empresa; el contexto no basta.
 # (Viven aqui y no en news_service para que company_mentioned pueda
@@ -470,6 +481,7 @@ def company_mentioned(company, text: str, evidence_level, aliases: Sequence[Alia
         and len(brand) >= 4
         and brand.upper() not in _COMMON_WORD_TICKERS
         and brand.upper() not in _AMBIGUOUS_TICKERS
+        and brand.lower() not in _GENERIC_NON_ENGLISH_NAME_WORDS
         and (brand.lower() in _BRAND_NAME_WORDS or brand.lower() not in FREQUENT_ENGLISH_WORDS)
     ):
         terms.append(brand)
