@@ -61,6 +61,10 @@ def clear_qdrant_pool() -> None:
         _QDRANT_CLIENT_POOL.clear()
 
 
+class _QueryText(str):
+    """Texto de consulta ya preparado (con su prefijo E5 si toca): no es un documento."""
+
+
 class RAGIndex:
     collection_name = "portfolio_research_documents"
     # Coleccion versionada e5-large (migracion W-G4): 1024 dims. La historica
@@ -165,7 +169,7 @@ class RAGIndex:
             self._setting("rag_dense_model", "sentence-transformers/all-MiniLM-L6-v2")
             or "sentence-transformers/all-MiniLM-L6-v2"
         )
-        return f"query: {query}" if needs_e5_prefixes(model) else query
+        return _QueryText(f"query: {query}" if needs_e5_prefixes(model) else query)
 
     def _dense_vectors(self, texts: list[str]) -> list[list[float]]:
         """Vectores densos normalizados: fastembed (ONNX) primero, ST fallback.
@@ -189,7 +193,10 @@ class RAGIndex:
         from app.services.hybrid_retrieval import embed_dense, needs_e5_prefixes
 
         if needs_e5_prefixes(model):
-            texts = [f"passage: {text}" for text in texts]
+            # Una consulta ya preparada por ``_query_text`` conserva su "query: ";
+            # solo los documentos reciben "passage: " (e5 exige uno u otro, nunca
+            # "passage: query: ...").
+            texts = [text if isinstance(text, _QueryText) else f"passage: {text}" for text in texts]
         if backend.strip().lower() != "sentence-transformers" and cls._fastembed_error is None:
             try:
                 return embed_dense(texts, model)
