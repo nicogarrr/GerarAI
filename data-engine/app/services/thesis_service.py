@@ -3112,11 +3112,23 @@ class ThesisService:
         (DCF inverso). FCF no positivo o inputs ausentes se declaran como
         hueco: nunca se publica un múltiplo sin sentido económico.
         """
+        import math
+
         base_value = valuation.get("base_value")
         price = valuation.get("current_price")
-        if not isinstance(base_value, (int, float)) or base_value <= 0:
+        if (
+            isinstance(base_value, bool)
+            or not isinstance(base_value, (int, float))
+            or not math.isfinite(base_value)
+            or base_value <= 0
+        ):
             return "Múltiplo ajustado no disponible: falta el valor base de la valoración (hueco declarado)."
-        if not isinstance(price, (int, float)) or price <= 0:
+        if (
+            isinstance(price, bool)
+            or not isinstance(price, (int, float))
+            or not math.isfinite(price)
+            or price <= 0
+        ):
             return (
                 "Múltiplo ajustado no disponible: falta el precio de mercado "
                 "en la valoración (hueco declarado)."
@@ -3153,14 +3165,34 @@ class ThesisService:
                 + " y ".join(missing)
                 + " en la ingesta (hueco declarado, no estimado)."
             )
+        if fcf_fact.fiscal_year != shares_fact.fiscal_year:
+            return (
+                f"Múltiplo ajustado no disponible: el FCF reportado es de "
+                f"{fcf_fact.fiscal_year} y las acciones diluidas de "
+                f"{shares_fact.fiscal_year}; mezclar ejercicios distintos "
+                "distorsiona el múltiplo (hueco declarado)."
+            )
+        price_currency = valuation.get("value_currency")
+        if not price_currency:
+            return (
+                "Múltiplo ajustado no disponible: la valoración no declara "
+                "la moneda del precio; no se puede homologar con la del FCF "
+                "(hueco declarado)."
+            )
+        if str(fcf_fact.unit or "").upper() != str(price_currency).upper():
+            return (
+                f"Múltiplo ajustado no disponible: el FCF está en "
+                f"{fcf_fact.unit} y el precio en {price_currency}; mezclar "
+                "divisas invalida el múltiplo (hueco declarado)."
+            )
         fcf = float(fcf_fact.value)
         shares = float(shares_fact.value)
-        if fcf <= 0 or shares <= 0:
+        if not (math.isfinite(fcf) and math.isfinite(shares)) or fcf <= 0 or shares <= 0:
             return (
                 f"Múltiplo ajustado no disponible: el FCF reportado de "
-                f"{fcf_fact.fiscal_year} no es positivo o las acciones "
-                "diluidas no lo son; el múltiplo carece de sentido económico "
-                "(hueco declarado)."
+                f"{fcf_fact.fiscal_year} no es positivo y finito o las "
+                "acciones diluidas no lo son; el múltiplo carece de sentido "
+                "económico (hueco declarado)."
             )
         fcf_per_share = fcf / shares
 
@@ -3170,24 +3202,31 @@ class ThesisService:
         fcf_ps_es = f"{fcf_per_share:.2f}".replace(".", ",")
         reverse = valuation.get("reverse_dcf") or {}
         required = reverse.get("required_revenue_growth")
-        if isinstance(required, (int, float)):
+        growth_ok = (
+            reverse.get("status") == "ok"
+            and not isinstance(required, bool)
+            and isinstance(required, (int, float))
+            and math.isfinite(required)
+        )
+        if growth_ok:
             motivo = (
-                f"Motivo del ajuste: el valor base descuenta un crecimiento de "
-                f"ingresos del {percent_es(required)} anual (DCF inverso); el "
-                "múltiplo ajustado traduce ese valor al FCF reportado de hoy."
+                f"Motivo del ajuste: el precio descuenta un crecimiento de "
+                f"ingresos del {percent_es(required)} anual (DCF inverso); "
+                "el múltiplo ajustado expresa el valor base del modelo en "
+                "múltiplos del mismo FCF reportado para comparar precio y "
+                "valor en la misma unidad."
             )
         else:
             motivo = (
-                "Motivo del ajuste: el múltiplo ajustado traduce el valor "
-                "base del modelo al FCF reportado de hoy."
+                "Motivo del ajuste: el múltiplo ajustado expresa el valor "
+                "base del modelo en múltiplos del FCF reportado de hoy."
             )
         return (
-            f"Con el FCF reportado de {fcf_fact.fiscal_year} y las acciones "
-            f"diluidas de {shares_fact.fiscal_year} (fuentes de la sección 5), "
-            f"el FCF por acción es {fcf_ps_es}: el precio actual paga "
-            f"{_multiple_es(price / fcf_per_share)} y el valor base equivale a "
-            f"{_multiple_es(base_value / fcf_per_share)} (múltiplo ajustado). "
-            f"{motivo}"
+            f"Con el FCF reportado y las acciones diluidas de "
+            f"{fcf_fact.fiscal_year}, el FCF por acción es {fcf_ps_es}: el "
+            f"precio actual paga {_multiple_es(price / fcf_per_share)} y el "
+            f"valor base equivale a {_multiple_es(base_value / fcf_per_share)} "
+            f"(múltiplo ajustado). {motivo}"
         )
 
     def _render_markdown(
