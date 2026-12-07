@@ -158,6 +158,7 @@
       "macroEvent": "Macro events (CPI, jobs, FOMC): 24 h and 1 h before",
       "earnings": "Upcoming portfolio and watchlist earnings: 7 days, 1 day and same day",
       "dcaLevels": "DCA levels of your watchlist",
+      "valuationLevels": "Valuation levels of your watchlist",
       "newFiling": "New SEC filings",
       "thesisBroken": "Thesis at risk",
       "insiders": "Insider moves",

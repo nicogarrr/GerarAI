@@ -19,6 +19,7 @@ const KEYS = [
     'macro_event',
     'earnings',
     'dca_levels',
+    'valuation_levels',
     'new_filing',
     'thesis_broken',
     'insiders',

@@ -22,6 +22,7 @@ export const PUSH_TYPE_LABELS: Record<PushEventType, string> = {
     macro_event: esAlerts.push.types.macroEvent,
     earnings: esAlerts.push.types.earnings,
     dca_levels: esAlerts.push.types.dcaLevels,
+    valuation_levels: esAlerts.push.types.valuationLevels,
     new_filing: esAlerts.push.types.newFiling,
     thesis_broken: esAlerts.push.types.thesisBroken,
     insiders: esAlerts.push.types.insiders,

@@ -10498,7 +10498,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** EmailStatusOut */
         EmailStatusOut: {
@@ -14129,7 +14129,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** PushStatusOut */
         PushStatusOut: {
@@ -15426,7 +15426,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** TenantTrackRecordOut */
         TenantTrackRecordOut: {
@@ -16927,7 +16927,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };
@@ -17017,7 +17017,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };
@@ -17604,7 +17604,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };

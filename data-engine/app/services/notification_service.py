@@ -365,13 +365,18 @@ class NotificationService:
 
     @staticmethod
     def _email_content(alert: ResearchAlert, payload: dict):
-        """Plantilla del aviso: DCA y resultados tienen la suya; el resto, la generica."""
+        """Plantilla del aviso: DCA, valoracion y resultados tienen la suya; el resto, la generica."""
         dca = (alert.metadata_ or {}).get("dca")
+        valuation = (alert.metadata_ or {}).get("valuation")
         earnings = (alert.metadata_ or {}).get("earnings")
         if alert.alert_type == "dca_level" and isinstance(dca, dict):
             from app.services.dca_alert_copy import email_content
 
             return email_content(dca, str((alert.metadata_ or {}).get("language") or "es"))
+        if alert.alert_type == "valuation_level" and isinstance(valuation, dict):
+            from app.services.valuation_alert_copy import email_content
+
+            return email_content(valuation, str((alert.metadata_ or {}).get("language") or "es"))
         if alert.alert_type == "earnings_reminder" and isinstance(earnings, dict):
             from app.services.earnings_alert_copy import email_content
 

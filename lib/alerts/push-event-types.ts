@@ -6,6 +6,7 @@ export const PUSH_EVENT_TYPES = [
     'shorts_rising',
     'daily_digest',
     'dca_levels',
+    'valuation_levels',
     'macro_event',
     'earnings',
     'price_alert',

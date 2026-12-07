@@ -9,6 +9,7 @@ export const PUSH_TYPE_LABEL_KEYS: Record<PushEventType, TranslationKey> = {
     macro_event: 'alerts.push.types.macroEvent',
     earnings: 'alerts.push.types.earnings',
     dca_levels: 'alerts.push.types.dcaLevels',
+    valuation_levels: 'alerts.push.types.valuationLevels',
     new_filing: 'alerts.push.types.newFiling',
     thesis_broken: 'alerts.push.types.thesisBroken',
     insiders: 'alerts.push.types.insiders',
