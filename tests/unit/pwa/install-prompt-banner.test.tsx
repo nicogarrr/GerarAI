@@ -59,6 +59,34 @@ describe('InstallPromptBanner', () => {
         expect(getByRole('region', { name: 'ui.pwa.bannerAria' })).toBeTruthy();
     });
 
+    it('el plazo de descarte es exactamente 14 días: a 14 d menos 1 s sigue oculto, a 14 d justos vuelve', () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const now = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(now);
+        window.localStorage.setItem('pwa-install-dismissed-at', String(now - 14 * DAY + 1000));
+        const hidden = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(hidden.queryByRole('region')).toBeNull();
+        hidden.unmount();
+        window.localStorage.setItem('pwa-install-dismissed-at', String(now - 14 * DAY));
+        const shown = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(shown.queryByRole('region')).not.toBeNull();
+        vi.restoreAllMocks();
+    });
+
+    it('beforeinstallprompt se cancela con preventDefault (el navegador no muestra su mini-infobar)', () => {
+        render(<InstallPromptBanner />);
+        const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+            prompt: vi.fn(() => Promise.resolve()),
+            userChoice: Promise.resolve({ outcome: 'accepted' as const }),
+        });
+        act(() => {
+            window.dispatchEvent(event);
+        });
+        expect(event.defaultPrevented).toBe(true);
+    });
+
     it('«Instalar» lanza el prompt nativo una sola vez y cierra el banner', async () => {
         const { getByRole, queryByRole } = render(<InstallPromptBanner />);
         const { prompt } = dispatchInstallPrompt();
