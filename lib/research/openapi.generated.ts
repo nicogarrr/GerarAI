@@ -2079,6 +2079,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{ticker}/red-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company Red Flags
+         * @description Red flags contables deterministas (checklist Nico 7-dic-2026): formula,
+         *     inputs con fuente y huecos declarados (sin_datos), nunca un 0 inventado.
+         *     Solo lectura de FinancialFact, sin LLM.
+         */
+        get: operations["company_red_flags_api_companies__ticker__red_flags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{ticker}/red-team": {
         parameters: {
             query?: never;
@@ -2604,6 +2626,11 @@ export interface paths {
         /**
          * Data Sources Health
          * @description Estado, latencia y circuit breakers de las fuentes de datos externas.
+         *
+         *     Anonimos: solo el estado agregado (healthy/degraded/unknown), para los
+         *     chequeos de orquestacion. El detalle exige identidad firmada o el token
+         *     de ops: vendors, cuota y frenos le dirian a un atacante que proveedor
+         *     agotar y cuando.
          */
         get: operations["data_sources_health_api_data_sources_get"];
         put?: never;
@@ -2695,6 +2722,11 @@ export interface paths {
         /**
          * Data Sources Health
          * @description Estado, latencia y circuit breakers de las fuentes de datos externas.
+         *
+         *     Anonimos: solo el estado agregado (healthy/degraded/unknown), para los
+         *     chequeos de orquestacion. El detalle exige identidad firmada o el token
+         *     de ops: vendors, cuota y frenos le dirian a un atacante que proveedor
+         *     agotar y cuando.
          */
         get: operations["data_sources_health_api_health_data_sources_get"];
         put?: never;
@@ -6176,6 +6208,28 @@ export interface paths {
          *     en el listado de documentos.
          */
         get: operations["get_latest_transcript_api_sources_transcripts__ticker__latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sources/veracity-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Veracity Summary
+         * @description Agregado de veracidad de las tesis publicadas vigentes del tenant
+         *     (idea Tracking Alpha, 7-dic-2026: «0 datos inventados publicados» como
+         *     metrica visible). Solo lectura sobre SourceAudit, sin LLM.
+         */
+        get: operations["veracity_summary_api_sources_veracity_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21492,6 +21546,52 @@ export interface operations {
             };
         };
     };
+    company_red_flags_api_companies__ticker__red_flags_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_red_team_api_companies__ticker__red_team_post: {
         parameters: {
             query?: never;
@@ -32449,6 +32549,50 @@ export interface operations {
             path: {
                 ticker: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    veracity_summary_api_sources_veracity_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
