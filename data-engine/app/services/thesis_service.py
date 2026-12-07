@@ -1464,6 +1464,7 @@ class ThesisService:
             invalidation_criteria=invalidation,
             scenario_probabilities=scenario_probabilities,
             history_markdown=self._history_markdown(db, company),
+            adjusted_multiple_line=self._adjusted_multiple_line(db, company, valuation),
             fact_sources=resolve_fact_sources(
                 db,
                 company.id,
@@ -3016,8 +3017,7 @@ class ThesisService:
         declara como hueco, nunca se inventa una cifra.
         """
         rows = db.scalars(
-            select(FinancialFact)
-            .where(
+            select(FinancialFact).where(
                 *tenant_filters(db, FinancialFact),
                 FinancialFact.company_id == company.id,
                 FinancialFact.metric.in_(("revenue", "operating_income")),
@@ -3122,6 +3122,95 @@ class ThesisService:
         )
         return "\n".join(lines)
 
+    def _adjusted_multiple_line(self, db: Session, company: Company, valuation: dict) -> str:
+        """Múltiplo ajustado con motivo (listón D).
+
+        Precio/FCF actual y valor-base/FCF por acción, solo con hechos
+        reportados y anuales del tenant (mismo criterio que la serie del
+        listón C: sin trimestres, sin fuentes seed/manual/test/dummy/
+        placeholder; duplicados por métrica: gana la fila más reciente).
+        El motivo del ajuste es el crecimiento que descuenta el precio
+        (DCF inverso). FCF no positivo o inputs ausentes se declaran como
+        hueco: nunca se publica un múltiplo sin sentido económico.
+        """
+        base_value = valuation.get("base_value")
+        price = valuation.get("current_price")
+        if not isinstance(base_value, (int, float)) or base_value <= 0:
+            return "Múltiplo ajustado no disponible: falta el valor base de la valoración (hueco declarado)."
+        if not isinstance(price, (int, float)) or price <= 0:
+            return (
+                "Múltiplo ajustado no disponible: falta el precio de mercado "
+                "en la valoración (hueco declarado)."
+            )
+        rows = db.scalars(
+            select(FinancialFact).where(
+                *tenant_filters(db, FinancialFact),
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric.in_(("free_cash_flow", "shares_diluted")),
+                FinancialFact.is_reported.is_(True),
+                FinancialFact.source_type.notin_(NOT_SOURCE_TYPES),
+                FinancialFact.fiscal_year.isnot(None),
+                or_(
+                    FinancialFact.fiscal_quarter.is_(None),
+                    func.upper(FinancialFact.fiscal_quarter).in_(("", "FY", "ANNUAL")),
+                ),
+            )
+        ).all()
+        by_metric: dict[str, FinancialFact] = {}
+        # Duplicados por métrica: el id más alto (última reexpresión) pisa al
+        # anterior, mismo criterio declarado que en la serie histórica.
+        for fact in sorted(rows, key=lambda item: (item.fiscal_year, item.id)):
+            by_metric[fact.metric] = fact
+        fcf_fact = by_metric.get("free_cash_flow")
+        shares_fact = by_metric.get("shares_diluted")
+        if fcf_fact is None or shares_fact is None:
+            missing = []
+            if fcf_fact is None:
+                missing.append("el FCF reportado")
+            if shares_fact is None:
+                missing.append("las acciones diluidas")
+            return (
+                "Múltiplo ajustado no disponible: falta "
+                + " y ".join(missing)
+                + " en la ingesta (hueco declarado, no estimado)."
+            )
+        fcf = float(fcf_fact.value)
+        shares = float(shares_fact.value)
+        if fcf <= 0 or shares <= 0:
+            return (
+                f"Múltiplo ajustado no disponible: el FCF reportado de "
+                f"{fcf_fact.fiscal_year} no es positivo o las acciones "
+                "diluidas no lo son; el múltiplo carece de sentido económico "
+                "(hueco declarado)."
+            )
+        fcf_per_share = fcf / shares
+
+        def _multiple_es(value: float) -> str:
+            return f"{value:.1f}x".replace(".", ",")
+
+        fcf_ps_es = f"{fcf_per_share:.2f}".replace(".", ",")
+        reverse = valuation.get("reverse_dcf") or {}
+        required = reverse.get("required_revenue_growth")
+        if isinstance(required, (int, float)):
+            motivo = (
+                f"Motivo del ajuste: el valor base descuenta un crecimiento de "
+                f"ingresos del {percent_es(required)} anual (DCF inverso); el "
+                "múltiplo ajustado traduce ese valor al FCF reportado de hoy."
+            )
+        else:
+            motivo = (
+                "Motivo del ajuste: el múltiplo ajustado traduce el valor "
+                "base del modelo al FCF reportado de hoy."
+            )
+        return (
+            f"Con el FCF reportado de {fcf_fact.fiscal_year} y las acciones "
+            f"diluidas de {shares_fact.fiscal_year} (fuentes de la sección 5), "
+            f"el FCF por acción es {fcf_ps_es}: el precio actual paga "
+            f"{_multiple_es(price / fcf_per_share)} y el valor base equivale a "
+            f"{_multiple_es(base_value / fcf_per_share)} (múltiplo ajustado). "
+            f"{motivo}"
+        )
+
     def _render_markdown(
         self,
         company: Company,
@@ -3139,6 +3228,7 @@ class ThesisService:
         fact_sources: dict[int, dict] | None = None,
         excluded_present: list | None = None,
         history_markdown: str | None = None,
+        adjusted_multiple_line: str | None = None,
     ) -> str:
         reverse = valuation.get("reverse_dcf") or {}
         required_growth = reverse.get("required_revenue_growth")
@@ -3186,6 +3276,9 @@ class ThesisService:
         history_section = history_markdown or (
             "Serie anual no disponible en esta corrida (pendiente); los "
             "últimos resultados con su fuente y periodo están en la sección 4."
+        )
+        adjusted_section = adjusted_multiple_line or (
+            "Múltiplo ajustado no disponible en esta corrida (pendiente)."
         )
         contratesis_section = self._contratesis_markdown(company)
 
@@ -3243,6 +3336,7 @@ Estado del análisis del modelo fundamental (no es el estado de esta tesis): {_l
 
 ## 14. DCF inverso
 {reverse_line}
+{adjusted_section}
 El crecimiento no se descompone en volumen y precio: sin datos en la ingesta (hueco declarado, no estimado).
 
 ## 15. Bear / Base / Bull
