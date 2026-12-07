@@ -24,7 +24,7 @@ from app.models import (
     SourceAudit,
     ThesisVersion,
 )
-from app.services.claim_drift import claim_drift_metadata
+from app.services.claim_drift import NOT_SOURCE_TYPES, claim_drift_metadata
 from app.services.claim_scope import supersede_claims_of
 from app.services.company_resolver import resolve_company
 from app.services.framework_terms_es import framework_term_es
@@ -86,6 +86,15 @@ def _hora_es(value: object) -> str:
 logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "thesis-render-v6-derived-invalidation-rules"
+
+# Salvedad fija de cierre del memo (liston G del contrato de calidad). La
+# anade el codigo, nunca el modelo: no se puede omitir ni reescribir.
+SALVEDAD_MEMO_ES = (
+    "## Salvedad\n\n"
+    "Esto no es recomendación de inversión. Es una síntesis ordenada de "
+    "datos verificables con las salvedades indicadas: contrasta las fuentes "
+    "y haz tu propio análisis antes de decidir."
+)
 
 # Keys de missing_inputs (literales en long_term_model_service) CUBIERTAS por
 # un input presente-excluido. La métrica excluida y la key de missing viven en
@@ -1433,6 +1442,7 @@ class ThesisService:
             catalysts=catalysts,
             invalidation_criteria=invalidation,
             scenario_probabilities=scenario_probabilities,
+            history_markdown=self._history_markdown(db, company),
             fact_sources=resolve_fact_sources(
                 db,
                 company.id,
@@ -1446,6 +1456,17 @@ class ThesisService:
             ),
         )
 
+        # La salvedad fija cierra el memo (liston G): las secciones que se
+        # anaden aqui (contexto, insiders, consenso...) van siempre antes.
+        if not thesis_markdown.endswith(SALVEDAD_MEMO_ES + "\n"):
+            # La salvedad fija es innegociable: si el render no la cierra,
+            # fallar ruidosamente en vez de publicar un memo sin cierre.
+            raise RuntimeError(
+                "el memo renderizado no termina con la salvedad fija: "
+                "no se genera una tesis sin cierre"
+            )
+        salvedad_tail = SALVEDAD_MEMO_ES + "\n"
+        thesis_markdown = thesis_markdown[: -len(salvedad_tail)]
         thesis_markdown += "\n\n## 23. Contexto y citas documentales\n"
         for section in evidence_sections(filing_items, rag_context).values():
             thesis_markdown += f"\n### {section['titulo']}\n"
@@ -1460,6 +1481,7 @@ class ThesisService:
         thesis_markdown += self._consensus_markdown(consensus_check)
         thesis_markdown += self._value_drivers_markdown(value_drivers_check)
         thesis_markdown += self._expert_inputs_markdown(expert_inputs)
+        thesis_markdown += salvedad_tail
 
         def _dec(value) -> Decimal | None:
             return None if value is None else Decimal(str(value))
@@ -2962,6 +2984,94 @@ class ThesisService:
             return "Sin datos pendientes: la tesis se apoya en la evidencia disponible."
         return "\n".join(lines)
 
+    def _history_markdown(self, db: Session, company: Company) -> str:
+        """Serie anual reportada de ingresos y beneficio operativo (liston C).
+
+        Solo hechos reales, reportados y anuales del tenant: se excluyen
+        trimestres, no-reportados y fuentes no reales (seed, manual, test,
+        dummy, placeholder; mismo criterio que claim_drift). Duplicados por
+        (ejercicio, metrica): gana la fila mas reciente (id mas alto), que
+        recoge la ultima reexpresion reportada. Lo que la ingesta no cubre se
+        declara como hueco, nunca se inventa una cifra.
+        """
+        rows = db.scalars(
+            select(FinancialFact)
+            .where(
+                *tenant_filters(db, FinancialFact),
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric.in_(("revenue", "operating_income")),
+                FinancialFact.is_reported.is_(True),
+                FinancialFact.source_type.notin_(NOT_SOURCE_TYPES),
+                FinancialFact.fiscal_year.isnot(None),
+                or_(
+                    FinancialFact.fiscal_quarter.is_(None),
+                    func.upper(FinancialFact.fiscal_quarter).in_(("", "FY", "ANNUAL")),
+                ),
+            )
+        ).all()
+        # Orden ascendente resuelto en Python: el plan de SQLite puede
+        # devolver orden de indice y enmascarar una regresion; la serie debe
+        # salir ordenada por ejercicio en cualquier motor.
+        rows = sorted(rows, key=lambda fact: (fact.fiscal_year, fact.id))
+        by_year: dict[int, dict[str, FinancialFact]] = {}
+        for fact in rows:
+            # Duplicado (ejercicio, metrica): el id mas alto (mas reciente)
+            # pisa al anterior: la ultima reexpresion es la vigente.
+            by_year.setdefault(fact.fiscal_year, {})[fact.metric] = fact
+        revenue_years = sorted(year for year, metrics in by_year.items() if "revenue" in metrics)
+        if not revenue_years:
+            return (
+                "Sin datos anuales de ingresos reportados en la ingesta: la "
+                "serie historica esta pendiente (hueco declarado, no estimado)."
+            )
+
+        def _source_label(fact: FinancialFact) -> str:
+            if fact.source_id is not None:
+                return f"{fact.source_type} #{fact.source_id}"
+            return fact.source_type
+
+        lines = [
+            "| Ejercicio | Ingresos | Beneficio operativo | Margen operativo | Moneda | Fuente |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for year in revenue_years[-10:]:
+            metrics = by_year[year]
+            revenue = metrics["revenue"]
+            ebit = metrics.get("operating_income")
+            same_unit = ebit is None or ebit.unit == revenue.unit
+            if ebit is not None and revenue.value and same_unit:
+                ebit_text = format_compact_es(ebit.value) or number_es(ebit.value)
+                margin_text = percent_es(float(ebit.value / revenue.value))
+            else:
+                ebit_text = "s/d"
+                margin_text = "s/d"
+            unit_text = revenue.unit
+            if ebit is not None and not same_unit:
+                unit_text = f"{revenue.unit}/{ebit.unit} (unidades distintas)"
+            source_labels = [_source_label(revenue)]
+            if ebit is not None:
+                ebit_label = _source_label(ebit)
+                if ebit_label != source_labels[0]:
+                    source_labels.append(ebit_label)
+            source_text = " / ".join(source_labels)
+            if len(source_labels) > 1:
+                source_text += " (fuentes distintas)"
+            revenue_text = format_compact_es(revenue.value) or number_es(revenue.value)
+            lines.append(
+                f"| FY{year} | {revenue_text} | {ebit_text} | {margin_text} | {unit_text} | {source_text} |"
+            )
+        if len(revenue_years) < 5:
+            lines.append(
+                f"\nSerie corta: {len(revenue_years)} ejercicios reportados en la "
+                "ingesta; el liston pide 5. Se muestran todos, sin rellenar huecos."
+            )
+        if not any("operating_income" in metrics for metrics in by_year.values()):
+            lines.append(
+                "\nSin beneficio operativo reportado: el margen operativo queda "
+                "pendiente (hueco declarado, no estimado)."
+            )
+        return "\n".join(lines)
+
     def _render_markdown(
         self,
         company: Company,
@@ -2978,6 +3088,7 @@ class ThesisService:
         scenario_probabilities: dict | None = None,
         fact_sources: dict[int, dict] | None = None,
         excluded_present: list | None = None,
+        history_markdown: str | None = None,
     ) -> str:
         reverse = valuation.get("reverse_dcf") or {}
         required_growth = reverse.get("required_revenue_growth")
@@ -3022,6 +3133,10 @@ class ThesisService:
             for item in catalysts
         ) or "- Sin catalizadores con fecha conocida; pendiente del calendario de resultados."
         invalidation_lines = "\n".join(f"- {criterion}" for criterion in invalidation_criteria)
+        history_section = history_markdown or (
+            "Serie anual no disponible en esta corrida (pendiente); los "
+            "últimos resultados con su fuente y periodo están en la sección 4."
+        )
 
         return f"""# Tesis de {company.ticker} — v{version}
 
@@ -3038,12 +3153,13 @@ La pregunta invertible es si la evidencia respalda los supuestos detrás del mod
 Sector: {sector_es(company.sector)}. Industria: {industry_es(company.industry)}.
 Marco específico de la empresa: {term_es(framework.get("key", "unknown"))}. Pregunta primaria: {_question_sentence_es(primary_question_es(framework.get("primary_question")))}
 Datos operativos del marco: {_driver_gaps_es(long_term_model)}.
+Desglose de ventas por segmento o geografía: sin datos en la ingesta (hueco declarado, no estimado).
 
 ## 4. Últimos resultados
 {self._facts_markdown(facts)}
 
 ## 5. Histórico financiero
-Los últimos resultados con su fuente y periodo están en la sección 4. La serie histórica completa está en la pestaña «Financieros» de la ficha.
+{history_section}
 
 ## 6. Flujo de caja libre
 El flujo de caja libre de la sección 4 solo se muestra si procede de hechos reportados del mismo ejercicio. Sin ese dato la valoración no se presenta como definitiva.
@@ -3076,6 +3192,7 @@ Estado del análisis del modelo fundamental (no es el estado de esta tesis): {_l
 
 ## 14. DCF inverso
 {reverse_line}
+El crecimiento no se descompone en volumen y precio: sin datos en la ingesta (hueco declarado, no estimado).
 
 ## 15. Bear / Base / Bull
 Estilo de escenarios: `{scenario_style}`. {probabilities_line}
@@ -3105,6 +3222,7 @@ Afirmaciones sin respaldo: {len(audit["unsupported_claims"] or [])}
 ## 22. Procedencia de los inputs
 {provenance_section}
 Fingerprint: el hash del conjunto de evidencia gobierna el versionado.
+{SALVEDAD_MEMO_ES}
 """
 
     @staticmethod

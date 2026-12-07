@@ -1,0 +1,602 @@
+"""Liston minimo de calidad de tesis (contrato A-G, Nico 7-dic-2026).
+
+PR 1: G (salvedad fija al cierre), C (serie anual >=5 ejercicios con fuente
+por fila, o la que haya con aviso), A (aviso explicito de hueco de segmentos)
+y E (aviso explicito de hueco volumen/precio). Nunca un dato inventado:
+lo que la ingesta no cubre se declara como hueco (avisar en vez de ocultar).
+"""
+
+from decimal import Decimal
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.models import Company, FinancialFact, Tenant
+from app.models.entities import Base
+from app.services.thesis_service import ThesisService
+
+
+def _company() -> Company:
+    return Company(
+        ticker="T",
+        name="Test Co",
+        exchange="E",
+        currency="USD",
+        sector="Software",
+        industry="Application Software",
+        company_type="standard",
+        valuation_model="standard_dcf",
+        special_sources=[],
+        special_risks=[],
+        factor_tags=[],
+    )
+
+
+def _render(**kwargs) -> str:
+    return ThesisService()._render_markdown(
+        _company(),
+        {},
+        {"passed": True, "source_coverage_score": 100, "unsupported_claims": 0},
+        {},
+        long_term_model={"status": "ok", "persistence": {"version": 1}},
+        version=1,
+        hypothesis="Hipotesis.",
+        catalysts=[],
+        invalidation_criteria=["Un criterio."],
+        scenario_probabilities=None,
+        **kwargs,
+    )
+
+
+def _make_db():
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    db = sessionmaker(engine)()
+    db.add(Tenant(id=1, external_id="t"))
+    db.commit()
+    db.info["tenant_id"] = 1
+    return engine, db
+
+
+def _fact(db, company, metric, year, value, quarter="FY", tenant_id=1, source_type="SEC"):
+    fact = FinancialFact(
+        tenant_id=tenant_id,
+        company_id=company.id,
+        metric=metric,
+        value=Decimal(str(value)),
+        unit="USD",
+        period=f"FY{year}",
+        fiscal_year=year,
+        fiscal_quarter=quarter,
+        source_type=source_type,
+    )
+    db.add(fact)
+    return fact
+
+
+# --- G: salvedad fija ---
+
+
+def test_salvedad_fija_al_final_del_memo():
+    md = _render()
+    assert "no es recomendación de inversión" in md
+    from app.services.thesis_service import SALVEDAD_MEMO_ES
+
+    assert SALVEDAD_MEMO_ES in md
+    assert md.rstrip().endswith("haz tu propio análisis antes de decidir.")
+    # Cierra el documento: nada sustantivo despues de la salvedad.
+    tail = md.rsplit("no es recomendación de inversión", 1)[1]
+    assert "## " not in tail
+
+
+# --- A: aviso de hueco de segmentos en el modelo de negocio ---
+
+
+def test_modelo_de_negocio_declara_hueco_de_segmentos():
+    md = _render()
+    section = md.split("## 3. Modelo de negocio", 1)[1].split("## 4.", 1)[0]
+    assert "segmento" in section.lower()
+    assert "sin datos" in section.lower() or "hueco" in section.lower()
+    assert (
+        "Desglose de ventas por segmento o geografía: sin datos en la ingesta "
+        "(hueco declarado, no estimado).\n" in section
+    )
+
+
+# --- E: aviso de hueco volumen/precio junto al crecimiento ---
+
+
+def test_dcf_inverso_declara_hueco_volumen_precio():
+    md = _render()
+    section = md.split("## 14. DCF inverso", 1)[1].split("## 15.", 1)[0]
+    assert "volumen" in section.lower() and "precio" in section.lower()
+    assert "sin" in section.lower() or "no" in section.lower()
+    assert (
+        "El crecimiento no se descompone en volumen y precio: sin datos en la "
+        "ingesta (hueco declarado, no estimado).\n" in section
+    )
+
+
+# --- C: serie historica con fuente por fila ---
+
+
+def test_serie_historica_cinco_ejercicios_con_fuente_por_fila():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for i, year in enumerate(range(2020, 2026)):
+        _fact(db, company, "revenue", year, 1000 + i * 100)
+        _fact(db, company, "operating_income", year, 200 + i * 20)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert md.count("| FY") >= 6
+    assert md.count("SEC") >= 6
+    assert "| Ejercicio | Ingresos | Beneficio operativo | Margen operativo | Moneda | Fuente |\n" in md
+    assert "| --- | --- | --- | --- | --- | --- |\n" in md
+    assert "| SEC |" in md  # sin source_id: solo el tipo, nunca "#None"
+    # Margen del FY2025: 300/1500 = 20,0 %
+    assert "20,0" in md
+    assert "aviso" not in md.lower()
+    assert "Serie corta" not in md  # 6 ejercicios: el liston de 5 esta cubierto
+    assert "Sin beneficio operativo" not in md  # hay EBIT: nada que declarar
+    engine.dispose()
+
+
+def test_serie_historica_con_menos_de_cinco_ejercicios_avisa():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in (2024, 2025):
+        _fact(db, company, "revenue", year, 1000)
+        _fact(db, company, "operating_income", year, 200)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "FY2024" in md and "FY2025" in md
+    assert "2 ejercicios" in md  # aviso de serie corta, sin ocultar
+    assert (
+        "Serie corta: 2 ejercicios reportados en la ingesta; el liston pide 5. "
+        "Se muestran todos, sin rellenar huecos." in md
+    )
+    assert "\n| FY2025 |" in md  # filas unidas por salto de linea real
+    engine.dispose()
+
+
+def test_serie_historica_sin_ingresos_no_inventa_tabla():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "| FY" not in md
+    assert md == (
+        "Sin datos anuales de ingresos reportados en la ingesta: la "
+        "serie historica esta pendiente (hueco declarado, no estimado)."
+    )
+    engine.dispose()
+
+
+def test_serie_historica_excluye_trimestrales_y_no_reportados():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        _fact(db, company, "revenue", year, 1000)
+        _fact(db, company, "operating_income", year, 200)
+    _fact(db, company, "revenue", 2026, 999, quarter="Q4")  # solo trimestral
+    fake = _fact(db, company, "revenue", 2027, 5000)
+    fake.is_reported = False
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "FY2026" not in md  # un trimestre no es un ejercicio anual
+    assert "FY2027" not in md
+    assert "999" not in md
+    engine.dispose()
+
+
+def test_serie_historica_excluye_hechos_sin_ejercicio_fiscal():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        _fact(db, company, "revenue", year, 1000)
+    sin_ano = _fact(db, company, "revenue", 2020, 1000)
+    sin_ano.fiscal_year = None
+    sin_ano.period = "ND"
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert md.count("| FY") == 5  # el hecho sin ejercicio no entra en la serie
+    engine.dispose()
+
+
+def test_serie_historica_sin_ebit_muestra_ingresos_y_avisa_margen():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        _fact(db, company, "revenue", year, 1000)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "FY2021" in md
+    assert "margen" in md.lower()  # declara que falta el beneficio operativo
+    assert "| s/d | s/d |" in md  # celdas sin dato, nunca cifras inventadas
+    assert (
+        "Sin beneficio operativo reportado: el margen operativo queda "
+        "pendiente (hueco declarado, no estimado)." in md
+    )
+    engine.dispose()
+
+
+def test_serie_historica_aislada_por_empresa():
+    engine, db = _make_db()
+    company = _company()
+    other = Company(
+        ticker="O",
+        name="Other",
+        exchange="E",
+        currency="USD",
+        company_type="standard",
+        valuation_model="standard_dcf",
+    )
+    db.add_all([company, other])
+    db.flush()
+    for year in range(2021, 2026):
+        _fact(db, other, "revenue", year, 1000)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "| FY" not in md
+    engine.dispose()
+
+
+def test_seccion_5_usa_la_serie_cuando_hay_datos():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        _fact(db, company, "revenue", year, 1000)
+        _fact(db, company, "operating_income", year, 200)
+    db.commit()
+    series = ThesisService()._history_markdown(db, company)
+    md = _render(history_markdown=series)
+    section = md.split("## 5. Histórico financiero", 1)[1].split("## 6.", 1)[0]
+    assert "| FY" in section
+    assert "pestaña «Financieros»" not in section
+    engine.dispose()
+
+
+def test_seccion_5_sin_serie_mantiene_aviso_honesto():
+    md = _render(history_markdown=None)
+    section = md.split("## 5. Histórico financiero", 1)[1].split("## 6.", 1)[0]
+    assert "sin" in section.lower() or "pendiente" in section.lower()
+    assert (
+        "Serie anual no disponible en esta corrida (pendiente); los "
+        "últimos resultados con su fuente y periodo están en la sección 4.\n" in section
+    )
+
+
+# --- G en el flujo completo: la salvedad cierra el memo generado ---
+
+
+def test_generate_deja_la_salvedad_al_final_tras_las_secciones_documentales(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import thesis_service as module
+    from app.services.red_team_service import RedTeamService
+    from app.services.thesis_evidence_service import ThesisEvidenceService
+    from app.services.thesis_graph_service import ThesisGraphService
+
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.commit()
+
+    service = ThesisService()
+    monkeypatch.setattr(ThesisEvidenceService, "collect_stored", lambda *a: {})
+    monkeypatch.setattr(module, "_prepare_thesis_experts", lambda *a, **k: None)
+    monkeypatch.setattr(module.LongTermModelService, "build", lambda *a, **k: {})
+    monkeypatch.setattr(
+        service.valuation_service,
+        "value_company",
+        lambda *a: {
+            "status": "ok",
+            "publishable": False,
+            "current_price": 80,
+            "base_value": 100,
+            "expected_value": 110,
+            "margin_of_safety": 0.2,
+            "trace": {},
+        },
+    )
+    monkeypatch.setattr(service.valuation_service, "persist_output", lambda *a, **k: None)
+    monkeypatch.setattr(
+        module.FinancialSnapshotBuilder,
+        "build",
+        lambda *a: SimpleNamespace(facts={}, excluded_present=[]),
+    )
+    audit = SimpleNamespace(
+        passed=True,
+        source_coverage_score=100,
+        unsupported_claims=[],
+        weak_claims=[],
+        data_conflicts=[],
+        required_fixes=[],
+        as_dict=lambda: {"passed": True, "source_coverage_score": 100, "unsupported_claims": 0},
+    )
+    monkeypatch.setattr(service.auditor, "audit", lambda **k: audit)
+    monkeypatch.setattr(service, "_build_claims", lambda *a: [])
+    monkeypatch.setattr(module, "retrieve_thesis_context", lambda *a: [])
+    monkeypatch.setattr(module, "maybe_deep_narrative", lambda *a, **k: None)
+    monkeypatch.setattr(ThesisGraphService, "build", lambda *a, **k: None)
+    monkeypatch.setattr(RedTeamService, "run", lambda *a, **k: None)
+
+    thesis = service.generate(db, "T", stored_evidence_only=True)
+    md = thesis.thesis_markdown
+    assert md.count("no es recomendación de inversión") == 1
+    # El cuerpo completo sobrevive al reorden del cierre (sin truncar ni perder
+    # secciones) y la salvedad es el ultimo contenido del documento.
+    assert md.startswith(f"# Tesis de {company.ticker}")
+    assert "## 22." in md
+    assert md.rstrip().endswith("haz tu propio análisis antes de decidir.")
+    salvedad_idx = md.rfind("## Salvedad")
+    assert salvedad_idx > md.find("## 22.")
+    # Las secciones documentales que se anaden tras el render van ANTES del cierre.
+    for heading in ("## 23.", "## 24."):
+        if heading in md:
+            assert md.find(heading) < salvedad_idx
+    assert "## " not in md[salvedad_idx + len("## Salvedad") :]
+    engine.dispose()
+
+
+def test_serie_historica_ordena_ascendente_aunque_la_ingesta_desordene():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in (2025, 2021, 2023, 2022, 2024):  # insercion desordenada
+        _fact(db, company, "revenue", year, 1000)
+        _fact(db, company, "operating_income", year, 200)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    pos = [md.index(f"| FY{year} |") for year in range(2021, 2026)]
+    assert pos == sorted(pos)  # salida ascendente por ejercicio
+    engine.dispose()
+
+
+def test_serie_historica_cinco_ejercicios_justos_no_avisa():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):  # exactamente el liston: 5
+        _fact(db, company, "revenue", year, 1000)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "Serie corta" not in md
+    engine.dispose()
+
+
+def test_serie_historica_limita_a_los_ultimos_diez_ejercicios():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2014, 2026):  # 12 ejercicios
+        _fact(db, company, "revenue", year, 1000)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert md.count("| FY") == 10
+    assert "FY2015" not in md and "FY2016" in md and "FY2025" in md
+    engine.dispose()
+
+
+def test_serie_historica_acepta_trimestre_nulo_vacio_y_anual():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _fact(db, company, "revenue", 2023, 1000, quarter=None)
+    _fact(db, company, "revenue", 2024, 1000, quarter="")
+    _fact(db, company, "revenue", 2025, 1000, quarter="ANNUAL")
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "| FY2023 |" in md and "| FY2024 |" in md and "| FY2025 |" in md
+    engine.dispose()
+
+
+def test_serie_historica_valores_grandes_en_formato_compacto_con_fuente_id():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        fact = _fact(db, company, "revenue", year, 3000000)
+        fact.source_id = 7
+        ebit = _fact(db, company, "operating_income", year, 1500000)
+        ebit.source_id = 7
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    # Fila exacta: compacto es-ES (no la cifra cruda), margen, moneda y fuente
+    # con id (misma fuente para ambas metricas: una sola etiqueta).
+    assert "| FY2025 | 3 M | 1,5 M | 50,0 % | USD | SEC #7 |" in md
+    engine.dispose()
+
+
+def test_serie_historica_excluye_fuentes_no_reales():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        _fact(db, company, "revenue", year, 1000)
+    # Probe del auditor: una fila "seed" mas reciente NO puede colarse.
+    _fact(db, company, "revenue", 2024, 999999, source_type="seed")
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "999.999" not in md and "999999" not in md
+    assert "| FY2024 | 1.000 |" in md  # gana el dato real
+    engine.dispose()
+
+
+def test_serie_historica_solo_fuentes_no_reales_no_inventa_tabla():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for source in ("seed", "manual", "test", "dummy", "placeholder"):
+        _fact(db, company, "revenue", 2024, 1000, source_type=source)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "| FY" not in md
+    engine.dispose()
+
+
+def test_serie_historica_aislada_por_tenant():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.commit()
+    # La siembra del otro tenant se hace con SU sesion (las escrituras
+    # cross-tenant estan prohibidas); la lectura se hace con tenant 1.
+    from sqlalchemy.orm import sessionmaker
+
+    db2 = sessionmaker(engine)()
+    db2.info["tenant_id"] = 2
+    for year in range(2021, 2026):
+        _fact(db2, company, "revenue", year, 1000, tenant_id=2)
+    db2.commit()
+    db2.close()
+    md = ThesisService()._history_markdown(db, company)  # tenant 1 en db.info
+    assert "| FY" not in md
+    engine.dispose()
+
+
+def test_serie_historica_duplicados_gana_la_fila_mas_reciente():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        _fact(db, company, "revenue", year, 1000)
+    _fact(db, company, "revenue", 2024, 2000)  # reexpresion posterior (id mayor)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "| FY2024 | 2.000 |" in md  # la ultima reexpresion es la vigente
+    engine.dispose()
+
+
+def test_serie_historica_cuatro_ejercicios_justos_avisa():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2022, 2026):  # 4 ejercicios: bajo el liston de 5
+        _fact(db, company, "revenue", year, 1000)
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "Serie corta: 4 ejercicios" in md
+    engine.dispose()
+
+
+def test_serie_historica_fuentes_distintas_por_metrica_se_declaran():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        revenue = _fact(db, company, "revenue", year, 1000)
+        revenue.source_id = 1
+        ebit = _fact(db, company, "operating_income", year, 200)
+        ebit.source_id = 2
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    assert "SEC #1 / SEC #2 (fuentes distintas)" in md
+    engine.dispose()
+
+
+def test_generate_falla_ruidosamente_si_el_render_no_cierra_con_salvedad(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from app.services import thesis_service as module
+    from app.services.red_team_service import RedTeamService
+    from app.services.thesis_evidence_service import ThesisEvidenceService
+    from app.services.thesis_graph_service import ThesisGraphService
+
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.commit()
+
+    service = ThesisService()
+    monkeypatch.setattr(ThesisEvidenceService, "collect_stored", lambda *a: {})
+    monkeypatch.setattr(module, "_prepare_thesis_experts", lambda *a, **k: None)
+    monkeypatch.setattr(module.LongTermModelService, "build", lambda *a, **k: {})
+    monkeypatch.setattr(
+        service.valuation_service,
+        "value_company",
+        lambda *a: {
+            "status": "ok",
+            "publishable": False,
+            "current_price": 80,
+            "base_value": 100,
+            "expected_value": 110,
+            "margin_of_safety": 0.2,
+            "trace": {},
+        },
+    )
+    monkeypatch.setattr(service.valuation_service, "persist_output", lambda *a, **k: None)
+    monkeypatch.setattr(
+        module.FinancialSnapshotBuilder, "build", lambda *a: SimpleNamespace(facts={}, excluded_present=[])
+    )
+    audit = SimpleNamespace(
+        passed=True,
+        source_coverage_score=100,
+        unsupported_claims=[],
+        weak_claims=[],
+        data_conflicts=[],
+        required_fixes=[],
+        as_dict=lambda: {"passed": True},
+    )
+    monkeypatch.setattr(service.auditor, "audit", lambda **k: audit)
+    monkeypatch.setattr(service, "_build_claims", lambda *a: [])
+    monkeypatch.setattr(module, "retrieve_thesis_context", lambda *a: [])
+    monkeypatch.setattr(module, "maybe_deep_narrative", lambda *a, **k: None)
+    monkeypatch.setattr(ThesisGraphService, "build", lambda *a, **k: None)
+    monkeypatch.setattr(RedTeamService, "run", lambda *a, **k: None)
+    # Regresion simulada: el render deja de cerrar con la salvedad fija.
+    monkeypatch.setattr(service, "_render_markdown", lambda *a, **k: "# Fixture\n")
+
+    with pytest.raises(RuntimeError) as excinfo:
+        service.generate(db, "T", stored_evidence_only=True)
+    assert str(excinfo.value) == (
+        "el memo renderizado no termina con la salvedad fija: "
+        "no se genera una tesis sin cierre"
+    )
+    engine.dispose()
+
+
+def test_serie_historica_unidades_distintas_declaran_y_margen_sd():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    for year in range(2021, 2026):
+        _fact(db, company, "revenue", year, 1000)
+        ebit = _fact(db, company, "operating_income", year, 200)
+        ebit.unit = "EUR"
+    db.commit()
+    md = ThesisService()._history_markdown(db, company)
+    # Monedas mezcladas: se declara y el margen queda s/d (no se inventa).
+    assert "USD/EUR (unidades distintas)" in md
+    assert "| s/d |" in md
+    engine.dispose()
