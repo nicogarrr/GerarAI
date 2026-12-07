@@ -43,6 +43,7 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
         [
             "tests/test_dca_signal_engine.py",
             "tests/test_dca_backtest.py",
+            "tests/test_dca_level_provider.py",
             "tests/test_dca_signal_service.py",
             "tests/test_mutation_gaps_dca_engine.py",
         ],

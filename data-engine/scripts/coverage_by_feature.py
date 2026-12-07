@@ -27,7 +27,7 @@ DEFAULT_JSON = ENGINE_ROOT / "htmlcov" / "coverage.json"
 # Orden = prioridad: el primer patron que encaja se queda el fichero.
 FEATURES: list[tuple[str, str]] = [
     ("impuestos (IRPF/720)", r"app/(api/routes/taxes|services/tax_|services/sale_(simulation|hypothetical))"),
-    ("DCA", r"app/services/dca_"),
+    ("DCA", r"app/services/dca_|app/services/entry_level_alerts"),
     ("cartera/tearsheet", r"app/(api/routes/portfolio|services/(portfolio_|tearsheet|ibkr_|fx_attribution|dividend_|plan_contribution|historical_stress|split_adjustment))"),
     ("divisa base/FX/unidades", r"app/(services/(price_units|number_format|number_parsing)|core/units)"),
     ("watchlist", r"app/(api/routes/watchlist|services/(watchlist|extended_quote|market_close_sync))"),
