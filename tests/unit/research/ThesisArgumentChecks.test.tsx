@@ -162,6 +162,48 @@ describe('ThesisArgumentChecks', () => {
       source_date: bull.source_date, what_to_watch: bull.what_to_watch, next_check_date: bull.next_check_date,
     });
   });
+  it('el select de estado muestra el valor que devuelve el servidor, no uno fijo', async () => {
+    mocks.list.mockResolvedValue({ ok: true, items: [bear, { ...bull, status: 'holding' }] });
+    render(<ThesisArgumentChecks ticker="TEST" />);
+    await screen.findByText(bull.argument);
+    const [forSelect, againstSelect] = screen.getAllByLabelText('Estado').slice(0, 2) as HTMLSelectElement[];
+    expect(forSelect).toHaveValue('holding');
+    expect(againstSelect).toHaveValue('no_evaluable');
+  });
+  it('avisa si el servidor degrada a no evaluable el estado pedido al cambiarlo', async () => {
+    mocks.list.mockResolvedValue({ ok: true, items: [{ ...bull, status: 'weakening' }] });
+    mocks.update.mockResolvedValue({ ok: true, items: [{ ...bull, status: 'no_evaluable' }] });
+    render(<ThesisArgumentChecks ticker="TEST" />);
+    await screen.findByText(bull.argument);
+    fireEvent.change(screen.getAllByLabelText('Estado')[0], { target: { value: 'holding' } });
+    expect(await screen.findByText(/Guardado, pero como no evaluable/)).toBeVisible();
+    expect(screen.queryByText('Estado actualizado.')).toBeNull();
+    expect(screen.getAllByLabelText('Estado')[0]).toHaveValue('no_evaluable');
+  });
+  it('avisa si el servidor degrada el estado al crear, y no avisa si lo respeta', async () => {
+    mocks.list.mockResolvedValue({ ok: true, items: [bear] });
+    mocks.create.mockResolvedValueOnce({ ok: true, items: [bear, { ...bull, id: 9, status: 'no_evaluable' }] });
+    render(<ThesisArgumentChecks ticker="TEST" />);
+    await screen.findByText(bear.argument);
+    open();
+    fireEvent.change(screen.getByLabelText('Argumento'), { target: { value: 'nuevo' } });
+    fireEvent.change(screen.getAllByLabelText('Estado').at(-1)!, { target: { value: 'holding' } });
+    submit();
+    expect(await screen.findByText(/Guardado, pero como no evaluable/)).toBeVisible();
+    mocks.create.mockResolvedValueOnce({ ok: true, items: [bear, { ...bull, id: 9 }, { ...bull, id: 10, status: 'holding' }] });
+    fireEvent.change(screen.getByLabelText('Argumento'), { target: { value: 'otro' } });
+    fireEvent.change(screen.getAllByLabelText('Estado').at(-1)!, { target: { value: 'holding' } });
+    submit();
+    expect(await screen.findByText('Argumento guardado.')).toBeVisible();
+  });
+  it('degradación en inglés', async () => {
+    mocks.list.mockResolvedValue({ ok: true, items: [bull] });
+    mocks.update.mockResolvedValue({ ok: true, items: [{ ...bull, status: 'no_evaluable' }] });
+    render(<LocaleProvider locale="en"><ThesisArgumentChecks ticker="TEST" /></LocaleProvider>);
+    await screen.findByText(bull.argument);
+    fireEvent.change(screen.getAllByLabelText('Status')[0], { target: { value: 'weakening' } });
+    expect(await screen.findByText(/Saved, but as not evaluable/)).toBeVisible();
+  });
   it('quitar llama a delete y refleja la lista nueva; el botón tiene altura táctil', async () => {
     mocks.list.mockResolvedValue({ ok: true, items: [bull] });
     mocks.remove.mockResolvedValue({ ok: true, items: [] });

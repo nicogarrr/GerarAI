@@ -126,3 +126,6 @@ data-engine/mutants/
 
 # estado local de herramientas CLI (p. ej. gh); nunca se versiona
 .local/
+
+# artefactos de scripts/typecheck.mjs
+.typecheck-*/

@@ -1763,6 +1763,7 @@
     "saving": "Guardando…",
     "save": "Guardar argumento",
     "saved": "Argumento guardado.",
+    "degraded": "Guardado, pero como no evaluable: para marcarlo como se cumple, se debilita o ha decaído faltan una prueba medible, una fuente https o una fecha válida.",
     "updated": "Estado actualizado.",
     "removed": "Argumento quitado."
   },

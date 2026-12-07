@@ -57,18 +57,18 @@ export default function ThesisArgumentChecks({ ticker }: { ticker: string }) {
     }
   };
 
-  const apply = (result: ThesisArgumentsResult, done?: string) => {
+  const apply = (result: ThesisArgumentsResult, done?: string | ((items: ThesisArgument[]) => string)) => {
     if (!result.ok) {
       setError(result.error);
       return false;
     }
     setItems(result.items);
     setError(null);
-    setMessage(done ?? null);
+    setMessage(typeof done === 'function' ? done(result.items) : (done ?? null));
     return true;
   };
 
-  const guarded = async (call: () => Promise<ThesisArgumentsResult>, done?: string) => {
+  const guarded = async (call: () => Promise<ThesisArgumentsResult>, done?: string | ((items: ThesisArgument[]) => string)) => {
     if (pending) return false;
     setPending(true);
     setMessage(null);
@@ -110,7 +110,14 @@ export default function ThesisArgumentChecks({ ticker }: { ticker: string }) {
       setError(t('research.thesisArguments.argumentRequired'));
       return;
     }
-    if (await guarded(() => createThesisArgument(ticker, toInput(form)), t('research.thesisArguments.saved'))) {
+    const before = new Set((items ?? []).map((item) => item.id));
+    const requested = form.status;
+    // El servidor puede degradar el estado pedido a «no evaluable»: se avisa en vez de decir solo «guardado».
+    const done = (next: ThesisArgument[]) => {
+      const created = next.find((item) => !before.has(item.id));
+      return created && created.status !== requested ? t('research.thesisArguments.degraded') : t('research.thesisArguments.saved');
+    };
+    if (await guarded(() => createThesisArgument(ticker, toInput(form)), done)) {
       setForm(EMPTY);
     }
   };
@@ -128,7 +135,10 @@ export default function ThesisArgumentChecks({ ticker }: { ticker: string }) {
           what_to_watch: item.what_to_watch,
           next_check_date: item.next_check_date,
         }),
-      t('research.thesisArguments.updated'),
+      (next) =>
+        next.find((row) => row.id === item.id)?.status === status
+          ? t('research.thesisArguments.updated')
+          : t('research.thesisArguments.degraded'),
     );
 
   const inputClass = 'mt-1 min-h-[44px] w-full rounded border border-gray-700 bg-gray-950 px-2 py-1.5 text-base text-gray-100 sm:min-h-0 sm:text-sm';
