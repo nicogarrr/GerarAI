@@ -32,12 +32,12 @@ export interface ThesisArgumentInput {
 const isStatus = (v: unknown): v is ArgumentStatus => ARGUMENT_STATUSES.includes(v as ArgumentStatus);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 
-/** Solo enlaces https: un javascript: o http: del backend nunca llega a un href. */
+/** Solo enlaces https (new URL ya rechaza «https://» sin host): un javascript: o http: del backend nunca llega a un href. */
 export function safeHttpsUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname ? value : null;
+    return url.protocol === 'https:' ? value : null;
   } catch {
     return null;
   }
