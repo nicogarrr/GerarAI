@@ -6,7 +6,7 @@ no se inventen: salen del `valuation_basis` o se declaran como desconocidas.
 
 from __future__ import annotations
 
-import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,15 +18,17 @@ from app.core.database import _scope_tenant_queries
 from app.models import Company, Tenant, ThesisVersion
 from app.models.entities import Base
 
-SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "blocked_theses_report.py"
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    # mutmut exige importar el script por su ruta de paquete (scripts.blocked_theses_report)
+    sys.path.insert(0, str(ROOT))
+
+from scripts import blocked_theses_report  # noqa: E402
 
 
 @pytest.fixture
 def script():
-    spec = importlib.util.spec_from_file_location("blocked_theses_report_under_test", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return blocked_theses_report
 
 
 @pytest.fixture
@@ -227,6 +229,60 @@ def _drivers_basis(blocking, block_publication=False, reason=None):
             "blocking": blocking,
         },
     }
+
+
+def test_missing_inputs_conserva_los_valores_exactos(script):
+    """str(item) -> str(None) no puede pasar: la lista conserva cada nombre."""
+    basis = {"insufficient_signature": {"missing_inputs": ["shares_diluted", "net_debt", "  "]}}
+    assert script._missing_inputs(basis) == ["shares_diluted", "net_debt"]
+
+
+def test_drivers_advisory_fallback_nombre_item_plano_y_dedup(script):
+    """Sin driver_key cae al name; un item no dict usa su texto; sin duplicados."""
+    drivers = {
+        "block_publication": False,
+        "blocking": [
+            {"name": "Sin flujo de caja"},
+            "driver-plano",
+            {"driver_key": "repetido"},
+            {"driver_key": "repetido"},
+        ],
+    }
+    assert script._drivers_advisory({"value_drivers": drivers}) == [
+        "Sin flujo de caja",
+        "driver-plano",
+        "repetido",
+    ]
+
+
+def test_action_for_prefijos_y_texto_exacto(script):
+    assert (
+        script._action_for("fx_rate:EURUSD")
+        == "ingerir el tipo de cambio del par (llega con la ingesta FX/ECB)"
+    )
+    assert (
+        script._action_for("segment_energy_operating_metric")
+        == "ingerir la métrica operativa del segmento con fuente"
+    )
+    assert (
+        script._action_for("segment_energy_valuation_multiple")
+        == "aportar el múltiplo de valoración del segmento con fuente"
+    )
+    assert script._action_for("segment_energy_pe_ratio") is None
+    assert script._action_for("otro_operating_metric") is None
+    assert script._action_for("clave_sin_mapear") is None
+
+
+def test_drivers_advisory_incluye_blocker_sin_duplicar(script):
+    basis = {
+        "value_drivers": {
+            "blocking": [{"driver_key": "margen"}],
+            "blocker": "Impulsores materiales sin tratar",
+        }
+    }
+    assert script._drivers_advisory(basis) == ["margen", "Impulsores materiales sin tratar"]
+    basis_dup = {"value_drivers": {"blocking": [{"driver_key": "margen"}], "blocker": "margen"}}
+    assert script._drivers_advisory(basis_dup) == ["margen"]
 
 
 def test_driver_blocks_son_dicts_y_advisory_nunca_causa(world):
