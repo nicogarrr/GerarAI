@@ -6,12 +6,12 @@ from decimal import Decimal
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.routes import companies as companies_module
-from app.core.database import get_db
+from app.core.database import _scope_tenant_queries, get_db
 from app.models.entities import Base, Company, FinancialFact, Tenant
 from app.services.red_flags_service import compute_red_flags
 
@@ -250,6 +250,48 @@ def test_red_flags_route_no_filtra_facts_de_otro_tenant():
     own = compute_red_flags(db2, company)
     assert own["summary"]["alertas"] >= 1
     db2.close()
+    engine.dispose()
+
+
+def test_red_flags_aislamiento_sin_listener_capa_explicita_sola():
+    """Nota A2 (#7096): el test de ruta fija listener + filtro explicito
+    combinados. Este desactiva el listener do_orm_execute y verifica que la
+    capa explicita (tenant_filters en la query del servicio) basta sola."""
+    engine, db = _make_db()
+    db.add(Tenant(id=2, external_id="t2"))
+    company = _company(db)
+    db.commit()
+    db2 = sessionmaker(engine)()
+    db2.info["tenant_id"] = 2
+    for metric, (value_t, value_prev) in {
+        "net_income": (80, 70),
+        "operating_cash_flow": (100, 90),
+        "total_assets": (1200, 1100),
+        "revenue": (1000, 900),
+        "gross_profit": (300, 315),
+    }.items():
+        for year, value in ((2025, value_t), (2024, value_prev)):
+            db2.add(
+                FinancialFact(
+                    tenant_id=2,
+                    company_id=company.id,
+                    metric=metric,
+                    value=Decimal(str(value)),
+                    unit="USD",
+                    period=f"FY{year}",
+                    fiscal_year=year,
+                    source_type="SEC",
+                )
+            )
+    db2.commit()
+    db2.close()
+    event.remove(Session, "do_orm_execute", _scope_tenant_queries)
+    try:
+        payload = compute_red_flags(db, company)
+        assert payload["summary"]["alertas"] == 0
+        assert payload["summary"]["sin_datos"] == payload["summary"]["total"]
+    finally:
+        event.listen(Session, "do_orm_execute", _scope_tenant_queries)
     engine.dispose()
 
 
