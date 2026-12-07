@@ -91,6 +91,27 @@ def test_insufficient_latest_valuation_is_missing_not_stale(db):
     assert "margen_seguridad" not in obs.get(uber.id, {})
 
 
+def test_quema_latest_valuation_is_missing_not_stale(db):
+    """quema_de_caja es un veredicto con margen None: no alimenta el margen
+    de seguridad aunque una corrida final anterior tuviera cifra."""
+    uber = _company(db, "UBERQ")
+    _valuation(db, uber, version=1, status="final", mos=0.4)
+    _valuation(db, uber, version=2, status="quema_de_caja", mos=None)
+    scm._margin_cache.clear()
+    obs = context_observations(db, {"margen_seguridad"})
+    assert "margen_seguridad" not in obs.get(uber.id, {})
+
+
+def test_any_margin_of_safety_ignores_quema_de_caja(db):
+    """El flag «hay margen en el universo» no lo levanta una quema_de_caja."""
+    quema = _company(db, "QUEM1")
+    _valuation(db, quema, version=1, status="quema_de_caja", mos=None)
+    assert not scm._any_margin_of_safety(db)
+    final_co = _company(db, "FINL1")
+    _valuation(db, final_co, version=1, status="final", mos=0.3)
+    assert scm._any_margin_of_safety(db)
+
+
 def test_thesis_flags_are_one_or_zero(db):
     a, b, c = _company(db, "AAA"), _company(db, "BBB"), _company(db, "CCC")
     _thesis(db, a, "published")

@@ -505,3 +505,19 @@ def test_position_fragment_names_expected_value_when_margin_comes_from_it():
     assert "valor esperado de 365.00" in fragments["valoracion_posicion"]
     assert "margen de seguridad del -31,0 %" in fragments["valoracion_posicion"]
     assert "escenario base" not in fragments["valoracion_posicion"]
+
+
+def test_quema_de_caja_caveat_es_veredicto_no_hueco():
+    """La narrativa de una tesis quema_de_caja nombra el veredicto del motor;
+    no lo maquilla de «faltan datos» y no fabrica margen de seguridad."""
+    valuation = {
+        "status": "quema_de_caja",
+        "missing_inputs": ["non_negative_fcf_margin"],
+        "trace": {"reason": "Quema de caja: margen FCF reportado -15.46 %; no publicamos rango."},
+    }
+    fragments = narrative._fragment_templates(_company(), valuation, [])
+    caveat = fragments["caveat_insufficient"]
+    assert "Quema de caja" in caveat
+    assert "faltan" not in caveat
+    assert "valoracion_posicion" not in fragments
+    assert "expectativas_mercado" not in fragments

@@ -108,6 +108,14 @@ def _fragment_templates(
             f"Tesis provisional de {company.ticker}: faltan {missing}; "
             "ningún valor justo debe considerarse fiable hasta completar las fuentes."
         )
+    elif status == "quema_de_caja":
+        # Veredicto con dato reportado: no es un hueco de fuentes, es la cifra.
+        reason = (valuation.get("trace") or {}).get("reason") or (
+            "quema de caja (margen FCF reportado negativo)"
+        )
+        fragments["caveat_insufficient"] = (
+            f"{company.ticker}: {reason} GerarAI no publica valor justo para esta empresa."
+        )
 
     price = valuation.get("current_price")
     base = valuation.get("base_value")

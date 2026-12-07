@@ -16,7 +16,9 @@ def test_future_margin_target_is_not_used_in_historical_dcf(db):
     ctx = ValuationContext(db=db, company=company, snapshot=_Snap(VALUES), current_price=15.,
                            engine_key="standard_dcf", as_of=date(2020, 1, 1))
     out = StandardDCFEngine().value(ctx)
-    assert out["status"] == "insufficient_data"
+    # El rechazo sigue produciendose (el objetivo futuro no se usa); desde
+    # 7-dic-2026 ese veredicto tiene estado propio, no insufficient_data.
+    assert out["status"] == "quema_de_caja"
     assert "non_negative_fcf_margin" in out["missing_inputs"]
 
 

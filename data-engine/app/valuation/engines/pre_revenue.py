@@ -433,23 +433,24 @@ class PreRevenueScenarioEngine(ValuationEngine):
                 context,
                 missing=["non_negative_fcf_margin"],
                 reason=(
-                    "Quema de caja: en el último ejercicio la empresa consumió "
-                    f"caja (margen FCF {margin * 100:.2f} %). Un modelo de "
-                    "descuento de flujos sobre caja negativa daría un valor "
-                    "por acción menor que cero, y el capital propio no vale "
-                    "menos de cero: no publicamos rango de valoración. Para "
-                    "valorarla haría falta un margen FCF normalizado con "
-                    "fuente, o tratarla como empresa pre-beneficio con "
-                    "escenarios."
+                    "Quema de caja: no hay FCF reportado y el único margen "
+                    f"disponible (inferido, con fuente) es {margin * 100:.2f} %, "
+                    "no positivo. Un modelo de descuento de flujos sobre caja "
+                    "negativa daría un valor por acción menor que cero, y el "
+                    "capital propio no vale menos de cero: no publicamos rango "
+                    "de valoración. Para valorarla haría falta un margen FCF "
+                    "normalizado con fuente, o tratarla como empresa "
+                    "pre-beneficio con escenarios."
                 ),
                 status=QUEMA_DE_CAJA,
                 # Aqui el margen <= 0 solo puede venir de un objetivo INFERIDO:
                 # un margen/FCF reportado no positivo ya salio por
                 # _reported_non_positive_fcf (arriba) con su propio veredicto.
+                # La traza lo nombra como lo que es: inferred, nunca reported.
                 input_source="inferred_inputs",
                 extra_trace={
-                    "reported_fcf_margin": float(margin),
-                    "reported_fcf_margin_unit": "decimal",
+                    "inferred_fcf_margin": float(margin),
+                    "inferred_fcf_margin_unit": "decimal",
                 },
             )
 

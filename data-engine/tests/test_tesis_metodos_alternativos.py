@@ -63,7 +63,9 @@ def _dcf(db, company):
 
 def test_dcf_estandar_con_quema_de_caja_sin_objetivo_sigue_sin_cifra(db):
     out = _dcf(db, _company(db))
-    assert out["status"] == "insufficient_data"
+    # 7-dic-2026: el rechazo por margen reportado negativo es el veredicto
+    # quema_de_caja (estado propio), no un insufficient_data generico.
+    assert out["status"] == "quema_de_caja"
     assert "non_negative_fcf_margin" in out["missing_inputs"]
 
 
@@ -145,6 +147,50 @@ def test_prepara_objetivo_inferido_solo_si_hace_falta(monkeypatch, db):
     # segunda vez: ya hay objetivo valido, no se gasta otra llamada
     again = tii.prepare_missing_inputs(db, company)
     assert again["fcf_margin_target"] == "ya_inferido" and len(calls) == 1
+
+
+def test_prepara_objetivo_inferido_tambien_para_quema_de_caja(monkeypatch, db):
+    """7-dic-2026: la quema reportada no se convierte en tesis de valoracion,
+    pero la convergencia se ofrece con un margen normalizado CON FUENTE: la
+    inferencia del objetivo se intenta igual que con insufficient_data."""
+    company = _company(db)
+    calls = []
+
+    async def fake_infer(db, ticker, *, input_key, **kwargs):
+        calls.append((ticker, input_key))
+        return InferredInputService().create(db, company, input_key="fcf_margin", value=Decimal("0.12"),
+                                             base=BASE, source_urls=URLS)
+
+    import app.services.inferred_input_llm_service as llm
+    import app.valuation.engines.base as base
+
+    monkeypatch.setattr(llm, "infer_input", fake_infer)
+    monkeypatch.setattr(base, "traceable_wacc", lambda db, company, **k: 0.08)
+    monkeypatch.setattr(tii, "refresh_fmp_for_cross_check", lambda db, company: "sin_clave")
+    monkeypatch.setattr(tii, "_prepare_sector_inputs", lambda db, company, valuation: "no_aplica")
+    monkeypatch.setattr(vs, "ValuationService", lambda: _FakeValuation(
+        {"status": "quema_de_caja", "missing_inputs": ["non_negative_fcf_margin"]}))
+    out = tii.prepare_missing_inputs(db, company)
+    assert calls == [("RED", "fcf_margin")]
+    assert out["fcf_margin_target"]["status"] == "inferido"
+
+
+def test_prepara_no_infiere_en_quema_de_caja_si_no_falta_el_margen(monkeypatch, db):
+    """Quema de caja con el margen ya resuelto (falta otra cosa): no aplica."""
+    company = _company(db)
+    import app.services.inferred_input_llm_service as llm
+    import app.valuation.engines.base as base
+
+    async def boom(*a, **k):
+        raise AssertionError("no debe llamarse")
+
+    monkeypatch.setattr(llm, "infer_input", boom)
+    monkeypatch.setattr(base, "traceable_wacc", lambda db, company, **k: 0.08)
+    monkeypatch.setattr(tii, "refresh_fmp_for_cross_check", lambda db, company: "sin_clave")
+    monkeypatch.setattr(tii, "_prepare_sector_inputs", lambda db, company, valuation: "no_aplica")
+    monkeypatch.setattr(vs, "ValuationService", lambda: _FakeValuation(
+        {"status": "quema_de_caja", "missing_inputs": ["net_debt"]}))
+    assert tii.prepare_missing_inputs(db, company)["fcf_margin_target"] == "no_aplica"
 
 
 def test_prepara_no_llama_al_modelo_si_no_falta_el_margen(monkeypatch, db):

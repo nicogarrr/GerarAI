@@ -49,12 +49,13 @@ REPORTED_REASON = (
 # Veredicto exacto del rechazo por margen derivado no positivo sin dato
 # reportado (_value_ordinary, margen inferido): defensivo, mismo criterio.
 DERIVED_REASON = (
-    "Quema de caja: en el último ejercicio la empresa consumió caja "
-    "(margen FCF -5.00 %). Un modelo de descuento de flujos "
-    "sobre caja negativa daría un valor por acción menor que cero, y el "
-    "capital propio no vale menos de cero: no publicamos rango de "
-    "valoración. Para valorarla haría falta un margen FCF normalizado "
-    "con fuente, o tratarla como empresa pre-beneficio con escenarios."
+    "Quema de caja: no hay FCF reportado y el único margen disponible "
+    "(inferido, con fuente) es -5.00 %, no positivo. Un modelo de "
+    "descuento de flujos sobre caja negativa daría un valor por acción "
+    "menor que cero, y el capital propio no vale menos de cero: no "
+    "publicamos rango de valoración. Para valorarla haría falta un "
+    "margen FCF normalizado con fuente, o tratarla como empresa "
+    "pre-beneficio con escenarios."
 )
 
 
@@ -129,10 +130,12 @@ def test_derived_non_positive_margin_without_reported_figure(monkeypatch):
     assert result["publishable"] is False
     assert "non_negative_fcf_margin" in result["missing_inputs"]
     assert result["trace"]["reason"] == DERIVED_REASON
-    # El margen aqui es INFERIDO (sin dato reportado): la traza lo declara.
+    # El margen aqui es INFERIDO (sin dato reportado): la traza lo declara
+    # con su nombre (inferred_), nunca como dato reportado.
     assert result["trace"]["input_source"] == "inferred_inputs"
-    assert result["trace"]["reported_fcf_margin"] == -0.05
-    assert result["trace"]["reported_fcf_margin_unit"] == "decimal"
+    assert result["trace"]["inferred_fcf_margin"] == -0.05
+    assert result["trace"]["inferred_fcf_margin_unit"] == "decimal"
+    assert "reported_fcf_margin" not in result["trace"]
     for field in ("bear_value", "base_value", "bull_value", "expected_value", "margin_of_safety"):
         assert result[field] is None, field
 

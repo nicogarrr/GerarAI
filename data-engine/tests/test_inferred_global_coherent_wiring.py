@@ -211,7 +211,9 @@ def test_reported_non_positive_fcf_blocks_both_paths(engine, coherent, reported)
         for key in ("bear_value", "base_value", "bull_value", "expected_value"):
             value = result[key]
             assert value is None or value > 0
-        if result["status"] == "insufficient_data":
+        # 7-dic-2026: el rechazo por dato reportado no positivo tiene estado
+        # propio (quema_de_caja); se trata como el N/D de siempre.
+        if result["status"] in ("insufficient_data", "quema_de_caja"):
             assert "non_negative_fcf_margin" in result["missing_inputs"]
             assert result.get("trace", {}).get("inferred_inputs", []) == []
         else:

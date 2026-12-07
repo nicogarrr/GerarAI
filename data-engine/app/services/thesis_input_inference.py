@@ -28,6 +28,11 @@ logger = logging.getLogger(__name__)
 
 NEEDS_FCF_TARGET = frozenset({"non_negative_fcf_margin", "normalized_fcf_or_fcf_margin"})
 
+# 7-dic-2026: la quema reportada NO se convierte en tesis de valoracion, pero
+# la convergencia se ofrece cuando el margen normalizado viene CON FUENTE, asi
+# que la inferencia del objetivo se intenta igual que con insufficient_data.
+_INFERABLE_STATUSES = frozenset({"insufficient_data", "quema_de_caja"})
+
 
 FMP_FRESH_DAYS = 7
 
@@ -124,7 +129,7 @@ def prepare_missing_inputs(db: Session, company: Company) -> dict[str, Any]:
         db.rollback()  # value_company solo lee; no arrastrar la tx a la llamada LLM
         out["sector_inputs"] = _prepare_sector_inputs(db, company, valuation)
         missing = set(valuation.get("missing_inputs") or [])
-        if valuation.get("status") != "insufficient_data" or not (missing & NEEDS_FCF_TARGET):
+        if valuation.get("status") not in _INFERABLE_STATUSES or not (missing & NEEDS_FCF_TARGET):
             out["fcf_margin_target"] = "no_aplica"
             return out
         if InferredInputService().latest_valid(db, company.id, "fcf_margin") is not None:

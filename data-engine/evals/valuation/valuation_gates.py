@@ -49,7 +49,7 @@ RESULT_CONTRACT_KEYS = (
     "trace",
 )
 
-VALID_STATUSES = ("ok", "partial", "insufficient_data")
+VALID_STATUSES = ("ok", "partial", "insufficient_data", "quema_de_caja")
 
 # Motores cuyo valor es EV - net_debt, es decir los que TIENEN puente de equity
 # donde un net_debt desconocido podria colarse como 0. bank e insurer NO lo tienen:
@@ -538,14 +538,16 @@ def gate_no_sign_flip_on_negative_fcf(case: dict) -> dict:
         )
     problems: list[str] = []
     if engine == "standard_dcf":
-        if artifact.get("status") != "insufficient_data":
+        # La quema reportada se niega con veredicto propio (quema_de_caja)
+        # o con insuficiencia; ambos son negacion, nunca una cifra.
+        if artifact.get("status") not in ("insufficient_data", "quema_de_caja"):
             problems.append(f"quema de caja ({margin:.4f}) publicada como status={artifact.get('status')!r}")
         if "non_negative_fcf_margin" not in (artifact.get("missing_inputs") or []):
             problems.append("falta el motivo non_negative_fcf_margin")
         for key in VALUE_KEYS:
             if artifact.get(key) is not None:
                 problems.append(f"{key} publicado sobre una quema: {_fmt(artifact.get(key))}")
-    elif engine == "pre_revenue" and artifact.get("status") == "insufficient_data":
+    elif engine == "pre_revenue" and artifact.get("status") in ("insufficient_data", "quema_de_caja"):
         # Contrato actual: la quema se niega (cualquier motivo de insuficiencia
         # vale), no se publica valor por accion.
         for key in VALUE_KEYS:

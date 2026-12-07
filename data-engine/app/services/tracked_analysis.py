@@ -349,7 +349,9 @@ def _insufficient_with_new_data(db: Session, tenant) -> list[str]:
     latest: dict[int, object] = {}
     for company_id, status, created, _version in rows:
         if company_id not in latest:
-            latest[company_id] = created if status == "insufficient_data" else None
+            # quema_de_caja tambien se recalcula cuando llegan facts nuevos
+            # (la empresa puede haber dejado de quemar caja).
+            latest[company_id] = created if status in ("insufficient_data", "quema_de_caja") else None
     pending = {cid: created for cid, created in latest.items() if created is not None}
     if not pending:
         return []

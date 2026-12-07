@@ -511,3 +511,29 @@ def test_insuficiente_con_dos_hechos_cuenta_el_mas_reciente(monkeypatch):
         db.commit()
         assert tracked._insufficient_with_new_data(db, 1) == ['BOTH']
     engine.dispose()
+
+
+def test_quema_de_caja_con_facts_nuevos_se_recalcula():
+    """Un veredicto quema_de_caja se reintenta cuando llegan facts nuevos:
+    la empresa puede haber dejado de quemar caja."""
+    from datetime import timedelta
+
+    from app.models import FinancialFact
+
+    engine = create_engine('sqlite:///:memory:')
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Tenant(id=1, external_id='t1'))
+        db.commit()
+        db.info.update(tenant_id=1, user_id='u1')
+        quema = _company(db, 'QUMA')
+        final = _company(db, 'FINL')
+        _thesis(db, quema, 'quema_de_caja', 5)
+        _thesis(db, final, 'final', 5)
+        now = datetime.now(UTC)
+        for c in (quema, final):
+            db.add(FinancialFact(tenant_id=1, company_id=c.id, metric='m', value=1, unit='USD',
+                                 period='FY', updated_at=now - timedelta(days=1)))
+        db.commit()
+        assert tracked._insufficient_with_new_data(db, 1) == ['QUMA']
+    engine.dispose()
