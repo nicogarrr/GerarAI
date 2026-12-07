@@ -625,7 +625,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                     </label>
                     <Input
                         autoComplete="off"
-                        className="mt-2 h-10 w-full"
+                        className="mt-2 h-10 w-full max-sm:h-11"
                         data-testid="kg-search"
                         id="knowledge-graph-search"
                         onChange={(event) => setQuery(event.target.value)}
