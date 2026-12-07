@@ -70,6 +70,17 @@ def test_states_counts_and_order(setup):
     assert never_row["last_reviewed_at"] is None
     old_row = next(c for c in out["claims"] if c["claim_id"] == old.id)
     assert old_row["age_basis"] == "last_reviewed_at" and old_row["age_days"] == 400
+    assert old_row["last_reviewed_at"] == (NOW - timedelta(days=400)).isoformat()
+    fresh_row = next(c for c in out["claims"] if c["claim_id"] == fresh.id)
+    assert fresh_row["last_reviewed_at"] == (NOW - timedelta(days=5)).isoformat()
+
+
+def test_claim_status_is_exposed_as_stored(setup):
+    db, company = setup
+    a = claim(setup, "una", reviewed_days=1, status="contradicted")
+    b = claim(setup, "otra", reviewed_days=2, status="verified")
+    got = {c["claim_id"]: c["status"] for c in build_claim_freshness(db, company, now=NOW)["claims"]}
+    assert got == {a.id: "contradicted", b.id: "verified"}
 
 
 def test_threshold_boundary_is_inclusive(setup):
