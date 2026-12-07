@@ -50,18 +50,22 @@ class DataSourceStatus:
     # fail-open: sin Redis ejecuta la funcion, no hay LRU en memoria).
     fallback_automatic: bool = False
     response_time_ms: float = 0.0
+    # Instante (perf_counter) en que salio la unica sonda de HALF_OPEN; None si no hay.
+    probe_started: float | None = field(default=None, repr=False, compare=False)
     _transition_lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def record_success(self, elapsed_ms: float = 0.0) -> None:
         with self._transition_lock:
             self.consecutive_failures = 0
             self.state = CircuitState.CLOSED
+            self.probe_started = None
             self.last_checked_at = datetime.now(UTC).isoformat()
             self.response_time_ms = elapsed_ms
 
     def record_failure(self, error: str) -> None:
         with self._transition_lock:
             self.consecutive_failures += 1
+            self.probe_started = None
             self.last_failure_time = time.perf_counter()
             self.last_checked_at = datetime.now(UTC).isoformat()
             if self.consecutive_failures >= self.failure_threshold:
@@ -82,13 +86,40 @@ class DataSourceStatus:
                 )
 
     def can_attempt(self) -> bool:
+        """CLOSED: si. OPEN: no hasta el enfriamiento. HALF_OPEN: UNA sola sonda.
+
+        Al vencer el enfriamiento pasa una llamada (la sonda); las demas, hasta
+        que la sonda responda (record_success/record_failure/record_reachable),
+        siguen en "no". Si la sonda muere sin informar (cancelada, timeout), tras
+        otro enfriamiento sale una nueva: el circuito no se queda cerrado a cal y canto.
+        """
         with self._transition_lock:
+            now = time.perf_counter()
             if self.state == CircuitState.OPEN:
-                if time.perf_counter() - self.last_failure_time > self.cooldown_seconds:
+                if now - self.last_failure_time > self.cooldown_seconds:
                     self.state = CircuitState.HALF_OPEN
+                    self.probe_started = now
+                    return True
+                return False
+            if self.state == CircuitState.HALF_OPEN:
+                if self.probe_started is None or now - self.probe_started > self.cooldown_seconds:
+                    self.probe_started = now
                     return True
                 return False
             return True
+
+    def record_reachable(self) -> None:
+        """La fuente respondio (p. ej. 400/404 por un simbolo): cierra un HALF_OPEN.
+
+        No es un exito de datos: no toca el contador de fallos en CLOSED, para que
+        un 404 intercalado no borre una racha de 429.
+        """
+        with self._transition_lock:
+            if self.state == CircuitState.HALF_OPEN:
+                self.consecutive_failures = 0
+                self.state = CircuitState.CLOSED
+                self.probe_started = None
+                self.last_checked_at = datetime.now(UTC).isoformat()
 
     def _health_status(self) -> str:
         if self.last_checked_at is None:
