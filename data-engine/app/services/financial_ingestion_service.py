@@ -306,7 +306,8 @@ TOTAL_DEBT_CONCEPTS: tuple[str, ...] = tuple(dict.fromkeys(
 #    estándar (CurrentAssets, CurrentLiabilities, RetainedEarnings, Goodwill, IntangibleAssetsOtherThanGoodwill,
 #    AdjustmentsForSharebasedPayments): TSM y CNQ ya tienen Z de Altman y la señal de liquidez del F-score.
 # 24: conceptos US GAAP incidentales sin métricas no bloquean estados IFRS.
-SEC_INGESTION_RULES_VERSION = 24
+# 25 (7-dic-2026): partidas no recurrentes etiquetadas (reestructuracion, deterioros, venta de negocio).
+SEC_INGESTION_RULES_VERSION = 25
 
 SEC_METRIC_MAP: list[tuple[str, list[str], str]] = [
     # Arrendadores (REIT): su ingreso principal es el del arrendamiento (ASC 842),
@@ -390,6 +391,13 @@ SEC_METRIC_MAP: list[tuple[str, list[str], str]] = [
     # (Camden FY2025: GainLossOnDispositionOfAssets 260,9 M$ → FFO = 384,5 + 611,0 − 260,9 = 734,6 M$).
     ("gain_on_sale_real_estate", ["GainsLossesOnSalesOfInvestmentRealEstate", "GainLossOnSaleOfProperties",
                                   "GainLossOnDispositionOfAssets", "GainLossOnDispositionOfAssets1"],             "USD"),
+    # Partidas no recurrentes que el emisor ETIQUETA (no se infiere ninguna): cargos
+    # de reestructuracion y deterioros (gasto, positivo) y plusvalia/minusvalia por
+    # venta de un negocio (con signo). Las lee non_recurring_service.
+    ("restructuring_charges", ["RestructuringCharges"],                                                              "USD"),
+    ("goodwill_impairment", ["GoodwillImpairmentLoss"],                                                              "USD"),
+    ("asset_impairment", ["AssetImpairmentCharges", "ImpairmentOfLongLivedAssetsHeldForUse"],                        "USD"),
+    ("gain_on_sale_business", ["GainLossOnSaleOfBusiness", "GainLossOnDispositionOfBusiness"],                       "USD"),
     # Puente EV -> equity del DCF: patrimonio de minoritarios (NCI) y valor de
     # las preferentes. Saldos de balance (instantes).
     ("minority_interest", ["MinorityInterest"],                                                                     "USD"),
