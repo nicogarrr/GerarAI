@@ -332,9 +332,9 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
     );
     const mk = (over: Partial<IrCall>): IrCall => ({ date: '2026-08-10', time: '17:00', tz: 'America/New_York', quote: 'q', source: 'https://x.test', ...over });
 
-    it('hay 11 llamadas con hora declarada y ninguna de BWMX/JOE (hora de publicacion, no de llamada)', () => {
-        expect(calls).toHaveLength(11);
-        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'FFH.TO', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB']);
+    it('hay 12 llamadas con hora declarada y ninguna de BWMX/JOE (hora de publicacion, no de llamada)', () => {
+        expect(calls).toHaveLength(12);
+        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB']);
         expect(IR_REGISTRY.BWMX.events.some((e) => e.call)).toBe(false);
         expect(IR_REGISTRY.JOE.events.some((e) => e.call)).toBe(false);
     });
@@ -364,6 +364,7 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
         expect(at('REXR', '2026-10-23')).toBe('2026-10-23T15:00:00.000Z');
         expect(at('AMRZ', '2026-10-29')).toBe('2026-10-29T12:30:00.000Z');
         expect(at('FFH.TO', '2026-11-04')).toBe('2026-11-04T13:30:00.000Z');
+        expect(at('FRPH', '2026-11-05')).toBe('2026-11-05T14:00:00.000Z');
     });
     it('la fecha del evento (clave de emparejamiento) no se toca: REXR 22-oct con llamada el 23, AMRZ 28 con llamada el 29, FFH.TO 3-nov con llamada el 4', () => {
         expect(irLinksFor('REXR', '2026-10-22')?.eventPage).not.toBeNull();
@@ -385,5 +386,17 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
         expect(callInstantUtc(mk({ date: '2026-11-01', time: '01:30' }))).toBeNull(); // ambigua (otono EE. UU.)
         expect(callInstantUtc(mk({ date: '2026-03-08', time: '03:30' }))).toBe('2026-03-08T07:30:00.000Z');
         expect(callInstantUtc(mk({ date: '2026-11-01', time: '02:30' }))).toBe('2026-11-01T07:30:00.000Z');
+    });
+});
+
+describe('FRPH: comunicado 4-nov tras cierre, llamada 5-nov 9:00 ET (patron REXR)', () => {
+    it('la clave del evento es la fecha del comunicado (la del calendario) y la llamada va en call', () => {
+        expect(irLinksFor('FRPH', '2026-11-04')?.eventPage?.url).toBe('https://investors.frpdev.com/quarterly-reports');
+        expect(irLinksFor('FRPH', '2026-11-05')?.eventPage).toBeNull();
+        const ev = IR_REGISTRY.FRPH.events[0];
+        expect(ev.date).toBe('2026-11-04');
+        expect(ev.call).toMatchObject({ date: '2026-11-05', time: '09:00', tz: 'America/New_York' });
+        expect(ev.call?.quote).toBe('The Company will host a conference call on Thursday, November 5, 2026, at 9:00 a.m. (ET).');
+        expect(ev.call?.source).toBe('https://www.accessnewswire.com/newsroom/en/real-estate/frp-holdings-inc.-reports-fiscal-2026-third-quarter-results-1246557');
     });
 });
