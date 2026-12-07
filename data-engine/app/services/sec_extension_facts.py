@@ -116,9 +116,6 @@ def _index_entries(index: bytes | str) -> list[tuple[str, int | None]]:
     return out
 
 
-def _index_items(index: bytes | str) -> list[str]:
-    return [name for name, _size in _index_entries(index)]
-
 
 #: Tope de bytes de un documento HTML del filing que se lee buscando la tabla (BN 40-F 2025: 6,5 MB).
 HTML_DOC_MAX_BYTES = 20_000_000

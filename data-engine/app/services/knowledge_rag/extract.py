@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import os
 import re
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -90,16 +89,6 @@ def extract_file(
         raise ExtractionError("docling returned no document")
     return sections_from_docling(doc)
 
-
-def extract_bytes(content: bytes, filename: str, **kwargs: Any) -> ExtractedDocument:
-    suffix = Path(filename).suffix.lower() or ".bin"
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
-        handle.write(content)
-        tmp = Path(handle.name)
-    try:
-        return extract_file(tmp, **kwargs)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def extract_plain_text(text: str) -> ExtractedDocument:

@@ -25,9 +25,7 @@ from app.models import (
     Company,
     CorporateAction,
     FinancialFact,
-    MarketPrice,
     NewsEvent,
-    Position,
     ThesisChange,
 )
 from app.services.company_framework import CompanyFramework, resolve_company_framework
@@ -163,41 +161,6 @@ def _date_value(value: Any) -> str | None:
     return str(value)
 
 
-def _current_price_with_date(
-    db: Session, company_id: int
-) -> tuple[float | None, str | None, str | None]:
-    """Return ``(price, as_of, source)`` for the company's current quote.
-
-    ``MarketPrice`` is the quote table and is preferred, ordered by date. The
-    portfolio ``Position.market_price`` is only a holding mark: consulting it
-    first (and without an ORDER BY, so non-deterministically when the company
-    sits in several portfolios) made the reverse DCF answer "the current price
-    requires 3% growth" off a three-year-old purchase price instead of today's
-    close.
-    """
-    market = db.scalar(
-        select(MarketPrice)
-        .where(MarketPrice.company_id == company_id)
-        .order_by(desc(MarketPrice.date))
-        .limit(1)
-    )
-    if market is not None:
-        close = _float(market.close)
-        if close is not None and close > 0:
-            return close, _date_value(market.date), "market_price"
-
-    position = db.scalar(
-        select(Position)
-        .where(Position.company_id == company_id, Position.market_price.is_not(None))
-        .order_by(desc(Position.updated_at))
-        .limit(1)
-    )
-    if position is not None:
-        mark = _float(position.market_price)
-        if mark is not None and mark > 0:
-            return mark, _date_value(position.as_of), "position_mark_fallback"
-    return None, None, None
-
 
 def _unique_ids(*facts: FinancialFact | None, ids: list[int] | None = None) -> list[int]:
     result = list(ids or [])
@@ -318,12 +281,6 @@ def _split_events(db: Session, company_id: int) -> list[CorporateAction]:
         .order_by(CorporateAction.effective_date)
     ))
 
-
-def _period_end_date(fact: FinancialFact) -> date | None:
-    try:
-        return date.fromisoformat((fact.period or "").split(":")[0])
-    except ValueError:
-        return None
 
 
 @dataclass(frozen=True)

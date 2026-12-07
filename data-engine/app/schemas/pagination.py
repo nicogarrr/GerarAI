@@ -1,21 +1,11 @@
 """Common pagination models for API endpoints."""
 
-from typing import Annotated, Generic, TypeVar
+from typing import Generic, TypeVar
 
-from fastapi import Query
 from pydantic import BaseModel, Field
 
 T = TypeVar("T")
 
-
-class PaginationParams(BaseModel):
-    """Query parameters for pagination.
-    
-    Default page size is 20 items. Maximum varies by endpoint based on response size.
-    """
-    
-    page: Annotated[int, Query(ge=1)] = 1
-    page_size: Annotated[int, Query(ge=1, le=200)] = 20
 
 
 class PageInfo(BaseModel):

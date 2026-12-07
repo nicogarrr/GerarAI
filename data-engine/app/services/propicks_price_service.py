@@ -731,32 +731,6 @@ def latest_run_passed_companies(db: Session, *, limit: int = 500) -> list[Compan
     return list(rows)
 
 
-def latest_run_top_companies(db: Session, *, top_n: int = 40) -> list[Company]:
-    """Top-N aprobadas del ultimo run completado del embudo."""
-    run = db.scalar(
-        select(ProPickRun)
-        .where(
-            ProPickRun.status == "completed",
-            *tenant_filters(db, ProPickRun),
-        )
-        .order_by(desc(ProPickRun.id))
-        .limit(1)
-    )
-    if run is None:
-        return []
-    rows = db.execute(
-        select(Company)
-        .join(ProPickCandidate, ProPickCandidate.company_id == Company.id)
-        .where(
-            ProPickCandidate.run_id == run.id,
-            ProPickCandidate.passed.is_(True),
-            *tenant_filters(db, ProPickCandidate),
-        )
-        .order_by(ProPickCandidate.rank)
-        .limit(top_n)
-    ).scalars().all()
-    return list(rows)
-
 
 # Simbolos por tanda (descarga + upsert + commit).
 PROPICKS_PRICE_CHUNK = 50

@@ -699,14 +699,6 @@ class MetricCalculationService:
 
         return self._persist_if_requested(db, company, result, persist)
 
-    def latest_calculated(self, db: Session, company: Company) -> list[CalculatedMetric]:
-        return list(
-            db.scalars(
-                select(CalculatedMetric)
-                .where(CalculatedMetric.company_id == company.id)
-                .order_by(CalculatedMetric.metric, desc(CalculatedMetric.updated_at))
-            ).all()
-        )
 
     def _coherent_facts(
         self,
@@ -2010,16 +2002,6 @@ class MetricCalculationService:
         )
         return self._persist_if_requested(db, company, result, persist)
 
-    def _latest_stored(self, db: Session, company: Company, metric: str) -> CalculatedMetric | None:
-        return db.scalar(
-            select(CalculatedMetric)
-            .where(
-                CalculatedMetric.company_id == company.id,
-                CalculatedMetric.metric == metric,
-            )
-            .order_by(desc(CalculatedMetric.updated_at))
-            .limit(1)
-        )
 
     def _ratio_check(
         self,

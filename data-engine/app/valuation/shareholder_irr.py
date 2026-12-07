@@ -216,9 +216,6 @@ def irr(cashflows: Sequence[float]) -> float | None:
     return (lo + hi) / 2
 
 
-def _no_growth(d: Drivers) -> Drivers:
-    return replace(d, organic_growth=0.0, organic_growth_late=0.0)
-
 
 def decompose(sp: StartingPoint, d: Drivers, rows: Sequence[YearRow], n: int, total_irr: float | None
               ) -> tuple[dict[str, float], str, float | None]:
