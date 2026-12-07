@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { analystPrice, analystUpside, headerPriceOf } from '@/lib/research/analyst-upside';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
+
+const q = (over: Partial<ExtendedQuote>) => ({ price: 31.29, currency: 'USD', status: 'en_vivo', ...over }) as ExtendedQuote;
+
+describe('headerPriceOf', () => {
+    it('devuelve precio y divisa de una cotización válida', () => {
+        expect(headerPriceOf(q({}))).toEqual({ price: 31.29, currency: 'USD' });
+    });
+    it.each([
+        ['null', null], ['undefined', undefined],
+        ['no disponible', q({ status: 'unavailable' })],
+        ['precio null', q({ price: null })], ['precio 0', q({ price: 0 })], ['precio negativo', q({ price: -1 })],
+        ['precio NaN', q({ price: Number.NaN })], ['precio Infinity', q({ price: Number.POSITIVE_INFINITY })],
+        ['sin divisa', q({ currency: null })], ['divisa inválida', q({ currency: 'US' })],
+    ])('descarta %s', (_name, quote) => {
+        expect(headerPriceOf(quote as ExtendedQuote | null | undefined)).toBeNull();
+    });
+});
+
+describe('analystPrice: un solo precio', () => {
+    it('ASTS: la cabecera (31,29) gana al precio de referencia del backend (30,82)', () => {
+        expect(analystPrice('USD', 30.82, q({}))).toEqual({ price: 31.29, basis: 'header' });
+    });
+    it('sin cotización válida cae al precio de referencia', () => {
+        expect(analystPrice('USD', 30.82, null)).toEqual({ price: 30.82, basis: 'reference' });
+        expect(analystPrice('USD', 30.82, q({ status: 'unavailable' }))).toEqual({ price: 30.82, basis: 'reference' });
+    });
+    it('sin ninguno de los dos no hay precio (nunca 0 ni NaN)', () => {
+        expect(analystPrice('USD', null, null)).toBeNull();
+        expect(analystPrice('USD', 0, null)).toBeNull();
+        expect(analystPrice('USD', Number.NaN, null)).toBeNull();
+    });
+    it('sin divisa declarada de los objetivos no se usa la cabecera', () => {
+        expect(analystPrice(null, 30.82, q({}))).toEqual({ price: 30.82, basis: 'reference' });
+        expect(analystPrice('', null, q({}))).toBeNull();
+    });
+    it('divisa distinta sin tipo de cambio: no mezcla USD con EUR, cae a la referencia', () => {
+        expect(analystPrice('EUR', 28, q({ currency: 'USD' }))).toEqual({ price: 28, basis: 'reference' });
+        expect(analystPrice('EUR', null, q({ currency: 'USD' }))).toBeNull();
+    });
+    it('peniques y libras se ajustan exacto: cabecera 2,50 GBP con objetivos en GBX = 250', () => {
+        expect(analystPrice('GBX', 240, q({ price: 2.5, currency: 'GBP' }))).toEqual({ price: 250, basis: 'header' });
+        expect(analystPrice('GBP', 2.4, q({ price: 250, currency: 'GBp' }))).toEqual({ price: 2.5, basis: 'header' });
+        expect(analystPrice('GBX', 240, q({ price: 250, currency: 'GBp' }))).toEqual({ price: 250, basis: 'header' });
+    });
+});
+
+describe('analystUpside', () => {
+    it('con cabecera recalcula con un decimal: 40 frente a 31,29 = +27,8 % (el backend decía +29,8 %)', () => {
+        expect(analystUpside(40, 29.8, { price: 31.29, basis: 'header' })).toBe(27.8);
+    });
+    it('con cabecera, objetivo por debajo del precio da recorrido negativo', () => {
+        expect(analystUpside(25, null, { price: 31.29, basis: 'header' })).toBe(-20.1);
+    });
+    it('con cabecera y sin objetivo: null, no 0', () => {
+        expect(analystUpside(null, 10, { price: 31.29, basis: 'header' })).toBeNull();
+        expect(analystUpside(undefined, 10, { price: 31.29, basis: 'header' })).toBeNull();
+        expect(analystUpside(Number.NaN, 10, { price: 31.29, basis: 'header' })).toBeNull();
+    });
+    it('con precio de referencia o sin precio usa el potencial del backend tal cual', () => {
+        expect(analystUpside(40, 29.8, { price: 30.82, basis: 'reference' })).toBe(29.8);
+        expect(analystUpside(40, 29.8, null)).toBe(29.8);
+        expect(analystUpside(40, null, null)).toBeNull();
+        expect(analystUpside(40, Number.NaN, null)).toBeNull();
+    });
+});
