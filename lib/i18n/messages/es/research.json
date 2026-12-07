@@ -639,6 +639,22 @@
       "unevaluatedTitle": "Consideradas y no puntuadas",
       "version": "Método {version}",
       "link": "Ver la política completa en Metodología"
+    },
+    "ranking": {
+      "title": "Ranking de fosos",
+      "intro": "Ordena solo las empresas con foso evaluado. Las que no tienen categorías evaluables aparecen aparte y sin nota: un 0 sin evidencia sería ausencia de dato, no un veredicto.",
+      "method": "Método: {method}",
+      "evaluatedTitle": "Con foso evaluado",
+      "notEvaluableTitle": "Sin categorías evaluables",
+      "notEvaluableCell": "no evaluable",
+      "colCompany": "Empresa",
+      "colAggregate": "Agregado",
+      "colCategories": "Categorías evaluadas",
+      "colStructure": "Estructura de mercado",
+      "colPolicy": "Política",
+      "stalePolicy": "política antigua",
+      "empty": "Todavía no hay corridas de foso persistidas.",
+      "csv": "Descargar CSV"
     }
   },
   "shareCapital": {
