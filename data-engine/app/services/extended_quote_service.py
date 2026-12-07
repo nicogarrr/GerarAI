@@ -1,4 +1,5 @@
 """Read-only, timestamped Yahoo quotes. No database or stale-on-error fallback."""
+
 from __future__ import annotations
 
 import asyncio
@@ -12,7 +13,7 @@ from pydantic import BaseModel
 
 from app.services.connectors.yahoo import YahooFinanceClient, yahoo_chart_symbol
 
-SessionName = Literal["pre", "regular", "post", "cerrado"]
+SessionName = Literal["pre", "regular", "post", "cerrado", "overnight"]
 SOURCE = "Yahoo Finance (no oficial), retraso posible"
 
 # Subunidades que Yahoo distingue solo por mayusculas/minusculas (mismo
@@ -75,7 +76,9 @@ def _epoch(value: Any) -> int | None:
     return int(number) if number is not None and number.is_integer() else None
 
 
-def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node: dict[str, Any] | None = None) -> ExtendedQuote:
+def parse_extended_chart(
+    ticker: str, node: dict[str, Any], now: int, daily_node: dict[str, Any] | None = None
+) -> ExtendedQuote:
     meta = node.get("meta") or {}
     periods = meta.get("currentTradingPeriod") or {}
     bounds: dict[str, tuple[int, int]] = {}
@@ -107,8 +110,21 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
                 return name
         return "cerrado"
 
+    def overnight_at(ts: int) -> bool:
+        """Barra REAL de la negociacion nocturna de EE. UU. (20:00-04:00 ET), fuera de pre/regular/post.
+
+        Yahoo no la anuncia (sin clave overnight en currentTradingPeriod ni marketState, medido
+        2026-12-07): solo cuenta si existe la barra. Sin barra, nunca se etiqueta overnight.
+        """
+        if meta.get("exchangeTimezoneName") != "America/New_York" or session_at(ts) != "cerrado":
+            return False
+        hour = datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).hour
+        return hour >= 20 or hour < 4
+
     session = session_at(now)
-    result = ExtendedQuote(ticker=ticker, fetched_at=now, session=session, currency=_display_currency(meta.get("currency")))
+    result = ExtendedQuote(
+        ticker=ticker, fetched_at=now, session=session, currency=_display_currency(meta.get("currency"))
+    )
     quotes = (node.get("indicators") or {}).get("quote") or []
     candles = quotes[0] if quotes else {}
     timestamps = node.get("timestamp") or []
@@ -122,7 +138,8 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
     points.sort()
     regular = [p for p in points if session_at(p[0]) == "regular"]
     regular_indices = [
-        (ts, i) for i, raw in enumerate(timestamps)
+        (ts, i)
+        for i, raw in enumerate(timestamps)
         if (ts := _epoch(raw)) is not None and ts <= now and session_at(ts) == "regular"
     ]
     regular_intervals = [bounds["regular"]] + historical["regular"]
@@ -142,7 +159,13 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
     if session != "cerrado":
         selected = points[-1] if points else None
     else:
-        closed_points = [p for p in points if session_at(p[0]) == "post" or (session_at(p[0]) == "regular" and is_regular_close(p[0]))]
+        closed_points = [
+            p
+            for p in points
+            if session_at(p[0]) == "post"
+            or overnight_at(p[0])
+            or (session_at(p[0]) == "regular" and is_regular_close(p[0]))
+        ]
         selected = closed_points[-1] if closed_points else None
         if result.regular_close_timestamp and (
             selected is None or result.regular_close_timestamp > selected[0]
@@ -155,7 +178,7 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
     if selected is None:
         return result
     result.timestamp, result.price = selected[0], selected[1]
-    result.price_session = session_at(selected[0])
+    result.price_session = "overnight" if overnight_at(selected[0]) else session_at(selected[0])
     if selected[2] == -1 and selected[0] == result.regular_close_timestamp:
         result.price_session = "regular"
     timezone = meta.get("exchangeTimezoneName")
@@ -189,9 +212,9 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
     if regular_indices:
         regular_indices.sort()
         last_ts = regular_indices[-1][0]
-        covered_period = next((
-            (start, end) for start, end in regular_intervals if start <= last_ts < end
-        ), None)
+        covered_period = next(
+            ((start, end) for start, end in regular_intervals if start <= last_ts < end), None
+        )
         # A complete list of the bars that happen to exist is not complete
         # session coverage. Reject missing opening minutes, internal gaps,
         # and missing tail minutes rather than claim daily extrema.
@@ -207,7 +230,9 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
 
         def values(key: str) -> list[float]:
             series = candles.get(key) or []
-            return [v for _, i in regular_indices if i < len(series) and (v := _number(series[i])) is not None]
+            return [
+                v for _, i in regular_indices if i < len(series) and (v := _number(series[i])) is not None
+            ]
 
         highs, lows = values("high"), values("low")
         # Incomplete OHLC series cannot establish a daily max/min/open.
@@ -215,7 +240,10 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
         open_series = candles.get("open") or []
         result.open = (
             _number(open_series[first_i])
-            if first_i < len(open_series) and any(regular_indices[0][0] == start for start, _ in [bounds["regular"]] + historical["regular"])
+            if first_i < len(open_series)
+            and any(
+                regular_indices[0][0] == start for start, _ in [bounds["regular"]] + historical["regular"]
+            )
             else None
         )
         result.high = max(highs) if covered and len(highs) == len(regular_indices) else None
@@ -239,14 +267,21 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
     if future_bounds and regular_indices:
         session_date = datetime.fromtimestamp(regular_indices[-1][0], tz).date()
     if result.regular_close_timestamp:
-        result.regular_close_date = datetime.fromtimestamp(result.regular_close_timestamp, tz).date().isoformat()
+        result.regular_close_date = (
+            datetime.fromtimestamp(result.regular_close_timestamp, tz).date().isoformat()
+        )
     meta_date = datetime.fromtimestamp(regular_time, tz).date() if regular_time else None
     meta_live_session = regular_time is not None and bounds["regular"][0] <= regular_time <= now
     meta_last_completed = regular_time is not None and future_bounds and regular_time <= now
     if regular_time and meta_date == session_date and (meta_live_session or meta_last_completed):
         high = _number(meta.get("regularMarketDayHigh"))
         low = _number(meta.get("regularMarketDayLow"))
-        if high is not None and low is not None and regular_price is not None and low <= regular_price <= high:
+        if (
+            high is not None
+            and low is not None
+            and regular_price is not None
+            and low <= regular_price <= high
+        ):
             result.high, result.low = high, low
             result.metrics_timestamp = regular_time
             result.metrics_session = session_date.isoformat()
@@ -255,13 +290,17 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
     # date-only field, and only when its raw close matches previousClose.
     # Never date it by calendar subtraction, current price or adjusted close.
     if result.previous_close_timestamp:
-        result.previous_close_date = datetime.fromtimestamp(result.previous_close_timestamp, tz).date().isoformat()
+        result.previous_close_date = (
+            datetime.fromtimestamp(result.previous_close_timestamp, tz).date().isoformat()
+        )
     if daily_node:
         daily_meta = daily_node.get("meta") or {}
-        if (daily_meta.get("symbol") == meta.get("symbol") == yahoo_chart_symbol(ticker)
-                and daily_meta.get("currency") == meta.get("currency")
-                and daily_meta.get("exchangeTimezoneName") == timezone
-                and daily_meta.get("dataGranularity") == "1d"):
+        if (
+            daily_meta.get("symbol") == meta.get("symbol") == yahoo_chart_symbol(ticker)
+            and daily_meta.get("currency") == meta.get("currency")
+            and daily_meta.get("exchangeTimezoneName") == timezone
+            and daily_meta.get("dataGranularity") == "1d"
+        ):
             daily_quotes = (daily_node.get("indicators") or {}).get("quote") or []
             daily_closes = (daily_quotes[0].get("close") or []) if daily_quotes else []
             dated = []
@@ -275,9 +314,12 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
             prior = [row for row in dated if row[1] < session_date]
             if prior:
                 _, day, close = max(prior, key=lambda row: row[0])
-                if (not result.previous_close_timestamp and close is not None
-                        and result.previous_close is not None
-                        and math.isclose(close, result.previous_close, rel_tol=1e-6, abs_tol=1e-5)):
+                if (
+                    not result.previous_close_timestamp
+                    and close is not None
+                    and result.previous_close is not None
+                    and math.isclose(close, result.previous_close, rel_tol=1e-6, abs_tol=1e-5)
+                ):
                     result.previous_close_date = day.isoformat()
             # "Cierre regular": la ultima sesion completada (anterior a la
             # proxima sesion de los bounds, que en finde ya es la futura).
@@ -302,16 +344,28 @@ def parse_extended_chart(ticker: str, node: dict[str, Any], now: int, daily_node
             # 1.473,40 frente al cierre oficial de subasta 1.477,20).
             completed_ends = [end for _, end in regular_intervals if end <= now]
             session_end = max(completed_ends) if completed_ends else None
-            if (today and session != "regular" and session_end is not None
-                    and daily_time is not None
-                    and session_end <= daily_time <= now
-                    and datetime.fromtimestamp(daily_time, tz).date() == session_date):
+            if (
+                today
+                and session != "regular"
+                and session_end is not None
+                and daily_time is not None
+                and session_end <= daily_time <= now
+                and datetime.fromtimestamp(daily_time, tz).date() == session_date
+            ):
                 _, day, close = max(today, key=lambda row: row[0])
-                if close is not None and daily_price is not None and math.isclose(close, daily_price, rel_tol=1e-6, abs_tol=1e-5):
+                if (
+                    close is not None
+                    and daily_price is not None
+                    and math.isclose(close, daily_price, rel_tol=1e-6, abs_tol=1e-5)
+                ):
                     result.regular_close, result.regular_close_date = close, day.isoformat()
                     result.regular_close_timestamp = None  # Date is known, exact close time is not.
-                    if (result.session == "cerrado" and result.price_session == "regular"
-                            and result.timestamp is not None and result.timestamp <= daily_time):
+                    if (
+                        result.session == "cerrado"
+                        and result.price_session == "regular"
+                        and result.timestamp is not None
+                        and result.timestamp <= daily_time
+                    ):
                         result.price, result.timestamp = daily_price, daily_time
                         result.trading_date = day.isoformat()
     # En premercado, la referencia de la variacion y del «Cierre anterior»
@@ -355,7 +409,8 @@ class ExtendedQuoteService:
                 node, daily = cached[1], cached[3]
             else:
                 intraday, daily_result = await asyncio.gather(
-                    self.client.extended_chart(ticker), asyncio.wait_for(self.client.recent_daily_chart(ticker), timeout=3),
+                    self.client.extended_chart(ticker),
+                    asyncio.wait_for(self.client.recent_daily_chart(ticker), timeout=3),
                     return_exceptions=True,
                 )
                 if isinstance(intraday, BaseException):

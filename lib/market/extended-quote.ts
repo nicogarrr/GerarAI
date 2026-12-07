@@ -17,8 +17,8 @@ const datedClock = (timestamp: number, locale: QuoteLocale = 'es') => new Intl.D
 }).format(new Date(timestamp * 1000));
 
 const LABELS = {
-    es: { pre: 'Premercado', post: 'Post-cierre', open: 'Mercado abierto', lastPost: 'Último post-cierre', lastPre: 'Último premercado', close: 'Cierre', lastRegular: 'Último precio regular', delayed: 'Retrasado' },
-    en: { pre: 'Pre-market', post: 'After hours', open: 'Market open', lastPost: 'Last after-hours', lastPre: 'Last pre-market', close: 'Closing price', lastRegular: 'Last regular price', delayed: 'Delayed' },
+    es: { pre: 'Premercado', post: 'Post-cierre', open: 'Mercado abierto', lastPost: 'Último post-cierre', lastPre: 'Último premercado', close: 'Cierre', lastRegular: 'Último precio regular', overnight: 'Negociación nocturna', delayed: 'Retrasado' },
+    en: { pre: 'Pre-market', post: 'After hours', open: 'Market open', lastPost: 'Last after-hours', lastPre: 'Last pre-market', close: 'Closing price', lastRegular: 'Last regular price', overnight: 'Overnight', delayed: 'Delayed' },
 } as const;
 
 export function extendedQuoteLabel(quote: ExtendedQuote | null, locale: QuoteLocale = 'es'): string {
@@ -27,6 +27,12 @@ export function extendedQuoteLabel(quote: ExtendedQuote | null, locale: QuoteLoc
     const priceSession = quote.price_session;
     if (!priceSession || priceSession === 'cerrado') return na(locale);
     const l = LABELS[locale];
+    // Overnight (20:00-04:00 ET) solo existe con barras reales y siempre es un dato fechado:
+    // nunca se confunde con el cierre regular ni se presenta como precio en vivo.
+    if (priceSession === 'overnight') {
+        const overnight = `${l.overnight} · ${time}`;
+        return quote.status === 'retrasado' ? `${overnight} · ${l.delayed}` : overnight;
+    }
     const sameSession = quote.session === priceSession;
     const sessionLabel = priceSession === 'pre' ? l.pre
         : priceSession === 'post' ? l.post : l.open;

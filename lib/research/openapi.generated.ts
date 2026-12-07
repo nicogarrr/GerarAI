@@ -10534,7 +10534,7 @@ export interface components {
             /** Price */
             price?: number | null;
             /** Price Session */
-            price_session?: ("pre" | "regular" | "post" | "cerrado") | null;
+            price_session?: ("pre" | "regular" | "post" | "cerrado" | "overnight") | null;
             /** Regular Close */
             regular_close?: number | null;
             /** Regular Close Date */
@@ -10546,7 +10546,7 @@ export interface components {
              * @default cerrado
              * @enum {string}
              */
-            session: "pre" | "regular" | "post" | "cerrado";
+            session: "pre" | "regular" | "post" | "cerrado" | "overnight";
             /**
              * Source
              * @default Yahoo Finance (no oficial), retraso posible

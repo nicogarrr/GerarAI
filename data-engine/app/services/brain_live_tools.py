@@ -11,6 +11,7 @@ que no es en directo. Nunca se inventa una cotización ni un titular: cada
 cifra viaja con su fuente y su marca temporal, y un precio con el mercado
 cerrado se presenta como cierre fechado, no como cotización actual.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -113,11 +114,13 @@ def _live_calls_allowed() -> bool:
     """
     return get_settings().app_env.strip().lower() != "test"
 
+
 _SESSION_LABELS = {
     "pre": ("preapertura", "pre-market"),
     "regular": ("mercado abierto", "market open"),
     "post": ("post-mercado", "post-market"),
     "cerrado": ("mercado cerrado", "market closed"),
+    "overnight": ("negociación nocturna (23/5)", "overnight trading (23/5)"),
 }
 
 
@@ -133,9 +136,7 @@ def _instante(epoch: int, english: bool) -> str:
     return f"{day}, {instant:%H:%M}"
 
 
-def _companies_in_question(
-    db: Session, question: str, page_company: Company | None
-) -> list[Company]:
+def _companies_in_question(db: Session, question: str, page_company: Company | None) -> list[Company]:
     """Empresas del catálogo nombradas (ticker o nombre), o la de la página.
 
     Misma regla que la ruta guardada: tickers exactos del master en el orden
@@ -148,9 +149,7 @@ def _companies_in_question(
     if len(set(tokens)) > _MAX_COMPANIES:
         return []
     companies = (
-        list(db.scalars(select(Company).where(Company.ticker.in_(set(tokens)))).all())
-        if tokens
-        else []
+        list(db.scalars(select(Company).where(Company.ticker.in_(set(tokens)))).all()) if tokens else []
     )
     if tokens and {item.ticker for item in companies} != set(tokens):
         return []
@@ -174,30 +173,44 @@ def _quote_line(company: Company, quote: ExtendedQuote, english: bool) -> str:
     session = session_en if english else session_es
     price = _money(price_value, quote.currency or company.currency)
     instant = _instante(timestamp, english)
-    if quote.session == "cerrado" and quote.price_session in {"pre", "post"}:
+    if quote.session == "cerrado" and quote.price_session in {"pre", "post", "overnight"}:
         price_session = _SESSION_LABELS[quote.price_session][1 if english else 0]
         if english:
-            return (f"**{company.ticker} · {company.name}**: {price}, last {price_session} quote "
-                    f"({instant}; {quote.source}). Market closed.")
-        return (f"**{company.ticker} · {company.name}**: {price}, última cotización de {price_session} "
-                f"({instant}; {quote.source}). Mercado cerrado.")
+            return (
+                f"**{company.ticker} · {company.name}**: {price}, last {price_session} quote "
+                f"({instant}; {quote.source}). Market closed."
+            )
+        return (
+            f"**{company.ticker} · {company.name}**: {price}, última cotización de {price_session} "
+            f"({instant}; {quote.source}). Mercado cerrado."
+        )
     if quote.session == "cerrado":
         if english:
-            return (f"**{company.ticker} · {company.name}**: {price} at the close "
-                    f"({instant}; {quote.source}). Market closed.")
-        return (f"**{company.ticker} · {company.name}**: {price} al cierre "
-                f"({instant}; {quote.source}). Mercado cerrado.")
+            return (
+                f"**{company.ticker} · {company.name}**: {price} at the close "
+                f"({instant}; {quote.source}). Market closed."
+            )
+        return (
+            f"**{company.ticker} · {company.name}**: {price} al cierre "
+            f"({instant}; {quote.source}). Mercado cerrado."
+        )
     change = ""
     if quote.change_percent is not None:
-        change = f"{_pct(quote.change_percent, english)} % {'in the session, ' if english else 'en la sesión, '}"
+        change = (
+            f"{_pct(quote.change_percent, english)} % {'in the session, ' if english else 'en la sesión, '}"
+        )
     delayed = ""
     if quote.status == "retrasado":
         delayed = " Delayed quote." if english else " Cotización con retraso."
     if english:
-        return (f"**{company.ticker} · {company.name}**: {price} ({change}at {instant}, "
-                f"{session}; {quote.source}).{delayed}")
-    return (f"**{company.ticker} · {company.name}**: {price} ({change}a las {instant}, "
-            f"{session}; {quote.source}).{delayed}")
+        return (
+            f"**{company.ticker} · {company.name}**: {price} ({change}at {instant}, "
+            f"{session}; {quote.source}).{delayed}"
+        )
+    return (
+        f"**{company.ticker} · {company.name}**: {price} ({change}a las {instant}, "
+        f"{session}; {quote.source}).{delayed}"
+    )
 
 
 async def _live_quote_answer(companies: list[Company]) -> ChatResponse | None:
@@ -205,9 +218,7 @@ async def _live_quote_answer(companies: list[Company]) -> ChatResponse | None:
 
     async def fetch(ticker: str) -> ExtendedQuote:
         try:
-            return await asyncio.wait_for(
-                extended_quote_service.get(ticker), timeout=_QUOTE_TIMEOUT_SECONDS
-            )
+            return await asyncio.wait_for(extended_quote_service.get(ticker), timeout=_QUOTE_TIMEOUT_SECONDS)
         except Exception:  # noqa: BLE001 - fail-closed: esa empresa queda sin dato en vivo
             return ExtendedQuote(ticker=ticker, fetched_at=int(datetime.now(UTC).timestamp()))
 
@@ -220,23 +231,26 @@ async def _live_quote_answer(companies: list[Company]) -> ChatResponse | None:
     ]
     if not live:
         return None
-    failed = [company for company, quote in zip(companies, quotes, strict=True)
-              if quote.price is None or quote.timestamp is None or quote.status == "unavailable"]
+    failed = [
+        company
+        for company, quote in zip(companies, quotes, strict=True)
+        if quote.price is None or quote.timestamp is None or quote.status == "unavailable"
+    ]
     lines = [line for company, quote in live if (line := _quote_line(company, quote, english))]
     for company in failed:
         lines.append(
-            f"**{company.ticker} · {company.name}**: no live quote right now "
-            "(the provider did not answer)."
-            if english else
-            f"**{company.ticker} · {company.name}**: sin cotización en directo "
+            f"**{company.ticker} · {company.name}**: no live quote right now (the provider did not answer)."
+            if english
+            else f"**{company.ticker} · {company.name}**: sin cotización en directo "
             "ahora (el proveedor no ha respondido)."
         )
     sources = [
         {
             "type": "live_quote",
             "id": quote.timestamp or 0,
-            "title": f"Quote {company.ticker} · Yahoo Finance" if english
-                     else f"Cotización {company.ticker} · Yahoo Finance",
+            "title": f"Quote {company.ticker} · Yahoo Finance"
+            if english
+            else f"Cotización {company.ticker} · Yahoo Finance",
             "url": f"https://finance.yahoo.com/quote/{yahoo_chart_symbol(company.ticker)}",
         }
         for company, quote in live
@@ -263,10 +277,11 @@ async def _live_news_answer(company: Company) -> ChatResponse | None:
     articles = payload.get("articles") if isinstance(payload, dict) else None
     if not isinstance(articles, list):
         return None
-    core = _squash(" ".join(
-        word for word in re.split(r"[\s,.]+", company.name.lower())
-        if word and word not in _NAME_NOISE
-    ))
+    core = _squash(
+        " ".join(
+            word for word in re.split(r"[\s,.]+", company.name.lower()) if word and word not in _NAME_NOISE
+        )
+    )
     seen: set[str] = set()
     items: list[tuple[str, str, datetime | None, str]] = []
     for article in articles:
@@ -282,16 +297,21 @@ async def _live_news_answer(company: Company) -> ChatResponse | None:
             continue
         try:
             parsed_url = urlsplit(url)
-            if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
+            if (
+                parsed_url.scheme != "https"
+                or not parsed_url.hostname
+                or parsed_url.username
+                or parsed_url.password
+            ):
                 continue
         except ValueError:
             continue
         # Relevancia fail-closed: solo titulares que citan a la empresa por
         # ticker o por nombre; GDELT ordena por relevancia híbrida y a veces
         # cuela noticias de otra empresa.
-        ticker_named = re.search(
-            rf"(?i)(?<![A-Za-z0-9]){re.escape(company.ticker)}(?![A-Za-z0-9])", title
-        ) is not None
+        ticker_named = (
+            re.search(rf"(?i)(?<![A-Za-z0-9]){re.escape(company.ticker)}(?![A-Za-z0-9])", title) is not None
+        )
         if not ticker_named and (len(core) < 4 or core not in _squash(title)):
             continue
         key = " ".join(title.lower().split())
@@ -309,8 +329,8 @@ async def _live_news_answer(company: Company) -> ChatResponse | None:
     items.sort(key=lambda item: item[2] or datetime.min.replace(tzinfo=UTC), reverse=True)
     lines = [
         f"Live news on {company.name} (GDELT search run now; headlines in their original language):"
-        if english else
-        f"Noticias en vivo sobre {company.name} (búsqueda GDELT de ahora; titulares en su idioma original):"
+        if english
+        else f"Noticias en vivo sobre {company.name} (búsqueda GDELT de ahora; titulares en su idioma original):"
     ]
     sources: list[dict] = []
     for title, url, seen_at, domain in items:
@@ -320,8 +340,7 @@ async def _live_news_answer(company: Company) -> ChatResponse | None:
             stamp = "undated" if english else "sin fecha"
         domain_part = f" - {domain}" if domain else ""
         lines.append(f"- '{title}'{domain_part}, {stamp} (GDELT).")
-        sources.append({"type": "live_news", "id": url,
-                        "title": f"{company.ticker}: {title}", "url": url})
+        sources.append({"type": "live_news", "id": url, "title": f"{company.ticker}: {title}", "url": url})
     return ChatResponse(
         answer="\n\n".join(lines),
         sources=sources,
