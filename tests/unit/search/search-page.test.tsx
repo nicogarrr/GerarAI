@@ -37,6 +37,22 @@ describe('/search con respuestas del backend', () => {
         expect(offline()).not.toBeInTheDocument();
     });
 
+    it('sin resultados: da el siguiente paso (ortografía, ticker, ejemplos) y sin filtros no ofrece quitarlos', async () => {
+        mocks.researchRequest.mockResolvedValue({ query: 'test', items: [], page_info: { total_items: 0 } });
+        render(await page());
+        const box = screen.getByTestId('search-no-results');
+        expect(box).toHaveTextContent('Revisa la ortografía');
+        expect(box).toHaveTextContent('busca por ticker');
+        expect(box).toHaveTextContent('Ejemplos: riesgo de dilución');
+        expect(screen.queryByRole('link', { name: 'Quitar filtros' })).not.toBeInTheDocument();
+    });
+
+    it('sin resultados con filtros activos: ofrece quitarlos y conserva la consulta', async () => {
+        mocks.researchRequest.mockResolvedValue({ query: 'test', items: [], page_info: { total_items: 0 } });
+        render(await UniversalSearchPage({ searchParams: Promise.resolve({ q: 'caja libre', ticker: 'MSFT' }) } as never));
+        expect(screen.getByRole('link', { name: 'Quitar filtros' })).toHaveAttribute('href', '/search?q=caja%20libre');
+    });
+
     it('cuerpo null: error de contrato logueado con [search] y estado local, nunca vacío falso', async () => {
         const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         mocks.researchRequest.mockResolvedValue(null);
