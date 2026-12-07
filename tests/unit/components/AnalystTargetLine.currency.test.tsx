@@ -2,18 +2,18 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/actions/analyst-targets.actions', () => ({
-    getListingAnalystTargetsBatch: vi.fn(),
+vi.mock('@/lib/market/analyst-targets-fetch', () => ({
+    fetchListingAnalystTargetsBatch: vi.fn(),
 }));
 
-import { getListingAnalystTargetsBatch } from '@/lib/actions/analyst-targets.actions';
+import { fetchListingAnalystTargetsBatch } from '@/lib/market/analyst-targets-fetch';
 import { requestCache } from '@/lib/cache/requestCache';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { convertWithPortfolioFx } from '@/lib/analyst-target-currency';
 
 // ASML comprada en EUR: Yahoo solo da el consenso del ADR en USD. Nunca un
 // objetivo en USD junto a un precio en EUR sin decirlo (Nico, 29-oct-2026).
-const mocked = vi.mocked(getListingAnalystTargetsBatch);
+const mocked = vi.mocked(fetchListingAnalystTargetsBatch);
 const USD_TARGET = {
     status: 'available', mean: 1000, currency: 'USD', firms: 20, fetchedAt: null, source: 'Yahoo Finance', note: null,
 } as never;
