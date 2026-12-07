@@ -183,6 +183,11 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source="cached_fx",
             ),
+            "eurostat": DataSourceStatus(
+                name="Eurostat",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "stooq": DataSourceStatus(
                 name="Stooq",
                 is_primary=False,

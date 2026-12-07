@@ -1,0 +1,193 @@
+"""Indicadores macro del area euro desde Eurostat: paro y PIB.
+
+Regla de veracidad: cada cifra lleva su fuente, su periodo y la fecha de
+actualizacion del dataset. Si Eurostat no trae valor, o el ultimo es mas viejo
+que el umbral DECLARADO (no medido), se avisa en espanol: nunca se esconde ni
+se rellena. HICP no se muestra: prc_hicp_* se queda en 2025-12 y EA21 viene
+vacio (medido 2026-12-07), no hay dataset vigente confirmado.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import calendar
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+
+from app.core.local_date import local_today
+from app.services.connectors.base import UpstreamRateLimited
+from app.services.connectors.eurostat import EurostatClient, EurostatError, EurostatSeries
+
+FUENTE = "Eurostat"
+FUENTE_URL = "https://ec.europa.eu/eurostat/databrowser/view/{dataset}/default/table"
+# Umbrales DECLARADOS (no medidos): paro publica ~1 mes y medio despues del mes,
+# PIB trimestral ~2 meses despues del trimestre; se admite holgura para revisiones.
+MAX_AGE_DAYS_MONTHLY = 100
+MAX_AGE_DAYS_QUARTERLY = 160
+_MESES = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+]
+
+
+@dataclass(frozen=True)
+class IndicatorSpec:
+    id: str
+    nombre: str
+    unidad: str
+    dataset: str
+    geo: str
+    since: str
+    filters: dict[str, str]
+    frecuencia: str  # "M" o "Q"
+
+
+SPECS = (
+    IndicatorSpec(
+        id="paro_area_euro",
+        nombre="Tasa de paro, área euro",
+        unidad="% de la población activa",
+        dataset="une_rt_m",
+        geo="EA21",
+        since="2025-01",
+        frecuencia="M",
+        filters={"s_adj": "SA", "age": "TOTAL", "unit": "PC_ACT", "sex": "T"},
+    ),
+    IndicatorSpec(
+        id="pib_area_euro",
+        nombre="PIB, área euro (variación trimestral)",
+        unidad="% sobre el trimestre anterior",
+        dataset="namq_10_gdp",
+        geo="EA21",
+        since="2025-Q1",
+        frecuencia="Q",
+        filters={"na_item": "B1GQ", "unit": "CLV_PCH_PRE", "s_adj": "SCA"},
+    ),
+)
+
+
+def _period_end(period: str) -> date | None:
+    m = re.fullmatch(r"(\d{4})-(\d{2})", period)
+    if m and 1 <= int(m.group(2)) <= 12:
+        y, mo = int(m.group(1)), int(m.group(2))
+        return date(y, mo, calendar.monthrange(y, mo)[1])
+    m = re.fullmatch(r"(\d{4})-Q([1-4])", period)
+    if m:
+        y, q = int(m.group(1)), int(m.group(2))
+        mo = q * 3
+        return date(y, mo, calendar.monthrange(y, mo)[1])
+    return None
+
+
+def period_text(period: str) -> str:
+    m = re.fullmatch(r"(\d{4})-(\d{2})", period)
+    if m and 1 <= int(m.group(2)) <= 12:
+        return f"{_MESES[int(m.group(2)) - 1]} de {m.group(1)}"
+    m = re.fullmatch(r"(\d{4})-Q([1-4])", period)
+    if m:
+        return f"{m.group(2)}.º trimestre de {m.group(1)}"
+    return period
+
+
+def _updated_date(updated: str | None) -> str | None:
+    if not updated:
+        return None
+    try:
+        return datetime.fromisoformat(updated.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        return None
+
+
+def build_indicator(spec: IndicatorSpec, series: EurostatSeries, today: date) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "id": spec.id,
+        "nombre": spec.nombre,
+        "unidad": spec.unidad,
+        "fuente": FUENTE,
+        "fuente_url": FUENTE_URL.format(dataset=spec.dataset),
+        "territorio": series.geo_label,
+        "actualizado": _updated_date(series.updated),
+        "valor": None,
+        "periodo": None,
+        "periodo_texto": None,
+    }
+    with_value = [p for p in series.points if p.value is not None]
+    if not with_value:
+        return {
+            **base,
+            "estado": "sin_datos",
+            "aviso": f"Eurostat no publica valor para {series.geo_label} en este periodo. No se muestra ninguna cifra.",
+        }
+    last = with_value[-1]
+    end = _period_end(last.period)
+    limit = MAX_AGE_DAYS_QUARTERLY if spec.frecuencia == "Q" else MAX_AGE_DAYS_MONTHLY
+    avisos = []
+    estado = "ok"
+    newest = series.points[-1]
+    if newest.value is None:
+        avisos.append(
+            f"Eurostat aún no publica {period_text(newest.period)}; se muestra {period_text(last.period)}."
+        )
+    if end is None or (today - end).days > limit:
+        estado = "desfasado"
+        avisos.append(f"Dato desfasado: el último periodo publicado es {period_text(last.period)}.")
+    return {
+        **base,
+        "valor": last.value,
+        "periodo": last.period,
+        "periodo_texto": period_text(last.period),
+        "estado": estado,
+        "aviso": " ".join(avisos) or None,
+    }
+
+
+def _unavailable(spec: IndicatorSpec, reason: str) -> dict[str, Any]:
+    return {
+        "id": spec.id,
+        "nombre": spec.nombre,
+        "unidad": spec.unidad,
+        "fuente": FUENTE,
+        "fuente_url": FUENTE_URL.format(dataset=spec.dataset),
+        "territorio": None,
+        "actualizado": None,
+        "valor": None,
+        "periodo": None,
+        "periodo_texto": None,
+        "estado": "no_disponible",
+        "aviso": reason,
+    }
+
+
+async def get_eurostat_indicators(
+    client: EurostatClient | None = None, today: date | None = None
+) -> dict[str, Any]:
+    client = client or EurostatClient()
+    today = today or local_today()
+
+    async def one(spec: IndicatorSpec) -> dict[str, Any]:
+        try:
+            series = await client.series(spec.dataset, geo=spec.geo, since=spec.since, filters=spec.filters)
+        except (EurostatError, UpstreamRateLimited):
+            return _unavailable(spec, "Eurostat no responde ahora mismo. No se muestra ninguna cifra.")
+        return build_indicator(spec, series, today)
+
+    indicators = list(await asyncio.gather(*(one(s) for s in SPECS)))
+    shown = sum(1 for i in indicators if i["estado"] in ("ok", "desfasado"))
+    status = (
+        "ok"
+        if shown == len(indicators) and all(i["estado"] == "ok" for i in indicators)
+        else ("unavailable" if shown == 0 else "partial")
+    )
+    return {"status": status, "indicators": indicators}
