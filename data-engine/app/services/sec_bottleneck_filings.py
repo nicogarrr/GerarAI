@@ -209,9 +209,17 @@ async def ingest_theme(
     """Ingiere pasajes de filings recientes para un tema. Idempotente por URL."""
     hits = await fetch_theme_hits(theme, since=since, client=client)
     known = _existing_urls(db, tenant, [h["url"] for h in hits])
+    # EV-5007: el SELECT anterior abre transaccion y lo que sigue es red (hasta
+    # MAX_DOCS_PER_THEME descargas con pausa). Se libera antes y las descargas se
+    # reunen SIN escribir en BD; los Document se insertan despues, en una sola
+    # tanda, y ingest_all sigue commiteando/rollbackeando por tema (atomico).
+    from app.services.tx_release import release_read_transaction
+
+    release_read_transaction(db)
     result = {"hits": len(hits), "skipped_existing": 0, "documents": 0, "passages": 0}
+    fetched: list[tuple[dict[str, Any], list[str]]] = []
     for hit in hits[: MAX_DOCS_PER_THEME + sum(1 for h in hits if h["url"] in known)]:
-        if result["documents"] >= MAX_DOCS_PER_THEME:
+        if len(fetched) >= MAX_DOCS_PER_THEME:
             break
         if hit["url"] in known:
             result["skipped_existing"] += 1
@@ -225,6 +233,8 @@ async def ingest_theme(
         passages = matching_passages(_html_to_text(raw), theme)
         if not passages:
             continue
+        fetched.append((hit, passages))
+    for hit, passages in fetched:
         published = datetime.fromisoformat(hit["file_date"]).replace(tzinfo=UTC)
         document = Document(
             title=f"{hit['form']} · {hit['company']}",
