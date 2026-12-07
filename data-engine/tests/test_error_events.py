@@ -137,7 +137,9 @@ def test_single_alembic_head():
     root = Path(__file__).parents[1]
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0158_error_watcher"]
+    # Cabeza única y actual: la migración más reciente del repo. Al añadir una
+    # migración hay que mover este literal (rompió con 0159, 7-dic-2026).
+    assert ScriptDirectory.from_config(config).get_heads() == ["0159_analyst_consensus_nullable"]
 
 
 # --- upsert -------------------------------------------------------------------
