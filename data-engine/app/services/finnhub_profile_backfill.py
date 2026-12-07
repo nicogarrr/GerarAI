@@ -154,6 +154,11 @@ class FinnhubProfileBackfill:
         companies = list(db.scalars(select(Company).order_by(Company.ticker)).all())
         checked = self._recently_checked(db, [c.id for c in companies], since)
         pending = [c for c in companies if c.id not in checked][:max_companies]
+        # EV-5007: los SELECT anteriores abren transaccion y lo que sigue es red
+        # (2 GET por empresa, con pacing). Se libera antes del primer GET.
+        from app.services.tx_release import release_read_transaction
+
+        release_read_transaction(db)
 
         stats = {"ok": 0, "sin_datos": 0, "error": 0, "market_cap": 0}
         attended = 0
