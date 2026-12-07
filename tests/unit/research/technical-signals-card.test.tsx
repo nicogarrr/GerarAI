@@ -28,7 +28,7 @@ describe('TechnicalSignalsCard', () => {
         const card = screen.getByTestId('technical-signals');
         expect(card).toHaveTextContent('Señales técnicas');
         expect(screen.getByTestId('technical-signals-balance')).toHaveTextContent('Señales equilibradas');
-        expect(card).toHaveTextContent('18 alcistas · 18 bajistas');
+        expect(card).toHaveTextContent('22 alcistas · 22 bajistas');
         expect(card).toHaveTextContent('Últimas 63 sesiones cerradas');
         expect(card).toHaveTextContent('Calculado con velas cerradas hasta');
         expect(card).toHaveTextContent('no una recomendación');
@@ -44,32 +44,32 @@ describe('TechnicalSignalsCard', () => {
         render(<LocaleProvider locale="en"><TechnicalSignalsCard bars={SINE} today={TODAY} /></LocaleProvider>);
         const card = screen.getByTestId('technical-signals');
         expect(card).toHaveTextContent('Technical signals');
-        expect(card).toHaveTextContent('18 bullish · 18 bearish');
+        expect(card).toHaveTextContent('22 bullish · 22 bearish');
         expect(card).toHaveTextContent('Last 63 closed sessions');
         expect(card).toHaveTextContent('RSI leaves oversold');
         expect(card).not.toHaveTextContent('Alcista');
         expect(screen.getByRole('button', { name: 'Weekly' })).toBeInTheDocument();
     });
 
-    it('semanal: 4 señales de Momentum y ventana en semanas', () => {
+    it('semanal: 6 señales (Momentum y Williams %R), ventana en semanas y expansor', () => {
         render(<TechnicalSignalsCard bars={SINE} today={TODAY} />);
         fireEvent.click(screen.getByRole('button', { name: 'Semanal' }));
         const card = screen.getByTestId('technical-signals');
-        expect(card).toHaveTextContent('2 alcistas · 2 bajistas');
+        expect(card).toHaveTextContent('2 alcistas · 4 bajistas');
         expect(card).toHaveTextContent('Últimas 23 semanas cerradas');
         expect(card).toHaveTextContent('hasta 20 nov 2026');
-        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(4);
+        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(5);
         expect(screen.getByRole('button', { name: 'Semanal' })).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.queryByRole('button', { name: /Ver las/ })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Ver las 6 señales' })).toBeInTheDocument();
     });
 
-    it('«Ver las 36 señales» despliega y «Ver menos» recoge', () => {
+    it('«Ver las 44 señales» despliega y «Ver menos» recoge', () => {
         render(<TechnicalSignalsCard bars={SINE} today={TODAY} />);
-        const more = screen.getByRole('button', { name: 'Ver las 36 señales' });
+        const more = screen.getByRole('button', { name: 'Ver las 44 señales' });
         expect(more).toHaveAttribute('aria-expanded', 'false');
         expect(more.className).toContain('min-h-11');
         fireEvent.click(more);
-        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(36);
+        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(44);
         fireEvent.click(screen.getByRole('button', { name: 'Ver menos' }));
         expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(5);
     });
@@ -98,8 +98,8 @@ describe('TechnicalSignalsCard', () => {
         expect(screen.getByTestId('technical-signals-nodata')).toBeInTheDocument();
     });
 
-    it('borde exacto de 5 señales: se ven las 5 y no hay «Ver las N señales»; con 36 sí', () => {
-        const down = bars(80, (i) => (i < 40 ? 100 + i : 100 + 40 - (i - 39))); // V invertida: 5 señales bajistas
+    it('borde exacto de 5 señales: se ven las 5 y no hay «Ver las N señales»; con 44 sí', () => {
+        const down = bars(80, (i) => (i < 25 ? 100 + i : 100 + 25 - (i - 24))); // V invertida (vértice en la vela 25): 5 señales bajistas
         render(<TechnicalSignalsCard bars={down} today={TODAY} />);
         expect(screen.getByTestId('technical-signals')).toHaveTextContent('0 alcistas · 5 bajistas');
         expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(5);
@@ -108,12 +108,12 @@ describe('TechnicalSignalsCard', () => {
 
     it('cambiar de periodo recoge la lista desplegada (vuelve a 5 al regresar al diario)', () => {
         render(<TechnicalSignalsCard bars={SINE} today={TODAY} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Ver las 36 señales' }));
-        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(36);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 44 señales' }));
+        expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(44);
         fireEvent.click(screen.getByRole('button', { name: 'Semanal' }));
         fireEvent.click(screen.getByRole('button', { name: 'Diario' }));
         expect(within(screen.getByTestId('technical-signals-list')).getAllByRole('listitem')).toHaveLength(5);
-        expect(screen.getByRole('button', { name: 'Ver las 36 señales' })).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.getByRole('button', { name: 'Ver las 44 señales' })).toHaveAttribute('aria-expanded', 'false');
     });
 });
 

@@ -50,7 +50,9 @@ it('uses the longer server cooldown instead of enabling retry after 60 seconds',
 it('keeps the route wired through the server boundary, not the redacted client error screen', async () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-    expect(source).toContain('return renderWithRateLimit(() => ResearchCompanyContent(props));');
+    // El render pasa por renderWithRateLimit (el 429 no llega a la pantalla de error
+    // redactada del cliente); desde #6859 va dentro de try/finally con el timer SSR.
+    expect(source).toMatch(/return await renderWithRateLimit\(\(\) => ResearchCompanyContent\(props, ssr\)\);/);
 });
 
 it('shows the cooldown in English too', async () => {

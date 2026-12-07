@@ -35,7 +35,19 @@ describe('«Qué ha cambiado» en inglés: aviso de la noticia sin castellano', 
     const squash = (s: string) => s.replace(/"\s*\n\s*"/g, '');
     const news = squash(readFileSync('data-engine/app/services/tracked_news_alerts.py', 'utf8'));
     const asts = squash(readFileSync('data-engine/app/services/asts_spacex_signal.py', 'utf8'));
-    for (const s of [GDELT_ES, GDELT_EN]) expect(news).toContain(s);
+    // Desde #6862 el backend no escribe la frase de GDELT entera: la parte de
+    // GDELT es una salvedad condicional ({caveat}) dentro de la frase. Se fijan
+    // plantilla y salvedad tal como están en el fuente, y que al unirlas den
+    // exactamente la frase que traduce el front.
+    const parts = [
+      { tpl: 'Revisa la fuente; {caveat}el titular no confirma por sí solo los hechos.', caveat: 'la fecha de GDELT no es la fecha de publicación y ', full: GDELT_ES },
+      { tpl: 'Check the source; {caveat}the headline alone does not confirm the facts.', caveat: 'the GDELT date is not the publication date and ', full: GDELT_EN },
+    ];
+    for (const { tpl, caveat, full } of parts) {
+      expect(news).toContain(tpl);
+      expect(news).toContain(caveat);
+      expect(tpl.replace('{caveat}', caveat)).toBe(full);
+    }
     for (const s of [HEAD_ES, HEAD_EN, WATCH_ES, WATCH_EN]) expect(asts).toContain(s);
   });
 });
