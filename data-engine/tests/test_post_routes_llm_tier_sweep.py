@@ -31,7 +31,6 @@ NO_LLM_REVIEWED = frozenset(
     "/api/alerts/telegram-link",
     "/api/alerts/telegram-link/{challenge_id}/confirm",
     "/api/alerts/{alert_id}/action",
-    "/api/alerts/{alert_id}/dispatch",
     "/api/cache/invalidate/all",
     "/api/cache/invalidate/dca",
     "/api/cache/invalidate/market-data",
@@ -40,7 +39,6 @@ NO_LLM_REVIEWED = frozenset(
     "/api/calendar/feed",
     "/api/client-errors",  # revisada: guarda un error del navegador en error_events (redactado, sin LLM ni pago)
     "/api/companies/ensure",
-    "/api/companies/verify-identity",
     "/api/companies/{ticker}/decision-journal",
     "/api/companies/{ticker}/decision-lessons/propose",
     "/api/companies/{ticker}/decision-lessons/{lesson_id}/action",
@@ -56,10 +54,6 @@ NO_LLM_REVIEWED = frozenset(
     "/api/companies/{ticker}/peers/comparison/refresh",
     "/api/companies/{ticker}/red-team",
     "/api/companies/{ticker}/refresh/esef",
-    "/api/companies/{ticker}/refresh/fmp",
-    "/api/companies/{ticker}/refresh/sec",
-    "/api/companies/{ticker}/refresh/wacc",
-    "/api/companies/{ticker}/refresh/yahoo-fundamentals",
     "/api/companies/{ticker}/thesis-5y/recalcular",
     "/api/corporate-actions",
     "/api/corporate-actions/splits/sync",
@@ -84,9 +78,7 @@ NO_LLM_REVIEWED = frozenset(
     "/api/news/translate-headline",
     "/api/news/{event_id}/translation",
     "/api/news/{event_id}/translation/summary",
-    "/api/ownership/managers/sync",
     "/api/ownership/managers/sync-async",
-    "/api/ownership/schedule-13dg/sync",
     "/api/paper-trading/proposals",
     "/api/paper-trading/proposals/{proposal_id}/close",
     "/api/paper-trading/refresh",
@@ -105,8 +97,6 @@ NO_LLM_REVIEWED = frozenset(
     "/api/portfolio/import/ibkr/csv",
     "/api/portfolio/import/ibkr/xml",
     "/api/portfolio/import/preview",
-    "/api/portfolio/refresh-market",
-    "/api/portfolio/refresh-quotes",
     "/api/portfolio/snapshots/capture",
     "/api/portfolio/transactions",
     "/api/portfolio/transactions/batch",
@@ -146,6 +136,25 @@ NO_LLM_REVIEWED = frozenset(
     }
 )
 
+# Rutas POST que gastan cuota de proveedor de pago o disparan envios: #7116 las pasa a
+# "expensive" a proposito (limite por minuto caro y tope diario de cuentas nuevas). No
+# son "sin LLM revisadas": se fijan aqui con aserciones propias para que volver a
+# standard sea un cambio visible.
+EXPENSIVE_PROVIDER_ROUTES = frozenset(
+    {
+        "/api/alerts/{alert_id}/dispatch",
+        "/api/companies/verify-identity",
+        "/api/companies/{ticker}/refresh/fmp",
+        "/api/companies/{ticker}/refresh/sec",
+        "/api/companies/{ticker}/refresh/wacc",
+        "/api/companies/{ticker}/refresh/yahoo-fundamentals",
+        "/api/ownership/managers/sync",
+        "/api/ownership/schedule-13dg/sync",
+        "/api/portfolio/refresh-market",
+        "/api/portfolio/refresh-quotes",
+    }
+)
+
 
 def _post_paths() -> set[str]:
     spec = app.openapi()
@@ -177,3 +186,10 @@ def test_known_llm_posts_are_expensive() -> None:
         "/api/chat",
     ):
         assert path in _post_paths() and _tier_for(path) == "expensive", path
+
+
+def test_provider_cost_routes_are_expensive_and_not_in_reviewed_list() -> None:
+    posts = _post_paths()
+    assert not sorted(EXPENSIVE_PROVIDER_ROUTES - posts), "ruta expensive que ya no existe"
+    assert not sorted(EXPENSIVE_PROVIDER_ROUTES & NO_LLM_REVIEWED)
+    assert not sorted(p for p in EXPENSIVE_PROVIDER_ROUTES if _tier_for(p) != "expensive")
