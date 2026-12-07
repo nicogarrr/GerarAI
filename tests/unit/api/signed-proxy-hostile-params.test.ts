@@ -44,9 +44,14 @@ const HOSTILE_TICKERS = [
 ];
 const HOSTILE_IDS = ['0', '-1', '01', '1.5', '1e3', 'abc', '1 2', '99999999999999999999999999'];
 
-function ctx(params: Record<string, string>) {
+function ctx<T extends Record<string, string>>(params: T) {
     return { params: Promise.resolve(params) };
 }
+
+type RouteHandler = (
+    request: NextRequest,
+    context: { params: Promise<Record<string, string>> },
+) => unknown;
 
 let fetchSpy: ReturnType<typeof vi.fn>;
 
@@ -63,7 +68,7 @@ beforeEach(() => {
 describe('segmentos de ticker hostiles: 400 sin llamada upstream', () => {
     const routes: Array<{
         name: string;
-        load: () => Promise<(...args: never[]) => unknown>;
+        load: () => Promise<RouteHandler>;
         url: string;
     }> = [
         { name: 'thesis/[ticker]/pdf', load: async () => (await import('@/app/api/thesis/[ticker]/pdf/route')).GET as never, url: 'http://localhost/api/thesis/x/pdf' },
@@ -98,7 +103,7 @@ describe('segmentos de ticker hostiles: 400 sin llamada upstream', () => {
 describe('eventId hostil en los proxies de news: 400 sin llamada upstream', () => {
     const routes: Array<{
         name: string;
-        load: () => Promise<(...args: never[]) => unknown>;
+        load: () => Promise<RouteHandler>;
     }> = [
         { name: 'news/[eventId]/translation', load: async () => (await import('@/app/api/news/[eventId]/translation/route')).POST as never },
         { name: 'news/[eventId]/translation/summary', load: async () => (await import('@/app/api/news/[eventId]/translation/summary/route')).POST as never },
