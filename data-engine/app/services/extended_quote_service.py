@@ -206,9 +206,16 @@ def parse_extended_chart(
         and raw_delay > 0
         else 0
     )
+    # "retrasado" = el feed va por detras: el exchange lo declara (con mercado abierto) o,
+    # en la sesion REGULAR, el ultimo dato tiene mas de 20 min. Fuera de la regular (pre/post)
+    # una edad grande suele ser "nadie ha operado" (medido en prod, 12 tickers: 3,0 % de los
+    # minutos de pre y 5,1 % de post saldrian retrasados por edad con el feed al dia; TECH 46 %
+    # del pre) y Yahoo no distingue ambos casos: no se marca por edad, la hora real del dato
+    # va siempre en `timestamp` y la etiqueta lo fecha.
     result.status = (
         "retrasado"
-        if session != "cerrado" and (exchange_delay_seconds > 0 or now - selected[0] > 1200)
+        if session != "cerrado"
+        and (exchange_delay_seconds > 0 or (session == "regular" and now - selected[0] > 1200))
         else "available"
     )
     result.previous_close = _number(meta.get("previousClose"))
