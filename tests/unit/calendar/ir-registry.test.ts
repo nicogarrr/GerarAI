@@ -312,6 +312,8 @@ describe('caducidad de assets (campo expires)', () => {
                 }
             }
         }
+    });
+});
 
 describe('ERF.PA 9M 2026', () => {
     it('enlaza el PDF vigente del trading update del 2026-11-05 (la URL antigua dio 404) y no la antigua', () => {
