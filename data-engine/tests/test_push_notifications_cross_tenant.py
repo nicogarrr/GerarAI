@@ -229,3 +229,38 @@ def test_status_de_b_no_ve_nada_de_a(world):
     status_b = call("b", "GET", "/api/alerts/push/status", user=user).json()
     assert status_b["devices"] == 0
     assert all(not p["enabled"] for p in status_b["preferences"])
+
+
+# 5. Reserva A1 (FAV #7073): mutante M2c = quitar SOLO el filtro de user_id en
+# remove_push_device. Dos usuarios DEL MISMO tenant A: el segundo no puede
+# borrar el dispositivo del primero (removed False y la fila queda). Control:
+# el propietario si puede.
+def test_remove_mismo_tenant_otro_usuario_no_borra(world):
+    call, ids, suffix = world
+    owner = f"user-a-{suffix}"
+    otro = f"otro-usuario-a-{suffix}"
+    payload = _sub_payload(suffix, "a")
+    assert (
+        call("a", "POST", "/api/alerts/push/subscriptions", json_body=payload, user=owner).status_code == 201
+    )
+    antes = _snapshot(PushSubscription)
+
+    res = call(
+        "a",
+        "POST",
+        "/api/alerts/push/subscriptions/remove",
+        json_body={"endpoint": payload["endpoint"]},
+        user=otro,
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["removed"] is False
+    assert _snapshot(PushSubscription) == antes
+
+    res_owner = call(
+        "a",
+        "POST",
+        "/api/alerts/push/subscriptions/remove",
+        json_body={"endpoint": payload["endpoint"]},
+        user=owner,
+    )
+    assert res_owner.json()["removed"] is True
