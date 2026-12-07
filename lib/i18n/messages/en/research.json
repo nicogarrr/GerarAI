@@ -457,6 +457,7 @@
     "viewContext": "View context",
     "coverageTitle": "The same story published by several outlets, grouped",
     "coverageSources": "{count} sources",
+    "coverageListTitle": "Also published by",
     "macroChip": "macro",
     "governmentChip": "government · official",
     "dateIngested": "ingestion date · the source gives no date",

@@ -457,6 +457,7 @@
     "viewContext": "Ver contexto",
     "coverageTitle": "La misma historia publicada por varios medios, agrupada",
     "coverageSources": "{count} fuentes",
+    "coverageListTitle": "También publicado por",
     "macroChip": "macro",
     "governmentChip": "gobierno · oficial",
     "dateIngested": "fecha de ingesta · la fuente no da fecha",
