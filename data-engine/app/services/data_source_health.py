@@ -90,16 +90,18 @@ class DataSourceStatus:
                 return False
             return True
 
-    def as_dict(self) -> dict[str, Any]:
+    def _health_status(self) -> str:
         if self.last_checked_at is None:
             # Nunca sondeada: no se afirma salud que no se ha comprobado.
-            status = "unknown"
-        elif self.state == CircuitState.CLOSED:
-            status = "healthy"
-        elif self.state == CircuitState.HALF_OPEN:
-            status = "degraded"
-        else:
-            status = "failing"
+            return "unknown"
+        if self.state == CircuitState.CLOSED:
+            return "healthy"
+        if self.state == CircuitState.HALF_OPEN:
+            return "degraded"
+        return "failing"
+
+    def as_dict(self) -> dict[str, Any]:
+        status = self._health_status()
         return {
             "name": self.name,
             "is_primary": self.is_primary,
@@ -300,6 +302,18 @@ class DataSourceHealthRegistry:
             return True, status.fallback_source
         return False, None
 
+    def overall_status(self) -> str:
+        """Solo el estado agregado, sin serializar fuentes (carril anonimo)."""
+        states = list(self.sources.values())
+        if any(s.state == CircuitState.OPEN for s in states) or any(
+            s.state == CircuitState.HALF_OPEN for s in states
+        ):
+            return "degraded"
+        if all(s._health_status() == "unknown" for s in states):
+            # Ninguna fuente se ha sondeado aún: no se afirma salud.
+            return "unknown"
+        return "healthy"
+
     def summary(self) -> dict[str, Any]:
         all_sources = [s.as_dict() for s in self.sources.values()]
         any_failing = any(s["circuit_state"] == CircuitState.OPEN.value for s in all_sources)
@@ -312,6 +326,7 @@ class DataSourceHealthRegistry:
         else:
             overall = "healthy"
 
+        assert overall == self.overall_status()
         return {
             "overall_status": overall,
             "checked_at": datetime.now(UTC).isoformat(),
