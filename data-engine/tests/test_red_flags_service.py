@@ -199,6 +199,60 @@ def test_red_flags_route():
     engine.dispose()
 
 
+def test_red_flags_route_no_filtra_facts_de_otro_tenant():
+    """Aislamiento de tenant en la ruta: la empresa es compartida (dato de
+    mercado), pero los FinancialFact son del tenant. Los hechos del tenant 2
+    (que dispararian alertas) no pueden aparecer en una respuesta del tenant 1,
+    ni al reves."""
+    engine, db = _make_db()
+    db.add(Tenant(id=2, external_id="t2"))
+    company = _company(db)
+    db.commit()
+    # Los hechos del tenant 2 se siembran con una sesion DEL tenant 2: el
+    # guard de escritura impide cross-tenant writes (database.py before_flush).
+    db2 = sessionmaker(engine)()
+    db2.info["tenant_id"] = 2
+    for metric, (value_t, value_prev) in {
+        "net_income": (80, 70),
+        "operating_cash_flow": (100, 90),
+        "total_assets": (1200, 1100),
+        "revenue": (1000, 900),
+        "gross_profit": (300, 315),
+    }.items():
+        for year, value in ((2025, value_t), (2024, value_prev)):
+            fact = FinancialFact(
+                tenant_id=2,
+                company_id=company.id,
+                metric=metric,
+                value=Decimal(str(value)),
+                unit="USD",
+                period=f"FY{year}",
+                fiscal_year=year,
+                source_type="SEC",
+            )
+            db2.add(fact)
+    db2.commit()
+    db2.close()
+    app = FastAPI()
+    app.include_router(companies_module.router, prefix="/api/companies")
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    payload = client.get("/api/companies/AAA/red-flags").json()
+    assert payload["ticker"] == "AAA"
+    # Con la sesion en tenant 1 (sin hechos), nada de lo del tenant 2 se asoma:
+    # ni un valor, ni una alerta; todo sin_datos declarado.
+    assert payload["summary"]["alertas"] == 0
+    assert payload["summary"]["sin_datos"] == payload["summary"]["total"]
+    # Control positivo: con sesion del tenant 2 los hechos si aparecen (la
+    # siembra es real; lo que los oculta arriba es el scope, no un fallo de seed).
+    db2 = sessionmaker(engine)()
+    db2.info["tenant_id"] = 2
+    own = compute_red_flags(db2, company)
+    assert own["summary"]["alertas"] >= 1
+    db2.close()
+    engine.dispose()
+
+
 def test_quarterly_facts_are_excluded_from_annual_pairs():
     """Un FY suelto trimestral NO cuenta como ejercicio anual: con solo un FY
     anual + un Q4, la dilucion queda sin_datos (falta el segundo anual)."""
