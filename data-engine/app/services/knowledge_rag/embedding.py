@@ -7,7 +7,8 @@ separado (``embed`` vs ``query_embed``), porque la coleccion usa modifier IDF.
 Contrato E5 (familia intfloat/*e5*): los documentos se embeben con el prefijo
 "passage: " y las consultas con "query: " (ficha oficial del modelo). fastembed
 NO los anade (su query_embed/passage_embed delegan en embed), asi que se ponen
-aqui. El MiniLM del vector chat legacy no lleva prefijos y no se toca.
+aqui. La regla (``needs_e5_prefixes``) vive en hybrid_retrieval y la comparte
+el RAG legacy cuando se configura con e5-large (migracion W-G4).
 """
 
 from __future__ import annotations
@@ -20,12 +21,10 @@ from app.services.hybrid_retrieval import (
     SparseEmbedding,
     _cached_model,
     embed_dense,
+    needs_e5_prefixes,
 )
 
-
-def needs_e5_prefixes(model: str) -> bool:
-    """La familia E5 exige prefijos "query: "/"passage: "; el resto no."""
-    return "e5" in model.rsplit("/", 1)[-1].lower()
+__all__ = ["Embedder", "LocalEmbedder", "needs_e5_prefixes"]
 
 
 class Embedder(Protocol):

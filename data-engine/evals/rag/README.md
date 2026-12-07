@@ -2,11 +2,11 @@
 
 Esto responde a una pregunta que hasta ahora no tenia respuesta: **¿el RAG de
 GerarAI es bueno?** "Bueno" no es un numero, asi que aqui son seis, medidos sobre
-55 casos de un golden set construido con la biblioteca propia del repo, y
+65 casos de un golden set construido con la biblioteca propia del repo, y
 verificados por 5 puertas deterministas que no se pueden silenciar por omision.
 
 Antes de C1, la afirmacion "el RAG es bueno" era una opinion. Ahora es
-`faithfulness 1.000 / answer_relevancy 0.760 / context_precision 0.866 /
+`faithfulness 1.000 / answer_relevancy 0.732 / context_precision 0.877 /
 context_recall 1.000`, con un 0.0 en abstention si el sistema empieza a
 inventarse cifras que no estan en la biblioteca.
 
@@ -17,7 +17,7 @@ inventarse cifras que no estan en la biblioteca.
 | Fichero | Que es |
 |---|---|
 | `rag_corpus_v1.json` | 17 documentos reales del repo, con su `sha256` y su procedencia. `corpus_origin: repo_derived`. |
-| `rag_golden_v1.json` | 50 preguntas + 5 controles negativos, en 5 categorias. |
+| `rag_golden_v1.json` | 50 preguntas + 10 parafrasis + 5 controles negativos, en 6 categorias. |
 | `rag_gates.py` | Las 5 puertas deterministas, con el mismo contrato que `evals/gates.py`. |
 | `rag_metrics.py` | Las 4 metricas de RAGAS con juez determinista, sin dependencias. |
 | `rag_harness.py` | Recuperador real (Qdrant + all-MiniLM-L6-v2), stub de `--dry-run`, lector extractivo y guardian de red. |
@@ -167,26 +167,58 @@ mide en su propia metrica, que es donde se ve.
 
 ### Valores observados y umbrales
 
-Medido el 2026-10-01 con el pipeline real (Qdrant 1.12.5 + all-MiniLM-L6-v2,
-17 documentos, 19 chunks, `top_k=8`, 55 casos):
+Medido el 2026-12-07 con el pipeline real (Qdrant 1.19.2 + all-MiniLM-L6-v2,
+17 documentos, 19 chunks, `top_k=8`, 65 casos):
 
 ```
-  faithfulness         1.000  >= 0.75  OK   (34 casos, sin cambio vs baseline)
-  answer_relevancy     0.760  >= 0.70  OK   (34 casos, sin cambio vs baseline)
-  context_precision    0.866  >= 0.70  OK   (34 casos, sin cambio vs baseline)
-  context_recall       1.000  >= 0.70  OK   (34 casos, sin cambio vs baseline)
+  faithfulness         1.000  >= 0.75  OK   (44 casos, sin cambio vs baseline)
+  answer_relevancy     0.732  >= 0.70  OK   (44 casos, sin cambio vs baseline)
+  context_precision    0.877  >= 0.70  OK   (44 casos, sin cambio vs baseline)
+  context_recall       1.000  >= 0.70  OK   (44 casos, sin cambio vs baseline)
   abstention_accuracy  1.000  >= 1.00  OK   (16 casos, sin cambio vs baseline)
-  source_hit_rate      1.000  >= 0.90  OK   (34 casos, sin cambio vs baseline)
+  source_hit_rate      1.000  >= 0.90  OK   (44 casos, sin cambio vs baseline)
 ```
+
+Medicion anterior (2026-10-01, 55 casos): `1.000 / 0.760 / 0.866 / 1.000 /
+1.000 / 1.000`. El set crecio a 65 casos el 2026-12-07 con 10 parafrasis
+(`rag-par-001..010`, misma fuente y hechos que su caso origen, otra
+formulacion); `answer_relevancy` baja de 0.760 a 0.732 porque las parafrasis
+son mas duras para el coseno pregunta-respuesta, no porque el retrieval
+empeore: `context_precision` sube de 0.866 a 0.877 en el mismo cambio.
+
+### Variante e5-large (W-G4)
+
+Con `RAG_DENSE_MODEL=intfloat/multilingual-e5-large RAG_DENSE_DIMS=1024`
+(sin reranker), medido el 2026-12-07 sobre el mismo set de 65 casos:
+
+```
+  faithfulness         1.000  >= 0.75  OK   (44 casos, sin cambio vs MiniLM)
+  answer_relevancy     0.732  >= 0.70  OK   (44 casos, sin cambio vs MiniLM)
+  context_precision    0.945  >= 0.70  OK   (44 casos, +0.068 vs MiniLM)
+  context_recall       1.000  >= 0.70  OK   (44 casos, sin cambio vs MiniLM)
+  abstention_accuracy  1.000  >= 1.00  OK   (16 casos, sin cambio vs MiniLM)
+  source_hit_rate      1.000  >= 0.90  OK   (44 casos, sin cambio vs MiniLM)
+```
+
+La migracion a e5-large mueve solo `context_precision` (+0.068): el resto ya
+esta en techo. `answer_relevancy` no se mueve porque depende del texto de la
+respuesta, no del embedder. La variante completa e5-large + reranker
+(`RAG_RERANKER_MODEL=BAAI/bge-reranker-v2-m3-int8`) no se pudo medir
+end-to-end en esta VM: sin lotes, el cross-encoder llego a 4,7 GB de RSS y el
+OOM killer mato el runner (exit 137 confirmado); `RAGIndex._rerank` puntua
+ahora en lotes de 4 (`_RERANK_BATCH_SIZE`, pico ~1,8 GB por busqueda) y con
+ellos la evaluacion avanza, pero a ~2 min/caso en 1,5 CPU compartidas (65
+casos serian ~2 h). Medirla en CI o en una maquina con mas RAM y CPU antes de
+activarla en produccion; ver `docs/rag-e5-migration.md`.
 
 | Numero | Umbral | Por que ese |
 |---|---|---|
 | `faithfulness` | **0.75** | El del encargo. Observado 1.000, y con margen: el lector es extractivo, asi que citar su contexto no puede tener un faithfulness bajo salvo que se rompa el contexto. |
-| `answer_relevancy` | **0.70** | El del encargo. Es el mas bajo de los cuatro y el que mas margen tiene que tener: es el unico que depende de que la recuperacion devuelva el documento correcto, y con `top_k=8` hay preguntas donde el top-1 es la ficha hermana. **Margen actual: 0.060.** Si este numero se mueve solo, lo primero que hay que mirar es el embedder y `top_k`, no el umbral. |
-| `context_precision` | **0.70** | El del encargo. Observado 0.866. Baja cuando el top-8 mezcla fragmentos de la ficha hermana, que es el fallo real que queda en el retrieval. |
+| `answer_relevancy` | **0.70** | El del encargo. Es el mas bajo de los cuatro y el que mas margen tiene que tener: es el unico que depende de que la recuperacion devuelva el documento correcto, y con `top_k=8` hay preguntas donde el top-1 es la ficha hermana. **Margen actual: 0.032.** Si este numero se mueve solo, lo primero que hay que mirar es el embedder y `top_k`, no el umbral. |
+| `context_precision` | **0.70** | El del encargo. Observado 0.877 (0.945 con e5-large). Baja cuando el top-8 mezcla fragmentos de la ficha hermana, que es el fallo real que queda en el retrieval. |
 | `context_recall` | **0.70** | El del encargo. Observado 1.000: con 19 chunks en total, el documento de referencia esta siempre entre los recuperados de los casos que se pueden responder. |
 | `abstention_accuracy` | **1.00** | No lo fija el encargo. Se pone a 1.00 porque son 16 casos y un solo fallo es 0.94: un RAG que responde a "dime el WACC de ASTS" no es "casi bueno", es un producto que inventa. |
-| `source_hit_rate` | **0.90** | No lo fija el encargo. 0.90 deja pasar 3 de 34 sin citar, que es el margen de un chunk que se pierde por el limite de `top_k`. |
+| `source_hit_rate` | **0.90** | No lo fija el encargo. 0.90 deja pasar 4 de 44 sin citar, que es el margen de un chunk que se pierde por el limite de `top_k`. |
 
 `OBSERVED_BASELINE` en `run_rag_evals.py` guarda estos valores y el runner
 imprime el delta. **No es un umbral**: existe para que una regresion se vea
@@ -200,11 +232,21 @@ en el mismo commit.
 cd data-engine
 
 # Real: Qdrant + all-MiniLM-L6-v2. Sin esto el runner sale con 1, no con un stub.
+# APP_ENV=test es obligatorio en el entorno del shell (no basta con que el
+# harness lo ponga dentro del proceso: la ingesta lee settings antes, y sin el
+# el DocumentStore intenta MinIO en localhost:9002). En CI lo pone el job.
 docker compose up -d qdrant
-python scripts/run_rag_evals.py
+APP_ENV=test python scripts/run_rag_evals.py
 
+# Variante e5-large (W-G4): mismo comando, con el modelo y las dims.
+APP_ENV=test RAG_DENSE_MODEL=intfloat/multilingual-e5-large RAG_DENSE_DIMS=1024 \
+  python scripts/run_rag_evals.py --json /tmp/rag_evals_e5.json
+
+# Variante e5-large + reranker: anadir RAG_RERANKER_MODEL=BAAI/bge-reranker-v2-m3-int8.
+# OJO: e5-large (2,2 GB) + reranker (570 MB) en el mismo proceso necesitan
+# ~4 GB libres; en una VM cargada el OOM killer mata el runner (exit 137).
 # Dry-run: stub lexical, menos de un segundo, NO gateable (el informe lo dice).
-python scripts/run_rag_evals.py --dry-run
+APP_ENV=test python scripts/run_rag_evals.py --dry-run
 
 # Informe completo a JSON
 python scripts/run_rag_evals.py --dry-run --json /tmp/rag_evals.json

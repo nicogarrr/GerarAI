@@ -261,6 +261,12 @@ class Settings(BaseSettings):
     rag_dense_dims: int = Field(default=384, ge=1, le=4096)
     # Override opt-in de coleccion (None = la historica
     # "portfolio_research_documents"). Solo para cambios de dims/modelo.
+    # Migracion e5-large (W-G4): la coleccion versionada es
+    # "portfolio_research_documents_v2" (1024 dims); se puebla con
+    # scripts/reindex_tenant_vectors.py --target v2 y se activa con
+    # RAG_COLLECTION + RAG_DENSE_MODEL=intfloat/multilingual-e5-large +
+    # RAG_DENSE_DIMS=1024. Sin reindexar antes, la busqueda falla en
+    # silencio (dims) y la ingesta rechaza con error: fail-closed.
     rag_collection: str | None = None
     # Sparse sibling (BM25 estadistico via fastembed, ~10 MB, multilingue).
     # Apagado por defecto: la ingesta/busqueda densa no cambia.
@@ -274,6 +280,18 @@ class Settings(BaseSettings):
     rag_rrf_k: int = Field(default=60, ge=1, le=1000)
     rag_dense_weight: float = Field(default=1.0, ge=0.0, le=100.0)
     rag_sparse_weight: float = Field(default=1.0, ge=0.0, le=100.0)
+    # Reranker cross-encoder opcional en el camino legacy (W-G4). Vacio =
+    # desactivado (comportamiento actual). Con modelo, search() reordena los
+    # `rag_reranker_candidates` mejores por el score del reranker y devuelve
+    # `limit`. Mismo modelo recomendado que knowledge_rag (multilingue,
+    # Apache-2.0): BAAI/bge-reranker-v2-m3-int8 (~570 MB). jina-reranker-v2
+    # es CC-BY-NC: no usar. Ante fallo del reranker, la busqueda devuelve el
+    # orden previo (RRF/denso) con warning, nunca 500.
+    rag_reranker_model: str = ""
+    # Ventana de candidatos que llega al reranker (misma idea que
+    # knowledge_rag_candidates: por encima de 100 no entraban mas aciertos
+    # en el piloto de conocimiento).
+    rag_reranker_candidates: int = Field(default=100, ge=10, le=500)
     # RAG de conocimiento profesional (app/services/knowledge_rag/). Coleccion
     # PROPIA, separada de portfolio_research_documents. Apagado por defecto:
     # sin el flag la API responde 503 y el actor rechaza el trabajo.
@@ -309,10 +327,11 @@ class Settings(BaseSettings):
     knowledge_rag_query_translation: bool = True
     knowledge_rag_query_translation_timeout_s: float = Field(default=12.0, ge=1.0, le=120.0)
     # Modelo denso PROPIO del conocimiento (ganador v2c del piloto: e5-large
-    # multilingue + reranker). NO se reusa rag_dense_model: ese queda en
-    # MiniLM 384 para el vector chat legacy (portfolio_research_documents esta
-    # indexada en 384 dims). Cambiar este modelo exige coleccion NUEVA:
-    # knowledge_rag_v2 lleva 1024 dims.
+    # multilingue + reranker). NO se reusa rag_dense_model: el legacy tiene su
+    # propio modelo y su propia coleccion (hoy MiniLM 384; la migracion e5
+    # del legacy usa portfolio_research_documents_v2 y sus propios settings).
+    # Cambiar este modelo exige coleccion NUEVA: knowledge_rag_v2 lleva
+    # 1024 dims.
     knowledge_rag_dense_model: str = "intfloat/multilingual-e5-large"
     knowledge_rag_dense_dims: int = Field(default=1024, ge=1, le=4096)
     minio_endpoint: str = "localhost:9002"

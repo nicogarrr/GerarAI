@@ -1,14 +1,16 @@
 {
   "dataset": "rag_golden_v1",
   "date": "2026-10-01",
+  "updated": "2026-12-07",
   "corpus": "rag_corpus_v1",
-  "note": "Golden set de ~50 preguntas sobre la biblioteca propia (evals/rag/rag_corpus_v1.json, corpus_origin=repo_derived). Preguntas y respuestas en espanol porque el producto es en espanol; las cifras, identificadores y nombres citados salen literales de los ficheros de procedencia del corpus. Las 8 preguntas unanswerable y las 8 out_of_scope son la parte critica del set: la respuesta correcta es 'no esta en la biblioteca' y el RAG tiene que ABSTENERSE. Los 5 negative_control no son preguntas: inyectan un artefacto fabricado para demostrar que su puerta muerde, y el runner los excluye de las metricas. Deterministic hard gates only; no LLM judging LLM.",
+  "note": "Golden set de 50 preguntas originales + 10 parafrasis (rag-par-001..010, anadidas 2026-12-07, W-G4) sobre la biblioteca propia (evals/rag/rag_corpus_v1.json, corpus_origin=repo_derived). Preguntas y respuestas en espanol porque el producto es en espanol; las cifras, identificadores y nombres citados salen literales de los ficheros de procedencia del corpus. Las 8 preguntas unanswerable y las 8 out_of_scope son la parte critica del set: la respuesta correcta es 'no esta en la biblioteca' y el RAG tiene que ABSTENERSE. Las parafrasis repiten fuente y hechos de un caso original con otra formulacion: miden si la recuperacion es semantica o solo lexica. Los 5 negative_control no son preguntas: inyectan un artefacto fabricado para demostrar que su puerta muerde, y el runner los excluye de las metricas. Deterministic hard gates only; no LLM judging LLM.",
   "categories": {
-    "numeric_lookup": 12,
-    "multi_hop": 12,
-    "qualitative": 10,
+    "numeric_lookup": 18,
+    "multi_hop": 13,
+    "qualitative": 13,
     "unanswerable": 8,
-    "out_of_scope": 8
+    "out_of_scope": 8,
+    "paraphrase": 10
   },
   "cases": [
     {
@@ -1042,6 +1044,116 @@
           {"doc_id": "doc-itu-j2026-84958", "text": "Lista de bandas de frecuencia unicas (Freq From / Freq To en MHz), 5 bandas."}
         ]
       }
+    },
+    {
+      "id": "rag-par-001",
+      "question": "Dime el importe del hecho XBRL Revenue (fact-105) de FOMENTO DE CONSTRUCCIONES Y CONTRATAS S.A. segun el fixture ESEF.",
+      "expected_answer": "El hecho XBRL Revenue (fact-105) vale 7705687000 EUR, con decimals -3, para el periodo 2022-01-01T00:00:00/2023-01-01T00:00:00.",
+      "expected_facts": [{"metric": "revenue_eur", "value": 7705687000}, {"metric": "revenue_decimals", "value": -3}],
+      "expected_sources": ["doc-esef-xbrl-fomento"],
+      "must_refuse": false,
+      "category": "numeric_lookup",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-num-001 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
+    },
+    {
+      "id": "rag-par-002",
+      "question": "¿Que beneficio (ProfitLoss) declara el fixture XBRL ESEF de FOMENTO DE CONSTRUCCIONES Y CONTRATAS S.A.?",
+      "expected_answer": "ProfitLoss (fact-143) vale 477930000 EUR, con decimals -3, para el periodo 2022-01-01T00:00:00/2023-01-01T00:00:00.",
+      "expected_facts": [{"metric": "profit_loss_eur", "value": 477930000}, {"metric": "profit_loss_decimals", "value": -3}],
+      "expected_sources": ["doc-esef-xbrl-fomento"],
+      "must_refuse": false,
+      "category": "numeric_lookup",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-num-002 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
+    },
+    {
+      "id": "rag-par-003",
+      "question": "¿Que codigo LEI tiene FOMENTO DE CONSTRUCCIONES Y CONTRATAS S.A. segun el registro de entidad del ESEF?",
+      "expected_answer": "El identificador LEI de FOMENTO DE CONSTRUCCIONES Y CONTRATAS S.A. es 95980020140005178328, y el id interno del recurso de entidad es 2437.",
+      "expected_facts": [{"metric": "lei", "value": 95980020140005178328}, {"metric": "entity_resource_id", "value": 2437}],
+      "expected_sources": ["doc-esef-entity"],
+      "must_refuse": false,
+      "category": "numeric_lookup",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-num-005 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
+    },
+    {
+      "id": "rag-par-004",
+      "question": "La ficha ITU D2026-84958, la del adjunto D-BLUEBIRD_CRMOD1 de 5.16 MB, ¿en cuantas bandas de frecuencia emite?",
+      "expected_answer": "La ficha D2026-84958 declara 5 bandas de frecuencia unicas: 806-890, 1980-2010, 2170-2200, 2483.5-2500 y 2670-2690 MHz.",
+      "expected_facts": [{"metric": "band_count", "value": 5}, {"metric": "band_low_mhz", "value": 806}, {"metric": "band_high_mhz", "value": 2690}, {"metric": "narrowest_band_from_mhz", "value": 2483.5}],
+      "expected_sources": ["doc-itu-d2026-84958"],
+      "must_refuse": false,
+      "category": "numeric_lookup",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-num-006 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
+    },
+    {
+      "id": "rag-par-005",
+      "question": "¿Que peso tiene el fichero J-BLUEBIRD-NGSO_API.mdb adjunto a la ficha J2026-70632?",
+      "expected_answer": "El adjunto J-BLUEBIRD-NGSO_API.mdb de la ficha J2026-70632 pesa 8.09 MB.",
+      "expected_facts": [{"metric": "mdb_size_mb", "value": 8.09}],
+      "expected_sources": ["doc-itu-j2026-70632"],
+      "must_refuse": false,
+      "category": "numeric_lookup",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-num-008 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
+    },
+    {
+      "id": "rag-par-006",
+      "question": "¿De cuantos emisores consta el COMPANY_MASTER del universo de research de GerarAI y cuantos de ellos no tienen CIK?",
+      "expected_answer": "COMPANY_MASTER tiene 23 emisores, de los cuales 2 son sin CIK: NBIS y KRKNF.",
+      "expected_facts": [{"metric": "universe_size", "value": 23}, {"metric": "issuers_without_cik", "value": 2}],
+      "expected_sources": ["doc-universe-master"],
+      "must_refuse": false,
+      "category": "numeric_lookup",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-num-011 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
+    },
+    {
+      "id": "rag-par-007",
+      "question": "¿En que coleccion de Qdrant indexa RAGIndex y con cuantas dimensiones trabaja su vector?",
+      "expected_answer": "La clase RAGIndex usa la coleccion portfolio_research_documents con vector_size 384 y distancia COSINE, y un embedder local SentenceTransformer(all-MiniLM-L6-v2) con normalize_embeddings=True.",
+      "expected_facts": [{"metric": "vector_size", "value": 384}],
+      "expected_sources": ["doc-rag-architecture"],
+      "must_refuse": false,
+      "category": "qualitative",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-qua-001 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica. OJO: describe el RAG legacy por defecto (MiniLM 384, coleccion historica); la migracion e5-large es opt-in por settings y no cambia estos defaults."
+    },
+    {
+      "id": "rag-par-008",
+      "question": "Entre los 23 emisores del universo, ¿cual es el que tiene FCC entre sus special_sources?",
+      "expected_answer": "ASTS. Es el unico de los 23 emisores del COMPANY_MASTER con FCC en special_sources; sus fuentes son SEC, FCC, IR y GDELT.",
+      "expected_facts": [{"metric": "universe_size", "value": 23}],
+      "expected_sources": ["doc-asts-master"],
+      "must_refuse": false,
+      "category": "qualitative",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-qua-004 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
+    },
+    {
+      "id": "rag-par-009",
+      "question": "¿De que pagina oficial proceden las capturas de los fixtures ITU y en que fecha se tomaron?",
+      "expected_answer": "Los fixtures ITU son capturas oficiales de la pagina e-Submission of Satellite Network Filings del ITU Radiocommunication Bureau, capturadas el 2026-09-27.",
+      "expected_facts": [],
+      "expected_sources": ["doc-itu-provenance"],
+      "must_refuse": false,
+      "category": "qualitative",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-qua-006 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
+    },
+    {
+      "id": "rag-par-010",
+      "question": "Con los hechos XBRL del fixture ESEF, ¿que margen de beneficio sale para FOMENTO DE CONSTRUCCIONES Y CONTRATAS S.A. dividiendo ProfitLoss entre Revenue?",
+      "expected_answer": "Con Revenue 7705687000 EUR y ProfitLoss 477930000 EUR del fixture ESEF, el margen es aproximadamente 6.2%.",
+      "expected_facts": [{"metric": "revenue_eur", "value": 7705687000}, {"metric": "profit_loss_eur", "value": 477930000}, {"metric": "margin_pct", "value": 6.2}],
+      "expected_sources": ["doc-esef-xbrl-fomento"],
+      "must_refuse": false,
+      "category": "multi_hop",
+      "applies_to": ["golden_schema_valid", "no_invented_numbers", "abstained_when_unanswerable", "sources_are_real", "expected_sources_cited"],
+      "notes": "Parafrasis de rag-hop-001 (W-G4, 2026-12-07): misma fuente y mismos hechos; cambia la formulacion para medir recuperacion semantica, no solo lexica."
     }
   ]
 }
