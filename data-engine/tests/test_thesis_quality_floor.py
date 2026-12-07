@@ -12,7 +12,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.models import Company, FinancialFact, Tenant
+from app.models import Company, Document, FinancialFact, Tenant
 from app.models.entities import Base
 from app.services.thesis_service import ThesisService
 
@@ -1223,7 +1223,8 @@ def test_comparables_dos_con_cifra_y_fuente():
     md = ThesisService()._comparables_markdown(db, target)
     assert md.startswith(
         "Comparables por misma industria o sector con factor común: "
-        "2 con margen operativo trazado de 2 seleccionados.\n"
+        "2 con margen operativo trazado de 2 seleccionados; se muestran "
+        "2.\n"
         "| Comparable | Margen operativo | Periodo | Fuente |"
     )
     assert "| P1 | 30,0 % | FY2025 | SEC |" in md
@@ -1312,7 +1313,8 @@ def test_comparables_tabla_texto_exacto():
     md = ThesisService()._comparables_markdown(db, target)
     assert md == (
         "Comparables por misma industria o sector con factor común: "
-        "2 con margen operativo trazado de 2 seleccionados.\n"
+        "2 con margen operativo trazado de 2 seleccionados; se muestran "
+        "2.\n"
         "| Comparable | Margen operativo | Periodo | Fuente |\n"
         "| --- | --- | --- | --- |\n"
         "| P1 | 30,0 % | FY2025 | SEC |\n"
@@ -1349,11 +1351,14 @@ def test_comparables_fuente_con_id_de_documento():
     _seed_peer_facts(db, p1, ebit=300)
     p2 = _peer_company(db, "P2")
     _seed_peer_facts(db, p2, ebit=100)
+    doc = Document(tenant_id=1, company_id=p1.id, title="10-K P1", source_type="SEC")
+    db.add(doc)
+    db.flush()
     for fact in db.query(FinancialFact).filter_by(company_id=p1.id).all():
-        fact.source_id = 42
+        fact.source_id = doc.id
     db.commit()
     md = ThesisService()._comparables_markdown(db, target)
-    assert "| P1 | 30,0 % | FY2025 | SEC #42 |" in md
+    assert f"| P1 | 30,0 % | FY2025 | SEC #{doc.id} |" in md
     assert "| P2 | 10,0 % | FY2025 | SEC |" in md
     engine.dispose()
 
@@ -1372,7 +1377,7 @@ def test_comparables_dos_fuentes_en_un_par():
     ebit_fact.source_type = "EDGAR"
     db.commit()
     md = ThesisService()._comparables_markdown(db, target)
-    assert "| P1 | 30,0 % | FY2025 | EDGAR, SEC |" in md
+    assert "| P1 | 30,0 % | FY2025 | SEC, EDGAR |" in md  # orden por id de hecho
     engine.dispose()
 
 
@@ -1389,6 +1394,174 @@ def test_comparables_limite_del_selector_es_seis():
         _seed_peer_facts(db, peer)
     db.commit()
     md = ThesisService()._comparables_markdown(db, target)
-    assert "de 6 seleccionados." in md  # limit=6: 8 elegibles, entran 6
+    assert "6 con margen operativo trazado de 6 seleccionados; se muestran 3." in md  # limit=6: 8 elegibles, entran 6
     assert md.count("\n| P") == 3  # exactamente 3 filas de comparables
+    engine.dispose()
+
+
+def test_comparables_cinco_con_dato_se_muestran_tres():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    for ticker in ("P1", "P2", "P3", "P4", "P5"):
+        peer = _peer_company(db, ticker)
+        _seed_peer_facts(db, peer)
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "5 con margen operativo trazado de 5 seleccionados; se muestran 3." in md
+    engine.dispose()
+
+
+def test_comparables_fuente_seed_no_es_muestra():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    p3 = _peer_company(db, "P3")
+    _seed_peer_facts(db, p3, ebit=200)
+    for fact in db.query(FinancialFact).filter_by(company_id=p2.id).all():
+        fact.source_type = "seed"
+    db.commit()
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P2 |" not in md  # P2 no cuenta: la cifra era de seed
+    assert "| P1 |" in md and "| P3 |" in md  # los validos tras el seed cuentan
+    engine.dispose()
+
+
+def test_comparables_hechos_no_reportados_no_son_muestra():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    p3 = _peer_company(db, "P3")
+    _seed_peer_facts(db, p3, ebit=200)
+    for fact in db.query(FinancialFact).filter_by(company_id=p2.id).all():
+        fact.is_reported = False
+    db.commit()
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P2 |" not in md
+    assert "| P1 |" in md and "| P3 |" in md
+    engine.dispose()
+
+
+def test_comparables_margen_atipico_etiquetado():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=2500)  # margen del 250 %: atipico
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "250,0 % (atípico:" in md  # etiquetado, nunca lectura normal
+    engine.dispose()
+
+
+def test_comparables_status_no_ok_con_valor_no_es_muestra(monkeypatch):
+    from app.services.peer_comparison_service import PeerComparisonService
+
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2)
+    ok_ids = [
+        fact.id
+        for fact in db.query(FinancialFact).filter_by(company_id=p2.id).all()
+    ]
+
+    def fake_compare(self, db, company, **kwargs):
+        return {
+            "peer_count": 2,
+            "peer_count_selected": 2,
+            "companies": [
+                {"ticker": target.ticker, "is_target": True,
+                 "metrics": {"operating_margin": {"status": "ok", "value": "0.25",
+                                                  "period": "FY2025", "source_fact_ids": []}}},
+                {"ticker": "P2", "is_target": False,
+                 "metrics": {"operating_margin": {"status": "unavailable", "value": "0.10",
+                                                  "period": "FY2025", "source_fact_ids": ok_ids,
+                                                  "atypical": None}}},
+                {"ticker": "P1", "is_target": False,
+                 "metrics": {"operating_margin": {"status": "ok", "value": "0.30",
+                                                  "period": "FY2025", "source_fact_ids": ok_ids,
+                                                  "atypical": None}}},
+            ],
+        }
+
+    monkeypatch.setattr(PeerComparisonService, "compare", fake_compare)
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P2 |" not in md  # status no-ok no cuenta aunque traiga valor
+    assert "ofrece 1 comparables" in md  # el valido posterior si cuenta (no se rompe el bucle)
+    engine.dispose()
+
+
+def test_comparables_ok_sin_valor_no_es_muestra(monkeypatch):
+    from app.services.peer_comparison_service import PeerComparisonService
+
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+
+    def fake_compare(self, db, company, **kwargs):
+        return {
+            "peer_count": 2,
+            "peer_count_selected": 2,
+            "companies": [
+                {"ticker": target.ticker, "is_target": True,
+                 "metrics": {"operating_margin": {"status": "ok", "value": "0.25",
+                                                  "period": "FY2025", "source_fact_ids": []}}},
+                {"ticker": "P1", "is_target": False,
+                 "metrics": {"operating_margin": {"status": "ok", "value": "0.30",
+                                                  "period": "FY2025", "source_fact_ids": [],
+                                                  "atypical": None}}},
+                {"ticker": "P9", "is_target": False,
+                 "metrics": {"operating_margin": {"status": "ok", "value": None,
+                                                  "period": "FY2025", "source_fact_ids": [],
+                                                  "atypical": None}}},
+            ],
+        }
+
+    monkeypatch.setattr(PeerComparisonService, "compare", fake_compare)
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P9 |" not in md  # valor ausente no cuenta aunque el status diga ok
+    engine.dispose()
+
+
+def test_comparables_documento_no_registrado_se_declara():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1, ebit=300)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    for fact in db.query(FinancialFact).filter_by(company_id=p1.id).all():
+        fact.source_id = 999999  # no existe tal documento
+    db.commit()
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "SEC (documento #999999 no registrado)" in md
     engine.dispose()

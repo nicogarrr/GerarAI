@@ -3243,19 +3243,61 @@ class ThesisService:
         por el servicio de comparables, que aplica tenant y fundamental
         público compartido); sin fuente registrada se declara.
         """
+        from app.models import Document
         from app.services.peer_comparison_service import PeerComparisonService
 
         comparison = PeerComparisonService().compare(
             db, company, limit=6, metrics=["operating_margin"]
         )
-        rows: list[tuple[str, dict]] = []
+        # Misma vara de medir que la serie del listón C: solo hechos
+        # reportados y de fuentes reales (nunca seed/manual/test/dummy/
+        # placeholder). Un par cuya cifra descansa solo en hechos no
+        # reportados o no reales no es muestra.
+        rows: list[tuple[str, dict, list[str]]] = []
         for row in comparison["companies"]:
             if row["is_target"]:
                 continue
             payload = row["metrics"]["operating_margin"]
             if payload["status"] != "ok" or payload["value"] is None:
                 continue
-            rows.append((row["ticker"], payload))
+            fact_ids = sorted(payload["source_fact_ids"] or [])
+            facts = (
+                list(
+                    db.scalars(
+                        select(FinancialFact).where(FinancialFact.id.in_(fact_ids))
+                    ).all()
+                )
+                if fact_ids
+                else []
+            )
+            valid_facts = [
+                fact
+                for fact in facts
+                if fact.is_reported and fact.source_type not in NOT_SOURCE_TYPES
+            ]
+            if not valid_facts:
+                continue
+            doc_ids = sorted(
+                {fact.source_id for fact in valid_facts if fact.source_id is not None}
+            )
+            docs = (
+                set(db.scalars(select(Document.id).where(Document.id.in_(doc_ids))).all())
+                if doc_ids
+                else set()
+            )
+            sources: list[str] = []
+            for fact in valid_facts:
+                if fact.source_id is None:
+                    label = fact.source_type
+                elif fact.source_id in docs:
+                    label = f"{fact.source_type} #{fact.source_id}"
+                else:
+                    # El hecho apunta a un documento que no esta registrado:
+                    # se dice tal cual, nunca se presenta como fuente cerrada.
+                    label = f"{fact.source_type} (documento #{fact.source_id} no registrado)"
+                if label not in sources:
+                    sources.append(label)
+            rows.append((row["ticker"], payload, sources))
             if len(rows) == 3:
                 break
         if len(rows) < 2:
@@ -3266,48 +3308,24 @@ class ThesisService:
                 "misma industria o sector con factor común): hueco "
                 "declarado, no se publica contraste con menos de 2 cifras."
             )
-        fact_ids = sorted(
-            {fid for _, payload in rows for fid in payload["source_fact_ids"]}
-        )
-        facts = (
-            {
-                fact.id: fact
-                for fact in db.scalars(
-                    select(FinancialFact).where(FinancialFact.id.in_(fact_ids))
-                ).all()
-            }
-            if fact_ids
-            else {}
-        )
         lines = [
             f"Comparables por misma industria o sector con factor común: "
-            f"{len(rows)} con margen operativo trazado de "
-            f"{comparison['peer_count_selected']} seleccionados.",
+            f"{comparison['peer_count']} con margen operativo trazado de "
+            f"{comparison['peer_count_selected']} seleccionados; se muestran "
+            f"{len(rows)}.",
             "| Comparable | Margen operativo | Periodo | Fuente |",
             "| --- | --- | --- | --- |",
         ]
-        # Orden por ticker: salida determinista para una misma corrida.
-        for ticker, payload in sorted(rows):
-            sources: list[str] = []
-            for fid in payload["source_fact_ids"]:
-                fact = facts.get(fid)
-                if fact is None:
-                    continue
-                label = (
-                    f"{fact.source_type} #{fact.source_id}"
-                    if fact.source_id is not None
-                    else fact.source_type
-                )
-                if label not in sources:
-                    sources.append(label)
-            fuente = (
-                ", ".join(sources)
-                if sources
-                else "sin fuente registrada (hueco declarado)"
-            )
+        # Orden por ticker: salida determinista para una misma corrida. Un
+        # margen atipico se etiqueta con su motivo, nunca se presenta como
+        # lectura normal ni se oculta.
+        for ticker, payload, sources in sorted(rows):
+            margin = percent_es(float(payload["value"]))
+            if payload.get("atypical"):
+                margin = f"{margin} (atípico: {payload['atypical']})"
+            fuente = ", ".join(sources)
             lines.append(
-                f"| {ticker} | {percent_es(float(payload['value']))} | "
-                f"{payload['period']} | {fuente} |"
+                f"| {ticker} | {margin} | {payload['period']} | {fuente} |"
             )
         return "\n".join(lines)
 
