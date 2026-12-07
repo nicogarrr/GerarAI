@@ -6,16 +6,28 @@ replacement instead of being advertised.
 """
 
 
+import pytest
+
 import main
+from app.core.config import get_settings
 from app.workflows.catalog import (
     RETIRED_WORKFLOW_NAMES,
     RETIRED_WORKFLOWS,
     WORKFLOW_CATALOG,
     find_workflow,
+    flag_enabled,
 )
 from tests.auth_helpers import csrf_client
 
 client = csrf_client(main.app)
+
+
+@pytest.fixture()
+def flag_off(monkeypatch):
+    monkeypatch.setenv("EXPERT_TEAM_ENABLED", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def test_no_workflow_exposes_partial_or_descriptive():
@@ -61,8 +73,9 @@ def test_every_retired_workflow_documents_reason_and_replacement():
 def test_catalog_endpoint_lists_only_executable_workflows():
     body = client.get("/api/workflows").json()
     names = {w["name"] for w in body["workflows"]}
-    # Las entradas detrás de un flag apagado (p. ej. EXPERT_TEAM_ENABLED) no se listan.
-    assert names == {w["name"] for w in WORKFLOW_CATALOG if not w.get("feature_flag")}
+    # Las entradas detrás de un flag apagado no se listan; las de flag
+    # encendido (p. ej. EXPERT_TEAM_ENABLED=true) sí.
+    assert names == {w["name"] for w in WORKFLOW_CATALOG if flag_enabled(w)}
     assert not names & RETIRED_WORKFLOW_NAMES
     for workflow in body["workflows"]:
         assert workflow["implementation_status"] == "implemented"
@@ -166,7 +179,7 @@ def test_red_team_is_documented_as_deterministic():
     assert "DETERMINIST" in workflow["truth"].upper()
 
 
-def test_flagged_entry_is_hidden_and_not_runnable_while_its_flag_is_off():
+def test_flagged_entry_is_hidden_and_not_runnable_while_its_flag_is_off(flag_off):
     """Una entrada con feature_flag apagado no existe hacia fuera: ni lista, ni detalle, ni /run."""
     flagged = [w for w in WORKFLOW_CATALOG if w.get("feature_flag")]
     assert flagged, "ExpertTeamThesisWorkflow va detrás de EXPERT_TEAM_ENABLED"

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
@@ -21,6 +23,8 @@ from app.workflows.catalog import (
 )
 
 router = APIRouter()
+
+logger = logging.getLogger(__name__)
 
 # Status codes of POST /api/workflows/{name}/run (see README of this module):
 #   200 the workflow really executed (or replayed a stored result)
@@ -116,6 +120,26 @@ def _require_ticker(payload: WorkflowRunRequest, name: str) -> str:
             ),
         )
     return ticker
+
+
+def _store_expert_team_verdict(db: Session, ticker: str, result: dict, run_id: int) -> int | None:
+    """Persiste el veredicto del equipo como borrador de tesis (nunca publicado).
+
+    Nunca rompe la respuesta del workflow: sin afirmaciones validadas o con
+    fallo de escritura, None (el fallo queda registrado y la corrida ya está
+    guardada en workflow_runs).
+    """
+    try:
+        from app.services.expert_team.thesis_store import store_team_verdict
+
+        company = db.scalar(select(Company).where(Company.ticker == ticker))
+        if company is None:
+            return None
+        stored = store_team_verdict(db, company, result, workflow_run_id=run_id)
+        return stored.id if stored is not None else None
+    except Exception:  # noqa: BLE001 - el borrador no puede romper el workflow
+        logger.warning("expert team verdict not stored as thesis draft", exc_info=True)
+        return None
 
 
 def _replay_response(envelope: WorkflowEnvelope, workflow: dict, ticker: str | None) -> dict:
@@ -503,6 +527,7 @@ def run_workflow(
         plan = envelope.record_step(1, "plan_experts", lambda: {"plan": team.plan(ctx)})
         result = envelope.record_step(2, "run_expert_team", lambda: run_from_any_context(team.run(ctx)).to_dict())
         envelope.finish({"status": "completed", "result": result})
+        thesis_version_id = _store_expert_team_verdict(db, ticker, result, envelope.run.id)
         return {
             "status": "completed",
             "workflow": name,
@@ -511,6 +536,7 @@ def run_workflow(
             "run_id": envelope.run.id,
             "plan": plan["plan"],
             "result": result,
+            "thesis_version_id": thesis_version_id,
             "steps": workflow["steps"],
             "estimated_minutes": 0,
         }

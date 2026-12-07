@@ -6,6 +6,10 @@ con su prompt versionado y devuelve afirmaciones con citas a la evidencia de
 ESTA corrida. Las afirmaciones sin cita válida se descartan.
 
 Con el flag apagado nada de esto se ejecuta: tesis y chat siguen por su camino.
+Encendido (piloto, EXPERT_TEAM_ENABLED=true), el veredicto del workflow
+ExpertTeamThesisWorkflow se persiste además como borrador de tesis
+(app/services/expert_team/thesis_store.py): nunca publicado, la publicación
+sigue exigiendo aprobación humana.
 """
 
 from __future__ import annotations

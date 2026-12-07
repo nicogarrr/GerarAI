@@ -2,6 +2,8 @@
 
 Antes (8-nov-2026): EXPERT_TEAM_ENABLED=false por defecto y nunca en las tesis de seguimiento
 (stored_evidence_only): 0 llamadas del Recopilador, la mezcla y el escéptico en el lote de 22 tesis.
+El paso tras confirmar la tesis (THESIS_EXPERTS_ENABLED) es independiente del
+equipo de chat/paso previo (EXPERT_TEAM_ENABLED): apagar uno no apaga el otro.
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ from app.services import thesis_service as thesis
 from app.services.expert_team import service, thesis_v2_experts
 
 
-def test_encendido_por_defecto_sin_encender_el_chat():
+def test_paso_tras_confirmar_encendido_e_independiente_del_flag_del_chat():
     s = Settings(_env_file=None)
     assert s.thesis_experts_enabled is True
     assert s.expert_team_enabled is False
