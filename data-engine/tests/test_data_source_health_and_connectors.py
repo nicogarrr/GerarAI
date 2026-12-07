@@ -135,18 +135,16 @@ def test_circuit_breaker_and_failover_logic():
 
 
 def test_data_sources_health_endpoint(client):
-    """Verifica el endpoint HTTP GET /api/health/data-sources."""
+    """Contrato anonimo de GET /api/health/data-sources: solo estado binario.
+
+    El detalle (vendors, latencias, cuota, frenos) exige identidad firmada o
+    token de ops; el contrato completo esta en test_data_sources_detail_gate.
+    """
     res = client.get("/api/health/data-sources")
     assert res.status_code == 200
     data = res.json()
-    assert "overall_status" in data
-    assert "sources" in data
-    assert len(data["sources"]) >= 4
-
-    source_names = [s["name"] for s in data["sources"]]
-    assert "Yahoo Finance" in source_names
-    assert "Alpha Vantage" in source_names
-    assert "European Central Bank (ECB)" in source_names
+    assert set(data) == {"overall_status"}
+    assert data["overall_status"] in {"healthy", "degraded", "unknown"}
 
 
 def test_health_reports_unknown_until_first_real_check():

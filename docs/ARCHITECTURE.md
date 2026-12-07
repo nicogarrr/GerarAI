@@ -155,7 +155,7 @@ erDiagram
 | Módulo | Endpoint Principal | Propósito | Autenticación |
 |---|---|---|---|
 | **Salud** | `GET /api/health` | Estado del motor, Postgres, Scheduler y versión | Pública |
-| **Fuentes de Datos** | `GET /api/health/data-sources` | Circuit breaker y latencia de APIs externas | Requiere HMAC |
+| **Fuentes de Datos** | `GET /api/health/data-sources` | Circuit breaker y latencia de APIs externas | Estado agregado público; detalle con HMAC o token de ops |
 | **Cartera** | `GET /api/portfolio/summary` | Resumen contable, valor de mercado y rentabilidad | Requiere HMAC (Tenant) |
 | **Transacciones** | `POST /api/portfolio/transactions` | Registro y replay contable FIFO de transacciones | Requiere HMAC (Tenant) |
 | **Importación** | `POST /api/portfolio/import/preview` | Validación y parseo multiformato (CSV/Excel) | Requiere HMAC (Tenant) |

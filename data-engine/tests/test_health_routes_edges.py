@@ -84,7 +84,7 @@ def test_data_sources_health_inyecta_cuota_solo_en_alpha_vantage(monkeypatch):
     monkeypatch.setattr(cache_mod, "_redis_client", lambda: SimpleNamespace())
     monkeypatch.setattr(brakes_mod, "open_brakes", lambda client: frenos)
 
-    out = mod.data_sources_health()
+    out = mod._data_sources_detail()
     alpha = next(s for s in out["sources"] if s["name"] == "Alpha Vantage")
     assert alpha["quota"] == {"remaining": 25}
     # La cuota solo se inyecta en Alpha Vantage.
@@ -105,4 +105,4 @@ def test_data_sources_health_frenos_rotos_es_fail_open(monkeypatch):
     monkeypatch.setattr(brakes_mod, "open_brakes", _boom)
     # Un Redis con frenos o caido nunca tumba el health: lista vacia,
     # deterministico (colaboradores doblados, no depende del entorno).
-    assert mod.data_sources_health()["provider_brakes"] == []
+    assert mod._data_sources_detail()["provider_brakes"] == []
