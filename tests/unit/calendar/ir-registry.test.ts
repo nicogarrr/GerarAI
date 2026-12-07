@@ -171,7 +171,7 @@ describe('irLinksFor', () => {
         ['WOSG.L', '2026-11-10', 'thewosgroupplc.com'],
         ['MICC.AS', '2026-10-29', 'magnumicecream.com'],
         ['SFC.TO', '2026-11-11', 'sagicor.com'],
-        ['ERF.PA', '2026-11-05', 'eurazeo.com'],
+        ['ERF.PA', '2026-11-05', 'eurazeo-aws.com'],
         ['CGEO.L', '2026-10-28', 'georgiacapital.ge'],
     ])('el evento de %s enlaza solo en su dia exacto', (ticker, date, host) => {
         const exact = irLinksFor(ticker, date);
