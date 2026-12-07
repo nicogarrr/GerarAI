@@ -70,7 +70,10 @@ def _service(monkeypatch, valuation: dict, *, audit_passed: bool = True):
                             weak_claims=[], data_conflicts=[], required_fixes=[], as_dict=lambda: {})
     monkeypatch.setattr(service.auditor, "audit", lambda **k: audit)
     monkeypatch.setattr(service, "_build_claims", lambda *a: [])
-    monkeypatch.setattr(service, "_render_markdown", lambda *a, **k: "# Fixture")
+    # El render real siempre cierra con la salvedad fija; el doble la imita
+    # porque generate() falla ruidosamente si el memo no la trae.
+    salvedad = "\n\n" + module.SALVEDAD_MEMO_ES + "\n"
+    monkeypatch.setattr(service, "_render_markdown", lambda *a, **k: "# Fixture" + salvedad)
     monkeypatch.setattr(module, "retrieve_thesis_context", lambda *a: [])
     monkeypatch.setattr(module, "maybe_deep_narrative", lambda *a, **k: None)
     monkeypatch.setattr(ThesisGraphService, "build", lambda *a, **k: None)

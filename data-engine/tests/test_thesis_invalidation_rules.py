@@ -465,7 +465,10 @@ def test_generation_persists_derivation_and_manual_empty_override(db, monkeypatc
                             weak_claims=[], data_conflicts=[], required_fixes=[], as_dict=lambda: {})
     monkeypatch.setattr(service.auditor, 'audit', lambda **k: audit)
     monkeypatch.setattr(service, '_build_claims', lambda *a: [])
-    monkeypatch.setattr(service, '_render_markdown', lambda *a, **k: '# Fixture')
+    # El render real siempre cierra con la salvedad fija; el doble la imita
+    # porque generate() falla ruidosamente si el memo no la trae.
+    salvedad = '\n\n' + module.SALVEDAD_MEMO_ES + '\n'
+    monkeypatch.setattr(service, '_render_markdown', lambda *a, **k: '# Fixture' + salvedad)
     monkeypatch.setattr(service, '_valuation_basis', lambda *a: {'existing': 'retained'})
     monkeypatch.setattr(module, 'retrieve_thesis_context', lambda *a: [])
     monkeypatch.setattr(module, 'maybe_deep_narrative', lambda *a, **k: None)
@@ -853,7 +856,10 @@ def test_generation_skips_derivation_when_version_not_final(db, monkeypatch):
                             weak_claims=[], data_conflicts=[], required_fixes=[], as_dict=lambda: {})
     monkeypatch.setattr(service.auditor, 'audit', lambda **k: audit)
     monkeypatch.setattr(service, '_build_claims', lambda *a: [])
-    monkeypatch.setattr(service, '_render_markdown', lambda *a, **k: '# Fixture')
+    # El render real siempre cierra con la salvedad fija; el doble la imita
+    # porque generate() falla ruidosamente si el memo no la trae.
+    salvedad = '\n\n' + module.SALVEDAD_MEMO_ES + '\n'
+    monkeypatch.setattr(service, '_render_markdown', lambda *a, **k: '# Fixture' + salvedad)
     monkeypatch.setattr(service, '_valuation_basis', lambda *a: {'existing': 'retained'})
     monkeypatch.setattr(module, 'retrieve_thesis_context', lambda *a: [])
     monkeypatch.setattr(module, 'maybe_deep_narrative', lambda *a, **k: None)
