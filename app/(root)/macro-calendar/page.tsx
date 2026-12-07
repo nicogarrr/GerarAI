@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import BackendOffline from '@/components/system/BackendOffline';
+import { EcbSection } from '@/components/calendar/EcbIndicators';
 import { EurostatSection } from '@/components/calendar/EurostatIndicators';
 import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow';
 import {
+    getEcbIndicators,
     getEightKDigest,
     getEurostatIndicators,
     getMacroEvents,
+    type EcbIndicatorsResult,
     type EightKDigest,
     type EurostatIndicatorsResult,
     type MacroEventsResult,
@@ -61,12 +64,14 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let macro: MacroEventsResult;
     let digest: EightKDigest;
     let eurostat: EurostatIndicatorsResult | null = null;
+    let ecb: EcbIndicatorsResult | null = null;
     try {
         // Eurostat es opcional: si falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat] = await Promise.all([
+        [macro, digest, eurostat, ecb] = await Promise.all([
             getMacroEvents(macroPage),
             getEightKDigest(k8Page),
             getEurostatIndicators().catch(() => null),
+            getEcbIndicators().catch(() => null),
         ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
@@ -115,6 +120,14 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 ti={ti}
                 locale={f.locale}
                 formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
+
+            <EcbSection
+                data={ecb}
+                ti={ti}
+                locale={f.locale}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />
 

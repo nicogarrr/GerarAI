@@ -106,3 +106,29 @@ export async function getEurostatIndicators(): Promise<EurostatIndicatorsResult>
     await requireAuthenticatedUser();
     return researchRequest<EurostatIndicatorsResult>('/api/macro-calendar/eurostat');
 }
+
+export type EcbIndicator = {
+    id: 'tipo_bce_mro' | 'euribor_3m' | 'bono_aaa_10a';
+    nombre: string;
+    unidad: string;
+    fuente: 'BCE';
+    fuente_url: string;
+    /** diaria y mensual envejecen; cambio es una serie que solo registra la fecha de cada cambio. */
+    tipo: 'diaria' | 'mensual' | 'cambio';
+    valor: number | null;
+    /** "2026-12-04" (diaria o fecha del cambio) o "2026-11" (mensual). */
+    periodo: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type EcbIndicatorsResult = {
+    status: 'ok' | 'partial' | 'unavailable';
+    indicators: EcbIndicator[];
+};
+
+/** GET /api/macro-calendar/ecb: tipo del BCE, Euribor 3M y bono AAA a 10 años con fuente y periodo. */
+export async function getEcbIndicators(): Promise<EcbIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<EcbIndicatorsResult>('/api/macro-calendar/ecb');
+}

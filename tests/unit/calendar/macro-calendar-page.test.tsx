@@ -12,10 +12,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const getMacroEvents = vi.fn();
 const getEightKDigest = vi.fn();
 const getEurostatIndicators = vi.fn();
+const getEcbIndicators = vi.fn();
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
     getEurostatIndicators: (...a: unknown[]) => getEurostatIndicators(...a),
+    getEcbIndicators: (...a: unknown[]) => getEcbIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -40,6 +42,8 @@ beforeEach(() => {
     getMacroEvents.mockReset();
     getEightKDigest.mockReset();
     getEurostatIndicators.mockReset();
+    getEcbIndicators.mockReset();
+    getEcbIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
     getEurostatIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
     getEightKDigest.mockResolvedValue(digestOk());
