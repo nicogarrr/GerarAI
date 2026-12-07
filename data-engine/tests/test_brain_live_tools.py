@@ -557,3 +557,117 @@ def test_forecast_history_thesis_never_call_provider(db, monkeypatch, question):
     monkeypatch.setattr(extended_quote_service, "get", spy)
     assert asyncio.run(answer_live_question(db, question)) is None
     assert calls == []
+
+
+def _ask(db, question):
+    db.info.pop("tenant_id", None)
+    db.commit()
+    db.info["tenant_id"] = 1
+    return asyncio.run(ChatService().answer(db, question, "portfolio", None))
+
+
+def test_provider_down_warns_that_it_is_not_live(db, monkeypatch):
+    a = company(db, "AAPL")
+    db.add(MarketPrice(company_id=a.id, date=date.today(), close=Decimal("200"), source="yahoo"))
+    patch_quotes(monkeypatch, {})
+    answer = _ask(db, "¿Precio de AAPL?").answer
+    assert answer.startswith("Aviso: no he podido obtener la cotización en directo ahora")
+    assert "Último precio almacenado: $200.00" in answer
+
+
+def test_provider_down_without_stored_data_still_warns(db, monkeypatch):
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_quotes(monkeypatch, {})
+    answer = _ask(db, "¿a cuánto cotiza ASTS ahora mismo?").answer
+    assert answer.startswith("Aviso: no he podido obtener la cotización en directo ahora")
+    assert "sin cotización válida almacenada" in answer
+
+
+def test_live_quote_ok_has_no_failure_notice(db, monkeypatch):
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_quotes(monkeypatch, {"ASTS": live_quote("ASTS", 105.30)})
+    assert "Aviso" not in _ask(db, "¿Precio de ASTS?").answer
+
+
+def test_news_rate_limited_warns_not_live(db, monkeypatch):
+    from app.services.connectors.gdelt import GdeltRateLimited
+
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_news(monkeypatch, error=GdeltRateLimited(60.0))
+    answer = _ask(db, "últimas noticias de ASTS").answer
+    assert answer.startswith("Aviso: no he podido obtener las noticias en directo ahora")
+    assert "No tengo noticias guardadas de ASTS" in answer
+
+
+def test_price_and_news_both_failed_name_both(db, monkeypatch):
+    from app.services.connectors.gdelt import GdeltRateLimited
+
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_quotes(monkeypatch, {})
+    patch_news(monkeypatch, error=GdeltRateLimited(60.0))
+    answer = _ask(db, "precio y últimas noticias de ASTS").answer
+    assert answer.startswith("Aviso: no he podido obtener la cotización ni las noticias en directo")
+
+
+def test_question_without_live_ask_has_no_notice(db, monkeypatch):
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_quotes(monkeypatch, {})
+    assert "Aviso: no he podido" not in _ask(db, "¿qué es el PER?").answer
+
+
+def test_notice_does_not_leak_between_questions(db, monkeypatch):
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_quotes(monkeypatch, {})
+    assert "Aviso: no he podido" in _ask(db, "¿Precio de ASTS?").answer
+    assert "Aviso: no he podido" not in _ask(db, "¿qué es el PER?").answer
+
+
+def test_english_failure_notice(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "get_settings", lambda: SimpleNamespace(i18n_generation_enabled=True))
+    company(db, "AAPL")
+    patch_quotes(monkeypatch, {})
+    db.info["language"] = "en"
+    answer = _ask(db, "price of AAPL").answer
+    assert answer.startswith("Note: I could not get the live quote live right now")
+
+
+def test_news_for_two_companies_is_not_attempted_live_so_no_failure_notice(db, monkeypatch):
+    company(db, "ASTS", "AST SpaceMobile")
+    company(db, "AAPL", "Apple")
+    patch_news(monkeypatch, {"articles": []})
+    assert "Aviso: no he podido" not in _ask(db, "últimas noticias de ASTS y AAPL").answer
+
+
+FULL_NOTICE_ES = (
+    "Aviso: no he podido obtener la cotización en directo ahora (el proveedor "
+    "no ha respondido o no ha devuelto nada utilizable). Lo que sigue son datos guardados, "
+    "no en directo."
+)
+
+
+def test_full_spanish_notice_text_is_exact(db, monkeypatch):
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_quotes(monkeypatch, {})
+    answer = _ask(db, "¿Precio de ASTS?").answer
+    assert answer.startswith(FULL_NOTICE_ES + "\n")
+
+
+def test_full_english_notice_text_is_exact(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "get_settings", lambda: SimpleNamespace(i18n_generation_enabled=True))
+    company(db, "AAPL")
+    patch_quotes(monkeypatch, {})
+    db.info["language"] = "en"
+    answer = _ask(db, "price of AAPL").answer
+    expected = (
+        "Note: I could not get the live quote live right now (the provider "
+        "did not answer or returned nothing usable). What follows is stored data, not live."
+    )
+    assert answer.startswith(expected + "\n")
