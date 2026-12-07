@@ -5,6 +5,8 @@
 contexto a un proveedor externo envía datos personales fuera. Esta versión copia la semilla y
 sustituye, en TODAS las columnas de texto y JSON, cada ticker real y cada nombre de empresa por
 uno ficticio (``ZA01``, «Empresa Ficticia 01»). Los importes, fechas y relaciones no cambian.
+Límite declarado: los porcentajes dentro del TEXTO de los criterios de invalidación de una tesis
+son umbrales de la empresa, no importes ni pesos de la cartera, y no se transforman.
 ``leaks()`` busca restos: el envío externo solo es admisible si devuelve una lista vacía.
 """
 from __future__ import annotations
@@ -126,6 +128,8 @@ def _scale_weights(items: list[dict]) -> None:
     if not idx:
         return
     total = sum(float(items[i]["weight"]) for i in idx)
+    if total <= 0 or any(float(items[i]["weight"]) < 0 for i in idx):
+        return  # sin pesos positivos (p. ej. solo ceros): no hay nada que ocultar ni que renormalizar
     raw = [float(items[i]["weight"]) * float(_factor(n + 1, 13)) for n, i in enumerate(idx)]
     norm = sum(raw)
     for n, i in enumerate(idx):

@@ -130,3 +130,32 @@ def test_surviving_amounts_sees_json_numbers(monkeypatch):
     monkeypatch.setattr(m, "_scale_json", lambda v, cid, where: v)
     found = m.surviving_amounts(real, m.anonymized_session())
     assert any("target_allocations" in f for f in found) and any("condition" in f for f in found)
+
+
+@pytest.mark.parametrize("items", [
+    [{"weight": 0}], [{"weight": 0}, {"weight": 0}], [{"weight": 0, "x": "a"}], [{"weight": -5}, {"weight": 5}], [{"weight": -5}, {"weight": 20}],
+])
+def test_weights_without_positive_total_do_not_crash_and_stay_as_they_are(items):
+    import copy
+
+    from tests.cerebro_seed_anon import _scale_weights
+    before = copy.deepcopy(items)
+    _scale_weights(items)
+    assert items == before
+
+
+def test_weights_with_positive_total_still_change_and_keep_total():
+    from tests.cerebro_seed_anon import _scale_weights
+    items = [{"weight": 70}, {"weight": 30}]
+    _scale_weights(items)
+    assert [i["weight"] for i in items] != [70, 30]
+    assert abs(sum(i["weight"] for i in items) - 100) < 0.11
+
+
+def test_invalidation_text_percentages_are_a_declared_limit():
+    """Los % del texto de invalidación se conservan a propósito (umbrales de la empresa)."""
+    from sqlalchemy import select
+
+    from app.models.entities import ThesisVersion
+    texts = " ".join(str(t.invalidation_criteria) for t in anonymized_session().scalars(select(ThesisVersion)).all())
+    assert "60 %" in texts and "28 %" in texts
