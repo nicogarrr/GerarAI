@@ -24,7 +24,7 @@ from app.models import (
     SourceAudit,
     ThesisVersion,
 )
-from app.services.claim_drift import claim_drift_metadata
+from app.services.claim_drift import NOT_SOURCE_TYPES, claim_drift_metadata
 from app.services.claim_scope import supersede_claims_of
 from app.services.company_resolver import resolve_company
 from app.services.framework_terms_es import framework_term_es
@@ -86,6 +86,15 @@ def _hora_es(value: object) -> str:
 logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "thesis-render-v6-derived-invalidation-rules"
+
+# Salvedad fija de cierre del memo (liston G del contrato de calidad). La
+# anade el codigo, nunca el modelo: no se puede omitir ni reescribir.
+SALVEDAD_MEMO_ES = (
+    "## Salvedad\n\n"
+    "Esto no es recomendación de inversión. Es una síntesis ordenada de "
+    "datos verificables con las salvedades indicadas: contrasta las fuentes "
+    "y haz tu propio análisis antes de decidir."
+)
 
 # Keys de missing_inputs (literales en long_term_model_service) CUBIERTAS por
 # un input presente-excluido. La métrica excluida y la key de missing viven en
@@ -1454,6 +1463,9 @@ class ThesisService:
             catalysts=catalysts,
             invalidation_criteria=invalidation,
             scenario_probabilities=scenario_probabilities,
+            history_markdown=self._history_markdown(db, company),
+            adjusted_multiple_line=self._adjusted_multiple_line(db, company, valuation),
+            comparables_markdown=self._comparables_markdown(db, company),
             fact_sources=resolve_fact_sources(
                 db,
                 company.id,
@@ -1467,6 +1479,17 @@ class ThesisService:
             ),
         )
 
+        # La salvedad fija cierra el memo (liston G): las secciones que se
+        # anaden aqui (contexto, insiders, consenso...) van siempre antes.
+        if not thesis_markdown.endswith(SALVEDAD_MEMO_ES + "\n"):
+            # La salvedad fija es innegociable: si el render no la cierra,
+            # fallar ruidosamente en vez de publicar un memo sin cierre.
+            raise RuntimeError(
+                "el memo renderizado no termina con la salvedad fija: "
+                "no se genera una tesis sin cierre"
+            )
+        salvedad_tail = SALVEDAD_MEMO_ES + "\n"
+        thesis_markdown = thesis_markdown[: -len(salvedad_tail)]
         thesis_markdown += "\n\n## 23. Contexto y citas documentales\n"
         for section in evidence_sections(filing_items, rag_context).values():
             thesis_markdown += f"\n### {section['titulo']}\n"
@@ -1481,6 +1504,7 @@ class ThesisService:
         thesis_markdown += self._consensus_markdown(consensus_check)
         thesis_markdown += self._value_drivers_markdown(value_drivers_check)
         thesis_markdown += self._expert_inputs_markdown(expert_inputs)
+        thesis_markdown += salvedad_tail
 
         def _dec(value) -> Decimal | None:
             return None if value is None else Decimal(str(value))
@@ -2983,6 +3007,349 @@ class ThesisService:
             return "Sin datos pendientes: la tesis se apoya en la evidencia disponible."
         return "\n".join(lines)
 
+    def _history_markdown(self, db: Session, company: Company) -> str:
+        """Serie anual reportada de ingresos y beneficio operativo (liston C).
+
+        Solo hechos reales, reportados y anuales del tenant: se excluyen
+        trimestres, no-reportados y fuentes no reales (seed, manual, test,
+        dummy, placeholder; mismo criterio que claim_drift). Duplicados por
+        (ejercicio, metrica): gana la fila mas reciente (id mas alto), que
+        recoge la ultima reexpresion reportada. Lo que la ingesta no cubre se
+        declara como hueco, nunca se inventa una cifra.
+        """
+        rows = db.scalars(
+            select(FinancialFact).where(
+                *tenant_filters(db, FinancialFact),
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric.in_(("revenue", "operating_income")),
+                FinancialFact.is_reported.is_(True),
+                FinancialFact.source_type.notin_(NOT_SOURCE_TYPES),
+                FinancialFact.fiscal_year.isnot(None),
+                or_(
+                    FinancialFact.fiscal_quarter.is_(None),
+                    func.upper(FinancialFact.fiscal_quarter).in_(("", "FY", "ANNUAL")),
+                ),
+            )
+        ).all()
+        # Orden ascendente resuelto en Python: el plan de SQLite puede
+        # devolver orden de indice y enmascarar una regresion; la serie debe
+        # salir ordenada por ejercicio en cualquier motor.
+        rows = sorted(rows, key=lambda fact: (fact.fiscal_year, fact.id))
+        by_year: dict[int, dict[str, FinancialFact]] = {}
+        for fact in rows:
+            # Duplicado (ejercicio, metrica): el id mas alto (mas reciente)
+            # pisa al anterior: la ultima reexpresion es la vigente.
+            by_year.setdefault(fact.fiscal_year, {})[fact.metric] = fact
+        revenue_years = sorted(year for year, metrics in by_year.items() if "revenue" in metrics)
+        if not revenue_years:
+            return (
+                "Sin datos anuales de ingresos reportados en la ingesta: la "
+                "serie historica esta pendiente (hueco declarado, no estimado)."
+            )
+
+        def _source_label(fact: FinancialFact) -> str:
+            if fact.source_id is not None:
+                return f"{fact.source_type} #{fact.source_id}"
+            return fact.source_type
+
+        lines = [
+            "| Ejercicio | Ingresos | Beneficio operativo | Margen operativo | Moneda | Fuente |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for year in revenue_years[-10:]:
+            metrics = by_year[year]
+            revenue = metrics["revenue"]
+            ebit = metrics.get("operating_income")
+            same_unit = ebit is None or ebit.unit == revenue.unit
+            if ebit is not None and revenue.value and same_unit:
+                ebit_text = format_compact_es(ebit.value) or number_es(ebit.value)
+                margin_text = percent_es(float(ebit.value / revenue.value))
+            else:
+                ebit_text = "s/d"
+                margin_text = "s/d"
+            unit_text = revenue.unit
+            if ebit is not None and not same_unit:
+                unit_text = f"{revenue.unit}/{ebit.unit} (unidades distintas)"
+            source_labels = [_source_label(revenue)]
+            if ebit is not None:
+                ebit_label = _source_label(ebit)
+                if ebit_label != source_labels[0]:
+                    source_labels.append(ebit_label)
+            source_text = " / ".join(source_labels)
+            if len(source_labels) > 1:
+                source_text += " (fuentes distintas)"
+            revenue_text = format_compact_es(revenue.value) or number_es(revenue.value)
+            lines.append(
+                f"| FY{year} | {revenue_text} | {ebit_text} | {margin_text} | {unit_text} | {source_text} |"
+            )
+        if len(revenue_years) < 5:
+            lines.append(
+                f"\nSerie corta: {len(revenue_years)} ejercicios reportados en la "
+                "ingesta; el liston pide 5. Se muestran todos, sin rellenar huecos."
+            )
+        if not any("operating_income" in metrics for metrics in by_year.values()):
+            lines.append(
+                "\nSin beneficio operativo reportado: el margen operativo queda "
+                "pendiente (hueco declarado, no estimado)."
+            )
+        return "\n".join(lines)
+
+    def _contratesis_markdown(self, company: Company) -> str:
+        """Contratesis (liston F): los riesgos registrados y el caso de salir
+        mal sin que la empresa empeore (de-rating). Si la ingesta registra
+        menos de 3 riesgos especificos, el hueco se declara: nunca se
+        inventan riesgos para cubrir el liston.
+        """
+        # Limpieza antes de contar: blancos/None no son riesgos, todo se
+        # normaliza a str y se recorta (un "alpha risk " con espacio final es
+        # duplicado de "alpha risk"), y la deduplicacion va tras term_es
+        # (dos codigos pueden traducir igual).
+        raw_risks = [
+            str(risk).strip() for risk in (company.special_risks or []) if risk and str(risk).strip()
+        ]
+        risks = list(dict.fromkeys(term_es(risk) for risk in raw_risks))
+        lines = ["Contratesis:"]
+        if risks:
+            lines.extend(f"- Riesgo {i}: {risk}" for i, risk in enumerate(risks, start=1))
+        else:
+            lines.append("Sin riesgos específicos registrados en la ingesta.")
+        if len(risks) < 3:
+            lines.append(
+                f"La ingesta registra {len(risks)} riesgos específicos; el "
+                "listón pide al menos 3: hueco declarado, pendiente de la "
+                "lectura de la sección Risk Factors del último 10-K."
+            )
+        lines.append(
+            "La tesis sale mal sin que la empresa empeore si el "
+            "mercado deja de pagar el múltiplo que paga hoy (de-rating): "
+            "el precio cae aunque los resultados mejoren. Este riesgo no "
+            "depende de la ejecución de la compañía."
+        )
+        return "\n".join(lines)
+
+    def _adjusted_multiple_line(self, db: Session, company: Company, valuation: dict) -> str:
+        """Múltiplo ajustado con motivo (listón D).
+
+        Precio/FCF actual y valor-base/FCF por acción, solo con hechos
+        reportados y anuales del tenant (mismo criterio que la serie del
+        listón C: sin trimestres, sin fuentes seed/manual/test/dummy/
+        placeholder; duplicados por métrica: gana la fila más reciente).
+        El motivo del ajuste es el crecimiento que descuenta el precio
+        (DCF inverso). FCF no positivo o inputs ausentes se declaran como
+        hueco: nunca se publica un múltiplo sin sentido económico.
+        """
+        import math
+
+        base_value = valuation.get("base_value")
+        price = valuation.get("current_price")
+        if (
+            isinstance(base_value, bool)
+            or not isinstance(base_value, (int, float))
+            or not math.isfinite(base_value)
+            or base_value <= 0
+        ):
+            return "Múltiplo ajustado no disponible: falta el valor base de la valoración (hueco declarado)."
+        if (
+            isinstance(price, bool)
+            or not isinstance(price, (int, float))
+            or not math.isfinite(price)
+            or price <= 0
+        ):
+            return (
+                "Múltiplo ajustado no disponible: falta el precio de mercado "
+                "en la valoración (hueco declarado)."
+            )
+        rows = db.scalars(
+            select(FinancialFact).where(
+                *tenant_filters(db, FinancialFact),
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric.in_(("free_cash_flow", "shares_diluted")),
+                FinancialFact.is_reported.is_(True),
+                FinancialFact.source_type.notin_(NOT_SOURCE_TYPES),
+                FinancialFact.fiscal_year.isnot(None),
+                or_(
+                    FinancialFact.fiscal_quarter.is_(None),
+                    func.upper(FinancialFact.fiscal_quarter).in_(("", "FY", "ANNUAL")),
+                ),
+            )
+        ).all()
+        by_metric: dict[str, FinancialFact] = {}
+        # Duplicados por métrica: el id más alto (última reexpresión) pisa al
+        # anterior, mismo criterio declarado que en la serie histórica.
+        for fact in sorted(rows, key=lambda item: (item.fiscal_year, item.id)):
+            by_metric[fact.metric] = fact
+        fcf_fact = by_metric.get("free_cash_flow")
+        shares_fact = by_metric.get("shares_diluted")
+        if fcf_fact is None or shares_fact is None:
+            missing = []
+            if fcf_fact is None:
+                missing.append("el FCF reportado")
+            if shares_fact is None:
+                missing.append("las acciones diluidas")
+            return (
+                "Múltiplo ajustado no disponible: falta "
+                + " y ".join(missing)
+                + " en la ingesta (hueco declarado, no estimado)."
+            )
+        if fcf_fact.fiscal_year != shares_fact.fiscal_year:
+            return (
+                f"Múltiplo ajustado no disponible: el FCF reportado es de "
+                f"{fcf_fact.fiscal_year} y las acciones diluidas de "
+                f"{shares_fact.fiscal_year}; mezclar ejercicios distintos "
+                "distorsiona el múltiplo (hueco declarado)."
+            )
+        price_currency = valuation.get("value_currency")
+        if not price_currency:
+            return (
+                "Múltiplo ajustado no disponible: la valoración no declara "
+                "la moneda del precio; no se puede homologar con la del FCF "
+                "(hueco declarado)."
+            )
+        if str(fcf_fact.unit or "").upper() != str(price_currency).upper():
+            return (
+                f"Múltiplo ajustado no disponible: el FCF está en "
+                f"{fcf_fact.unit} y el precio en {price_currency}; mezclar "
+                "divisas invalida el múltiplo (hueco declarado)."
+            )
+        fcf = float(fcf_fact.value)
+        shares = float(shares_fact.value)
+        if not (math.isfinite(fcf) and math.isfinite(shares)) or fcf <= 0 or shares <= 0:
+            return (
+                f"Múltiplo ajustado no disponible: el FCF reportado de "
+                f"{fcf_fact.fiscal_year} no es positivo y finito o las "
+                "acciones diluidas no lo son; el múltiplo carece de sentido "
+                "económico (hueco declarado)."
+            )
+        fcf_per_share = fcf / shares
+
+        def _multiple_es(value: float) -> str:
+            return f"{value:.1f}x".replace(".", ",")
+
+        fcf_ps_es = f"{fcf_per_share:.2f}".replace(".", ",")
+        reverse = valuation.get("reverse_dcf") or {}
+        required = reverse.get("required_revenue_growth")
+        growth_ok = (
+            reverse.get("status") == "ok"
+            and not isinstance(required, bool)
+            and isinstance(required, (int, float))
+            and math.isfinite(required)
+        )
+        if growth_ok:
+            motivo = (
+                f"Motivo del ajuste: el precio descuenta un crecimiento de "
+                f"ingresos del {percent_es(required)} anual (DCF inverso); "
+                "el múltiplo ajustado expresa el valor base del modelo en "
+                "múltiplos del mismo FCF reportado para comparar precio y "
+                "valor en la misma unidad."
+            )
+        else:
+            motivo = (
+                "Motivo del ajuste: el múltiplo ajustado expresa el valor "
+                "base del modelo en múltiplos del FCF reportado de hoy."
+            )
+        return (
+            f"Con el FCF reportado y las acciones diluidas de "
+            f"{fcf_fact.fiscal_year}, el FCF por acción es {fcf_ps_es}: el "
+            f"precio actual paga {_multiple_es(price / fcf_per_share)} y el "
+            f"valor base equivale a {_multiple_es(base_value / fcf_per_share)} "
+            f"(múltiplo ajustado). {motivo}"
+        )
+
+    def _comparables_markdown(self, db: Session, company: Company) -> str:
+        """Comparables con cifra y fuente (listón B).
+
+        El selector de pares (misma industria, o sector con factor de
+        negocio común) y el motor de métricas trazadas deciden la muestra;
+        aquí solo se publican los comparables cuyo margen operativo llega
+        con status ok, su periodo y los hechos origen. Con menos de 2
+        comparables con dato no se publica contraste: el hueco se declara
+        con los conteos reales, nunca se completa con cifras inventadas.
+        La fuente se resuelve por id de hecho (los ids ya vienen vetados
+        por el servicio de comparables, que aplica tenant y fundamental
+        público compartido); sin fuente registrada se declara.
+        """
+        from app.models import Document
+        from app.services.peer_comparison_service import PeerComparisonService
+
+        comparison = PeerComparisonService().compare(db, company, limit=6, metrics=["operating_margin"])
+        # Misma vara de medir que la serie del listón C: solo hechos
+        # reportados y de fuentes reales (nunca seed/manual/test/dummy/
+        # placeholder). Un par cuya cifra descansa solo en hechos no
+        # reportados o no reales no es muestra.
+        rows: list[tuple[str, dict, list[str]]] = []
+        for row in comparison["companies"]:
+            if row["is_target"]:
+                continue
+            payload = row["metrics"]["operating_margin"]
+            if payload["status"] != "ok" or payload["value"] is None:
+                continue
+            fact_ids = sorted(payload["source_fact_ids"] or [])
+            facts = (
+                list(db.scalars(select(FinancialFact).where(FinancialFact.id.in_(fact_ids))).all())
+                if fact_ids
+                else []
+            )
+            facts_by_id = {fact.id: fact for fact in facts}
+            valid_facts = [
+                facts_by_id[fact_id]
+                for fact_id in fact_ids
+                if fact_id in facts_by_id
+                and facts_by_id[fact_id].is_reported
+                and facts_by_id[fact_id].source_type not in NOT_SOURCE_TYPES
+            ]
+            # La cifra es mezcla de sus hechos: todos tienen que ser
+            # reportados y de fuente real; con un solo hecho seed o no
+            # reportado el par no es muestra, aunque algun hecho sea SEC.
+            if len(valid_facts) != len(set(fact_ids)) or not fact_ids:
+                continue
+            doc_ids = sorted({fact.source_id for fact in valid_facts if fact.source_id is not None})
+            docs = (
+                set(db.scalars(select(Document.id).where(Document.id.in_(doc_ids))).all())
+                if doc_ids
+                else set()
+            )
+            sources: list[str] = []
+            for fact in valid_facts:
+                if fact.source_id is None:
+                    label = fact.source_type
+                elif fact.source_id in docs:
+                    label = f"{fact.source_type} #{fact.source_id}"
+                else:
+                    # El hecho apunta a un documento que no esta registrado:
+                    # se dice tal cual, nunca se presenta como fuente cerrada.
+                    label = f"{fact.source_type} (documento #{fact.source_id} no registrado)"
+                if label not in sources:
+                    sources.append(label)
+            rows.append((row["ticker"], payload, sources))
+        valid_count = len(rows)
+        rows = rows[:3]
+        if len(rows) < 2:
+            return (
+                f"La ingesta ofrece {len(rows)} comparables con margen "
+                f"operativo trazado (el listón pide al menos 2; "
+                f"seleccionados {comparison['peer_count_selected']} por "
+                "misma industria o sector con factor común): hueco "
+                "declarado, no se publica contraste con menos de 2 cifras."
+            )
+        lines = [
+            f"Comparables por misma industria o sector con factor común: "
+            f"{valid_count} con margen operativo trazado de "
+            f"{comparison['peer_count_selected']} seleccionados; se muestran "
+            f"{len(rows)}.",
+            "| Comparable | Margen operativo | Periodo | Fuente |",
+            "| --- | --- | --- | --- |",
+        ]
+        # Orden por ticker: salida determinista para una misma corrida. Un
+        # margen atipico se etiqueta con su motivo, nunca se presenta como
+        # lectura normal ni se oculta.
+        for ticker, payload, sources in sorted(rows):
+            margin = percent_es(float(payload["value"]))
+            if payload.get("atypical"):
+                margin = f"{margin} (atípico: {payload['atypical']})"
+            fuente = ", ".join(sources)
+            lines.append(f"| {ticker} | {margin} | {payload['period']} | {fuente} |")
+        return "\n".join(lines)
+
     def _render_markdown(
         self,
         company: Company,
@@ -2999,6 +3366,9 @@ class ThesisService:
         scenario_probabilities: dict | None = None,
         fact_sources: dict[int, dict] | None = None,
         excluded_present: list | None = None,
+        history_markdown: str | None = None,
+        adjusted_multiple_line: str | None = None,
+        comparables_markdown: str | None = None,
     ) -> str:
         reverse = valuation.get("reverse_dcf") or {}
         required_growth = reverse.get("required_revenue_growth")
@@ -3030,19 +3400,33 @@ class ThesisService:
             if scenario_probabilities
             else "Probabilidades: pendiente (el modelo no las ha persistido)."
         )
-        pendings_section = self._pendings_markdown(
-            valuation, long_term_model, sources, fact_sources
+        pendings_section = self._pendings_markdown(valuation, long_term_model, sources, fact_sources)
+        provenance_section = self._provenance_markdown(build_inputs_provenance(long_term_model))
+        catalysts_lines = (
+            "\n".join(
+                f"- {item.get('label')}: {item.get('date')}"
+                + (f" {_hora_es(item.get('time'))}" if item.get("time") else "")
+                + (
+                    f" (EPS estimado {item.get('eps_forecast')})"
+                    if item.get("eps_forecast") is not None
+                    else ""
+                )
+                for item in catalysts
+            )
+            or "- Sin catalizadores con fecha conocida; pendiente del calendario de resultados."
         )
-        provenance_section = self._provenance_markdown(
-            build_inputs_provenance(long_term_model)
-        )
-        catalysts_lines = "\n".join(
-            f"- {item.get('label')}: {item.get('date')}"
-            + (f" {_hora_es(item.get('time'))}" if item.get('time') else "")
-            + (f" (EPS estimado {item.get('eps_forecast')})" if item.get("eps_forecast") is not None else "")
-            for item in catalysts
-        ) or "- Sin catalizadores con fecha conocida; pendiente del calendario de resultados."
         invalidation_lines = "\n".join(f"- {criterion}" for criterion in invalidation_criteria)
+        history_section = history_markdown or (
+            "Serie anual no disponible en esta corrida (pendiente); los "
+            "últimos resultados con su fuente y periodo están en la sección 4."
+        )
+        adjusted_section = adjusted_multiple_line or (
+            "Múltiplo ajustado no disponible en esta corrida (pendiente)."
+        )
+        comparables_section = comparables_markdown or (
+            "Comparables no disponibles en esta corrida (pendiente)."
+        )
+        contratesis_section = self._contratesis_markdown(company)
 
         return f"""# Tesis de {company.ticker} — v{version}
 
@@ -3059,12 +3443,13 @@ La pregunta invertible es si la evidencia respalda los supuestos detrás del mod
 Sector: {sector_es(company.sector)}. Industria: {industry_es(company.industry)}.
 Marco específico de la empresa: {term_es(framework.get("key", "unknown"))}. Pregunta primaria: {_question_sentence_es(primary_question_es(framework.get("primary_question")))}
 Datos operativos del marco: {_driver_gaps_es(long_term_model)}.
+Desglose de ventas por segmento o geografía: sin datos en la ingesta (hueco declarado, no estimado).
 
 ## 4. Últimos resultados
 {self._facts_markdown(facts)}
 
 ## 5. Histórico financiero
-Los últimos resultados con su fuente y periodo están en la sección 4. La serie histórica completa está en la pestaña «Financieros» de la ficha.
+{history_section}
 
 ## 6. Flujo de caja libre
 El flujo de caja libre de la sección 4 solo se muestra si procede de hechos reportados del mismo ejercicio. Sin ese dato la valoración no se presenta como definitiva.
@@ -3088,6 +3473,8 @@ Recompras, dilución y dividendos se consultan en las pestañas «Dilución y re
 ## 12. Competencia y foso
 {self._moat_markdown(company, valuation)}
 
+{comparables_section}
+
 ## 13. Valoración
 {self._valuation_markdown(valuation, excluded_present=excluded_present)}
 
@@ -3097,9 +3484,13 @@ Estado del análisis del modelo fundamental (no es el estado de esta tesis): {_l
 
 ## 14. DCF inverso
 {reverse_line}
+{adjusted_section}
+El crecimiento no se descompone en volumen y precio: sin datos en la ingesta (hueco declarado, no estimado).
 
 ## 15. Bear / Base / Bull
 Estilo de escenarios: `{scenario_style}`. {probabilities_line}
+
+{contratesis_section}
 
 ## 16. Red team
 Pregunta primaria del red team: ¿qué supuesto se rompería primero si el próximo filing contradice el modelo actual?
@@ -3126,6 +3517,7 @@ Afirmaciones sin respaldo: {len(audit["unsupported_claims"] or [])}
 ## 22. Procedencia de los inputs
 {provenance_section}
 Fingerprint: el hash del conjunto de evidencia gobierna el versionado.
+{SALVEDAD_MEMO_ES}
 """
 
     @staticmethod
