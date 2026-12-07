@@ -12,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import calendar
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -26,6 +28,16 @@ FUENTE_URL = "https://ec.europa.eu/eurostat/databrowser/view/{dataset}/default/t
 # PIB trimestral ~2 meses despues del trimestre; se admite holgura para revisiones.
 MAX_AGE_DAYS_MONTHLY = 100
 MAX_AGE_DAYS_QUARTERLY = 160
+# Cache corta DECLARADA (no medida): Eurostat actualiza paro y PIB como mucho una vez al dia,
+# y cada carga de la pagina hacia 2 llamadas. Solo se guardan respuestas buenas; un fallo no.
+CACHE_TTL_SECONDS = 6 * 3600
+_cache: dict[str, tuple[float, EurostatSeries]] = {}
+
+
+def clear_cache() -> None:
+    _cache.clear()
+
+
 _MESES = [
     "enero",
     "febrero",
@@ -171,16 +183,22 @@ def _unavailable(spec: IndicatorSpec, reason: str) -> dict[str, Any]:
 
 
 async def get_eurostat_indicators(
-    client: EurostatClient | None = None, today: date | None = None
+    client: EurostatClient | None = None,
+    today: date | None = None,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     client = client or EurostatClient()
     today = today or local_today()
 
     async def one(spec: IndicatorSpec) -> dict[str, Any]:
+        hit = _cache.get(spec.id)
+        if hit is not None and 0 <= monotonic() - hit[0] < CACHE_TTL_SECONDS:
+            return build_indicator(spec, hit[1], today)
         try:
             series = await client.series(spec.dataset, geo=spec.geo, since=spec.since, filters=spec.filters)
         except (EurostatError, UpstreamRateLimited):
             return _unavailable(spec, "Eurostat no responde ahora mismo. No se muestra ninguna cifra.")
+        _cache[spec.id] = (monotonic(), series)
         return build_indicator(spec, series, today)
 
     indicators = list(await asyncio.gather(*(one(s) for s in SPECS)))
