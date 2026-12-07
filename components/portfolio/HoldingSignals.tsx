@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
-import { getHoldingSignals } from '@/lib/actions/holding-signals.actions';
+import { fetchHoldingSignals } from '@/lib/portfolio/holding-signals-fetch';
 import {
     dcaLevelText,
     fairValueGapPercent,
@@ -23,7 +23,7 @@ export function useHoldingSignals(symbols: string[]): HoldingSignals | null {
     useEffect(() => {
         if (!key) return;
         let cancelled = false;
-        getHoldingSignals(key.split(','))
+        fetchHoldingSignals(key.split(','))
             .then((value) => {
                 if (!cancelled) setLoaded({ key, value });
             })

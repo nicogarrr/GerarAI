@@ -14,7 +14,8 @@ import { EARLY_OPEN_CAPTURE_JS, EARLY_OPEN_NAV_KEY, consumeEarlyNavOpen } from '
 import { OPEN_BRAIN_PENDING_KEY, markBrainReady } from '@/lib/brain/open-brain';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/inicio', useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
-vi.mock('@/lib/actions/finnhub.actions', () => ({ searchStocksWithStatus: vi.fn(async () => []), getPopularStocks: vi.fn(async () => []) }));
+vi.mock('@/lib/actions/finnhub.actions', () => ({ searchStocksWithStatus: vi.fn(async () => []) }));
+vi.mock('@/lib/search/popular-stocks-fetch', () => ({ fetchPopularStocks: vi.fn(async () => ({ status: 'ok' as const, stocks: [] })) }));
 vi.mock('@/lib/popular-stocks-loader', () => ({ loadPopularStocks: vi.fn(async () => []) }));
 
 // Execute the exact inline source once, as the initial HTML does. All tests

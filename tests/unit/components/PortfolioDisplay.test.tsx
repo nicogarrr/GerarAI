@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({ getSignals: vi.fn() }));
-vi.mock('@/lib/actions/holding-signals.actions', () => ({ getHoldingSignals: h.getSignals }));
+vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({ fetchHoldingSignals: h.getSignals }));
 vi.mock('next/dynamic', () => ({
     default: () => (props: { chartData: unknown[]; currency?: string }) =>
         <div data-testid="donut" data-n={props.chartData.length} data-currency={props.currency ?? ''} />,

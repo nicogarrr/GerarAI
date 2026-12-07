@@ -6,11 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({
     searchStocksWithStatus: vi.fn().mockResolvedValue({ status: 'ok', stocks: [] }),
-    getPopularStocks: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('@/lib/search/popular-stocks-fetch', () => ({
+    fetchPopularStocks: vi.fn().mockResolvedValue({ status: 'ok', stocks: [] }),
 }));
 
 import SearchCommand from '@/components/SearchCommand';
-import { getPopularStocks } from '@/lib/actions/finnhub.actions';
+import { fetchPopularStocks } from '@/lib/search/popular-stocks-fetch';
 import { _resetPopularStocksForTests } from '@/lib/popular-stocks-loader';
 import { getSearchCommandSnapshot, closeSearchCommand } from '@/lib/search/search-command-store';
 
@@ -43,16 +45,16 @@ describe('SearchCommand: gatillo eager + paleta diferida', () => {
 
     it('la intención (pointerdown) calienta las populares además del chunk', async () => {
         _resetPopularStocksForTests();
-        vi.mocked(getPopularStocks).mockClear();
+        vi.mocked(fetchPopularStocks).mockClear();
         render(<SearchCommand renderAs="icon" />);
         fireEvent.pointerDown(screen.getByRole('button', { name: 'Abrir buscador' }));
-        // El calentado llega tras el import dinámico (milisegundos), muy por debajo
-        // del fallback idle (4 s): el techo de 1,5 s lo distingue de un disparo idle.
-        await waitFor(() => expect(vi.mocked(getPopularStocks).mock.calls.length).toBe(1), { timeout: 1500 });
+        // El calentado es ya síncrono (fetcher estático, sin import dinámico), muy
+        // por debajo del fallback idle (4 s): el techo de 1,5 s lo distingue de un disparo idle.
+        await waitFor(() => expect(vi.mocked(fetchPopularStocks).mock.calls.length).toBe(1), { timeout: 1500 });
         // Segundo pointerdown inmediato: la rafaga esta en vuelo o enfriada, no se duplica.
         fireEvent.pointerDown(screen.getByRole('button', { name: 'Abrir buscador' }));
         await new Promise((resolve) => setTimeout(resolve, 20));
-        expect(vi.mocked(getPopularStocks).mock.calls.length).toBe(1);
+        expect(vi.mocked(fetchPopularStocks).mock.calls.length).toBe(1);
     });
 
     it('Ctrl+K abre la instancia cuyo gatillo está visible (atajo eager, sin paleta cargada)', async () => {

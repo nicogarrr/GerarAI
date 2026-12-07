@@ -6,7 +6,9 @@ const prefetch = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, prefetch }) }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({
     searchStocksWithStatus: vi.fn().mockResolvedValue({ status: 'ok', stocks: [] }),
-    getPopularStocks: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('@/lib/search/popular-stocks-fetch', () => ({
+    fetchPopularStocks: vi.fn().mockResolvedValue({ status: 'ok', stocks: [] }),
 }));
 import { LocaleProvider } from '@/lib/i18n/client';
 import SearchCommandDialog from '@/components/SearchCommandDialog';

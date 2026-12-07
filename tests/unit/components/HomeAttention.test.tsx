@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const get = vi.fn();
-vi.mock('@/lib/actions/home-attention.actions', () => ({ getHomeAttention: () => get() }));
+vi.mock('@/lib/home/home-attention-fetch', () => ({ fetchHomeAttention: () => get() }));
 import HomeAttention from '@/components/HomeAttention';
 const empty = { thesis: { unavailable: false, items: [] }, dca: { unavailable: false, items: [] } };
 beforeEach(() => { get.mockReset(); });

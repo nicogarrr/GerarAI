@@ -20,7 +20,9 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({
     searchStocksWithStatus: vi.fn(async () => []),
-    getPopularStocks: vi.fn(async () => []),
+}));
+vi.mock('@/lib/search/popular-stocks-fetch', () => ({
+    fetchPopularStocks: vi.fn(async () => ({ status: 'ok' as const, stocks: [] })),
 }));
 vi.mock('@/lib/popular-stocks-loader', () => ({ loadPopularStocks: vi.fn(async () => []) }));
 
