@@ -38,6 +38,7 @@ from app.services.kpi_extraction_service import KPIExtractionService
 from app.services.manual_transcript_import_service import ManualTranscriptImportService
 from app.services.rag import RAGIndex
 from app.services.source_hierarchy_service import classify_source
+from app.services.thesis_veracity_service import published_veracity_summary
 from app.services.transcript_turns import parse_speaker_turns
 
 router = APIRouter()
@@ -426,6 +427,14 @@ def ingest_document_url(payload: UrlIngestRequest, db: Session = Depends(get_db)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail="URL ingestion failed") from exc
+
+
+@router.get("/veracity-summary")
+def veracity_summary(db: Session = Depends(get_db)) -> dict:
+    """Agregado de veracidad de las tesis publicadas vigentes del tenant
+    (idea Tracking Alpha, 7-dic-2026: «0 datos inventados publicados» como
+    metrica visible). Solo lectura sobre SourceAudit, sin LLM."""
+    return published_veracity_summary(db)
 
 
 @router.get("/audits")
