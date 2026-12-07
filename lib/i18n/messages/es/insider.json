@@ -52,7 +52,7 @@
     "amendment": "Enmienda",
     "noTransactions": "Sin operaciones extraídas.",
     "showing": "Mostrando {from}-{to} de {total}",
-    "loadMoreError": "No se pudieron cargar más filings.",
+    "loadMoreError": "No se pudieron cargar más filings. Vuelve a elegir la página para reintentarlo.",
     "paginationLabel": "Filings persistidos"
   },
   "operations": {
