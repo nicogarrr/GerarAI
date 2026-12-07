@@ -185,3 +185,58 @@ def test_tenant_isolation(monkeypatch):
     db.commit()
     db.close()
     assert _req(client, other, "GET", base).json()["arguments"] == []
+
+
+def _second_company(ext_unused=None) -> str:
+    db = SessionLocal()
+    ticker = f"ZB{uuid4().hex[:5]}".upper()
+    db.add(
+        Company(
+            ticker=ticker,
+            name="Otra",
+            exchange="NYSE",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    db.commit()
+    db.close()
+    return ticker
+
+
+def test_other_company_same_tenant_is_not_listed_updated_or_deleted(monkeypatch):
+    client, ext, t = _client(monkeypatch)
+    other = _second_company()
+    base_a = f"/api/companies/{t}/thesis-arguments"
+    base_b = f"/api/companies/{other}/thesis-arguments"
+    mine = _req(client, ext, "POST", base_a, _body(argument="de A")).json()
+    theirs = _req(client, ext, "POST", base_b, _body(argument="de B")).json()
+    assert [a["argument"] for a in _req(client, ext, "GET", base_a).json()["arguments"]] == ["de A"]
+    assert [a["argument"] for a in _req(client, ext, "GET", base_b).json()["arguments"]] == ["de B"]
+    assert _req(client, ext, "PUT", f"{base_a}/{theirs['id']}", _body(argument="hack")).status_code == 404
+    assert _req(client, ext, "DELETE", f"{base_a}/{theirs['id']}").status_code == 404
+    assert _req(client, ext, "PUT", f"{base_b}/{mine['id']}", _body(argument="hack")).status_code == 404
+    assert [a["argument"] for a in _req(client, ext, "GET", base_b).json()["arguments"]] == ["de B"]
+
+
+def test_limit_counts_only_the_same_company(monkeypatch):
+    client, ext, t = _client(monkeypatch)
+    other = _second_company()
+    for i in range(svc.MAX_ARGUMENTS_PER_COMPANY):
+        _req(client, ext, "POST", f"/api/companies/{other}/thesis-arguments", _body(argument=f"b{i}"))
+    assert _req(client, ext, "POST", f"/api/companies/{t}/thesis-arguments", _body()).status_code == 201
+
+
+def test_cross_tenant_put_and_delete_get_404(monkeypatch):
+    client, ext, t = _client(monkeypatch)
+    base = f"/api/companies/{t}/thesis-arguments"
+    made = _req(client, ext, "POST", base, _body()).json()
+    db = SessionLocal()
+    other = f"args-{uuid4().hex[:8]}"
+    db.add(Tenant(external_id=other, name="o"))
+    db.commit()
+    db.close()
+    assert _req(client, other, "PUT", f"{base}/{made['id']}", _body(argument="hack")).status_code == 404
+    assert _req(client, other, "DELETE", f"{base}/{made['id']}").status_code == 404
+    assert _req(client, ext, "GET", base).json()["arguments"][0]["argument"] == "Deuda alta"
