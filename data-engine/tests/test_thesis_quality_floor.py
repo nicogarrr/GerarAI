@@ -1641,6 +1641,8 @@ def test_comparables_documento_no_registrado_se_declara():
     db.commit()
     md = ThesisService()._comparables_markdown(db, target)
     assert "SEC (documento #999999 no registrado)" in md
+
+
 # --- PR de seguimiento: reservas #7025, #7026, #7027 ---
 
 

@@ -3105,9 +3105,7 @@ class ThesisService:
         # duplicado de "alpha risk"), y la deduplicacion va tras term_es
         # (dos codigos pueden traducir igual).
         raw_risks = [
-            str(risk).strip()
-            for risk in (company.special_risks or [])
-            if risk and str(risk).strip()
+            str(risk).strip() for risk in (company.special_risks or []) if risk and str(risk).strip()
         ]
         risks = list(dict.fromkeys(term_es(risk) for risk in raw_risks))
         lines = ["Contratesis:"]
