@@ -60,3 +60,48 @@ def test_created_at_nulo_se_serializa_como_none(monkeypatch):
     monkeypatch.setattr("app.api.routes.audit.list_audit_logs", lambda *a, **k: [pendiente])
     out = get_audit_logs(action=None, resource_type=None, limit=50, offset=0, db=_db())
     assert out[0]["created_at"] is None
+
+
+def _two_tenants() -> Session:
+    db = Session(create_engine("sqlite://"))
+    Base.metadata.create_all(db.get_bind())
+    db.add_all([
+        AuditLog(tenant_id=1, action="a", resource_type="r"),
+        AuditLog(tenant_id=2, action="a", resource_type="r"),
+    ])
+    db.commit()
+    return db
+
+
+def _settings(monkeypatch, *, auth, prod):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "app.services.audit_service.get_settings",
+        lambda: SimpleNamespace(research_auth_required=auth, is_production=prod),
+    )
+
+
+import pytest  # noqa: E402
+
+from app.services.audit_service import list_audit_logs  # noqa: E402
+
+
+@pytest.mark.parametrize("auth,prod", [(True, False), (False, True), (True, True)])
+def test_sin_tenant_y_con_auth_o_produccion_falla_cerrado(monkeypatch, auth, prod):
+    _settings(monkeypatch, auth=auth, prod=prod)
+    with pytest.raises(RuntimeError, match="Tenant context"):
+        list_audit_logs(_two_tenants())
+
+
+def test_sin_tenant_en_desarrollo_mantiene_lectura_sin_scope(monkeypatch):
+    _settings(monkeypatch, auth=False, prod=False)
+    assert len(list_audit_logs(_two_tenants())) == 2
+
+
+def test_con_tenant_explicito_o_de_sesion_acota_aunque_haya_auth(monkeypatch):
+    _settings(monkeypatch, auth=True, prod=True)
+    db = _two_tenants()
+    assert [r.tenant_id for r in list_audit_logs(db, tenant_id=2)] == [2]
+    db.info["tenant_id"] = 1
+    assert [r.tenant_id for r in list_audit_logs(db)] == [1]
