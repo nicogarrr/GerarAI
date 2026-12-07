@@ -119,6 +119,15 @@ def test_derived_net_debt_carries_shared_source_or_none(db):
     db.commit()
     snap2 = FinancialSnapshotBuilder().build(db, c)
     assert snap2.facts["net_debt"].source_id is None
+    # Con fuentes distintas el derivado no tiene source_id propio, pero el
+    # claim lleva derived_from con los ids de deuda y caja (hechos reportados
+    # con fuente) y el auditor lo soporta.
+    claims2 = ThesisService()._build_claims(c, snap2.facts, {"status": "partial"}, snap2.derived)
+    nd_claim2 = next(x for x in claims2 if x["predicate"] == "net_debt")
+    assert nd_claim2["source_id"] is None
+    assert nd_claim2["derived_from"] == [debt.id, cash.id]
+    audit2 = SourceAuditor().audit(claims2, {"x": 1})
+    assert not any("deuda neta" in u.lower() or "net debt" in u.lower() for u in audit2.unsupported_claims)
 
 
 def _dated(db, c, metric, value, period, year=2025, quarter="FY", unit="USD"):

@@ -84,3 +84,36 @@ def test_score_never_drops_below_zero():
     claims = [_claim(claim=f"c{i}", confidence=0.1) for i in range(30)]
     result = SourceAuditor().audit(claims, {"engine": "dcf"})
     assert result.source_coverage_score == 0
+
+
+def test_derived_claim_with_components_is_supported():
+    """Un claim derivado con componentes trazados (derived_from) esta soportado
+    aunque no tenga source_id propio: sus fuentes son las de los componentes."""
+    claim = _claim(
+        claim="La deuda neta es 600M",
+        source_id=None,
+        verification_state="derived",
+        derived_from=[101, 102],
+    )
+    result = SourceAuditor().audit([claim], {"engine": "dcf"})
+    assert result.passed is True
+    assert result.unsupported_claims == []
+    assert result.source_coverage_score == 100
+
+
+def test_derived_claim_without_components_still_blocks():
+    """Sin derived_from (o vacio), un claim derivado sin fuente sigue bloqueando:
+    no se puede trazar de donde salio la cifra."""
+    claim = _claim(claim="La deuda neta es 600M", source_id=None, verification_state="derived")
+    result = SourceAuditor().audit([claim], {"engine": "dcf"})
+    assert result.passed is False
+    assert result.unsupported_claims == ["La deuda neta es 600M"]
+    empty = _claim(
+        claim="La deuda neta es 600M",
+        source_id=None,
+        verification_state="derived",
+        derived_from=[],
+    )
+    result2 = SourceAuditor().audit([empty], {"engine": "dcf"})
+    assert result2.passed is False
+    assert result2.unsupported_claims == ["La deuda neta es 600M"]

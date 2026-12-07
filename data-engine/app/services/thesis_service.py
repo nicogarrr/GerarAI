@@ -1368,7 +1368,7 @@ class ThesisService:
         facts = snapshot.facts
 
         _phase("source_audit")
-        claims = self._build_claims(company, facts, valuation)
+        claims = self._build_claims(company, facts, valuation, getattr(snapshot, "derived", None))
         audit = self.auditor.audit(
             claims=claims,
             calculation_trace=valuation.get("trace"),
@@ -2463,6 +2463,7 @@ class ThesisService:
         company: Company,
         facts: dict[str, FinancialFact],
         valuation: dict,
+        derived: dict[str, list[int]] | None = None,
     ) -> list[dict]:
         """Build structured claims. Metadata is non-material; facts are material."""
         claims: list[dict] = []
@@ -2526,6 +2527,14 @@ class ThesisService:
                     "verification_state": "reported" if fact.is_reported else "derived",
                 }
             )
+            if not fact.is_reported:
+                # Trazabilidad del derivado: ids de los hechos reportados
+                # (con fuente) de los que sale la cifra (p. ej. deuda neta =
+                # deuda total - caja). El auditor la exige para soportar el
+                # claim cuando el derivado no tiene source_id propio.
+                components = (derived or {}).get(metric)
+                if components:
+                    claims[-1]["derived_from"] = list(components)
 
         if valuation.get("status") == "insufficient_data":
             claims.append(

@@ -24,6 +24,15 @@ class AuditResult:
 class SourceAuditor:
     """Hard gate for material claims and valuation traces."""
 
+    @staticmethod
+    def _is_supported(claim: dict) -> bool:
+        """Una afirmacion material esta soportada si tiene fuente propia
+        (source_id) o si es un dato derivado cuyos componentes (hechos
+        reportados con fuente) quedan trazados en derived_from."""
+        if claim.get("source_id"):
+            return True
+        return claim.get("verification_state") == "derived" and bool(claim.get("derived_from"))
+
     def audit(
         self,
         claims: list[dict],
@@ -37,7 +46,7 @@ class SourceAuditor:
 
         for claim in claims:
             text = claim.get("claim", "")
-            if claim.get("material", True) and not claim.get("source_id"):
+            if claim.get("material", True) and not self._is_supported(claim):
                 unsupported.append(text)
             if claim.get("confidence", 1) < 0.65:
                 weak.append(text)
