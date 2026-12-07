@@ -99,3 +99,30 @@ def test_identical_legs_inside_one_file_stay_distinct(n):
     assert svc.commit_import(s, batch)["imported_count"] == n
     assert svc.commit_import(s, batch)["imported_count"] == 0
     assert s.scalar(select(func.count(Transaction.id))) == n
+
+
+@settings(max_examples=20, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(raw=legs, field=st.sampled_from(["date", "quantity", "price", "fees", "ticker"]))
+def test_changing_any_economic_field_is_a_new_operation_not_a_duplicate(raw, field):
+    s = _session()
+    svc = TransactionImportService()
+    base = _batch(raw)
+    svc.commit_import(s, base, source_filename="a.csv")
+    total = s.scalar(select(func.count(Transaction.id)))
+    changed = []
+    for t in base:
+        if field == "date":
+            upd = {"date": "2023-12-31"}
+        elif field == "quantity":
+            upd = {"quantity": t.quantity + 1000.0}
+        elif field == "price":
+            upd = {"price": t.price + 1000.0}
+        elif field == "fees":
+            upd = {"fees": t.fees + 5.0}
+        else:
+            upd = {"ticker": "NEW"}
+        changed.append(t.model_copy(update=upd))
+    result = svc.commit_import(s, changed, source_filename="b.csv")
+    assert result["duplicates_skipped"] == 0
+    assert result["imported_count"] == len(base)
+    assert s.scalar(select(func.count(Transaction.id))) == total + len(base)
