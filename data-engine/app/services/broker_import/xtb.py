@@ -325,8 +325,16 @@ def preview_xtb_workbook(file_bytes: bytes) -> TransactionImportPreviewResponse 
         sheets = [[list(r) for r in ws.iter_rows(values_only=True)] for ws in wb.worksheets]
     except Exception:
         return None  # lo reporta el lector generico con su mensaje
-    for rows in sheets:
-        result = parse_xtb_sheet(rows)
-        if result is not None:
-            return result
-    return None
+    matches = [result for rows in sheets if (result := parse_xtb_sheet(rows)) is not None]
+    if not matches:
+        return None
+    first = matches[0]
+    if len(matches) > 1:
+        first.warnings.append(
+            RowValidationError(
+                row_number=0,
+                field="sheet",
+                message=f"{len(matches) - 1} hoja(s) mas parecen operaciones de efectivo de XTB: solo se importa la primera, importa las demas por separado",
+            )
+        )
+    return first

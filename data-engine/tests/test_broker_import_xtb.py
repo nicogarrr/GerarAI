@@ -370,3 +370,38 @@ def test_exact_error_per_row_for_zero_huge_and_tiny_values():
         == "Titulos o precio fuera de rango"
     )
     assert err(_t(1, "Stock purchase", "SAN.ES", "OPEN BUY 10 @ 4.50", "abc")).field == "amount"
+
+
+def test_second_matching_sheet_is_warned_not_silent():
+    wb = openpyxl.Workbook()
+    for title, symbol in (("A", "SAN.ES"), ("B", "BBVA.ES"), ("C", "ITX.ES")):
+        ws = wb.active if title == "A" else wb.create_sheet(title)
+        ws.title = title
+        for r in META + [HEAD, _t(1, "Stock purchase", symbol, "OPEN BUY 10 @ 4.50", -45.0)]:
+            ws.append(r)
+    out = io.BytesIO()
+    wb.save(out)
+    res = _prev(out.getvalue())
+    assert [i.ticker for i in res.preview_items] == ["SAN.MC"]
+    assert "2 hoja(s) mas parecen operaciones de efectivo de XTB: solo se importa la primera" in _warn(res)
+    one = _prev(_book([BUY]))
+    assert not one.warnings
+
+
+def test_fee_argument_of_cost_contrast_is_zero():
+    # 10 x 10 = 100: ni 100 +/- 1000 ni 1100/-900 pueden pasar el contraste
+    for amount in (-1100, -1099, -900, -1000, -99.4, -100.6):
+        res = _prev(_book([_t(1, "Stock purchase", "SAN.ES", "OPEN BUY 10 @ 10.00", amount)]))
+        assert res.valid_rows_count == 0 and "no cuadra con cantidad x precio" in _warn(res), amount
+
+
+def test_exactly_two_matching_sheets_warn_about_one_ignored():
+    wb = openpyxl.Workbook()
+    for title in ("A", "B"):
+        ws = wb.active if title == "A" else wb.create_sheet(title)
+        ws.title = title
+        for r in META + [HEAD, BUY]:
+            ws.append(r)
+    out = io.BytesIO()
+    wb.save(out)
+    assert "1 hoja(s) mas parecen" in _warn(_prev(out.getvalue()))
