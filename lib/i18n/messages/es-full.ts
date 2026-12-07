@@ -33,6 +33,7 @@ import paperTrading__es from './es/paperTrading.json' with { type: 'json' };
 import plan__es from './es/plan.json' with { type: 'json' };
 import portfolio__es from './es/portfolio.json' with { type: 'json' };
 import propicks__es from './es/propicks.json' with { type: 'json' };
+import recommendations__es from './es/recommendations.json' with { type: 'json' };
 import research__es from './es/research.json' with { type: 'json' };
 import researchShared__es from './es/researchShared.json' with { type: 'json' };
 import risk__es from './es/risk.json' with { type: 'json' };
@@ -80,6 +81,7 @@ export const bundledSpanish = {
     plan: plan__es,
     portfolio: portfolio__es,
     propicks: propicks__es,
+    recommendations: recommendations__es,
     research: research__es,
     researchShared: researchShared__es,
     risk: risk__es,
