@@ -35,6 +35,15 @@ describe('fetchLatestThesisJob', () => {
     });
 });
 
+describe('fetchLatestThesisJob (codificación del ticker)', () => {
+    it('BRK/B viaja codificado: /api/companies/BRK%2FB/thesis-jobs/latest', async () => {
+        fetchMock.mockResolvedValue(jsonResponse({ data: null, error: null }));
+        await fetchLatestThesisJob('BRK/B');
+        expect(fetchMock).toHaveBeenCalledWith('/api/companies/BRK%2FB/thesis-jobs/latest', expect.anything());
+        expect(fetchMock.mock.calls[0][0]).not.toContain('BRK/B');
+    });
+});
+
 describe('fetchChartEvents', () => {
     it('pide GET con ticker y rango codificados y devuelve data', async () => {
         const events = { events: [], averageCost: null, firstBuyDate: null, holdingNotice: null, eventsNotice: null, target: 70, targetCurrency: 'USD' };
@@ -44,6 +53,14 @@ describe('fetchChartEvents', () => {
         expect(url.startsWith('/api/companies/CGEO.L/chart-events?')).toBe(true);
         expect(url).toContain('desde=2026-01-01');
         expect(url).toContain('hasta=2026-02-01');
+    });
+
+    it('BRK/B viaja codificado: /api/companies/BRK%2FB/chart-events?...', async () => {
+        fetchMock.mockResolvedValue(jsonResponse({ data: { events: [] }, error: null }));
+        await fetchChartEvents('BRK/B', '2026-01-01', '2026-02-01');
+        const url = fetchMock.mock.calls[0][0] as string;
+        expect(url.startsWith('/api/companies/BRK%2FB/chart-events?')).toBe(true);
+        expect(url).not.toContain('BRK/B');
     });
 
     it('error de sección o HTTP lanza (el gráfico se queda sin eventos, como antes)', async () => {
@@ -60,6 +77,12 @@ describe('fetchAiAvailability', () => {
         fetchMock.mockResolvedValue(jsonResponse({ data: availability, error: null }));
         expect(await fetchAiAvailability('thesis')).toEqual(availability);
         expect(fetchMock).toHaveBeenCalledWith('/api/ai/availability?feature=thesis', expect.objectContaining({ cache: 'no-store' }));
+    });
+
+    it('la feature viaja codificada en la query (defensa en profundidad)', async () => {
+        fetchMock.mockResolvedValue(jsonResponse({ data: null, error: 'x' }));
+        await expect(fetchAiAvailability('a&b' as never)).rejects.toThrow();
+        expect(fetchMock).toHaveBeenCalledWith('/api/ai/availability?feature=a%26b', expect.anything());
     });
 
     it('error de sección, 400 u otro HTTP lanza (el hook marca failed como antes)', async () => {
