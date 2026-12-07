@@ -3072,6 +3072,35 @@ class ThesisService:
             )
         return "\n".join(lines)
 
+    def _contratesis_markdown(self, company: Company) -> str:
+        """Contratesis (liston F): los riesgos registrados y el caso de salir
+        mal sin que la empresa empeore (de-rating). Si la ingesta registra
+        menos de 3 riesgos especificos, el hueco se declara: nunca se
+        inventan riesgos para cubrir el liston.
+        """
+        # Limpieza antes de contar: blancos/None no son riesgos, y la
+        # deduplicacion va tras term_es (dos codigos pueden traducir igual).
+        raw_risks = [r for r in (company.special_risks or []) if r and str(r).strip()]
+        risks = list(dict.fromkeys(term_es(risk) for risk in raw_risks))
+        lines = ["Contratesis:"]
+        if risks:
+            lines.extend(f"- Riesgo {i}: {risk}" for i, risk in enumerate(risks, start=1))
+        else:
+            lines.append("Sin riesgos específicos registrados en la ingesta.")
+        if len(risks) < 3:
+            lines.append(
+                f"La ingesta registra {len(risks)} riesgos específicos; el "
+                "listón pide al menos 3: hueco declarado, pendiente de la "
+                "lectura de la sección Risk Factors del último 10-K."
+            )
+        lines.append(
+            "La tesis sale mal sin que la empresa empeore si el "
+            "mercado deja de pagar el múltiplo que paga hoy (de-rating): "
+            "el precio cae aunque los resultados mejoren. Este riesgo no "
+            "depende de la ejecución de la compañía."
+        )
+        return "\n".join(lines)
+
     def _render_markdown(
         self,
         company: Company,
@@ -3137,6 +3166,7 @@ class ThesisService:
             "Serie anual no disponible en esta corrida (pendiente); los "
             "últimos resultados con su fuente y periodo están en la sección 4."
         )
+        contratesis_section = self._contratesis_markdown(company)
 
         return f"""# Tesis de {company.ticker} — v{version}
 
@@ -3196,6 +3226,8 @@ El crecimiento no se descompone en volumen y precio: sin datos en la ingesta (hu
 
 ## 15. Bear / Base / Bull
 Estilo de escenarios: `{scenario_style}`. {probabilities_line}
+
+{contratesis_section}
 
 ## 16. Red team
 Pregunta primaria del red team: ¿qué supuesto se rompería primero si el próximo filing contradice el modelo actual?

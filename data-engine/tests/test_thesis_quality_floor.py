@@ -579,8 +579,7 @@ def test_generate_falla_ruidosamente_si_el_render_no_cierra_con_salvedad(monkeyp
     with pytest.raises(RuntimeError) as excinfo:
         service.generate(db, "T", stored_evidence_only=True)
     assert str(excinfo.value) == (
-        "el memo renderizado no termina con la salvedad fija: "
-        "no se genera una tesis sin cierre"
+        "el memo renderizado no termina con la salvedad fija: no se genera una tesis sin cierre"
     )
     engine.dispose()
 
@@ -600,3 +599,101 @@ def test_serie_historica_unidades_distintas_declaran_y_margen_sd():
     assert "USD/EUR (unidades distintas)" in md
     assert "| s/d |" in md
     engine.dispose()
+
+
+# --- F: contratesis (escenarios + al menos 3 riesgos + salir mal sin empeorar) ---
+
+
+def _render_con_riesgos(risks) -> str:
+    company = _company()
+    company.special_risks = risks
+    return ThesisService()._render_markdown(
+        company,
+        {},
+        {"passed": True, "source_coverage_score": 100, "unsupported_claims": 0},
+        {},
+        long_term_model={"status": "ok", "persistence": {"version": 1}},
+        version=1,
+        hypothesis="Hipotesis.",
+        catalysts=[],
+        invalidation_criteria=["Un criterio."],
+        scenario_probabilities=None,
+    )
+
+
+def _seccion_15(md: str) -> str:
+    return md.split("## 15. Bear / Base / Bull", 1)[1].split("## 16.", 1)[0]
+
+
+def test_contratesis_enumera_los_riesgos_registrados():
+    md = _render_con_riesgos(["alpha_risk", "beta_risk", "gamma_risk", "delta_risk"])
+    section = _seccion_15(md)
+    assert "\nContratesis:\n" in section
+    # Numerados desde 1, todos los registrados (via term_es), no solo tres.
+    assert "- Riesgo 1: alpha risk\n- Riesgo 2: beta risk\n" in section
+    assert "- Riesgo 3: gamma risk\n- Riesgo 4: delta risk" in section
+    assert "el listón pide al menos 3" not in section  # el listón está cubierto
+
+
+def test_contratesis_tres_riesgos_justos_no_avisa():
+    md = _render_con_riesgos(["alpha_risk", "beta_risk", "gamma_risk"])
+    section = _seccion_15(md)
+    assert "el listón pide al menos 3" not in section  # 3 cumple el listón
+
+
+def test_contratesis_declara_hueco_si_hay_menos_de_tres_riesgos():
+    md = _render_con_riesgos(["alpha_risk"])
+    section = _seccion_15(md)
+    assert "alpha risk" in section  # lo registrado se muestra igualmente
+    assert "el listón pide al menos 3" in section  # y el hueco se declara
+
+
+def test_contratesis_sin_riesgos_registrados_avisa():
+    md = _render_con_riesgos([])
+    section = _seccion_15(md)
+    assert "Sin riesgos específicos registrados en la ingesta.\n" in section
+    assert "el listón pide al menos 3" in section
+    assert (
+        "La ingesta registra 0 riesgos específicos; el listón pide al menos 3: "
+        "hueco declarado, pendiente de la lectura de la sección Risk Factors "
+        "del último 10-K." in section
+    )
+
+
+def test_contratesis_incluye_salir_mal_sin_que_la_empresa_empeore():
+    md = _render_con_riesgos(["a", "b", "c"])
+    section = _seccion_15(md)
+    assert (
+        "La tesis sale mal sin que la empresa empeore si el mercado deja de "
+        "pagar el múltiplo que paga hoy (de-rating): el precio cae aunque los "
+        "resultados mejoren. Este riesgo no depende de la ejecución de la "
+        "compañía." in section
+    )
+
+
+def test_contratesis_riesgos_en_blanco_no_cuentan():
+    md = _render_con_riesgos(["", "", " ", "\t"])  # vacios y solo-blancos
+    section = _seccion_15(md)
+    assert "- Riesgo" not in section  # ningun "Riesgo N" vacio
+    assert "La ingesta registra 0 riesgos específicos" in section
+
+
+def test_contratesis_riesgos_none_no_se_pintan():
+    md = _render_con_riesgos([None, "x_risk", "y_risk"])
+    section = _seccion_15(md)
+    assert "None" not in section
+    assert "La ingesta registra 2 riesgos específicos" in section
+
+
+def test_contratesis_riesgos_duplicados_cuentan_una_vez():
+    md = _render_con_riesgos(["a", "a", "a"])
+    section = _seccion_15(md)
+    assert section.count("- Riesgo") == 1  # deduplicado tras term_es
+    assert "La ingesta registra 1 riesgos específicos" in section
+
+
+def test_contratesis_exactamente_dos_riesgos_avisa():
+    md = _render_con_riesgos(["a", "b"])
+    section = _seccion_15(md)
+    assert section.count("- Riesgo") == 2
+    assert "el listón pide al menos 3" in section  # 2 no cumple el listón
