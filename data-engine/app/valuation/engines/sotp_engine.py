@@ -117,10 +117,51 @@ def _inferred_discount(context: ValuationContext):
     return stand_in, dict(sourced.estimate)
 
 
-def _with_estimates(result: dict, estimate: dict | None) -> dict:
+def _methodology_estimates(context: ValuationContext, facts: list) -> list[dict]:
+    """Fichas de los hechos de METODOLOGIA (multiplos y descuento con fuente citable).
+
+    Un multiplo sectorial no es un dato de mercado de la empresa: la tesis debe
+    decirlo y citar de donde sale. Solo hechos del tipo de la metodologia.
+    """
+    from app.models import Document
+    from app.services.sotp_methodology_service import METHODOLOGY_SOURCE_TYPE
+
+    items: list[dict] = []
+    seen: set[str] = set()
+    for fact in facts:
+        if getattr(fact, "source_type", None) != METHODOLOGY_SOURCE_TYPE or fact.metric in seen:
+            continue
+        if not fact.metric.endswith("_valuation_multiple") and fact.metric != "holding_company_discount":
+            continue
+        seen.add(fact.metric)
+        document = context.db.get(Document, fact.source_id) if fact.source_id is not None else None
+        meta = (document.metadata_ or {}) if document is not None else {}
+        name = meta.get("source_name") or (document.title if document is not None else "fuente no disponible")
+        url = meta.get("source_url") or (document.source_url if document is not None else None)
+        is_multiple = fact.metric.endswith("_valuation_multiple")
+        items.append(
+            {
+                "metric": fact.metric,
+                "value": float(fact.value),
+                "period": meta.get("vintage") or fact.period,
+                "status": "metodologia",
+                "method": (
+                    "múltiplo EV/ventas sectorial de la fuente citada"
+                    if is_multiple
+                    else (meta.get("justification") or "descuento de holding de la fuente citada")
+                ),
+                "note": "metodología, no dato de mercado propio de la empresa",
+                "sources": [{"source": name, "url": url}] if url else [{"source": name}],
+            }
+        )
+    return items
+
+
+def _with_estimates(result: dict, estimate: dict | list | None) -> dict:
     """Anade la ficha del input inferido al resultado y al trace."""
-    if estimate:
-        result["estimated_inputs"] = [*(result.get("estimated_inputs") or []), estimate]
+    new_items = estimate if isinstance(estimate, list) else ([estimate] if estimate else [])
+    if new_items:
+        result["estimated_inputs"] = [*(result.get("estimated_inputs") or []), *new_items]
         result.setdefault("trace", {})["estimated_inputs"] = result["estimated_inputs"]
     return result
 
@@ -415,7 +456,13 @@ class SOTPEngine(ValuationEngine):
                 },
                 "sotp": base,
                 "holding_discount_base": discount,
-                "holding_discount_source": "inferred_input" if discount_estimate else "financial_facts",
+                "holding_discount_source": (
+                    "inferred_input"
+                    if discount_estimate
+                    else "methodology"
+                    if getattr(discount_fact, "source_type", None) == "SOTP_METHODOLOGY"
+                    else "financial_facts"
+                ),
                 "probability_method": "source_confidence_plus_holding_discount",
                 "evidence_confidence": evidence_confidence,
                 "missing_optional_segments": missing_segments,
@@ -424,7 +471,10 @@ class SOTPEngine(ValuationEngine):
                 "weighted": weighted["trace"],
             },
             }
-        ), discount_estimate)
+        ), [
+            *([discount_estimate] if discount_estimate else []),
+            *_methodology_estimates(context, [*segment_sources, discount_fact]),
+        ])
 
     def _reported_nav_value(
         self,
