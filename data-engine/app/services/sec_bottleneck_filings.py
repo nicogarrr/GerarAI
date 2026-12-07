@@ -234,7 +234,14 @@ async def ingest_theme(
         if not passages:
             continue
         fetched.append((hit, passages))
+    # Sin lease entre corridas ni unique por URL: durante las descargas otra corrida
+    # del mismo tenant pudo insertar la misma URL. Se recomprueba justo antes de
+    # insertar (sin red de por medio), asi la ventana queda en milisegundos.
+    already = _existing_urls(db, tenant, [h["url"] for h, _ in fetched])
     for hit, passages in fetched:
+        if hit["url"] in already:
+            result["skipped_existing"] += 1
+            continue
         published = datetime.fromisoformat(hit["file_date"]).replace(tzinfo=UTC)
         document = Document(
             title=f"{hit['form']} · {hit['company']}",
