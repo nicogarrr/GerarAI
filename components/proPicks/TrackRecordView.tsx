@@ -5,7 +5,7 @@ import { History, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useFormat, useT } from '@/lib/i18n/client';
-import type { Formatters } from '@/lib/format';
+import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { getTrackRecord, type TrackRecordPick, type TrackRecordResponse } from '@/lib/actions/propicks-track-record.actions';
 
 const signedClass = (v: number) => (v > 0 ? 'text-green-400' : v < 0 ? 'text-red-400' : 'text-gray-300');
@@ -28,7 +28,10 @@ function PctWithSpy({ value, spy }: { value: number | null; spy: number | null }
 
 function PickRow({ pick }: { pick: TrackRecordPick }) {
     const t = useT();
-    const { formatMarketDate } = useFormat();
+    const { formatMarketDate, formatPrice, na } = useFormat();
+    // Sin divisa válida el importe no tiene unidad verificable: N/D con motivo, nunca el número pelado ni un símbolo vacío.
+    const undeclared = !isValidCurrencyCode(pick.currency);
+    const money = (value: number) => (undeclared ? `${na} (${t('propicks.trackRecord.currencyUndeclared')})` : formatPrice(value, pick.currency as string));
     const salio = pick.status === 'salio';
     return (
         <tr className="border-b border-gray-800/80 text-sm text-gray-300 transition-colors hover:bg-surface-2/40">
@@ -40,7 +43,7 @@ function PickRow({ pick }: { pick: TrackRecordPick }) {
                 {pick.entry_month}
                 {pick.entry_price !== null && (
                     <span className="block text-xs text-gray-500">
-                        {pick.entry_price} {pick.currency ?? ''} · {formatMarketDate(pick.entry_price_date)}
+                        {money(pick.entry_price)} · {formatMarketDate(pick.entry_price_date)}
                     </span>
                 )}
             </td>
@@ -49,7 +52,7 @@ function PickRow({ pick }: { pick: TrackRecordPick }) {
                     <>
                         {pick.exit_month}
                         <span className="block text-xs text-gray-500">
-                            {pick.exit_price !== null ? `${pick.exit_price} · ${formatMarketDate(pick.exit_price_date)}` : t('propicks.trackRecord.noExitPrice')}
+                            {pick.exit_price !== null ? `${money(pick.exit_price)} · ${formatMarketDate(pick.exit_price_date)}` : t('propicks.trackRecord.noExitPrice')}
                         </span>
                     </>
                 ) : pick.current_stale ? (
@@ -62,7 +65,7 @@ function PickRow({ pick }: { pick: TrackRecordPick }) {
                         {t('propicks.trackRecord.active')}
                         {pick.current_price !== null && (
                             <span className="block text-xs text-gray-500">
-                                {pick.current_price} · {formatMarketDate(pick.current_price_date)}
+                                {money(pick.current_price)} · {formatMarketDate(pick.current_price_date)}
                             </span>
                         )}
                     </>

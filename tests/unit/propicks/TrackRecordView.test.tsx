@@ -38,4 +38,14 @@ describe('ProPicks track record display',()=>{
   expect(await screen.findByText('sin precio de salida')).toBeVisible();expect(screen.getByText(/Serie de SPY sin datos todavía/)).toBeVisible();
   expect(screen.queryByText(/pendiente \(/)).not.toBeInTheDocument();expect(within(screen.getByRole('row',{name:/^ZERO/})).getByText('0,0 %')).toBeVisible();
  });
+ it('divisa no declarada: importes N/D con motivo, sin número pelado ni símbolo vacío; con divisa válida se formatea',async()=>{
+  mocks.load.mockResolvedValue(data([
+   pick({ticker:'SINDIV',currency:null,entry_price:93.9,current_price:95.1,horizon_date:null}),
+   pick({ticker:'CONDIV',currency:'USD',entry_price:93.9,current_price:95.1,horizon_date:null}),
+  ]));const {container}=render(<TrackRecordView/>);
+  const sin=within(await screen.findByRole('row',{name:/^SINDIV/}));
+  expect(sin.getAllByText(/N\/D \(divisa no declarada\)/).length).toBe(2);expect(container.textContent).not.toMatch(/NaN|undefined|null/);
+  expect(screen.getByRole('row',{name:/^SINDIV/})).not.toHaveTextContent('93.9');
+  expect(screen.getByRole('row',{name:/^CONDIV/})).toHaveTextContent(/93,90/);expect(screen.getByRole('row',{name:/^CONDIV/})).not.toHaveTextContent('divisa no declarada');
+ });
 });

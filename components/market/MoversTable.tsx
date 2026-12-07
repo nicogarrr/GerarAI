@@ -50,8 +50,10 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                 />
               </th>
               <td className="py-3 px-2 text-right text-gray-300">
-                {/* Sin divisa valida el precio se muestra sin simbolo, nunca como USD inventado (regla de lib/format). */}
-                  <span className="whitespace-nowrap">{isValidCurrencyCode(row.currency) ? formatPrice(row.price, row.currency) : formatNumber(row.price)}</span>
+                {/* Sin divisa valida el precio se muestra sin simbolo, nunca como USD inventado (regla de lib/format).
+                    Sin precio (divisa no declarada) va N/D con su motivo. */}
+                <span className="whitespace-nowrap">{row.price == null ? NA : isValidCurrencyCode(row.currency) ? formatPrice(row.price, row.currency) : formatNumber(row.price)}</span>
+                {row.price == null && row.price_note ? <div className="ml-auto max-w-[7.5rem] text-xs text-gray-500">{t('movers.table.currencyUndeclared')}</div> : null}
                 {row.date ? (
                   <div className="ml-auto max-w-[7.5rem] text-xs text-gray-500">
                     <span className="whitespace-nowrap">{t('movers.table.dateOf', { date: formatMarketDate(row.date) })}</span>
