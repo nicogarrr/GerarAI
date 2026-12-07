@@ -1212,6 +1212,7 @@ def test_multiplo_ajustado_fcf_infinito_no_se_publica():
     engine.dispose()
 # --- B: >=2 comparables con cifra y fuente (seccion 12) ---
 
+
 def _peer_company(db, ticker, industry="Application Software"):
     peer = _company()
     peer.ticker = ticker
@@ -1236,9 +1237,9 @@ def test_comparables_dos_con_cifra_y_fuente():
     db.flush()
     _seed_peer_facts(db, target)
     p1 = _peer_company(db, "P1")
-    _seed_peer_facts(db, p1, ebit=300)   # margen 30,0 %
+    _seed_peer_facts(db, p1, ebit=300)  # margen 30,0 %
     p2 = _peer_company(db, "P2")
-    _seed_peer_facts(db, p2, ebit=100)   # margen 10,0 %
+    _seed_peer_facts(db, p2, ebit=100)  # margen 10,0 %
     md = ThesisService()._comparables_markdown(db, target)
     assert md.startswith(
         "Comparables por misma industria o sector con factor común: "
@@ -1293,7 +1294,9 @@ def test_comparables_par_sin_datos_no_cuenta():
 
 
 def test_seccion_12_muestra_comparables_cuando_hay_tabla():
-    md = _render(comparables_markdown="| Comparable | Margen operativo | Periodo | Fuente |\n| P1 | 30,0 % | FY2025 | SEC |")
+    md = _render(
+        comparables_markdown="| Comparable | Margen operativo | Periodo | Fuente |\n| P1 | 30,0 % | FY2025 | SEC |"
+    )
     section = md.split("## 12. Competencia y foso", 1)[1].split("## 13.", 1)[0]
     assert "| P1 | 30,0 % | FY2025 | SEC |" in section
 
@@ -1413,7 +1416,9 @@ def test_comparables_limite_del_selector_es_seis():
         _seed_peer_facts(db, peer)
     db.commit()
     md = ThesisService()._comparables_markdown(db, target)
-    assert "6 con margen operativo trazado de 6 seleccionados; se muestran 3." in md  # limit=6: 8 elegibles, entran 6
+    assert (
+        "6 con margen operativo trazado de 6 seleccionados; se muestran 3." in md
+    )  # limit=6: 8 elegibles, entran 6
     assert md.count("\n| P") == 3  # exactamente 3 filas de comparables
     engine.dispose()
 
@@ -1501,27 +1506,51 @@ def test_comparables_status_no_ok_con_valor_no_es_muestra(monkeypatch):
     _seed_peer_facts(db, p1)
     p2 = _peer_company(db, "P2")
     _seed_peer_facts(db, p2)
-    ok_ids = [
-        fact.id
-        for fact in db.query(FinancialFact).filter_by(company_id=p2.id).all()
-    ]
+    ok_ids = [fact.id for fact in db.query(FinancialFact).filter_by(company_id=p2.id).all()]
 
     def fake_compare(self, db, company, **kwargs):
         return {
             "peer_count": 2,
             "peer_count_selected": 2,
             "companies": [
-                {"ticker": target.ticker, "is_target": True,
-                 "metrics": {"operating_margin": {"status": "ok", "value": "0.25",
-                                                  "period": "FY2025", "source_fact_ids": []}}},
-                {"ticker": "P2", "is_target": False,
-                 "metrics": {"operating_margin": {"status": "unavailable", "value": "0.10",
-                                                  "period": "FY2025", "source_fact_ids": ok_ids,
-                                                  "atypical": None}}},
-                {"ticker": "P1", "is_target": False,
-                 "metrics": {"operating_margin": {"status": "ok", "value": "0.30",
-                                                  "period": "FY2025", "source_fact_ids": ok_ids,
-                                                  "atypical": None}}},
+                {
+                    "ticker": target.ticker,
+                    "is_target": True,
+                    "metrics": {
+                        "operating_margin": {
+                            "status": "ok",
+                            "value": "0.25",
+                            "period": "FY2025",
+                            "source_fact_ids": [],
+                        }
+                    },
+                },
+                {
+                    "ticker": "P2",
+                    "is_target": False,
+                    "metrics": {
+                        "operating_margin": {
+                            "status": "unavailable",
+                            "value": "0.10",
+                            "period": "FY2025",
+                            "source_fact_ids": ok_ids,
+                            "atypical": None,
+                        }
+                    },
+                },
+                {
+                    "ticker": "P1",
+                    "is_target": False,
+                    "metrics": {
+                        "operating_margin": {
+                            "status": "ok",
+                            "value": "0.30",
+                            "period": "FY2025",
+                            "source_fact_ids": ok_ids,
+                            "atypical": None,
+                        }
+                    },
+                },
             ],
         }
 
@@ -1548,17 +1577,44 @@ def test_comparables_ok_sin_valor_no_es_muestra(monkeypatch):
             "peer_count": 2,
             "peer_count_selected": 2,
             "companies": [
-                {"ticker": target.ticker, "is_target": True,
-                 "metrics": {"operating_margin": {"status": "ok", "value": "0.25",
-                                                  "period": "FY2025", "source_fact_ids": []}}},
-                {"ticker": "P1", "is_target": False,
-                 "metrics": {"operating_margin": {"status": "ok", "value": "0.30",
-                                                  "period": "FY2025", "source_fact_ids": [],
-                                                  "atypical": None}}},
-                {"ticker": "P9", "is_target": False,
-                 "metrics": {"operating_margin": {"status": "ok", "value": None,
-                                                  "period": "FY2025", "source_fact_ids": [],
-                                                  "atypical": None}}},
+                {
+                    "ticker": target.ticker,
+                    "is_target": True,
+                    "metrics": {
+                        "operating_margin": {
+                            "status": "ok",
+                            "value": "0.25",
+                            "period": "FY2025",
+                            "source_fact_ids": [],
+                        }
+                    },
+                },
+                {
+                    "ticker": "P1",
+                    "is_target": False,
+                    "metrics": {
+                        "operating_margin": {
+                            "status": "ok",
+                            "value": "0.30",
+                            "period": "FY2025",
+                            "source_fact_ids": [],
+                            "atypical": None,
+                        }
+                    },
+                },
+                {
+                    "ticker": "P9",
+                    "is_target": False,
+                    "metrics": {
+                        "operating_margin": {
+                            "status": "ok",
+                            "value": None,
+                            "period": "FY2025",
+                            "source_fact_ids": [],
+                            "atypical": None,
+                        }
+                    },
+                },
             ],
         }
 
