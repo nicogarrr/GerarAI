@@ -194,6 +194,13 @@ def extraction_error_message(exc: Exception) -> str:
     return redact_secrets(f"{type(exc).__name__}: {exc}")[:500]
 
 
+# Tope de documentos por tenant en la biblioteca (vector 28 del pentest:
+# sin el, un usuario firmado sube 15MB por request hasta llenar el disco).
+# 5.000 docs x 15MB = 75GB en el peor caso; acotado y ajustable aqui.
+# Los duplicados por checksum no cuentan: devuelven "duplicate" antes.
+MAX_TENANT_DOCUMENTS = 5_000
+
+
 class KnowledgeLibraryService:
     def __init__(self, provider: LLMProvider | None = None) -> None:
         self.provider = provider or create_background_llm_provider()
@@ -283,6 +290,19 @@ class KnowledgeLibraryService:
                 "checksum": checksum,
                 "chunks": 0,
             }
+
+        tenant_id = session_tenant_id(db)
+        if tenant_id is not None:
+            current = db.scalar(
+                select(func.count(KnowledgeDocument.id)).where(
+                    KnowledgeDocument.tenant_id == tenant_id
+                )
+            ) or 0
+            if current >= MAX_TENANT_DOCUMENTS:
+                raise ValueError(
+                    "Tenant knowledge document quota exceeded "
+                    f"({MAX_TENANT_DOCUMENTS} documents)"
+                )
 
         extension = _extension(filename, content_type)
         if extension not in SUPPORTED_EXTENSIONS:
