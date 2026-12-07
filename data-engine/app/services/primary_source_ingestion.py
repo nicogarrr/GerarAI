@@ -31,6 +31,13 @@ CONTENT_TYPES = {"text/html", "application/xhtml+xml", "application/pdf", "text/
 OFFICIAL_PATH_HOSTS = {"api-prod.fcc.gov": ("/icfs-attachment/",)}
 
 
+
+def _release_transaction(db) -> None:
+    """Cierra la transaccion de lectura abierta antes de CPU/IO largos."""
+    if db.in_transaction():
+        db.commit()
+
+
 def _official(url: str) -> bool:
     try:
         parts = urlsplit(url)
@@ -102,6 +109,10 @@ def ingest_explicit_primary_source(
         return {"primary_status": "parsed", "status": "duplicate", "document_id": prior.document_id,
                 "record_id": prior.id, "checksum": checksum}
 
+    # EV-5007: los SELECT previos abren transaccion; el parseo (CPU, PDF/ITU) y el
+    # almacen de objetos (IO) no deben correr con ella abierta (idle-in-transaction
+    # de 120 s mata la conexion). Falla cerrado: si el commit falla, no se sigue.
+    _release_transaction(db)
     path = PurePosixPath(urlsplit(final_url).path)
     ext = ".pdf" if mime == "application/pdf" else ".html" if mime in {"text/html", "application/xhtml+xml"} else ".txt"
     filename = path.name if path.suffix.lower() == ext else f"primary{ext}"
@@ -128,6 +139,7 @@ def ingest_explicit_primary_source(
         Document.source_type == "primary_official",
     ))
     if existing is None:
+        _release_transaction(db)
         storage_uri = DocumentStore().put_bytes(company.ticker, "primary_official",
                                                 f"{checksum[:12]}-{filename}", content,
                                                 tenant_id=tenant_id, content_type=mime)
