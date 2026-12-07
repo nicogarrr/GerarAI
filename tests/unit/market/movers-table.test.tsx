@@ -83,4 +83,21 @@ describe('MoversTable', () => {
         const { container } = render(await table([mover('RARA', { currency: 'no-es-iso' })]));
         expect(container.textContent).not.toContain('US$');
     });
+
+    it('precio null con divisa no declarada: N/D con motivo, sin NaN, undefined ni símbolo vacío', async () => {
+        const { container } = render(await table([
+            mover('SINDIV', { currency: null, price: null, price_note: 'divisa no declarada', change_pct: 2 }),
+            mover('OK', { currency: 'USD', price: 10 }),
+        ]));
+        const row = screen.getByRole('row', { name: /SINDIV/ });
+        expect(row).toHaveTextContent('N/D');
+        expect(row).toHaveTextContent('divisa no declarada');
+        expect(container.textContent).not.toMatch(/NaN|undefined|null/);
+        expect(screen.getByRole('row', { name: /^OK/ })).not.toHaveTextContent('divisa no declarada');
+    });
+
+    it('precio null sin nota: N/D sin inventar motivo', async () => {
+        render(await table([mover('X', { currency: null, price: null })]));
+        expect(screen.getByRole('row', { name: /^X/ })).not.toHaveTextContent('divisa no declarada');
+    });
 });
