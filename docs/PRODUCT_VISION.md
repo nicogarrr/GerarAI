@@ -196,31 +196,52 @@ Passing local tests proves implementation integrity; it does not replace operati
 GerarAI is working when the user can add a company, upload filings/results/letters, create a thesis, ask source-aware questions, inspect traceable metrics, compare competitors, analyze moat, save hypotheses, receive material news, see whether the thesis changed, inspect sources, and improve the accumulated knowledge over months.
 
 
-## Estado de implementacion (2026-08-23)
+## Estado de implementación (2026-12-07)
 
-### Completado (verificable en main)
-- produccion viva: gerarai.vercel.app (Vercel build READY, env vars configuradas) — auth (better-auth/Mongo), home, portfolio, research, watchlist. Backend FastAPI local en :8000 con scheduler de workers (autoarranque en login).
-- Watchlist unificada al backend (tabla watch_items, ruta /api/watchlist) — fuera el acceso directo a Mongo.
-- Indices reales en la home: ^GSPC, ^IXIC, BTC-USD, GC=F, SI=F (Yahoo Finance, cache 60s).
-- Screener real: /api/screeners/real (Finnhub free, 35 large caps, precios y market caps del dia).
-- Empresa real: /api/valuation/{ticker} (valoracion determinista: bear/base/bull, margin of safety).
-- Informes anuales y valoracion con trazabilidad (chat synthesis con contrato de 8 secciones incl. UNVERIFIED CLAIM).
-- Finanzas personales: taxes (IRPF FIFO), plan de inversion, corporate actions (apply), export anual, risk dashboard — con UI y paginas.
-- Alertas: UI (AlertsManager) + scheduler backend + Telegram como canal primario.
-- Limpieza profesional: FMP retirado del frontend, API legacy borrada, empresas de test purgadas, dead code eliminado, /api/health, docs/ARCHITECTURE.md.
+La instantánea del 23-ago-2026 queda archivada como histórica: afirmaba que
+la producción viva era `gerarai.vercel.app` y que el despliegue en Oracle
+estaba «en curso». El estado real, verificable en el README y en
+`docs/RELEASE_0.7.md`, es el siguiente.
+
+### Producción actual (verificable en main)
+
+- Producción en Oracle Cloud Always Free: frontend y backend en la misma VM
+  (`docker-compose.frontend.yml` y `docker-compose.prod.yml`), en
+  `gerarai.duckdns.org` (acceso por solicitud). Guía: `docs/oracle-setup.md`;
+  runbook del frontend: `docs/frontend-oracle.md`.
+- `vercel.json` queda solo como vía de respaldo, con los despliegues
+  desactivados (`git.deploymentEnabled: false`); recuperación:
+  `docs/RUNBOOK_VERCEL_DEPLOY_RECOVERY.md`. `render.yaml` sigue como
+  experimental y sin soporte.
+- Release actual: v0.7.0 (3-dic-2026, etiqueta `v0.7.0` sobre `54a097f`): 373
+  tesis publicadas, 338 empresas con decisión completa y 0 tesis bloqueadas
+  sin causa declarada (véase `CHANGELOG.md` y `docs/RELEASE_0.7.md`).
+- Backend FastAPI con scheduler de workers en la misma VM; `/api/health`
+  expone estado y versión del commit desplegado.
 
 ### Pendiente prioritario (depende de credenciales/decisiones)
-1. IBKR: IBKR_FLEX_TOKEN + IBKR_FLEX_QUERY_ID para el import real de cartera (UI y pipeline listos).
-2. Rotar password de la cuenta de usuario (expuesto en logs de dev) y revocar token Vercel temporal.
-3. Hosting cloud del FastAPI: elegida la opcion Oracle Cloud Always Free (guia en docs/oracle-setup.md); despliegue en curso. render.yaml queda como experimental y no soportado en la 1.0 (free tier hiberna y exige Postgres/Redis/Qdrant/MinIO externos para pasar /health/ready).
-4. E2E playwright en CI (specs existentes; ampliar cobertura de finanzas).
-5. Legal/privacidad (privacidad) y backup drills (Postgres + Mongo).
+
+1. IBKR: `IBKR_FLEX_TOKEN` + `IBKR_FLEX_QUERY_ID` para el import real de
+   cartera (UI y pipeline listos).
+2. Fiscalidad lista para presentar y Telegram con usuarios reales: bloqueados
+   por datos del propietario (TME, declarante y 3–5 carteras IBKR reales; bot
+   token, username y opt-ins) — véase «Límites conocidos» en
+   `docs/RELEASE_0.7.md`.
+3. E2E Playwright en CI (specs existentes; ampliar cobertura de finanzas).
+4. Legal/privacidad y backup drills (Postgres + Mongo).
+5. El token temporal de Vercel citado en la instantánea de agosto quedó sin
+   efecto al desactivar los despliegues de Vercel; la rotación de credenciales
+   del historial sigue el plan de `docs/ROTACION_CLAVES.md` (otra línea de
+   trabajo).
 
 ## Cierre del programa de mejora (2026-09-23)
 
 Desde la instantanea de 2026-08-23 se han mergeado 145 PRs de endurecimiento: tests de contrato sobre los invariantes de honestidad (valoracion, insiders, corporate actions, import IBKR, terminal financiero, fiscalidad, refresh de mercado), correccion de los bugs reales que esos tests destaparon (matematicas de drift, FX a par en fiscalidad, pesos cero silenciosos, fechas fabricadas en import IBKR, valoraciones absurdas con WACC <= g) y batching de consultas N+1 en refresh de mercado, insiders, SEC e IBKR. Auditorias completas y limpias en todos los servicios principales.
 
 Pendiente conocido:
-1. Despliegue del backend en Oracle Always Free: en curso, bloqueado por capacidad A1 en la home region (reintento horario). El barrido visual de produccion (desktop + movil 390px) queda pendiente hasta que el despliegue este vivo; es el unico item abierto del programa.
+1. Despliegue del backend en Oracle Always Free: completado — producción en
+   `gerarai.duckdns.org` (v0.7.0, 3-dic-2026). El barrido visual de producción
+   (desktop + móvil 390px) queda pendiente, ya sin el bloqueo de capacidad A1;
+   es el único ítem abierto del programa.
 2. Regla de los dos meses (wash sale, IRPF): decision de producto pendiente del propietario; no implementada a proposito hasta que la confirme.
 3. Credenciales pendientes del propietario (IBKR Flex) sin cambios.
