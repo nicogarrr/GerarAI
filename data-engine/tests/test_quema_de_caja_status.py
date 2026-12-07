@@ -50,3 +50,25 @@ def test_rating_quema_de_caja_es_propio_no_insufficient():
 def test_rating_insufficient_data_no_cambia():
     service = ThesisService()
     assert service._rating(0.5, True, "insufficient_data") == "insufficient_data"
+
+
+def test_insufficient_result_default_status_y_campos_intactos():
+    """El parametro status es opt-in: sin el, todo sigue insufficient_data."""
+    from app.valuation.engines.base import insufficient_result
+
+    result = insufficient_result(
+        ticker="X",
+        model_type="m",
+        engine_key="e",
+        current_price=None,
+        missing_inputs=["a"],
+        reason="r",
+    )
+    assert result["status"] == "insufficient_data"
+    assert result["trace"]["status"] == "insufficient_data"
+    assert result["trace"]["input_source"] == "insufficient_data"
+    assert result["publishable"] is False
+    assert result["trace"]["publishable"] is False
+    assert result["missing_inputs"] == ["a"]
+    assert result["trace"]["missing_inputs"] == ["a"]
+    assert result["trace"]["reason"] == "r"
