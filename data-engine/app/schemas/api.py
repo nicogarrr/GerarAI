@@ -2241,6 +2241,10 @@ class ScreenerSavedScreenOut(BaseModel):
     active: bool
     last_run_at: datetime | None
     created_at: datetime
+    # Empresas que entraron en el screener hoy (primera entrada del dia, en
+    # hora de Madrid): el badge de la pagina de screeners. 0 por defecto para
+    # que las cargas que no lo calculan sigan validando.
+    new_matches_today: int = 0
 
 
 # --- GET /api/watchlist ---------------------------------------------------------

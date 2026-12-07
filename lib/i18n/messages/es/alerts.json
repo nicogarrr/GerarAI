@@ -163,7 +163,8 @@
       "insiders": "Movimientos de directivos",
       "shortsRising": "Posiciones cortas al alza",
       "dailyDigest": "Resumen diario de tu cartera",
-      "priceAlert": "Alertas de precio (por encima, por debajo o cambio %)"
+      "priceAlert": "Alertas de precio (por encima, por debajo o cambio %)",
+      "screenNewMatches": "Nuevas empresas en tus screeners guardados"
     }
   },
   "card": {

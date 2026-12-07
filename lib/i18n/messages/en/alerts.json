@@ -163,7 +163,8 @@
       "insiders": "Insider moves",
       "shortsRising": "Rising short positions",
       "dailyDigest": "Daily portfolio digest",
-      "priceAlert": "Price alerts (above, below or % change)"
+      "priceAlert": "Price alerts (above, below or % change)",
+      "screenNewMatches": "New companies in your saved screens"
     }
   },
   "card": {

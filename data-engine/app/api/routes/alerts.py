@@ -618,6 +618,7 @@ OutboundEventType = Literal[
     "macro_event",
     "earnings",
     "price_alert",
+    "screen_new_matches",
 ]
 
 

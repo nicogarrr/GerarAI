@@ -10473,7 +10473,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** EmailStatusOut */
         EmailStatusOut: {
@@ -14104,7 +14104,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** PushStatusOut */
         PushStatusOut: {
@@ -14966,6 +14966,11 @@ export interface components {
             last_run_at: string | null;
             /** Name */
             name: string;
+            /**
+             * New Matches Today
+             * @default 0
+             */
+            new_matches_today: number;
             /** Ranking Direction */
             ranking_direction: string;
             /** Ranking Formula */
@@ -15396,7 +15401,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** TenantTrackRecordOut */
         TenantTrackRecordOut: {
@@ -16897,7 +16902,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };
@@ -16987,7 +16992,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };
@@ -17574,7 +17579,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };

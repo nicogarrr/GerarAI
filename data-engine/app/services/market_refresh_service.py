@@ -32,6 +32,7 @@ from app.services.price_freshness import close_is_stale, market_price_is_stale
 from app.services.price_units import price_in_currency
 from app.services.propicks_price_service import yahoo_symbol
 from app.services.risk_service import RiskService
+from app.services.screener_alerts import notify_new_matches
 from app.services.screener_service import ScreenerService
 from app.services.us_market_session import regular_session_date
 from app.valuation.currency import normalize_currency, reporting_currencies
@@ -862,8 +863,32 @@ class MarketRefreshService:
                     "saved_screen_id": screen.id,
                     "matches": result["match_count"],
                     "new_match_company_ids": result["new_match_company_ids"],
+                    "notified": False,
+                    "notification_alert_id": None,
                 }
             )
+            # Aviso agregado por screener y dia (un aviso, no uno por
+            # empresa): las entradas nuevas ya las calculo run_saved. El
+            # aviso nunca tumba el refresh: un fallo aqui se registra y el
+            # resto de pantallas sigue corriendo.
+            if result["new_match_company_ids"]:
+                try:
+                    alert = notify_new_matches(
+                        db,
+                        screen,
+                        result["new_match_company_ids"],
+                        as_of=as_of,
+                    )
+                except Exception:  # noqa: BLE001 — aislar el aviso, como el screener
+                    logger.exception(
+                        "saved screen %s notification failed during market refresh",
+                        screen.id,
+                    )
+                    db.rollback()
+                    alert = None
+                if alert is not None:
+                    screen_results[-1]["notified"] = True
+                    screen_results[-1]["notification_alert_id"] = alert.id
         # Precios y valoraciones recien escritos: fuera lo cacheado antes del
         # refresh (lectores de mercado y /portfolio/summary).
         from app.core.cache import invalidate_market_data_cache, invalidate_portfolio_cache

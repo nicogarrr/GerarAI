@@ -1,20 +1,22 @@
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import UTC, datetime
+from datetime import time as time_of_day
 from typing import Annotated, Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.models import CustomMetricDefinition, SavedScreen
+from app.core.local_date import USER_TIMEZONE, local_today
+from app.models import CustomMetricDefinition, SavedScreen, SavedScreenMatch
 from app.schemas.api import (
     ScreenerCustomMetricOut,
     ScreenerMetricCoverageOut,
@@ -76,7 +78,29 @@ def _metric_payload(row: CustomMetricDefinition) -> dict[str, Any]:
     }
 
 
-def _screen_payload(row: SavedScreen) -> dict[str, Any]:
+def _new_matches_today(db: Session, screen_ids: list[int]) -> dict[int, int]:
+    """Entradas nuevas de hoy por screener (badge de la pagina).
+
+    ``first_matched_at`` se guarda en UTC; el dia es el de Madrid, asi que el
+    corte es la medianoche de Madrid expresada en UTC. Una sola consulta
+    agregada para toda la lista, no una por screener.
+    """
+    if not screen_ids:
+        return {}
+    start = datetime.combine(local_today(), time_of_day.min, tzinfo=USER_TIMEZONE).astimezone(UTC)
+    rows = db.execute(
+        select(SavedScreenMatch.saved_screen_id, func.count())
+        .where(
+            SavedScreenMatch.saved_screen_id.in_(screen_ids),
+            SavedScreenMatch.active.is_(True),
+            SavedScreenMatch.first_matched_at >= start,
+        )
+        .group_by(SavedScreenMatch.saved_screen_id)
+    ).all()
+    return {int(screen_id): int(count) for screen_id, count in rows}
+
+
+def _screen_payload(row: SavedScreen, *, new_matches_today: int = 0) -> dict[str, Any]:
     return {
         "id": row.id,
         "name": row.name,
@@ -88,6 +112,7 @@ def _screen_payload(row: SavedScreen) -> dict[str, Any]:
         "active": row.active,
         "last_run_at": row.last_run_at,
         "created_at": row.created_at,
+        "new_matches_today": new_matches_today,
     }
 
 
@@ -109,9 +134,11 @@ def create_custom_metric(
 
 @router.get("/screens", response_model=list[ScreenerSavedScreenOut])
 def list_screens(db: Session = Depends(get_db)) -> list[dict]:
+    rows = db.scalars(select(SavedScreen).where(SavedScreen.active.is_(True)).order_by(SavedScreen.name)).all()
+    new_today = _new_matches_today(db, [row.id for row in rows])
     return [
-        _screen_payload(row)
-        for row in db.scalars(select(SavedScreen).where(SavedScreen.active.is_(True)).order_by(SavedScreen.name)).all()
+        _screen_payload(row, new_matches_today=new_today.get(row.id, 0))
+        for row in rows
     ]
 
 
@@ -162,7 +189,9 @@ def update_screen(screen_id: int, payload: ScreenCreate, db: Session = Depends(g
         db.rollback()
         raise HTTPException(status_code=400, detail=DUPLICATE_SCREEN_NAME) from exc
     db.refresh(screen)
-    return _screen_payload(screen)
+    return _screen_payload(
+        screen, new_matches_today=_new_matches_today(db, [screen.id]).get(screen.id, 0)
+    )
 
 
 @router.delete("/screens/{screen_id}")

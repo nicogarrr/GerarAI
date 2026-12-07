@@ -15,7 +15,7 @@ from app.models import (
 )
 
 ALERT_TYPE_MACRO = "macro_event"
-EVENT_TYPES = ("thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "macro_event", "earnings", "price_alert")
+EVENT_TYPES = ("thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "macro_event", "earnings", "price_alert", "screen_new_matches")
 
 
 def event_type(db: Session, alert: ResearchAlert) -> str | None:
@@ -28,6 +28,8 @@ def event_type(db: Session, alert: ResearchAlert) -> str | None:
         return "macro_event"
     if kind == "earnings_reminder":
         return "earnings"
+    if kind == "screen_new_matches":
+        return "screen_new_matches"
     if kind in {
         "thesis_broken",
         "claim_contradicted",
@@ -177,6 +179,8 @@ def dispatch_pending(db: Session, *, limit: int = 100) -> dict:
         categories.append(ResearchAlert.alert_type == ALERT_TYPE_MACRO)
     if "earnings" in types:
         categories.append(ResearchAlert.alert_type == "earnings_reminder")
+    if "screen_new_matches" in types:
+        categories.append(ResearchAlert.alert_type == "screen_new_matches")
     starts = []
     for model in (AlertSubscription, PushPreference, EmailPreference):
         stmt = select(model.enabled_at).where(

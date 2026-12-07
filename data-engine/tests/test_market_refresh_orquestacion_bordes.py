@@ -436,6 +436,50 @@ async def test_refresh_saved_screen_exito_entra_en_resultados(db, monkeypatch):
             "saved_screen_id": screen.id,
             "matches": 3,
             "new_match_company_ids": [42],
+            # 42 no es una empresa real: el aviso no se emite, pero el
+            # refresh registra que no se notifico en vez de fallar.
+            "notified": False,
+            "notification_alert_id": None,
         }
     ]
     assert resultado["stages"][4]["status"] == "ok"
+
+
+@pytest.mark.anyio
+async def test_refresh_notificacion_rota_no_tumba_refresh(db, monkeypatch):
+    # El aviso es el ultimo paso de la etapa 5: si notify explota, el
+    # refresh registra notified=False y sigue (mismo fail-soft que el
+    # screener roto de test_screener_formula_errors.py).
+    screen = SavedScreen(
+        tenant_id=db.info["tenant_id"], name="value", criteria=[], active=True,
+    )
+    db.add(screen)
+    db.commit()
+    monkeypatch.setattr(
+        mrs, "ScreenerService",
+        lambda: SimpleNamespace(
+            run_saved=lambda db, s: {
+                "match_count": 1, "new_match_company_ids": [42]
+            }
+        ),
+    )
+
+    def _boom(db, screen, ids, *, as_of):  # noqa: ARG001
+        raise RuntimeError("Telegram caido")
+
+    monkeypatch.setattr(mrs, "notify_new_matches", _boom)
+    servicio, _, _ = _servicio(monkeypatch)
+
+    resultado = await servicio.refresh(db, as_of=AS_OF, companies=[])
+
+    assert resultado["screen_results"] == [
+        {
+            "saved_screen_id": screen.id,
+            "matches": 1,
+            "new_match_company_ids": [42],
+            "notified": False,
+            "notification_alert_id": None,
+        }
+    ]
+    assert resultado["stages"][4]["status"] == "ok"
+    assert resultado["status"] == "ok"
