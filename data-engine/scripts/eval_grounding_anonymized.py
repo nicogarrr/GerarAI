@@ -79,9 +79,17 @@ def summarize(rows: list[dict]) -> dict:
 async def run(provider, max_calls: int = MAX_CALLS, questions=QUESTIONS) -> dict:
     from app.services import user_context
     from app.services.chat_service import ChatService
-    from tests.cerebro_seed_anon import anon_dca_reader, anonymized_session, leaks
+    from scripts.eval_cerebro_harness import StubProvider
+    from tests.cerebro_seed import seeded_session
+    from tests.cerebro_seed_anon import anon_dca_reader, anonymized_session, leaks, surviving_amounts
 
+    # Solo el simulado: cualquier otro proveedor se cablea en otra PR, tras decidirlo Nico.
+    if not isinstance(provider, StubProvider):
+        raise SystemExit("Solo se admite StubProvider: un proveedor real exige decisión de Nico.")
     db = anonymized_session()
+    survivors = surviving_amounts(seeded_session(), db)
+    if survivors:
+        raise SystemExit(f"Importes originales sin anonimizar: {survivors[:3]}")
     anchoring_guard(questions, leaks(db))
     capped = CappedProvider(provider, max_calls)
     user_context.default_dca_reader = anon_dca_reader

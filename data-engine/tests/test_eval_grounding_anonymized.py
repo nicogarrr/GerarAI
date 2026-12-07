@@ -98,3 +98,23 @@ def _row(**kw):
 def test_each_signal_alone_counts_as_ungrounded(kw):
     assert ev.summarize([_row(**kw)])["no_ancladas"] == 1
     assert ev.summarize([_row()])["no_ancladas"] == 0
+
+
+def test_run_rejects_any_provider_that_is_not_the_stub():
+    class Other:
+        name = "real"
+
+        async def complete(self, request):
+            raise AssertionError("no debe llamarse")
+
+    with pytest.raises(SystemExit):
+        asyncio.run(ev.run(Other()))
+    with pytest.raises(SystemExit):  # ni siquiera un envoltorio del simulado
+        asyncio.run(ev.run(Counting()))
+
+
+def test_run_stops_when_original_amounts_survive(monkeypatch):
+    from tests import cerebro_seed_anon as m
+    monkeypatch.setattr(m, "_scale_numbers", lambda db: None)
+    with pytest.raises(SystemExit, match="Importes originales"):
+        asyncio.run(ev.run(StubProvider()))
