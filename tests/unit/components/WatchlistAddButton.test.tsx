@@ -59,6 +59,91 @@ describe('WatchlistAddButton: ticker ya seguido', () => {
         expect(within(dialog).queryByRole('button', { name: /por su símbolo/ })).not.toBeInTheDocument();
     });
 
+    it('tras añadirlo desde la búsqueda NO dice «Ya sigues»: el alta acaba de confirmarse', async () => {
+        // Prod 7-dic-2026 (cuenta Instinct Audit): al elegir MCD en el buscador el
+        // alta salía bien (toast «MCD añadido a la watchlist») pero el diálogo
+        // mostraba a la vez «Ya sigues «MCD»: está en tu watchlist». El buscador
+        // deja el símbolo escrito al elegir (TickerSearchInput.choose) y el alta
+        // lo mete en `followed` de sesión, disparando el aviso alreadyFollowed.
+        const { addToWatchlistCanonical } = await import('@/lib/actions/watchlist.actions');
+        vi.mocked(addToWatchlistCanonical).mockResolvedValue({ success: true } as never);
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok',
+            stocks: [{ symbol: 'MCD', name: "McDonald's Corp", exchange: '', type: '', isInWatchlist: false }],
+        } as never);
+        const dialog = await openDialog([]);
+        const input = within(dialog).getByLabelText('Buscar acciones para añadir a la watchlist');
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: 'mcdonald' } });
+        await flush(400);
+        fireEvent.click(screen.getByRole('option', { name: /MCD/ }));
+        await flush(400);
+        expect(vi.mocked(addToWatchlistCanonical)).toHaveBeenCalledWith('MCD', "McDonald's Corp");
+        expect(within(dialog).queryByText(/Ya sigues/)).not.toBeInTheDocument();
+    });
+
+    it('ni tras el refresh del servidor: «Ya sigues» no reaparece cuando la prop se actualiza (sonda auditor #6961)', async () => {
+        // El alta hace router.refresh() y la página devuelve followedSymbols ya
+        // con MCD; con la prop viva el aviso reaparecía a los pocos cientos de
+        // ms. El conjunto «seguido al abrir» queda congelado y el aviso no vuelve.
+        const { addToWatchlistCanonical } = await import('@/lib/actions/watchlist.actions');
+        vi.mocked(addToWatchlistCanonical).mockResolvedValue({ success: true } as never);
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok',
+            stocks: [{ symbol: 'MCD', name: "McDonald's Corp", exchange: '', type: '', isInWatchlist: false }],
+        } as never);
+        const { rerender } = render(<WatchlistAddButton followedSymbols={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: /Añadir empresa/ }));
+        for (let i = 0; i < 50 && !screen.queryByRole('dialog'); i++) await flush(100);
+        const dialog = screen.getByRole('dialog');
+        const input = within(dialog).getByLabelText('Buscar acciones para añadir a la watchlist');
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: 'mcdonald' } });
+        await flush(400);
+        fireEvent.click(screen.getByRole('option', { name: /MCD/ }));
+        await flush(400);
+        expect(vi.mocked(addToWatchlistCanonical)).toHaveBeenCalledWith('MCD', "McDonald's Corp");
+        // Lo que llega tras router.refresh(): la prop ya incluye MCD.
+        rerender(<WatchlistAddButton followedSymbols={['MCD']} />);
+        await flush(300);
+        expect(within(dialog).queryByText(/Ya sigues/)).not.toBeInTheDocument();
+    });
+
+    it('al REABRIR el diálogo el aviso vuelve para lo ya seguido (sonda reapertura auditor #6961)', async () => {
+        // El contenido queda montado al cerrar (openedOnce): el conjunto
+        // «seguido al abrir» no puede congelarse en el montaje, sino en cada
+        // apertura; si no, reabrir y escribir MCD dejaba el diálogo en blanco
+        // (bug del 27/10 reabierto): sin botón (prop viva) y sin aviso.
+        const { addToWatchlistCanonical } = await import('@/lib/actions/watchlist.actions');
+        vi.mocked(addToWatchlistCanonical).mockResolvedValue({ success: true } as never);
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok',
+            stocks: [{ symbol: 'MCD', name: "McDonald's Corp", exchange: '', type: '', isInWatchlist: false }],
+        } as never);
+        const { rerender } = render(<WatchlistAddButton followedSymbols={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: /Añadir empresa/ }));
+        for (let i = 0; i < 50 && !screen.queryByRole('dialog'); i++) await flush(100);
+        const input = within(screen.getByRole('dialog')).getByLabelText('Buscar acciones para añadir a la watchlist');
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: 'mcdonald' } });
+        await flush(400);
+        fireEvent.click(screen.getByRole('option', { name: /MCD/ }));
+        await flush(400);
+        rerender(<WatchlistAddButton followedSymbols={['MCD']} />);
+        await flush(100);
+        // Cerrar con Escape y reabrir: el aviso debe volver para lo ya seguido.
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        await flush(100);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Añadir empresa/ }));
+        for (let i = 0; i < 50 && !screen.queryByRole('dialog'); i++) await flush(100);
+        const dialog = screen.getByRole('dialog');
+        const input2 = within(dialog).getByLabelText('Buscar acciones para añadir a la watchlist');
+        fireEvent.change(input2, { target: { value: 'MCD' } });
+        await flush(300);
+        expect(within(dialog).getByText(/Ya sigues «MCD»/)).toBeInTheDocument();
+    });
+
     it('no muestra el aviso para un ticker que no sigues', async () => {
         const dialog = await openDialog(['AAPL']);
         const input = within(dialog).getByLabelText('Buscar acciones para añadir a la watchlist');
