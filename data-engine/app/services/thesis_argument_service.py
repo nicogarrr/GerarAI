@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import tenant_filters
 from app.models import ThesisArgumentCheck
 
 SIDES = ("bull", "bear")
@@ -98,7 +99,7 @@ def serialize(row: ThesisArgumentCheck, today: date) -> dict:
 def list_arguments(db: Session, company_id: int, today: date) -> list[dict]:
     rows = db.scalars(
         select(ThesisArgumentCheck)
-        .where(ThesisArgumentCheck.company_id == company_id)
+        .where(ThesisArgumentCheck.company_id == company_id, *tenant_filters(db, ThesisArgumentCheck))
         .order_by(ThesisArgumentCheck.side, ThesisArgumentCheck.id)
     ).all()
     return [serialize(r, today) for r in rows]
@@ -123,7 +124,9 @@ def update_argument(
 ) -> dict | None:
     row = db.scalars(
         select(ThesisArgumentCheck).where(
-            ThesisArgumentCheck.id == argument_id, ThesisArgumentCheck.company_id == company_id
+            ThesisArgumentCheck.id == argument_id,
+            ThesisArgumentCheck.company_id == company_id,
+            *tenant_filters(db, ThesisArgumentCheck),
         )
     ).first()
     if row is None:
@@ -138,7 +141,9 @@ def update_argument(
 def delete_argument(db: Session, company_id: int, argument_id: int) -> bool:
     row = db.scalars(
         select(ThesisArgumentCheck).where(
-            ThesisArgumentCheck.id == argument_id, ThesisArgumentCheck.company_id == company_id
+            ThesisArgumentCheck.id == argument_id,
+            ThesisArgumentCheck.company_id == company_id,
+            *tenant_filters(db, ThesisArgumentCheck),
         )
     ).first()
     if row is None:
