@@ -395,6 +395,7 @@
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",
+    "currencyUndeclared": "currency not declared",
     "noCurrent": "current data missing",
     "lastDate": "last {date}",
     "active": "active",
