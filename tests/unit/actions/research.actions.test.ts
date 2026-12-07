@@ -17,6 +17,7 @@ import {
     getResearchThesisTickers,
     getResearchCompanySnapshot,
     getResearchCompanySnapshots,
+    getResearchCompanySnapshotsLean,
     getMoatQualityScore,
     getResearchThesisWorkspace,
     getResearchChangesWorkspace,
@@ -134,6 +135,12 @@ describe('snapshots y score de calidad', () => {
         researchRequest.mockResolvedValue({ snapshots: {}, missing: [] });
         await getResearchCompanySnapshots([' aapl', '', 'msft ']);
         expect(researchRequest).toHaveBeenCalledWith('/api/companies/snapshots?tickers=AAPL%2CMSFT', { fast: true, cache: 'no-store', retryOnTimeout: false });
+    });
+
+    it('batch lean: ruta /snapshots/lean, tickers normalizados, sin reintento de timeout', async () => {
+        researchRequest.mockResolvedValue({ snapshots: {}, missing: [] });
+        await getResearchCompanySnapshotsLean([' aapl', '', 'msft ']);
+        expect(researchRequest).toHaveBeenCalledWith('/api/companies/snapshots/lean?tickers=AAPL%2CMSFT', { fast: true, cache: 'no-store', retryOnTimeout: false });
     });
 
     it('moat score: busca quality_moat_score_v2, ausente o 404 -> null', async () => {
