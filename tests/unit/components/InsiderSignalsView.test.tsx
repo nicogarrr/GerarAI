@@ -22,6 +22,8 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
     ),
 }));
 
+import enInsider from '@/lib/i18n/messages/en/insider.json';
+import esInsider from '@/lib/i18n/messages/es/insider.json';
 import InsiderSignalsView from '@/components/insider/InsiderSignalsView';
 import type { InsiderFilingEntry, InsiderFilingsResult, InsiderSignalsResult } from '@/lib/actions/insider.actions';
 
@@ -214,12 +216,17 @@ describe('InsiderSignalsView: nombre accesible del formulario de búsqueda', () 
         loadMore.mockResolvedValueOnce({ status: 'unavailable', reason: 'x', filings: [] });
         render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals()} initialFilings={filings(many(1, 20), { total: 40 })} />);
         fireEvent.click(screen.getByRole('button', { name: /Página siguiente/ }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar más filings.');
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar más filings. Vuelve a elegir la página para reintentarlo.');
         expect(screen.getByText('Mostrando 1-20 de 40')).toBeInTheDocument();
         loadMore.mockResolvedValueOnce({ status: 'ok', filings: many(21, 40) });
         fireEvent.click(screen.getByRole('button', { name: /Página siguiente/ }));
         await waitFor(() => expect(screen.getByText('Mostrando 21-40 de 40')).toBeInTheDocument());
         expect(loadMore).toHaveBeenCalledTimes(2);
+    });
+
+    it('el aviso de fallo de paginación dice qué hacer en español e inglés', () => {
+        expect(esInsider.filings.loadMoreError).toMatch(/Vuelve a elegir la página/);
+        expect(enInsider.filings.loadMoreError).toMatch(/Choose the page again/);
     });
 
     it('paginación: mientras carga no hay llamadas dobles', async () => {

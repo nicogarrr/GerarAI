@@ -52,7 +52,7 @@
     "amendment": "Amendment",
     "noTransactions": "No transactions extracted.",
     "showing": "Showing {from}-{to} of {total}",
-    "loadMoreError": "Could not load more filings.",
+    "loadMoreError": "Could not load more filings. Choose the page again to retry.",
     "paginationLabel": "Saved filings"
   },
   "operations": {
