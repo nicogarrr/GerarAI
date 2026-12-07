@@ -12,7 +12,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
         return Response.json({ status: 'unavailable' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
     }
     const { ticker } = await params;
-    if (!/^[A-Za-z0-9.^=-]{1,32}$/.test(ticker)) return Response.json({ status: 'unavailable' }, { status: 400 });
+    if (!/^(?!\.+$)[A-Za-z0-9.^=-]{1,32}$/.test(ticker)) return Response.json({ status: 'unavailable' }, { status: 400 });
     // Same exact gate as the server market/history fixture. No live Yahoo
     // request in deterministic E2E, and no fictitious production fallback.
     if (isE2EMarketFixtureEnabled(process.env, ticker)) {

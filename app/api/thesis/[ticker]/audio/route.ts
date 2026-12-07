@@ -17,7 +17,7 @@ function versionQuery(request: NextRequest): string {
 async function resolve(ctx: Ctx, method: 'GET' | 'POST'): Promise<Resolved> {
   await requireAuthenticatedUser();
   const { ticker } = await ctx.params;
-  if (!/^[A-Za-z0-9.^=-]{1,15}$/.test(ticker)) {
+  if (!/^(?!\.+$)[A-Za-z0-9.^=-]{1,15}$/.test(ticker)) {
     return { error: NextResponse.json({ error: 'Ticker no valido' }, { status: 400 }) };
   }
   if (!BACKEND_URL) {

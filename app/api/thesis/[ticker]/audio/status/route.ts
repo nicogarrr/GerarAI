@@ -10,7 +10,7 @@ const STATES = new Set(['ready', 'pending', 'missing', 'error']);
 async function getHandler(request: NextRequest, { params }: { params: Promise<{ ticker: string }> }) {
   await requireAuthenticatedUser();
   const { ticker } = await params;
-  if (!/^[A-Za-z0-9.^=-]{1,15}$/.test(ticker)) {
+  if (!/^(?!\.+$)[A-Za-z0-9.^=-]{1,15}$/.test(ticker)) {
     return NextResponse.json({ error: 'Ticker no valido' }, { status: 400 });
   }
   if (!BACKEND_URL) {
