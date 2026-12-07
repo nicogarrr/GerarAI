@@ -284,6 +284,9 @@
     "catalog": {
       "title": "Catálogo canónico: {count} métricas con datos",
       "subtitle": "Métricas que el motor calcula y que hoy tienen dato en alguna empresa (cobertura medida en vivo). No es un ranking de uso. Elige una para abrir el filtro."
-    }
+    },
+    "newMatchesTodayOne": "{count} nueva hoy",
+    "newMatchesTodayMany": "{count} nuevas hoy",
+    "newMatchesHelp": "Cuando una empresa entra por primera vez en un screener guardado, llega un aviso agregado por screener y día (en la app y, si lo activas en Ajustes → Avisos, por Telegram). Volver a entrar tras salir avisa de nuevo; seguir dentro, no."
   }
 }

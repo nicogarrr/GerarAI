@@ -93,6 +93,13 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
             "tests/test_mutation_gaps_dca_engine.py",
         ],
     ),
+    "screener_alerts": (
+        "app/services/screener_alerts.py",
+        [
+            "tests/test_screener_new_match_alert.py",
+            "tests/test_market_refresh_orquestacion_bordes.py",
+        ],
+    ),
     "dca_signal_service": (
         "app/services/dca_signal_service.py",
         [

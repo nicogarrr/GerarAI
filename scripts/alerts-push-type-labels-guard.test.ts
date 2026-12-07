@@ -25,6 +25,7 @@ const KEYS = [
     'shorts_rising',
     'daily_digest',
     'price_alert',
+    'screen_new_matches',
 ];
 
 describe('etiquetas de tipos de aviso compartidas', () => {

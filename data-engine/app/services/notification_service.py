@@ -376,6 +376,11 @@ class NotificationService:
             from app.services.earnings_alert_copy import email_content
 
             return email_content(earnings, str((alert.metadata_ or {}).get("language") or "es"))
+        screen = (alert.metadata_ or {}).get("screen")
+        if alert.alert_type == "screen_new_matches" and isinstance(screen, dict):
+            from app.services.screener_alert_copy import email_content
+
+            return email_content(screen, str((alert.metadata_ or {}).get("language") or "es"))
         if alert.alert_type == "daily_digest":
             from app.services.email_delivery import digest_email_content
 
@@ -592,6 +597,10 @@ class NotificationService:
         if payload.get("type") == "earnings_reminder":
             # Aviso de resultados ya redactado en espanol (fecha, estado de la
             # fecha y fuente); sin ids tecnicos, igual que el recordatorio macro.
+            return f"{payload.get('title') or ''}\n{payload.get('message') or ''}"[:4090]
+        if payload.get("type") == "screen_new_matches":
+            # Aviso agregado del screener: titulo con la empresa (o el conteo)
+            # y tickers en el mensaje; sin ids tecnicos.
             return f"{payload.get('title') or ''}\n{payload.get('message') or ''}"[:4090]
         # Non-filing/non-news alerts retain their established delivery format.
         text = (

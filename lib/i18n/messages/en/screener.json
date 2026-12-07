@@ -284,6 +284,9 @@
     "catalog": {
       "title": "Canonical catalog: {count} metrics with data",
       "subtitle": "Metrics the engine computes that currently have data for at least one company (live coverage). Not a usage ranking. Pick one to open the filter."
-    }
+    },
+    "newMatchesTodayOne": "{count} new today",
+    "newMatchesTodayMany": "{count} new today",
+    "newMatchesHelp": "When a company first enters a saved screen, you get one digest per screen and day (in the app and, if you enable it in Settings → Alerts, on Telegram). Re-entering after leaving notifies again; staying in does not."
   }
 }
