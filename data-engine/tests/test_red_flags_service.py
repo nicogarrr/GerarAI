@@ -30,8 +30,12 @@ def _make_db():
 
 def _company(db, ticker="AAA"):
     company = Company(
-        ticker=ticker, name=ticker, exchange="NASDAQ", currency="USD",
-        company_type="holding", valuation_model="unassigned",
+        ticker=ticker,
+        name=ticker,
+        exchange="NASDAQ",
+        currency="USD",
+        company_type="holding",
+        valuation_model="unassigned",
     )
     db.add(company)
     db.flush()
@@ -40,8 +44,14 @@ def _company(db, ticker="AAA"):
 
 def _fact(db, company, metric, year, value, filed=None):
     fact = FinancialFact(
-        tenant_id=1, company_id=company.id, metric=metric, value=Decimal(str(value)),
-        unit="USD", period=f"FY{year}", fiscal_year=year, source_type="SEC",
+        tenant_id=1,
+        company_id=company.id,
+        metric=metric,
+        value=Decimal(str(value)),
+        unit="USD",
+        period=f"FY{year}",
+        fiscal_year=year,
+        source_type="SEC",
         filed=filed,
     )
     db.add(fact)
@@ -90,7 +100,10 @@ def test_all_flags_computed_with_formula_and_sources():
     assert flags["tata_accruals"]["label"] == "Devengos totales sobre activos (TATA)"
     assert flags["tata_accruals"]["threshold"] == 0.10
     assert flags["tata_accruals"]["inputs"]["net_income"] == {
-        "fiscal_year": 2024, "value": 80.0, "source": "SEC", "filed": "2025-03-01",
+        "fiscal_year": 2024,
+        "value": 80.0,
+        "source": "SEC",
+        "filed": "2025-03-01",
     }
     assert flags["tata_accruals"]["formula"]
 
@@ -138,7 +151,9 @@ def test_missing_inputs_declared_never_zero():
     flags = _flags_by_key(result)
     assert flags["tata_accruals"]["status"] == "sin_datos"
     assert set(flags["tata_accruals"]["missing_inputs"]) == {
-        "net_income", "operating_cash_flow", "total_assets"
+        "net_income",
+        "operating_cash_flow",
+        "total_assets",
     }
     engine.dispose()
 
@@ -148,7 +163,7 @@ def test_negative_income_cash_backing_not_applicable():
     company = _company(db)
     _full_two_years(db, company, ni_t=-50, ocf_t=10, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
     flags = _flags_by_key(compute_red_flags(db, company))
-    assert flags["cash_backing"]["status"] == "ok"
+    assert flags["cash_backing"]["status"] == "no_aplica"
     assert flags["cash_backing"]["value"] is None
     assert "no positivo" in flags["cash_backing"]["detail"]
     engine.dispose()
@@ -202,9 +217,7 @@ def test_ratio_with_zero_denominator_is_none_not_crash():
     engine, db = _make_db()
     company = _company(db)
     _full_two_years(db, company, ni_t=80, ocf_t=100, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
-    db.query(FinancialFact).filter_by(metric="total_assets", fiscal_year=2024).update(
-        {"value": Decimal("0")}
-    )
+    db.query(FinancialFact).filter_by(metric="total_assets", fiscal_year=2024).update({"value": Decimal("0")})
     db.commit()
     flags = _flags_by_key(compute_red_flags(db, company))
     assert flags["tata_accruals"]["value"] is None
@@ -303,18 +316,25 @@ def test_other_company_facts_do_not_leak():
     engine, db = _make_db()
     company = _company(db, "AAA")
     other = _company(db, "BBB")
-    _full_two_years(db, other, ni_t=900, ocf_t=100, ta_t=1000,
-                    ni_prev=800, ocf_prev=100, ta_prev=950)
+    _full_two_years(db, other, ni_t=900, ocf_t=100, ta_t=1000, ni_prev=800, ocf_prev=100, ta_prev=950)
     # AAA tiene todo MENOS net_income.
     for metric, cur, prev in (
-        ("operating_cash_flow", 95, 80), ("total_assets", 1000, 950),
-        ("revenue", 1000, 900), ("gross_profit", 300, 315),
-        ("shares_diluted", 103, 100), ("current_liabilities", 200, 150),
-        ("current_assets", 400, 380), ("total_equity", 600, 590),
-        ("long_term_debt", 100, 110), ("operating_income", 150, 140),
-        ("income_before_tax", 120, 110), ("income_tax_expense", 30, 28),
-        ("stock_based_compensation", 5, 5), ("depreciation_amortization", 10, 10),
-        ("cash_and_equivalents", 50, 45), ("total_debt", 300, 310),
+        ("operating_cash_flow", 95, 80),
+        ("total_assets", 1000, 950),
+        ("revenue", 1000, 900),
+        ("gross_profit", 300, 315),
+        ("shares_diluted", 103, 100),
+        ("current_liabilities", 200, 150),
+        ("current_assets", 400, 380),
+        ("total_equity", 600, 590),
+        ("long_term_debt", 100, 110),
+        ("operating_income", 150, 140),
+        ("income_before_tax", 120, 110),
+        ("income_tax_expense", 30, 28),
+        ("stock_based_compensation", 5, 5),
+        ("depreciation_amortization", 10, 10),
+        ("cash_and_equivalents", 50, 45),
+        ("total_debt", 300, 310),
     ):
         _fact(db, company, metric, 2024, cur)
         _fact(db, company, metric, 2023, prev)
@@ -329,8 +349,7 @@ def test_unreported_facts_are_excluded():
     """is_reported=False no cuenta: solo entran facts reportados."""
     engine, db = _make_db()
     company = _company(db)
-    _full_two_years(db, company, ni_t=100, ocf_t=95, ta_t=1000,
-                    ni_prev=90, ocf_prev=80, ta_prev=950)
+    _full_two_years(db, company, ni_t=100, ocf_t=95, ta_t=1000, ni_prev=90, ocf_prev=80, ta_prev=950)
     # Un FY mas reciente NO reportado: si el filtro is_reported cae, el par
     # anual pasaria a ser 2025/2024 y el valor cambiaria.
     fake = _fact(db, company, "net_income", 2025, 9999)

@@ -5,12 +5,21 @@ fuente) y los que FALTAN: un input ausente da status "sin_datos" con la
 lista de huecos, nunca un 0 inventado (regla del owner: avisar en vez de
 ocultar). Sin LLM: solo aritmetica sobre FinancialFact reportados.
 
+Todos los inputs de un flag son del MISMO ejercicio fiscal (t, y t-1 para
+los flags de variacion): si las metricas no comparten ejercicio, el flag
+sale "sin_datos" declarandolo, nunca mezcla un FY2025 con un FY2019. Los
+ratios que no aplican (beneficio no positivo, capital invertido sin
+crecer) salen "no_aplica", no "ok". Solo entran facts reportados del
+tenant activo y de fuentes reales (nada de seed/manual/test): en
+(metrica, ejercicio) duplicados gana el mas reciente por (filed, id),
+de forma determinista.
+
 Flags: TATA (devengos agresivos), respaldo en caja del beneficio, dilucion
 por acciones/SBC, deriva de apalancamiento (LVGI), deterioro de margen
 bruto (GMI), ROIC incremental, Beneish M-Score y receivables/inventario vs
-ingresos. Beneish y AR/inventario necesitan metricas que la ingesta SEC aun
-no guarda (accounts_receivable, inventory, sga_expense, ppe): se declaran
-como hueco visible hasta que la ingesta las cubra.
+ingresos. Beneish y AR/inventario aun no se computan: se declaran
+"sin_datos" (con las metricas que faltan, si faltan) hasta que el calculo
+este implementado.
 """
 
 from __future__ import annotations
@@ -24,24 +33,41 @@ from sqlalchemy.orm import Session
 from app.models import Company, FinancialFact
 
 # Umbrales (documentados en cada flag):
-TATA_ALERT = 0.10            # Beneish TATA tipico de manipuladores > ~0.10
-CASH_BACKING_MIN = 0.5       # OCF < 50% del beneficio neto = beneficio sin caja
-SHARES_YOY_ALERT = 0.03      # dilucion > 3% anual
+TATA_ALERT = 0.10  # Beneish TATA tipico de manipuladores > ~0.10
+CASH_BACKING_MIN = 0.5  # OCF < 50% del beneficio neto = beneficio sin caja
+SHARES_YOY_ALERT = 0.03  # dilucion > 3% anual
 LEVERAGE_INDEX_ALERT = 1.10  # LVGI > 1.10: el apalancamiento crece
 GROSS_MARGIN_INDEX_ALERT = 1.05  # GMI > 1.05: deterioro del margen bruto
-TAX_RATE_CAP = 0.35          # tipo efectivo razonable maximo para NOPAT
-BENEISH_ALERT = -1.78        # M-Score > -1.78: posible manipulacion (Beneish)
+TAX_RATE_CAP = 0.35  # tipo efectivo razonable maximo para NOPAT
+BENEISH_ALERT = -1.78  # M-Score > -1.78: posible manipulacion (Beneish)
+
+# Fuentes que no son dato real (mismo criterio que claim_drift).
+NOT_SOURCE_TYPES = ("seed", "manual", "test", "dummy", "placeholder")
 
 # Metricas duration (flujo anual) e instante (balance) usadas por los flags.
 _DURATION_METRICS = (
-    "revenue", "gross_profit", "operating_income", "income_before_tax",
-    "income_tax_expense", "net_income", "operating_cash_flow",
-    "stock_based_compensation", "depreciation_amortization",
-    "accounts_receivable", "inventory", "sga_expense",
+    "revenue",
+    "gross_profit",
+    "operating_income",
+    "income_before_tax",
+    "income_tax_expense",
+    "net_income",
+    "operating_cash_flow",
+    "stock_based_compensation",
+    "depreciation_amortization",
+    "accounts_receivable",
+    "inventory",
+    "sga_expense",
 )
 _INSTANT_METRICS = (
-    "total_assets", "current_assets", "current_liabilities", "long_term_debt",
-    "total_debt", "total_equity", "cash_and_equivalents", "ppe",
+    "total_assets",
+    "current_assets",
+    "current_liabilities",
+    "long_term_debt",
+    "total_debt",
+    "total_equity",
+    "cash_and_equivalents",
+    "ppe",
 )
 # shares_diluted es un promedio ponderado (duration) pero se guarda por FY.
 _EXTRA_METRICS = ("shares_diluted",)
@@ -52,18 +78,39 @@ def _is_annual(fact: FinancialFact) -> bool:
     return quarter in {"", "FY", "ANNUAL"}
 
 
-def _two_annual_years(
-    facts_by_metric: dict[str, list[FinancialFact]], metric: str
-) -> tuple[FinancialFact | None, FinancialFact | None]:
-    """Los dos ejercicios anuales mas recientes con dato; (None, None) si no hay."""
-    facts = [f for f in facts_by_metric.get(metric, []) if f.fiscal_year is not None and _is_annual(f)]
+def _annual_by_year(facts_by_metric: dict[str, list[FinancialFact]], metric: str) -> dict[int, FinancialFact]:
+    """{ejercicio: fact} anual de una metrica; en duplicados gana el primero
+    (la consulta ya viene ordenada: el ganador es determinista)."""
     by_year: dict[int, FinancialFact] = {}
-    for fact in facts:
+    for fact in facts_by_metric.get(metric, []):
+        if fact.fiscal_year is None or not _is_annual(fact):
+            continue
         by_year.setdefault(fact.fiscal_year, fact)
-    years = sorted(by_year, reverse=True)
-    current = by_year[years[0]] if years else None
-    previous = by_year[years[1]] if len(years) > 1 else None
-    return current, previous
+    return by_year
+
+
+def _aligned(
+    per_metric: dict[str, dict[int, FinancialFact]], metrics: tuple[str, ...], years_needed: int
+) -> tuple[int, ...] | None:
+    """Los `years_needed` ejercicios mas recientes presentes en TODAS las
+    metricas, o None si no hay suficientes ejercicios comunes."""
+    common = set.intersection(*(set(per_metric[m]) for m in metrics))
+    common_years = sorted(common, reverse=True)
+    if len(common_years) < years_needed:
+        return None
+    return tuple(common_years[:years_needed])
+
+
+def _alignment_missing(
+    per_metric: dict[str, dict[int, FinancialFact]], metrics: tuple[str, ...], years_needed: int
+) -> list[str]:
+    """Huecos declarados cuando no hay alineacion: las metricas con menos
+    ejercicios anuales de los necesarios; si todas los tienen pero no
+    coinciden, el motivo exacto."""
+    missing = [m for m in metrics if len(per_metric[m]) < years_needed]
+    if not missing:
+        missing = ["ejercicios fiscales no coincidentes entre metricas"]
+    return missing
 
 
 def _input(fact: FinancialFact) -> dict[str, Any]:
@@ -76,9 +123,15 @@ def _input(fact: FinancialFact) -> dict[str, Any]:
 
 
 def _flag(
-    key: str, label: str, formula: str, *, status: str,
-    value: float | None = None, threshold: float | None = None,
-    inputs: dict[str, Any] | None = None, missing: list[str] | None = None,
+    key: str,
+    label: str,
+    formula: str,
+    *,
+    status: str,
+    value: float | None = None,
+    threshold: float | None = None,
+    inputs: dict[str, Any] | None = None,
+    missing: list[str] | None = None,
     detail: str | None = None,
 ) -> dict[str, Any]:
     return {
@@ -101,187 +154,280 @@ def _ratio(num: Decimal, den: Decimal) -> float | None:
 
 
 def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
-    """Red flags contables de la empresa con los dos ultimos FY reportados.
+    """Red flags contables de la empresa con los dos ultimos FY comunes.
 
-    Solo facts anuales reportados del tenant activo. Cada flag computa con
-    los inputs disponibles o declara sin_datos con los huecos.
+    Solo facts anuales reportados del tenant activo y de fuentes reales.
+    Cada flag computa con inputs del mismo ejercicio o declara sin_datos
+    con los huecos.
     """
     metrics = _DURATION_METRICS + _INSTANT_METRICS + _EXTRA_METRICS
-    facts = db.scalars(
-        select(FinancialFact).where(
-            FinancialFact.company_id == company.id,
-            FinancialFact.metric.in_(metrics),
-            FinancialFact.is_reported.is_(True),
-        )
-    ).all()
+    stmt = select(FinancialFact).where(
+        FinancialFact.company_id == company.id,
+        FinancialFact.metric.in_(metrics),
+        FinancialFact.is_reported.is_(True),
+        FinancialFact.source_type.not_in(NOT_SOURCE_TYPES),
+    )
+    tenant_id = db.info.get("tenant_id")
+    if tenant_id is not None:
+        stmt = stmt.where(FinancialFact.tenant_id == tenant_id)
+    # En (metrica, ejercicio) duplicados gana el mas reciente: primero con
+    # filed, luego por fecha de presentacion y por id (determinista).
+    stmt = stmt.order_by(
+        FinancialFact.fiscal_year.desc(),
+        FinancialFact.filed.is_(None),
+        FinancialFact.filed.desc(),
+        FinancialFact.id.desc(),
+    )
+    facts = db.scalars(stmt).all()
     by_metric: dict[str, list[FinancialFact]] = {}
     for fact in facts:
         by_metric.setdefault(fact.metric, []).append(fact)
 
-    def pair(metric: str) -> tuple[FinancialFact | None, FinancialFact | None]:
-        return _two_annual_years(by_metric, metric)
+    def per(metric: str) -> dict[int, FinancialFact]:
+        return _annual_by_year(by_metric, metric)
 
     flags: list[dict[str, Any]] = []
 
     # --- 1. TATA: devengos totales sobre activos (componente Beneish) ---
-    ni, _ = pair("net_income")
-    ocf, _ = pair("operating_cash_flow")
-    ta, ta_prev = pair("total_assets")
-    if ni is None or ocf is None or ta is None:
-        missing = [m for m, f in (("net_income", ni), ("operating_cash_flow", ocf), ("total_assets", ta)) if f is None]
-        flags.append(_flag(
-            "tata_accruals", "Devengos totales sobre activos (TATA)",
-            "(beneficio neto - flujo de caja operativo) / activos totales",
-            status="sin_datos", missing=missing, threshold=TATA_ALERT,
-        ))
+    tata_metrics = ("net_income", "operating_cash_flow", "total_assets")
+    tata_per = {m: per(m) for m in tata_metrics}
+    tata_years = _aligned(tata_per, tata_metrics, 1)
+    if tata_years is None:
+        flags.append(
+            _flag(
+                "tata_accruals",
+                "Devengos totales sobre activos (TATA)",
+                "(beneficio neto - flujo de caja operativo) / activos totales",
+                status="sin_datos",
+                missing=_alignment_missing(tata_per, tata_metrics, 1),
+                threshold=TATA_ALERT,
+            )
+        )
     else:
+        ni = tata_per["net_income"][tata_years[0]]
+        ocf = tata_per["operating_cash_flow"][tata_years[0]]
+        ta = tata_per["total_assets"][tata_years[0]]
         value = _ratio(ni.value - ocf.value, ta.value)
-        flags.append(_flag(
-            "tata_accruals", "Devengos totales sobre activos (TATA)",
-            "(beneficio neto - flujo de caja operativo) / activos totales",
-            status="alerta" if value is not None and value > TATA_ALERT else "ok",
-            value=value, threshold=TATA_ALERT,
-            inputs={"net_income": _input(ni), "operating_cash_flow": _input(ocf), "total_assets": _input(ta)},
-        ))
+        flags.append(
+            _flag(
+                "tata_accruals",
+                "Devengos totales sobre activos (TATA)",
+                "(beneficio neto - flujo de caja operativo) / activos totales",
+                status="alerta" if value is not None and value > TATA_ALERT else "ok",
+                value=value,
+                threshold=TATA_ALERT,
+                inputs={
+                    "net_income": _input(ni),
+                    "operating_cash_flow": _input(ocf),
+                    "total_assets": _input(ta),
+                },
+            )
+        )
 
     # --- 2. Respaldo en caja del beneficio ---
-    if ni is None or ocf is None:
-        flags.append(_flag(
-            "cash_backing", "Respaldo en caja del beneficio",
-            "flujo de caja operativo / beneficio neto",
-            status="sin_datos",
-            missing=[m for m, f in (("net_income", ni), ("operating_cash_flow", ocf)) if f is None],
-            threshold=CASH_BACKING_MIN,
-        ))
-    elif ni.value <= 0:
-        flags.append(_flag(
-            "cash_backing", "Respaldo en caja del beneficio",
-            "flujo de caja operativo / beneficio neto",
-            status="ok", value=None, threshold=CASH_BACKING_MIN,
-            inputs={"net_income": _input(ni), "operating_cash_flow": _input(ocf)},
-            detail="Beneficio neto no positivo: el ratio no aplica.",
-        ))
+    cash_metrics = ("net_income", "operating_cash_flow")
+    cash_per = {m: per(m) for m in cash_metrics}
+    cash_years = _aligned(cash_per, cash_metrics, 1)
+    if cash_years is None:
+        flags.append(
+            _flag(
+                "cash_backing",
+                "Respaldo en caja del beneficio",
+                "flujo de caja operativo / beneficio neto",
+                status="sin_datos",
+                missing=_alignment_missing(cash_per, cash_metrics, 1),
+                threshold=CASH_BACKING_MIN,
+            )
+        )
     else:
-        value = _ratio(ocf.value, ni.value)
-        flags.append(_flag(
-            "cash_backing", "Respaldo en caja del beneficio",
-            "flujo de caja operativo / beneficio neto",
-            status="alerta" if value is not None and value < CASH_BACKING_MIN else "ok",
-            value=value, threshold=CASH_BACKING_MIN,
-            inputs={"net_income": _input(ni), "operating_cash_flow": _input(ocf)},
-        ))
+        ni = cash_per["net_income"][cash_years[0]]
+        ocf = cash_per["operating_cash_flow"][cash_years[0]]
+        if ni.value <= 0:
+            flags.append(
+                _flag(
+                    "cash_backing",
+                    "Respaldo en caja del beneficio",
+                    "flujo de caja operativo / beneficio neto",
+                    status="no_aplica",
+                    value=None,
+                    threshold=CASH_BACKING_MIN,
+                    inputs={"net_income": _input(ni), "operating_cash_flow": _input(ocf)},
+                    detail="Beneficio neto no positivo: el ratio no aplica.",
+                )
+            )
+        else:
+            value = _ratio(ocf.value, ni.value)
+            flags.append(
+                _flag(
+                    "cash_backing",
+                    "Respaldo en caja del beneficio",
+                    "flujo de caja operativo / beneficio neto",
+                    status="alerta" if value is not None and value < CASH_BACKING_MIN else "ok",
+                    value=value,
+                    threshold=CASH_BACKING_MIN,
+                    inputs={"net_income": _input(ni), "operating_cash_flow": _input(ocf)},
+                )
+            )
 
     # --- 3. Dilucion por acciones y SBC ---
-    sh, sh_prev = pair("shares_diluted")
-    sbc, _ = pair("stock_based_compensation")
-    rev, rev_prev = pair("revenue")
-    if sh is None or sh_prev is None:
-        flags.append(_flag(
-            "share_dilution", "Dilucion por acciones (SBC)",
-            "acciones diluidas FYt / FYt-1 - 1",
-            status="sin_datos",
-            missing=["shares_diluted (dos ejercicios)"], threshold=SHARES_YOY_ALERT,
-        ))
+    sh_per = per("shares_diluted")
+    sbc_per = per("stock_based_compensation")
+    rev_per = per("revenue")
+    sh_years = sorted(sh_per, reverse=True)
+    if len(sh_years) < 2:
+        flags.append(
+            _flag(
+                "share_dilution",
+                "Dilucion por acciones (SBC)",
+                "acciones diluidas FYt / FYt-1 - 1",
+                status="sin_datos",
+                missing=["shares_diluted (dos ejercicios)"],
+                threshold=SHARES_YOY_ALERT,
+            )
+        )
     else:
+        year_t, year_prev = sh_years[0], sh_years[1]
+        sh, sh_prev = sh_per[year_t], sh_per[year_prev]
         # Crecimiento en Decimal: 103/100 - 1 en binario flotante supera el
         # umbral 0.03 por error de redondeo y marcaria una falsa alerta.
-        growth = (
-            None
-            if sh_prev.value == 0
-            else float((sh.value - sh_prev.value) / sh_prev.value)
-        )
+        growth = None if sh_prev.value == 0 else float((sh.value - sh_prev.value) / sh_prev.value)
         inputs = {"shares_diluted": _input(sh), "shares_diluted_prev": _input(sh_prev)}
         detail = None
+        sbc = sbc_per.get(year_t)
+        rev = rev_per.get(year_t)
         if sbc is not None and rev is not None and rev.value != 0:
             inputs["stock_based_compensation"] = _input(sbc)
             inputs["revenue"] = _input(rev)
             detail = f"SBC = {float(sbc.value / rev.value) * 100:.1f}% de los ingresos."
-        flags.append(_flag(
-            "share_dilution", "Dilucion por acciones (SBC)",
-            "acciones diluidas FYt / FYt-1 - 1",
-            status="alerta" if growth is not None and growth > SHARES_YOY_ALERT else "ok",
-            value=growth, threshold=SHARES_YOY_ALERT, inputs=inputs, detail=detail,
-        ))
+        flags.append(
+            _flag(
+                "share_dilution",
+                "Dilucion por acciones (SBC)",
+                "acciones diluidas FYt / FYt-1 - 1",
+                status="alerta" if growth is not None and growth > SHARES_YOY_ALERT else "ok",
+                value=growth,
+                threshold=SHARES_YOY_ALERT,
+                inputs=inputs,
+                detail=detail,
+            )
+        )
 
     # --- 4. Deriva de apalancamiento (LVGI) ---
-    cl, cl_prev = pair("current_liabilities")
-    ltd, ltd_prev = pair("long_term_debt")
+    lev_metrics = ("current_liabilities", "long_term_debt", "total_assets")
+    lev_per = {m: per(m) for m in lev_metrics}
+    lev_years = _aligned(lev_per, lev_metrics, 2)
     lev_t = lev_prev = None
     lev_inputs: dict[str, Any] = {}
-    if ltd is not None and ltd_prev is not None and cl is not None and cl_prev is not None and ta is not None and ta_prev is not None:
+    if lev_years is not None:
+        year_t, year_prev = lev_years
+        cl = lev_per["current_liabilities"][year_t]
+        cl_prev = lev_per["current_liabilities"][year_prev]
+        ltd = lev_per["long_term_debt"][year_t]
+        ltd_prev = lev_per["long_term_debt"][year_prev]
+        ta = lev_per["total_assets"][year_t]
+        ta_prev = lev_per["total_assets"][year_prev]
         lev_t = _ratio(cl.value + ltd.value, ta.value)
         lev_prev = _ratio(cl_prev.value + ltd_prev.value, ta_prev.value)
         lev_inputs = {
-            "current_liabilities": _input(cl), "current_liabilities_prev": _input(cl_prev),
-            "long_term_debt": _input(ltd), "long_term_debt_prev": _input(ltd_prev),
-            "total_assets": _input(ta), "total_assets_prev": _input(ta_prev),
+            "current_liabilities": _input(cl),
+            "current_liabilities_prev": _input(cl_prev),
+            "long_term_debt": _input(ltd),
+            "long_term_debt_prev": _input(ltd_prev),
+            "total_assets": _input(ta),
+            "total_assets_prev": _input(ta_prev),
         }
+    if lev_years is None:
+        lev_missing = _alignment_missing(lev_per, lev_metrics, 2)
+    elif lev_prev == 0:
+        lev_missing = ["apalancamiento FYt-1 = 0"]
+    else:
+        # _ratio devolvio None: activos totales = 0 en algun ejercicio.
+        lev_missing = ["activos totales distintos de cero"]
     if lev_t is None or lev_prev is None or lev_prev == 0:
-        missing = [
-            m for m, facts in (
-                ("current_liabilities", (cl, cl_prev)),
-                ("long_term_debt", (ltd, ltd_prev)),
-                ("total_assets", (ta, ta_prev)),
+        flags.append(
+            _flag(
+                "leverage_drift",
+                "Deriva de apalancamiento (LVGI)",
+                "((pasivo corriente + deuda largo plazo) / activos) FYt / FYt-1",
+                status="sin_datos",
+                missing=lev_missing,
+                threshold=LEVERAGE_INDEX_ALERT,
             )
-            if facts[0] is None or facts[1] is None
-        ]
-        flags.append(_flag(
-            "leverage_drift", "Deriva de apalancamiento (LVGI)",
-            "((pasivo corriente + deuda largo plazo) / activos) FYt / FYt-1",
-            status="sin_datos", missing=missing or ["apalancamiento FYt-1 = 0"],
-            threshold=LEVERAGE_INDEX_ALERT,
-        ))
+        )
     else:
         value = lev_t / lev_prev
-        flags.append(_flag(
-            "leverage_drift", "Deriva de apalancamiento (LVGI)",
-            "((pasivo corriente + deuda largo plazo) / activos) FYt / FYt-1",
-            status="alerta" if value > LEVERAGE_INDEX_ALERT else "ok",
-            value=value, threshold=LEVERAGE_INDEX_ALERT, inputs=lev_inputs,
-        ))
+        flags.append(
+            _flag(
+                "leverage_drift",
+                "Deriva de apalancamiento (LVGI)",
+                "((pasivo corriente + deuda largo plazo) / activos) FYt / FYt-1",
+                status="alerta" if value > LEVERAGE_INDEX_ALERT else "ok",
+                value=value,
+                threshold=LEVERAGE_INDEX_ALERT,
+                inputs=lev_inputs,
+            )
+        )
 
     # --- 5. Deterioro del margen bruto (GMI) ---
-    gp, gp_prev = pair("gross_profit")
-    if gp is None or gp_prev is None or rev is None or rev_prev is None:
-        missing = [
-            m for m, facts in (("gross_profit", (gp, gp_prev)), ("revenue", (rev, rev_prev)))
-            if facts[0] is None or facts[1] is None
-        ]
-        flags.append(_flag(
-            "gross_margin_index", "Deterioro del margen bruto (GMI)",
-            "(margen bruto FYt-1) / (margen bruto FYt)",
-            status="sin_datos", missing=missing, threshold=GROSS_MARGIN_INDEX_ALERT,
-        ))
-    else:
-        gm_t = _ratio(gp.value, rev.value)
-        gm_prev = _ratio(gp_prev.value, rev_prev.value)
-        if not gm_t or not gm_prev or gm_t <= 0:
-            flags.append(_flag(
-                "gross_margin_index", "Deterioro del margen bruto (GMI)",
+    gmi_metrics = ("gross_profit", "revenue")
+    gmi_per = {m: per(m) for m in gmi_metrics}
+    gmi_years = _aligned(gmi_per, gmi_metrics, 2)
+    if gmi_years is None:
+        flags.append(
+            _flag(
+                "gross_margin_index",
+                "Deterioro del margen bruto (GMI)",
                 "(margen bruto FYt-1) / (margen bruto FYt)",
-                status="sin_datos", missing=["margen bruto positivo en ambos ejercicios"],
+                status="sin_datos",
+                missing=_alignment_missing(gmi_per, gmi_metrics, 2),
                 threshold=GROSS_MARGIN_INDEX_ALERT,
-            ))
+            )
+        )
+    else:
+        year_t, year_prev = gmi_years
+        gm_t = _ratio(gmi_per["gross_profit"][year_t].value, gmi_per["revenue"][year_t].value)
+        gm_prev = _ratio(gmi_per["gross_profit"][year_prev].value, gmi_per["revenue"][year_prev].value)
+        if not gm_t or not gm_prev or gm_t <= 0:
+            flags.append(
+                _flag(
+                    "gross_margin_index",
+                    "Deterioro del margen bruto (GMI)",
+                    "(margen bruto FYt-1) / (margen bruto FYt)",
+                    status="sin_datos",
+                    missing=["margen bruto positivo en ambos ejercicios"],
+                    threshold=GROSS_MARGIN_INDEX_ALERT,
+                )
+            )
         else:
             value = gm_prev / gm_t
-            flags.append(_flag(
-                "gross_margin_index", "Deterioro del margen bruto (GMI)",
-                "(margen bruto FYt-1) / (margen bruto FYt)",
-                status="alerta" if value > GROSS_MARGIN_INDEX_ALERT else "ok",
-                value=value, threshold=GROSS_MARGIN_INDEX_ALERT,
-                inputs={
-                    "gross_profit": _input(gp), "gross_profit_prev": _input(gp_prev),
-                    "revenue": _input(rev), "revenue_prev": _input(rev_prev),
-                },
-            ))
+            flags.append(
+                _flag(
+                    "gross_margin_index",
+                    "Deterioro del margen bruto (GMI)",
+                    "(margen bruto FYt-1) / (margen bruto FYt)",
+                    status="alerta" if value > GROSS_MARGIN_INDEX_ALERT else "ok",
+                    value=value,
+                    threshold=GROSS_MARGIN_INDEX_ALERT,
+                    inputs={
+                        "gross_profit": _input(gmi_per["gross_profit"][year_t]),
+                        "gross_profit_prev": _input(gmi_per["gross_profit"][year_prev]),
+                        "revenue": _input(gmi_per["revenue"][year_t]),
+                        "revenue_prev": _input(gmi_per["revenue"][year_prev]),
+                    },
+                )
+            )
 
     # --- 6. ROIC incremental ---
-    oi, oi_prev = pair("operating_income")
-    tax, tax_prev = pair("income_tax_expense")
-    pbt, pbt_prev = pair("income_before_tax")
-    eq, eq_prev = pair("total_equity")
-    td, td_prev = pair("total_debt")
-    cash, cash_prev = pair("cash_and_equivalents")
+    roic_metrics = (
+        "operating_income",
+        "income_tax_expense",
+        "income_before_tax",
+        "total_equity",
+        "total_debt",
+        "cash_and_equivalents",
+    )
+    roic_per = {m: per(m) for m in roic_metrics}
+    roic_years = _aligned(roic_per, roic_metrics, 2)
 
     def _nopat(operating: FinancialFact, tax_f: FinancialFact, pbt_f: FinancialFact) -> float | None:
         if pbt_f is None or tax_f is None or pbt_f.value <= 0:
@@ -294,47 +440,84 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
             return None
         return float(equity.value + debt.value - cash_f.value)
 
-    needed_pairs = {
-        "operating_income": (oi, oi_prev), "income_tax_expense": (tax, tax_prev),
-        "income_before_tax": (pbt, pbt_prev), "total_equity": (eq, eq_prev),
-        "total_debt": (td, td_prev), "cash_and_equivalents": (cash, cash_prev),
-    }
-    missing_roic = [m for m, fs in needed_pairs.items() if fs[0] is None or fs[1] is None]
-    nopat_t = _nopat(oi, tax, pbt) if oi is not None else None
-    nopat_prev = _nopat(oi_prev, tax_prev, pbt_prev) if oi_prev is not None else None
-    ic_t = _invested(eq, td, cash)
-    ic_prev = _invested(eq_prev, td_prev, cash_prev)
-    if missing_roic or nopat_t is None or nopat_prev is None or ic_t is None or ic_prev is None:
-        if not missing_roic and (nopat_t is None or nopat_prev is None):
-            missing_roic = ["tipo impositivo efectivo positivo en ambos ejercicios"]
-        flags.append(_flag(
-            "incremental_roic", "ROIC incremental",
-            "(NOPATt - NOPATt-1) / (capital invertido t - t-1)",
-            status="sin_datos", missing=missing_roic, threshold=0.0,
-        ))
-    elif ic_t - ic_prev <= 0:
-        flags.append(_flag(
-            "incremental_roic", "ROIC incremental",
-            "(NOPATt - NOPATt-1) / (capital invertido t - t-1)",
-            status="ok", value=None, threshold=0.0,
-            detail="El capital invertido no crecio: el incremental no aplica.",
-        ))
+    if roic_years is None:
+        flags.append(
+            _flag(
+                "incremental_roic",
+                "ROIC incremental",
+                "(NOPATt - NOPATt-1) / (capital invertido t - t-1)",
+                status="sin_datos",
+                missing=_alignment_missing(roic_per, roic_metrics, 2),
+                threshold=0.0,
+            )
+        )
     else:
-        value = (nopat_t - nopat_prev) / (ic_t - ic_prev)
-        flags.append(_flag(
-            "incremental_roic", "ROIC incremental",
-            "(NOPATt - NOPATt-1) / (capital invertido t - t-1)",
-            status="alerta" if value < 0 else "ok",
-            value=value, threshold=0.0,
-            inputs={
-                "nopat": {"fiscal_year": oi.fiscal_year, "value": nopat_t},
-                "nopat_prev": {"fiscal_year": oi_prev.fiscal_year, "value": nopat_prev},
-                "invested_capital": {"fiscal_year": eq.fiscal_year, "value": ic_t},
-                "invested_capital_prev": {"fiscal_year": eq_prev.fiscal_year, "value": ic_prev},
-            },
-        ))
+        year_t, year_prev = roic_years
+        oi = roic_per["operating_income"][year_t]
+        oi_prev = roic_per["operating_income"][year_prev]
+        nopat_t = _nopat(oi, roic_per["income_tax_expense"][year_t], roic_per["income_before_tax"][year_t])
+        nopat_prev = _nopat(
+            oi_prev, roic_per["income_tax_expense"][year_prev], roic_per["income_before_tax"][year_prev]
+        )
+        ic_t = _invested(
+            roic_per["total_equity"][year_t],
+            roic_per["total_debt"][year_t],
+            roic_per["cash_and_equivalents"][year_t],
+        )
+        ic_prev = _invested(
+            roic_per["total_equity"][year_prev],
+            roic_per["total_debt"][year_prev],
+            roic_per["cash_and_equivalents"][year_prev],
+        )
+        if nopat_t is None or nopat_prev is None:
+            flags.append(
+                _flag(
+                    "incremental_roic",
+                    "ROIC incremental",
+                    "(NOPATt - NOPATt-1) / (capital invertido t - t-1)",
+                    status="sin_datos",
+                    missing=["tipo impositivo efectivo positivo en ambos ejercicios"],
+                    threshold=0.0,
+                )
+            )
+        elif ic_t - ic_prev <= 0:
+            flags.append(
+                _flag(
+                    "incremental_roic",
+                    "ROIC incremental",
+                    "(NOPATt - NOPATt-1) / (capital invertido t - t-1)",
+                    status="no_aplica",
+                    value=None,
+                    threshold=0.0,
+                    detail="El capital invertido no crecio: el incremental no aplica.",
+                )
+            )
+        else:
+            value = (nopat_t - nopat_prev) / (ic_t - ic_prev)
+            flags.append(
+                _flag(
+                    "incremental_roic",
+                    "ROIC incremental",
+                    "(NOPATt - NOPATt-1) / (capital invertido t - t-1)",
+                    status="alerta" if value < 0 else "ok",
+                    value=value,
+                    threshold=0.0,
+                    inputs={
+                        "nopat": {"fiscal_year": oi.fiscal_year, "value": nopat_t},
+                        "nopat_prev": {"fiscal_year": oi_prev.fiscal_year, "value": nopat_prev},
+                        "invested_capital": {
+                            "fiscal_year": roic_per["total_equity"][year_t].fiscal_year,
+                            "value": ic_t,
+                        },
+                        "invested_capital_prev": {
+                            "fiscal_year": roic_per["total_equity"][year_prev].fiscal_year,
+                            "value": ic_prev,
+                        },
+                    },
+                )
+            )
 
-    # --- 7. Beneish M-Score (declarado; faltan metricas por ingerir) ---
+    # --- 7. Beneish M-Score (declarado; calculo aun no implementado) ---
     beneish_missing = []
     for metric, why in (
         ("accounts_receivable", "DSRI"),
@@ -343,28 +526,37 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
     ):
         if not by_metric.get(metric):
             beneish_missing.append(f"{metric} ({why})")
-    flags.append(_flag(
-        "beneish_m_score", "Beneish M-Score",
-        "-4.84 + 0.92*DSRI + 0.528*GMI + 0.404*AQI + 0.892*SGI + 0.115*DEPI"
-        " - 0.172*SGAI + 4.679*TATA - 0.327*LVGI",
-        status="sin_datos" if beneish_missing else "ok",
-        missing=beneish_missing,
-        threshold=BENEISH_ALERT,
-        detail="La ingesta SEC aun no guarda estas metricas; el score completo "
-        "se activa cuando esten. Los componentes disponibles ya son flags "
-        "independientes (TATA, LVGI, GMI)." if beneish_missing else None,
-    ))
+    flags.append(
+        _flag(
+            "beneish_m_score",
+            "Beneish M-Score",
+            "-4.84 + 0.92*DSRI + 0.528*GMI + 0.404*AQI + 0.892*SGI + 0.115*DEPI"
+            " - 0.172*SGAI + 4.679*TATA - 0.327*LVGI",
+            status="sin_datos",
+            missing=beneish_missing,
+            threshold=BENEISH_ALERT,
+            detail="La ingesta SEC aun no guarda estas metricas; el score completo "
+            "se activa cuando esten. Los componentes disponibles ya son flags "
+            "independientes (TATA, LVGI, GMI)."
+            if beneish_missing
+            else "Las metricas ya estan ingeridas; el calculo del M-Score aun no esta implementado.",
+        )
+    )
 
-    # --- 8. Receivables / inventario vs ingresos (declarado; falta ingesta) ---
+    # --- 8. Receivables / inventario vs ingresos (declarado; calculo aun no implementado) ---
     ar_missing = [m for m in ("accounts_receivable", "inventory") if not by_metric.get(m)]
-    flags.append(_flag(
-        "receivables_inventory_vs_revenue", "Receivables e inventario vs ingresos",
-        "crecimiento receivables (o inventario) - crecimiento ingresos, en pp",
-        status="sin_datos" if ar_missing else "ok",
-        missing=ar_missing,
-        detail="Sin receivables/inventario ingeridos no se puede medir el "
-        "desacople frente a ingresos." if ar_missing else None,
-    ))
+    flags.append(
+        _flag(
+            "receivables_inventory_vs_revenue",
+            "Receivables e inventario vs ingresos",
+            "crecimiento receivables (o inventario) - crecimiento ingresos, en pp",
+            status="sin_datos",
+            missing=ar_missing,
+            detail="Sin receivables/inventario ingeridos no se puede medir el desacople frente a ingresos."
+            if ar_missing
+            else "Receivables e inventario ya ingeridos; el calculo del desacople aun no esta implementado.",
+        )
+    )
 
     alerts = sum(1 for flag in flags if flag["status"] == "alerta")
     return {
@@ -374,5 +566,6 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
             "total": len(flags),
             "alertas": alerts,
             "sin_datos": sum(1 for flag in flags if flag["status"] == "sin_datos"),
+            "no_aplica": sum(1 for flag in flags if flag["status"] == "no_aplica"),
         },
     }

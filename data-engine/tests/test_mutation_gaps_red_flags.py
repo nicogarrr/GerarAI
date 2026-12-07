@@ -4,6 +4,7 @@ escenarios con datos, sin datos y frontera. Nace del barrido de mutacion de
 #6989 (362 supervivientes en 175-378): texto con cifra o condicion pinado,
 guardas and/or, divisiones por cero y conteos del resumen."""
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -43,17 +44,17 @@ def _company(db, ticker="AAA"):
     return company
 
 
-def _fact(db, company, metric, year, value):
+def _fact(db, company, metric, year, value, *, filed=None, source_type="SEC", tenant_id=1):
     fact = FinancialFact(
-        tenant_id=1,
+        tenant_id=tenant_id,
         company_id=company.id,
         metric=metric,
         value=Decimal(str(value)),
         unit="USD",
         period=f"FY{year}",
         fiscal_year=year,
-        source_type="SEC",
-        filed=None,
+        source_type=source_type,
+        filed=filed,
     )
     db.add(fact)
     return fact
@@ -257,7 +258,7 @@ def test_full_data_flags_are_exact_dicts():
         missing=["accounts_receivable", "inventory"],
         detail=AR_DETAIL,
     )
-    assert result["summary"] == {"total": 8, "alertas": 2, "sin_datos": 2}
+    assert result["summary"] == {"total": 8, "alertas": 2, "sin_datos": 2, "no_aplica": 0}
     engine.dispose()
 
 
@@ -373,13 +374,14 @@ def test_no_data_sin_datos_flags_are_exact_dicts():
         missing=["accounts_receivable", "inventory"],
         detail=AR_DETAIL,
     )
-    assert result["summary"] == {"total": 8, "alertas": 0, "sin_datos": 8}
+    assert result["summary"] == {"total": 8, "alertas": 0, "sin_datos": 8, "no_aplica": 0}
     engine.dispose()
 
 
-def test_calm_scenario_all_ok_with_beneish_metrics_ingested():
-    """Con AR/inventario/SG&A/ppe ingeridos, beneish y AR salen 'ok' sin
-    detail: mata los mutantes `or True` y los get(None) de esas ramas."""
+def test_beneish_and_ar_stay_sin_datos_until_computed():
+    """Con AR/inventario/SG&A/ppe ingeridos, beneish y AR/inventario NO salen
+    "ok": el calculo no esta implementado, asi que se declaran sin_datos con
+    missing vacio y detail honesto (regla: avisar en vez de ocultar)."""
     engine, db = _make_db()
     company = _company(db)
     calm = dict(BASE)
@@ -411,15 +413,19 @@ def test_calm_scenario_all_ok_with_beneish_metrics_ingested():
         "leverage_drift",
         "gross_margin_index",
         "incremental_roic",
-        "beneish_m_score",
-        "receivables_inventory_vs_revenue",
     ):
         assert flags[key]["status"] == "ok", key
+    assert flags["beneish_m_score"]["status"] == "sin_datos"
     assert flags["beneish_m_score"]["missing_inputs"] == []
-    assert flags["beneish_m_score"]["detail"] is None
+    assert flags["beneish_m_score"]["detail"] == (
+        "Las metricas ya estan ingeridas; el calculo del M-Score aun no esta implementado."
+    )
+    assert flags["receivables_inventory_vs_revenue"]["status"] == "sin_datos"
     assert flags["receivables_inventory_vs_revenue"]["missing_inputs"] == []
-    assert flags["receivables_inventory_vs_revenue"]["detail"] is None
-    assert result["summary"] == {"total": 8, "alertas": 0, "sin_datos": 0}
+    assert flags["receivables_inventory_vs_revenue"]["detail"] == (
+        "Receivables e inventario ya ingeridos; el calculo del desacople aun no esta implementado."
+    )
+    assert result["summary"] == {"total": 8, "alertas": 0, "sin_datos": 2, "no_aplica": 0}
     engine.dispose()
 
 
@@ -473,8 +479,8 @@ def test_iroic_zero_is_ok_not_alert():
 
 
 def test_ic_not_grown_branch_is_exact_dict():
-    """Capital invertido plano (ic_t == ic_prev): rama 'ok' sin valor, con
-    detail y threshold 0.0 exactos. Mata + por -, < 0 por <= 0 y los kwargs."""
+    """Capital invertido plano (ic_t == ic_prev): rama 'no_aplica' sin valor
+    (no es "ok": el incremental no aplica), detail y threshold exactos."""
     engine, db = _make_db()
     company = _company(db)
     data = dict(BASE)
@@ -487,7 +493,7 @@ def test_ic_not_grown_branch_is_exact_dict():
         key="incremental_roic",
         label="ROIC incremental",
         formula=IROIC_FORMULA,
-        status="ok",
+        status="no_aplica",
         value=None,
         threshold=0.0,
         inputs={},
@@ -743,4 +749,149 @@ def test_gmi_zero_margin_previous_year_is_sin_datos():
     flag = _flags(db, company)["gross_margin_index"]
     assert flag["status"] == "sin_datos"
     assert flag["missing_inputs"] == ["margen bruto positivo en ambos ejercicios"]
+    engine.dispose()
+
+
+def test_gmi_revenue_single_year_declares_revenue_gap():
+    """revenue con UN ejercicio y gross_profit con dos: sin_datos con
+    missing == ['revenue'] (mata and/or de la guarda y del comprehension)."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    _seed(db, company, data, metrics_2024_only=("revenue",))
+    flag = _flags(db, company)["gross_margin_index"]
+    assert flag["status"] == "sin_datos"
+    assert flag["missing_inputs"] == ["revenue"]
+    engine.dispose()
+
+
+def test_gmi_gross_profit_single_year_declares_gap():
+    """gross_profit con UN ejercicio y revenue con dos: missing ==
+    ['gross_profit'], sin excepcion (mata and->or que petaria con None)."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    _seed(db, company, data, metrics_2024_only=("gross_profit",))
+    flag = _flags(db, company)["gross_margin_index"]
+    assert flag["status"] == "sin_datos"
+    assert flag["missing_inputs"] == ["gross_profit"]
+    engine.dispose()
+
+
+def test_tata_never_mixes_fiscal_years():
+    """ni FY2025 + ocf FY2020 + ta FY2019: TATA no mezcla ejercicios; sale
+    sin_datos declarando la no coincidencia (ejemplo del auditor)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "net_income", 2025, 100)
+    _fact(db, company, "operating_cash_flow", 2020, 10)
+    _fact(db, company, "total_assets", 2019, 190)
+    db.commit()
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["status"] == "sin_datos"
+    assert flag["value"] is None
+    assert flag["missing_inputs"] == ["ejercicios fiscales no coincidentes entre metricas"]
+    engine.dispose()
+
+
+def test_tata_at_exact_threshold_is_ok():
+    """TATA = 0.10 exacto: 'ok' (el guarda es >, no >=)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "net_income", 2024, 110)
+    _fact(db, company, "operating_cash_flow", 2024, 10)
+    _fact(db, company, "total_assets", 2024, 1000)
+    db.commit()
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["value"] == pytest.approx(0.10, abs=TWO_PLACES)
+    assert flag["status"] == "ok"
+    engine.dispose()
+
+
+def test_cash_backing_at_exact_minimum_is_ok():
+    """OCF/NI = 0.5 exacto: 'ok' (el guarda es <, no <=)."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    data["operating_cash_flow"] = (40, 90)  # 40/80 = 0.5
+    _seed(db, company, data)
+    flag = _flags(db, company)["cash_backing"]
+    assert flag["value"] == pytest.approx(0.5, abs=TWO_PLACES)
+    assert flag["status"] == "ok"
+    engine.dispose()
+
+
+def test_tax_rate_above_cap_uses_cap():
+    """Tipo efectivo 0.40 > TAX_RATE_CAP 0.35: NOPAT usa 0.35, no 0.40."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    data["income_tax_expense"] = (52, 40)  # tipos 0.40 y 0.40
+    _seed(db, company, data)
+    flag = _flags(db, company)["incremental_roic"]
+    # nopat 150*0.65=97.5 vs 120*0.65=78.0; ic 1000/800 -> 19.5/200
+    assert flag["inputs"]["nopat"]["value"] == pytest.approx(97.5, abs=TWO_PLACES)
+    assert flag["inputs"]["nopat_prev"]["value"] == pytest.approx(78.0, abs=TWO_PLACES)
+    assert flag["value"] == pytest.approx(19.5 / 200, abs=TWO_PLACES)
+    engine.dispose()
+
+
+def test_tax_rate_below_cap_uses_actual():
+    """Tipo efectivo 0.30 < TAX_RATE_CAP: NOPAT usa el tipo real."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    data["income_tax_expense"] = (39, 30)  # tipos 0.30 y 0.30
+    _seed(db, company, data)
+    flag = _flags(db, company)["incremental_roic"]
+    # nopat 150*0.70=105 vs 120*0.70=84 -> 21/200
+    assert flag["inputs"]["nopat"]["value"] == pytest.approx(105.0, abs=TWO_PLACES)
+    assert flag["value"] == pytest.approx(21 / 200, abs=TWO_PLACES)
+    engine.dispose()
+
+
+def test_duplicate_metric_year_winner_is_latest_filed():
+    """Dos facts (metrica, ejercicio): gana el mas reciente por filed, de
+    forma determinista; sin filed pierde contra con filed."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    _seed(db, company, data)
+    _fact(db, company, "net_income", 2024, 999, filed=date(2025, 4, 1))
+    # Duplicado mas reciente que el 80 (sin filed): TATA pasa a (999-100)/1200.
+    db.commit()
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["inputs"]["net_income"]["value"] == 999.0
+    assert flag["value"] == pytest.approx((999 - 100) / 1200, abs=TWO_PLACES)
+    engine.dispose()
+
+
+def test_seed_source_facts_are_ignored():
+    """source_type 'seed' (y manual/test/dummy/placeholder) no es dato real:
+    solo con facts seed, TATA sale sin_datos."""
+    engine, db = _make_db()
+    company = _company(db)
+    for metric in ("net_income", "operating_cash_flow", "total_assets"):
+        _fact(db, company, metric, 2024, 100, source_type="seed")
+    db.commit()
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["status"] == "sin_datos"
+    assert flag["missing_inputs"] == ["net_income", "operating_cash_flow", "total_assets"]
+    engine.dispose()
+
+
+def test_other_tenant_facts_are_ignored():
+    """Facts de OTRO tenant no entran: el filtro tenant_id (db.info) los excluye."""
+    engine, db = _make_db()
+    # Sembrar como tenant 2 (el listener exige writes del tenant activo)...
+    db.info["tenant_id"] = 2
+    db.add(Tenant(id=2, external_id="t2"))
+    company = _company(db)
+    for metric in ("net_income", "operating_cash_flow", "total_assets"):
+        _fact(db, company, metric, 2024, 100, tenant_id=2)
+    db.commit()
+    # ...y leer como tenant 1: los facts del tenant 2 no entran.
+    db.info["tenant_id"] = 1
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["status"] == "sin_datos"
     engine.dispose()
