@@ -349,8 +349,17 @@ def _owner(monkeypatch, value="owner"):
     monkeypatch.setattr(tc, "get_settings", lambda: S)
 
 
+def _make_owner_tenant(engine, tenant_id=6, external_id="owner"):
+    """El propietario real: su tenant tiene como external_id su id de usuario
+    (lib/auth/research-identity.ts firma tenant == user.id)."""
+    with Session(engine) as raw:
+        raw.execute(text("UPDATE tenants SET external_id=:e WHERE id=:i"), {"e": external_id, "i": tenant_id})
+        raw.commit()
+
+
 def test_review_queue_and_moderation_are_owner_only(engine, monkeypatch):
     _setup(engine)
+    _make_owner_tenant(engine)
     cid = _comment(engine)
     for t in (2, 3, 4):
         tc.report_comment(_s(engine, t), cid, "spam")
@@ -393,6 +402,7 @@ def test_routes_map_errors_and_success(engine, monkeypatch):
     assert routes.thesis_comment_edit("PLTR", routes.CommentIn(body="Editado ok."), db)["body"] == "Editado ok."
     assert routes.thesis_comment_report(out["id"], routes.ReportIn(reason="spam"), _s(engine, 2)) == {"reported": True}
     _owner(monkeypatch)
+    _make_owner_tenant(engine, 1)
     assert routes.thesis_comments_review(_s(engine, 1, "owner")) == {"hidden": []}
     assert routes.thesis_comment_moderate(out["id"], routes.ModerateIn(action="restore"), _s(engine, 1, "owner"))
     assert routes.thesis_comment_delete("PLTR", db) == {"deleted": True}
@@ -417,3 +427,26 @@ def test_comments_are_exported_and_purged_by_tenant_deletion(engine):
         conn.execute(t.delete().where(t.c.tenant_id == 1))
     with Session(engine) as raw:
         assert raw.execute(text("select tenant_id from thesis_comments")).all() == [(2,)]
+
+
+def test_owner_user_id_in_another_tenant_cannot_moderate(engine, monkeypatch):
+    """El propietario es (tenant, usuario): el mismo user_id en un tenant ajeno no modera."""
+    _setup(engine)
+    cid = _comment(engine)
+    for t in (2, 3, 4):
+        tc.report_comment(_s(engine, t), cid, "spam")
+    _owner(monkeypatch)
+    _make_owner_tenant(engine)  # tenant 6 es el propietario; tenant 1 no
+    impostor = _s(engine, 1, "owner")
+    with pytest.raises(tc.CommentError) as exc:
+        tc.review_queue(impostor)
+    assert exc.value.status_code == 403
+    with pytest.raises(tc.CommentError) as exc:
+        tc.moderate(impostor, cid, "remove")
+    assert exc.value.status_code == 403
+    # Mismo tenant del propietario pero otro usuario: tampoco.
+    with pytest.raises(tc.CommentError) as exc:
+        tc.review_queue(_s(engine, 6, "otro"))
+    assert exc.value.status_code == 403
+    # El propietario real (tenant 6, usuario owner) sigue pasando.
+    assert tc.review_queue(_s(engine, 6, "owner"))["hidden"][0]["id"] == cid
