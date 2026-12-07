@@ -1753,6 +1753,7 @@
     "saving": "Saving…",
     "save": "Save argument",
     "saved": "Argument saved.",
+    "degraded": "Saved, but as not evaluable: marking it as holding, weakening or faded needs a measurable test, an https source and a valid date.",
     "updated": "Status updated.",
     "removed": "Argument removed."
   },
