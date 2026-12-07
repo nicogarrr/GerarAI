@@ -19,11 +19,17 @@ describe('moat glossary explainers', () => {
     }
   });
 
-  it('generic examples assert no facts about real companies', () => {
+  it('explainers carry no digits and no real company names', () => {
+    // Ningun digito: ni cifra+unidad, ni "2x", ni "el doble" numerico.
+    // Nombres de empresa conocidos (los que ya aparecen en otros textos
+    // del glosario): el ejemplo ilustra, no afirma hechos de terceros.
+    const COMPANY_NAMES = /apple|microsoft|coca-cola|toyota|amazon|google|alphabet|meta|facebook|visa|mastercard|nvidia|tsmc|tesla|netflix|walmart|costco|asml|berkshire|exxon|johnson/i;
     for (const key of MOAT_KEYS) {
       for (const book of [glossary, glossaryEn]) {
-        // Sin importe concreto ni empresa nombrada: el ejemplo ilustra, no afirma.
-        expect(book[key].example).not.toMatch(/\b\d+([.,]\d+)?\s*(%|M€|B€|MM|bn|million|billion)\b/i);
+        for (const field of ['advantages', 'disadvantages', 'example'] as const) {
+          expect(book[key][field], `${key}.${field} digit`).not.toMatch(/\d/);
+          expect(book[key][field], `${key}.${field} company`).not.toMatch(COMPANY_NAMES);
+        }
       }
     }
   });
