@@ -57,8 +57,15 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     expect(inicio).toContain('researchShared');
     // /inicio muestra el valor justo canónico (CanonicalFairValueInline), pero sus
     // claves canonicalFairValue.* + fairValueModelWarnings viven en researchShared
-    // (#6608, medido: 169 B gzip ahí vs 42 KB gzip de research.json): research.json
-    // no se descarga. Lo que no necesita son las áreas de secciones ajenas.
+    // (#6608; movidas en #6623, mergeada 2026-12-03): research.json no se descarga.
+    // Medido antes/después del movimiento (es, gzip -9, cuerpo de #6623):
+    // researchShared 3497 -> 3667 B (+169 B); research.json 41939 -> 41850 B, y
+    // /inicio deja de descargarlo entero (-41939 B). Re-medido 2026-12-07 en main
+    // (26820ba, blob exacto | gzip -9): researchShared es 3674 B (+169 B por las
+    // 10 claves; en +142 B según #6623) y research.json es 44949 B, así que /inicio
+    // hoy ahorra ~45 KB gzip. researchShared la cargan 72/72 rutas (también el 404);
+    // research solo 14/72.
+    // Lo que no necesita /inicio son las áreas de secciones ajenas.
     expect(inicio).not.toContain('research');
     expect(inicio).not.toContain('taxes');
     expect(inicio).not.toContain('landing');
