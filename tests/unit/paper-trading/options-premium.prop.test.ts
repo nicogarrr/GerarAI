@@ -121,3 +121,37 @@ describe('premiumTotal (propiedad #6780)', () => {
         );
     });
 });
+
+describe('buildOptionFill en el borde exacto del cash (auditor 6, #6780)', () => {
+    // Oraculo INDEPENDIENTE: aritmetica directa prima x 100 x contratos +
+    // fee, sin llamar a premiumTotal ni a optionCashDelta del modulo.
+    const contract = {
+        underlying: 'NVDA', callPut: 'call' as const, strike: 100,
+        expiry: '2099-01-16', deliverable: 'acciones' as const,
+        adjusted: false, multiplier: STANDARD_MULTIPLIER,
+    };
+    const order = (premium: number, contracts: number, fee: number, cash: number) =>
+        buildOptionFill({
+            contract, side: 'buy', openClose: 'open', contracts, premium,
+            currency: 'USD', fee, executedAt: Date.UTC(2098, 0, 1),
+            clientOrderId: 'edge-6780', heldContracts: 0, availableCash: cash,
+        });
+
+    it('cash == coste exacto: la compra sale', () => {
+        const cost = 2.5 * 100 * 1 + 0; // 250,00
+        const result = order(2.5, 1, 0, cost);
+        expect(result.ok).toBe(true);
+    });
+
+    it('cash = coste - 0,01: la compra se rechaza', () => {
+        const cost = 2.5 * 100 * 1 + 0;
+        const result = order(2.5, 1, 0, cost - 0.01);
+        expect(result.ok).toBe(false);
+    });
+
+    it('el borde incluye la comision: coste con fee, cash justo y un centimo menos', () => {
+        const cost = 1.05 * 100 * 3 + 2.75; // 317,75
+        expect(order(1.05, 3, 2.75, cost).ok).toBe(true);
+        expect(order(1.05, 3, 2.75, cost - 0.01).ok).toBe(false);
+    });
+});

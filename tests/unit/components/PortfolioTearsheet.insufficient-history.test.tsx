@@ -1,0 +1,70 @@
+/**
+ * Componente (#6870, auditor 6): PortfolioTearsheet OCULTA Sharpe y caida
+ * maxima con menos de 30 sesiones y muestra la nota con n y min.
+ *
+ * El bug: con 2 sesiones se pintaban Sharpe/drawdown sin sentido
+ * estadistico. La propiedad de hasEnoughRiskHistory cubre el guard; este
+ * test fija el COMPORTAMIENTO VISIBLE del componente:
+ *
+ * - n < 30 (bordes 2 y 29): ni Sharpe ni drawdown muestran cifra; la nota
+ *   «historial insuficiente» aparece con n y min = 30.
+ * - n >= 30 (borde 30): las cifras se pintan y la nota desaparece.
+ */
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+// Las traducciones se devuelven como clave + params serializados para poder
+// afirmar n y min sin depender del copy.
+const { translate } = vi.hoisted(() => ({
+    translate: (key: string, params?: Record<string, unknown>) =>
+        params ? `${key} ${JSON.stringify(params)}` : key,
+}));
+vi.mock('@/lib/i18n/client', () => ({
+    useT: () => translate,
+    useFormat: () => ({
+        formatNumber: (v: number | null) => `N(${v})`,
+        formatPercent: (v: number | null) => `P(${v})`,
+        formatDate: (d: string) => `D(${d})`,
+    }),
+}));
+
+import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
+import type { PortfolioTearsheet as Tearsheet } from '@/lib/actions/portfolio.actions';
+
+function tearsheetWith(n: number): Tearsheet {
+    return {
+        metrics: {
+            n_observations: n,
+            sharpe: 1.23,
+            max_drawdown: -0.1346,
+            win_rate: 0.5647,
+            cumulative_return: 0.42,
+            best_day: 0.05,
+            worst_day: -0.04,
+        },
+        exposure: null,
+    } as unknown as Tearsheet;
+}
+
+describe('PortfolioTearsheet con historial insuficiente (#6870)', () => {
+    it.each([2, 29])('con %i sesiones oculta Sharpe y drawdown y muestra la nota con n y min', (n) => {
+        render(<PortfolioTearsheet tearsheet={tearsheetWith(n)} />);
+        // Ni la cifra de Sharpe ni la del drawdown se pintan.
+        expect(screen.queryByText('N(1.23)')).not.toBeInTheDocument();
+        expect(screen.queryByText('P(-0.1346)')).not.toBeInTheDocument();
+        // Los dos valores muestran el marcador de insuficiente.
+        expect(screen.getAllByText('portfolio.tearsheetExtra.insufficientShort')).toHaveLength(2);
+        // La nota explica cuantas sesiones hay y el minimo exigido.
+        const note = screen.getByTestId('tearsheet-insufficient-history');
+        expect(note).toHaveTextContent('portfolio.tearsheetExtra.insufficientNote');
+        expect(note).toHaveTextContent(`"n":${n}`);
+        expect(note).toHaveTextContent('"min":30');
+    });
+
+    it.each([30, 100])('con %i sesiones pinta las cifras y no hay nota', (n) => {
+        render(<PortfolioTearsheet tearsheet={tearsheetWith(n)} />);
+        expect(screen.getByText('N(1.23)')).toBeInTheDocument();
+        expect(screen.getByText('P(-0.1346)')).toBeInTheDocument();
+        expect(screen.queryByTestId('tearsheet-insufficient-history')).not.toBeInTheDocument();
+    });
+});
