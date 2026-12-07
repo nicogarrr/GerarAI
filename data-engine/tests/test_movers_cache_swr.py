@@ -15,8 +15,10 @@ def clock(monkeypatch):
     monkeypatch.setattr(mcache.time, "monotonic", lambda: state["t"])
     monkeypatch.setattr(mcache, "_read_version", lambda: "v1")
     mcache._refreshing.clear()
+    mcache._refresh_failed_at.clear()
     yield state
     mcache._refreshing.clear()
+    mcache._refresh_failed_at.clear()
 
 
 def _call(compute, refresh, **kw):
@@ -118,3 +120,68 @@ def test_invalidation_during_refresh_discards_result(clock):
     gate.set()
     _wait_idle()
     assert _call(lambda: "fresh", lambda: pytest.fail("no refresh")) == "fresh"
+
+
+class _HookLock:
+    """RLock que ejecuta `hook` UNA vez justo antes de la n-esima adquisicion."""
+
+    def __init__(self, hook, nth):
+        self._lock = threading.RLock()
+        self._hook, self._nth, self._count = hook, nth, 0
+
+    def __enter__(self):
+        self._count += 1
+        if self._count == self._nth and self._hook:
+            hook, self._hook = self._hook, None
+            hook()
+        self._lock.acquire()
+        return self
+
+    def __exit__(self, *exc):
+        self._lock.release()
+        return False
+
+
+@pytest.mark.parametrize("nth", [1, 2, 3])
+def test_invalidate_between_read_and_decision_never_returns_prewrite_value(clock, monkeypatch, nth):
+    """Carrera exacta del auditor: invalidate() justo antes de la n-esima adquisicion
+    del lock EN EL HILO DE LA PETICION (entre leer la entrada y decidir servir stale
+    en el codigo antiguo). Se mira el valor DEVUELTO: PRE-WRITE solo es valido si la
+    invalidacion no habia terminado cuando se devolvio."""
+    _call(lambda: "PRE-WRITE", lambda: "REFRESH")
+    clock["t"] += 20
+    caller = threading.current_thread()
+    state = {"done": False}
+
+    def hook():
+        if threading.current_thread() is caller:
+            mcache.invalidate()
+            state["done"] = True
+
+    monkeypatch.setattr(mcache, "_lock", _HookLock(hook, nth))
+    result = _call(lambda: "POST-WRITE", lambda: "REFRESH")
+    done_at_return = state["done"]
+    _wait_idle()
+    if result == "PRE-WRITE":
+        assert not done_at_return, "servido un valor previo a una invalidacion ya completada"
+    else:
+        assert result == "POST-WRITE"
+
+
+def test_refresh_spawned_before_invalidate_is_discarded(clock):
+    """Invalidacion despues de decidir servir stale y antes de que el refresco termine."""
+    _call(lambda: "PRE-WRITE", lambda: "x")
+    clock["t"] += 20
+    gate, started = threading.Event(), threading.Event()
+
+    def refresh():
+        started.set()
+        gate.wait(2)
+        return "REFRESH"
+
+    assert _call(lambda: "n", refresh) == "PRE-WRITE"
+    assert started.wait(2)
+    mcache.invalidate()
+    gate.set()
+    _wait_idle()
+    assert mcache._entry_by_key.get("k") is None
