@@ -414,6 +414,15 @@ describe('alias BME: el calendario trae IBE/SAN sin sufijo y el registro usa IBE
             expect(irLinksFor('IBE', '2026-10-28', undefined, { exchange })?.section.url, exchange).toMatch(/^https:\/\//);
         }
     });
+    it('literales de prod: SAN es BOLSA DE MADRID y el resto BME; insensible a mayusculas y a espacios', () => {
+        const san = irLinksFor('SAN', '2026-10-28', { exchange: 'BOLSA DE MADRID' })?.section.url;
+        expect(san).toBe(irLinksFor('SAN.MC', '2026-10-28')?.section.url);
+        expect(san).toMatch(/^https:\/\//);
+        for (const exchange of ['bolsa de madrid', ' Bolsa De Madrid ', 'bme', ' BME ']) {
+            expect(irLinksFor('SAN', '2026-10-28', { exchange })?.section.url, exchange).toBe(san);
+        }
+        expect(irLinksFor('SAN', '2026-10-28', { exchange: 'BOLSA DE MADRID SA' })).toBeNull();
+    });
     it('sin exchange BME NO se inventa: ni sin exchange, ni otra bolsa, ni exchange desconocido', () => {
         expect(irLinksFor('IBE', '2026-10-28')).toBeNull();
         for (const exchange of [undefined, null, '', 'NYSE', 'NASDAQ', 'LSE', 'UNKNOWN']) {
