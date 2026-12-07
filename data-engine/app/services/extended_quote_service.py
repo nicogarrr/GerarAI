@@ -94,11 +94,22 @@ def parse_extended_chart(
     historical: dict[str, list[tuple[int, int]]] = {}
     # On weekends Yahoo may give currentTradingPeriod for the next session,
     # while tradingPeriods dates the returned Friday candles.
+    trading_periods = node.get("meta", {}).get("tradingPeriods") or {}
+    # Yahoo devuelve una LISTA de periodos (solo horario normal) cuando el
+    # mercado no tiene pre/post (SAN.MC, medido 2026-12-07): son periodos
+    # regulares. Antes `.get` sobre la lista lanzaba AttributeError y la
+    # cotizacion extendida del valor salia como no disponible.
+    if isinstance(trading_periods, list):
+        trading_periods = {"regular": trading_periods}
+    elif not isinstance(trading_periods, dict):
+        trading_periods = {}
     for name in ("pre", "regular", "post"):
-        groups = (node.get("meta", {}).get("tradingPeriods") or {}).get(name, [])
+        groups = trading_periods.get(name) or []
         historical[name] = []
-        for group in groups:
-            for period in group:
+        for group in groups if isinstance(groups, list) else []:
+            for period in group if isinstance(group, list) else []:
+                if not isinstance(period, dict):
+                    continue
                 start, end = _epoch(period.get("start")), _epoch(period.get("end"))
                 if start is not None and end is not None and end > start:
                     historical[name].append((start, end))
