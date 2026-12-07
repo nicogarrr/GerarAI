@@ -221,12 +221,20 @@ def test_evaluated_row_without_strength_never_enters_the_aggregate(db):
     from types import SimpleNamespace
 
     company = SimpleNamespace(
-        id=999, ticker="NOST", name="No Strength", sector="Tech",
-        domicile_country=None, factor_tags=[],
+        id=999,
+        ticker="NOST",
+        name="No Strength",
+        sector="Tech",
+        domicile_country=None,
+        factor_tags=[],
     )
     row = SimpleNamespace(
-        moat_type="brand", status="evidence_backed", strength=None,
-        trend="stable", persistence="high", confidence=0.9,
+        moat_type="brand",
+        status="evidence_backed",
+        strength=None,
+        trend="stable",
+        persistence="high",
+        confidence=0.9,
         assessment_trace={"method": SCORE_VERSION},
     )
 
