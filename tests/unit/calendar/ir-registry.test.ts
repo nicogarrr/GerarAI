@@ -171,7 +171,7 @@ describe('irLinksFor', () => {
         ['WOSG.L', '2026-11-10', 'thewosgroupplc.com'],
         ['MICC.AS', '2026-10-29', 'magnumicecream.com'],
         ['SFC.TO', '2026-11-11', 'sagicor.com'],
-        ['ERF.PA', '2026-11-05', 'eurazeo.com'],
+        ['ERF.PA', '2026-11-05', 'eurazeo-aws.com'],
         ['CGEO.L', '2026-10-28', 'georgiacapital.ge'],
     ])('el evento de %s enlaza solo en su dia exacto', (ticker, date, host) => {
         const exact = irLinksFor(ticker, date);
@@ -312,5 +312,16 @@ describe('caducidad de assets (campo expires)', () => {
                 }
             }
         }
+    });
+});
+
+describe('ERF.PA 9M 2026', () => {
+    it('enlaza el PDF vigente del trading update del 2026-11-05 (la URL antigua dio 404) y no la antigua', () => {
+        const links = irLinksFor('ERF.PA', '2026-11-05');
+        expect(links?.eventPage?.url).toBe('https://media.corporate.eurazeo-aws.com/Q3_2026_eurazeo_press_release_285fd952f6.pdf');
+        expect(links?.eventPage?.period).toBe('9M 2026');
+        expect(JSON.stringify(IR_REGISTRY['ERF.PA'])).not.toContain('eurazeo.com/sites/default/files/2026-11');
+        expect(links?.verifiedOn).toBe('2026-12-07');
+        expect(irLinksFor('ERF.PA', '2026-11-06')?.eventPage).toBeNull();
     });
 });
