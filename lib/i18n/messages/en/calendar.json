@@ -230,6 +230,18 @@
     "eurostatParoUnit": "% of the labour force",
     "eurostatPib": "GDP, euro area (quarterly change)",
     "eurostatPibUnit": "% on the previous quarter",
-    "eurostatQuarter": "Q{quarter} {year}"
+    "eurostatQuarter": "Q{quarter} {year}",
+    "ecbTitle": "Euro rates and yield curve",
+    "ecbNote": "European Central Bank data, as published. If the ECB does not publish a figure or the data is out of date, we say so and do not fill it in.",
+    "ecbSource": "Source: European Central Bank",
+    "ecbPeriodDay": "Data for {date}",
+    "ecbPeriodMonth": "Average for {period}",
+    "ecbSince": "In force since {date}",
+    "ecbUnavailable": "No ECB data right now. No figure is shown.",
+    "ecbNoValue": "The ECB publishes no value for this series. No figure is shown.",
+    "ecbStale": "Out-of-date data: the latest published period is {period}.",
+    "ecbMro": "Main refinancing operations rate",
+    "ecbEuribor": "3-month Euribor (monthly average)",
+    "ecbYield": "Euro AAA sovereign 10-year yield"
   }
 }

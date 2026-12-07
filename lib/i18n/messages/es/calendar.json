@@ -230,6 +230,18 @@
     "eurostatParoUnit": "% de la población activa",
     "eurostatPib": "PIB, área euro (variación trimestral)",
     "eurostatPibUnit": "% sobre el trimestre anterior",
-    "eurostatQuarter": "{quarter}.º trimestre de {year}"
+    "eurostatQuarter": "{quarter}.º trimestre de {year}",
+    "ecbTitle": "Tipos y curva del euro",
+    "ecbNote": "Datos del Banco Central Europeo, tal como los publica. Si el BCE no publica una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "ecbSource": "Fuente: Banco Central Europeo",
+    "ecbPeriodDay": "Dato del {date}",
+    "ecbPeriodMonth": "Media de {period}",
+    "ecbSince": "En vigor desde el {date}",
+    "ecbUnavailable": "Sin datos del BCE ahora mismo. No se muestra ninguna cifra.",
+    "ecbNoValue": "El BCE no publica valor para esta serie. No se muestra ninguna cifra.",
+    "ecbStale": "Dato desfasado: el último periodo publicado es {period}.",
+    "ecbMro": "Tipo de las operaciones principales de financiación",
+    "ecbEuribor": "Euribor a 3 meses (media mensual)",
+    "ecbYield": "Rendimiento del bono soberano AAA del euro a 10 años"
   }
 }
