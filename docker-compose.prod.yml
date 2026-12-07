@@ -375,6 +375,18 @@ services:
       CAVAAI_ENABLE_VECTOR_INGEST: ${CAVAAI_ENABLE_VECTOR_INGEST:-0}
       CAVAAI_ENABLE_VECTOR_SEARCH: ${CAVAAI_ENABLE_VECTOR_SEARCH:-0}
       CAVAAI_ENABLE_VECTOR_CHAT: ${CAVAAI_ENABLE_VECTOR_CHAT:-0}
+      # Migracion e5-large del RAG legacy (W-G4, docs/rag-e5-migration.md).
+      # Defaults = comportamiento actual (MiniLM 384, coleccion historica).
+      # Para activar la v2: reindexar antes con
+      # scripts/reindex_tenant_vectors.py --target v2 y poner en .env
+      # RAG_COLLECTION=portfolio_research_documents_v2,
+      # RAG_DENSE_MODEL=intfloat/multilingual-e5-large, RAG_DENSE_DIMS=1024
+      # y RAG_RERANKER_MODEL=BAAI/bge-reranker-v2-m3-int8. Sin reindexar,
+      # la ingesta rechaza con error y la busqueda devuelve vacio.
+      RAG_COLLECTION: ${RAG_COLLECTION:-}
+      RAG_DENSE_MODEL: ${RAG_DENSE_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      RAG_DENSE_DIMS: ${RAG_DENSE_DIMS:-384}
+      RAG_RERANKER_MODEL: ${RAG_RERANKER_MODEL:-}
       CHAT_GO_HEAD_START_SECONDS: ${CHAT_GO_HEAD_START_SECONDS:-2.0}
       DUCKDB_PATH: /data/analytics.duckdb
       # RAG de conocimiento profesional (#924): la API responde 503 mientras

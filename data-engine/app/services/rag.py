@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from app.core.config import get_settings
 from app.core.errors import redact_secrets as _redact_core
 from app.llm.base import redact_secrets as _redact_llm
+from app.services.hybrid_retrieval import LEGACY_COLLECTION_V2
 
 if TYPE_CHECKING:
     from qdrant_client import QdrantClient
@@ -62,6 +63,12 @@ def clear_qdrant_pool() -> None:
 
 class RAGIndex:
     collection_name = "portfolio_research_documents"
+    # Coleccion versionada e5-large (migracion W-G4): 1024 dims. La historica
+    # (MiniLM 384) sigue siendo el default; la v2 se puebla con
+    # scripts/reindex_tenant_vectors.py --target v2 y se activa con
+    # RAG_COLLECTION + RAG_DENSE_MODEL + RAG_DENSE_DIMS. Mientras la v2 no
+    # esta reindexada, nada apunta a ella: lo que responde hoy no cambia.
+    collection_name_v2 = LEGACY_COLLECTION_V2
     vector_size = 384
 
     def __init__(self) -> None:
@@ -91,13 +98,28 @@ class RAGIndex:
     # Circuit breaker del backend fastembed: una vez falla (p.ej. modelo sin
     # pesos locales), no se reintenta por lote durante la vida del proceso.
     _fastembed_error: Exception | None = None
+    # Reranker cross-encoder (W-G4): se carga una vez por proceso y modelo.
+    _reranker = None
+    _reranker_model_name: str | None = None
+    _reranker_lock = threading.Lock()
+    # Tamano de lote del reranker: un solo lote de 19 pasajes largos llego a
+    # 4,7 GB de RSS (ver _rerank); con 8 quedaba en 2,7 GB y con 4 en ~1,8 GB
+    # (modelo ~0,9 GB + ~0,2 GB por pasaje largo en activaciones ONNX). El
+    # cross-encoder puntua cada pareja por separado, asi que partir no cambia
+    # el resultado, solo el pico de memoria y el numero de llamadas ONNX.
+    _RERANK_BATCH_SIZE = 4
 
     def _embedder(self):
         return type(self).warm_fallback()
 
     @classmethod
-    def warm_fallback(cls):
+    def warm_fallback(cls, model: str | None = None):
         """Carga (una vez por proceso) el modelo ST de fallback y lo devuelve.
+
+        ``model`` es el denso configurado (``rag_dense_model``): el fallback
+        tiene que embeber en el MISMO espacio que el indice, no en MiniLM
+        por defecto. Sin argumento se lee de settings (default MiniLM 384,
+        el comportamiento historico).
 
         Si la carga falla, el error se cachea y se relanza siempre la MISMA
         excepcion: el primer intento de import puede fallar de forma distinta
@@ -112,10 +134,17 @@ class RAGIndex:
                 return cls._st_model
             if cls._st_error is not None:
                 raise cls._st_error
+            if model is None:
+                # getattr defensivo: los tests usan settings falsos sin este
+                # atributo y el default historico (MiniLM) tiene que valer.
+                model = str(
+                    getattr(get_settings(), "rag_dense_model", None)
+                    or "sentence-transformers/all-MiniLM-L6-v2"
+                )
             try:
                 from sentence_transformers import SentenceTransformer
 
-                cls._st_model = SentenceTransformer("all-MiniLM-L6-v2")
+                cls._st_model = SentenceTransformer(model)
             except Exception as exc:
                 cls._st_error = RuntimeError(
                     "sentence-transformers no disponible para el embedder de fallback"
@@ -123,11 +152,33 @@ class RAGIndex:
                 raise cls._st_error from exc
         return cls._st_model
 
+    def _query_text(self, query: str) -> str:
+        """Texto de consulta con el prefijo E5 cuando el modelo lo exige.
+
+        Separado de ``_dense_vectors`` (que embebe DOCUMENTOS con
+        "passage: "): la consulta lleva "query: ". Sin prefijos, e5-large
+        rinde por debajo de MiniLM: el prefijo ES el contrato del modelo.
+        """
+        from app.services.hybrid_retrieval import needs_e5_prefixes
+
+        model = str(
+            self._setting("rag_dense_model", "sentence-transformers/all-MiniLM-L6-v2")
+            or "sentence-transformers/all-MiniLM-L6-v2"
+        )
+        return f"query: {query}" if needs_e5_prefixes(model) else query
+
     def _dense_vectors(self, texts: list[str]) -> list[list[float]]:
         """Vectores densos normalizados: fastembed (ONNX) primero, ST fallback.
 
         Mismo modelo/dims/espacio que produccion (coseno ~1.0 medido entre
         ambos backends): cambiar de backend no invalida el indice.
+
+        Prefijo E5 (W-G4): con un modelo de la familia e5, los documentos se
+        embeben como "passage: ..." (las consultas llevan "query: ...", ver
+        ``_query_text``). fastembed no anade los prefijos (su
+        query_embed/passage_embed delegan en embed), asi que los pone el
+        llamador. La firma no cambia: los tests mockean este metodo con un
+        solo argumento posicional.
         """
         backend = str(self._setting("rag_embedding_backend", "fastembed") or "fastembed")
         model = str(
@@ -135,10 +186,12 @@ class RAGIndex:
             or "sentence-transformers/all-MiniLM-L6-v2"
         )
         cls = type(self)
+        from app.services.hybrid_retrieval import embed_dense, needs_e5_prefixes
+
+        if needs_e5_prefixes(model):
+            texts = [f"passage: {text}" for text in texts]
         if backend.strip().lower() != "sentence-transformers" and cls._fastembed_error is None:
             try:
-                from app.services.hybrid_retrieval import embed_dense
-
                 return embed_dense(texts, model)
             except Exception as exc:
                 # Sin este freno, CADA lote reintentaba fastembed (con intento
@@ -620,6 +673,68 @@ class RAGIndex:
             )
         return Filter(must=conditions, should=should or None) if (conditions or should) else None
 
+    def _reranker_model(self) -> str:
+        """Modelo del reranker configurado ("" = desactivado)."""
+        return str(self._setting("rag_reranker_model", "") or "").strip()
+
+    def _rerank(self, query: str, rows: list[dict]) -> list[dict]:
+        """Reordena filas por el cross-encoder; fail-open al orden previo.
+
+        Reutiliza ``FastembedReranker`` (el mismo wrapper que knowledge_rag):
+        el modelo se carga una vez por proceso. Ante cualquier fallo (modelo
+        sin pesos, ONNX roto) registra y devuelve las filas tal cual: un
+        reranker caido no puede tumbar la busqueda. El ``score`` final es el
+        del reranker y ``scores["rerank"]`` lo deja trazado junto a
+        dense/sparse/rrf cuando los hay.
+
+        Las filas se puntuan en lotes de ``_RERANK_BATCH_SIZE``: el
+        cross-encoder es independiente por pareja (consulta, pasaje), asi que
+        partir no cambia el resultado, pero un solo lote de 19 pasajes largos
+        llego a 4,7 GB de RSS (modelo ~0,9 GB + ~0,2 GB por pasaje en
+        activaciones ONNX del lote). Con lotes de 4 el pico por busqueda queda
+        en ~1,8 GB.
+        """
+        model = self._reranker_model()
+        if not model or len(rows) <= 1:
+            return rows
+        cls = type(self)
+        try:
+            from app.services.knowledge_rag.rerank import FastembedReranker
+
+            with cls._reranker_lock:
+                if cls._reranker is None or cls._reranker_model_name != model:
+                    cls._reranker = FastembedReranker(model)
+                    cls._reranker_model_name = model
+            texts = [row.get("text") or "" for row in rows]
+            scores: list[float] = []
+            batch = cls._RERANK_BATCH_SIZE
+            for start in range(0, len(texts), batch):
+                scores.extend(cls._reranker.score(query, texts[start : start + batch]))
+        except Exception as exc:
+            logger.warning(
+                "RAG reranker unavailable (%s: %s); keeping pre-rerank order",
+                type(exc).__name__,
+                redact_secrets(str(exc)),
+            )
+            return rows
+        ranked = sorted(
+            zip(rows, scores, strict=True),
+            key=lambda item: (-float(item[1]), str(item[0].get("point_id"))),
+        )
+        out: list[dict] = []
+        for row, score in ranked:
+            new_row = dict(row)
+            merged = dict(row.get("scores") or {})
+            if "dense" not in merged and "rrf" not in merged:
+                # Camino denso: el score previo ES el denso; sin esto la
+                # traza perderia de donde venia la fila antes del reranker.
+                merged["dense"] = float(row.get("score") or 0.0)
+            merged["rerank"] = float(score)
+            new_row["scores"] = merged
+            new_row["score"] = float(score)
+            out.append(new_row)
+        return out
+
     def search(
         self,
         query: str,
@@ -639,34 +754,57 @@ class RAGIndex:
         es la fusion RRF. ``include_public`` suma el corpus publico compartido
         de cualquier tenant; el privado de otro tenant sigue fuera. Ante
         cualquier fallo devuelve [] con warning.
+
+        Reranker (W-G4): con ``rag_reranker_model`` configurado, se recuperan
+        ``rag_reranker_candidates`` filas y el cross-encoder las reordena;
+        ``score`` pasa a ser el del reranker y ``scores`` suma ``rerank``.
+        Sin reranker, el camino y el contrato son los de siempre.
         """
         if tenant_id is None and not include_public:
             return []
         try:
-            vector = self._dense_vectors([query])[0]
+            vector = self._dense_vectors([self._query_text(query)])[0]
             client = self.client()
             self._ensure_collection(client)
             query_filter = self._query_filter(
                 ticker, tenant_id, entity_type, include_public=include_public
+            )
+            reranker = self._reranker_model()
+            take = (
+                int(self._setting("rag_reranker_candidates", 100) or 100)
+                if reranker
+                else limit
             )
             if not self._hybrid_wanted(hybrid):
                 results = client.query_points(
                     collection_name=self._collection(),
                     query=vector,
                     query_filter=query_filter,
-                    limit=limit,
+                    limit=take,
                     with_payload=True,
                 ).points
-                return [self._row(r, r.score) for r in results]
-            return self._hybrid_search(client, query, vector, query_filter, limit)
+                rows = [self._row(r, r.score) for r in results]
+            else:
+                rows = self._hybrid_search(
+                    client, query, vector, query_filter, take, fetch=take if reranker else None
+                )
+            if reranker:
+                rows = self._rerank(query, rows)[:limit]
+            return rows
         except Exception as exc:
             # Fallar en silencio ocultaba que la busqueda semantica no
             # funcionaba (embedder o Qdrant caidos): se registra la causa.
             logger.warning("RAG search failed: %s: %s", type(exc).__name__, redact_secrets(str(exc)))
             return []
 
-    def _hybrid_search(self, client, query: str, dense_vector: list[float], query_filter, limit: int) -> list[dict]:
-        """Denso + BM25 con fusion RRF (lado cliente). Degrada a denso-only."""
+    def _hybrid_search(self, client, query: str, dense_vector: list[float], query_filter, limit: int, fetch: int | None = None) -> list[dict]:
+        """Denso + BM25 con fusion RRF (lado cliente). Degrada a denso-only.
+
+        ``fetch`` fija el sobremuestreo por rama (por defecto
+        ``prefetch_limit(limit)``). Con reranker, el llamador pasa
+        ``fetch=take`` para que la fusion entregue la ventana de candidatos
+        completa sin el x3 del prefetch.
+        """
         from app.services import hybrid_retrieval as _hybrid
 
         sparse_vectors = self._sparse_embeddings([query])
@@ -680,12 +818,12 @@ class RAGIndex:
             ).points
             return [self._row(r, r.score) for r in results]
 
-        fetch = _hybrid.prefetch_limit(limit)
+        per_branch = _hybrid.prefetch_limit(limit) if fetch is None else max(int(fetch), 1)
         dense_hits = client.query_points(
             collection_name=self._collection(),
             query=dense_vector,
             query_filter=query_filter,
-            limit=fetch,
+            limit=per_branch,
             with_payload=True,
         ).points
         sparse_name = str(
@@ -699,7 +837,7 @@ class RAGIndex:
                 _hybrid.to_qdrant_sparse(sparse_vectors[0]),
                 sparse_name=sparse_name,
                 query_filter=query_filter,
-                limit=fetch,
+                limit=per_branch,
             )
         except Exception as exc:
             logger.warning(
@@ -740,7 +878,9 @@ class RAGIndex:
                 "dense_model": self._setting(
                     "rag_dense_model", "sentence-transformers/all-MiniLM-L6-v2"
                 ),
+                "dense_dims": self._dims(),
                 "hybrid_enabled": self._hybrid_wanted(None),
+                "reranker_model": self._reranker_model(),
             }
         except Exception as exc:
             return {"configured": False, "error": redact_secrets(str(exc))}
