@@ -24,7 +24,7 @@ from app.services.data_source_health import get_data_source_registry
 
 REGISTRY_KEY = "eurostat"
 BASE_URL = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data"
-_HEADERS = {"User-Agent": "GerarAI/0.1 (+mailto:contact@example.com)", "Accept": "application/json"}
+_HEADERS = {"User-Agent": "GerarAI-macro/1.0", "Accept": "application/json"}
 
 
 class EurostatError(Exception):

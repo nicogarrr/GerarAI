@@ -26,6 +26,13 @@ FX = Path(__file__).parent / "fixtures" / "eurostat_2026_12_07"
 TODAY = date(2026, 12, 8)
 
 
+@pytest.fixture(autouse=True)
+def _limpia_cache():
+    svc.clear_cache()
+    yield
+    svc.clear_cache()
+
+
 def load(name: str) -> dict:
     return json.loads((FX / name).read_text(encoding="utf-8"))
 
@@ -227,3 +234,100 @@ def test_ruta_eurostat_devuelve_el_resultado_del_servicio(monkeypatch):
     monkeypatch.setattr(svc, "get_eurostat_indicators", fake)
     r = TestClient(app).get("/api/macro-calendar/eurostat")
     assert r.status_code == 200 and r.json() == {"status": "ok", "indicators": []}
+
+
+def test_parse_valor_ausente_es_none_nunca_cero():
+    j = load("une_rt_m_EA21.json")
+    last_pos = str(j["dimension"]["time"]["category"]["index"]["2026-10"])
+    del j["value"][last_pos]
+    s = parse_jsonstat(j, dataset="une_rt_m", geo="EA21")
+    assert s.points[-1] == EurostatPoint("2026-10", None)
+    assert s.points[-2].value == 6.6 or s.points[-2].value is not None
+    ind = svc.build_indicator(svc.SPECS[0], s, TODAY)
+    assert ind["periodo"] == "2026-09" and "aún no publica octubre de 2026" in ind["aviso"]
+
+
+def test_parse_valor_cero_publicado_se_conserva_como_cero():
+    j = load("une_rt_m_EA21.json")
+    pos = str(j["dimension"]["time"]["category"]["index"]["2026-10"])
+    j["value"][pos] = 0
+    assert parse_jsonstat(j, dataset="une_rt_m", geo="EA21").points[-1] == EurostatPoint("2026-10", 0.0)
+
+
+def _captura_peticiones() -> tuple[dict[str, dict[str, str]], httpx.MockTransport]:
+    seen: dict[str, dict[str, str]] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        dataset = request.url.path.rsplit("/", 1)[-1]
+        seen[dataset] = dict(request.url.params)
+        return httpx.Response(
+            200, json=load("une_rt_m_EA21.json" if dataset == "une_rt_m" else "namq_10_gdp_EA21.json")
+        )
+
+    return seen, httpx.MockTransport(handler)
+
+
+def test_el_servicio_pide_exactamente_las_series_declaradas():
+    # Un filtro cambiado (otra unidad, otro ajuste estacional) mostraria OTRA serie sin fallar.
+    seen, transport = _captura_peticiones()
+    asyncio.run(svc.get_eurostat_indicators(EurostatClient(httpx.AsyncClient(transport=transport)), TODAY))
+    assert seen["une_rt_m"] == {
+        "format": "JSON",
+        "lang": "EN",
+        "geo": "EA21",
+        "sinceTimePeriod": "2025-01",
+        "s_adj": "SA",
+        "age": "TOTAL",
+        "unit": "PC_ACT",
+        "sex": "T",
+    }
+    assert seen["namq_10_gdp"] == {
+        "format": "JSON",
+        "lang": "EN",
+        "geo": "EA21",
+        "sinceTimePeriod": "2025-Q1",
+        "na_item": "B1GQ",
+        "unit": "CLV_PCH_PRE",
+        "s_adj": "SCA",
+    }
+
+
+def test_user_agent_neutro_sin_correo():
+    assert "@" not in conn._HEADERS["User-Agent"] and "example" not in conn._HEADERS["User-Agent"]
+
+
+def _cuenta(calls: list[str]):
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        name = "une_rt_m_EA21.json" if "une_rt_m" in request.url.path else "namq_10_gdp_EA21.json"
+        return httpx.Response(200, json=load(name))
+
+    return EurostatClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+def test_cache_evita_la_segunda_llamada_dentro_del_ttl_y_recarga_al_vencer():
+    calls: list[str] = []
+    now = [1000.0]
+    clock = lambda: now[0]  # noqa: E731
+    client = _cuenta(calls)
+    asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
+    assert len(calls) == 2
+    now[0] += svc.CACHE_TTL_SECONDS - 1
+    asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
+    assert len(calls) == 2
+    now[0] += 2
+    asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
+    assert len(calls) == 4
+
+
+def test_cache_no_guarda_fallos_y_la_fecha_de_hoy_se_evalua_en_cada_llamada():
+    calls: list[str] = []
+    bad = EurostatClient(
+        httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500, json={})))
+    )
+    assert asyncio.run(svc.get_eurostat_indicators(bad, TODAY))["status"] == "unavailable"
+    client = _cuenta(calls)
+    assert asyncio.run(svc.get_eurostat_indicators(client, TODAY))["status"] == "ok"
+    assert len(calls) == 2  # el fallo anterior no quedo en cache
+    late = asyncio.run(svc.get_eurostat_indicators(client, date(2027, 6, 1)))
+    assert len(calls) == 2 and {i["estado"] for i in late["indicators"]} == {"desfasado"}  # cache + hoy nuevo
