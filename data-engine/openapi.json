@@ -2393,6 +2393,13 @@
             ],
             "title": "Prompt Version"
           },
+          "proposed_action_targets": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedActionTarget"
+            },
+            "title": "Proposed Action Targets",
+            "type": "array"
+          },
           "proposed_actions": {
             "items": {
               "type": "string"
@@ -18963,6 +18970,47 @@
           "params"
         ],
         "title": "ProPickRunOut",
+        "type": "object"
+      },
+      "ProposedActionTarget": {
+        "description": "Destino ejecutable de una acci\u00f3n propuesta por el chat.\n\n`label` es la misma cadena de `ChatResponse.proposed_actions`; `href`\n(ruta interna de la app) o `panel_action` (acci\u00f3n local del panel del\ncerebro) dicen qu\u00e9 hace la UI al pulsarla. Sin destino, la acci\u00f3n se\nmuestra como texto, nunca como bot\u00f3n muerto.",
+        "properties": {
+          "href": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^/[^/\\s]",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Href"
+          },
+          "label": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "panel_action": {
+            "anyOf": [
+              {
+                "const": "focus-ticker",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Panel Action"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "ProposedActionTarget",
         "type": "object"
       },
       "ProvenanceOut": {
