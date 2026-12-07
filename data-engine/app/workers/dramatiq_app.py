@@ -445,7 +445,15 @@ def _current_message_age_seconds() -> float | None:
     return max(0.0, (time.time() * 1000 - timestamp) / 1000.0)
 
 
-def _coalesce_on_success(job, window_seconds, key_parts=(), stale_after_seconds=_STALE_INHERIT):
+def _coalesce_on_success(
+    job,
+    window_seconds,
+    key_parts=(),
+    stale_after_seconds=_STALE_INHERIT,
+    *,
+    ok_statuses=("ok",),
+    bypass_arg=None,
+):
     """Suprime re-encolados periodicos redundantes del backlog de ingesta.
 
     La cadencia del scheduler re-encola cada job aunque el anterior siga en
@@ -504,6 +512,12 @@ def _coalesce_on_success(job, window_seconds, key_parts=(), stale_after_seconds=
             window = int(window_seconds(**values) if callable(window_seconds) else window_seconds)
             key = "coalesce:" + ":".join((job, *parts))
             token = uuid.uuid4().hex
+            # bypass_arg: el tick PROGRAMADO del scheduler nunca queda bloqueado
+            # por el claim de una pulsacion manual (un POST a las 16:00 con
+            # ventana de 6 h dejaba el job diario de las 22:00 en skipped).
+            # Trabaja siempre y, si el trabajo sale bien, renueva la marca
+            # fresca con su token para que las copias manuales sigan skippeando.
+            bypass = bool(bypass_arg and values.get(bypass_arg))
             try:
                 client = _redis_client()
                 claimed = True
@@ -515,7 +529,10 @@ def _coalesce_on_success(job, window_seconds, key_parts=(), stale_after_seconds=
                         client.delete(_enqueue_mark_key(job, parts))
                     except Exception:  # noqa: BLE001 - best-effort
                         logger.warning("enqueue mark: delete Redis fallo", exc_info=True)
-                    claimed = bool(client.set(key, token, nx=True, ex=max(window, 1)))
+                    if bypass:
+                        claimed = True
+                    else:
+                        claimed = bool(client.set(key, token, nx=True, ex=max(window, 1)))
             except Exception:  # noqa: BLE001 - sonda best-effort, fail-open
                 client, claimed = None, True
             if client is not None and not claimed:
@@ -572,8 +589,16 @@ def _coalesce_on_success(job, window_seconds, key_parts=(), stale_after_seconds=
             # Exito: el claim queda como marca fresca con su TTL original
             # (anclado al INICIO) - extenderlo aqui descuadraria la cadencia.
             # Fallo: liberar para que el reintento o el siguiente tick corran.
-            if client is not None and not (isinstance(result, dict) and result.get("status") == "ok"):
+            success = isinstance(result, dict) and result.get("status") in ok_statuses
+            if client is not None and not success:
                 _release()
+            elif client is not None and bypass:
+                # El tick programado trabajo sin reclamar (el claim era de una
+                # copia manual): deja la marca fresca con su propio token.
+                try:
+                    client.set(key, token, ex=max(window, 1))
+                except Exception:  # noqa: BLE001 - expira por TTL solo
+                    pass
             return result
 
         return wrapper
@@ -2813,9 +2838,11 @@ PROPICKS_PRICES_BUDGET_SECONDS = 20 * 60
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, time_limit=PROPICKS_PRICES_TIME_LIMIT_MS,
                 queue_name=COMPUTED_QUEUE_NAME)
+@_coalesce_on_success("refresh_propicks_prices", 6 * 3600, ("tenant_id",), bypass_arg="scheduled")
 def refresh_propicks_prices(
     tenant_id: int | None = None,
     user_id: str | None = None,
+    scheduled: bool = False,
 ) -> dict[str, Any]:
     """F2: precios diarios yfinance + momentum para el top-N del ultimo run."""
     from app.services.propicks_price_service import refresh_propicks_prices as _refresh
@@ -2856,9 +2883,11 @@ def refresh_propicks_prices(
 
 @dramatiq.actor(max_retries=1, min_backoff=60_000, time_limit=1_800_000,
               queue_name=COMPUTED_QUEUE_NAME)
+@_coalesce_on_success("propicks_radar_scan", 6 * 3600, ok_statuses=("completed",), bypass_arg="scheduled")
 def propicks_radar_scan(
     tenant_id: int | None = None,
     user_id: str | None = None,
+    scheduled: bool = False,
 ) -> dict[str, Any]:
     """Radar ProPicks+DCA: barrido acotado y resumible del universo.
 
