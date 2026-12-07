@@ -333,3 +333,62 @@ def test_cik_of_sec_listing_normaliza_el_ticker_a_mayusculas(monkeypatch):
     monkeypatch.setattr(client, "_ticker_index", _idx)
     assert asyncio.run(client.cik_of_sec_listing("lre")) == "0000000042"
     assert seen == ["LRE", "LRE"]
+
+
+# --- Traza de la auditoria (IBG, 7-dic-2026): cada decision con su motivo ---
+
+
+def test_audit_reason_retirado(db, monkeypatch):
+    company = _company(db, "IBG", "IBERPAPEL GESTION, S.A.")
+    _seed_sec(db, company)
+    _fake(monkeypatch, "Innovation Beverage Group Ltd")
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "sec_homonimo_retirado"
+    assert _facts(db, company, "SEC") == []
+
+
+def test_audit_reason_nombre_compatible_no_retira(db, monkeypatch):
+    company = _company(db, "SAN", "Banco Santander, S.A.")
+    _seed_sec(db, company)
+    _fake(monkeypatch, "Banco Santander, S.A.")
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "emisor_no_sec"
+    assert result["sec_audit"] == "nombre_compatible"
+    assert len(_facts(db, company, "SEC")) == 1
+
+
+def test_audit_reason_sin_cik(db, monkeypatch):
+    company = _company(db, "IBG", "IBERPAPEL GESTION, S.A.")
+    _seed_sec(db, company)
+    _fake(monkeypatch, "X", cik=None)
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["sec_audit"] == "sin_cik"
+    assert len(_facts(db, company, "SEC")) == 1
+
+
+def test_audit_reason_error_falla_cerrado_con_motivo(db, monkeypatch):
+    company = _company(db, "IBG", "IBERPAPEL GESTION, S.A.")
+    _seed_sec(db, company)
+    _fake(monkeypatch, "X", cik=TimeoutError("sec caida"))
+    result = asyncio.run(svc.refresh_free_financials(db, company))
+    assert result["reason"] == "emisor_no_sec"
+    assert result["sec_audit"] == "error:TimeoutError"
+    assert len(_facts(db, company, "SEC")) == 1
+
+
+def test_audit_reason_sin_identidad(db, monkeypatch):
+    company = _company(db, "AHH", "AHH", exchange="UNKNOWN", currency="USD")
+    _seed_sec(db, company)
+    _fake(monkeypatch, "Armada Hoffler")
+    assert asyncio.run(svc.audit_sec_homonym(db, company)) == (False, "sin_identidad")
+
+
+def test_audit_logs_the_decision(db, monkeypatch, caplog):
+    import logging
+
+    company = _company(db, "IBG", "IBERPAPEL GESTION, S.A.")
+    _seed_sec(db, company)
+    _fake(monkeypatch, "X", cik=None)
+    with caplog.at_level(logging.INFO, logger="app.services.tracked_financial_refresh"):
+        asyncio.run(svc.refresh_free_financials(db, company))
+    assert any("IBG" in r.getMessage() and "sin_cik" in r.getMessage() for r in caplog.records)
