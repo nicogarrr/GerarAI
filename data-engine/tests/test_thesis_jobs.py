@@ -1430,3 +1430,40 @@ def test_capped_dispatch_failure_reenqueues_via_alta_without_duplicates(monkeypa
         assert stored.attempt == 2
         assert "dispatch_fail_count" not in (stored.input_payload or {})
         assert db.scalar(select(func.count()).select_from(WorkflowRun)) == total_runs
+
+
+def test_reenqueue_after_cap_with_broker_down_restarts_ladder(monkeypatch):
+    """Mata el mutante que quita fresh.pop en enqueue_generation: un run
+    capeado que se re-encola con el broker AUN caido vuelve a
+    dispatch_fail_count = 1 (escalera fresca), sigue dispatch_failed y el
+    siguiente tick REINTENTA en vez de caer a failed por el cap viejo."""
+    import app.workers.dramatiq_app as workers
+
+    monkeypatch.setattr(workers.generate_thesis_job, "send", _failing_send)
+    db = SessionLocal()
+    run, _ = jobs.enqueue_generation(db, "AAPL", False, None)
+    db.close()
+    for minutes in (6, 11, 21, 41, 81):
+        _age_run(run.id, minutes_ago=minutes)
+        jobs.reconcile_thesis_dispatches()
+    _age_run(run.id, minutes_ago=81)
+    jobs.reconcile_thesis_dispatches()
+    with SessionLocal() as db:
+        assert db.get(WorkflowRun, run.id).error_class == "DispatchFailedCapReached"
+    # Re-alta por la via normal con el broker AUN caido: el intento falla.
+    db = SessionLocal()
+    retry, created = jobs.enqueue_generation(db, "AAPL", False, None)
+    db.close()
+    assert created is False and retry.id == run.id
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "dispatch_failed"
+        assert (stored.input_payload or {}).get("dispatch_fail_count") == 1
+        assert stored.finished_at is None
+    # El siguiente tick NO cae a failed por el cap viejo: reintenta (count 2).
+    _age_run(run.id, minutes_ago=6)
+    assert jobs.reconcile_thesis_dispatches() == {"redispatched": 0, "dispatch_failed": 1}
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "dispatch_failed"
+        assert (stored.input_payload or {}).get("dispatch_fail_count") == 2
