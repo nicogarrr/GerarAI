@@ -448,5 +448,9 @@ def test_owner_user_id_in_another_tenant_cannot_moderate(engine, monkeypatch):
     with pytest.raises(tc.CommentError) as exc:
         tc.review_queue(_s(engine, 6, "otro"))
     assert exc.value.status_code == 403
+    # Tenant sin fila (sesion huerfana): 403, no un 500.
+    with pytest.raises(tc.CommentError) as exc:
+        tc.review_queue(_s(engine, 999, "owner"))
+    assert exc.value.status_code == 403
     # El propietario real (tenant 6, usuario owner) sigue pasando.
     assert tc.review_queue(_s(engine, 6, "owner"))["hidden"][0]["id"] == cid
