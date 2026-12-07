@@ -58,6 +58,7 @@ describe('ThesisArgumentChecks', () => {
     expect(screen.getByText('Revisión vencida (2026-12-01)')).toBeVisible();
     expect(screen.getByText('Próxima revisión: 2027-03-01')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Fuente' })).toHaveAttribute('href', 'https://www.sec.gov/x');
+    expect(screen.getByRole('link', { name: 'Fuente' })).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.getByText('Deuda alta')).toBeVisible();
     expect(screen.getByText(/Margen operativo > 20%/)).toBeVisible();
     expect(screen.getByText(/Resultados T4/)).toBeVisible();
@@ -112,6 +113,20 @@ describe('ThesisArgumentChecks', () => {
     expect(mocks.create).toHaveBeenCalledWith('TEST', expect.objectContaining({ side: 'bear', argument: 'Deuda alta', source_url: 'https://x.com', status: 'no_evaluable', test_metric: null }));
     expect(screen.getByLabelText('Argumento')).toHaveValue('');
     expect(screen.getByText('Deuda alta')).toBeVisible();
+  });
+  it('un segundo envío mientras se guarda no duplica la llamada', async () => {
+    mocks.list.mockResolvedValue({ ok: true, items: [] });
+    let finish!: (v: unknown) => void;
+    mocks.create.mockReturnValue(new Promise((r) => { finish = r; }));
+    render(<ThesisArgumentChecks ticker="TEST" />);
+    await screen.findAllByText('Ninguno todavía.');
+    open();
+    fireEvent.change(screen.getByLabelText('Argumento'), { target: { value: 'x' } });
+    const form = screen.getByRole('button', { name: 'Guardar argumento' }).closest('form')!;
+    fireEvent.submit(form); fireEvent.submit(form);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    finish({ ok: true, items: [] });
+    await screen.findByText('Argumento guardado.');
   });
   it('conserva el formulario y muestra el 422 si el backend rechaza', async () => {
     mocks.list.mockResolvedValue({ ok: true, items: [] });
