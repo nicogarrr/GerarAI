@@ -11,7 +11,7 @@ const data = {
     rows: [{ firm: 'Firma A', date: '2026-10-23', price_target: 40, prior_target: 35, rating: 'Buy', upside_percent: 29.8 }],
     source: 'x', source_url: null, fetched_at: 1793120400, reference_price: 30.82,
 } as components['schemas']['AnalystTargets'];
-const live = { price: 31.29, currency: 'USD', status: 'en_vivo', timestamp: 1793120400, session: 'regular', price_session: 'regular' } as ExtendedQuote;
+const live: ExtendedQuote = { ticker: 'ASTS', price: 31.29, currency: 'USD', status: 'available', source: 'x', fetched_at: 1793120400, timestamp: 1793120400, session: 'regular', price_session: 'regular' };
 
 describe('panel de analistas: un solo precio', () => {
     it('con cotización de cabecera, el potencial y el pie usan la cabecera', () => {
@@ -31,7 +31,7 @@ describe('panel de analistas: un solo precio', () => {
         expect(section).not.toHaveTextContent('cotización de la cabecera');
     });
     it('cabecera en otra divisa que los objetivos: no se mezclan, vale el de referencia', () => {
-        render(<AnalystTargetsView data={data} currency="USD" headerQuote={{ ...live, currency: 'EUR' } as ExtendedQuote} />);
+        render(<AnalystTargetsView data={data} currency="USD" headerQuote={{ ...live, currency: 'EUR' }} />);
         const section = screen.getByTestId('analyst-targets');
         expect(section).toHaveTextContent('+29,8');
         expect(section).not.toHaveTextContent('cotización de la cabecera');
