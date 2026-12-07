@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { IR_REGISTRY, irLinksFor, irLiveAssetFor, isAssetActive, isoDayOf, isRealIsoDay, type IrAsset, type IrAssetKind, type IrSectionLabelKey } from '@/lib/ir-registry';
+import { IR_REGISTRY, callInstantUtc, irLinksFor, irLiveAssetFor, isAssetActive, isoDayOf, isRealIsoDay, type IrAsset, type IrAssetKind, type IrCall, type IrSectionLabelKey } from '@/lib/ir-registry';
 
 const ASSET_KINDS: readonly IrAssetKind[] = ['presentacion', 'webcast', 'directo', 'grabacion', 'transcripcion'];
 const SECTION_LABEL_KEYS: readonly IrSectionLabelKey[] = [
@@ -323,5 +323,67 @@ describe('ERF.PA 9M 2026', () => {
         expect(JSON.stringify(IR_REGISTRY['ERF.PA'])).not.toContain('eurazeo.com/sites/default/files/2026-11');
         expect(links?.verifiedOn).toBe('2026-12-07');
         expect(irLinksFor('ERF.PA', '2026-11-06')?.eventPage).toBeNull();
+    });
+});
+
+describe('call: hora de la llamada declarada por la fuente oficial', () => {
+    const calls = Object.entries(IR_REGISTRY).flatMap(([ticker, entry]) =>
+        entry.events.flatMap((ev) => (ev.call ? [{ ticker, event: ev.date, call: ev.call }] : [])),
+    );
+    const mk = (over: Partial<IrCall>): IrCall => ({ date: '2026-08-10', time: '17:00', tz: 'America/New_York', quote: 'q', source: 'https://x.test', ...over });
+
+    it('hay 11 llamadas con hora declarada y ninguna de BWMX/JOE (hora de publicacion, no de llamada)', () => {
+        expect(calls).toHaveLength(11);
+        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'FFH.TO', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB']);
+        expect(IR_REGISTRY.BWMX.events.some((e) => e.call)).toBe(false);
+        expect(IR_REGISTRY.JOE.events.some((e) => e.call)).toBe(false);
+    });
+    it('cada call es valida: instante resoluble, fuente https y cita que contiene la hora y el dia', () => {
+        for (const { ticker, event, call } of calls) {
+            const id = `${ticker} ${event}`;
+            expect(callInstantUtc(call), id).not.toBeNull();
+            expect(call.source, id).toMatch(/^https:\/\//);
+            const quote = call.quote;
+            const [hh, mm] = call.time.split(':').map(Number);
+            const m12 = /(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m/i.exec(quote);
+            const m24 = /\b([01]\d|2[0-3]):([0-5]\d)\b/.exec(quote);
+            const quoted = m12
+                ? { h: (Number(m12[1]) % 12) + (m12[3].toLowerCase() === 'p' ? 12 : 0), m: Number(m12[2] ?? 0) }
+                : m24 ? { h: Number(m24[1]), m: Number(m24[2]) } : null;
+            expect(quoted, `${id}: hora en la cita`).toEqual({ h: hh, m: mm });
+            const day = Number(call.date.slice(8));
+            expect(new RegExp(`\\b0?${day}\\b`).test(quote), `${id}: dia ${day} en la cita`).toBe(true);
+            expect(/\b(ET|EST|EDT|Eastern|Central)\b/.test(quote), `${id}: zona en la cita`).toBe(true);
+            expect(quote.includes('Central') ? call.tz === 'America/Chicago' : call.tz === 'America/New_York', id).toBe(true);
+        }
+    });
+    it('DST: ASTS 10-ago es EDT (21:00Z) y 9-nov es EST (22:00Z); REXR 23-oct EDT; AMRZ 29-oct CDT', () => {
+        const at = (t: string, d: string) => callInstantUtc(calls.find((c) => c.ticker === t && c.call.date === d)!.call);
+        expect(at('ASTS', '2026-08-10')).toBe('2026-08-10T21:00:00.000Z');
+        expect(at('ASTS', '2026-11-09')).toBe('2026-11-09T22:00:00.000Z');
+        expect(at('REXR', '2026-10-23')).toBe('2026-10-23T15:00:00.000Z');
+        expect(at('AMRZ', '2026-10-29')).toBe('2026-10-29T12:30:00.000Z');
+        expect(at('FFH.TO', '2026-11-04')).toBe('2026-11-04T13:30:00.000Z');
+    });
+    it('la fecha del evento (clave de emparejamiento) no se toca: REXR 22-oct con llamada el 23, AMRZ 28 con llamada el 29, FFH.TO 3-nov con llamada el 4', () => {
+        expect(irLinksFor('REXR', '2026-10-22')?.eventPage).not.toBeNull();
+        expect(irLinksFor('REXR', '2026-10-23')?.eventPage).toBeNull();
+        expect(calls.find((c) => c.ticker === 'AMRZ')).toMatchObject({ event: '2026-10-28', call: { date: '2026-10-29' } });
+        expect(calls.find((c) => c.ticker === 'FFH.TO')).toMatchObject({ event: '2026-11-03', call: { date: '2026-11-04' } });
+    });
+    it('medianoche local: 00:30 en Nueva York (EDT) es 04:30Z y 00:00 en Madrid (CEST) es 22:00Z del dia anterior', () => {
+        expect(callInstantUtc(mk({ time: '00:30' }))).toBe('2026-08-10T04:30:00.000Z');
+        expect(callInstantUtc(mk({ time: '00:00', tz: 'Europe/Madrid' }))).toBe('2026-08-09T22:00:00.000Z');
+    });
+    it('fail-closed: fecha imposible, hora mal formada, zona inexistente, hora de salto de DST o ambigua', () => {
+        expect(callInstantUtc(mk({ date: '2026-02-31' }))).toBeNull();
+        expect(callInstantUtc(mk({ date: '2027-02-29' }))).toBeNull();
+        for (const time of ['24:00', '9:30', '17:60', '1700', '']) expect(callInstantUtc(mk({ time })), time).toBeNull();
+        expect(callInstantUtc(mk({ tz: 'Mars/Olympus' }))).toBeNull();
+        expect(callInstantUtc(mk({ tz: 'EST5EDT-no' }))).toBeNull();
+        expect(callInstantUtc(mk({ date: '2026-03-08', time: '02:30' }))).toBeNull(); // no existe (primavera EE. UU.)
+        expect(callInstantUtc(mk({ date: '2026-11-01', time: '01:30' }))).toBeNull(); // ambigua (otono EE. UU.)
+        expect(callInstantUtc(mk({ date: '2026-03-08', time: '03:30' }))).toBe('2026-03-08T07:30:00.000Z');
+        expect(callInstantUtc(mk({ date: '2026-11-01', time: '02:30' }))).toBe('2026-11-01T07:30:00.000Z');
     });
 });
