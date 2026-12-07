@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import case, desc, select
 from sqlalchemy.orm import Session
 
+from app.core.local_date import local_today
 from app.models import Company, FinancialFact
 from app.services.esef_fact_quarantine import fact_quarantine_reason
 from app.services.reviewed_eps_adjustments import eligible_fact
@@ -723,7 +724,7 @@ class FinancialSnapshotBuilder:
         """
         from app.valuation import bridge_sources as bs
 
-        anchor_end = bs._period_end(anchor) or date.today()
+        anchor_end = bs._period_end(anchor) or local_today()
         not_before = anchor_end - timedelta(days=bs.MAX_STALENESS_DAYS)
         not_after = anchor_end + timedelta(days=366)
         if as_of is not None:
@@ -840,7 +841,7 @@ class FinancialSnapshotBuilder:
                         company.id,
                         period=resolved.chosen.period,
                         filed=getattr(chosen_fact, "filed", None),
-                        cutoff=price_as_of or as_of or date.today(),
+                        cutoff=price_as_of or as_of or local_today(),
                     )
                 )
                 if factor != 1.0:
@@ -966,7 +967,7 @@ class FinancialSnapshotBuilder:
                             # Fecha del PRECIO con el que se comparan: un
                             # cierre guardado antes del split esta en la base
                             # vieja y las acciones tienen que ir en la misma.
-                            cutoff=price_as_of or as_of or date.today(),
+                            cutoff=price_as_of or as_of or local_today(),
                         )
                     )
                     if factor != 1.0:
@@ -1192,7 +1193,7 @@ class FinancialSnapshotBuilder:
             return
         factor = float(
             split_factor_for_fact(
-                db, company.id, period=chosen.period, filed=chosen.filed, cutoff=price_cutoff or date.today()
+                db, company.id, period=chosen.period, filed=chosen.filed, cutoff=price_cutoff or local_today()
             )
         )
         snapshot.shares_fiscal_year = {"period": annual.period, "value": float(annual.value), "fact_id": annual.id}
@@ -1248,7 +1249,7 @@ class FinancialSnapshotBuilder:
             db,
             company.id,
             fact,
-            cutoff=price_as_of or as_of or date.today(),
+            cutoff=price_as_of or as_of or local_today(),
             filed_not_after=as_of,
         )
         if scale is None:
