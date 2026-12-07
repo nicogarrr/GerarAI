@@ -459,3 +459,22 @@ def test_incremental_roic_no_aplica_when_invested_capital_does_not_grow():
     assert flag["threshold"] == 0.0
     assert flag["detail"] == "El capital invertido no crecio: el incremental no aplica."
     engine.dispose()
+
+
+def test_incremental_roic_no_aplica_boundary_equal_invested_capital():
+    """Borde ic_t - ic_prev == 0: el incremental no aplica (<= 0), y un
+    operador < en su lugar dividiria por cero en la rama de calculo."""
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=80, ocf_t=100, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    # IC 2024 = 400+500-100 = 800 == IC 2023 = 550+350-100 = 800.
+    db.query(FinancialFact).filter_by(metric="total_equity", fiscal_year=2024).update(
+        {"value": Decimal("400")}
+    )
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    flag = flags["incremental_roic"]
+    assert flag["status"] == "no_aplica"
+    assert flag["value"] is None
+    assert flag["detail"] == "El capital invertido no crecio: el incremental no aplica."
+    engine.dispose()
