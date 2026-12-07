@@ -127,6 +127,22 @@ def declared_method_engines(method: str) -> frozenset[str] | None:
 _SCENARIO_REPLACES = frozenset({"standard_dcf", "pre_revenue"})
 
 
+# Residuo sin regla general todavía (ver classification_engine_key): gestoras
+# alternativas y holdings de inversión por ticker. El barrido de tesis lee este
+# mapa para NO declarar N/D a quien tiene motor propio.
+PENDING_GENERAL_RULE = {
+    "KKR": "holding_company",  # gestora alternativa: AUM/NAV, no FCF genérico
+    "BN": "holding_company",  # Brookfield: holding + gestora
+    # Georgia Capital: entidad de inversión NIIF 10 (NAV = patrimonio).
+    # Un DCF sobre su flujo de explotación (-5,8 M GEL) no tiene sentido.
+    "CGEO.L": "holding_company",
+    # HASI: financiera de infraestructuras (prestamista especializado);
+    # su ref «Payments & Specialty Finance» no puede tener regla global
+    # (movería a V/MA), así que va por ticker como KKR/BN/CGEO.L.
+    "HASI": "bank",
+}
+
+
 def resolve_engine_key(company: Company) -> str:
     """Motor que corre: la familia de escenarios declarada o la clasificación."""
     key = classification_engine_key(company)
@@ -191,6 +207,11 @@ def classification_engine_key(company: Company) -> str:
     # un DCF de caja libre.
     if "bank" in industry:
         return "bank"
+    # REIT hipotecario por industria propia («REIT - Mortgage»): su activo
+    # son préstamos, no inmuebles con NOI: se valora como un prestamista
+    # (decisión 7-dic-2026), nunca con un DCF de caja libre.
+    if "reit" in industry and "mortgage" in industry:
+        return "bank"
     # REITs de renta por industria: la de la ficha (FMP/Yahoo «REIT -
     # Residential», GICS «... (REITs)») o, cuando esa es la taxonomía gruesa
     # de Finnhub («Real Estate», la que hay en prod para CPT, O, PLD), la de
@@ -203,6 +224,23 @@ def classification_engine_key(company: Company) -> str:
         reference_industry(company)
     ):
         return "reit"
+    # La referencia del instrumento (financedatabase) distingue lo que la
+    # ficha gruesa no puede: los research_candidate llegan con industry
+    # «Unknown» y caían en el DCF de caja (47 bloqueados medidos en prod,
+    # 7-dic-2026). Prestamistas (bancos, consumer lending, mortgage finance,
+    # REITs hipotecarios) van al motor bank; aseguradoras al insurer
+    # (brokers excluidos, como en la regla propia). «Capital Markets» NO
+    # tiene regla: la ref no distingue gestora de broker y un modelo dudoso
+    # es peor que un N/D (decisión 7-dic-2026): solo KKR/BN/CGEO.L mantienen
+    # holding por ticker (precedente) y los demás quedan N/D declarados,
+    # fuera del universo de tesis. Va DESPUÉS de las reglas de industria
+    # propia para no mover a V/MA/CME, que ya clasifican arriba;
+    # «Payments & Specialty Finance» sin regla global por eso mismo.
+    ref = (reference_industry(company) or "").lower()
+    if ref in {"banks", "consumer lending", "mortgage finance", "mortgage reits"}:
+        return "bank"
+    if "insurance" in ref and "broker" not in ref:
+        return "insurer"
     # Residuo sin regla general todavía: gestoras alternativas y holdings de
     # inversión. Su industria en los perfiles guardados es la misma que la de
     # bolsas, brokers o pagos («Financial Services» / «Capital Markets»), así
@@ -210,15 +248,8 @@ def classification_engine_key(company: Company) -> str:
     # aquí hasta que exista una señal de datos (company_type clasificado o
     # NAV/AUM ingeridos). Aseguradoras (CB) y REITs (CPT) ya salen por reglas.
     ticker = (getattr(company, "ticker", "") or "").upper()
-    pending_general_rule = {
-        "KKR": "holding_company",  # gestora alternativa: AUM/NAV, no FCF genérico
-        "BN": "holding_company",  # Brookfield: holding + gestora
-        # Georgia Capital: entidad de inversión NIIF 10 (NAV = patrimonio).
-        # Un DCF sobre su flujo de explotación (-5,8 M GEL) no tiene sentido.
-        "CGEO.L": "holding_company",
-    }
-    if ticker in pending_general_rule:
-        return pending_general_rule[ticker]
+    if ticker in PENDING_GENERAL_RULE:
+        return PENDING_GENERAL_RULE[ticker]
     if "reit" in company_type:
         return "reit"
     return "standard_dcf"
