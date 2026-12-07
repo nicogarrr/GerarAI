@@ -9,6 +9,7 @@ from app.api.routes import (
     cache,
     calendar,
     chat,
+    claim_freshness,
     companies,
     company_events,
     corporate_actions,
@@ -80,6 +81,7 @@ api_router.include_router(companies.router, prefix="/companies", tags=["companie
 api_router.include_router(company_events.router, prefix="/companies", tags=["companies"])
 api_router.include_router(analyst_notes.router, prefix="/companies", tags=["companies"])
 api_router.include_router(analyst_report.router, prefix="/companies", tags=["companies"])
+api_router.include_router(claim_freshness.router, prefix="/companies", tags=["companies"])
 api_router.include_router(estimates.router, prefix="/companies", tags=["companies"])
 api_router.include_router(thesis_v2.router, prefix="/companies", tags=["companies"])
 api_router.include_router(
