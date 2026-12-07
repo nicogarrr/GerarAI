@@ -8,6 +8,11 @@ node_modules
 out
 build
 dist
+# tsconfig.tsbuildinfo: artefacto de compilacion TypeScript. Tambien lo
+# cubre `**/*.tsbuildinfo` del cierre de abajo, pero se deja explicito
+# para que el hueco detectado en la auditoria (2026-12-07) sea visible
+# al revisar el fichero.
+tsconfig.tsbuildinfo
 
 # Testing
 coverage
