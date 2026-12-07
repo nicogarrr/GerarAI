@@ -41,7 +41,7 @@ Si FMP no está configurado o el proveedor falla, esa cobertura se marca como no
 
 ## Cerebro LLM
 
-El primario es **OpenCode Go** (`https://opencode.ai/zen/go/v1`, modelo
+El primario es **OpenCode Go** (`https://opencode.ai/inference/go/openai/v1`, modelo
 `deepseek-v4.1-flash`, cubierto por la suscripción del dueño). El detalle vive
 en [docs/AI_PROVIDER_STRATEGY.md](AI_PROVIDER_STRATEGY.md):
 

@@ -40,7 +40,7 @@ const envSchema = z.object({
 
   // Proveedor LLM principal (OpenCode Go); el chat admite fallback Groq en el backend
   OPENCODE_GO_API_KEY: z.string().optional(),
-  OPENCODE_GO_BASE_URL: z.string().url().default('https://opencode.ai/zen/go/v1'),
+  OPENCODE_GO_BASE_URL: z.string().url().default('https://opencode.ai/inference/go/openai/v1'),
   OPENCODE_GO_MODEL: z.string().default("deepseek-v4.1-flash"),
 
   // Vercel

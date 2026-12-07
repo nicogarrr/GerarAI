@@ -81,7 +81,7 @@ def test_sobre_sin_response_format_cabeceras_propias_y_json_desenvuelto():
             return await provider.complete(request)
 
     response = run_async(probe())
-    assert seen["url"] == "https://opencode.ai/zen/go/v1/chat/completions"
+    assert seen["url"] == "https://opencode.ai/inference/go/openai/v1/chat/completions"
     assert seen["body"]["model"] == GO_SUBSCRIPTION_MODEL == "deepseek-v4.1-flash"
     assert "response_format" not in seen["body"]
     assert "JSON" in seen["body"]["messages"][-1]["content"]

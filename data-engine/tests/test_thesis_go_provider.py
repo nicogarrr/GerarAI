@@ -13,6 +13,7 @@ from app.llm.contracts import LLMRequest, Message
 from app.llm.thesis_go import (
     THESIS_GO_ALLOWED_MODELS,
     THESIS_GO_ENDPOINT,
+    THESIS_GO_LEGACY_ENDPOINT,
     create_thesis_narrative_provider,
 )
 
@@ -31,7 +32,7 @@ def test_flag_disabled_devuelve_provider_global_previo() -> None:
         _settings(thesis_go_enabled=False, opencode_go_api_key="k"))
     assert isinstance(provider, OpenAICompatibleProvider)
     assert provider.name == "opencode-go"
-    assert provider._base_url == "https://opencode.ai/zen/go/v1"  # noqa: SLF001
+    assert provider._base_url == "https://opencode.ai/inference/go/openai/v1"  # noqa: SLF001
 
 
 def test_flag_disabled_sin_key_global_da_disabled_global() -> None:
@@ -53,7 +54,7 @@ def test_enabled_valido_construye_dedicado_sin_fallback_ni_overrides() -> None:
     ))
     assert isinstance(provider, OpenAICompatibleProvider)
     assert provider.name == "opencode-go"
-    assert provider._base_url == THESIS_GO_ENDPOINT  # noqa: SLF001
+    assert provider._base_url == THESIS_GO_LEGACY_ENDPOINT  # noqa: SLF001
     assert provider.model_router.resolve(_request()) == "deepseek-v4.1-flash"
     assert provider._fallback_model is None  # noqa: SLF001
     assert provider._strip_response_format is True  # noqa: SLF001 (fix #2181)

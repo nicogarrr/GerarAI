@@ -202,7 +202,7 @@ def test_local_compose_defaults_match_the_go_brain() -> None:
             for entry in compose["services"][service]["environment"]
         }
         assert values["OPENCODE_GO_BASE_URL"] == (
-            "${OPENCODE_GO_BASE_URL:-https://opencode.ai/zen/go/v1}"
+            "${OPENCODE_GO_BASE_URL:-https://opencode.ai/inference/go/openai/v1}"
         )
         assert values["OPENCODE_GO_MODEL"] == "${OPENCODE_GO_MODEL:-deepseek-v4.1-flash}"
 

@@ -23,7 +23,7 @@
 #   llm/free_interactive.py: LLM provider endpoint; custom URLs via egress_guard
 #   llm/hy4.py: fixed HTTPS OpenCode Go catalog; no user URL, httpx redirects disabled by default
 #   llm/jev.py: LLM provider endpoint; custom URLs via egress_guard
-#   llm/opencode_usage.py: exact https://opencode.ai/zen/go/v1 allowlist enforced before sending credentials; redirects disabled
+#   llm/opencode_usage.py: exact allowlist (https://opencode.ai/inference/go/openai/v1 or legacy https://opencode.ai/zen/go/v1) enforced before sending credentials; redirects disabled
 #   llm/thesis_go.py: LLM provider endpoint; custom URLs via egress_guard
 #   services/class_filer_eps_service.py: SEC EDGAR fixed host
 #   services/clinical_catalysts_service.py: hosts oficiales fijos como constantes (clinicaltrials.gov, api.fda.gov, data.sec.gov); CIK solo como parametro de ruta; httpx sin redirects por defecto

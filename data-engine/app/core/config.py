@@ -639,7 +639,7 @@ class Settings(BaseSettings):
     #: por primera vez con el guard activo recibe ventana nueva desde ese init.
     #: Pasado el deadline, o con contador ausente tras el init, aborta.
     llm_run_guard_window_seconds: int = 7 * 24 * 3600
-    thesis_go_base_url: str = "https://opencode.ai/zen/go/v1"
+    thesis_go_base_url: str = "https://opencode.ai/inference/go/openai/v1"
     thesis_go_api_key: str | None = Field(default=None, repr=False)
     thesis_go_model: str = "deepseek-v4.1-flash"
     opencode_go_api_key: str | None = Field(default=None, repr=False)
@@ -647,7 +647,7 @@ class Settings(BaseSettings):
     # `deepseek-v4.1-flash`, cubierto por su suscripcion ya contratada. El
     # endpoint /zen/go/v1 es el aprobado; el bridge local queda como opcion
     # para free/legacy, no como camino obligatorio.
-    opencode_go_base_url: str = "https://opencode.ai/zen/go/v1"
+    opencode_go_base_url: str = "https://opencode.ai/inference/go/openai/v1"
     # Modelo aprobado por el dueno (no es free: lo paga la suscripcion Go).
     # Overridable via OPENCODE_GO_MODEL; en produccion solo se aceptan free
     # verificados o el modelo Go aprobado (ver validate_production_llm_model).
@@ -785,7 +785,7 @@ class Settings(BaseSettings):
     # verificada (bridge opcional) sin tocar codigo. Env:
     # CHAT_GO_SUBSCRIPTION_ENABLED.
     chat_go_subscription_enabled: bool = True
-    chat_go_subscription_base_url: str = "https://opencode.ai/zen/go/v1"
+    chat_go_subscription_base_url: str = "https://opencode.ai/inference/go/openai/v1"
     # Respaldo por la capa FREE de OpenCode Zen (/zen/v1), entre Go y Gemini,
     # para los usuarios de plataforma: misma clave Go de GerarAI, modelo free
     # (deepseek), gasto 0. La cuota free no tiene API publica: el breaker de

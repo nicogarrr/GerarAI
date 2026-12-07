@@ -63,14 +63,19 @@ def _reserve(tenant: int, now: datetime) -> None:
         raise ThesisInferenceQuotaError("daily_attempts_exhausted")
 
 
+#: Ruta oficial actual y la anterior (mismo origen, sin query).
+_GO_DESTINATIONS = frozenset({
+    ("https", "opencode.ai", "/inference/go/openai/v1/chat/completions"),
+    ("https", "opencode.ai", "/zen/go/v1/chat/completions"),
+})
+
+
 def reserve_request(url: str, payload: Any) -> None:
     tenant = _current.get()
     if tenant is None:
         return
     parsed = urlparse(str(url))
-    if (parsed.scheme, parsed.netloc, parsed.path) != (
-        "https", "opencode.ai", "/zen/go/v1/chat/completions"
-    ):
+    if (parsed.scheme, parsed.netloc, parsed.path) not in _GO_DESTINATIONS:
         raise ThesisInferenceQuotaError("go_subscription_destination_required")
     if payload.get("model") != MODEL:
         raise ThesisInferenceQuotaError("go_subscription_model_required")
