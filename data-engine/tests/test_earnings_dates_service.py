@@ -378,3 +378,91 @@ def test_followed_calendar_same_day_tie_breaks_and_never_crosses_dates():
     finally:
         db.rollback()
         db.close()
+
+
+def _orphan_setup(db):
+    """Dos tenants. A sigue ZZO1/ZZO2 sin ficha Company y ZZC con ficha; B sigue ZZO3 sin ficha. Filas de earnings_dates para ZZO1 y ZZC."""
+    from uuid import uuid4
+
+    from app.models import Tenant
+
+    uid = uuid4().hex[:5].upper()
+    ta, tb = Tenant(external_id=f"or-a-{uid}", name="A"), Tenant(external_id=f"or-b-{uid}", name="B")
+    db.add_all([ta, tb])
+    db.flush()
+    o1, o2, o3, c = f"ZO1{uid}", f"ZO2{uid}", f"ZO3{uid}", f"ZC{uid}"
+    db.add(Company(ticker=c, name=f"{c} Inc", exchange="NYSE", currency="USD",
+                   company_type="research_candidate", valuation_model="unassigned"))
+    db.add_all([
+        WatchItem(symbol=o1.lower(), company="Orfana Uno", tenant_id=ta.id),
+        WatchItem(symbol=o2, company=None, tenant_id=ta.id),
+        WatchItem(symbol=c, company=c, tenant_id=ta.id),
+        WatchItem(symbol=o3, company="De B", tenant_id=tb.id),
+        # simbolo en minusculas de una empresa que SI tiene ficha: no es huerfano (no se etiqueta "sin ficha")
+        WatchItem(symbol=c.lower(), company="x", tenant_id=ta.id),
+    ])
+    for t in (o1, o2, o3, c):
+        db.add(EarningsDate(ticker=t, event_date=date(2026, 11, 5), session="after_market", confirmed=True,
+                            source="nasdaq+yahoo", source_label="NASDAQ+Yahoo", fetched_at=datetime(2026, 10, 19, 6, tzinfo=UTC)))
+    db.commit()
+    return ta, tb, o1, o2, o3, c
+
+
+def test_calendar_includes_watchlist_symbols_without_company_and_warns():
+    from app.services.earnings_dates_service import watch_symbols_without_company
+
+    init_db()
+    db = SessionLocal()
+    try:
+        ta, tb, o1, o2, o3, c = _orphan_setup(db)
+        db.info["tenant_id"] = ta.id
+        now = datetime(2026, 10, 19, 12, tzinfo=UTC)
+        out = followed_calendar(db, date(2026, 10, 19), date(2026, 11, 30), now=now)
+        events = {e["ticker"]: e for d in out["days"] for e in d["events"]}
+        assert set(events) == {o1, o2, c}
+        assert events[o2]["company"] == o2 and events[o2]["company_missing"] is True  # sin etiqueta: el simbolo, nunca un nombre inventado
+        assert events[o1]["company_missing"] is True and events[o1]["company"] == "Orfana Uno"
+        assert events[o1]["exchange"] is None and events[o1]["origin"] == "watchlist"
+        assert events[c]["company_missing"] is False and events[c]["exchange"] == "NYSE"
+        assert out["without_company"] == sorted([o1, o2])
+        assert out["without_date_in_range"] == []
+        assert watch_symbols_without_company(db) == {o1: "Orfana Uno", o2: None}
+        assert out["followed_count"] == 3
+        # sin etiqueta del usuario, el simbolo hace de nombre; nunca un nombre inventado
+        wl = followed_calendar(db, date(2026, 10, 19), date(2026, 11, 30), now=now, scope="watchlist")
+        assert wl["without_company"] == sorted([o1, o2]) and wl["followed_count"] == 3
+    finally:
+        db.rollback()
+        db.close()
+
+
+def test_calendar_without_company_is_isolated_between_tenants_and_creates_no_stub():
+    from app.services.earnings_dates_service import watch_symbols_without_company
+
+    init_db()
+    db = SessionLocal()
+    try:
+        ta, tb, o1, o2, o3, c = _orphan_setup(db)
+        now = datetime(2026, 10, 19, 12, tzinfo=UTC)
+        db.info["tenant_id"] = tb.id
+        # Capa explicita: sin el listener ORM que ya filtra por tenant, tenant_filters debe bastar por si sola.
+        from sqlalchemy import event
+        from sqlalchemy.orm import Session
+
+        from app.core.database import _scope_tenant_queries
+
+        event.remove(Session, "do_orm_execute", _scope_tenant_queries)
+        try:
+            out = followed_calendar(db, date(2026, 10, 19), date(2026, 11, 30), now=now)
+            listed = watch_symbols_without_company(db)
+        finally:
+            event.listen(Session, "do_orm_execute", _scope_tenant_queries)
+        events = {e["ticker"] for d in out["days"] for e in d["events"]}
+        assert listed == {o3: "De B"}
+        assert events == {o3} and out["without_company"] == [o3] and out["followed_count"] == 1
+        assert o1 not in out["without_company"] and o2 not in out["without_company"]
+        # lectura pura: ningun Company nuevo para los huerfanos
+        assert db.scalar(select(Company).where(Company.ticker.in_([o1, o2, o3]))) is None
+    finally:
+        db.rollback()
+        db.close()
