@@ -184,13 +184,83 @@ def test_method_and_basis_declared(db):
     assert payload["evaluated"] == [] and payload["not_evaluable"] == []
 
 
-def test_stale_policy_is_flagged_not_hidden(db):
+def test_stale_policy_rows_count_as_history_but_never_aggregate(db):
+    # Misma regla que MoatService.read(): comparable = trace.method == SCORE_VERSION.
+    # Solo-V1: historia visible (assessed, versions), pero NO entra en el
+    # ranking evaluado ni aporta un 0: va a not_evaluable con motivo de política.
     company = _company(db, "OLD")
     _assessment(db, company.id, "brand", strength=50, method="MOAT_EVIDENCE_V1")
     payload = MoatRankingService().ranking(db)
-    entry = _entry(payload, "OLD")
+    assert payload["evaluated"] == []
+    entry = _entry(payload, "OLD", "not_evaluable")
+    assert "aggregate" not in entry
+    assert entry["assessed_categories"] == 1
     assert entry["score_versions"] == ["MOAT_EVIDENCE_V1"]
     assert entry["current_policy_only"] is False
+    assert "política antigua" in entry["reason"]
+
+
+def test_mixed_policies_aggregate_only_the_current_one(db):
+    company = _company(db, "MIX")
+    _assessment(db, company.id, "brand", strength=80, confidence=1.0)  # V2 vigente
+    _assessment(db, company.id, "scale", strength=10, method="MOAT_EVIDENCE_V1")  # vieja
+    payload = MoatRankingService().ranking(db)
+    entry = _entry(payload, "MIX")
+    # Si la fila V1 agregara, la media bajaría de 80. Mutante: quitar el
+    # filtro de política -> rojo.
+    assert entry["aggregate"] == 80
+    assert entry["evaluated_categories"] == 1
+    assert entry["assessed_categories"] == 2
+    assert entry["score_versions"] == ["MOAT_EVIDENCE_V1", SCORE_VERSION]
+    assert entry["current_policy_only"] is False
+
+
+def test_evaluated_row_without_strength_never_enters_the_aggregate(db):
+    # Guard de cobertura viva: una fila evaluada sin strength no agrega ni es 0.
+    # La columna es NOT NULL, así que el caso se fuerza con filas stub.
+    from types import SimpleNamespace
+
+    company = SimpleNamespace(
+        id=999, ticker="NOST", name="No Strength", sector="Tech",
+        domicile_country=None, factor_tags=[],
+    )
+    row = SimpleNamespace(
+        moat_type="brand", status="evidence_backed", strength=None,
+        trend="stable", persistence="high", confidence=0.9,
+        assessment_trace={"method": SCORE_VERSION},
+    )
+
+    class FakeDb:
+        info: dict = {}
+
+        def execute(self, _stmt):
+            return SimpleNamespace(all=lambda: [(row, company)])
+
+    payload = MoatRankingService().ranking(FakeDb())
+    assert payload["evaluated"] == []
+    entry = _entry(payload, "NOST", "not_evaluable")
+    assert "aggregate" not in entry
+
+
+def test_min_confidence_boundary_is_inclusive(db):
+    company = _company(db, "EDGE")
+    _assessment(db, company.id, "brand", strength=80, confidence=0.5)
+    payload = MoatRankingService().ranking(db, min_confidence=0.5)
+    # 0.5 NO es < 0.5: la categoría entra (borde inclusivo).
+    assert _entry(payload, "EDGE")["aggregate"] == 80
+    payload2 = MoatRankingService().ranking(db, min_confidence=0.5001)
+    assert payload2["evaluated"] == []
+    assert _entry(payload2, "EDGE", "not_evaluable")
+
+
+def test_ticker_tiebreak_with_non_alphabetical_insertion(db):
+    zzz = _company(db, "ZZZ")
+    aaa = _company(db, "AAA")
+    _assessment(db, zzz.id, "brand", strength=60)  # insertado primero
+    _assessment(db, aaa.id, "brand", strength=60)
+    payload = MoatRankingService().ranking(db)
+    # Mismo agregado y mismo nº de categorías: desempate por ticker, no por inserción.
+    assert [item["ticker"] for item in payload["evaluated"]] == ["AAA", "ZZZ"]
 
 
 def test_tenant_predicate_is_explicit_in_the_ranking_statement(db):
