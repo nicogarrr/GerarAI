@@ -8,6 +8,18 @@ vi.mock('@/lib/actions/alerts.actions', () => ({
     getRecentTriggeredAlerts: vi.fn(async () => []),
 }));
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: vi.fn(async () => null) }));
+vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
+    fetchAlertsOverview: async () => {
+        const alerts = await import('@/lib/actions/alerts.actions');
+        const telegram = await import('@/lib/actions/telegram.actions');
+        const [result, telegramStatus, recent] = await Promise.all([
+            alerts.getUserAlertsResult(),
+            telegram.getTelegramStatus().catch(() => null),
+            alerts.getRecentTriggeredAlerts(10).catch(() => []),
+        ]);
+        return { result, telegramStatus, recent };
+    },
+}));
 vi.mock('@/lib/actions/research.actions', () => ({ reviewResearchExpectations: vi.fn() }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Símbolo" /> }));
 import AlertsManager from '@/components/alerts/AlertsManager';

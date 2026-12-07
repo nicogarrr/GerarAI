@@ -32,6 +32,13 @@ vi.mock('@/lib/actions/telegram.actions', () => ({
     getTelegramSubscriptions: api.getTelegramSubscriptions,
     setTelegramSubscription: api.setTelegramSubscription,
 }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
+    fetchDeliveryChannels: async () => ({
+        telegramSubs: await api.getTelegramSubscriptions().catch(() => null),
+        emailStatus: await api.getEmailAlertStatus().catch(() => null),
+        pushStatus: await api.getPushStatus().catch(() => null),
+    }),
+}));
 vi.mock('@/lib/pwa/platform', () => ({
     isIos: () => false,
     isStandalone: () => false,
