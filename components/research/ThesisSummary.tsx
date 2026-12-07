@@ -3,12 +3,16 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { cleanThesisText } from '@/lib/research/thesis-text';
 import { thesisIsPublic } from '@/lib/research/thesis-publication';
+import { isCashBurn } from '@/lib/research/cash-burn';
 
 export type ThesisTextVersion = { status: string; version: number; created_at?: string | null; executive_summary?: string | null; shared?: boolean };
 
 /** Publication alone does not establish that persisted valuation prose is usable.
  * Uses the shared published-only rule, matching the research page. */
 export function canShowThesisText(thesis: ThesisTextVersion, model: { publishable: boolean } | null | undefined): boolean {
+  // Quema de caja: el resumen ES el veredicto del motor (dato reportado, sin cifras de valoración),
+  // así que no depende de que el modelo sea publicable ni de que la tesis esté publicada.
+  if (isCashBurn(thesis.status)) return true;
   if (thesisIsPublic(thesis.status)) {
     // Una tesis publicada por otro tenant ya pasó la puerta con SU modelo; el
     // workspace actual no tiene por qué conservar una copia. Solo se retiene

@@ -1,5 +1,7 @@
 // @ts-expect-error Node strip-types requires the explicit TS extension.
 import { thesisIsPublic } from './thesis-publication.ts';
+// @ts-expect-error Node strip-types requires the explicit TS extension.
+import { isCashBurn } from './cash-burn.ts';
 // @ts-expect-error TS5097: node --test (--experimental-strip-types) necesita la extensión.
 import { t as esT, type TranslationKey, type TranslationVars } from '../i18n/t.ts';
 
@@ -7,6 +9,8 @@ import { t as esT, type TranslationKey, type TranslationVars } from '../i18n/t.t
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 
 export const NOT_VALUABLE = 'No valorable / falta evidencia';
+/** Veredicto, no hueco: la empresa quema caja y el motor no publica rango. */
+export const CASH_BURN_VERDICT = 'cash_burn_verdict';
 
 export type ResearchValuabilitySnapshot = {
   latest_thesis?: { status: string; rating?: string | null } | null;
@@ -22,6 +26,7 @@ const PUBLISHED_VALUATION_STATUSES = new Set(['ok', 'partial']);
 export function researchValuability(snapshot: ResearchValuabilitySnapshot): string {
   const thesis = snapshot.latest_thesis;
   const model = snapshot.model_summary;
+  if (isCashBurn(thesis?.status) || isCashBurn(snapshot.valuation_summary?.status)) return CASH_BURN_VERDICT;
   // 'missing_mandatory_drivers' ya no bloquea (27/10/2026): un KPI operativo sin
   // dato se declara «sin dato (motivo)» y no impide valorar con los inputs centrales.
   if (!thesis || !model || BLOCKED_LAYER_STATUSES.has(thesis.status) || BLOCKED_LAYER_STATUSES.has(model.status) ||
@@ -41,6 +46,7 @@ export function researchValuability(snapshot: ResearchValuabilitySnapshot): stri
  */
 export type ResearchValuabilityReason =
   | 'valuable'
+  | 'cash_burn'
   | 'no_thesis'
   | 'thesis_not_published'
   | 'no_model'
@@ -52,6 +58,7 @@ export type ResearchNotValuableReason = Exclude<ResearchValuabilityReason, 'valu
 
 export function researchValuabilityReason(snapshot: ResearchValuabilitySnapshot): ResearchValuabilityReason {
   const thesis = snapshot.latest_thesis;
+  if (isCashBurn(thesis?.status) || isCashBurn(snapshot.valuation_summary?.status)) return 'cash_burn';
   if (!thesis) return 'no_thesis';
   if (!thesisIsPublic(thesis.status)) return 'thesis_not_published';
   const model = snapshot.model_summary;
@@ -66,6 +73,7 @@ export function researchValuabilityReason(snapshot: ResearchValuabilitySnapshot)
 /** Texto visible del motivo exacto en el idioma elegido. */
 export function researchValuabilityReasonLabel(reason: ResearchNotValuableReason, ti: TiFn = esT): string {
   switch (reason) {
+    case 'cash_burn': return ti('research.valuability.cashBurn');
     case 'no_thesis': return ti('research.valuability.noThesis');
     case 'thesis_not_published': return ti('research.valuability.thesisNotPublished');
     case 'no_model': return ti('research.valuability.noModel');
@@ -78,6 +86,7 @@ export function researchValuabilityReasonLabel(reason: ResearchNotValuableReason
 /** Texto visible del aviso de valorabilidad en el idioma elegido. */
 export function researchValuabilityLabel(value: string, ti: TiFn = esT): string {
   if (value === NOT_VALUABLE) return ti('research.valuability.notValuable');
+  if (value === CASH_BURN_VERDICT) return ti('research.valuability.cashBurn');
   if (value === 'Revisar tesis y supuestos') return ti('research.valuability.review');
   return value;
 }

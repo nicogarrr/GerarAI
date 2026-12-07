@@ -5,9 +5,12 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { RATING_KEYS } from '@/lib/research/rating-keys';
 import { canShowThesisText, type ThesisTextVersion } from '@/components/research/ThesisSummary';
+import CashBurnVerdict from '@/components/research/CashBurnVerdict';
+import { cashBurnEvidenceFromThesis, isCashBurn } from '@/lib/research/cash-burn';
 
 type DecisionThesis = ThesisTextVersion & {
   rating?: string | null;
+  valuation_basis?: unknown;
   current_price?: string | null;
   expected_value?: string | null;
   base_value?: string | null;
@@ -64,6 +67,14 @@ export function ThesisDecisionCard({
   livePrice?: { price: number; currency: string } | null;
 }) {
   if (!canShowThesisText(thesis, model)) return null;
+  // Quema de caja: veredicto del motor. Aunque la fila traiga valor esperado, margen o rating, no se pintan.
+  if (isCashBurn(thesis.status)) {
+    return (
+      <div className="mt-4" data-testid="thesis-decision-cash-burn">
+        <CashBurnVerdict evidence={cashBurnEvidenceFromThesis(thesis)} headingAs="h3" locale={locale} ticker={ticker ?? ''} />
+      </div>
+    );
+  }
   const t = createTranslator(locale);
   const fmt = createFormatters(locale);
   const money = (value: string | null | undefined) => {

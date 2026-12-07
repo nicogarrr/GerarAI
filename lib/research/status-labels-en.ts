@@ -30,6 +30,7 @@ export const STATUS_LABELS_EN: Record<string, string> = {
   missing: 'missing',
   blocked: 'blocked',
   insufficient_data: 'insufficient data',
+  quema_de_caja: 'cash burn',
   positive: 'positive',
   negative: 'negative',
   neutral: 'neutral',

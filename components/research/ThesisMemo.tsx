@@ -10,6 +10,8 @@ import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { RATING_KEYS } from '@/lib/research/rating-keys';
+import CashBurnVerdict from '@/components/research/CashBurnVerdict';
+import { cashBurnEvidenceFromThesis, isCashBurn } from '@/lib/research/cash-burn';
 import { PROVENANCE_GROUPS, provenanceBasis, provenanceGroup } from '@/lib/research/provenance-groups';
 import { isVerifiedOficial, provenanceUrls } from '@/lib/research/provenance-item';
 import { capitalizeLabel, formatProvenanceValue } from '@/lib/research/provenance-format';
@@ -85,6 +87,7 @@ const STATUS_KEYS: Record<string, TranslationKey> = {
   approved: 'research.memo.statusApproved', published: 'research.memo.statusPublished', rejected: 'research.memo.statusRejected',
   stale: 'research.memo.statusStale', draft_failed_audit: 'research.memo.statusDraftFailedAudit',
   changes_requested: 'research.memo.statusChangesRequested', insufficient_data: 'research.memo.insufficientData',
+  quema_de_caja: 'research.cashBurn.badge',
 };
 
 const CATALYST_TIME_KEYS: Record<string, TranslationKey> = {
@@ -271,7 +274,9 @@ export default function ThesisMemo({
   const t = createTranslator(locale);
   const { formatGeneratedDate, formatPercent, formatUserDate } = createFormatters(locale);
   const modelBlocked = model?.publishable !== true;
-  const hideFigures = !canShowThesisText(thesis, model);
+  // Quema de caja es un veredicto (no un hueco): se pinta su bloque propio y no hay cifras de valoración.
+  const cashBurn = isCashBurn(thesis.status);
+  const hideFigures = cashBurn || !canShowThesisText(thesis, model);
   const withheldReason = modelBlocked ? model?.publishable === false ? t('research.memo.withheldNotPublishable') : t('research.memo.withheldUnverified') : t('research.memo.withheldNotPublished');
   const probabilities = thesis.scenario_probabilities ?? {};
   // Missing provenance stays unknown even against an older backend returning raw margin.
@@ -291,7 +296,7 @@ export default function ThesisMemo({
     locale,
   );
   const generatedLabel = formatGeneratedDate(thesis.created_at);
-  const ratingBadge = modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumLabel(RATING_LABELS, thesis.rating);
+  const ratingBadge = cashBurn ? t('research.cashBurn.badge') : modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumLabel(RATING_LABELS, thesis.rating);
   const statusBadge = keyedLabel(t, STATUS_KEYS, thesis.status) ?? enumLabel(STATUS_LABELS, thesis.status);
 
   return (
@@ -322,7 +327,7 @@ export default function ThesisMemo({
         <p role="status" className="rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
           {t('research.memo.finalPending')}
         </p>
-      ) : thesis.status !== 'published' && thesis.status !== 'approved' && thesis.status !== 'insufficient_data' ? (
+      ) : thesis.status !== 'published' && thesis.status !== 'approved' && thesis.status !== 'insufficient_data' && !cashBurn ? (
         <p role="status" className="rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
           {t('research.memo.draftReview')}
         </p>
@@ -340,7 +345,7 @@ export default function ThesisMemo({
         </div>
       ) : null}
 
-      {thesis.missing_inputs && thesis.missing_inputs.length > 0 ? (
+      {!cashBurn && thesis.missing_inputs && thesis.missing_inputs.length > 0 ? (
         <section className="rounded-lg border border-amber-800/60 p-4">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-200">
             {t('research.memo.missingTitle')}
@@ -374,13 +379,16 @@ export default function ThesisMemo({
           (precio del modelo, bear/base/bull, valor esperado y margen) antes que
           la tabla de procedencia y la narrativa larga; en móvil quedaban a
           varias pantallas de scroll. */}
-      {hideFigures ? (
+      {cashBurn ? (
+        <CashBurnVerdict evidence={cashBurnEvidenceFromThesis(thesis)} headingAs="h3" locale={locale} ticker={ticker ?? ''} />
+      ) : hideFigures ? (
         <aside role="note" className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
           {generatedLabel ? t('research.memo.withheldArchivedDated', { version: thesis.version, date: generatedLabel, reason: withheldReason }) : t('research.memo.withheldArchivedUndated', { version: thesis.version, reason: withheldReason })}
           {' '}{t('research.memo.withheldArchivedNote')}
         </aside>
       ) : <p className="text-sm leading-6 text-gray-300">{cleanThesisText(thesis.executive_summary)}</p>}
 
+      {cashBurn ? null : (
       <section>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           {t('research.memo.scenarios')}
@@ -437,6 +445,7 @@ export default function ThesisMemo({
         )}
         {hideFigures ? null : <ScenarioAssumptions />}
       </section>
+      )}
 
       {!hideFigures && thesis.narrative_sections && thesis.narrative_sections.length > 0 ? (
         <section

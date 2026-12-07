@@ -11,4 +11,5 @@ export const RATING_KEYS: Record<string, TranslationKey> = {
   sell: 'research.memo.ratingSell', avoid: 'research.memo.ratingAvoid', watch: 'research.memo.ratingWatch',
   attractive: 'research.memo.ratingAttractive', expensive: 'research.memo.ratingExpensive',
   incomplete_price: 'research.memo.ratingIncompletePrice', blocked: 'research.memo.ratingBlocked', insufficient_data: 'research.memo.insufficientData',
+  quema_de_caja: 'research.cashBurn.badge',
 };

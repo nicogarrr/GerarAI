@@ -101,6 +101,7 @@ const RATING_KEYS = {
     incomplete_price: 'research.rating.incompletePrice',
     blocked: 'research.rating.blocked',
     insufficient_data: 'research.rating.insufficientData',
+    quema_de_caja: 'research.cashBurn.badge',
 } as const;
 
 const SORT_OPTIONS = [

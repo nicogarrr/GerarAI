@@ -5,6 +5,8 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { RATING_KEYS } from '@/lib/research/rating-keys';
 import { canShowThesisText, WithheldThesisText } from '@/components/research/ThesisSummary';
+import CashBurnVerdict from '@/components/research/CashBurnVerdict';
+import { cashBurnEvidenceFromThesis, isCashBurn } from '@/lib/research/cash-burn';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HistoryBackLink } from '@/components/common/HistoryBackLink';
@@ -84,6 +86,7 @@ const STATUS_KEYS: Record<string, TranslationKey> = {
   approved: 'research.memo.statusApproved', published: 'research.memo.statusPublished', rejected: 'research.memo.statusRejected',
   stale: 'research.memo.statusStale', draft_failed_audit: 'research.memo.statusDraftFailedAudit',
   superseded: 'research.thesisDoc.statusSuperseded', insufficient_data: 'research.memo.insufficientData',
+  quema_de_caja: 'research.cashBurn.badge',
   changes_requested: 'research.memo.statusChangesRequested',
 };
 
@@ -95,11 +98,13 @@ const PROVENANCE_GROUP_KEYS: Record<string, TranslationKey> = {
 /** En español, los mapas de arriba tal cual; en inglés, las claves del memo. */
 function statusLabel(status: string | null | undefined, t: TranslateFn, locale: Locale): string {
   if (!status) return t('research.thesisDoc.statusUnknown');
+  if (isCashBurn(status)) return t('research.cashBurn.badge');
   if (locale === 'en') return Object.hasOwn(STATUS_KEYS, status) ? t(STATUS_KEYS[status]) : t('research.thesisDoc.statusUnknown');
   return STATUS_LABELS[status] ?? 'desconocido';
 }
 
 function ratingLabel(rating: string, t: TranslateFn, locale: Locale): string {
+  if (isCashBurn(rating)) return t('research.cashBurn.badge');
   if (locale === 'en') return Object.hasOwn(RATING_KEYS, rating) ? t(RATING_KEYS[rating]) : rating.replaceAll('_', ' ');
   return RATING_LABELS[rating] ?? rating;
 }
@@ -409,6 +414,11 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               title={t('research.thesisDoc.loadFailedTitle', { ticker })}
               titleAs="h1"
             />
+          </div>
+        ) : !published && latest && isCashBurn(latest.status) ? (
+          <div className="mt-10 max-w-[40rem] space-y-4">
+            <h1 className="text-3xl text-gray-50">{ticker} · {name}</h1>
+            <CashBurnVerdict evidence={cashBurnEvidenceFromThesis(latest)} locale={locale} ticker={ticker} />
           </div>
         ) : !published ? (
           <div className="mt-10">
