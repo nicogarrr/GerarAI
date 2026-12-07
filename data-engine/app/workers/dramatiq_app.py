@@ -5329,7 +5329,7 @@ def collect_analyst_estimates(
             # siguiente tick (status "partial": el coalescer no marca fresco).
             deadline = Deadline(COLLECT_ESTIMATES_BUDGET_SECONDS)
             skipped = 0
-            from app.services.analyst_press_estimates import order_by_oldest_refresh
+            from app.services.analyst_press_estimates import order_by_oldest_refresh, record_collect_failure
 
             companies = db.scalars(select(Company).where(Company.ticker.in_(symbols or ["-"]))).all()
             for company in order_by_oldest_refresh(db, tenant_id, list(companies)):
@@ -5337,8 +5337,9 @@ def collect_analyst_estimates(
                     skipped += 1
                     continue
                 try:
-                    with db.begin_nested():
-                        res = refresh_press_estimates(db, company, tenant_id, max_articles=15, timeout=120.0)
+                    # Sin savepoint: refresh_press_estimates y ensure_backfill liberan la
+                    # transaccion antes de su red (EV-5007); el except hace rollback.
+                    res = refresh_press_estimates(db, company, tenant_id, max_articles=15, timeout=120.0)
                     db.commit()
                     done[company.ticker] = len(res.get("stored") or [])
                     # Historial de la guía desde 8-K antiguos (una vez) y foto diaria del consenso
@@ -5347,13 +5348,18 @@ def collect_analyst_estimates(
                     from app.services.guidance_backfill import ensure_backfill
                     from app.services.own_consensus import build_company_consensus
 
-                    with db.begin_nested():
-                        ensure_backfill(db, company, tenant_id)
-                        freeze_consensus(db, company, tenant_id, build_company_consensus(db, company, tenant_id))
+                    ensure_backfill(db, company, tenant_id)
+                    freeze_consensus(db, company, tenant_id, build_company_consensus(db, company, tenant_id))
                     db.commit()
                 except Exception as exc:  # noqa: BLE001 - una empresa no para a las demás
                     db.rollback()
                     done[company.ticker] = type(exc).__name__
+                    # Backoff: no queda primera para siempre en el orden de la proxima corrida.
+                    try:
+                        record_collect_failure(db, company, tenant_id, exc)
+                        db.commit()
+                    except Exception:  # noqa: BLE001 - la marca es best-effort
+                        db.rollback()
             if deadline.truncated:
                 return {"actor": "collect_analyst_estimates", "status": "partial", "stored": done,
                         "truncated": True, "skipped_companies": skipped}

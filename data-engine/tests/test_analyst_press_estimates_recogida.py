@@ -36,6 +36,12 @@ class _DB:
     def add(self, row):
         self.added.append(row)
 
+    def in_transaction(self):
+        return False
+
+    def in_nested_transaction(self):
+        return False
+
 
 @pytest.mark.parametrize(
     "rows,stale",
