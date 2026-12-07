@@ -94,7 +94,21 @@ describe('GET /api/home/watchlist', () => {
         h.getHomeWatchlistPreview.mockResolvedValue({ unavailable: false, total: 7, items: [{ symbol: 'AAPL' }] });
         const res = await watchlistGET(req('/api/home/watchlist?limit=5'));
         expect(await res.json()).toEqual({ data: { unavailable: false, total: 7, items: [{ symbol: 'AAPL' }] }, error: null });
-        expect(h.getHomeWatchlistPreview).toHaveBeenCalledWith(5);
+        expect(h.getHomeWatchlistPreview).toHaveBeenCalledWith(5, expect.objectContaining({ measure: expect.any(Function) }));
+    });
+
+    it('Server-Timing lleva las sub-lecturas que anota la acción, sin tocar el cuerpo', async () => {
+        h.getHomeWatchlistPreview.mockImplementation(async (_limit: number, timer: { measure: <T>(n: string, f: () => Promise<T>) => Promise<T> }) => {
+            await timer.measure('basics', async () => null);
+            await timer.measure('quote-0', async () => null);
+            return { unavailable: false, total: 0, items: [] };
+        });
+        const res = await watchlistGET(req('/api/home/watchlist?limit=3'));
+        const header = res.headers.get('Server-Timing') ?? '';
+        expect(header).toMatch(/auth;dur=[\d.]+/);
+        expect(header).toMatch(/basics;dur=[\d.]+/);
+        expect(header).toMatch(/quote-0;dur=[\d.]+/);
+        expect(await res.json()).toEqual({ data: { unavailable: false, total: 0, items: [] }, error: null });
     });
 
     it('limit fuera de rango o inválido cae al tope por defecto', async () => {
