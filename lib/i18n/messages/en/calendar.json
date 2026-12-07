@@ -217,6 +217,19 @@
     "pagerAria": "Pagination",
     "pagerPrev": "Previous",
     "pagerNext": "Next",
-    "pagerPage": "Page {page} of {pages}"
+    "pagerPage": "Page {page} of {pages}",
+    "eurostatTitle": "Euro area: unemployment and GDP",
+    "eurostatNote": "Eurostat data. If Eurostat does not publish a figure or the data is out of date, we say so and do not fill it in.",
+    "eurostatSource": "Source: Eurostat",
+    "eurostatPeriod": "Data for {period}",
+    "eurostatUpdated": "Updated by Eurostat on {date}",
+    "eurostatUnavailable": "No Eurostat data right now. No figure is shown.",
+    "eurostatNoValue": "Eurostat publishes no value for this period. No figure is shown.",
+    "eurostatStale": "Out-of-date data: the latest published period is {period}.",
+    "eurostatParo": "Unemployment rate, euro area",
+    "eurostatParoUnit": "% of the labour force",
+    "eurostatPib": "GDP, euro area (quarterly change)",
+    "eurostatPibUnit": "% on the previous quarter",
+    "eurostatQuarter": "Q{quarter} {year}"
   }
 }

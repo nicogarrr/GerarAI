@@ -11,9 +11,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const getMacroEvents = vi.fn();
 const getEightKDigest = vi.fn();
+const getEurostatIndicators = vi.fn();
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
+    getEurostatIndicators: (...a: unknown[]) => getEurostatIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -37,6 +39,8 @@ const excerptItem = { code: '2.02', title: 'Results', excerpts: [{ chunk_id: 'c1
 beforeEach(() => {
     getMacroEvents.mockReset();
     getEightKDigest.mockReset();
+    getEurostatIndicators.mockReset();
+    getEurostatIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
     getEightKDigest.mockResolvedValue(digestOk());
 });
@@ -103,5 +107,27 @@ describe('página de calendario macro y 8-K', () => {
         getEightKDigest.mockRejectedValue(new Error('ECONNREFUSED'));
         render(await MacroCalendarPage({ searchParams: params() }));
         expect(screen.getByText('backend caído')).toBeInTheDocument();
+    });
+
+    it('Eurostat caido no tumba la pagina: avisa en su bloque y el resto sigue', async () => {
+        getEurostatIndicators.mockRejectedValue(new Error('boom'));
+        render(await MacroCalendarPage({ searchParams: params() }));
+        expect(screen.getByRole('heading', { name: 'Área euro: paro y PIB' })).toBeInTheDocument();
+        expect(screen.getByText('Sin datos de Eurostat ahora mismo. No se muestra ninguna cifra.')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Próximos eventos macro' })).toBeInTheDocument();
+    });
+
+    it('Eurostat con datos: cifra, periodo y fuente visibles', async () => {
+        getEurostatIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'paro_area_euro', nombre: 'x', unidad: 'x', fuente: 'Eurostat', fuente_url: 'https://ec.europa.eu/eurostat/x',
+                territorio: 'EA21', actualizado: '2026-12-02', valor: 6.6, periodo: '2026-10', periodo_texto: 'x', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('6,6 %');
+        expect(container.textContent).toContain('Dato de octubre de 2026');
+        expect(screen.getByRole('link', { name: 'Fuente: Eurostat' })).toHaveAttribute('href', 'https://ec.europa.eu/eurostat/x');
     });
 });

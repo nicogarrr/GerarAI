@@ -78,3 +78,31 @@ export async function getEightKDigest(page = 1): Promise<EightKDigest> {
     await requireAuthenticatedUser();
     return researchRequest<EightKDigest>(`/api/macro-calendar/8k?page=${page}&page_size=5`);
 }
+
+export type EurostatIndicator = {
+    id: 'paro_area_euro' | 'pib_area_euro';
+    nombre: string;
+    unidad: string;
+    fuente: 'Eurostat';
+    fuente_url: string;
+    territorio: string | null;
+    /** Fecha (YYYY-MM-DD) de la última actualización del dataset en Eurostat. */
+    actualizado: string | null;
+    valor: number | null;
+    /** "2026-10" (mensual) o "2026-Q3" (trimestral), tal como lo publica Eurostat. */
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type EurostatIndicatorsResult = {
+    status: 'ok' | 'partial' | 'unavailable';
+    indicators: EurostatIndicator[];
+};
+
+/** GET /api/macro-calendar/eurostat: paro y PIB del área euro con fuente y fecha del dato. */
+export async function getEurostatIndicators(): Promise<EurostatIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<EurostatIndicatorsResult>('/api/macro-calendar/eurostat');
+}
