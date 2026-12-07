@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import BackendOffline from '@/components/system/BackendOffline';
+import { EurostatSection } from '@/components/calendar/EurostatIndicators';
 import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow';
 import {
     getEightKDigest,
+    getEurostatIndicators,
     getMacroEvents,
     type EightKDigest,
+    type EurostatIndicatorsResult,
     type MacroEventsResult,
 } from '@/lib/actions/macro-calendar.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
@@ -57,8 +60,14 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const k8Page = pageNumber(params.k8);
     let macro: MacroEventsResult;
     let digest: EightKDigest;
+    let eurostat: EurostatIndicatorsResult | null = null;
     try {
-        [macro, digest] = await Promise.all([getMacroEvents(macroPage), getEightKDigest(k8Page)]);
+        // Eurostat es opcional: si falla se avisa en su bloque, no se cae la pagina.
+        [macro, digest, eurostat] = await Promise.all([
+            getMacroEvents(macroPage),
+            getEightKDigest(k8Page),
+            getEurostatIndicators().catch(() => null),
+        ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature={ti('calendar.macro.offlineFeature')} retryHref="/macro-calendar" />;
@@ -100,6 +109,14 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 )}
                 <Pager page={macro.page} size={macro.page_size} total={macro.total} param="macro" other={k8Page} ti={ti} />
             </section>
+
+            <EurostatSection
+                data={eurostat}
+                ti={ti}
+                locale={f.locale}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
 
             <section aria-labelledby="k8-title">
                 <h2 id="k8-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.k8Title')}</h2>

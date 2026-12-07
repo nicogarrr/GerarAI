@@ -217,6 +217,19 @@
     "pagerAria": "Paginación",
     "pagerPrev": "Anterior",
     "pagerNext": "Siguiente",
-    "pagerPage": "Página {page} de {pages}"
+    "pagerPage": "Página {page} de {pages}",
+    "eurostatTitle": "Área euro: paro y PIB",
+    "eurostatNote": "Datos de Eurostat. Si Eurostat no publica una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "eurostatSource": "Fuente: Eurostat",
+    "eurostatPeriod": "Dato de {period}",
+    "eurostatUpdated": "Actualizado por Eurostat el {date}",
+    "eurostatUnavailable": "Sin datos de Eurostat ahora mismo. No se muestra ninguna cifra.",
+    "eurostatNoValue": "Eurostat no publica valor en este periodo. No se muestra ninguna cifra.",
+    "eurostatStale": "Dato desfasado: el último periodo publicado es {period}.",
+    "eurostatParo": "Tasa de paro, área euro",
+    "eurostatParoUnit": "% de la población activa",
+    "eurostatPib": "PIB, área euro (variación trimestral)",
+    "eurostatPibUnit": "% sobre el trimestre anterior",
+    "eurostatQuarter": "{quarter}.º trimestre de {year}"
   }
 }
