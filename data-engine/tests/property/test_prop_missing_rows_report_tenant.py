@@ -14,6 +14,7 @@ tenant sobre versiones ajenas), el informe de la sesion:
 Mutante que la rompe: quitar tenant_filters de la consulta de versiones o de
 la de filas: el aislamiento cae en cuanto el otro tenant tiene datos.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -35,23 +36,30 @@ def _one_price(db, company):
     db.add(MarketPrice(company_id=company.id, date=ISSUE, close=Decimal("100"), source="t"))
     db.flush()
 
+
 CREATED = datetime(ISSUE.year, ISSUE.month, ISSUE.day, 15, tzinfo=UTC)
 
 version_spec = st.fixed_dictionaries(
     {
-        "fair_value": st.booleans(),       # base_value presente o None
-        "own_row": st.booleans(),          # fila realized del PROPIO tenant
-        "other_row": st.booleans(),        # fila realized del OTRO tenant (trampa)
-        "with_prices": st.booleans(),      # empresa con o sin precios
+        "fair_value": st.booleans(),  # base_value presente o None
+        "own_row": st.booleans(),  # fila realized del PROPIO tenant
+        "other_row": st.booleans(),  # fila realized del OTRO tenant (trampa)
+        "with_prices": st.booleans(),  # empresa con o sin precios
     }
 )
 
 
 def _version(db, company, *, tenant, n, fair_value):
     v = ThesisVersion(
-        company_id=company.id, version=n, status="published", thesis_markdown="t", executive_summary="s",
-        base_value=Decimal("120") if fair_value else None, current_price=Decimal("100"),
-        created_at=CREATED, tenant_id=tenant,
+        company_id=company.id,
+        version=n,
+        status="published",
+        thesis_markdown="t",
+        executive_summary="s",
+        base_value=Decimal("120") if fair_value else None,
+        current_price=Decimal("100"),
+        created_at=CREATED,
+        tenant_id=tenant,
     )
     db.add(v)
     db.flush()
@@ -59,10 +67,16 @@ def _version(db, company, *, tenant, n, fair_value):
 
 
 def _row(db, v, *, tenant):
-    db.add(ThesisRealizedReturn(
-        company_id=v.company_id, ticker="OKK", thesis_version_id=v.id, thesis_version=v.version,
-        thesis_published_at=CREATED, tenant_id=tenant,
-    ))
+    db.add(
+        ThesisRealizedReturn(
+            company_id=v.company_id,
+            ticker="OKK",
+            thesis_version_id=v.id,
+            thesis_version=v.version,
+            thesis_published_at=CREATED,
+            tenant_id=tenant,
+        )
+    )
     db.flush()
 
 
@@ -109,9 +123,24 @@ def test_report_never_mixes_tenants(mine, theirs, session_tenant):
     # es decision de la implementacion, no se redefine aqui.
     expected_eligible = [v for v, s in own if s["fair_value"] and not s["own_row"]]
 
+    # Motivos EXACTOS por nombre (auditor 6): sin valor razonable ->
+    # sin_valor_razonable; elegible con precios -> elegible_pendiente;
+    # elegible sin precios -> empresa_sin_precios. Un renombre o intercambio
+    # de motivos rompe este assert.
+    expected_reasons: dict[str, int] = {}
+    for _v, s in own:
+        if s["own_row"]:
+            continue
+        if not s["fair_value"]:
+            reason = "sin_valor_razonable"
+        else:
+            reason = "elegible_pendiente" if s["with_prices"] else "empresa_sin_precios"
+        expected_reasons[reason] = expected_reasons.get(reason, 0) + 1
+
     assert rep["versiones"] == len(own)
     assert rep["versiones"] == rep["con_fila"] + rep["sin_fila"]
     assert sum(rep["por_motivo"].values()) == rep["sin_fila"]
+    assert rep["por_motivo"] == dict(sorted(expected_reasons.items())), "nombres o conteo de motivos"
     assert rep["con_fila"] == sum(1 for _v2, s in own if s["own_row"])
 
     ids = rep["ids_elegibles_sin_fila"]
@@ -119,3 +148,25 @@ def test_report_never_mixes_tenants(mine, theirs, session_tenant):
     assert len(ids) <= 50
     assert set(ids) == {v.id for v in expected_eligible[:50]}
     assert not (set(ids) & other_ids), "id del otro tenant en el informe"
+
+
+def test_eligible_ids_truncate_at_50():
+    # Mas de 50 versiones elegibles (auditor 6): la lista se trunca en [:50]
+    # con los ids MENORES (la consulta ordena por id) y el conteo de motivos
+    # sigue contando las 60.
+    db = _db()
+    company = _company(db, "OKK")
+    _one_price(db, company)
+    seeded = [_version(db, company, tenant=1, n=n, fair_value=True) for n in range(1, 61)]
+    db.commit()
+    db.info["tenant_id"] = 1
+
+    rep = missing_rows_report(db)
+
+    expected_ids = sorted(v.id for v in seeded)
+    assert rep["versiones"] == 60
+    assert rep["con_fila"] == 0
+    assert rep["sin_fila"] == 60
+    assert rep["por_motivo"] == {"elegible_pendiente": 60}
+    assert rep["ids_elegibles_sin_fila"] == expected_ids[:50]
+    assert len(rep["ids_elegibles_sin_fila"]) == 50
