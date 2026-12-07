@@ -14,6 +14,7 @@ import {
     setTelegramSubscription,
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
+import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 import { useT } from '@/lib/i18n/client';
@@ -31,16 +32,17 @@ export default function DeliveryChannelsPanel() {
     const [telegramError, setTelegramError] = useState<string | null>(null);
 
     const loadTelegram = useCallback(async () => {
-        if (typeof getTelegramSubscriptions !== 'function') {
-            setTelegramLoaded(true);
-            return;
-        }
+        // UNA GET compartida con correo y push (las tres lecturas en
+        // paralelo en el servidor) en vez de una action de cliente por
+        // canal: se ejecutaban EN SERIE (medido en prod, 7-dic-2026).
         try {
-            const subs = await getTelegramSubscriptions();
+            const { telegramSubs: subs } = await fetchDeliveryChannels();
             if (Array.isArray(subs)) {
                 setTelegramSubs(subs);
+                setTelegramError(null);
+            } else {
+                setTelegramError(ti('alerts.deliveryChannels.telegramErrorLoad'));
             }
-            setTelegramError(null);
         } catch {
             setTelegramError(ti('alerts.deliveryChannels.telegramErrorLoad'));
         } finally {

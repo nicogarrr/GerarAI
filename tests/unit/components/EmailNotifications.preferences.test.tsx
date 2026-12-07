@@ -5,6 +5,13 @@ vi.mock('@/lib/actions/email-alerts.actions', () => ({
     getEmailAlertStatus: vi.fn(),
     setEmailAlertPreference: vi.fn(),
 }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
+    fetchDeliveryChannels: async () => ({
+        telegramSubs: null,
+        emailStatus: await (await import('@/lib/actions/email-alerts.actions')).getEmailAlertStatus().catch(() => null),
+        pushStatus: null,
+    }),
+}));
 // Match useT's stable callback identity. A new function each render would
 // retrigger refresh's effect, consume queued statuses and erase write errors.
 const { translate } = vi.hoisted(() => ({ translate: (key: string) => key }));
