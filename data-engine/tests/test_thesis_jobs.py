@@ -4,7 +4,7 @@ failure classification, duplicate-delivery safety, status endpoint."""
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 import main
 from app.core.database import SessionLocal, init_db
@@ -1325,3 +1325,145 @@ def test_reconciler_cap_is_literal_24_and_stamps_finished_at(monkeypatch):
         assert stored.error_class == "RedispatchCapReached"
         assert stored.finished_at is not None
     assert len(sent) == 2  # alta + un reenvio (el del count=23); el de 24 no sale
+
+
+def _failing_send(run_id):
+    raise RuntimeError("broker down")
+
+
+def test_dispatch_failure_uses_ladder_and_caps_at_6(monkeypatch):
+    """Via de envio caida: cada fallo de dispatch sube dispatch_fail_count y
+    espera la MISMA escalera (5/10/20/40/80m); al llegar a 6 fallos el run
+    pasa a failed (DispatchFailedCapReached) con finished_at, en vez de
+    reintentar cada 5 min para siempre."""
+    import app.workers.dramatiq_app as workers
+
+    monkeypatch.setattr(workers.generate_thesis_job, "send", _failing_send)
+    db = SessionLocal()
+    run, created = jobs.enqueue_generation(db, "AAPL", False, None)
+    db.close()
+    assert run.status == "dispatch_failed"  # el alta ya intento y fallo (count 1)
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert (stored.input_payload or {}).get("dispatch_fail_count") == 1
+    # Antes de DISPATCH_RECHECK ni se considera; a los 6 min si (count 2).
+    _age_run(run.id, minutes_ago=4)
+    assert jobs.reconcile_thesis_dispatches()["dispatch_failed"] == 0
+    # Luego 10/20/40/80m: a los 11 (3), 21 (4), 41 (5) y 81 (6).
+    for minutes in (6, 11, 21, 41, 81):
+        _age_run(run.id, minutes_ago=minutes)
+        assert jobs.reconcile_thesis_dispatches()["dispatch_failed"] == 1
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert (stored.input_payload or {}).get("dispatch_fail_count") == 6
+        assert stored.status == "dispatch_failed"
+    # El septimo tick no reintenta: cap honesto con finished_at.
+    _age_run(run.id, minutes_ago=81)
+    assert jobs.reconcile_thesis_dispatches() == {"redispatched": 0, "dispatch_failed": 0}
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "failed"
+        assert stored.error_class == "DispatchFailedCapReached"
+        assert stored.finished_at is not None
+
+
+def test_transient_outage_recovers_within_ladder(monkeypatch):
+    """Caida transitoria corta (10 min, p.ej. Redis): el run se recupera solo
+    dentro de la escalera, sin intervencion y sin salirse de ella."""
+    import app.workers.dramatiq_app as workers
+
+    sent = []
+    monkeypatch.setattr(workers.generate_thesis_job, "send", _failing_send)
+    db = SessionLocal()
+    run, _ = jobs.enqueue_generation(db, "AAPL", False, None)
+    db.close()
+    # 10 minutos caido: falla el alta (count 1) y el primer reintento a los 5 min.
+    _age_run(run.id, minutes_ago=6)
+    assert jobs.reconcile_thesis_dispatches()["dispatch_failed"] == 1
+    with SessionLocal() as db:
+        assert (db.get(WorkflowRun, run.id).input_payload or {})["dispatch_fail_count"] == 2
+    # Vuelve el broker: a los 9 min aun NO reintenta (espera de 10 con count 2);
+    # a los 11 se recupera sellado y olvida los fallos.
+    monkeypatch.setattr(workers.generate_thesis_job, "send", sent.append)
+    _age_run(run.id, minutes_ago=9)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 0
+    _age_run(run.id, minutes_ago=11)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 1
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "queued"
+        assert "dispatch_fail_count" not in (stored.input_payload or {})
+        assert (stored.input_payload or {}).get("dispatch_sent_at")
+
+
+def test_capped_dispatch_failure_reenqueues_via_alta_without_duplicates(monkeypatch):
+    """Un run failed por cap se re-encola por la via normal (alta/sweep):
+    mismo run, finished_at limpio, escalera de fallos a cero, sin run nuevo
+    y sin despachos duplicados."""
+    import app.workers.dramatiq_app as workers
+
+    sent = []
+    monkeypatch.setattr(workers.generate_thesis_job, "send", _failing_send)
+    db = SessionLocal()
+    run, _ = jobs.enqueue_generation(db, "AAPL", False, None)
+    db.close()
+    for minutes in (6, 11, 21, 41, 81):
+        _age_run(run.id, minutes_ago=minutes)
+        jobs.reconcile_thesis_dispatches()
+    _age_run(run.id, minutes_ago=81)
+    jobs.reconcile_thesis_dispatches()
+    with SessionLocal() as db:
+        assert db.get(WorkflowRun, run.id).error_class == "DispatchFailedCapReached"
+        total_runs = db.scalar(select(func.count()).select_from(WorkflowRun))
+    # El broker vuelve y el usuario (o el sweep) reintenta por la via normal.
+    monkeypatch.setattr(workers.generate_thesis_job, "send", sent.append)
+    db = SessionLocal()
+    retry, created = jobs.enqueue_generation(db, "AAPL", False, None)
+    db.close()
+    assert created is False
+    assert retry.id == run.id
+    assert sent == [run.id]  # exactamente un despacho nuevo
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "queued"
+        assert stored.finished_at is None
+        assert stored.attempt == 2
+        assert "dispatch_fail_count" not in (stored.input_payload or {})
+        assert db.scalar(select(func.count()).select_from(WorkflowRun)) == total_runs
+
+
+def test_reenqueue_after_cap_with_broker_down_restarts_ladder(monkeypatch):
+    """Mata el mutante que quita fresh.pop en enqueue_generation: un run
+    capeado que se re-encola con el broker AUN caido vuelve a
+    dispatch_fail_count = 1 (escalera fresca), sigue dispatch_failed y el
+    siguiente tick REINTENTA en vez de caer a failed por el cap viejo."""
+    import app.workers.dramatiq_app as workers
+
+    monkeypatch.setattr(workers.generate_thesis_job, "send", _failing_send)
+    db = SessionLocal()
+    run, _ = jobs.enqueue_generation(db, "AAPL", False, None)
+    db.close()
+    for minutes in (6, 11, 21, 41, 81):
+        _age_run(run.id, minutes_ago=minutes)
+        jobs.reconcile_thesis_dispatches()
+    _age_run(run.id, minutes_ago=81)
+    jobs.reconcile_thesis_dispatches()
+    with SessionLocal() as db:
+        assert db.get(WorkflowRun, run.id).error_class == "DispatchFailedCapReached"
+    # Re-alta por la via normal con el broker AUN caido: el intento falla.
+    db = SessionLocal()
+    retry, created = jobs.enqueue_generation(db, "AAPL", False, None)
+    db.close()
+    assert created is False and retry.id == run.id
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "dispatch_failed"
+        assert (stored.input_payload or {}).get("dispatch_fail_count") == 1
+        assert stored.finished_at is None
+    # El siguiente tick NO cae a failed por el cap viejo: reintenta (count 2).
+    _age_run(run.id, minutes_ago=6)
+    assert jobs.reconcile_thesis_dispatches() == {"redispatched": 0, "dispatch_failed": 1}
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "dispatch_failed"
+        assert (stored.input_payload or {}).get("dispatch_fail_count") == 2
