@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.models.entities import Base, Company, ThesisVersion
+from app.models.entities import Base, Company, ThesisSection, ThesisVersion
 from app.services import thesis_approval_service as approval
 
 STATES = ["draft", "final", "insufficient_data", "draft_failed_audit", "changes_requested", "published"]
@@ -82,3 +82,25 @@ def test_approvable_thesis_follows_the_last_decision(start, seq):
     for decision in seq:
         _apply(db, thesis, decision)
     assert thesis.status == ("published" if seq[-1] == "approve" else "changes_requested")
+
+
+@pytest.mark.parametrize("start", sorted(BLOCKED))
+def test_reject_on_blocked_thesis_leaves_a_coherent_approval_trail(start):
+    db, thesis = _thesis(start)
+    approval.apply_approval_decision(db, thesis.id, "reject", via="api")
+    sections = db.query(ThesisSection).filter_by(thesis_version_id=thesis.id, section_key="approval").all()
+    assert len(sections) == 1
+    section = sections[0]
+    assert section.status == "changes_requested"
+    assert section.metadata_["state"] == "changes_requested"
+    assert section.metadata_["via"] == "api"
+    assert section.metadata_["decided_at"]
+    assert "Aprobación vía api: changes_requested." in section.body
+    db.refresh(thesis)
+    assert thesis.status == start  # el rechazo queda anotado, el estado no cambia
+    # Un approve posterior se rechaza y no escribe una seccion "approved".
+    with pytest.raises(ValueError):
+        approval.apply_approval_decision(db, thesis.id, "approve", via="api")
+    db.rollback()
+    db.refresh(section)
+    assert section.status == "changes_requested"
