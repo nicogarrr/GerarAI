@@ -128,6 +128,10 @@ _RISK = re.compile(
     r"\b(?:riesgos?|arriesgad\w*|expuest\w*|exposicion|concentrad\w*|concentracion|vulnerab\w*|"
     r"me preocupa\w*|drawdown|risk\w*)\b"
 )
+# «¿Dónde debería recortar posición?»: pregunta sobre la cartera y sus niveles DCA de recorte. Exige
+# además una palabra de cartera para no atrapar «recortar gastos» o «recorta la frase».
+_TRIM = re.compile(r"\brecort\w*\b")
+_TRIM_SCOPE = re.compile(r"\b(?:posicion\w*|acciones|accion|cartera|zona de recorte|dca)\b")
 _PLAN = re.compile(r"\b(?:aportacion\w*|aportar|plan de inversion|mi plan|cuanto (?:aporto|invierto|meto))\b")
 _THESES = re.compile(r"\b(?:mis tesis|tesis (?:activas|abiertas|vigentes)|invalidacion|invalida\w*)\b")
 _PORTFOLIO = re.compile(
@@ -156,7 +160,10 @@ def detect_personal_intent(question: str) -> PersonalIntent | None:
         kind = "barato"
     elif _WATCHLIST.search(text) and not concept:
         kind = "watchlist"
-    elif _RISK.search(text) and (personal or _PORTFOLIO.search(text)) and not concept:
+    elif (
+        (_RISK.search(text) and (personal or _PORTFOLIO.search(text)))
+        or (_TRIM.search(text) and _TRIM_SCOPE.search(text))
+    ) and not concept:
         kind = "riesgo"
     elif _PLAN.search(text) and not concept:
         kind = "plan"
