@@ -307,6 +307,13 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
             "tests/test_mutation_gaps_sale_simulation.py",
         ],
     ),
+    "tax_harvest_service": (
+        "app/services/tax_harvest_service.py",
+        [
+            "tests/test_mutation_gaps_tax_harvest.py",
+            "tests/test_taxes_routes.py",
+        ],
+    ),
     "paper_cost_service": (
         "app/services/paper_cost_service.py",
         [

@@ -134,3 +134,40 @@ def test_holdings_and_modelo720_endpoints_respond(env):
     r = client.get("/taxes/modelo720/2024/file")
     assert r.status_code == 200 and r.json().get("available") is False
     assert client.get("/taxes/modelo720/2024/thresholds").status_code == 200
+
+
+def test_harvest_year_out_of_range_is_400(env):
+    client, _ = env
+    assert client.get("/taxes/harvest/1999").status_code == 400
+    assert client.get("/taxes/harvest/2201").status_code == 400
+
+
+def test_harvest_passes_force_and_maps_value_error(env, monkeypatch):
+    client, _ = env
+    seen = {}
+
+    class Fake:
+        def scan(self, db, *, fiscal_year, force=False, today=None):
+            seen.update(fiscal_year=fiscal_year, force=force)
+            return {"available": True, "fiscal_year": fiscal_year}
+
+    monkeypatch.setattr(taxes, "TaxHarvestService", Fake)
+    r = client.get("/taxes/harvest/2026")
+    assert r.status_code == 200 and seen == {"fiscal_year": 2026, "force": False}
+    r = client.get("/taxes/harvest/2026?force=true")
+    assert r.status_code == 200 and seen == {"fiscal_year": 2026, "force": True}
+
+    class Boom:
+        def scan(self, *a, **k):
+            raise ValueError("no es el ejercicio en curso")
+
+    monkeypatch.setattr(taxes, "TaxHarvestService", Boom)
+    r = client.get("/taxes/harvest/2026")
+    assert r.status_code == 400 and r.json()["detail"] == "no es el ejercicio en curso"
+
+
+def test_harvest_get_does_not_persist(env):
+    client, factory = env
+    assert client.get("/taxes/harvest/2026").status_code in (200, 400)
+    with factory() as s:
+        assert s.query(TaxReport).count() == 0
