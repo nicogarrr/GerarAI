@@ -94,6 +94,11 @@ export default async function DiscoverMarketBlock() {
                     )}
                 </div>
             </div>
+            {indicesResult.error || moversResult.error ? (
+                <p className="mt-3 text-sm">
+                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.market.retry')}</a>
+                </p>
+            ) : null}
         </section>
     );
 }
