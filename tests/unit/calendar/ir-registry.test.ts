@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { IR_REGISTRY, callInstantUtc, irLinksFor, irLiveAssetFor, isAssetActive, isoDayOf, isRealIsoDay, type IrAsset, type IrAssetKind, type IrCall, type IrSectionLabelKey } from '@/lib/ir-registry';
+import { IR_REGISTRY, callInstantUtc, irLatestPastEventFor, irLinksFor, irLiveAssetFor, isAssetActive, isoDayOf, isRealIsoDay, type IrAsset, type IrAssetKind, type IrCall, type IrSectionLabelKey } from '@/lib/ir-registry';
 
 const ASSET_KINDS: readonly IrAssetKind[] = ['presentacion', 'webcast', 'directo', 'grabacion', 'transcripcion'];
 const SECTION_LABEL_KEYS: readonly IrSectionLabelKey[] = [
@@ -259,6 +259,27 @@ describe('irLinksFor', () => {
         expect(live?.asset.kind).toBe('webcast');
         expect(live?.asset.url).toBe('https://www.alibabagroup.com/en/ir/earnings');
         expect(irLiveAssetFor('BABA', '2026-11-20')).toBeNull();
+    });
+
+    it('irLatestPastEventFor: el evento mas reciente con fecha <= hoy, el dia del evento incluido', () => {
+        expect(irLatestPastEventFor('BN', '2026-12-07')?.event.date).toBe('2026-11-12');
+        expect(irLatestPastEventFor('BN', '2026-11-12')?.event.date).toBe('2026-11-12');
+        expect(irLatestPastEventFor('BN', '2026-11-11')?.event.date).toBe('2026-08-13');
+        expect(irLatestPastEventFor('BN', '2026-08-13')?.event.date).toBe('2026-08-13');
+    });
+
+    it('irLatestPastEventFor: sin evento pasado o sin entrada es null, nunca se infiere', () => {
+        expect(irLatestPastEventFor('BN', '2026-08-12')).toBeNull();
+        expect(irLatestPastEventFor('NO_EXISTE', '2026-12-07')).toBeNull();
+        expect(irLatestPastEventFor('bn', '2026-12-07')?.event.period).toBe(IR_REGISTRY.BN.events[0].period);
+    });
+
+    it('irLatestPastEventFor: no depende del orden del array del registro', () => {
+        for (const [ticker, entry] of Object.entries(IR_REGISTRY)) {
+            const dates = entry.events.map((e) => e.date);
+            const max = [...dates].sort().at(-1) as string;
+            expect(irLatestPastEventFor(ticker, '2099-01-01')?.event.date, ticker).toBe(max);
+        }
     });
 });
 

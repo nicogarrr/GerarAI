@@ -2704,6 +2704,10 @@
     "materialDeck": "Presentación",
     "materialDoc": "Documento SEC",
     "materialsCaveat": "Solo se enlaza el anexo cuyo propio texto confirma el periodo. Los enlaces llevan a sec.gov; no se copia el documento.",
+    "latestTitle": "Últimos resultados · enlaces oficiales",
+    "latestEvent": "Evento {period} · {date}",
+    "latestPage": "Página del evento en IR",
+    "latestNote": "Enlaces a la web de relaciones con inversores de la empresa, verificados el {date}. No se copia contenido ni se alojan audios ni transcripciones de terceros.",
     "footer": "Fuentes: Finnhub (calendario y BPA) y SEC EDGAR. La presentación de resultados y sus anexos están en Calendario, Resultados."
   },
   "fichaSecEventos": "Eventos y resultados",

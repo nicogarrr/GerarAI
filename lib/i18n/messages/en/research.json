@@ -2704,6 +2704,10 @@
     "materialDeck": "Presentation",
     "materialDoc": "SEC document",
     "materialsCaveat": "Only the exhibit whose own text confirms the period is linked. Links go to sec.gov; the document is not copied.",
+    "latestTitle": "Latest results · official links",
+    "latestEvent": "{period} event · {date}",
+    "latestPage": "Event page on IR",
+    "latestNote": "Links to the company's own investor-relations site, verified on {date}. No content is copied and no third-party audio or transcripts are hosted.",
     "footer": "Sources: Finnhub (calendar and EPS) and SEC EDGAR. The earnings presentation and exhibits are under Calendar, Results."
   },
   "fichaSecEventos": "Events and results",
