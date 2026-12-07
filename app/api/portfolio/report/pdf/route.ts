@@ -4,7 +4,7 @@ import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getPortfolioSummary, getPortfolioTearsheet } from '@/lib/actions/portfolio.actions';
 import { buildPortfolioReportMarkdown } from '@/lib/portfolio/report-markdown';
-import { getLocale } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
 import { buildMemoPdf } from '@/lib/thesis/memo-pdf';
 
 /**
@@ -20,7 +20,8 @@ async function getHandler() {
     summary = await getPortfolioSummary(user.id);
   } catch (error) {
     console.error('[portfolio-report] summary failed', error);
-    return NextResponse.json({ error: 'Informe no disponible' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    const t = await getT();
+    return NextResponse.json({ error: t('portfolio.report.unavailable') }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
   const tearsheet = await getPortfolioTearsheet(user.id);
   const now = new Date();

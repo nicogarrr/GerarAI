@@ -1,6 +1,11 @@
 import type { components } from '@/lib/research/openapi.generated';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { naFor } from '../format.ts';
+// Etiquetas de sesión bilingües: viven en los diccionarios y aquí solo se
+// cruzan. Import relativo con atributo por los tests con node
+// --experimental-strip-types (mismo patrón que lib/market/flow-text.ts).
+import esMarkets from '../i18n/messages/es/markets.json' with { type: 'json' };
+import enMarkets from '../i18n/messages/en/markets.json' with { type: 'json' };
 export type ExtendedQuote = components['schemas']['ExtendedQuote'];
 
 /** Idioma de las etiquetas: «es» (por defecto) o «en» (Ajustes → Idioma). */
@@ -16,10 +21,20 @@ const datedClock = (timestamp: number, locale: QuoteLocale = 'es') => new Intl.D
     timeZoneName: 'short',
 }).format(new Date(timestamp * 1000));
 
-const LABELS = {
-    es: { pre: 'Premercado', post: 'Post-cierre', open: 'Mercado abierto', lastPost: 'Último post-cierre', lastPre: 'Último premercado', close: 'Cierre', lastRegular: 'Último precio regular', overnight: 'Negociación nocturna', delayed: 'Retrasado' },
-    en: { pre: 'Pre-market', post: 'After hours', open: 'Market open', lastPost: 'Last after-hours', lastPre: 'Last pre-market', close: 'Closing price', lastRegular: 'Last regular price', overnight: 'Overnight', delayed: 'Delayed' },
-} as const;
+// Uso por literal para el guard de i18n (claves consumidas por objeto).
+export const EXTENDED_QUOTE_KEY_LITERALS = [
+    'markets.quote.pre',
+    'markets.quote.post',
+    'markets.quote.open',
+    'markets.quote.lastPost',
+    'markets.quote.lastPre',
+    'markets.quote.close',
+    'markets.quote.lastRegular',
+    'markets.quote.overnight',
+    'markets.quote.delayed',
+] as const;
+
+const LABELS = { es: esMarkets.quote, en: enMarkets.quote };
 
 export function extendedQuoteLabel(quote: ExtendedQuote | null, locale: QuoteLocale = 'es'): string {
     if (!quote?.source || !quote.timestamp || quote.price == null || quote.status === 'unavailable') return na(locale);
