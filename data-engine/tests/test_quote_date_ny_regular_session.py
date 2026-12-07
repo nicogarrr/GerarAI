@@ -27,14 +27,21 @@ def _ts(y, mo, d, h, mi, s=0) -> int:
         (_ts(2026, 12, 7, 14, 30), date(2026, 12, 7)),  # 09:30 ET, apertura incluida
         (_ts(2026, 12, 7, 21, 0), date(2026, 12, 7)),  # 16:00:00 ET, cierre incluido
         (_ts(2026, 12, 7, 14, 29, 59), None),  # 09:29:59 ET, premarket
-        (_ts(2026, 12, 7, 21, 0, 1), None),  # 16:00:01 ET, after-hours
+        (_ts(2026, 12, 7, 21, 0, 1), date(2026, 12, 7)),  # 16:00:01 ET: el cierre real de FMP (medido)
+        (_ts(2026, 12, 7, 21, 5, 0), date(2026, 12, 7)),  # 16:05:00, justo dentro de la tolerancia
+        (_ts(2026, 12, 7, 21, 5, 1), None),  # 16:05:01, after-hours
+        (_ts(2026, 11, 27, 18, 0, 1), date(2026, 11, 27)),  # medio dia (vie tras Accion de Gracias): 13:00:01 ET
+        (_ts(2026, 11, 27, 18, 5, 1), None),  # 13:05:01 ET en medio dia
+        (_ts(2026, 11, 27, 19, 0), None),  # 14:00 ET en medio dia: ya es after-hours
+        (_ts(2026, 11, 26, 16, 0), None),  # Accion de Gracias: festivo
+        (_ts(2026, 12, 25, 16, 0), None),  # Navidad: festivo
         (_ts(2026, 12, 8, 1, 0), None),  # 20:00 ET lunes (22:00 es UTC del martes), post
         (_ts(2026, 12, 8, 3, 0), None),  # 22:00 ET lunes: overnight, el dia UTC es martes
         (_ts(2026, 12, 7, 2, 0), None),  # 21:00 ET domingo: overnight de la semana
         (_ts(2026, 12, 5, 16, 0), None),  # sabado 11:00 ET
         (_ts(2026, 7, 6, 13, 30), date(2026, 7, 6)),  # 09:30 EDT (DST)
         (_ts(2026, 7, 6, 20, 0), date(2026, 7, 6)),  # 16:00 EDT
-        (_ts(2026, 7, 6, 20, 0, 1), None),
+        (_ts(2026, 7, 6, 20, 5, 1), None),
     ],
 )
 def test_regular_session_date(epoch, expected):
@@ -87,3 +94,16 @@ def test_finnhub_en_sesion_regular_se_fecha_en_ny():
     observations, errors = _run(finnhub_ts=_ts(2026, 12, 7, 21, 0), as_of=AS_OF)
     assert errors == []
     assert next(iter(observations.values())).price_date == date(2026, 12, 7)
+
+
+def test_fmp_cierre_real_16_00_01_se_acepta_con_fecha_ny():
+    # Medido por el piloto (AAPL, vie 4-dic-2026): FMP timestamp=1796418001.
+    observations, errors = _run(fmp_ts=1796418001, as_of=date(2026, 12, 4))
+    assert errors == []
+    assert next(iter(observations.values())).price_date == date(2026, 12, 4)
+
+
+def test_finnhub_cierre_real_16_00_00_se_acepta_con_fecha_ny():
+    observations, errors = _run(finnhub_ts=1796418000, as_of=date(2026, 12, 4))
+    assert errors == []
+    assert next(iter(observations.values())).price_date == date(2026, 12, 4)
