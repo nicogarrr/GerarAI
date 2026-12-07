@@ -197,6 +197,25 @@ function GobiernoChip({ event, t }: { event: ResearchNewsEvent; t: TranslateFn }
   );
 }
 
+/** Marca «fuente primaria» solo para los tiers 1 (regulador) y 2 (empresa) que el motor ya clasifica
+ *  (source_hierarchy_service: tipo de fuente o dominio SEC/CNMV/..., ir.* o /investor). Antes el tier
+ *  solo se leia dentro de «Ver contexto». Es la clasificacion automatica del motor, no una verificacion
+ *  editorial: el title lo dice. Sin tier o con otro tier no se pinta nada. */
+function PrimarySourceChip({ event, t }: { event: ResearchNewsEvent; t: TranslateFn }) {
+  const label =
+    event.source_tier === 'tier_1_regulatory'
+      ? t('research.flow.primaryRegulatory')
+      : event.source_tier === 'tier_2_company'
+        ? t('research.flow.primaryCompany')
+        : null;
+  if (!label) return null;
+  return (
+    <span className="ml-2 rounded-full bg-teal-950/60 px-2 py-0.5 text-xs font-semibold text-teal-300" title={t('research.flow.primaryTitle')}>
+      {label}
+    </span>
+  );
+}
+
 function DateNotes({ event, t, inline = false }: { event: ResearchNewsEvent; t: TranslateFn; inline?: boolean }) {
   const className = inline ? 'text-gray-500' : 'mt-1 text-xs text-gray-500';
   const Tag = inline ? 'span' : 'div';
@@ -394,7 +413,7 @@ export async function NewsEventsFlow({
                     <span className="block text-xs text-gray-500 md:hidden">{t('research.flow.colHeadline')}</span>
                     <NewsHeadline event={event} />
                     <NewsSummary event={event} />
-                    <div className="mt-1 text-xs text-gray-500">{event.source || naFor(locale)}</div>
+                    <div className="mt-1 text-xs text-gray-500">{event.source || naFor(locale)}<PrimarySourceChip event={event} t={t} /></div>
                   </td>
                   <td className="block md:table-cell md:px-3 md:py-2.5 md:text-center">
                     <span className="block text-left text-xs text-gray-500 md:hidden">{t('research.flow.colMateriality')}</span>
