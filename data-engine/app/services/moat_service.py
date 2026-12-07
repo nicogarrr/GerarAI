@@ -19,7 +19,7 @@ from app.models import Company, MoatAssessment
 from app.services.claim_scope import live_claims
 from app.services.moat_checklist import moat_checklist
 from app.services.moat_classification import classify_result
-from app.services.moat_profile import moat_evidence_context
+from app.services.moat_profile import MARKET_STRUCTURE_LABELS, market_structure, moat_evidence_context
 from app.services.source_hierarchy_service import SOURCE_TIERS
 from app.valuation.moat_framework import (
     CONTRADICTING_RELATIONS,
@@ -367,6 +367,14 @@ class MoatService:
         )
         # Contexto de perfil: informativo. No participa en el score.
         result["profile_context"] = moat_evidence_context(company)
+        # Estructura de mercado declarada (etiquetas), nunca inferida de
+        # margenes. Informativa: no puntua ni filtra.
+        structure, structure_basis = market_structure(company)
+        result["market_structure"] = {
+            "structure": structure,
+            "label": MARKET_STRUCTURE_LABELS[structure],
+            "basis": structure_basis,
+        }
         result["qualitative_checklist"] = moat_checklist(db, company)
         return classify_result(result)
 
