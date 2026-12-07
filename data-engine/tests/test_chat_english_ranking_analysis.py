@@ -102,7 +102,7 @@ def test_analysis_in_english(en, question):
 def test_spanish_unchanged(es):
     ranking = _ask(es, "¿Cuál es mi mayor posición?")
     assert ranking.answer == (
-        "Tu posición con el valor más alto es UBER: 2.400,00 €, el 47,1 % de tu cartera. Le sigue MSFT con 1.800,00 €."
+        "Tu posición con el valor más alto es UBER: 2.400,00 €, el 47,1 % de tu cartera. Le sigue MSFT con 1.800,00 €. Datos a 30 oct 2026."
     )
     assert ranking.sources[0]["title"] == "Posición UBER"
     analysis = _ask(es, "¿Qué riesgos tiene mi cartera?")
