@@ -1,6 +1,7 @@
 """Motor de red flags contables (checklist Nico, 7-dic-2026): cada flag con
 formula, fuente y huecos declarados; nunca un 0 inventado."""
 
+from datetime import date
 from decimal import Decimal
 
 from fastapi import FastAPI
@@ -37,10 +38,11 @@ def _company(db, ticker="AAA"):
     return company
 
 
-def _fact(db, company, metric, year, value):
+def _fact(db, company, metric, year, value, filed=None):
     fact = FinancialFact(
         tenant_id=1, company_id=company.id, metric=metric, value=Decimal(str(value)),
         unit="USD", period=f"FY{year}", fiscal_year=year, source_type="SEC",
+        filed=filed,
     )
     db.add(fact)
     return fact
@@ -66,7 +68,7 @@ def _full_two_years(db, company, *, ni_t, ocf_t, ta_t, ni_prev, ocf_prev, ta_pre
         "stock_based_compensation": (30, 25),
     }
     for metric, (value_t, value_prev) in data.items():
-        _fact(db, company, metric, 2024, value_t)
+        _fact(db, company, metric, 2024, value_t, filed=date(2025, 3, 1) if metric == "net_income" else None)
         _fact(db, company, metric, 2023, value_prev)
     db.commit()
 
@@ -85,7 +87,11 @@ def test_all_flags_computed_with_formula_and_sources():
     # TATA = (80-100)/1200 = -0.0167 -> ok
     assert flags["tata_accruals"]["status"] == "ok"
     assert abs(flags["tata_accruals"]["value"] - (-20 / 1200)) < 1e-9
-    assert flags["tata_accruals"]["inputs"]["net_income"]["source"] == "SEC"
+    assert flags["tata_accruals"]["label"] == "Devengos totales sobre activos (TATA)"
+    assert flags["tata_accruals"]["threshold"] == 0.10
+    assert flags["tata_accruals"]["inputs"]["net_income"] == {
+        "fiscal_year": 2024, "value": 80.0, "source": "SEC", "filed": "2025-03-01",
+    }
     assert flags["tata_accruals"]["formula"]
 
     # Respaldo caja: 100/80 = 1.25 -> ok
@@ -175,4 +181,85 @@ def test_red_flags_route():
     assert payload["ticker"] == "AAA"
     assert payload["summary"]["total"] == len(payload["flags"])
     assert client.get("/api/companies/NOPE/red-flags").status_code == 404
+    engine.dispose()
+
+
+def test_quarterly_facts_are_excluded_from_annual_pairs():
+    """Un FY suelto trimestral NO cuenta como ejercicio anual: con solo un FY
+    anual + un Q4, la dilucion queda sin_datos (falta el segundo anual)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "shares_diluted", 2024, 110)
+    q4 = _fact(db, company, "shares_diluted", 2023, 100)
+    q4.fiscal_quarter = "Q4"
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["share_dilution"]["status"] == "sin_datos"
+    engine.dispose()
+
+
+def test_ratio_with_zero_denominator_is_none_not_crash():
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=80, ocf_t=100, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    db.query(FinancialFact).filter_by(metric="total_assets", fiscal_year=2024).update(
+        {"value": Decimal("0")}
+    )
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["tata_accruals"]["value"] is None
+    assert flags["tata_accruals"]["status"] == "ok"
+    engine.dispose()
+
+
+def test_ratio_with_denominator_one_is_exact():
+    """OCF/NI con NI=1: el valor es el propio OCF, ni None ni redondeo."""
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=1, ocf_t=80, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["cash_backing"]["value"] == 80.0
+    assert flags["cash_backing"]["status"] == "ok"
+    engine.dispose()
+
+
+def test_single_annual_year_degrades_to_sin_datos():
+    """Una metrica con UN solo ejercicio anual: par (t, None), sin excepcion."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "shares_diluted", 2024, 110)
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["share_dilution"]["status"] == "sin_datos"
+    assert flags["share_dilution"]["value"] is None
+    engine.dispose()
+
+
+def test_fy_marker_counts_as_annual():
+    """fiscal_quarter="FY" (y variantes de caja) es ejercicio anual: la
+    dilucion se calcula con el y vale 110/100-1 = 10% -> alerta."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "shares_diluted", 2024, 110)
+    fy = _fact(db, company, "shares_diluted", 2023, 100)
+    fy.fiscal_quarter = "FY"
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["share_dilution"]["status"] == "alerta"
+    assert abs(flags["share_dilution"]["value"] - 0.10) < 1e-9
+    engine.dispose()
+
+
+def test_lowercase_annual_marker_counts_as_annual():
+    """fiscal_quarter="annual" en minusculas tambien es ejercicio anual:
+    _is_annual hace .upper() antes de comparar."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "shares_diluted", 2024, 110)
+    fy = _fact(db, company, "shares_diluted", 2023, 100)
+    fy.fiscal_quarter = "annual"
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["share_dilution"]["status"] == "alerta"
+    assert abs(flags["share_dilution"]["value"] - 0.10) < 1e-9
     engine.dispose()
