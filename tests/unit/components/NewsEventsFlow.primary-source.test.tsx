@@ -25,16 +25,21 @@ describe('NewsEventsFlow: marca de fuente primaria', () => {
     const rowText = (id: number) => (screen.getByText(`Titular ${id}`).closest('tr') as HTMLElement).textContent ?? '';
     const marks = [1, 2, 3, 4, 5, 6, 7, 8].map((id) => {
       const text = rowText(id);
-      return text.includes('Fuente primaria · regulador') ? 'reg' : text.includes('Fuente primaria · empresa') ? 'emp' : '-';
+      return text.includes('Fuente primaria · regulador (auto)') ? 'reg' : text.includes('Fuente primaria · empresa (auto)') ? 'emp' : '-';
     });
     expect(marks).toEqual(['reg', 'emp', '-', '-', '-', '-', '-', '-']);
     expect(screen.queryAllByText(/Fuente primaria/)).toHaveLength(2);
-    expect(screen.getByText('Fuente primaria · regulador')).toHaveAttribute('title', expect.stringMatching(/Clasificación automática.*no es una verificación editorial/));
+    // Sin tier primario no se monta ningun chip: solo los 2 spans con el aviso (title), ninguno vacio.
+    expect(document.querySelectorAll('span[title^="Clasificación automática"]')).toHaveLength(2);
+    expect(Array.from(document.querySelectorAll('span[title^="Clasificación automática"]')).every((n) => (n.textContent ?? '').trim() !== '')).toBe(true);
+    // El matiz es visible en tactil, no solo en el title.
+    expect(screen.getAllByText(/\(auto\)/)).toHaveLength(2);
+    expect(screen.getByText('Fuente primaria · regulador (auto)')).toHaveAttribute('title', expect.stringMatching(/Clasificación automática.*no es una verificación editorial/));
   });
 
   it('va junto al nombre de la fuente de su propia fila', async () => {
     render(await NewsEventsFlow({ ...props, events: [event(1, { source_tier: 'tier_1_regulatory', source: 'SEC EDGAR' })] }));
-    const chip = screen.getByText('Fuente primaria · regulador');
+    const chip = screen.getByText('Fuente primaria · regulador (auto)');
     expect(chip.parentElement?.textContent).toContain('SEC EDGAR');
   });
 });
