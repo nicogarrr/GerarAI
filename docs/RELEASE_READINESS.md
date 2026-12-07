@@ -1,19 +1,31 @@
 # Checklist de revisión y despliegue
 
-**0.7.0 (3-dic-2026):** el cierre de esta release está en
-[`docs/RELEASE_0.7.md`](RELEASE_0.7.md). Producción sirve `main-18cc190d`;
-373 tesis publicadas, 338 decisiones completas y 0 bloqueadas sin causa. Las
-secciones de este documento sobre 0.6.1 son históricas y no describen 0.7.
+**Estado vigente: 0.7.0 (tag `v0.7.0`, 3-dic-2026).** El cierre de esta
+release está en [`docs/RELEASE_0.7.md`](RELEASE_0.7.md): 373 tesis publicadas,
+338 decisiones completas y 0 bloqueadas sin causa; fiscalidad IBKR y Telegram
+pendientes de datos del propietario (mensaje del propio tag). El tag apunta a
+`54a097f` (`release: 0.7.0 (#6738)`, 3-dic-2026 17:14 UTC) y el frontend
+declara `0.7.0` en `package.json`. Producción: `gerarai.duckdns.org` (Oracle);
+al escribir `docs/RELEASE_0.7.md` servía `main-18cc190d` (#6732, 3-dic-2026) y
+el propio documento dice que el despliegue se re-verifica tras el merge: el
+commit desplegado hoy no se ha vuelto a verificar aquí (el endpoint
+`/api/health` responde `ok` pero no publica versión ni commit). **El backend
+`data-engine` sigue declarando `0.6.0`** (`main.py`, `pyproject.toml` y
+`openapi.json`): la versión del backend no se subió con la release; alinearla
+es trabajo pendiente, no un hecho. `main` ha seguido avanzando tras el tag
+(README, «New since v0.7.0», 3–5 dic 2026; cabeza local `26820ba`,
+7-dic-2026): nada de lo mergeado después del tag se presenta aquí como
+desplegado. Solo se crea una nueva etiqueta o release cuando Nico lo pida.
 
-La versión anterior en preparación era **0.6.1**, sobre `main` = `c192ea94b`
-(19-nov-2026, 00:19 CET). El rango `v0.6.0..HEAD` tiene **320 commits** (262 en
-primera línea: 131 `fix`, 44 `feat`, 42 `test` y 22 `perf`). La última etiqueta
-es **v0.6.0** (`60d7e8f1f67be9487525e0687b38eecb773a5504`, 15-nov-2026). 0.6.1
-**no está etiquetada ni desplegada**: nada de lo que se mergeó después del tag se
-presenta aquí como desplegado. Solo se crea una nueva etiqueta o release cuando
-Nico lo pida.
+**Histórico — 0.6.1, nunca etiquetada ni desplegada.** La versión anterior en
+preparación era **0.6.1**, sobre `main` = `c192ea94b` (19-nov-2026, 00:19 CET).
+El rango `v0.6.0..HEAD` tenía entonces **320 commits** (262 en primera línea:
+131 `fix`, 44 `feat`, 42 `test` y 22 `perf`). No existe tag `v0.6.1` (tags de
+versión consultados el 7-dic-2026: `v0.5.0`, `v0.6.0`, `v0.7.0`); 0.6.1 nunca
+fue una release. Todo lo que sigue en este documento con fecha 19-nov-2026 o
+anterior describe ese corte histórico, no 0.7.0.
 
-El tag `v0.6.0` se validó de forma **acotada**, según el mensaje del propio tag:
+Histórico (tag `v0.6.0`, 15-nov-2026). El tag `v0.6.0` se validó de forma **acotada**, según el mensaje del propio tag:
 el corte se preparó en #5441 (merge `102e8d5a`), se etiquetó sobre el SHA
 desplegado en producción y se verificaron `worker-kpis` presente y healthy en
 `deploy-effective.json`, Alembic en `0135` tras `upgrade head` y un smoke acotado
@@ -33,14 +45,19 @@ etiqueta v0.5.0, que iba por `0103`). Comprobado por lectura de los ficheros de
 migración: una sola cabeza `0138_facts_tenant_company_idx`, 138 revisiones
 únicas, 0 `down_revision` huérfanas y cadena `0135 → 0136 → 0137 → 0138`.
 **No se ejecutó Alembic**; el round trip y el estado en producción siguen sin
-verificar aquí y requieren backup previo en cada despliegue.
+verificar aquí y requieren backup previo en cada despliegue. Actualizado
+7-dic-2026 (solo por lectura de los ficheros de migración, sin ejecutar
+Alembic): cabeza única `0159_analyst_consensus_nullable`, 159 revisiones, 0
+`down_revision` huérfanas, cadena completa de 159 y prefijos sin duplicar.
 
-**CI en rojo en `c192ea94b`** (19-nov-2026): la auditoría registró 7 de 8
+Histórico (19-nov-2026): **CI en rojo en `c192ea94b`** (19-nov-2026): la auditoría registró 7 de 8
 workflows en `failure`; la consulta de solo lectura al actualizar este documento
 muestra 8 de 9 runs fallidos (el único `success` es el smoke no bloqueante
 «user-flows E2E»). Los jobs terminan en ~2 s con `steps: []` y sin logs:
 **sin runner / fallo de infraestructura de CI, no verificado como fallo de
 código**. No hay ningún run verde del HEAD que se pueda presentar como evidencia.
+El estado de CI de `main` posterior al 19-nov-2026 no se ha consultado en esta
+revisión (7-dic-2026).
 
 Histórico: en el tag v0.6.0 (15-nov-2026, `60d7e8f1`) la cabeza Alembic era
 `0135` (32 migraciones nuevas) y su mensaje registra `worker-kpis` presente y
@@ -126,9 +143,11 @@ escribió cuando `main` acababa en `0082`; ya no describe el estado actual:
 | `0085_thesis_invalidation_rules` | #2315 | |
 | `0086_journal_transaction_link` | diario ↔ IBKR (en preparación) | |
 
-Hoy `0138_facts_tenant_company_idx` está mergeada y es la única cabeza (138
-revisiones, 0 huérfanas, cadena `0135 → 0138`), comprobado el 19-nov-2026 por
-lectura de ficheros sin ejecutar Alembic. La regla de renumeración sigue vigente
+Hoy `0159_analyst_consensus_nullable` está mergeada y es la única cabeza (159
+revisiones, 0 huérfanas, cadena completa de 159), comprobado el 7-dic-2026 por
+lectura de ficheros sin ejecutar Alembic. Histórico: el 19-nov-2026 la cabeza
+era `0138_facts_tenant_company_idx` (138 revisiones, cadena `0135 → 0138`).
+La regla de renumeración sigue vigente
 para migraciones futuras: si se mergean en otro orden, la que llegue después se
 renumera (nombre de fichero, `revision` y `down_revision` apuntando a la cabeza
 real de `main`) antes de mergearla. Nunca dos ficheros con el mismo prefijo.
@@ -137,7 +156,7 @@ real de `main`) antes de mergearla. Nunca dos ficheros con el mismo prefijo.
       `docs/BACKUP_RESTORE.md`) y `alembic upgrade head` probado sobre una copia
       restaurada. Referencia histórica del 18-oct-2026: 22 migraciones
       (`0061` → `0082`) más las de la cola de entonces; el recuento actual es
-      `0138` como cabeza única y debe re-verificarse en cada despliegue.
+      `0159` como cabeza única (7-dic-2026) y debe re-verificarse en cada despliegue.
 
 ## 3. Smoke e2e
 
@@ -165,7 +184,7 @@ Tras desplegar (a mano, 10 minutos, con tu usuario):
       el servicio (1 hilo, prefetch 1, 1 GiB, 0.40 CPU, healthcheck
       `kpi_consumer_health`) y la cola drenaba: `LLEN kpis` bajando tras el arranque.
       Histórico: el 13-nov el `deploy-effective.json` lo omitía (15 servicios sin él);
-      en 0.6.1 se comprueba de nuevo en cada despliegue.
+      en cada despliegue posterior se comprueba de nuevo.
       **Orden de arranque**: antes de activar `worker-kpis` debe estar mergeada #5570
       («402 como diferimiento»; mergeada el 13-nov): con la cuota de Go agotada, el backlog
       de ~500 KPIs quemaría sus 5 intentos si el worker arranca sin ella. Relacionadas
