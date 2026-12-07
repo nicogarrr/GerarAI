@@ -386,3 +386,84 @@ def test_vocabulario_actual_de_motores_tiene_accion_mapeada(script):
         )
         details = script.classify(thesis)
         assert details["actions"], f"{missing} sin accion recomendada"
+
+
+def test_quema_de_caja_es_veredicto_propio_no_hueco_de_datos(world):
+    """Una tesis quema_de_caja entra en el informe (no esta publicada) pero se
+    clasifica como veredicto del motor con dato reportado: NUNCA como "falta
+    non_negative_fcf_margin" ni "valoracion no publicable", y sin accion de
+    datos (regenerar a ciegas no cambia un FCF reportado)."""
+    script, engine, ids = world
+    _add(
+        engine,
+        ids,
+        "DONE",
+        1,
+        "quema_de_caja",
+        "avoid",
+        {
+            "valuation_status": "quema_de_caja",
+            "valuation_publishable": False,
+            "insufficient_signature": {"missing_inputs": ["non_negative_fcf_margin"]},
+        },
+    )
+    with Session(engine) as db:
+        report = script.build_report(db, tenant_id=2)
+    item = next(row for row in report["items"] if row["ticker"] == "DONE")
+    assert item["status"] == "quema_de_caja"
+    assert item["causes"] == ["quema de caja: veredicto del motor con FCF reportado negativo"]
+    assert not any(cause.startswith("falta ") for cause in item["causes"])
+    assert not any("no publicable" in cause for cause in item["causes"])
+    assert item["actions"] == [
+        "sin acción de datos: veredicto con FCF reportado; solo cambia con facts nuevos"
+    ]
+    assert report["by_status"]["quema_de_caja"] == 1
+
+
+def test_quema_de_caja_en_basis_de_un_draft_tambien_es_veredicto(world):
+    """El veredicto puede vivir solo en valuation_basis (versiones anteriores
+    al estado propio): un draft cuya valoracion es quema_de_caja se clasifica
+    igual, no como generacion incompleta."""
+    script, engine, ids = world
+    _add(
+        engine,
+        ids,
+        "DONE",
+        1,
+        "draft",
+        "avoid",
+        {"valuation_status": "quema_de_caja", "valuation_publishable": False},
+    )
+    with Session(engine) as db:
+        report = script.build_report(db, tenant_id=2)
+    item = next(row for row in report["items"] if row["ticker"] == "DONE")
+    assert item["causes"] == ["quema de caja: veredicto del motor con FCF reportado negativo"]
+    assert "sin valoración persistida (generación incompleta)" not in item["causes"]
+
+
+def test_quema_de_caja_entra_en_los_estados_por_defecto(world):
+    """BLOCKED_STATUSES incluye quema_de_caja: una tesis con veredicto no
+    publicada no desaparece del informe por silencio."""
+    script, engine, ids = world
+    assert "quema_de_caja" in script.BLOCKED_STATUSES
+    _add(engine, ids, "DONE", 1, "quema_de_caja", "avoid", {"valuation_status": "quema_de_caja"})
+    with Session(engine) as db:
+        report = script.build_report(db, tenant_id=2)
+    assert [row["ticker"] for row in report["items"]] == ["DONE"]
+
+
+def test_quema_de_caja_solo_status_sin_basis(world):
+    """Veredicto por status puro: sin valuation_basis (None y {}) la tesis
+    quema_de_caja se clasifica como veredicto propio igualmente; no cae en
+    «sin valoracion persistida» ni en causas de hueco."""
+    script, engine, ids = world
+    _add(engine, ids, "DONE", 1, "quema_de_caja", "avoid", None)
+    _add(engine, ids, "UNK", 1, "quema_de_caja", "avoid", {})
+    with Session(engine) as db:
+        report = script.build_report(db, tenant_id=2)
+    for ticker in ("DONE", "UNK"):
+        item = next(row for row in report["items"] if row["ticker"] == ticker)
+        assert item["causes"] == ["quema de caja: veredicto del motor con FCF reportado negativo"], ticker
+        assert item["actions"] == [
+            "sin acción de datos: veredicto con FCF reportado; solo cambia con facts nuevos"
+        ], ticker
