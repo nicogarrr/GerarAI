@@ -378,6 +378,12 @@ def _keep_auto_row(row: EarningsDate, today: date, cutoff: datetime) -> bool:
     return _aware(row.fetched_at) >= cutoff
 
 
+def _best_same_day(rows: list[EarningsDate]) -> EarningsDate:
+    """Entre filas del MISMO dia (p. ej. ``nasdaq+yahoo`` con session y ``yahoo`` sin ella), la que mas dice:
+    con session, luego con fiscal_label, luego la de id menor. El orden de la consulta en un empate no es criterio."""
+    return min(rows, key=lambda r: (r.session is None, r.fiscal_label is None, r.id))
+
+
 def followed_calendar(
     db: Session, desde: date, hasta: date, *, now: datetime | None = None, scope: str = "followed"
 ) -> dict[str, Any]:
@@ -412,12 +418,14 @@ def followed_calendar(
         # nunca mezclar ambas, o la proxima fecha desapareceria detras de la antigua.
         chosen_rows: list[EarningsDate] = []
         if upcoming:
-            chosen_rows.append(next((r for r in upcoming if r.source == "manual"), upcoming[0]))
+            manual_up = [r for r in upcoming if r.source == "manual"]
+            first = (manual_up or upcoming)[0]
+            chosen_rows.append(_best_same_day([r for r in (manual_up or upcoming) if r.event_date == first.event_date]))
             covered.add(ticker)
         if past:
             latest = max(r.event_date for r in past)
             same_day = [r for r in past if r.event_date == latest]
-            chosen_rows.append(next((r for r in same_day if r.source == "manual"), same_day[0]))
+            chosen_rows.append(_best_same_day([r for r in same_day if r.source == "manual"] or same_day))
         for chosen in chosen_rows:
             events.append({
                 "ticker": ticker,
