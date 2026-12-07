@@ -94,7 +94,12 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // aviso de disponibilidad del Cerebro global pasa de server action a GET) +
     // lib/search/popular-stocks-fetch.ts (adb2582, perf inicio: SearchCommand pasa de
     // server action a GET).
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 97 },
+    // 97 -> 98 (2026-12-07, medido con el propio caminante sobre gate/b17 04e9d37):
+    // +1 módulo cliente legítimo: lib/i18n/t.ts, que entra en el grafo del shell cuando
+    // 1bd8e8b (fix i18n quema_de_caja a claves es/en) importa esT en
+    // lib/research/thesis-code-label.ts (cadena: (root)/layout -> GlobalBrainPanel ->
+    // BrainLibraryAnswer -> ThesisMarkdown -> thesis-text -> thesis-code-label -> i18n/t).
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 98 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 121 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 182 },
     { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 96 },
