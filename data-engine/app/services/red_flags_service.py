@@ -6,8 +6,9 @@ lista de huecos, nunca un 0 inventado (regla del owner: avisar en vez de
 ocultar). Sin LLM: solo aritmetica sobre FinancialFact reportados.
 
 Todos los inputs de un flag son del MISMO ejercicio fiscal (t, y t-1 para
-los flags de variacion): si las metricas no comparten ejercicio, el flag
-sale "sin_datos" declarandolo, nunca mezcla un FY2025 con un FY2019. Los
+los flags de variacion, ejercicios CONSECUTIVOS): si las metricas no
+comparten ejercicio o el previo no es t-1, el flag sale "sin_datos"
+declarandolo, nunca mezcla un FY2025 con un FY2019. Los
 ratios que no aplican (beneficio no positivo, capital invertido sin
 crecer) salen "no_aplica", no "ok". Solo entran facts reportados del
 tenant activo y de fuentes reales (nada de seed/manual/test): en
@@ -30,6 +31,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact
 
 # Umbrales (documentados en cada flag):
@@ -92,25 +94,32 @@ def _annual_by_year(facts_by_metric: dict[str, list[FinancialFact]], metric: str
 def _aligned(
     per_metric: dict[str, dict[int, FinancialFact]], metrics: tuple[str, ...], years_needed: int
 ) -> tuple[int, ...] | None:
-    """Los `years_needed` ejercicios mas recientes presentes en TODAS las
-    metricas, o None si no hay suficientes ejercicios comunes."""
-    common = set.intersection(*(set(per_metric[m]) for m in metrics))
-    common_years = sorted(common, reverse=True)
-    if len(common_years) < years_needed:
+    """Los `years_needed` ejercicios mas recientes CONSECUTIVOS presentes en
+    TODAS las metricas, o None. Sin consecutividad no hay tasa anual: un
+    FY2025 contra un FY2019 no es una variacion anual (es 6 anos)."""
+    common = sorted(set.intersection(*(set(per_metric[m]) for m in metrics)), reverse=True)
+    if len(common) < years_needed:
         return None
-    return tuple(common_years[:years_needed])
+    for year in common:
+        candidate = tuple(year - offset for offset in range(years_needed))
+        if all(y in common for y in candidate):
+            return candidate
+    return None
 
 
 def _alignment_missing(
     per_metric: dict[str, dict[int, FinancialFact]], metrics: tuple[str, ...], years_needed: int
 ) -> list[str]:
     """Huecos declarados cuando no hay alineacion: las metricas con menos
-    ejercicios anuales de los necesarios; si todas los tienen pero no
-    coinciden, el motivo exacto."""
+    ejercicios anuales de los necesarios; si todas los tienen, el motivo
+    exacto (no coinciden o no son consecutivos)."""
     missing = [m for m in metrics if len(per_metric[m]) < years_needed]
-    if not missing:
-        missing = ["ejercicios fiscales no coincidentes entre metricas"]
-    return missing
+    if missing:
+        return missing
+    common = set.intersection(*(set(per_metric[m]) for m in metrics))
+    if len(common) >= years_needed:
+        return ["ejercicio previo no consecutivo"]
+    return ["ejercicios fiscales no coincidentes entre metricas"]
 
 
 def _input(fact: FinancialFact) -> dict[str, Any]:
@@ -162,14 +171,12 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
     """
     metrics = _DURATION_METRICS + _INSTANT_METRICS + _EXTRA_METRICS
     stmt = select(FinancialFact).where(
+        *tenant_filters(db, FinancialFact),
         FinancialFact.company_id == company.id,
         FinancialFact.metric.in_(metrics),
         FinancialFact.is_reported.is_(True),
         FinancialFact.source_type.not_in(NOT_SOURCE_TYPES),
     )
-    tenant_id = db.info.get("tenant_id")
-    if tenant_id is not None:
-        stmt = stmt.where(FinancialFact.tenant_id == tenant_id)
     # En (metrica, ejercicio) duplicados gana el mas reciente: primero con
     # filed, luego por fecha de presentacion y por id (determinista).
     stmt = stmt.order_by(
@@ -282,6 +289,17 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
                 "acciones diluidas FYt / FYt-1 - 1",
                 status="sin_datos",
                 missing=["shares_diluted (dos ejercicios)"],
+                threshold=SHARES_YOY_ALERT,
+            )
+        )
+    elif sh_years[0] - 1 != sh_years[1]:
+        flags.append(
+            _flag(
+                "share_dilution",
+                "Dilucion por acciones (SBC)",
+                "acciones diluidas FYt / FYt-1 - 1",
+                status="sin_datos",
+                missing=["ejercicio previo no consecutivo"],
                 threshold=SHARES_YOY_ALERT,
             )
         )
