@@ -75,6 +75,8 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/tables/ColumnToggle.tsx':
+    'useState/useEffect aplican la elección de columnas tras hidratar (sin mismatch SSR), localStorage la persiste y los checkboxes la cambian; no hay equivalente en servidor (B4).',
   'components/errors/ClientErrorListeners.tsx':
     'useEffect registra los listeners window error/unhandledrejection del navegador; no hay equivalente en servidor.',
   'components/portfolio/PortfolioReportButton.tsx':
@@ -92,6 +94,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/portfolio/CashBalanceDialog.tsx':
     'Diálogo controlado: useState para las filas y el estado de envío, useEffect carga los saldos al abrir, handlers de submit/cierre guardan y useRouter refresca la cartera.',
   'components/research/DcaPreparingRefresh.tsx': 'useEffect and useRouter subscribe to bounded card status polling and refresh once after completion.',
+  'components/research/FichaNewsShowMore.tsx':
+    'useState y onClick alternan el «Ver más» de noticias de la ficha sin recargar (las filas ocultas quedan en el DOM vía CSS); useT lee el locale del cliente para el botón.',
   'components/research/WaccRefreshButton.tsx':
     'onClick con useTransition lanza el recálculo del WACC, useState muestra el motivo de bloqueo y useRouter refresca la tesis al terminar.',
   'components/research/InferInputsButton.tsx':
@@ -163,6 +167,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
         'vista interactiva del radar DCA: useState/useEffect para filtros y paginación (onClick/onChange) consultando oportunidades via server action',
     'components/pwa/ServiceWorkerRegister.tsx':
         'registro del service worker: useEffect + navigator.serviceWorker (API del navegador); sustituye al script inline del layout para la CSP con nonce',
+    'components/pwa/InstallPromptBanner.tsx':
+        'useState/useEffect escuchan beforeinstallprompt/appinstalled del navegador, localStorage recuerda el «ahora no» 14 días y onClick lanza el prompt nativo de instalación.',
     // Directivas reales que faltaban en la lista (QA 27-oct, fallo #20):
     'components/forms/InputField.tsx':
         'campo de formulario con useState (mostrar/ocultar contraseña), onClick y spread de props de react-hook-form',

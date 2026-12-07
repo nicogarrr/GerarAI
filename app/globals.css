@@ -242,6 +242,18 @@
 
 
 @layer utilities {
+    /* Conmutador de columnas (B4): ColumnToggle pone data-hidden en el
+       contenedor [data-coltoggle] y estas reglas ocultan la columna (th y td,
+       en tabla desktop y en card movil). Reglas estaticas por tabla+clave:
+       Tailwind no genera clases interpoladas. Misma capa y mas especificidad
+       que md:table-cell/flex, asi que la ocultacion gana en todos los viewports. */
+    [data-coltoggle="screener"][data-hidden~="name"] [data-col="name"],
+    [data-coltoggle="screener"][data-hidden~="price"] [data-col="price"],
+    [data-coltoggle="screener"][data-hidden~="change"] [data-col="change"],
+    [data-coltoggle="screener"][data-hidden~="mktcap"] [data-col="mktcap"] {
+        display: none;
+    }
+
     /*
      * Ancho de contenido. Deliberadamente MAS estrecho que Tailwind (1280px):
      * dentro de una fila flex con el sidebar, `max-w-screen-2xl` descentraba el

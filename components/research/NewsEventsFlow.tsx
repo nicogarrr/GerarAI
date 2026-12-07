@@ -10,6 +10,8 @@ import type { NewsLane } from '@/lib/news-paging';
 import { formatPercent, formatTimeAgo, formatUserDate, formatUserDateTime, naFor } from '@/lib/format';
 import { NewsHeadline } from '@/components/research/NewsHeadline';
 import { NewsSummary } from './NewsSummary';
+import { FichaNewsShowMore } from '@/components/research/FichaNewsShowMore';
+import { FICHA_NEWS_SHOW_MORE_MOBILE } from '@/lib/ficha-news-display';
 import { NewsSecondOrder } from '@/components/research/NewsSecondOrder';
 import { etiquetaDireccionImpacto, etiquetaTemaMacro, etiquetaTierFuente, etiquetaTipoEvento } from "@/lib/labels";
 
@@ -265,8 +267,11 @@ export async function NewsEventsFlow({
   // finge frescura (medido en prod 30-oct-2026: GDELT >72h sin responder).
   const macroArchive = lane === 'macro' && events.length > 0 && events.every((event) => event.archive);
   const macroArchiveDate = macroArchive && events[0] ? eventDateText(events[0].date, locale) : null;
-  return (
-    <section className="rounded-lg border border-gray-800 bg-surface-1 p-5">
+  // En la ficha el flujo va envuelto en el «Ver más» cliente: 3 filas en
+  // móvil y 5 en desktop de entrada; el resto se oculta por CSS sin salir del
+  // DOM, así que los anclajes de la ficha y la búsqueda en página siguen yendo.
+  const flowContent = (
+    <>
         <div className="mb-4 flex items-center gap-2">
           <AlertTriangle aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('research.flow.title')}</h2>
@@ -420,6 +425,11 @@ export async function NewsEventsFlow({
           </table>
         </div>
         <NewsPager t={t} label={t('research.flow.paginationBottomAria')} lane={lane} page={page} hasMore={hasMore} ticker={ticker} inFicha={inFicha} />
-      </section>
+    </>
+  );
+  return inFicha ? (
+    <FichaNewsShowMore hasHidden={events.length > FICHA_NEWS_SHOW_MORE_MOBILE}>{flowContent}</FichaNewsShowMore>
+  ) : (
+    <section className="rounded-lg border border-gray-800 bg-surface-1 p-5">{flowContent}</section>
   );
 }

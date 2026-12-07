@@ -12,8 +12,19 @@
  *   2) Fallback offline: toda navegación que falle por red recibe una página
  *      sintética «sin conexión» que pide reconectar. No pretende ser lectura
  *      offline: lo documenta en el propio mensaje.
+ *
+ * Versionado y kill-switch: un SW mal cacheado rompe deploys, así que el
+ * nombre de la caché lleva la versión y cada cambio del SW sube SW_VERSION
+ * (el byte-diff es lo que hace que el navegador instale la nueva). Si un SW
+ * desplegado rompe prod: sube SW_VERSION con KILL_SWITCH = true — al
+ * instalarse salta la espera, en activate borra TODAS las cachés y se
+ * desregistra a sí mismo, y la app queda sin SW (las páginas controladas lo
+ * sueltan al recargar). Para reactivarlo, despliega otra versión con false:
+ * ServiceWorkerRegister lo vuelve a registrar en cada carga.
  */
-const CACHE = 'cavaai-static-v3';
+const SW_VERSION = '2026-12-07.1';
+const KILL_SWITCH = false;
+const CACHE = `cavaai-static-${SW_VERSION}`;
 const OFFLINE_HTML =
   '<!doctype html><html lang="es"><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -28,16 +39,34 @@ const OFFLINE_HTML =
   '</main></body></html>';
 
 self.addEventListener('install', (event) => {
-  // Sin precache: nada que preinstalar. Activación inmediata.
-  event.waitUntil(self.skipWaiting());
+  // Sin precache: nada que preinstalar. skipWaiting CONTROLADO: una versión
+  // normal NO se impone a mitad de sesión; espera a que se cierren las
+  // pestañas con el SW viejo o a que la página mande {type:'SKIP_WAITING'}
+  // (listener abajo). La excepción es el kill-switch: ahí interesa tomar el
+  // control cuanto antes para neutralizar el SW roto.
+  if (KILL_SWITCH) {
+    event.waitUntil(self.skipWaiting());
+  }
+});
+
+self.addEventListener('message', (event) => {
+  // Activación deliberada desde la página (p. ej. un aviso «hay nueva
+  // versión»): solo la página decide cuándo salta el SW en espera.
+  if (event.data && event.data.type === 'SKIP_WAITING' && !KILL_SWITCH) {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      // Limpieza total, incluida la caché 'cavaai-shell-v1' que guardaba '/'.
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      // Limpieza de versiones viejas, incluida la caché 'cavaai-shell-v1' que
+      // guardaba '/'. Con kill-switch se borra TODO, incluida la actual.
+      .then((keys) =>
+        Promise.all(keys.filter((key) => KILL_SWITCH || key !== CACHE).map((key) => caches.delete(key)))
+      )
+      .then(() => (KILL_SWITCH ? self.registration.unregister() : undefined))
       .then(() => self.clients.claim())
   );
 });

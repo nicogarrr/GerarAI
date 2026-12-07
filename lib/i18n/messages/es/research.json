@@ -439,6 +439,8 @@
       "one": "{count} evento en la página {page}",
       "other": "{count} eventos en la página {page}"
     },
+    "showMore": "Ver más noticias",
+    "showLess": "Ver menos",
     "macroArchive": "La fuente macro no aporta datos nuevos desde el {date}; la ingesta sigue reintentándose. Mostrando el archivo reciente con su fecha real.",
     "emptyMacroTitle": "Sin eventos macro disponibles.",
     "emptyTitle": "Sin eventos de noticias todavía.",
