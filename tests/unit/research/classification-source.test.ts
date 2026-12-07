@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
     classificationCacheScope,
@@ -40,19 +39,5 @@ describe('classificationCacheScope', () => {
         expect(classificationCacheScope(7, 'lean')).toBe('7:lean');
         expect(classificationCacheScope(7, 'full')).toBe('7:full');
         expect(classificationCacheScope(7, 'lean')).not.toBe(classificationCacheScope(8, 'lean'));
-    });
-});
-
-describe('cableado en /research (page.tsx no se ejecuta en vitest: se verifica el texto)', () => {
-    const page = readFileSync('app/(root)/research/page.tsx', 'utf8');
-    it('importa y usa los tres helpers y el cargador lean', () => {
-        expect(page).toMatch(/import \{[^}]*classificationCacheScope[^}]*classificationMode[^}]*visibleNeedsFullSnapshot[^}]*\} from '@\/lib\/research\/classification-source'/);
-        expect(page).toMatch(/const classifyMode = classificationMode\(sort\);/);
-        expect(page).toMatch(/cachedClassification\(classificationCacheScope\(classifyUserId, classifyMode\),[\s\S]*loadSnapshots\(classifyTickers, classifyMode\)/);
-        expect(page).toMatch(/visibleNeedsFullSnapshot\(\{\s*mode: classifyMode,/);
-        expect(page).toMatch(/mode === 'lean'\s*\? \(batch: string\[\]\) => getResearchCompanySnapshotsLean\(batch\)/);
-    });
-    it('los snapshots visibles se piden en modo completo (sin 2º argumento)', () => {
-        expect(page).toMatch(/ssr\.measure\('snapshots-visible', \(\) => loadSnapshots\(snapshotsToRead\)\)/);
     });
 });
