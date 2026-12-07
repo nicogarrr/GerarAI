@@ -1066,6 +1066,8 @@ def approve_thesis(ticker: str, payload: ThesisApproveRequest, db: Session = Dep
             DECISION_APPROVE if payload.decision == "approved" else DECISION_REJECT,
             via="api",
             out=side_effects,
+            # Identidad del principal autenticado (get_db), no payload.actor.
+            actor=str(db.info["user_id"]) if db.info.get("user_id") else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

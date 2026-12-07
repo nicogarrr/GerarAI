@@ -36,6 +36,7 @@ from app.core.config import get_settings
 from app.core.errors import redact_secrets
 from app.core.tenancy import tenant_filters
 from app.models import ThesisSection, ThesisVersion
+from app.services.audit_service import record_audit_event
 
 APPROVAL_SECTION_KEY = "approval"
 APPROVAL_SECTION_TITLE = "Aprobación Telegram"
@@ -237,6 +238,7 @@ def apply_approval_decision(
     decision: str,
     via: str = "telegram",
     out: dict | None = None,
+    actor: str | None = None,
 ) -> ThesisVersion:
     """Aplica approve��'published / reject��'changes_requested. Idempotente.
 
@@ -248,6 +250,7 @@ def apply_approval_decision(
     thesis = db.get(ThesisVersion, thesis_id)
     if thesis is None:
         raise ValueError(f"Unknown thesis id: {thesis_id}")
+    status_before = thesis.status
     if decision == DECISION_APPROVE:
         _assert_approvable(db, thesis)
         thesis.status = STATUS_PUBLISHED
@@ -264,6 +267,18 @@ def apply_approval_decision(
         upsert_approval_section(
             db, thesis, STATUS_CHANGES_REQUESTED, via=via, note="Pendiente de revisi��n."
         )
+    # Rastro inmutable: quien (el principal autenticado que pasa la ruta, nunca el
+    # body), que version, estado antes/despues y por que via. Sin contenido de la
+    # tesis ni tokens. Se escribe en la misma transaccion que el cambio de estado.
+    record_audit_event(
+        db,
+        action=f"thesis.{decision}",
+        resource_type="thesis_version",
+        resource_id=str(thesis.id),
+        user_id=actor,
+        before_state={"status": status_before, "version": thesis.version},
+        after_state={"status": thesis.status, "version": thesis.version, "via": via},
+    )
     db.commit()
     db.refresh(thesis)
     # La tesis publicada pasa a ser conocimiento consultable (Biblioteca/RAG);
