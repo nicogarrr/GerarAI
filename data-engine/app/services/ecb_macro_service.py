@@ -1,0 +1,144 @@
+"""Tipos y curva del BCE: tipo de las subastas principales, Euribor 3M y bono AAA a 10 anos.
+
+Cada cifra lleva fuente (BCE), periodo y estado. Sin dato o dato viejo: aviso en
+espanol, nunca relleno. Umbrales de desfase DECLARADOS (no medidos).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import calendar
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from app.core.local_date import local_today
+from app.services.connectors.base import UpstreamRateLimited
+from app.services.connectors.ecb_data import EcbDataClient, EcbDataError, EcbObservation
+
+FUENTE = "BCE"
+FUENTE_URL = "https://data.ecb.europa.eu/data/datasets/{flow}"
+MAX_AGE_DAYS_DAILY = (
+    7  # curva diaria: publica con ~1 dia habil de retraso; 7 cubre fines de semana y festivos
+)
+MAX_AGE_DAYS_MONTHLY = 62  # media mensual del Euribor, ya cerrada a final de mes
+
+
+@dataclass(frozen=True)
+class EcbSpec:
+    id: str
+    nombre: str
+    unidad: str
+    flow: str
+    key: str
+    tipo: str  # "diaria", "mensual" o "cambio" (serie que solo registra la fecha de cada cambio)
+
+
+SPECS = (
+    EcbSpec(
+        "tipo_bce_mro",
+        "Tipo de las operaciones principales de financiación",
+        "%",
+        "FM",
+        "B.U2.EUR.4F.KR.MRR_FR.LEV",
+        "cambio",
+    ),
+    EcbSpec(
+        "euribor_3m",
+        "Euribor a 3 meses (media mensual)",
+        "%",
+        "FM",
+        "M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA",
+        "mensual",
+    ),
+    EcbSpec(
+        "bono_aaa_10a",
+        "Rendimiento del bono soberano AAA del euro a 10 años",
+        "%",
+        "YC",
+        "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
+        "diaria",
+    ),
+)
+
+
+def _end_of(period: str) -> date | None:
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", period):
+            return date.fromisoformat(period)
+        m = re.fullmatch(r"(\d{4})-(\d{2})", period)
+        if m:
+            y, mo = int(m.group(1)), int(m.group(2))
+            return date(y, mo, calendar.monthrange(y, mo)[1])
+    except ValueError:
+        return None
+    return None
+
+
+def build_indicator(spec: EcbSpec, observations: list[EcbObservation], today: date) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "id": spec.id,
+        "nombre": spec.nombre,
+        "unidad": spec.unidad,
+        "fuente": FUENTE,
+        "fuente_url": FUENTE_URL.format(flow=spec.flow),
+        "tipo": spec.tipo,
+        "valor": None,
+        "periodo": None,
+    }
+    if not observations:
+        return {
+            **base,
+            "estado": "sin_datos",
+            "aviso": "El BCE no publica valor para esta serie. No se muestra ninguna cifra.",
+        }
+    last = observations[-1]
+    end = _end_of(last.period)
+    estado = "ok"
+    aviso = None
+    if end is None:
+        estado, aviso = "desfasado", f"Dato desfasado: no se reconoce el periodo {last.period}."
+    elif end > today:
+        estado, aviso = "desfasado", f"Dato con fecha futura ({last.period}): no es fiable."
+    elif spec.tipo != "cambio":
+        limit = MAX_AGE_DAYS_DAILY if spec.tipo == "diaria" else MAX_AGE_DAYS_MONTHLY
+        if (today - end).days > limit:
+            estado, aviso = "desfasado", f"Dato desfasado: el último periodo publicado es {last.period}."
+    return {**base, "valor": last.value, "periodo": last.period, "estado": estado, "aviso": aviso}
+
+
+def _unavailable(spec: EcbSpec) -> dict[str, Any]:
+    return {
+        "id": spec.id,
+        "nombre": spec.nombre,
+        "unidad": spec.unidad,
+        "fuente": FUENTE,
+        "fuente_url": FUENTE_URL.format(flow=spec.flow),
+        "tipo": spec.tipo,
+        "valor": None,
+        "periodo": None,
+        "estado": "no_disponible",
+        "aviso": "El BCE no responde ahora mismo. No se muestra ninguna cifra.",
+    }
+
+
+async def get_ecb_indicators(
+    client: EcbDataClient | None = None, today: date | None = None
+) -> dict[str, Any]:
+    client = client or EcbDataClient()
+    today = today or local_today()
+
+    async def one(spec: EcbSpec) -> dict[str, Any]:
+        try:
+            obs = await client.last(spec.flow, spec.key)
+        except (EcbDataError, UpstreamRateLimited):
+            return _unavailable(spec)
+        return build_indicator(spec, obs, today)
+
+    indicators = list(await asyncio.gather(*(one(s) for s in SPECS)))
+    shown = sum(1 for i in indicators if i["estado"] in ("ok", "desfasado"))
+    status = (
+        "ok" if all(i["estado"] == "ok" for i in indicators) else ("unavailable" if shown == 0 else "partial")
+    )
+    return {"status": status, "indicators": indicators}
