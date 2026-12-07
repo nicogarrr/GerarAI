@@ -1565,3 +1565,52 @@ def test_comparables_documento_no_registrado_se_declara():
     md = ThesisService()._comparables_markdown(db, target)
     assert "SEC (documento #999999 no registrado)" in md
     engine.dispose()
+
+
+def test_comparables_cifra_mezclada_con_seed_no_es_muestra():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    p3 = _peer_company(db, "P3")
+    _seed_peer_facts(db, p3, revenue=1000, ebit=900)
+    # El margen de P3 descansa en revenue SEC + operating_income seed:
+    # un solo hecho no real invalida la cifra entera, no basta "alguno valido".
+    for fact in db.query(FinancialFact).filter_by(company_id=p3.id, metric="operating_income").all():
+        fact.source_type = "seed"
+    db.commit()
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P3 |" not in md  # la cifra mezclada no se publica como SEC
+    assert "90,0 %" not in md
+    assert "2 con margen operativo trazado de 3 seleccionados; se muestran 2." in md
+    engine.dispose()
+
+
+def test_comparables_cabecera_cuenta_solo_validos_antes_del_cap():
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+    for ticker in ("P3", "P4"):
+        peer = _peer_company(db, ticker)
+        _seed_peer_facts(db, peer)
+        for fact in db.query(FinancialFact).filter_by(company_id=peer.id).all():
+            fact.source_type = "seed"
+    db.commit()
+    md = ThesisService()._comparables_markdown(db, target)
+    # 4 seleccionados con cifra, pero solo 2 validos: la cabecera no cuenta
+    # como trazados los pares cuya cifra se descarta.
+    assert "2 con margen operativo trazado de 4 seleccionados; se muestran 2." in md
+    assert "| P1 |" in md and "| P2 |" in md
+    assert "| P3 |" not in md and "| P4 |" not in md
+    engine.dispose()
