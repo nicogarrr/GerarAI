@@ -70,7 +70,10 @@ def _service(monkeypatch, valuation: dict, *, audit_passed: bool = True):
                             weak_claims=[], data_conflicts=[], required_fixes=[], as_dict=lambda: {})
     monkeypatch.setattr(service.auditor, "audit", lambda **k: audit)
     monkeypatch.setattr(service, "_build_claims", lambda *a: [])
-    monkeypatch.setattr(service, "_render_markdown", lambda *a, **k: "# Fixture")
+    # El render real siempre cierra con la salvedad fija; el doble la imita
+    # porque generate() falla ruidosamente si el memo no la trae.
+    salvedad = "\n\n" + module.SALVEDAD_MEMO_ES + "\n"
+    monkeypatch.setattr(service, "_render_markdown", lambda *a, **k: "# Fixture" + salvedad)
     monkeypatch.setattr(module, "retrieve_thesis_context", lambda *a: [])
     monkeypatch.setattr(module, "maybe_deep_narrative", lambda *a, **k: None)
     monkeypatch.setattr(ThesisGraphService, "build", lambda *a, **k: None)
@@ -444,3 +447,48 @@ def test_tesis_normal_si_pide_aprobacion(db, monkeypatch):
     assert len(llamadas) == 1
     assert llamadas[0][1].id == thesis.id
     assert llamadas[0][2] == "POOL"
+
+
+def test_published_thesis_same_inputs_never_calls_llm_again(db, monkeypatch):
+    """Contrato PR5: una tesis ya generada NO se regenera.
+
+    Con el mismo fingerprint la fase LLM ni siquiera se invoca: la narrativa
+    publicada queda intacta y no se gasta cuota del modelo.
+    """
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    calls = []
+    narrative = {
+        "sections": [{"titulo": "Narrativa profunda", "parrafos": ["Analisis del modelo."]}],
+        "model": "deepseek-v4.1-flash",
+        "requested_model": "deepseek-v4.1-flash",
+        "fallback_trail": [],
+        "provider": "opencode-go",
+    }
+
+    def spy(*a, **k):
+        calls.append(1)
+        return narrative
+
+    monkeypatch.setattr(module, "maybe_deep_narrative", spy)
+    first = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert len(calls) == 1
+    again = service._generate_atomic(db, "POOL", stored_evidence_only=True)
+    assert again.id == first.id
+    assert len(calls) == 1  # sin segunda llamada: ni cuota ni regeneracion
+    assert again.narrative_sections == first.narrative_sections
+    assert _version_count(db) == 1
+
+
+def test_deep_narrative_failure_keeps_deterministic_narrative(db, monkeypatch):
+    """Contrato PR5: si la fase LLM falla, la tesis conserva la narrativa
+    determinista (fail-closed) y la version se persiste sin secciones LLM."""
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+    monkeypatch.setattr(module, "maybe_deep_narrative", lambda *a, **k: None)
+    version = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    assert _version_count(db) == 1
+    assert version.valuation_basis.get("narrative_model") is None
+    # La narrativa persistida es la base (sin_datos con la evidencia doblada),
+    # nunca una narrativa LLM a medias.
+    assert all(s.get("titulo") != "Narrativa profunda" for s in version.narrative_sections)
