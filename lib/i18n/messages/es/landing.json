@@ -19,7 +19,8 @@
   },
   "footer": {
     "disclaimer": "Herramienta educativa de análisis: GerarAI no da asesoramiento de inversión y las decisiones son tuyas.",
-    "navAria": "Enlaces del pie"
+    "navAria": "Enlaces del pie",
+    "sourceCode": "Código fuente"
   },
   "hero": {
     "metaTitle": "Research OS de inversión fundamental con fuentes trazables",
