@@ -38,6 +38,19 @@ beforeEach(() => {
 });
 
 describe('contador por email (unidad)', () => {
+    it('tope MAX_KEYS=10.000: con el mapa lleno se expulsa la entrada mas antigua', () => {
+        // Pin del mutante M5 (quitar la expulsion): k0 llega a su limite,
+        // se llena el mapa con otras 9.999 claves y un email nuevo fuerza la
+        // limpieza; k0 (la mas antigua) salta y vuelve a tener cubeta fresca.
+        for (let i = 0; i < 10; i += 1) signInEmailLimited('k0@b.test', 1_000 + i);
+        for (let i = 1; i < 10_000; i += 1) signInEmailLimited(`k${i}@b.test`, 1_000);
+        expect(signInEmailLimited('nuevo@b.test', 2_000)).toBe(false);
+        expect(signInEmailLimited('k0@b.test', 3_000)).toBe(false); // expulsada: cubeta nueva
+        expect(signInEmailLimited('k1@b.test', 3_000)).toBe(false); // sigue con su 1 intento
+        for (let i = 0; i < 9; i += 1) signInEmailLimited('k1@b.test', 4_000 + i);
+        expect(signInEmailLimited('k1@b.test', 5_000)).toBe(true); // y su limite intacto
+    });
+
     it('el intento 11 en la ventana se rechaza; el 10 no', () => {
         for (let i = 0; i < 10; i += 1) expect(signInEmailLimited('a@b.test', 1_000 + i)).toBe(false);
         expect(signInEmailLimited('a@b.test', 2_000)).toBe(true);

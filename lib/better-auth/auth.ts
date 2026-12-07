@@ -139,6 +139,10 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                 // Freno por cuenta al credential stuffing: 10 intentos por
                 // email en 15 min, ademas del limite por IP. Va ANTES del
                 // chequeo de estado de cuenta para frenar tambien el oraculo.
+                // Corre INCONDICIONALMENTE en cada /sign-in/email: tambien
+                // los logins exitosos consumen cupo (un usuario que entra y
+                // sale 10 veces en 15 min espera a que la ventana deslizante
+                // libere hueco; tradeoff aceptado, ventana corta).
                 const limitedEmail = normalizeSignInEmail(email);
                 if (limitedEmail && signInEmailLimited(limitedEmail)) {
                     throw new APIError(429, { message: 'TOO_MANY_ATTEMPTS', code: 'TOO_MANY_ATTEMPTS' });
