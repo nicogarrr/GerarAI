@@ -18,6 +18,7 @@ from app.core.local_date import local_today
 from app.models import (
     Company,
     DividendRecord,
+    EarningsDate,
     InsiderTransaction,
     MarketPrice,
     NewsEvent,
@@ -592,6 +593,66 @@ def dividend_ticker_without_records(db: Session, question: str) -> str | None:
     return None if has_records is not None else company.ticker
 
 
+_EARN_ASK_RE = re.compile(
+    r"(?i)\bcu[aá]ndo\s+(?:\w+\s+){0,3}?(?:present\w*|public\w*|anunci\w*|dan|da|sal\w*)\s+(?:\w+\s+){0,2}?resultados\b"
+    r"|\b(?:fecha|pr[oó]xim[oa]s?\s+(?:fecha|presentaci\w+))\s+(?:de\s+)?(?:los\s+)?resultados\b"
+    r"|\bwhen\s+(?:\w+\s+){0,4}?report\w*\s+(?:\w+\s+){0,2}?earnings\b"
+    r"|\bnext\s+earnings\s+(?:date|report)\b|\bearnings\s+date\b"
+)
+_EARN_SESSION = {"pre_market": ("antes de la apertura", "before the open"),
+                 "after_market": ("tras el cierre", "after the close")}
+
+
+def _company_earnings_answer(db: Session, question: str) -> ChatResponse | None:
+    """Fecha de resultados GUARDADA (earnings_dates) de la empresa nombrada; nada inventado."""
+    from app.services.earnings_dates_service import is_fresh
+
+    if not _EARN_ASK_RE.search(question or ""):
+        return None
+    if re.search(r"(?i)\b(?:mis|mi\s+cartera|my\s+(?:portfolio|holdings|positions))\b", question):
+        return None
+    company = _company_in_question(db, question)
+    if company is None:
+        return None
+    english = _english()
+    today = local_today()
+    rows = db.scalars(select(EarningsDate).where(
+        EarningsDate.ticker == company.ticker, EarningsDate.event_date >= today,
+    ).order_by(EarningsDate.event_date, EarningsDate.id)).all()
+    fresh = [r for r in rows if is_fresh(r)]
+    link = f"/calendar?ticker={quote(company.ticker, safe='')}"
+    head = f"**{company.ticker} · {company.name}**"
+    if not rows:
+        return _response([head, (
+            "I don't have a saved earnings date for it. I haven't checked the provider live." if english else
+            "No tengo guardada una fecha de resultados. No he consultado el proveedor en directo.")],
+            [], "company_earnings_date")
+    chosen_pool = fresh or rows
+    chosen = next((r for r in chosen_pool if r.source == "manual"), chosen_pool[0])
+    day = _date_en(chosen.event_date) if english else _fecha_es(chosen.event_date)
+    session = _EARN_SESSION.get(chosen.session or "")
+    when = day + (f", {session[1] if english else session[0]}" if session else "")
+    if chosen.confirmed is True:
+        state = "confirmed date" if english else "fecha confirmada"
+    elif chosen.confirmed is False:
+        state = "estimated date" if english else "fecha estimada"
+    else:
+        state = "the source does not say whether it is confirmed" if english else "la fuente no indica si está confirmada"
+    captured = _date_en(chosen.fetched_at) if english else _fecha_es(chosen.fetched_at)
+    if english:
+        lines = [head, f"Next earnings: {when} ({state}). Source: {chosen.source_label}, saved {captured}."]
+    else:
+        lines = [head, f"Próximos resultados: {when} ({state}). Fuente: {chosen.source_label}, guardado el {captured}."]
+    if not fresh:
+        lines.append("This date has not been refreshed in over 3 days; the provider may have moved it." if english
+                     else "Esta fecha lleva más de 3 días sin renovarse; el proveedor pudo moverla.")
+    lines.append("Saved calendar; I haven't checked the provider live." if english
+                 else "Calendario guardado; no he consultado el proveedor en directo.")
+    src = [_source("earnings_date", chosen.id, f"{'Earnings' if english else 'Resultados'} {company.ticker} · {chosen.event_date}",
+                   chosen.source_url or link)]
+    return _response(lines, src, "company_earnings_date")
+
+
 _MY_THESES_EN_RE = re.compile(
     r"(?i)\b(?:my|active|current|open)\s+(?:investment\s+)?theses\b"
     r"|\b(?:what|which)\s+(?:investment\s+)?theses\s+(?:do\s+i\s+have|have\s+i)\b"
@@ -616,6 +677,9 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
     )
     if context_answer is not None:
         return context_answer
+    earnings_answer = _company_earnings_answer(db, question)
+    if earnings_answer is not None:
+        return earnings_answer
     news = bool(re.search(r"(?i)\bnoticias?\b", question)) and bool(re.search(r"(?i)\bmis\s+(?:empresas|acciones|posiciones)\b|\bmi\s+cartera\b", question))
     theses = bool(re.search(r"(?i)\btesis\b", question)) and bool(re.search(r"(?i)\b(?:tengo|mis|activas|vigentes)\b", question))
     # «What's the status of my theses?» / «my theses»: antes iban al modelo
