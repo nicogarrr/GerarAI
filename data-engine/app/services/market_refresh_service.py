@@ -33,6 +33,7 @@ from app.services.price_units import price_in_currency
 from app.services.propicks_price_service import yahoo_symbol
 from app.services.risk_service import RiskService
 from app.services.screener_service import ScreenerService
+from app.services.us_market_session import regular_session_date
 from app.valuation.currency import normalize_currency, reporting_currencies
 
 _US_EXCHANGE_TOKENS = ("NYSE", "NEW YORK", "NASDAQ", "AMEX", "OTC", "BATS", "ARCA")
@@ -236,8 +237,14 @@ class PublicPriceProvider:
                         # sin mercado.
                         errors.append("FMP:quote_missing_timestamp")
                     else:
-                        quote_date = datetime.fromtimestamp(timestamp, tz=UTC).date()
-                        if quote_date > as_of:
+                        # Fecha de NUEVA YORK y solo sesion regular: la fecha UTC
+                        # fechaba "manana" todo lo posterior a las 19:00 ET y el
+                        # overnight 23/5 entero, y un precio fuera de sesion
+                        # regular se guardaria como el de hoy.
+                        quote_date = regular_session_date(timestamp)
+                        if quote_date is None:
+                            errors.append("FMP:quote_outside_regular_session")
+                        elif quote_date > as_of:
                             errors.append("FMP:quote_date_in_future")
                         else:
                             raw_volume = item.get("volume")
@@ -272,12 +279,15 @@ class PublicPriceProvider:
                         # publicarla como de hoy fabricaria el observed_date.
                         errors.append("Finnhub:quote_missing_timestamp")
                     else:
-                        observed_date = datetime.fromtimestamp(timestamp, tz=UTC).date()
-                        return (
-                            company,
-                            PriceObservation(company.ticker, value, observed_date, "Finnhub", quote_currency="USD"),
-                            None,
-                        )
+                        observed_date = regular_session_date(timestamp)
+                        if observed_date is None:
+                            errors.append("Finnhub:quote_outside_regular_session")
+                        else:
+                            return (
+                                company,
+                                PriceObservation(company.ticker, value, observed_date, "Finnhub", quote_currency="USD"),
+                                None,
+                            )
             except UpstreamRateLimited:
                 if "finnhub" not in down:
                     down.add("finnhub")

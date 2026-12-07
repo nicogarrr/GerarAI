@@ -134,7 +134,7 @@ def test_fmp_quote_sin_timestamp_no_fabrica_fecha():
 
 
 def test_fmp_quote_en_futuro_rechazada():
-    futuro = int(datetime(2026, 11, 8, 21, 0, tzinfo=UTC).timestamp())
+    futuro = int(datetime(2026, 11, 9, 15, 0, tzinfo=UTC).timestamp())  # lun 10:00 ET, sesion regular
 
     async def quote(ticker, max_retries=0):
         return [{"price": "273.5", "timestamp": futuro}]
