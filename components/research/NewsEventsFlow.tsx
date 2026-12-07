@@ -210,7 +210,7 @@ function PrimarySourceChip({ event, t }: { event: ResearchNewsEvent; t: Translat
         : null;
   if (!label) return null;
   return (
-    <span className="ml-2 rounded-full bg-teal-950/60 px-2 py-0.5 text-xs font-semibold text-teal-300" title={t('research.flow.primaryTitle')}>
+    <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-teal-950/60 px-2 py-0.5 text-xs font-semibold text-teal-300" title={t('research.flow.primaryTitle')}>
       {label}
     </span>
   );
