@@ -60,3 +60,49 @@ def test_security_headers_present_on_routes(client, path: str):
     assert res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
     assert "camera=()" in res.headers.get("permissions-policy", "")
 
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/ruta-que-no-existe"),  # 404
+        ("GET", "/api/calendar/feed/gfc_token_mal_formado.ics"),  # 404 publico
+        ("GET", "/api/admin/memory-diagnostics"),  # 404 (gate apagado, sin oraculo)
+    ],
+)
+def test_security_headers_also_on_error_responses(client, method: str, path: str):
+    """Las cabeceras de seguridad tambien van en los errores (404).
+
+    Un middleware que solo las estampa en 2xx deja los rechazos sin
+    X-Content-Type-Options: suficiente para que un navegador snifee un
+    error con cuerpo controlable (reflejo de path) como HTML.
+    """
+    res = client.request(method, path)
+    assert res.status_code == 404
+    assert res.headers.get("x-content-type-options") == "nosniff"
+    assert res.headers.get("x-frame-options") in {"DENY", "SAMEORIGIN"}
+    assert res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+    assert "camera=()" in res.headers.get("permissions-policy", "")
+
+
+def test_public_health_contract_is_closed(client):
+    """El contrato de /api/health (publico) es CERRADO: sin claves nuevas.
+
+    Es el unico readiness sin firma que detalla el servicio; una clave
+    futura (entorno, rutas del host, texto de excepcion) colaria aqui sin
+    que nadie lo midiera. La version solo admite la forma main-<sha corto>,
+    main-unknown o el pin de despliegue (sin rutas ni espacios).
+    """
+    import re
+
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert set(body) == {"status", "database", "scheduler", "version", "schema"}
+    version = body["version"]
+    assert isinstance(version, str)
+    assert re.fullmatch(r"[A-Za-z0-9._-]+", version), f"version con caracteres raros: {version!r}"
+    assert "/" not in version and "\\" not in version
+    # El cuerpo entero no puede llevar rutas absolutas del host ni claves de entorno.
+    raw = res.text
+    assert "/home/" not in raw and "/app/" not in raw.replace('"/api/', "")
+    assert "DATABASE_URL" not in raw and "SECRET" not in raw.upper().replace("SECRET_KEY_BASE", "")
