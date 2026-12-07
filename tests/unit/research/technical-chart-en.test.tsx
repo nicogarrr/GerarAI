@@ -7,7 +7,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { movementEvents } from '@/lib/market/price-events';
 
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: vi.fn() }));
-vi.mock('@/lib/actions/price-events.actions', () => ({ getChartEvents: vi.fn(() => new Promise(() => undefined)) }));
+vi.mock('@/lib/research/chart-events-fetch', () => ({ fetchChartEvents: vi.fn(() => new Promise(() => undefined)) }));
 vi.mock('lightweight-charts', () => ({ createChart: () => { throw new Error('no canvas in jsdom'); } }));
 
 const history = Array.from({ length: 60 }, (_, i) => ({

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getAiAvailability, type AiAvailability, type AiFeature } from '@/lib/actions/ai-availability.actions';
+import { fetchAiAvailability } from '@/lib/ai/ai-availability-fetch';
+import type { AiAvailability, AiFeature } from '@/lib/actions/ai-availability.actions';
 import { useT } from '@/lib/i18n/client';
 
 export function useAiAvailability(feature: AiFeature) {
@@ -12,7 +13,7 @@ export function useAiAvailability(feature: AiFeature) {
         const seq = ++request.current;
         setChecking(true);
         try {
-            const next = await getAiAvailability(feature);
+            const next = await fetchAiAvailability(feature);
             if (seq === request.current) { setStatus(next); setFailed(false); }
             return seq === request.current && next.can_start;
         } catch {

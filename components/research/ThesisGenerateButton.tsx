@@ -7,7 +7,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { scrollToIdWhenReady } from '@/lib/utils/scroll-anchor';
 import { BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { getLatestThesisJob, getThesisJobStatus, startThesisJob, type ThesisJobStatus } from '@/lib/actions/thesis-jobs.actions';
+import { getThesisJobStatus, startThesisJob, type ThesisJobStatus } from '@/lib/actions/thesis-jobs.actions';
+import { fetchLatestThesisJob } from '@/lib/research/thesis-jobs-fetch';
 import { thesisPhaseLabel, thesisProgressText } from '@/lib/research/thesis-progress';
 import { useLocale, useT } from '@/lib/i18n/client';
 
@@ -73,7 +74,7 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
             if (startingRef.current) return;
             const request = ++recoveryRequestRef.current;
             try {
-                const latest = await getLatestThesisJob(ticker);
+                const latest = await fetchLatestThesisJob(ticker);
                 if (!disposed && request === recoveryRequestRef.current && !startingRef.current) {
                     setJob(latest);
                     setRecovering(false);
@@ -178,7 +179,7 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
                 // Enqueue may have committed before the connection dropped. Read
                 // it back rather than suggesting that another click is needed.
                 try {
-                    setJob(await getLatestThesisJob(ticker));
+                    setJob(await fetchLatestThesisJob(ticker));
                 } catch {
                     setRecovering(true);
                 }

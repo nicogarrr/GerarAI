@@ -29,9 +29,9 @@ vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
 }));
 vi.mock('@/lib/actions/thesis-jobs.actions', () => ({
     startThesisJob: m.start,
-    getLatestThesisJob: m.latest,
     getThesisJobStatus: m.status,
 }));
+vi.mock('@/lib/research/thesis-jobs-fetch', () => ({ fetchLatestThesisJob: m.latest }));
 
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
 import { LocaleProvider } from '@/lib/i18n/client';
