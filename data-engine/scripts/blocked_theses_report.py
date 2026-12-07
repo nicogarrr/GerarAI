@@ -35,7 +35,9 @@ from sqlalchemy import select  # noqa: E402
 from app.core.database import SessionLocal  # noqa: E402
 from app.models import Company, ThesisVersion  # noqa: E402
 
-BLOCKED_STATUSES = ("draft", "draft_failed_audit", "insufficient_data")
+# quema_de_caja entra en el informe (la tesis no esta publicada) pero se
+# clasifica como veredicto propio del motor, no como hueco de datos.
+BLOCKED_STATUSES = ("draft", "draft_failed_audit", "insufficient_data", "quema_de_caja")
 
 # Acción recomendada por input ausente. La clave es el nombre canónico que
 # escribe el motor en `insufficient_signature.missing_inputs` (vocabulario
@@ -143,6 +145,17 @@ def classify(thesis: ThesisVersion) -> dict:
         actions.append("revisar narrativa/citas y repetir la generación")
     if rating == "blocked":
         causes.append("rating bloqueado por el motor")
+    if status == "quema_de_caja" or basis.get("valuation_status") == "quema_de_caja":
+        # Veredicto con dato: la empresa quema caja y el FCF esta REPORTADO.
+        # No es un input ausente: no hay accion de datos que lo desbloquee y
+        # regenerar a ciegas daria el mismo veredicto.
+        causes.append("quema de caja: veredicto del motor con FCF reportado negativo")
+        actions.append("sin acción de datos: veredicto con FCF reportado; solo cambia con facts nuevos")
+        return {
+            "missing_inputs": missing,
+            "causes": list(dict.fromkeys(causes)),
+            "actions": list(dict.fromkeys(actions)),
+        }
     if basis.get("valuation_status") == "insufficient_data":
         causes.append("valoración: datos insuficientes")
     elif basis.get("valuation_status") == "partial":
