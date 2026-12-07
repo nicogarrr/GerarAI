@@ -19,6 +19,7 @@ vi.mock('@/lib/auth/email', () => ({
 }));
 
 import { createAuthInstance } from '@/lib/better-auth/auth';
+import { resetSignInEmailAttempts } from '@/lib/auth/sign-in-attempt-limit';
 
 /**
  * Ciclo de vida de la sesión contra el pipeline HTTP REAL de better-auth
@@ -62,6 +63,9 @@ function expectNoSession(result: { status: number; body: unknown }, what: string
 }
 
 beforeEach(() => {
+    // El freno por email (#6974) es estado de proceso: sin reiniciarlo, las
+    // altas repetidas de este fichero con el mismo correo acaban en 429.
+    resetSignInEmailAttempts();
     records = { user: [], session: [], account: [], verification: [], rateLimit: [], twoFactor: [] };
     auth = createAuthInstance(memoryAdapter(records));
     capturedResetUrls.length = 0;
