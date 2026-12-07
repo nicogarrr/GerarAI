@@ -75,27 +75,11 @@ Endpoint público para sondas de liveness y readiness. `status` es `ok` solo si 
 ```
 
 #### `GET /api/health/data-sources`
-Estado, latencia y circuit breakers de las fuentes de datos externas (FMP, Alpha Vantage, ECB, Redis, FRED, GDELT…). `overall_status` es `healthy`, `degraded` (algún circuito abierto o entreabierto) o `unknown` (ninguna fuente sondeada aún). La entrada de Alpha Vantage añade `quota` con el consumo del free tier leído del contador local (la sonda nunca gasta cuota del proveedor).
+Estado agregado de las fuentes de datos externas (FMP, Alpha Vantage, ECB, Redis, FRED, GDELT…). Anónimo: solo `overall_status` (`healthy`, `degraded` si algún circuito está abierto o entreabierto, `unknown` si ninguna fuente fue sondeada aún), suficiente para un chequeo de orquestación. El detalle (fuentes, latencias, circuit breakers, cuota de Alpha Vantage leída del contador local sin gastar cuota del proveedor, frenos 429 con TTL) exige la cabecera `X-Data-Sources-Token` (ops) o una identidad firmada Research OS; token inválido → `403`, firma inválida → `401`.
 
-**Respuesta (`200 OK`):**
+**Respuesta anónima (`200 OK`):**
 ```json
-{
-  "overall_status": "healthy",
-  "checked_at": "2026-10-31T00:25:00+00:00",
-  "sources": [
-    {
-      "name": "Alpha Vantage",
-      "is_primary": false,
-      "status": "healthy",
-      "circuit_state": "closed",
-      "consecutive_failures": 0,
-      "last_checked_at": "2026-10-31T00:24:41+00:00",
-      "fallback_source": null,
-      "response_time_ms": 280.1,
-      "quota": { "used": 12, "limit": 25, "remaining": 13 }
-    }
-  ]
-}
+{ "overall_status": "healthy" }
 ```
 
 ---
