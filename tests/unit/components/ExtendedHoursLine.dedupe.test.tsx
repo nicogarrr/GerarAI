@@ -2,15 +2,15 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/actions/watchlist.actions', () => ({
-    getExtendedQuotes: vi.fn(),
+vi.mock('@/lib/market/extended-quotes-fetch', () => ({
+    fetchExtendedQuotes: vi.fn(),
 }));
 
-import { getExtendedQuotes } from '@/lib/actions/watchlist.actions';
+import { fetchExtendedQuotes } from '@/lib/market/extended-quotes-fetch';
 import { requestCache } from '@/lib/cache/requestCache';
 import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
 
-const mocked = vi.mocked(getExtendedQuotes);
+const mocked = vi.mocked(fetchExtendedQuotes);
 
 const POST_QUOTE = {
     symbol: 'ASTS', price: 101.5, currency: 'USD', change_percent: 0.4,

@@ -2,16 +2,16 @@ import React from 'react';
 import { render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/actions/analyst-targets.actions', () => ({
-    getListingAnalystTargetsBatch: vi.fn(),
+vi.mock('@/lib/market/analyst-targets-fetch', () => ({
+    fetchListingAnalystTargetsBatch: vi.fn(),
 }));
 
-import { getListingAnalystTargetsBatch } from '@/lib/actions/analyst-targets.actions';
+import { fetchListingAnalystTargetsBatch } from '@/lib/market/analyst-targets-fetch';
 import { requestCache } from '@/lib/cache/requestCache';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { LocaleProvider } from '@/lib/i18n/client';
 
-const mocked = vi.mocked(getListingAnalystTargetsBatch);
+const mocked = vi.mocked(fetchListingAnalystTargetsBatch);
 
 // Lo que llega del backend sin consenso: nota en castellano + código estable.
 const EMPTY = {
