@@ -264,3 +264,44 @@ def test_remove_mismo_tenant_otro_usuario_no_borra(world):
         user=owner,
     )
     assert res_owner.json()["removed"] is True
+
+
+# 6. Reserva A1 (FAV #7077): mutante M3c = quitar SOLO el filtro de user_id
+# en web_push.devices_for. Dos usuarios DEL MISMO tenant: el segundo, sin
+# dispositivo propio, no puede activar una preferencia apoyandose en el
+# dispositivo del primero (403).
+def test_enable_mismo_tenant_otro_usuario_sin_dispositivo_propio(world):
+    call, ids, suffix = world
+    owner = f"user-a-{suffix}"
+    otro = f"otro-usuario-a-{suffix}"
+    assert (
+        call(
+            "a",
+            "POST",
+            "/api/alerts/push/subscriptions",
+            json_body=_sub_payload(suffix, "a"),
+            user=owner,
+        ).status_code
+        == 201
+    )
+
+    res = call(
+        "a",
+        "PUT",
+        "/api/alerts/push/preferences/thesis_broken",
+        json_body={"enabled": True},
+        user=otro,
+    )
+    assert res.status_code == 403, res.text
+    assert "Activa las notificaciones" in res.json()["detail"]
+
+    # Control: el propietario (con dispositivo) si puede activarla.
+    res_owner = call(
+        "a",
+        "PUT",
+        "/api/alerts/push/preferences/thesis_broken",
+        json_body={"enabled": True},
+        user=owner,
+    )
+    assert res_owner.status_code == 200, res_owner.text
+    assert res_owner.json()["enabled"] is True
