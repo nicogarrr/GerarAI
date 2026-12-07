@@ -29,6 +29,13 @@ import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
 import esDiscover from '@/lib/i18n/messages/es/discover.json';
 import enDiscover from '@/lib/i18n/messages/en/discover.json';
 
+function retryLink(name: string): string | null {
+    const link = screen.getByRole('link', { name });
+    // Objetivo táctil de 44 px a 390 px de ancho.
+    expect(link.className).toMatch(/\bmin-h-11\b/);
+    return link.getAttribute('href');
+}
+
 const index = {
     symbol: '^GSPC',
     name: 'S&P 500',
@@ -153,6 +160,7 @@ describe('DiscoverMarketBlock', () => {
 
         expect(screen.getByText(esDiscover.market.indicesUnavailable)).toBeTruthy();
         expect(screen.getByText('ACME')).toBeTruthy();
+        expect(retryLink(esDiscover.market.retry)).toBe('/discover');
     });
 
     it('un fallo de movers no oculta los índices', async () => {
@@ -161,6 +169,13 @@ describe('DiscoverMarketBlock', () => {
 
         expect(screen.getByText('S&P 500')).toBeTruthy();
         expect(screen.getAllByText(esDiscover.market.moversUnavailable).length).toBeGreaterThan(0);
+        expect(retryLink(esDiscover.market.retry)).toBe('/discover');
+    });
+
+    it('con índices y movers cargados no hay enlace de reintentar', async () => {
+        render(await DiscoverMarketBlock());
+
+        expect(screen.queryByRole('link', { name: esDiscover.market.retry })).toBeNull();
     });
 
     it('sin movimientos comparables lo declara en ambas listas', async () => {
@@ -356,6 +371,7 @@ describe('DiscoverWeekBlock', () => {
         render(await DiscoverWeekBlock());
 
         expect(screen.getByText(esDiscover.week.unavailable)).toBeTruthy();
+        expect(retryLink(esDiscover.week.retry)).toBe('/discover');
     });
 
     it('un calendario parcial avisa y conserva los eventos', async () => {
@@ -449,6 +465,7 @@ describe('DiscoverWeekBlock', () => {
 
         expect(screen.getByText(esDiscover.week.unavailable)).toBeTruthy();
         expect(screen.queryByText(esDiscover.week.empty)).toBeNull();
+        expect(retryLink(esDiscover.week.retry)).toBe('/discover');
     });
 
     it('datos desde copia guardada (stale) se avisan como parciales aunque el status sea ok', async () => {
