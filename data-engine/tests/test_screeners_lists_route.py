@@ -104,6 +104,7 @@ def test_screens_item_keys(monkeypatch) -> None:
     assert set(item) == {
         "id", "name", "description", "criteria", "ranking_formula",
         "ranking_direction", "alerts_enabled", "active", "last_run_at", "created_at",
+        "new_matches_today",
     }
     assert item["name"] == "Mi pantalla"
     assert item["criteria"] == [{"left": "per", "operator": "<", "right": "15"}]
