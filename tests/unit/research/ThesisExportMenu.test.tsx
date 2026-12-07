@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ThesisExportMenu from '@/components/research/ThesisExportMenu';
+import PrintButton from '@/components/research/PrintButton';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 describe('Thesis export published and draft boundaries', () => {
     it('offers no export when neither a published version nor a draft exists', () => {
@@ -55,5 +57,32 @@ describe('Thesis export published and draft boundaries', () => {
     it('con publicada propia ignora la ajena', () => {
         render(<ThesisExportMenu ticker="GOOGL" hasPublished latestDraftVersion={44} sharedPublishedVersion={9} />);
         expect(screen.getByRole('link', { name: 'Descargar PDF' })).not.toHaveAttribute('title');
+    });
+    it('en inglés ningún texto del menú sale en español', async () => {
+        render(<LocaleProvider locale="en"><ThesisExportMenu ticker="AAPL" hasPublished latestDraftVersion={3} /></LocaleProvider>);
+        expect(screen.getByRole('link', { name: 'Download PDF' })).toBeInTheDocument();
+        const trigger = screen.getByRole('button', { name: 'Read / Download' });
+        fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+        const menu = await screen.findByRole('menu');
+        expect(within(menu).getByRole('menuitem', { name: 'Read the thesis' })).toBeInTheDocument();
+        expect(within(menu).getByRole('menuitem', { name: 'Download PDF' })).toBeInTheDocument();
+        expect(within(menu).getByRole('menuitem', { name: 'Download Markdown' })).toBeInTheDocument();
+        expect(screen.queryByText(/Descargar|Leer/)).not.toBeInTheDocument();
+    });
+    it('en inglés el PDF de borrador y su título salen en inglés con la versión', () => {
+        render(<LocaleProvider locale="en"><ThesisExportMenu ticker="AAPL" hasPublished={false} latestDraftVersion={7} /></LocaleProvider>);
+        const link = screen.getByRole('link', { name: 'Download PDF (draft v7)' });
+        expect(link).toHaveAttribute('title', 'PDF of draft v7, with no verdict or figures.');
+        expect(screen.queryByText(/borrador/)).not.toBeInTheDocument();
+    });
+    it('el botón de imprimir sigue el idioma y llama a window.print', () => {
+        const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+        const view = render(<LocaleProvider locale="en"><PrintButton /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+        expect(print).toHaveBeenCalledTimes(1);
+        view.unmount();
+        render(<LocaleProvider locale="es"><PrintButton /></LocaleProvider>);
+        expect(screen.getByRole('button', { name: 'Imprimir' })).toBeInTheDocument();
+        print.mockRestore();
     });
 });
