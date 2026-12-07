@@ -62,6 +62,23 @@ EXPENSIVE_PATH_SUFFIXES = (
     "/knowledge-rag/query",
     # Agentes LLM del SOTP (encola sotp_agents_job).
     "/sotp/generate",
+    # Fan-out a proveedores externos en la propia peticion, sin cooldown:
+    # refresh/fmp hace 5-6 llamadas a un plan free de 250 llamadas/DIA
+    # compartidas por todos los tenants (ver FMPClient); refresh-market barre
+    # el universo completo del tenant contra el proveedor de precios;
+    # managers/sync cruza gestores x periodos 13F de la SEC; verify-identity
+    # repite la doble comprobacion SEC+Finnhub en cada llamada; dispatch
+    # envia correo/Telegram por POST.
+    "/refresh/fmp",
+    "/refresh/sec",
+    "/refresh/yahoo-fundamentals",
+    "/refresh/wacc",
+    "/refresh-quotes",
+    "/refresh-market",
+    "/managers/sync",
+    "/schedule-13dg/sync",
+    "/verify-identity",
+    "/dispatch",
 )
 
 EXEMPT_PATHS = {"/", "/health", "/health/live", "/health/ready"}
