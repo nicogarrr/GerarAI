@@ -1393,11 +1393,16 @@ def dca_backtest(
 
 @router.get("/attention-thesis", response_model=WatchlistAttentionThesisOut)
 def home_attention_thesis(db: Session = Depends(get_db)) -> dict:
-    """Unresolved thesis changes for this tenant's watchlist and open holdings."""
+    """Unresolved thesis changes for this tenant's watchlist and open holdings,
+    plus published theses whose scheduled review is overdue (same inbox, one
+    item per company; see docs/REVISION_PROGRAMADA_TESIS.md)."""
     from app.services.home_attention_service import pending_thesis_changes
+    from app.services.thesis_review_due_service import due_thesis_reviews, merge_attention_items
 
     # One extra row lets the UI state that this bounded inbox is truncated.
-    items = pending_thesis_changes(db, limit=100, per_company=True)
+    changes = pending_thesis_changes(db, limit=100, per_company=True)
+    due = due_thesis_reviews(db, limit=100)
+    items = merge_attention_items(changes, due, limit=100)
     return {"items": items[:99], "truncated": len(items) > 99}
 
 

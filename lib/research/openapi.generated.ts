@@ -7318,7 +7318,9 @@ export interface paths {
         };
         /**
          * Home Attention Thesis
-         * @description Unresolved thesis changes for this tenant's watchlist and open holdings.
+         * @description Unresolved thesis changes for this tenant's watchlist and open holdings,
+         *     plus published theses whose scheduled review is overdue (same inbox, one
+         *     item per company; see docs/REVISION_PROGRAMADA_TESIS.md).
          */
         get: operations["home_attention_thesis_api_watchlist_attention_thesis_get"];
         put?: never;
@@ -16257,8 +16259,17 @@ export interface components {
             createdAt: string;
             /** Direction */
             direction: string;
+            /** Earningssincereview */
+            earningsSinceReview?: number | null;
             /** Id */
             id: number;
+            /**
+             * Kind
+             * @default change
+             */
+            kind: string;
+            /** Lastreviewedat */
+            lastReviewedAt?: string | null;
             /** Score */
             score: number;
             /** Severity */
@@ -16267,6 +16278,8 @@ export interface components {
             summary: string;
             /** Symbol */
             symbol: string;
+            /** Thesisversionid */
+            thesisVersionId?: number | null;
         };
         /** WatchlistAttentionThesisOut */
         WatchlistAttentionThesisOut: {

@@ -600,6 +600,14 @@ class Settings(BaseSettings):
     # vencen, la tesis y la v2 quedan igual.
     # Env THESIS_EXPERTS_ENABLED. Nico, 8-nov-2026: «Soluciona todo, que no se pierda ningún dato».
     thesis_experts_enabled: bool = True
+    # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
+    # meses entre revisiones de una tesis publicada. 6 para empresas en fase
+    # temprana (sin ingresos: company_type en la lista), 12 para el resto.
+    # Envs: THESIS_REVIEW_CADENCE_MONTHS, THESIS_REVIEW_FAST_CADENCE_MONTHS,
+    # THESIS_REVIEW_FAST_COMPANY_TYPES (lista separada por comas).
+    thesis_review_cadence_months: int = 12
+    thesis_review_fast_cadence_months: int = 6
+    thesis_review_fast_company_types: str = "pre_revenue"
     # Control de la valoración frente al consenso de analistas (>35 % exige
     # conciliación dato a dato). Independiente del equipo de expertos: sin
     # consenso se publica con la salvedad, con desviación no conciliada no.
