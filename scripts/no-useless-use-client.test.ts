@@ -75,6 +75,8 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/tables/ColumnToggle.tsx':
+    'useState/useEffect aplican la elección de columnas tras hidratar (sin mismatch SSR), localStorage la persiste y los checkboxes la cambian; no hay equivalente en servidor (B4).',
   'components/errors/ClientErrorListeners.tsx':
     'useEffect registra los listeners window error/unhandledrejection del navegador; no hay equivalente en servidor.',
   'components/portfolio/PortfolioReportButton.tsx':

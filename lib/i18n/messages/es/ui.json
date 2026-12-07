@@ -184,5 +184,9 @@
     "remove": "Retirar",
     "removeConfirm": "¿Retirar para siempre?",
     "removeYes": "Sí, retirar"
+  },
+  "colToggle": {
+    "button": "Columnas",
+    "reset": "Restablecer"
   }
 }
