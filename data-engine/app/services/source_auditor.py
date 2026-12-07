@@ -24,11 +24,42 @@ class AuditResult:
 class SourceAuditor:
     """Hard gate for material claims and valuation traces."""
 
+    @staticmethod
+    def _component_ok(evidence: dict | None, subject: str, period: str) -> bool:
+        """Un componente respalda al derivado solo si la evidencia dice que
+        existe, es un hecho reportado con fuente propia y pertenece a la
+        misma empresa y periodo que la afirmacion derivada."""
+        if evidence is None:
+            return False
+        if not evidence.get("source_id") or not evidence.get("is_reported", True):
+            return False
+        return evidence.get("subject") == subject and evidence.get("period") == period
+
+    @staticmethod
+    def _is_supported(claim: dict, derived_evidence: dict[int, dict] | None) -> bool:
+        """Una afirmacion material esta soportada si tiene fuente propia
+        (source_id) o si es un dato derivado cuyos componentes (hechos
+        reportados con fuente) quedan trazados en derived_from Y verificados
+        contra el mapa de evidencia. Falla cerrado: sin mapa, con ids
+        ausentes o con componentes sin fuente, el derivado no soporta."""
+        if claim.get("source_id"):
+            return True
+        if claim.get("verification_state") != "derived":
+            return False
+        components = claim.get("derived_from")
+        if not components or derived_evidence is None:
+            return False
+        return all(
+            SourceAuditor._component_ok(derived_evidence.get(cid), claim.get("subject"), claim.get("period"))
+            for cid in components
+        )
+
     def audit(
         self,
         claims: list[dict],
         calculation_trace: dict | None,
         requires_sec_fmp_reconciliation: bool = False,
+        derived_evidence: dict[int, dict] | None = None,
     ) -> AuditResult:
         unsupported = []
         weak = []
@@ -37,7 +68,7 @@ class SourceAuditor:
 
         for claim in claims:
             text = claim.get("claim", "")
-            if claim.get("material", True) and not claim.get("source_id"):
+            if claim.get("material", True) and not self._is_supported(claim, derived_evidence):
                 unsupported.append(text)
             if claim.get("confidence", 1) < 0.65:
                 weak.append(text)

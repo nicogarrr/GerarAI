@@ -119,6 +119,47 @@ def test_derived_net_debt_carries_shared_source_or_none(db):
     db.commit()
     snap2 = FinancialSnapshotBuilder().build(db, c)
     assert snap2.facts["net_debt"].source_id is None
+    # Con fuentes distintas el derivado no tiene source_id propio, pero el
+    # claim lleva derived_from con los ids de deuda y caja (hechos reportados
+    # con fuente) y el auditor lo soporta contra el mapa de evidencia.
+    evidence = _evidence_from(db, c, snap2)
+    claims2 = ThesisService()._build_claims(c, snap2.facts, {"status": "partial"}, snap2.derived, evidence)
+    nd_claim2 = next(x for x in claims2 if x["predicate"] == "net_debt")
+    assert nd_claim2["source_id"] is None
+    assert nd_claim2["derived_from"] == [debt.id, cash.id]
+    audit2 = SourceAuditor().audit(claims2, {"x": 1}, derived_evidence=evidence)
+    assert not any("deuda neta" in u.lower() or "net debt" in u.lower() for u in audit2.unsupported_claims)
+
+    # Repro A5: si un componente no tiene fuente, _build_claims NO emite
+    # derived_from y la claim deriva bloqueada (avisar en vez de ocultar).
+    cash.source_id = None
+    db.commit()
+    snap3 = FinancialSnapshotBuilder().build(db, c)
+    evidence3 = _evidence_from(db, c, snap3)
+    claims3 = ThesisService()._build_claims(c, snap3.facts, {"status": "partial"}, snap3.derived, evidence3)
+    nd_claim3 = next(x for x in claims3 if x["predicate"] == "net_debt")
+    assert "derived_from" not in nd_claim3
+    audit3 = SourceAuditor().audit(claims3, {"x": 1}, derived_evidence=evidence3)
+    assert any("deuda neta" in u.lower() or "net debt" in u.lower() for u in audit3.unsupported_claims)
+    assert audit3.passed is False
+
+
+def _evidence_from(db, company, snapshot):
+    """Mapa id -> evidencia como el que construye thesis_service.generate."""
+    ids = [cid for ids in (snapshot.derived or {}).values() for cid in ids]
+    rows = db.query(FinancialFact).filter(FinancialFact.id.in_(ids)).all() if ids else []
+    by_id = {f.id: f for f in rows}
+    return {
+        cid: {
+            "source_id": by_id[cid].source_id,
+            "is_reported": by_id[cid].is_reported,
+            "subject": company.ticker,
+            "period": by_id[cid].period,
+        }
+        for ids_ in (snapshot.derived or {}).values()
+        for cid in ids_
+        if cid in by_id
+    }
 
 
 def _dated(db, c, metric, value, period, year=2025, quarter="FY", unit="USD"):

@@ -1034,3 +1034,105 @@ def test_draft_after_published_keeps_published_rules(db):
     active = sync_thesis_rules(db, company)
     db.commit()
     assert len(active) == 1 and active[0].condition["value"] == 260
+
+
+def test_generate_bloquea_derivado_con_componentes_de_otra_empresa(db, monkeypatch):
+    """Ruta real de generate: derived_from apuntando a hechos de OTRA empresa
+    no soporta la claim (repro cross-company de A5). El mapa de evidencia
+    filtra por company_id y la tesis queda draft_failed_audit."""
+    from types import SimpleNamespace
+
+    from app.models.entities import FinancialFact
+    from app.services import thesis_service as module
+    from app.services.red_team_service import RedTeamService
+    from app.services.thesis_evidence_service import ThesisEvidenceService
+    from app.services.thesis_graph_service import ThesisGraphService
+
+    target = _company(db, "TGTX")
+    other = _company(db, "OTHX")
+    db.add_all(
+        [
+            FinancialFact(
+                company_id=other.id,
+                metric="total_debt",
+                value=Decimal("1000"),
+                unit="USD",
+                period="2025-12-31:FY",
+                fiscal_year=2025,
+                fiscal_quarter="FY",
+                source_type="SEC",
+                source_id=1,
+                is_reported=True,
+            ),
+            FinancialFact(
+                company_id=other.id,
+                metric="cash_and_equivalents",
+                value=Decimal("400"),
+                unit="USD",
+                period="2025-12-31:FY",
+                fiscal_year=2025,
+                fiscal_quarter="FY",
+                source_type="SEC",
+                source_id=1,
+                is_reported=True,
+            ),
+        ]
+    )
+    db.commit()
+    oth_ids = [f.id for f in db.scalars(select(FinancialFact)).all()]
+    derived_fact = FinancialFact(
+        company_id=target.id,
+        metric="net_debt",
+        value=Decimal("600"),
+        unit="USD",
+        period="2025-12-31:FY",
+        fiscal_year=2025,
+        fiscal_quarter="FY",
+        source_type="DERIVED",
+        source_id=None,
+        is_reported=False,
+        is_adjusted=False,
+        confidence=Decimal("0.8"),
+    )
+    snapshot = SimpleNamespace(
+        facts={"net_debt": derived_fact},
+        derived={"net_debt": oth_ids},
+        excluded_present=[],
+    )
+    service = module.ThesisService()
+    valuation = {
+        "status": "ok",
+        "publishable": True,
+        "current_price": 80,
+        "base_value": 100,
+        "expected_value": 110,
+        "margin_of_safety": 0.2,
+        "trace": {},
+    }
+    monkeypatch.setattr(ThesisEvidenceService, "collect_stored", lambda *a: {})
+    monkeypatch.setattr(module, "_prepare_thesis_experts", lambda *a, **k: None)
+    monkeypatch.setattr(module.LongTermModelService, "build", lambda *a, **k: {})
+    monkeypatch.setattr(service.valuation_service, "value_company", lambda *a: dict(valuation))
+    monkeypatch.setattr(service.valuation_service, "persist_output", lambda *a, **k: None)
+    monkeypatch.setattr(module.FinancialSnapshotBuilder, "build", lambda *a: snapshot)
+    salvedad = "\n\n" + module.SALVEDAD_MEMO_ES + "\n"
+    monkeypatch.setattr(service, "_render_markdown", lambda *a, **k: "# Fixture" + salvedad)
+    monkeypatch.setattr(service, "_valuation_basis", lambda *a: {})
+    monkeypatch.setattr(module, "retrieve_thesis_context", lambda *a: [])
+    monkeypatch.setattr(module, "maybe_deep_narrative", lambda *a, **k: None)
+    monkeypatch.setattr(ThesisGraphService, "build", lambda *a, **k: None)
+    monkeypatch.setattr(RedTeamService, "run", lambda *a, **k: None)
+    seen = {}
+    real_audit = service.auditor.audit
+
+    def spy(**kwargs):
+        seen.update(kwargs)
+        return real_audit(**kwargs)
+
+    monkeypatch.setattr(service.auditor, "audit", spy)
+    result = service._generate_atomic(db, "TGTX", force_new_version=True, stored_evidence_only=True)
+    # Los ids de OTHX no entran en el mapa: la claim deriva sin respaldo.
+    assert not set(oth_ids) & set((seen.get("derived_evidence") or {}).keys())
+    nd_claim = next(c for c in seen["claims"] if c.get("predicate") == "net_debt")
+    assert "derived_from" not in nd_claim
+    assert result.status == "draft_failed_audit"
