@@ -117,8 +117,8 @@ const IR_SECTION_LABEL: Record<IrSectionLabelKey, TranslationKey> = {
 
 /** Enlaces oficiales de IR (registro verificado): pagina del evento si la fecha coincide, si no la seccion general.
  *  `omitLiveAssets`: la fila ya destaca el directo con su propio boton; no duplicar el chip. */
-export function IrLine({ ticker, date, ti = esT, omitLiveAssets = false }: { ticker: string; date: string; ti?: TiFn; omitLiveAssets?: boolean }) {
-    const links = irLinksFor(ticker, date);
+export function IrLine({ ticker, date, exchange, ti = esT, omitLiveAssets = false }: { ticker: string; date: string; exchange?: string | null; ti?: TiFn; omitLiveAssets?: boolean }) {
+    const links = irLinksFor(ticker, date, undefined, { exchange });
     if (!links) return null;
     const assets = omitLiveAssets
         ? (links.eventPage?.assets ?? []).filter((a) => a.kind !== 'directo' && a.kind !== 'webcast')
@@ -162,7 +162,7 @@ export function FollowedEarningsRow({ event, materialsSlot, ti = esT, today }: {
     // El directo oficial solo se ofrece el mismo dia del evento y con enlace verificado en el
     // registro IR (fecha exacta). Nunca una hora: la franja publicada sigue visible arriba.
     const isToday = today !== undefined && event.date === today;
-    const live = isToday ? irLiveAssetFor(event.ticker, event.date) : null;
+    const live = isToday ? irLiveAssetFor(event.ticker, event.date, undefined, { exchange: event.exchange }) : null;
     return (
         <li className={`flex items-center gap-3 border-l-2 px-4 py-3 ${isToday ? 'border-blue-500' : 'border-transparent'}`}>
             <CompanyLogo ticker={event.ticker} name={event.company || event.ticker} className="size-12 rounded-xl" />
@@ -195,7 +195,7 @@ export function FollowedEarningsRow({ event, materialsSlot, ti = esT, today }: {
                     </p>
                 ) : null}
                 {materialsSlot}
-                <IrLine ticker={event.ticker} date={event.date} ti={ti} omitLiveAssets={live !== null} />
+                <IrLine ticker={event.ticker} date={event.date} exchange={event.exchange} ti={ti} omitLiveAssets={live !== null} />
             </div>
             {event.source_url ? (
                 <a

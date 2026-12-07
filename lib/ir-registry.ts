@@ -734,8 +734,28 @@ export type IrLinks = {
     verifiedOn: string;
 };
 
-export function irLinksFor(ticker: string, eventDate: string, today: string = isoDayOf(new Date())): IrLinks | null {
-    const entry = IR_REGISTRY[ticker.toUpperCase()];
+export type IrLookupOptions = { exchange?: string | null };
+
+/** Nombres de bolsa que el resto del codigo usa para Madrid (BME). Sin importar de ``@/lib``: los scripts de node cargan este fichero. */
+const MADRID_EXCHANGE = /^(BME|BOLSA DE MADRID|MCE|XMAD)$/i;
+
+/** Clave del registro para un ticker. El calendario trae los BME sin sufijo (``IBE``) y el registro los guarda como
+ *  ``IBE.MC``: se prueba la clave exacta primero y, SOLO si la bolsa del evento es BME, ``<ticker>.MC`` y solo si esa clave
+ *  existe. Sin bolsa BME no se aliasa (``RED``/``ENG`` pueden ser otra empresa): sin enlace antes que enlace equivocado. */
+export function irRegistryKey(ticker: string, options?: IrLookupOptions): string | null {
+    const upper = ticker.trim().toUpperCase();
+    if (IR_REGISTRY[upper]) return upper;
+    if (upper === '' || upper.includes('.')) return null;
+    const exchange = options?.exchange?.trim();
+    if (!exchange) return null;
+    const isMadrid = MADRID_EXCHANGE.test(exchange);
+    const aliased = `${upper}.MC`;
+    return isMadrid && IR_REGISTRY[aliased] ? aliased : null;
+}
+
+export function irLinksFor(ticker: string, eventDate: string, today: string = isoDayOf(new Date()), options?: IrLookupOptions): IrLinks | null {
+    const key = irRegistryKey(ticker, options);
+    const entry = key ? IR_REGISTRY[key] : undefined;
     if (!entry) return null;
     const page = entry.events.find((e) => e.date === eventDate);
     return {
@@ -751,8 +771,9 @@ export function irLiveAssetFor(
     ticker: string,
     eventDate: string,
     today: string = isoDayOf(new Date()),
+    options?: IrLookupOptions,
 ): { asset: IrAsset; verifiedOn: string } | null {
-    const links = irLinksFor(ticker, eventDate, today);
+    const links = irLinksFor(ticker, eventDate, today, options);
     if (!links) return null;
     const assets = links.eventPage?.assets ?? [];
     const asset = assets.find((a) => a.kind === 'directo') ?? assets.find((a) => a.kind === 'webcast');
