@@ -283,7 +283,7 @@ describe('caducidad de assets (campo expires)', () => {
     });
     it('isRealIsoDay: fechas reales si, bisiestos incluidos', () => {
         for (const ok of ['2028-02-29', '2000-02-29', '2027-02-28', '2026-12-31', '2027-01-01']) expect(isRealIsoDay(ok), ok).toBe(true);
-        for (const bad of ['2027-02-29', '1900-02-29', '2027-06-31', '2027-1-01', '2027-01-1', ' 2027-01-01', '2027-01-01 ']) expect(isRealIsoDay(bad), bad).toBe(false);
+        for (const bad of ['2027-02-29', '1900-02-29', '2027-06-31', '2027-1-01', '2027-01-1', ' 2027-01-01', '2027-01-01 ', '0050-01-01']) expect(isRealIsoDay(bad), bad).toBe(false);
     });
     it('isoDayOf usa el dia local con ceros a la izquierda', () => {
         expect(isoDayOf(new Date(2027, 0, 5, 23, 59))).toBe('2027-01-05');
