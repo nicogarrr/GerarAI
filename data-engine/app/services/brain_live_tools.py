@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -102,6 +103,26 @@ _NEWS_EXCLUDE_RE = re.compile(
     r"(?i)\bmis\s+(?:empresas|acciones|posiciones)\b|\bmi\s+cartera\b|"
     r"\b(?:compra|comprar|vende|vender|ejecuta|buy|sell)\b"
 )
+
+
+# Avisos de consulta en vivo fallida de la pregunta en curso. Es una lista mutable
+# creada por quien responde (chat_service.answer): al ser el mismo objeto, lo que se
+# añade dentro de una tarea hija (contexto copiado) también lo ve quien la creó.
+LIVE_FAILURES: ContextVar[list[str] | None] = ContextVar("brain_live_failures", default=None)
+
+
+def live_failure_notice(failed: list[str], english: bool) -> str:
+    """Aviso de una línea: se pidió dato en vivo y no se pudo obtener; lo siguiente es lo guardado."""
+    if english:
+        return (
+            f"Note: I could not get {' or '.join(failed)} live right now (the provider "
+            "did not answer or returned nothing usable). What follows is stored data, not live."
+        )
+    return (
+        f"Aviso: no he podido obtener {' ni '.join(failed)} en directo ahora (el proveedor "
+        "no ha respondido o no ha devuelto nada utilizable). Lo que sigue son datos guardados, "
+        "no en directo."
+    )
 
 
 def _live_calls_allowed() -> bool:
@@ -369,6 +390,13 @@ async def answer_live_question(
     # Una respuesta mixta no debe silenciar la mitad fallida: toda la
     # pregunta sigue a la ruta guardada si falta alguna parte solicitada.
     if (price_ask and "live_quote" not in paths) or (news_ask and "live_news" not in paths):
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            english = _english()
+            if price_ask and "live_quote" not in paths:
+                sink.append("the live quote" if english else "la cotización")
+            if news_ask and len(companies) == 1 and "live_news" not in paths:
+                sink.append("the live news" if english else "las noticias")
         return None
     if not parts:
         return None

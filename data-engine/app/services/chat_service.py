@@ -2030,11 +2030,22 @@ class ChatService:
         from app.core.i18n import language_from_db, reset_language_scope, set_language_scope
 
         _lang_token = set_language_scope(language_from_db(db))
+        from app.services.brain_live_tools import LIVE_FAILURES, live_failure_notice
+
+        live_failures: list[str] = []
+        _live_token = LIVE_FAILURES.set(live_failures)
         try:
-            return await self._answer_impl(
+            response = await self._answer_impl(
                 db, question, scope, ticker,
                 enable_debate=enable_debate, use_jev=use_jev, page=page, history=history,
             )
+            if live_failures and response.answer:
+                # Se pidió dato en directo y no hubo: lo dice, en vez de dejar creer que lo guardado es de ahora.
+                from app.core.i18n import current_language_is_english
+
+                notice = live_failure_notice(live_failures, current_language_is_english())
+                response.answer = f"{notice}\n\n{response.answer}"
+            return response
         except TimeoutError:
             # El plazo total vencio a media generacion (p. ej. todos los
             # proveedores caidos): fallback determinista rotulado en vez de
@@ -2051,6 +2062,7 @@ class ChatService:
                 },
             )
         finally:
+            LIVE_FAILURES.reset(_live_token)
             reset_language_scope(_lang_token)
 
     @bounded_chat
