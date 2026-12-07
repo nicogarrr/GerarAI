@@ -9,6 +9,7 @@ import type { ResearchNewsEvent } from '@/lib/actions/research.actions';
 import type { NewsLane } from '@/lib/news-paging';
 import { formatPercent, formatTimeAgo, formatUserDate, formatUserDateTime, naFor } from '@/lib/format';
 import { NewsHeadline } from '@/components/research/NewsHeadline';
+import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import { NewsSummary } from './NewsSummary';
 import { NewsSecondOrder } from '@/components/research/NewsSecondOrder';
 import { etiquetaDireccionImpacto, etiquetaTemaMacro, etiquetaTierFuente, etiquetaTipoEvento } from "@/lib/labels";
@@ -227,10 +228,40 @@ function ContextDetail({ event, t, locale }: { event: ResearchNewsEvent; t: Tran
   );
 }
 
+/** Otros medios que publicaron la misma historia (los absorbe la fila de portada): el chip «N fuentes»
+ *  decía cuántos, no cuáles. Solo fuente y enlace del propio medio; sin resumen propio. Sin URL http(s) válida
+ *  la fuente se nombra sin enlace. */
+function CoverageList({ event, t, locale }: { event: ResearchNewsEvent; t: TranslateFn; locale: Locale }) {
+  const items = event.coverage ?? [];
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-1 max-w-xs break-words rounded-md border border-gray-800 p-2" data-testid="news-coverage-list">
+      <p className="font-medium">{t('research.flow.coverageListTitle')}</p>
+      <ul className="mt-1 space-y-1">
+        {items.map((item, index) => {
+          const href = safeHttpUrl(item.url);
+          const name = item.source || naFor(locale);
+          return (
+            <li key={`${index}-${item.url ?? item.source}`}>
+              {href ? (
+                <a className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200" href={href} rel="noreferrer" target="_blank">{name}</a>
+              ) : (
+                <span>{name}</span>
+              )}
+              {item.title ? <span className="block text-gray-500">{item.title}</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function ContextAndCoverage({ event, t, locale }: { event: ResearchNewsEvent; t: TranslateFn; locale: Locale }) {
   return (
     <>
       <ContextDetail event={event} t={t} locale={locale} />
+      <CoverageList event={event} t={t} locale={locale} />
     </>
   );
 }
