@@ -190,21 +190,27 @@ def test_fact_without_document_is_ignored(setup):
 
 
 def test_non_finite_value_is_ignored():
+    """SQLite no guarda NaN; Postgres numeric si: se prueba con filas en memoria."""
     doc = NS(source_url="https://www.sec.gov/x")
-    row = NS(
-        metric="total_debt",
-        value=Decimal("NaN"),
-        unit="USD",
-        period=CLOSE,
-        fiscal_quarter="FY",
-        is_reported=True,
-        source_type="SEC",
-        source=doc,
-        id=1,
-        filed=None,
-    )
-    db = NS(scalars=lambda _q: NS(all=lambda: [row]))
-    assert build_debt_leases(db, NS(id=1, ticker="T"), TODAY)["status"] == "SIN_DATOS"
+
+    def row(metric, value, rid):
+        return NS(
+            metric=metric,
+            value=Decimal(value),
+            unit="USD",
+            period=CLOSE,
+            fiscal_quarter="FY",
+            is_reported=True,
+            source_type="SEC",
+            source=doc,
+            id=rid,
+            filed=None,
+        )
+
+    rows = [row("total_debt", "10", 1), row("cash_and_equivalents", "NaN", 2)]
+    db = NS(scalars=lambda _q: NS(all=lambda: rows))
+    out = build_debt_leases(db, NS(id=1, ticker="T"), TODAY)
+    assert out["status"] == "SIN_DATOS" and out["reason"] == "sin_caja_del_mismo_cierre"
 
 
 SECRET = "debt-leases-route-test-secret-32-chars!!"
@@ -234,3 +240,12 @@ def test_route_200_and_404(monkeypatch):
     assert ok.json()["status"] == "SIN_DATOS"
     miss = signed_request(client, SECRET, ext, "u", "GET", "/api/companies/NOEXISTE9/debt-leases")
     assert miss.status_code == 404
+
+
+def test_newest_close_wins_when_two_have_debt(setup):
+    db, company, _ = setup
+    for year, debt in (("2024", 10), ("2025", 20)):
+        fact(setup, "total_debt", debt, f"{year}-12-31:FY")
+        fact(setup, "cash_and_equivalents", 1, f"{year}-12-31:FY")
+    out = build_debt_leases(db, company, TODAY)
+    assert out["date"] == "2025-12-31" and out["net_debt_ex_operating_leases"] == 19
