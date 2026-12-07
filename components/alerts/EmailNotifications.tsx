@@ -3,10 +3,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 import {
-    getEmailAlertStatus,
     setEmailAlertPreference,
     type EmailAlertStatus,
 } from '@/lib/actions/email-alerts.actions';
+import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 
@@ -22,7 +22,12 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
 
     const refresh = useCallback(async () => {
         try {
-            setStatus(await getEmailAlertStatus());
+            // UNA GET compartida con Telegram y push (las tres lecturas en
+            // paralelo en el servidor) en vez de una action de cliente por
+            // canal: se ejecutaban EN SERIE (medido en prod, 7-dic-2026).
+            const { emailStatus } = await fetchDeliveryChannels();
+            if (!emailStatus) throw new Error('email status ausente');
+            setStatus(emailStatus);
             setError(null);
         } catch {
             // Advertir, no ocultar: se conserva el último estado conocido y se

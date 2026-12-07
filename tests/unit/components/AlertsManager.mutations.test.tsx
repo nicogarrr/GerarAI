@@ -10,6 +10,18 @@ const { showErrorToast } = vi.hoisted(() => ({ showErrorToast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
+vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
+    fetchAlertsOverview: async () => {
+        const alerts = await import('@/lib/actions/alerts.actions');
+        const telegram = await import('@/lib/actions/telegram.actions');
+        const [result, telegramStatus, recent] = await Promise.all([
+            alerts.getUserAlertsResult(),
+            telegram.getTelegramStatus().catch(() => null),
+            alerts.getRecentTriggeredAlerts(10).catch(() => []),
+        ]);
+        return { result, telegramStatus, recent };
+    },
+}));
 vi.mock('@/lib/toast', () => ({ showErrorToast }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/search/TickerSearchInput', () => ({
