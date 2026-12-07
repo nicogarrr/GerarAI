@@ -37,3 +37,17 @@ def detect_broker_parser(headers: list[str]) -> BrokerParser | None:
         if parser.matches(headers):
             return parser
     return None
+
+
+def preview_html_broker(file_bytes: bytes) -> TransactionImportPreviewResponse:
+    """Exports de broker que son tablas HTML con extension .xls (MyInvestor/Inversis)."""
+    from app.services.broker_import import myinvestor
+    from app.services.broker_import.html_table import parse_html_rows
+
+    rows = parse_html_rows(file_bytes)
+    for parser in (myinvestor.FUNDS_PARSER, myinvestor.MOVEMENTS_PARSER):
+        if parser.matches_table(rows):
+            return parser.parse_table(rows)
+    raise ValueError(
+        "El archivo HTML no es un export de broker reconocido (se esperaba Operaciones o Movimientos de MyInvestor/Inversis)"
+    )

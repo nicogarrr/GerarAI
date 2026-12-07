@@ -524,6 +524,15 @@ class TransactionImportService:
         custom_mapping: dict[str, str] | None = None,
     ) -> TransactionImportPreviewResponse:
         """Parsea el archivo, valida cada registro y genera el informe previo de errores."""
+        # Export de broker que es una tabla HTML con extension .xls
+        # (MyInvestor/Inversis): no es un libro Excel ni CSV.
+        if not custom_mapping:
+            from app.services.broker_import import preview_html_broker
+            from app.services.broker_import.html_table import looks_like_html
+
+            if looks_like_html(file_bytes):
+                return preview_html_broker(file_bytes)
+
         headers, data_rows = parse_file_rows(file_bytes, filename)
 
         # Extracto de un broker conocido (por cabeceras, no por nombre de
