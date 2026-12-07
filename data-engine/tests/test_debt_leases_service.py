@@ -94,6 +94,8 @@ def test_full_bridge_with_leases(setup):
     assert out["net_debt_ex_operating_leases"] == 600
     assert out["net_debt_with_operating_leases"] == 850
     assert out["operating_lease_liabilities"] == 250
+    assert out["operating_leases_may_be_partial"] is True
+    assert "puede ser parcial" in out["note"]
     assert out["short_term_investments_included"] is True
     assert out["parts"]["total_debt"]["fact_id"] == d.id
     assert out["parts"]["total_debt"]["reported_on"] == "2026-02-01"
@@ -108,6 +110,7 @@ def test_no_leases_means_no_with_leases_figure(setup):
     assert out["net_debt_ex_operating_leases"] == 700
     assert out["operating_lease_liabilities"] is None
     assert out["net_debt_with_operating_leases"] is None
+    assert out["operating_leases_may_be_partial"] is None
     assert out["short_term_investments_included"] is False
     assert out["parts"]["total_debt"]["reported_on"] is None
 
@@ -208,7 +211,7 @@ def test_non_finite_value_is_ignored():
         )
 
     rows = [row("total_debt", "10", 1), row("cash_and_equivalents", "NaN", 2)]
-    db = NS(scalars=lambda _q: NS(all=lambda: rows))
+    db = NS(info={"tenant_id": 1}, scalars=lambda _q: NS(all=lambda: rows))
     out = build_debt_leases(db, NS(id=1, ticker="T"), TODAY)
     assert out["status"] == "SIN_DATOS" and out["reason"] == "sin_caja_del_mismo_cierre"
 
@@ -249,3 +252,77 @@ def test_newest_close_wins_when_two_have_debt(setup):
         fact(setup, "cash_and_equivalents", 1, f"{year}-12-31:FY")
     out = build_debt_leases(db, company, TODAY)
     assert out["date"] == "2025-12-31" and out["net_debt_ex_operating_leases"] == 19
+
+
+def _company_row(**kw):
+    db = SessionLocal()
+    ticker = f"ZE{uuid4().hex[:5]}".upper()
+    db.add(
+        Company(
+            ticker=ticker,
+            name="E",
+            exchange="NYSE",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    db.commit()
+    db.close()
+    return ticker
+
+
+def _seed(ticker, tenant_ext, debt):
+    from app.models import Tenant as T
+
+    db = SessionLocal()
+    tenant = db.query(T).filter_by(external_id=tenant_ext).one()
+    company = db.query(Company).filter_by(ticker=ticker).one()
+    doc = Document(
+        company_id=company.id,
+        tenant_id=tenant.id,
+        title="10-K",
+        source_type="SEC",
+        source_url="https://www.sec.gov/x",
+        published_at=datetime(2026, 2, 1, tzinfo=UTC),
+    )
+    db.add(doc)
+    db.flush()
+    for metric, value in (("total_debt", debt), ("cash_and_equivalents", 1)):
+        db.add(
+            FinancialFact(
+                company_id=company.id,
+                tenant_id=tenant.id,
+                source_id=doc.id,
+                source_type="SEC",
+                metric=metric,
+                value=Decimal(value),
+                unit="USD",
+                period="2025-12-31:FY",
+                fiscal_quarter="FY",
+                is_reported=True,
+            )
+        )
+    db.commit()
+    db.close()
+
+
+def test_two_companies_and_two_tenants_do_not_mix(monkeypatch):
+    monkeypatch.setattr(auth_module, "get_settings", lambda: auth_settings(strict=True, secret=SECRET))
+    init_db()
+    ext_a, ext_b = f"dl-{uuid4().hex[:8]}", f"dl-{uuid4().hex[:8]}"
+    db = SessionLocal()
+    db.add_all([Tenant(external_id=ext_a, name="a"), Tenant(external_id=ext_b, name="b")])
+    db.commit()
+    db.close()
+    t1, t2 = _company_row(), _company_row()
+    _seed(t1, ext_a, "101")
+    _seed(t2, ext_a, "201")
+    client = TestClient(main.app)
+
+    def get(ext, ticker):
+        return signed_request(client, SECRET, ext, "u", "GET", f"/api/companies/{ticker}/debt-leases").json()
+
+    assert get(ext_a, t1)["net_debt_ex_operating_leases"] == 100
+    assert get(ext_a, t2)["net_debt_ex_operating_leases"] == 200
+    assert get(ext_b, t1)["status"] == "SIN_DATOS"

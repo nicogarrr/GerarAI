@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
 
 METRICS = ("total_debt", "cash_and_equivalents", "short_term_investments", "operating_lease_liabilities")
@@ -46,7 +47,11 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
     rows = db.scalars(
         select(FinancialFact)
         .options(selectinload(FinancialFact.source).load_only(Document.source_url))
-        .where(FinancialFact.company_id == company.id, FinancialFact.metric.in_(METRICS))
+        .where(
+            FinancialFact.company_id == company.id,
+            FinancialFact.metric.in_(METRICS),
+            *tenant_filters(db, FinancialFact),
+        )
         .order_by(FinancialFact.id.desc())
     ).all()
     by_close: dict[str, dict[str, dict[str, Any]]] = {}
@@ -97,11 +102,13 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
         "net_debt_ex_operating_leases": net_ex,
         "operating_lease_liabilities": lease["value"] if lease else None,
         "net_debt_with_operating_leases": net_ex + lease["value"] if lease else None,
+        "operating_leases_may_be_partial": True if lease else None,
         "short_term_investments_included": "short_term_investments" in parts,
         "reason": None,
         "note": (
             "Deuda total (tal como la declara el emisor) menos caja y, si las declara en el "
             "mismo cierre, inversiones a corto. Los arrendamientos operativos se suman aparte; "
-            "sin dato declarado no se supone cero."
+            "sin dato declarado no se supone cero. El pasivo de arrendamiento puede ser parcial: la ingesta no "
+            "distingue si el emisor declaro solo la parte no corriente."
         ),
     }
