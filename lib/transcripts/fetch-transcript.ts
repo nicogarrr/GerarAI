@@ -34,7 +34,7 @@ export async function fetchLatestTranscript(args: {
   backendDownError: string;
 }): Promise<FetchTranscriptResult> {
   const { tickerRaw, notFoundError, unavailableError, invalidTickerError, backendDownError } = args;
-  if (!/^[A-Za-z0-9.^=-]{1,15}$/.test(tickerRaw)) {
+  if (!/^(?!\.+$)[A-Za-z0-9.^=-]{1,15}$/.test(tickerRaw)) {
     return { ok: false, response: NextResponse.json({ error: invalidTickerError }, { status: 400 }) };
   }
   if (!BACKEND_URL) {

@@ -22,7 +22,7 @@ import { LOGO_TOTAL_BUDGET_MS } from '@/lib/logos/logo-budget';
  */
 export const runtime = 'nodejs';
 
-const TICKER_RE = /^[A-Za-z0-9.^=-]{1,32}$/;
+const TICKER_RE = /^(?!\.+$)[A-Za-z0-9.^=-]{1,32}$/;
 const HIT_CACHE = 'private, max-age=86400';
 const MISS_CACHE = 'private, max-age=3600';
 const MEMORY_TTL_MS = 24 * 60 * 60 * 1000;

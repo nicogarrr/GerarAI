@@ -20,7 +20,7 @@ export async function fetchMemoMarkdown(args: {
   unavailableError: string;
 }): Promise<MemoMarkdown> {
   const { tickerRaw, query, notFoundError, unavailableError } = args;
-  if (!/^[A-Za-z0-9.^=-]{1,15}$/.test(tickerRaw)) {
+  if (!/^(?!\.+$)[A-Za-z0-9.^=-]{1,15}$/.test(tickerRaw)) {
     return { ok: false, response: NextResponse.json({ error: 'Ticker no valido' }, { status: 400 }) };
   }
   if (!BACKEND_URL) {
