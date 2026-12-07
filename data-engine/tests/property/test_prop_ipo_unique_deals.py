@@ -25,7 +25,7 @@ cae 1 en cuanto coinciden upcoming+priced sin dealID.
 
 from __future__ import annotations
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from app.services.connectors import ipo_calendar
@@ -53,6 +53,44 @@ def _key(e):
     return e.get("deal_id") or (e["symbol"], e["company"], e["date"])
 
 
+# Casos fijados (auditor 6): con el perfil ci el muestreo casi nunca genera
+# estas formas y los mutantes correspondientes sobrevivian por suerte.
+# (a) Dos upcoming del mismo simbolo/empresa con fechas distintas y sin
+#     dealID: entre upcoming NO se funde nada; un mutante que funda por
+#     nombre deja uno fuera y cae el assert de supervivencia.
+# (b) Upcoming CON dealID que casa nombre con un priced: la regla del fix
+#     solo funde upcoming SIN dealID; un mutante que quite `not deal_id`
+#     descarta este upcoming y cae el assert.
+@example(
+    events=[
+        {
+            "deal_id": None,
+            "symbol": "RACV",
+            "company": "Racv Corp",
+            "date": "2026-11-20",
+            "status": "upcoming",
+        },
+        {
+            "deal_id": None,
+            "symbol": "RACV",
+            "company": "Racv Corp",
+            "date": "2026-11-27",
+            "status": "upcoming",
+        },
+    ]
+)
+@example(
+    events=[
+        {
+            "deal_id": "deal-1",
+            "symbol": "RACV",
+            "company": "Racv Corp",
+            "date": "2026-11-20",
+            "status": "upcoming",
+        },
+        {"deal_id": None, "symbol": "RACV", "company": "Racv Corp", "date": "2026-11-27", "status": "priced"},
+    ]
+)
 @given(events=st.lists(event, max_size=8))
 def test_priced_deal_is_not_also_upcoming(events):
     result = ipo_calendar._unique_deals(events)
@@ -73,6 +111,26 @@ def test_priced_deal_is_not_also_upcoming(events):
             survivors = [r for r in result if _key(r) == _key(e)]
             assert survivors, e
             assert all(r.get("status") == "priced" for r in survivors), (e, survivors)
+    # Supervivencia universal: todo evento con clave unica sobrevive, salvo
+    # el upcoming sin dealID fundido a proposito por la regla del fix.
+    # Cubre upcoming CON dealID (cuya clave es el dealID) y pares de upcoming
+    # con distinta fecha, las dos formas que el muestreo casi no genera.
+    result_keys = [_key(r) for r in result]
+    priced_names_in = {
+        (e["symbol"], _norm_company(e)) for e in events if e.get("status") == "priced" and e["symbol"]
+    }
+    for e in events:
+        if sum(1 for other in events if _key(other) == _key(e)) != 1:
+            continue  # clave duplicada: el dedup por clave deja una
+        if (
+            e.get("status") == "upcoming"
+            and not e.get("deal_id")
+            and e["symbol"]
+            and _norm_company(e)
+            and (e["symbol"], _norm_company(e)) in priced_names_in
+        ):
+            continue  # fundida por la regla del fix
+        assert _key(e) in result_keys, e
     # 5. Solo-simbolo no funde: upcoming sin dealID y empresa vacia cuya
     # clave es unica sobrevive aunque un priced tenga el mismo simbolo.
     for e in events:
