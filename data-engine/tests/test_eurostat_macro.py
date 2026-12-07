@@ -49,18 +49,22 @@ def test_parse_pib_real_trimestral():
     assert pib().points[-1] == EurostatPoint("2026-Q3", 0.4)
 
 
-def test_geo_ea_pedido_a_eurostat_responde_otra_composicion_y_se_rechaza():
-    # Fixture real: se pidio geo=EA y Eurostat contesta EA21 sin un solo valor.
+def test_geo_ea_pedido_a_eurostat_responde_sin_ningun_geo_y_se_rechaza():
+    # Fixture real: con geo=EA la dimension geo llega VACIA (size 0) y sin valores.
     j = load("une_rt_m_EA_vacio_2026.json")
-    assert list(j["dimension"]["geo"]["category"]["index"]) == ["EA21"] and not j["value"]
+    assert j["dimension"]["geo"]["category"]["index"] == {} and not j["value"]
     with pytest.raises(EurostatError):
         parse_jsonstat(j, dataset="une_rt_m", geo="EA")
 
 
 def test_serie_sin_ningun_valor_es_sin_datos_no_un_numero_viejo():
-    j = load("une_rt_m_EA_vacio_2026.json")
-    s = parse_jsonstat(j, dataset="une_rt_m", geo="EA21")
-    assert all(p.value is None for p in s.points)
+    s = EurostatSeries(
+        "une_rt_m",
+        "EA21",
+        "Área euro",
+        None,
+        [EurostatPoint("2026-09", None), EurostatPoint("2026-10", None)],
+    )
     ind = svc.build_indicator(svc.SPECS[0], s, TODAY)
     assert (
         ind["estado"] == "sin_datos"
