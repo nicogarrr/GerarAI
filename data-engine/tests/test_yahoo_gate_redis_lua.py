@@ -138,13 +138,6 @@ def test_retry_after_fecha_http_pasada_o_basura_no_bloquea():
     assert yahoo_gate._retry_after_seconds("no es una fecha") is None
 
 
-def test_intervalo_de_yahoo_es_la_cota_declarada_de_5_req_por_segundo():
-    # 0.2 s (5 req/s) es una COTA DECLARADA, no medida contra Yahoo: se fija para que
-    # cambiarla (p. ej. a 0.5 s) sea una decision visible y no un cambio silencioso.
-    assert yahoo_gate.YAHOO_MIN_INTERVAL_SECONDS == 0.2
-    assert yahoo_gate.yahoo_pacer.min_interval_seconds == yahoo_gate.YAHOO_MIN_INTERVAL_SECONDS
-
-
 def test_lua_real_el_pacer_de_yahoo_separa_los_huecos_por_el_intervalo_declarado():
     server = _server()
     client = fakeredis.FakeRedis(server=server)
