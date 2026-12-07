@@ -8,7 +8,9 @@ const m = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: m.push, prefetch: m.prefetch }) }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({
     searchStocksWithStatus: (q: string) => m.search(q),
-    getPopularStocks: (...a: unknown[]) => m.popular(...a),
+}));
+vi.mock('@/lib/search/popular-stocks-fetch', () => ({
+    fetchPopularStocks: (...a: unknown[]) => m.popular(...a),
 }));
 vi.mock('@/lib/popular-stocks-loader', () => ({ loadPopularStocks: (...a: unknown[]) => m.loadPopular(...a) }));
 vi.mock('@/lib/search/search-command-store', () => ({ closeSearchCommand: () => m.close() }));
@@ -18,6 +20,7 @@ vi.mock('@/lib/search/scroll-to-hash', async (orig) => ({
 }));
 import { LocaleProvider } from '@/lib/i18n/client';
 import SearchCommandDialog from '@/components/SearchCommandDialog';
+import { fetchPopularStocks } from '@/lib/search/popular-stocks-fetch';
 
 const stock = (symbol: string, extra: Record<string, unknown> = {}) => ({
     symbol, name: `${symbol} Corp`, exchange: 'NASDAQ', type: 'Common Stock', isInWatchlist: false, ...extra,
@@ -59,7 +62,7 @@ describe('buscador: populares', () => {
         mount();
         await screen.findByText('NVDA Corp');
         expect(m.loadPopular).toHaveBeenCalledTimes(1);
-        expect(m.loadPopular.mock.calls[0][0]).toBe(m.popular.getMockImplementation() ?? m.loadPopular.mock.calls[0][0]);
+        expect(m.loadPopular.mock.calls[0][0]).toBe(fetchPopularStocks);
     });
 
     it('si el diálogo está cerrado no carga nada', () => {

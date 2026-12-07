@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import Link from 'next/link';
 import { BellRing, ArrowRight } from 'lucide-react';
-import { getHomeAttention } from '@/lib/actions/home-attention.actions';
+import { fetchHomeAttention } from '@/lib/home/home-attention-fetch';
 import type { HomeAttentionState } from '@/lib/overview/home-attention';
 import { formatMarketDate } from '@/lib/format';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,7 +29,7 @@ export default function HomeAttention() {
         // PersonalizedOverview: le ganaba la cola y retrasaba el LCP ~0,3 s
         // (medido 31-oct en la VM).
         const timer = setTimeout(() => {
-            getHomeAttention().then(value => { if (active) setData(value); }).catch(() => {
+            fetchHomeAttention().then(value => { if (active) setData(value); }).catch(() => {
                 if (active) setData({ thesis: { unavailable: true, items: [] }, dca: { unavailable: true, items: [] } });
             });
         }, 0);

@@ -25,8 +25,8 @@ vi.mock('@/lib/actions/market-workspace.actions', () => ({
 vi.mock('@/lib/market/dated-change', () => ({
   fetchDatedChanges: vi.fn().mockResolvedValue({}),
 }));
-vi.mock('@/lib/actions/holding-signals.actions', () => ({
-  getHoldingSignals: vi.fn(),
+vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({
+  fetchHoldingSignals: vi.fn(),
 }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({
   getPortfolioSummary: vi.fn(),

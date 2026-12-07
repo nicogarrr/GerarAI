@@ -12,6 +12,7 @@ import {
     openSearchCommand,
 } from "@/lib/search/search-command-store";
 import { warmPopularStocks } from "@/lib/popular-stocks-loader";
+import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
 
 // La paleta (cmdk + Finnhub, ~42 KB gzip) solo se descarga al abrir el
 // buscador: antes viajaba en el bundle inicial de TODAS las páginas
@@ -28,14 +29,13 @@ const preloadDialog = () => void import('@/components/SearchCommandDialog');
 // Calienta las populares sin abrir la paleta: la primera apertura (atajo
 // Ctrl+K incluido) no espera la rafaga del proveedor (informe QA 5-dic:
 // «Cargando acciones…» >12 s en la primera apertura bajo la carga del
-// 03-dic). Import DINAMICO de la action: el chunk eager no puede importar
-// finnhub.actions en estatico (guard SearchCommand.lazy). El fallo se traga:
-// al abrir, la carga perezosa de la paleta reintenta y avisa (la cache
-// compartida nunca guarda fallos).
+// 03-dic). El fetcher es un módulo mínimo (fetch GET a /api/search/popular,
+// sin finnhub.actions), así que el chunk eager lo importa EN ESTÁTICO y el
+// calentado sale en cuanto hay intención, sin import dinámico intermedio.
+// El fallo se traga: al abrir, la carga perezosa de la paleta reintenta y
+// avisa (la cache compartida nunca guarda fallos).
 const warmSearchData = () => {
-    void import('@/lib/actions/finnhub.actions')
-        .then((actions) => warmPopularStocks(actions.getPopularStocks))
-        .catch(() => {});
+    warmPopularStocks(fetchPopularStocks);
 };
 
 // Intencion de apertura (puntero o foco): chunk + datos a la vez.
