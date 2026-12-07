@@ -1,0 +1,178 @@
+"""Motor de red flags contables (checklist Nico, 7-dic-2026): cada flag con
+formula, fuente y huecos declarados; nunca un 0 inventado."""
+
+from decimal import Decimal
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.api.routes import companies as companies_module
+from app.core.database import get_db
+from app.models.entities import Base, Company, FinancialFact, Tenant
+from app.services.red_flags_service import compute_red_flags
+
+
+def _make_db():
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    db = sessionmaker(engine)()
+    db.add(Tenant(id=1, external_id="t"))
+    db.commit()
+    db.info["tenant_id"] = 1
+    return engine, db
+
+
+def _company(db, ticker="AAA"):
+    company = Company(
+        ticker=ticker, name=ticker, exchange="NASDAQ", currency="USD",
+        company_type="holding", valuation_model="unassigned",
+    )
+    db.add(company)
+    db.flush()
+    return company
+
+
+def _fact(db, company, metric, year, value):
+    fact = FinancialFact(
+        tenant_id=1, company_id=company.id, metric=metric, value=Decimal(str(value)),
+        unit="USD", period=f"FY{year}", fiscal_year=year, source_type="SEC",
+    )
+    db.add(fact)
+    return fact
+
+
+def _full_two_years(db, company, *, ni_t, ocf_t, ta_t, ni_prev, ocf_prev, ta_prev):
+    """Juego completo de dos ejercicios para todos los flags computables."""
+    data = {
+        "net_income": (ni_t, ni_prev),
+        "operating_cash_flow": (ocf_t, ocf_prev),
+        "total_assets": (ta_t, ta_prev),
+        "revenue": (1000, 900),
+        "gross_profit": (300, 315),  # margen 30% vs 35% -> GMI ~1.167 alerta
+        "shares_diluted": (103, 100),  # +3% exacto -> NO alerta (>3%)
+        "current_liabilities": (200, 150),
+        "long_term_debt": (400, 250),
+        "operating_income": (150, 120),
+        "income_before_tax": (130, 100),
+        "income_tax_expense": (26, 20),  # tipo 20%
+        "total_equity": (600, 550),
+        "total_debt": (500, 350),
+        "cash_and_equivalents": (100, 100),
+        "stock_based_compensation": (30, 25),
+    }
+    for metric, (value_t, value_prev) in data.items():
+        _fact(db, company, metric, 2024, value_t)
+        _fact(db, company, metric, 2023, value_prev)
+    db.commit()
+
+
+def _flags_by_key(result):
+    return {flag["key"]: flag for flag in result["flags"]}
+
+
+def test_all_flags_computed_with_formula_and_sources():
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=80, ocf_t=100, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    result = compute_red_flags(db, company)
+    flags = _flags_by_key(result)
+
+    # TATA = (80-100)/1200 = -0.0167 -> ok
+    assert flags["tata_accruals"]["status"] == "ok"
+    assert abs(flags["tata_accruals"]["value"] - (-20 / 1200)) < 1e-9
+    assert flags["tata_accruals"]["inputs"]["net_income"]["source"] == "SEC"
+    assert flags["tata_accruals"]["formula"]
+
+    # Respaldo caja: 100/80 = 1.25 -> ok
+    assert flags["cash_backing"]["status"] == "ok"
+    assert abs(flags["cash_backing"]["value"] - 1.25) < 1e-9
+
+    # Dilucion: +3.0% exacto, umbral >3% -> ok
+    assert flags["share_dilution"]["status"] == "ok"
+    assert abs(flags["share_dilution"]["value"] - 0.03) < 1e-9
+    assert "SBC = 3.0%" in flags["share_dilution"]["detail"]
+
+    # LVGI: ((200+400)/1200) / ((150+250)/1100) = 0.5 / 0.3636 = 1.375 -> alerta
+    assert flags["leverage_drift"]["status"] == "alerta"
+    assert abs(flags["leverage_drift"]["value"] - 1.375) < 1e-9
+
+    # GMI: (315/900)/(300/1000) = 0.35/0.30 = 1.1667 -> alerta
+    assert flags["gross_margin_index"]["status"] == "alerta"
+
+    # iROIC: NOPAT 150*0.8=120 vs 120*0.8=96; IC 1000 vs 800; (24)/(200)=0.12 -> ok
+    assert flags["incremental_roic"]["status"] == "ok"
+    assert abs(flags["incremental_roic"]["value"] - 0.12) < 1e-9
+
+    # Beneish y AR/inventario: huecos declarados, no ceros
+    assert flags["beneish_m_score"]["status"] == "sin_datos"
+    assert flags["beneish_m_score"]["value"] is None
+    assert any("accounts_receivable" in m for m in flags["beneish_m_score"]["missing_inputs"])
+    assert flags["receivables_inventory_vs_revenue"]["status"] == "sin_datos"
+    assert result["summary"]["alertas"] == 2
+    engine.dispose()
+
+
+def test_missing_inputs_declared_never_zero():
+    engine, db = _make_db()
+    company = _company(db)
+    # Solo ingresos: todo lo demas sin_datos, y ningun flag inventa valor 0.
+    _fact(db, company, "revenue", 2024, 1000)
+    _fact(db, company, "revenue", 2023, 900)
+    db.commit()
+    result = compute_red_flags(db, company)
+    for flag in result["flags"]:
+        if flag["status"] == "sin_datos":
+            assert flag["value"] is None
+            assert flag["missing_inputs"], flag["key"]
+    flags = _flags_by_key(result)
+    assert flags["tata_accruals"]["status"] == "sin_datos"
+    assert set(flags["tata_accruals"]["missing_inputs"]) == {
+        "net_income", "operating_cash_flow", "total_assets"
+    }
+    engine.dispose()
+
+
+def test_negative_income_cash_backing_not_applicable():
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=-50, ocf_t=10, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["cash_backing"]["status"] == "ok"
+    assert flags["cash_backing"]["value"] is None
+    assert "no positivo" in flags["cash_backing"]["detail"]
+    engine.dispose()
+
+
+def test_incremental_roic_alert_when_growth_destroys_value():
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=80, ocf_t=100, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    # NOPAT cae: oi_t 100 (nopat 80) vs oi_prev 120 (nopat 96); IC crece -> iROIC < 0.
+    db.query(FinancialFact).filter_by(metric="operating_income", fiscal_year=2024).update(
+        {"value": Decimal("100")}
+    )
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["incremental_roic"]["status"] == "alerta"
+    assert flags["incremental_roic"]["value"] < 0
+    engine.dispose()
+
+
+def test_red_flags_route():
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=80, ocf_t=100, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    app = FastAPI()
+    app.include_router(companies_module.router, prefix="/api/companies")
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    payload = client.get("/api/companies/AAA/red-flags").json()
+    assert payload["ticker"] == "AAA"
+    assert payload["summary"]["total"] == len(payload["flags"])
+    assert client.get("/api/companies/NOPE/red-flags").status_code == 404
+    engine.dispose()
