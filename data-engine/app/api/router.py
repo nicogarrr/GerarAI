@@ -26,6 +26,7 @@ from app.api.routes import (
     knowledge_rag,
     language,
     macro_calendar,
+    margin_trend,
     market,
     market_context,
     memory,
@@ -83,6 +84,7 @@ api_router.include_router(company_events.router, prefix="/companies", tags=["com
 api_router.include_router(analyst_notes.router, prefix="/companies", tags=["companies"])
 api_router.include_router(analyst_report.router, prefix="/companies", tags=["companies"])
 api_router.include_router(debt_leases.router, prefix="/companies", tags=["companies"])
+api_router.include_router(margin_trend.router, prefix="/companies", tags=["companies"])
 api_router.include_router(estimates.router, prefix="/companies", tags=["companies"])
 api_router.include_router(thesis_v2.router, prefix="/companies", tags=["companies"])
 api_router.include_router(thesis_arguments.router, prefix="/companies", tags=["companies"])
