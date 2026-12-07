@@ -59,7 +59,13 @@ describe('help copy honesty guard (F138/F238/F244)', () => {
     }
     for (const real of ['Leer / Descargar', 'Leer la tesis', 'Descargar PDF', 'Descargar Markdown', 'Imprimir']) {
       assert.ok(source.includes(real), `control real ausente en es: ${real}`);
-      assert.ok(enSource.includes(real), `control real ausente en en: ${real}`);
+    }
+    // En inglés los controles también están en inglés (ThesisExportMenu y PrintButton usan t()).
+    for (const real of ['Read / Download', 'Read the thesis', 'Download PDF', 'Download Markdown', 'Print']) {
+      assert.ok(enSource.includes(`«${real}»`), `control real ausente en en: ${real}`);
+    }
+    for (const spanish of ['Leer / Descargar', 'Leer la tesis', 'Descargar PDF', 'Descargar Markdown', 'Imprimir']) {
+      assert.equal(enSource.includes(spanish), false, `control en español en la ayuda en inglés: ${spanish}`);
     }
     assert.match(source, /\/export\}?<\/Link>\{?' '?\}\s*es la exportación anual del journal|exportación anual del journal/, '/export se describe como lo que es');
   });
