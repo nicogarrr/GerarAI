@@ -175,6 +175,7 @@ import { baseAssumptionsText, blockerLabel, reverseDcfText, scenarioNotesList, s
 import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodView } from '@/lib/research/valuation-method';
 import { scenarioNoteText } from '@/lib/research/scenario-notes-text';
 import ThesisExportMenu from '@/components/research/ThesisExportMenu';
+import TranscriptPdfButton from '@/components/research/TranscriptPdfButton';
 import { NewsHeadline } from '@/components/research/NewsHeadline';
 import { ImpactBadge, NewsEventsFlow } from '@/components/research/NewsEventsFlow';
 import { NEWS_PAGE_SIZE } from '@/lib/news-paging';
@@ -1507,6 +1508,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             sharedPublishedVersion={data.thesis?.shared && data.thesis.status === 'published' ? data.thesis.version : null}
             ticker={ticker}
           />
+          <TranscriptPdfButton ticker={ticker} />
           {/* El informe tipo analista tenía contenido real (escenarios, TIR,
               SOTP y conclusión) escondido en el menú «…». Se ofrece en la
               pestaña Tesis, junto a las demás salidas del documento. */}
