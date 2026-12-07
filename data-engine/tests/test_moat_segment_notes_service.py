@@ -14,6 +14,7 @@ from app.models.entities import (
     Document,
     FundamentalDriver,
     Tenant,
+    ThesisVersion,
 )
 from app.services.moat_segment_notes_service import (
     NO_DATE_LABEL,
@@ -56,25 +57,31 @@ def _company(db: Session, ticker: str = "SEGA") -> Company:
 
 
 def _segment_fact(db: Session, company_id: int, segment: str) -> FundamentalDriver:
+    from sqlalchemy import select as _select
+
     from app.models.entities import FundamentalModelVersion
 
-    version = FundamentalModelVersion(
-        company_id=company_id,
-        tenant_id=db.info.get("tenant_id"),
-        version=1,
-        engine_version="test",
-        algorithm_version="test",
-        framework_key="dcf",
-        horizon_years=10,
-        status="ok",
-        publishable=True,
-        input_fingerprint=f"input-{segment}",
-        forecast_fingerprint="forecast",
-        market_snapshot_fingerprint="market",
-        valuation_snapshot_fingerprint="valuation",
+    version = db.scalar(
+        _select(FundamentalModelVersion).where(FundamentalModelVersion.company_id == company_id)
     )
-    db.add(version)
-    db.flush()
+    if version is None:
+        version = FundamentalModelVersion(
+            company_id=company_id,
+            tenant_id=db.info.get("tenant_id"),
+            version=1,
+            engine_version="test",
+            algorithm_version="test",
+            framework_key="dcf",
+            horizon_years=10,
+            status="ok",
+            publishable=True,
+            input_fingerprint=f"input-{company_id}",
+            forecast_fingerprint="forecast",
+            market_snapshot_fingerprint="market",
+            valuation_snapshot_fingerprint="valuation",
+        )
+        db.add(version)
+        db.flush()
     row = FundamentalDriver(
         tenant_id=db.info.get("tenant_id"),
         model_version_id=version.id,
@@ -219,10 +226,17 @@ def test_tenant_isolation_and_explicit_predicates(db):
     seg_sql = str(segments_statement(db, company).compile(compile_kwargs={"literal_binds": True})).lower()
     assert "fundamental_drivers.tenant_id = 1" in seg_sql
     men_sql = str(
-        mentions_statement(db, company, "launch").compile(compile_kwargs={"literal_binds": True})
+        mentions_statement(db, company, ["launch"], thesis_version_id=None).compile(
+            compile_kwargs={"literal_binds": True}
+        )
     ).lower()
     assert "claim_evidence.tenant_id = 1" in men_sql
     assert "claims.tenant_id = 1" in men_sql
+    # 4a consulta: Document tambien lleva predicado explicito de tenant.
+    from app.services.moat_segment_notes_service import documents_statement
+
+    docs_sql = str(documents_statement(db, [1]).compile(compile_kwargs={"literal_binds": True})).lower()
+    assert "documents.tenant_id = 1" in docs_sql
 
 
 def test_company_without_segment_facts_declares_empty(db):
@@ -231,3 +245,242 @@ def test_company_without_segment_facts_declares_empty(db):
     assert payload["segments"] == []
     assert payload["segments_without_note"] == []
     assert payload["ticker"] == "SEGA"
+
+
+def _thesis_version(db: Session, company_id: int, version: int, status: str = "published"):
+    row = ThesisVersion(
+        tenant_id=db.info.get("tenant_id"),
+        company_id=company_id,
+        version=version,
+        status=status,
+        thesis_markdown="x",
+        executive_summary="x",
+    )
+    db.add(row)
+    db.commit()
+    return row
+
+
+def _claim_of_version(db: Session, company_id: int, statement: str, version_id: int) -> Claim:
+    claim = Claim(
+        tenant_id=db.info.get("tenant_id"),
+        company_id=company_id,
+        statement=statement,
+        status="verified",
+        thesis_version_id=version_id,
+    )
+    db.add(claim)
+    db.commit()
+    return claim
+
+
+def test_substring_is_not_a_match_word_boundaries(db):
+    # Mutante: casar subcadena (sin limites de palabra) -> rojo.
+    # "Other" NO casa con "Another"; "US" NO casa con "business".
+    company = _company(db)
+    _segment_fact(db, company.id, "Other")
+    claim = _claim(db, company.id, "x")
+    _evidence(db, claim.id, quote="Another record year for the group")
+    _segment_fact(db, company.id, "US")
+    _evidence(db, claim.id, quote="The business grew across segments")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert payload["segments"] == []
+    assert payload["segments_without_note"] == ["Other", "US"]
+
+
+def test_word_boundary_match_with_trailing_punctuation(db):
+    company = _company(db)
+    _segment_fact(db, company.id, "Other")
+    claim = _claim(db, company.id, "x")
+    _evidence(db, claim.id, quote="Revenue from Other, net of eliminations, grew")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert len(payload["segments"]) == 1
+    assert payload["segments"][0]["segment"] == "Other"
+
+
+def test_like_escape_percent_character(db):
+    # Mutantes comportamentales: cambiar el orden de replace -> el SQL exige
+    # "\%" literal y el extracto que casa deja de entrar -> rojo. (Quitar el
+    # escape de % solo ensancha el prefiltro: lo mata el test compilado.)
+    company = _company(db)
+    _segment_fact(db, company.id, "%")
+    claim = _claim(db, company.id, "x")
+    _evidence(db, claim.id, quote="A 100 % retention rate")
+    other_claim = _claim(db, company.id, "y")
+    _evidence(db, other_claim.id, quote="Retention stayed high")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert len(payload["segments"]) == 1
+    quotes = [m["quote"] for m in payload["segments"][0]["mentions"]]
+    assert quotes == ["A 100 % retention rate"]
+
+
+def test_like_escape_underscore_character(db):
+    # El nombre "_" casa SOLO el carácter literal rodeado de no-palabra.
+    # (Quitar el escape de _ solo ensancha el prefiltro: lo mata el test
+    # compilado.)
+    company = _company(db)
+    _segment_fact(db, company.id, "_")
+    claim = _claim(db, company.id, "x")
+    _evidence(db, claim.id, quote="The ratio _ improved")
+    other_claim = _claim(db, company.id, "y")
+    _evidence(db, other_claim.id, quote="The ratio x improved")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert len(payload["segments"]) == 1
+    quotes = [m["quote"] for m in payload["segments"][0]["mentions"]]
+    assert quotes == ["The ratio _ improved"]
+
+
+def test_like_escape_backslash_character(db):
+    # Mutante comportamental: quitar el escape de \\ (el patrón pasa a
+    # exigir un "%" literal y el extracto que casa deja de entrar) -> rojo.
+    company = _company(db)
+    _segment_fact(db, company.id, "\\")
+    claim = _claim(db, company.id, "x")
+    _evidence(db, claim.id, quote="See the \\ folder")
+    other_claim = _claim(db, company.id, "y")
+    _evidence(db, other_claim.id, quote="See the backslash folder")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert len(payload["segments"]) == 1
+    quotes = [m["quote"] for m in payload["segments"][0]["mentions"]]
+    assert quotes == ["See the \\ folder"]
+
+
+def test_like_escapes_compiled_literal(db):
+    # Cableado del escape por carácter. Mata los mutantes que el filtro fino
+    # de Python salva en comportamiento: quitar el escape de %, de _ o de \\,
+    # cambiar el orden de replace o quitar escape="\\" cambian el SQL.
+    from app.services.moat_segment_notes_service import mentions_statement
+
+    company = _company(db)
+    sql = str(
+        mentions_statement(db, company, ["%", "_", "\\"], thesis_version_id=None).compile(
+            compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert "%\\%%" in sql  # segmento "%" -> %\\%%
+    assert "%\\_%" in sql  # segmento "_" -> %\\_%
+    assert "%\\\\%" in sql  # segmento "\\" -> %\\\\%
+    assert "ESCAPE '\\'" in sql
+
+
+def test_consolidated_segment_is_excluded(db):
+    # Superviviente: el agregado "consolidated" NO es un segmento editorial.
+    company = _company(db)
+    _segment_fact(db, company.id, "consolidated")
+    claim = _claim(db, company.id, "x")
+    _evidence(db, claim.id, quote="On a consolidated basis revenue grew")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert payload["segments"] == []
+    assert payload["segments_without_note"] == []
+
+
+def test_driver_key_underscore_is_literal_not_wildcard(db):
+    # Superviviente: driver_key LIKE 'segment\_%' con barra exacta. Sin
+    # escape, el _ casaria cualquier carácter y colaria 'segmentx_*'.
+    company = _company(db)
+    from app.models.entities import FundamentalModelVersion
+
+    version = FundamentalModelVersion(
+        company_id=company.id,
+        tenant_id=db.info.get("tenant_id"),
+        version=1,
+        engine_version="test",
+        algorithm_version="test",
+        framework_key="dcf",
+        horizon_years=10,
+        status="ok",
+        publishable=True,
+        input_fingerprint="input-ghost",
+        forecast_fingerprint="forecast",
+        market_snapshot_fingerprint="market",
+        valuation_snapshot_fingerprint="valuation",
+    )
+    db.add(version)
+    db.flush()
+    db.add(
+        FundamentalDriver(
+            tenant_id=db.info.get("tenant_id"),
+            model_version_id=version.id,
+            company_id=company.id,
+            driver_key="segmentx_ghost_revenue",
+            driver_type="revenue",
+            status="measured",
+            segment="ghost",
+        )
+    )
+    db.commit()
+    claim = _claim(db, company.id, "x")
+    _evidence(db, claim.id, quote="The ghost segment is real")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert payload["segments"] == []
+    assert payload["segments_without_note"] == []
+
+
+def test_other_company_claim_does_not_enter_same_tenant(db):
+    # Superviviente: Claim.company_id == company.id. Dos empresas del mismo
+    # tenant: la claim de la otra NO entra en la nota de esta.
+    company = _company(db)
+    other = _company(db, ticker="SEGB")
+    _segment_fact(db, company.id, "launch")
+    other_claim = _claim(db, other.id, "Claim de la otra empresa")
+    _evidence(db, other_claim.id, quote="The launch segment is durable")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert payload["segments"] == []
+    assert payload["segments_without_note"] == ["launch"]
+
+
+def test_superseded_thesis_claims_do_not_generate_notes(db):
+    # Solo claims VIVAS (version vigente o sin tesis, regla live_claims).
+    # Mutante: quitar el filtro de version -> rojo.
+    company = _company(db)
+    _segment_fact(db, company.id, "launch")
+    old = _thesis_version(db, company.id, version=1, status="superseded")
+    _thesis_version(db, company.id, version=2, status="published")
+    stale = _claim_of_version(db, company.id, "Claim vieja", old.id)
+    _evidence(db, stale.id, quote="The launch moat is intact")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert payload["segments"] == []
+    assert payload["segments_without_note"] == ["launch"]
+
+
+def test_current_version_and_unattached_claims_do_generate_notes(db):
+    company = _company(db)
+    _segment_fact(db, company.id, "launch")
+    current = _thesis_version(db, company.id, version=2, status="published")
+    live = _claim_of_version(db, company.id, "Claim vigente", current.id)
+    _evidence(db, live.id, quote="The launch moat is intact")
+    loose = _claim(db, company.id, "Claim suelta")
+    _evidence(db, loose.id, quote="launch renewals stayed high")
+    payload = MoatSegmentNotesService().segment_notes(db, company)
+    assert len(payload["segments"]) == 1
+    statements = sorted(m["statement"] for m in payload["segments"][0]["mentions"])
+    assert statements == ["Claim suelta", "Claim vigente"]
+
+
+def test_fixed_query_cap_with_six_segments(db):
+    # Anti N+1: 1 (segmentos) + 1 (version vigente) + 1 (menciones) +
+    # 1 (documentos IN), independientemente del numero de segmentos.
+    from sqlalchemy import event
+
+    company = _company(db)
+    doc = _document(db)
+    claim = _claim(db, company.id, "x")
+    for i in range(6):
+        _segment_fact(db, company.id, f"seg{i}")
+        _evidence(db, claim.id, quote=f"The seg{i} segment grew", document_id=doc.id)
+    statements = []
+    engine = db.get_bind()
+
+    def _count(_conn, _cursor, sql, _params, _ctx, _many, /):
+        statements.append(sql)
+
+    event.listen(engine, "before_cursor_execute", _count)
+    try:
+        payload = MoatSegmentNotesService().segment_notes(db, company)
+    finally:
+        event.remove(engine, "before_cursor_execute", _count)
+    selects = [sql for sql in statements if sql.lstrip().upper().startswith("SELECT")]
+    assert len(payload["segments"]) == 6
+    # 4 del servicio + 1 de refresco del company (expire_on_commit). Tope fijo:
+    # no crece con el numero de segmentos (6 aqui).
+    assert len(selects) <= 5
