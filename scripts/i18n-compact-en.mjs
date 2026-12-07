@@ -22,7 +22,23 @@ export function compactEnglish() {
     visit(es, en);
     result[file.slice(0, -5)] = values;
   }
-  return JSON.stringify(result) + '\n';
+  // Serialización estable y que se pueda fusionar: una área por línea, con
+  // las áreas ordenadas. Los valores de cada área son POSICIONALES (la
+  // posición n-ésima corresponde a la n-ésima hoja del español, en el orden
+  // de recorrido de lib/i18n/messages/index.ts), así que NO se ordenan: solo
+  // el orden de las áreas es determinista. Antes todo el fichero era una
+  // única línea de ~329 KB, por lo que cualquier cambio en cualquier área
+  // (incluso en áreas distintas) chocaba en el merge: 6 de los últimos 20
+  // merges «gate» (#7065, #7098, #7100, #7127…) traían conflicto justo aquí.
+  // Con una línea por área, dos ramas que tocan áreas distintas fusionan
+  // limpias; solo un cambio en la misma área sigue conflictuando, que es el
+  // conflicto real. El formato sigue siendo JSON válido y los consumidores
+  // (en-compact.ts / en-compact.browser.ts) lo leen con JSON.parse, así que
+  // el cambio de layout no afecta al runtime. El coste es de ~1 byte por
+  // área (el salto de línea), muy por debajo del guard de tamaño del test.
+  const areas = Object.keys(result).sort();
+  const lines = areas.map((area) => `${JSON.stringify(area)}:${JSON.stringify(result[area])}`);
+  return `{\n${lines.join(',\n')}\n}\n`;
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   writeFileSync(new URL('en.compact.json', root), compactEnglish());
