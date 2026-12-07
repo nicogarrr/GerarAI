@@ -45,7 +45,7 @@ export default function WatchlistAddButton({ followedSymbols }: { followedSymbol
                     {t('watchlist.add.button')}
                 </Button>
             </DialogTrigger>
-            {openedOnce && <WatchlistAddDialog followedSymbols={followedSymbols} />}
+            {openedOnce && <WatchlistAddDialog followedSymbols={followedSymbols} open={open} />}
         </Dialog>
     );
 }
