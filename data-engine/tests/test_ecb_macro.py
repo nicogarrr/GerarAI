@@ -254,3 +254,22 @@ def test_cache_no_guarda_fallos_y_hoy_se_evalua_cada_vez():
     assert asyncio.run(svc.get_ecb_indicators(client, TODAY))["status"] == "ok" and len(calls) == 3
     late = asyncio.run(svc.get_ecb_indicators(client, date(2027, 6, 1)))
     assert len(calls) == 3 and [i["estado"] for i in late["indicators"]] == ["ok", "desfasado", "desfasado"]
+
+
+def test_cache_caduca_a_las_6_horas_en_segundos_literales():
+    calls: list[str] = []
+    now = [1000.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return _serve(request)
+
+    client = _client(handler)
+    clock = lambda: now[0]  # noqa: E731
+    asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
+    now[0] += 21599
+    asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
+    assert len(calls) == 3
+    now[0] += 2
+    asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
+    assert len(calls) == 6
