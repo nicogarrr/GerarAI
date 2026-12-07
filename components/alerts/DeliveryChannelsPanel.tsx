@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { getEmailAlertStatus, setEmailAlertPreference } from '@/lib/actions/email-alerts.actions';
 import { getPushStatus, setPushPreference } from '@/lib/actions/push.actions';
 import {
+    getTelegramSubscriptions,
     setTelegramSubscription,
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';

@@ -137,4 +137,21 @@ describe('DeliveryChannelsPanel', () => {
         expect(api.setPushPreference).not.toHaveBeenCalled();
         await waitFor(() => expect(toastApi.success).toHaveBeenCalled());
     });
+
+    it('esenciales: el chat de Telegram se lee con getTelegramSubscriptions al pulsar (no solo del montaje)', async () => {
+        // Montaje sin chat conocido; al pulsar la acción devuelve el chat. Sin el
+        // import de getTelegramSubscriptions el `typeof` cae a null y Telegram no se activa.
+        let pressed = false;
+        api.getTelegramSubscriptions.mockImplementation(async () => (pressed
+            ? [{ event_type: 'price_alert', enabled: false, chat_id: '987654' }]
+            : []));
+        render(<DeliveryChannelsPanel />);
+        await screen.findByTestId('telegram-notifications');
+        pressed = true;
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Activar esenciales: Precio, Tesis rota y Resumen diario' }),
+        );
+        await waitFor(() => expect(api.setTelegramSubscription).toHaveBeenCalledTimes(3));
+        expect(api.setTelegramSubscription).toHaveBeenCalledWith('price_alert', true, '987654');
+    });
 });
