@@ -43,6 +43,14 @@ describe('fetchHoldingSignals', () => {
         expect(decodeURIComponent(url)).toContain('symbols=KO,CGEO.L');
     });
 
+    it('BRK/B viaja codificado en la query: symbols=BRK%2FB', async () => {
+        fetchMock.mockResolvedValue(jsonResponse({ data: { fairValues: {}, dca: null }, error: null }));
+        await fetchHoldingSignals(['BRK/B']);
+        const url = fetchMock.mock.calls[0][0] as string;
+        expect(url).toContain('symbols=BRK%2FB');
+        expect(url).not.toContain('BRK/B');
+    });
+
     it('error de sección o HTTP lanza (el hook degrada a señales vacías)', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ data: null, error: 'ui.sectionError.server' }));
         await expect(fetchHoldingSignals(['KO'])).rejects.toThrow();
