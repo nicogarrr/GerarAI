@@ -237,7 +237,7 @@ export default function PlanSetupDialog({
                                 value={monthly}
                                 onChange={(e) => setMonthly(e.target.value)}
                                 placeholder="300"
-                                className="border-gray-700 bg-gray-800 text-gray-100"
+                                className="max-sm:min-h-11 border-gray-700 bg-gray-800 text-gray-100"
                                 required
                             />
                         </div>
@@ -248,7 +248,7 @@ export default function PlanSetupDialog({
                                 type="date"
                                 value={startDate}
                                 onChange={(e) => setStartDate(e.target.value)}
-                                className="border-gray-700 bg-gray-800 text-gray-100"
+                                className="max-sm:min-h-11 border-gray-700 bg-gray-800 text-gray-100"
                                 required
                             />
                         </div>
@@ -260,7 +260,7 @@ export default function PlanSetupDialog({
                                 inputMode="numeric"
                                 value={horizon}
                                 onChange={(e) => setHorizon(e.target.value)}
-                                className="border-gray-700 bg-gray-800 text-gray-100"
+                                className="max-sm:min-h-11 border-gray-700 bg-gray-800 text-gray-100"
                                 required
                             />
                         </div>
@@ -318,7 +318,7 @@ export default function PlanSetupDialog({
                                     value={row.label}
                                     onChange={(e) => updateRow(index, { label: e.target.value })}
                                     placeholder={t('plan.setup.labelPlaceholder')}
-                                    className="border-gray-700 bg-gray-800 text-gray-100"
+                                    className="max-sm:min-h-11 border-gray-700 bg-gray-800 text-gray-100"
                                 />
                                 )}
                                 <Input
@@ -327,7 +327,7 @@ export default function PlanSetupDialog({
                                     value={row.target_pct}
                                     onChange={(e) => updateRow(index, { target_pct: e.target.value })}
                                     placeholder="%"
-                                    className="min-w-0 border-gray-700 bg-gray-800 text-gray-100"
+                                    className="max-sm:min-h-11 min-w-0 border-gray-700 bg-gray-800 text-gray-100"
                                 />
                                 <Input
                                     aria-label={t('plan.setup.bandAria', { n: index + 1 })}
@@ -335,7 +335,7 @@ export default function PlanSetupDialog({
                                     value={row.band_pct}
                                     onChange={(e) => updateRow(index, { band_pct: e.target.value })}
                                     placeholder={t('plan.setup.bandPlaceholder')}
-                                    className="min-w-0 border-gray-700 bg-gray-800 text-gray-100"
+                                    className="max-sm:min-h-11 min-w-0 border-gray-700 bg-gray-800 text-gray-100"
                                 />
                                 <Button
                                     type="button"
