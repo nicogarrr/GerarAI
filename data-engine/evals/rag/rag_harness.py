@@ -9,10 +9,11 @@ Tres piezas, y por que estan separadas:
   audito. Descargar el modelo de embeddings es la unica excepcion, y solo si el
   operador lo pide explicitamente con ``RAG_EVALS_ALLOW_MODEL_DOWNLOAD=1``.
 * ``RealRetriever``: el pipeline de verdad. ``DocumentIngestionService`` trocea
-  los documentos del corpus, ``RAGIndex`` los indexa en Qdrant con
-  all-MiniLM-L6-v2 y ``RAGIndex.search`` recupera. Si algo de eso no puede
-  correr, el runner devuelve exit 1: no se degrada a un stub en silencio
-  (mismo criterio que "RAG activation tests skipped -> exit 1" en ci.yml).
+  los documentos del corpus, ``RAGIndex`` los indexa en Qdrant con el modelo
+  denso configurado (all-MiniLM-L6-v2 por defecto; e5-large con
+  ``RAG_DENSE_MODEL``/``RAG_DENSE_DIMS``) y ``RAGIndex.search`` recupera. Si algo
+  de eso no puede correr, el runner devuelve exit 1: no se degrada a un stub en
+  silencio (mismo criterio que "RAG activation tests skipped -> exit 1" en ci.yml).
 * ``StubRetriever``: solo para ``--dry-run``. Recuperacion lexical pura, sin
   modelo y sin Qdrant, para iterar el golden set en local en menos de un
   segundo. El modo dry-run imprime sus numeros marcados como NO GATEABLES.
@@ -420,14 +421,19 @@ class RealRetriever:
     """Pipeline real: ingesta -> troceado -> Qdrant -> busqueda vectorial.
 
     Reutiliza ``DocumentIngestionService`` y ``RAGIndex`` tal cual, con la misma
-    base SQLite en memoria que usa ``tests/test_rag_activation.py``. Si el
-    embedder, Qdrant o la ingesta no funcionan, lanza ``HarnessUnavailable``.
+    base SQLite en memoria que usa ``tests/test_rag_activation.py``. El modelo
+    denso es el configurado (``RAG_DENSE_MODEL``/``RAG_DENSE_DIMS``): por
+    defecto all-MiniLM-L6-v2 (384 dims); la variante e5-large se mide con
+    ``RAG_DENSE_MODEL=intfloat/multilingual-e5-large RAG_DENSE_DIMS=1024``
+    (ver evals/rag/README.md). Si el embedder, Qdrant o la ingesta no pueden
+    correr, lanza ``HarnessUnavailable``.
     """
 
     name = "qdrant_all-MiniLM-L6-v2"
     gateable = True
 
     def __init__(self, documents: list[dict], guard: NetworkGuard | None = None) -> None:
+        self.name = _dense_model_label()
         self.guard = guard
         self.documents = documents
         self.db = None
@@ -459,11 +465,32 @@ class RealRetriever:
 
     @staticmethod
     def _model_is_cached() -> bool:
-        root = Path(
+        """True si el modelo denso configurado ya esta en la cache local.
+
+        fastembed descarga a FASTEMBED_CACHE_PATH (por defecto
+        ~/.cache/fastembed) con layout HF (models--Qdrant--<nombre>-onnx);
+        el fallback sentence-transformers lee de HF_HOME
+        (models--<org>--<nombre>). Se comprueban las dos: la primera es el
+        backend por defecto, la segunda el fallback.
+        """
+        try:
+            from app.core.config import get_settings
+
+            model = str(get_settings().rag_dense_model or "")
+        except Exception:
+            model = ""
+        short = model.rsplit("/", 1)[-1] if model else "all-MiniLM-L6-v2"
+        fastembed_root = Path(
+            os.getenv("FASTEMBED_CACHE_PATH") or (Path.home() / ".cache" / "fastembed")
+        )
+        if (fastembed_root / f"models--Qdrant--{short}-onnx").exists():
+            return True
+        hf_root = Path(
             os.getenv("HF_HOME")
             or (Path.home() / ".cache" / "huggingface" / "hub")
         )
-        return (root / "models--sentence-transformers--all-MiniLM-L6-v2").exists()
+        org = model.split("/", 1)[0] if "/" in model else "sentence-transformers"
+        return (hf_root / f"models--{org}--{short}").exists()
 
     def _reset_collection(self) -> None:
         """Empezar de cero, siempre.
@@ -675,6 +702,23 @@ class RealRetriever:
                         break
 
 
+def _dense_model_label() -> str:
+    """Nombre del recuperador: el modelo denso configurado, no un literal.
+
+    El informe del runner imprime el recuperador; con el literal fijo, una
+    corrida e5-large se leeria como MiniLM. Ante cualquier fallo al leer
+    settings, el default historico.
+    """
+    try:
+        from app.core.config import get_settings
+
+        model = str(get_settings().rag_dense_model or "")
+    except Exception:
+        model = ""
+    short = model.rsplit("/", 1)[-1] if model else "all-MiniLM-L6-v2"
+    return f"qdrant_{short}"
+
+
 def isolate_collection() -> None:
     """El harness indexa en una coleccion PROPIA, no en la de la aplicacion.
 
@@ -684,20 +728,27 @@ def isolate_collection() -> None:
     app) se mezclarian con los del golden set. Se sobreescribe el atributo de
     clase SOLO en el proceso del runner y la coleccion se borra al terminar,
     asi que la evaluacion no deja rastro y no puede falsear un resultado.
+
+    Ademas se fuerza ``_collection()``: ese metodo prefiere el override
+    ``RAG_COLLECTION`` de settings, y una corrida de evals con la v2
+    configurada (``RAG_COLLECTION=portfolio_research_documents_v2``) escribiria
+    el golden set en la coleccion del producto. El monkeypatch vive SOLO en
+    el proceso del runner.
     """
     from app.services.rag import RAGIndex
 
     RAGIndex.collection_name = EVAL_COLLECTION
+    RAGIndex._collection = lambda self: EVAL_COLLECTION  # type: ignore[method-assign]
 
 
 def memoize_embedder() -> None:
-    """Una sola carga de all-MiniLM-L6-v2 por proceso del harness.
+    """Una sola carga del modelo ST de fallback por proceso del harness.
 
     ``RAGIndex._embedder()`` construye un ``SentenceTransformer`` nuevo en cada
     llamada, y el harness indexa 17 documentos y hace 55 busquedas: sin esto
-    son 72 cargas del mismo modelo de 90 MB. El monkeypatch vive SOLO en el
-    proceso del runner; ``app/`` no se toca, y el embedder que se usa es
-    exactamente el de produccion.
+    son 72 cargas del mismo modelo. El monkeypatch vive SOLO en el proceso
+    del runner; ``app/`` no se toca, y el embedder que se usa es exactamente
+    el de produccion (el configurado, hoy all-MiniLM-L6-v2 por defecto).
     """
     from app.services.rag import RAGIndex
 
@@ -707,7 +758,7 @@ def memoize_embedder() -> None:
     cache: dict[str, object] = {}
 
     def memoized(self):  # type: ignore[no-untyped-def]
-        key = "all-MiniLM-L6-v2"
+        key = "st-fallback"
         if key not in cache:
             cache[key] = original(self)
         return cache[key]

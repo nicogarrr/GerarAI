@@ -71,14 +71,17 @@ THRESHOLDS = {
 }
 
 # Ultimo valor observado en el pipeline real (Qdrant + all-MiniLM-L6-v2, 17
-# documentos, 55 casos) el 2026-10-01. NO es un umbral: el runner lo imprime
-# como delta para que una regresion se vea aunque no tumbe la puerta. Una
-# puerta que nunca puede fallar no vigila nada, y esto es lo que convierte
-# "faithfulness 0.75" en un numero con recorrido.
+# documentos, 19 chunks, 65 casos) el 2026-12-07. NO es un umbral: el runner
+# lo imprime como delta para que una regresion se vea aunque no tumbe la
+# puerta. Una puerta que nunca puede fallar no vigila nada, y esto es lo que
+# convierte "faithfulness 0.75" en un numero con recorrido.
+# (W-G4: antes de la migracion a e5-large; el set paso de 55 a 65 casos con 10
+# parafrasis. Valores previos 2026-10-01, 55 casos: 1.000 / 0.760 / 0.866 /
+# 1.000 / 1.000 / 1.000.)
 OBSERVED_BASELINE = {
     "faithfulness": 1.000,
-    "answer_relevancy": 0.760,
-    "context_precision": 0.866,
+    "answer_relevancy": 0.732,
+    "context_precision": 0.877,
     "context_recall": 1.000,
     "abstention_accuracy": 1.000,
     "source_hit_rate": 1.000,

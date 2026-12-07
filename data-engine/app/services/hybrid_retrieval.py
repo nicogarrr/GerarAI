@@ -35,6 +35,24 @@ DEFAULT_SPARSE_MODEL = "Qdrant/bm25"
 DEFAULT_SPARSE_VECTOR_NAME = "bm25"
 DEFAULT_RRF_K = 60
 
+# Coleccion versionada del RAG legacy con e5-large (migracion W-G4): 1024 dims.
+# La historica (portfolio_research_documents, MiniLM 384) sigue siendo el
+# default; la v2 se puebla con scripts/reindex_tenant_vectors.py --target v2
+# y se activa con RAG_COLLECTION + RAG_DENSE_MODEL + RAG_DENSE_DIMS.
+LEGACY_COLLECTION_V2 = "portfolio_research_documents_v2"
+E5_LARGE_MODEL = "intfloat/multilingual-e5-large"
+E5_LARGE_DIMS = 1024
+
+
+def needs_e5_prefixes(model: str) -> bool:
+    """La familia E5 exige prefijos "query: "/"passage: "; el resto no.
+
+    Regla unica para los dos RAGs (legacy y conocimiento): fastembed NO
+    anade los prefijos (su query_embed/passage_embed delegan en embed), asi
+    que los pone el llamador antes de embeber. El MiniLM legacy no los lleva.
+    """
+    return "e5" in model.rsplit("/", 1)[-1].lower()
+
 # La coleccion historica usa vector denso anonimo (single); en forma dict
 # el servidor lo direcciona con clave vacia. Verificado contra
 # qdrant-client local; el path hibrido es opt-in con fallback a denso-only.
