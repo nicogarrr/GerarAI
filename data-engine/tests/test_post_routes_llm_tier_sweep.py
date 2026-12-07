@@ -55,6 +55,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/companies/{ticker}/red-team",
         "/api/companies/{ticker}/refresh/esef",
         "/api/companies/{ticker}/thesis-5y/recalcular",
+        "/api/companies/{ticker}/thesis-arguments",  # revisada: inserta un argumento bull/bear en thesis_argument_checks (solo BD, valida URL https sin abrirla, sin LLM ni red)
         "/api/corporate-actions",
         "/api/corporate-actions/splits/sync",
         "/api/corporate-actions/{action_id}/apply",
