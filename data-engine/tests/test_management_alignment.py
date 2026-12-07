@@ -264,8 +264,12 @@ def test_job_and_endpoint_use_persisted_snapshot_only(db, monkeypatch):
     monkeypatch.setattr(worker, "_redis_client", lambda: None)
     monkeypatch.setattr(worker.recompute_management_alignment, "send", lambda **kwargs: calls.append(kwargs))
     monkeypatch.setattr(routes, "resolve_company", lambda _db, ticker: company if ticker == "AAPL" else None)
+    # EV-5011: sin tenant/user en la sesion no se encola (el actor exigiria ambos).
     assert routes.company_management_alignment("AAPL", db)["status"] == "pendiente"
-    assert calls == [{"tenant_id": None, "company_id": company.id}]
+    assert calls == []
+    db.info["tenant_id"], db.info["user_id"] = 3, "u-9"
+    assert routes.company_management_alignment("AAPL", db)["status"] == "pendiente"
+    assert calls == [{"tenant_id": 3, "user_id": "u-9", "company_id": company.id}]
     def fail(**kwargs):
         raise ConnectionError("queue unavailable")
     monkeypatch.setattr(worker.recompute_management_alignment, "send", fail)
