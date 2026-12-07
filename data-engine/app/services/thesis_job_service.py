@@ -318,9 +318,7 @@ def reconcile_thesis_dispatches() -> dict:
             if count >= REDISPATCH_MAX:
                 run.status = "failed"
                 run.error_class = "RedispatchCapReached"
-                run.error_message = (
-                    "Thesis job redispatch cap reached without a worker claim"
-                )
+                run.error_message = "Thesis job redispatch cap reached without a worker claim"
                 run.finished_at = now
                 db.commit()
                 continue
