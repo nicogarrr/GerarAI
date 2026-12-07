@@ -1174,3 +1174,36 @@ def test_dilution_zero_prev_shares_is_sin_datos_not_ok():
         detail=None,
     )
     engine.dispose()
+
+
+def test_cash_backing_below_threshold_is_alerta():
+    """OCF/beneficio por debajo de 0.5: status EXACTAMENTE "alerta" (mata
+    XXalertaXX/ALERTA y las degradaciones del guarda and a and False o a
+    value is None, que dejan el flag siempre en ok)."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    data["operating_cash_flow"] = (30, 100)
+    _seed(db, company, data)
+    flag = _flags(db, company)["cash_backing"]
+    assert flag["status"] == "alerta"
+    assert flag["value"] == pytest.approx(30 / 80, abs=TWO_PLACES)
+    engine.dispose()
+
+
+def test_dilution_uses_most_recent_consecutive_pair_not_oldest():
+    """Con DOS pares consecutivos (2025-2024 y 2020-2019) gana el mas
+    reciente. Mata sorted(reverse=True)->False/None: en orden ascendente el
+    bucle encontraria primero el par antiguo."""
+    engine, db = _make_db()
+    company = _company(db)
+    _seed(
+        db,
+        company,
+        BASE,
+        extra=[("shares_diluted", 2020, 999), ("shares_diluted", 2019, 998)],
+    )
+    flag = _flags(db, company)["share_dilution"]
+    assert flag["inputs"]["shares_diluted"]["fiscal_year"] == 2024
+    assert flag["inputs"]["shares_diluted_prev"]["fiscal_year"] == 2023
+    engine.dispose()
