@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { FileDown, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -16,11 +16,8 @@ type Status = 'idle' | 'loading' | 'none' | 'error';
 export default function TranscriptPdfButton({ ticker }: { ticker: string }) {
   const t = useT();
   const [status, setStatus] = useState<Status>('idle');
-  const busy = useRef(false);
 
   async function download() {
-    if (busy.current) return;
-    busy.current = true;
     setStatus('loading');
     try {
       const response = await fetch(`/api/transcripts/${encodeURIComponent(ticker)}/pdf`, { cache: 'no-store' });
@@ -44,8 +41,6 @@ export default function TranscriptPdfButton({ ticker }: { ticker: string }) {
       setStatus('idle');
     } catch {
       setStatus('error');
-    } finally {
-      busy.current = false;
     }
   }
 
