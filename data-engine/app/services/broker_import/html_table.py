@@ -27,8 +27,9 @@ class Cell:
 
 
 def looks_like_html(file_bytes: bytes) -> bool:
-    head = file_bytes[:4096].lower()
-    return b"<html" in head or b"<table" in head or b"<!doctype html" in head
+    """Empieza por una etiqueta HTML (no basta con que «<table» salga dentro de un CSV)."""
+    head = file_bytes[:4096].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    return head.startswith((b"<html", b"<table", b"<!doctype html"))
 
 
 def decode_html(file_bytes: bytes) -> str:
@@ -53,7 +54,7 @@ class _TableParser(HTMLParser):
             self._depth += 1
         elif tag == "tr" and self._depth == 1:
             self._row = []
-        elif tag in ("td", "th") and self._row is not None:
+        elif tag in ("td", "th") and self._row is not None and self._depth == 1:
             self._cell = []
             self._attrs = dict(attrs)
         elif tag == "br" and self._cell is not None:
@@ -62,14 +63,14 @@ class _TableParser(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag == "table":
             self._depth = max(0, self._depth - 1)
-        elif tag in ("td", "th") and self._row is not None and self._cell is not None:
+        elif tag in ("td", "th") and self._row is not None and self._cell is not None and self._depth == 1:
             text = re.sub(r"\s+", " ", "".join(self._cell).replace("\xa0", " ")).strip()
             num = (self._attrs.get("x:num") or "").strip() or None
             span_raw = self._attrs.get("colspan") or "1"
             span = int(span_raw) if span_raw.isdigit() else 1
             self._row.extend([Cell(text, num)] * max(1, min(span, 50)))
             self._cell = None
-        elif tag == "tr" and self._row is not None:
+        elif tag == "tr" and self._row is not None and self._depth == 1:
             if any(c.text for c in self._row):
                 self.rows.append(self._row)
             self._row = None

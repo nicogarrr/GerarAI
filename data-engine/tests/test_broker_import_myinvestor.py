@@ -187,16 +187,10 @@ def test_funds_cost_contrast_with_literal_tolerance():
         assert "importe que no cuadra con titulos x precio" in _warn(res)
 
 
-def test_funds_unknown_type_and_non_data_rows():
-    res = _preview(
-        _funds(
-            _fund("DIVIDENDO RARO", op="1"),
-            "<tr><td>Totales</td><td>1</td></tr>",
-            "<tr><td>sin fecha</td><td>x</td><td>1</td><td>a</td><td>SUSCRIPCION</td><td>b</td><td>c</td><td>1</td><td>EUR</td><td>1</td><td>1</td></tr>",
-        )
-    )
-    assert res.valid_rows_count == 0 and res.success and res.total_rows == 2
-    assert "tipo de operacion no soportado (DIVIDENCO RARO)".replace("DIVIDENCO", "DIVIDENDO") in _warn(res)
+def test_funds_unknown_type_is_warning_and_totals_row_is_filler():
+    res = _preview(_funds(_fund("DIVIDENDO RARO", op="1"), "<tr><td>Totales</td><td>1</td></tr>"))
+    assert res.valid_rows_count == 0 and res.success and res.total_rows == 1
+    assert "tipo de operacion no soportado (DIVIDENDO RARO)" in _warn(res)
 
 
 def test_funds_invalid_rows_are_errors_and_do_not_block_valid_ones():
@@ -258,7 +252,7 @@ def test_movements_import_nothing_and_warn_per_unidentifiable_security_row():
         and res.detected_columns == {"broker": "myinvestor_movimientos"}
     )
     texts = [w.message for w in res.warnings]
-    assert len(texts) == 6 and res.total_rows == 8
+    assert len(texts) == 6 and res.total_rows == 6
     assert (
         "COMPRA RV CONTADO SF de SAMPLE TECH CORP, 20 titulos, importe 2642.00 EUR el 14/07/2026" in texts[0]
     )
@@ -281,7 +275,7 @@ def test_movements_funds_traspasos_and_cash_are_grouped_warnings_and_saldo_rows_
         ),
         "Movimientos.xls",
     )
-    assert res.valid_rows_count == 0 and res.total_rows == 9
+    assert res.valid_rows_count == 0 and res.total_rows == 7
     texts = [w.message for w in res.warnings]
     assert sum("export de Operaciones de fondos" in t for t in texts) == 4
     assert sum("traspaso de fondos" in t for t in texts) == 2
@@ -331,8 +325,167 @@ def test_funds_huge_price_is_out_of_range_error():
     assert [e.message for e in res.errors] == ["Titulos o precio fuera de rango"]
 
 
-def test_funds_empty_type_message_and_date_less_row_is_not_an_operation():
-    res = _preview(_funds(_fund(kind="")))
-    assert "tipo de operacion no soportado (vacio)" in _warn(res)
-    res = _preview(_funds(_fund(date="TOTAL"), _fund(op="2")))
-    assert res.valid_rows_count == 1 and not res.warnings and not res.errors
+def test_funds_empty_type_message():
+    assert "tipo de operacion no soportado (vacio)" in _warn(
+        _preview(_funds(_fund(kind=""), _fund(kind="", isin="", op="2")))
+    )
+
+
+def test_funds_corrupt_date_is_an_error_row_not_a_silent_drop():
+    for bad in ("2026-13-45", "TOTAL", "", "06/01/2026x"):
+        res = _preview(_funds(_fund(op="1"), _fund(date=bad, op="2")))
+        assert (res.total_rows, res.valid_rows_count, res.invalid_rows_count, res.success) == (2, 1, 1, False)
+        err = res.errors[0]
+        assert err.field == "date" and err.row_number == 4 and err.raw_value == (bad or None)
+
+
+def test_funds_short_row_after_colspan_is_an_error_row_but_filler_is_not_counted():
+    short = "<tr><td>2026-01-06</td><td>2026-01-09</td><td>7</td><td>FONDOS</td><td>SUSCRIPCION</td><td>IE00SAMPLE01</td></tr>"
+    only_isin = "<tr><td>a</td><td>b</td><td>c</td><td>d</td><td></td><td>IE00SAMPLE01</td></tr>"
+    only_kind = "<tr><td>a</td><td>b</td><td>c</td><td>d</td><td>SUSCRIPCION</td></tr>"
+    filler = "<tr><td>x</td><td>y</td></tr><tr><td>1</td><td>2</td><td>3</td><td>4</td></tr>"
+    res = _preview(_funds(_fund(op="1"), short, only_isin, only_kind, filler))
+    assert (res.total_rows, res.valid_rows_count, res.invalid_rows_count) == (4, 1, 3)
+    assert [(e.field, e.row_number) for e in res.errors] == [("row", 4), ("row", 5), ("row", 6)]
+    assert "6 columnas" in res.errors[0].message and "5 columnas" in res.errors[2].message
+
+
+def test_funds_exactly_eleven_columns_is_enough():
+    assert _preview(_funds(_fund())).valid_rows_count == 1
+
+
+def test_funds_huge_mismatch_is_rejected_whatever_the_tolerance():
+    for amount in ("1000", "100000", "0.5"):
+        res = _preview(_funds(_fund(shares="10", price="10", amount=amount)))
+        assert res.valid_rows_count == 0 and "no cuadra" in _warn(res)
+
+
+def test_csv_with_table_tag_inside_a_field_is_not_html():
+    csv = b"ticker,date,quantity,price,notes\nAAPL,2026-01-02,1,100,<table> nota\n"
+    assert not looks_like_html(csv)
+    res = _preview(csv, "x.csv")
+    assert res.valid_rows_count == 1 and "broker" not in res.detected_columns
+    assert looks_like_html(b"\xef\xbb\xbf  \n<TABLE><tr>") and looks_like_html(b"<!DOCTYPE HTML><html>")
+
+
+def test_nested_table_rows_do_not_split_the_outer_row():
+    html = b"<table><tr><td>a</td><td><table><tr><td>n1</td></tr><tr><td>n2</td></tr></table></td><td>c</td></tr><tr><td>d</td></tr></table>"
+    rows = parse_html_rows(html)
+    assert [[c.text for c in r] for r in rows] == [["a", "n1n2", "c"], ["d"]]
+
+
+# ---------- Movimientos de cuenta ----------
+
+
+def test_movements_import_nothing_and_warn_per_unidentifiable_security_row():
+    res = _preview(
+        _movs(
+            _mov("COMPRA RV CONTADO SF", "SAMPLE TECH CORP @ 20", "-2.642,00"),
+            _mov("VENTA DE VALORES", "SAMPLE TECH CORP @ 5", "+700,00", "21/07/2026"),
+            _mov("ABONO DE DIVIDENDO", "SAMPLE SEMI INC @ 10", "+0,98", "24/07/2026"),
+            _mov("ABONO DE DIVIDENDO", "ANUL. SAMPLE SEMI INC @ 10", "-0,98", "27/07/2026"),
+            _mov("COMPRA RF VCTO", "SLTR 100726 @ 51", "-50.044,10"),
+            _mov("AMORTIZACION RF", "SLTR 100726 @ 51", "+51.000,00"),
+        ),
+        "Movimientos.xls",
+    )
+    assert (
+        res.valid_rows_count == 0
+        and res.success
+        and res.detected_columns == {"broker": "myinvestor_movimientos"}
+    )
+    texts = [w.message for w in res.warnings]
+    assert len(texts) == 6 and res.total_rows == 6
+    assert (
+        "COMPRA RV CONTADO SF de SAMPLE TECH CORP, 20 titulos, importe 2642.00 EUR el 14/07/2026" in texts[0]
+    )
+    assert "VENTA DE VALORES de SAMPLE TECH CORP, 5 titulos, importe 700.00 EUR el 21/07/2026" in texts[1]
+    assert "(anulacion)" in texts[3] and "(anulacion)" not in texts[2]
+    assert "SLTR 100726, 51 titulos, importe 50044.10 EUR" in texts[4]
+    assert all("no trae el ISIN" in t for t in texts)
+
+
+def test_movements_funds_traspasos_and_cash_are_grouped_warnings_and_saldo_rows_are_ignored():
+    res = _preview(
+        _movs(
+            _mov("SUSCRIPCION IIC", "SAMPLE WORLD INDEX FUND EUR", "-53,69"),
+            _mov("REEMBOLSO IIC", "SAMPLE WORLD INDEX FUND EUR", "+23,98"),
+            _mov("ABONO POR TRASPASO", "Aportacion", "+2,41"),
+            _mov("CARGO POR TRASPASO", "Reembolso", "-10,00"),
+            _mov("LIQUIDAC. INTERESES", "Liquidacion intereses cuenta", "+0,84"),
+            _mov("BIZUM ENVIADO", "Cena", "-9,79"),
+            _mov("COMISION CUSTODIA MYINVESTOR", "EFECTIVO-EUR @ 0", "-2,48"),
+        ),
+        "Movimientos.xls",
+    )
+    assert res.valid_rows_count == 0 and res.total_rows == 7
+    texts = [w.message for w in res.warnings]
+    assert sum("export de Operaciones de fondos" in t for t in texts) == 4
+    assert sum("traspaso de fondos" in t for t in texts) == 2
+    assert any("movimiento de efectivo (LIQUIDAC. INTERESES)" in t for t in texts)
+    assert any("movimiento de efectivo (BIZUM ENVIADO)" in t for t in texts)
+    # La comision de custodia lleva «@ 0» en el concepto pero no es una compraventa: va agrupada.
+    assert any("movimiento de efectivo (COMISION CUSTODIA MYINVESTOR)" in t for t in texts)
+    assert not any("Saldo" in t for t in texts) and len(texts) == 7
+
+
+def test_movements_unparsable_amount_and_titles_do_not_crash():
+    res = _preview(
+        _movs(
+            _mov("COMPRA RV CONTADO", "NOMBRE @ x?", "abc"), _mov("COMPRA RV CONTADO", "SIN ARROBA", "-1,00")
+        ),
+        "Movimientos.xls",
+    )
+    text = _warn(res)
+    assert (
+        res.valid_rows_count == 0
+        and "importe ?" in text
+        or "movimiento de efectivo (COMPRA RV CONTADO)" in text
+    )
+
+
+def test_movements_amount_parsing_is_es_es():
+    from app.services.broker_import.myinvestor import _es_number
+
+    assert str(_es_number("-2.642,00")) == "-2642.00" and str(_es_number("+0,84")) == "0.84"
+    assert str(_es_number("100.000,00")) == "100000.00" and str(_es_number("5")) == "5"
+    assert _es_number("1.2.3") is None and _es_number("") is None and _es_number("abc") is None
+
+
+def test_dates_accept_iso_and_es_and_reject_garbage():
+    from app.services.broker_import.myinvestor import _iso_date
+
+    assert _iso_date("2026-01-06") == "2026-01-06" and _iso_date("06/01/2026") == "2026-01-06"
+    assert _iso_date("2026-02-30") is None and _iso_date("31/02/2026") is None and _iso_date("x") is None
+
+
+def test_funds_negative_amount_is_accepted_via_abs():
+    assert _preview(_funds(_fund("REEMBOLSO", amount="-53.71"))).valid_rows_count == 1
+
+
+def test_funds_huge_price_is_out_of_range_error():
+    res = _preview(_funds(_fund(shares="0.00001", price="1e30", amount="1e25")))
+    assert [e.message for e in res.errors] == ["Titulos o precio fuera de rango"]
+
+
+def test_movements_short_row_is_a_warning_and_saldo_rows_are_not_counted():
+    short = "<tr><td>14/07/2026</td><td>14/07/2026</td><td>BIZUM ENVIADO</td></tr>"
+    res = _preview(_movs(_mov("BIZUM ENVIADO", "Cena", "-9,79"), short, short), "Movimientos.xls")
+    assert res.total_rows == 3 and res.valid_rows_count == 0 and res.success
+    assert (
+        "fila con 3 columnas tras expandir celdas combinadas (se esperan 7), no se puede leer (2 filas"
+        in _warn(res)
+    )
+
+
+def test_width_boundaries_ten_funds_cells_and_six_movement_cells_are_short():
+    ten = _fund().replace("<td>EUR</td>", "")  # 10 celdas: falta la divisa
+    res = _preview(_funds(ten))
+    assert (
+        res.valid_rows_count == 0
+        and [e.field for e in res.errors] == ["row"]
+        and "10 columnas" in res.errors[0].message
+    )
+    six = "<tr><td>14/07/2026</td><td>14/07/2026</td><td>BIZUM</td><td>x</td><td>C</td><td>-1,00</td></tr>"
+    res = _preview(_movs(six), "Movimientos.xls")
+    assert "fila con 6 columnas" in _warn(res)

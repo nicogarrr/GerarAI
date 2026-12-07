@@ -82,6 +82,10 @@ def _iso_date(raw: str) -> str | None:
         return None
 
 
+def _cell_text(row: list[Cell], i: int) -> str:
+    return row[i].text.strip() if i < len(row) else ""
+
+
 def _headers_of(rows: list[list[Cell]], needle: str) -> int | None:
     for i, row in enumerate(rows[:6]):
         if any(needle in _norm(c.text) for c in row):
@@ -114,7 +118,11 @@ class MyInvestorFundsParser:
 
     def parse_table(self, rows: list[list[Cell]]) -> TransactionImportPreviewResponse:
         header_at = _headers_of(rows, "isin") or 0
-        data = [(n, r) for n, r in enumerate(rows, start=1) if n > header_at + 1 and len(r) >= 11]
+        data = [
+            (n, r)
+            for n, r in enumerate(rows, start=1)
+            if n > header_at + 1 and _cell_text(r, 4) + _cell_text(r, 5)
+        ]  # sin tipo ni ISIN: relleno o totales (la subcabecera «Operacion|Liquidacion» tambien)
         items: list[ParsedTransaction] = []
         errors: list[RowValidationError] = []
         warnings: list[RowValidationError] = []
@@ -123,8 +131,25 @@ class MyInvestorFundsParser:
         switch_rows = 0
 
         for row_no, row in data:
+            if len(row) < 11:
+                errors.append(
+                    RowValidationError(
+                        row_number=row_no,
+                        field="row",
+                        message=f"Fila con {len(row)} columnas tras expandir celdas combinadas (se esperan 11): no se importa",
+                    )
+                )
+                continue
             if not _iso_date(row[0].text):
-                continue  # fila de totales o relleno: no es una operacion
+                errors.append(
+                    RowValidationError(
+                        row_number=row_no,
+                        field="date",
+                        message="Fecha de operacion ausente o no valida",
+                        raw_value=row[0].text or None,
+                    )
+                )
+                continue
             op_id = row[2].text.strip()
             if op_id:
                 if op_id in seen:
@@ -238,12 +263,21 @@ class MyInvestorMovementsParser:
 
     def parse_table(self, rows: list[list[Cell]]) -> TransactionImportPreviewResponse:
         header_at = _headers_of(rows, "tipo de operacion") or 0
-        data = [(n, r) for n, r in enumerate(rows, start=1) if n > header_at + 1 and len(r) >= 7]
+        data = [
+            (n, r)
+            for n, r in enumerate(rows, start=1)
+            if n > header_at + 1 and not (len(r) > 1 and _norm(r[1].text).startswith("saldo"))
+        ]  # «Saldo Inicio» / «Saldo Final» no son movimientos
         warnings: list[RowValidationError] = []
         skipped = SkipLedger()
         for row_no, row in data:
-            if _norm(row[1].text).startswith("saldo"):
-                continue  # «Saldo Inicio» / «Saldo Final»: no es un movimiento
+            if len(row) < 7:
+                skipped.add(
+                    "row",
+                    f"fila con {len(row)} columnas tras expandir celdas combinadas (se esperan 7), no se puede leer",
+                    row_no,
+                )
+                continue
             kind, concept = row[2].text.strip(), row[3].text.strip()
             amount = _es_number(row[5].text)
             nkind = _norm(kind)
