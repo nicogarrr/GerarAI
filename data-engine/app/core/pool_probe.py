@@ -81,18 +81,17 @@ SLOW_REQUEST_SECONDS = 5.0
 # Catalogo CERRADO por campo: solo estos valores salen al log. Cualquier otro
 # valor, aunque tenga forma de token, se registra como `?` (un secreto corto bajo
 # un nombre permitido no se filtra). Las listas son las de las rutas reales
-# (news lane; scope de bottlenecks/knowledge/sources/thesis_track_record; sort de politicians).
+# (news lane; scope de bottlenecks/knowledge/sources/thesis_track_record; sort de politicians; scope de calendar/feeds y de memory.py:_MEMORY_SCOPES).
 _QUERY_CATALOG: dict[str, frozenset[str]] = {
     "lane": frozenset({"empresa", "macro", "gobierno"}),
-    "scope": frozenset({"tenant", "shared", "letters", "library", "followed", "all"}),
+    "scope": frozenset(
+        {"tenant", "shared", "letters", "library", "followed", "all", "watchlist", "portfolio", "company"}
+    ),
     "sort": frozenset({"trades", "late", "recent", "on_time"}),
     "press": frozenset({"true", "false", "0", "1"}),
 }
 _NUMERIC_FIELDS = frozenset({"limit", "offset"})
 _NUMERIC_VALUE = re.compile(r"^[0-9]{1,5}$")
-# Ticker real: mayusculas/digitos (<=6) con un sufijo opcional tras punto o guion (<=3)
-# y al menos una letra (un numero suelto no es un ticker).
-_TICKER_VALUE = re.compile(r"^[A-Z0-9]{1,6}([.\-][A-Z0-9]{1,3})?$")
 _FIELD_NAME = re.compile(r"^[a-z_]{1,30}$")
 _QUERY_SUMMARY_MAX = 200
 
@@ -102,10 +101,8 @@ def _summary_part(key: str, value: str) -> str:
         return f"{key}={value}" if value in _QUERY_CATALOG[key] else f"{key}=?"
     if key in _NUMERIC_FIELDS:
         return f"{key}={value}" if _NUMERIC_VALUE.match(value) else f"{key}=?"
-    if key == "ticker":
-        candidate = value.upper()
-        ok = _TICKER_VALUE.match(candidate) and any(ch.isalpha() for ch in candidate)
-        return f"ticker={candidate}" if ok else "ticker=?"
+    # `ticker` (valor libre: un secreto corto con forma de ticker pasaria cualquier
+    # formato) NO se emite nunca: cae al final y solo sale el nombre.
     if key == "tickers":
         return f"tickers=n{len([t for t in value.split(',') if t.strip()])}"
     return key
@@ -114,8 +111,7 @@ def _summary_part(key: str, value: str) -> str:
 def query_summary(raw: bytes | str | None) -> str:
     """Resumen seguro de la query string: nombres de parametros; valores solo de
     los campos con catalogo cerrado (lane, scope, sort, press), limit/offset
-    numericos (<=5 digitos), ticker con formato de ticker real y `tickers` como
-    recuento. Cualquier otro valor -> `?`; de los demas parametros, solo el nombre."""
+    numericos (<=5 digitos), `tickers` como recuento (`ticker` solo como nombre). Cualquier otro valor -> `?`; de los demas parametros, solo el nombre."""
     if not raw:
         return "-"
     try:
