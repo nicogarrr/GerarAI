@@ -32,12 +32,31 @@ OFFICIAL_CLOSE_SOURCES = ("yfinance",)
 COMMON_SESSIONS_TTL_SECONDS = 300.0
 
 
+# Edad maxima a la que se sirve una sesion comun caducada mientras se refresca en
+# segundo plano (solo si NO se han escrito cierres: una escritura invalida y
+# fuerza calculo bloqueante). Declarado: hasta TTL + refresco desactualizada
+# sin escrituras; el dato son dos fechas.
+COMMON_SESSIONS_STALE_MAX_SECONDS = 3600.0
+
+
+def _compute_common_sessions_own_session() -> tuple:
+    """Calculo para el refresco en segundo plano: sesion propia (la de la peticion
+    se cierra al terminar). market_prices es global: no depende del tenant."""
+    from app.core.database import SessionLocal
+
+    with SessionLocal() as session:
+        return _compute_common_sessions(session)
+
+
 def common_sessions(db: Session) -> tuple:
-    """common_sessions cacheada (misma invalidacion que Movers + TTL propio)."""
-    return movers_cache.get_or_compute_keyed(
+    """common_sessions cacheada (misma invalidacion que Movers + TTL propio) con
+    stale-while-revalidate acotado: ver movers_cache.get_or_compute_keyed_swr."""
+    return movers_cache.get_or_compute_keyed_swr(
         f"common_sessions:{date.today().isoformat()}",
         lambda: _compute_common_sessions(db),
+        _compute_common_sessions_own_session,
         ttl=COMMON_SESSIONS_TTL_SECONDS,
+        stale_max=COMMON_SESSIONS_STALE_MAX_SECONDS,
         nested=True,
     )
 

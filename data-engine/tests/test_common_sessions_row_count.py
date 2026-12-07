@@ -132,7 +132,7 @@ def test_common_sessions_ttl_expires(db, monkeypatch):
     _seed_two_sessions(db)
     mc.common_sessions(db)
     now = movers_cache.time.monotonic()
-    monkeypatch.setattr(movers_cache.time, 'monotonic', lambda: now + mc.COMMON_SESSIONS_TTL_SECONDS + 1)
+    monkeypatch.setattr(movers_cache.time, 'monotonic', lambda: now + mc.COMMON_SESSIONS_STALE_MAX_SECONDS + 1)
     with _capture(db) as sql:
         mc.common_sessions(db)
     assert len(sql) == 1
@@ -178,3 +178,32 @@ def test_common_sessions_inside_a_cached_compute_does_not_deadlock(db):
             movers_cache._compute_lock.release()
     assert result[0] is not None
     assert elapsed < 2
+
+
+def test_common_sessions_serves_stale_and_refreshes_in_own_session(db, monkeypatch):
+    """Tras el TTL (sin escrituras) devuelve el valor viejo sin consulta bloqueante
+    y el refresco en segundo plano abre SU sesion (SessionLocal), no la de la peticion."""
+    import time as _time
+
+    from app.core import database
+    from app.services import movers_cache
+    _seed_two_sessions(db)
+    first = mc.common_sessions(db)
+    opened = []
+
+    class FakeSessionLocal:
+        def __call__(self):
+            opened.append(1)
+            return db
+
+    monkeypatch.setattr(database, 'SessionLocal', FakeSessionLocal())
+    now = movers_cache.time.monotonic()
+    monkeypatch.setattr(movers_cache.time, 'monotonic', lambda: now + mc.COMMON_SESSIONS_TTL_SECONDS + 1)
+    with _capture(db) as sql:
+        assert mc.common_sessions(db) == first
+    assert sql == []
+    for _ in range(200):
+        if not movers_cache._refreshing:
+            break
+        _time.sleep(0.01)
+    assert opened == [1]
