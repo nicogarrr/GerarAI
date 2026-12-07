@@ -12,9 +12,11 @@ edades: nunca consultas, parametros ni datos.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 import traceback
+from urllib.parse import parse_qsl
 
 from sqlalchemy import event
 
@@ -76,6 +78,52 @@ def install(engine, *, threshold: int = 10, min_interval_s: float = 30.0) -> Non
 
 SLOW_REQUEST_SECONDS = 5.0
 
+# Catalogo CERRADO por campo: solo estos valores salen al log. Cualquier otro
+# valor, aunque tenga forma de token, se registra como `?` (un secreto corto bajo
+# un nombre permitido no se filtra). Las listas son las de las rutas reales
+# (news lane; scope de bottlenecks/knowledge/sources/thesis_track_record; sort de politicians; scope de calendar/feeds y de memory.py:_MEMORY_SCOPES).
+_QUERY_CATALOG: dict[str, frozenset[str]] = {
+    "lane": frozenset({"empresa", "macro", "gobierno"}),
+    "scope": frozenset(
+        {"tenant", "shared", "letters", "library", "followed", "all", "watchlist", "portfolio", "company"}
+    ),
+    "sort": frozenset({"trades", "late", "recent", "on_time"}),
+    "press": frozenset({"true", "false", "0", "1"}),
+}
+_NUMERIC_FIELDS = frozenset({"limit", "offset"})
+_NUMERIC_VALUE = re.compile(r"^[0-9]{1,5}$")
+_FIELD_NAME = re.compile(r"^[a-z_]{1,30}$")
+_QUERY_SUMMARY_MAX = 200
+
+
+def _summary_part(key: str, value: str) -> str:
+    if key in _QUERY_CATALOG:
+        return f"{key}={value}" if value in _QUERY_CATALOG[key] else f"{key}=?"
+    if key in _NUMERIC_FIELDS:
+        return f"{key}={value}" if _NUMERIC_VALUE.match(value) else f"{key}=?"
+    # `ticker` (valor libre: un secreto corto con forma de ticker pasaria cualquier
+    # formato) NO se emite nunca: cae al final y solo sale el nombre.
+    if key == "tickers":
+        return f"tickers=n{len([t for t in value.split(',') if t.strip()])}"
+    return key
+
+
+def query_summary(raw: bytes | str | None) -> str:
+    """Resumen seguro de la query string: nombres de parametros; valores solo de
+    los campos con catalogo cerrado (lane, scope, sort, press), limit/offset
+    numericos (<=5 digitos), `tickers` como recuento (`ticker` solo como nombre). Cualquier otro valor -> `?`; de los demas parametros, solo el nombre."""
+    if not raw:
+        return "-"
+    try:
+        text = raw.decode("latin-1") if isinstance(raw, bytes) else raw
+        parts: list[str] = []
+        for name, value in parse_qsl(text, keep_blank_values=True)[:20]:
+            key = name.lower()
+            parts.append(_summary_part(key, value) if _FIELD_NAME.match(key) else "?")
+        return ",".join(parts)[:_QUERY_SUMMARY_MAX] or "-"
+    except Exception:  # noqa: BLE001 - observabilidad: jamas rompe la peticion
+        return "?"
+
 
 class SlowRequestMiddleware:
     """ASGI puro: avisa de las peticiones que tardan mas de `threshold_s`.
@@ -117,10 +165,11 @@ class SlowRequestMiddleware:
             elapsed = time.monotonic() - started
             if elapsed >= self.threshold_s:
                 logger.warning(
-                    "slow request: %s %s status=%s %.1fs pool_checkedout=%s",
+                    "slow request: %s %s status=%s %.1fs pool_checkedout=%s query=%s",
                     scope.get("method", "?"),
                     scope.get("path", "?"),
                     state["status"] or "-",
                     elapsed,
                     self._checked_out(),
+                    query_summary(scope.get("query_string")),
                 )
