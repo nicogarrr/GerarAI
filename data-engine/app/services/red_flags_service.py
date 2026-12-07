@@ -122,6 +122,20 @@ def _alignment_missing(
     return ["ejercicios fiscales no coincidentes entre metricas"]
 
 
+def _stale_pair_note(
+    per_metric: dict[str, dict[int, FinancialFact]], metrics: tuple[str, ...], year_t: int
+) -> str:
+    """Aviso cuando el par consecutivo usado NO es el mas reciente: el FY
+    comun mas reciente quedo sin pareja consecutiva y el calculo se hizo con
+    un par mas antiguo. Se declara en detail, nunca se oculta."""
+    latest = max(set.intersection(*(set(per_metric[m]) for m in metrics)))
+    if latest <= year_t:
+        return ""
+    return (
+        f"Aviso: FY {latest} sin ejercicio previo consecutivo; calculado con FY {year_t} y FY {year_t - 1}."
+    )
+
+
 def _input(fact: FinancialFact) -> dict[str, Any]:
     return {
         "fiscal_year": fact.fiscal_year,
@@ -281,6 +295,11 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
     sbc_per = per("stock_based_compensation")
     rev_per = per("revenue")
     sh_years = sorted(sh_per, reverse=True)
+    sh_pair = None
+    for year in sh_years:
+        if year - 1 in sh_per:
+            sh_pair = (year, year - 1)
+            break
     if len(sh_years) < 2:
         flags.append(
             _flag(
@@ -292,7 +311,7 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
                 threshold=SHARES_YOY_ALERT,
             )
         )
-    elif sh_years[0] - 1 != sh_years[1]:
+    elif sh_pair is None:
         flags.append(
             _flag(
                 "share_dilution",
@@ -304,19 +323,21 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
             )
         )
     else:
-        year_t, year_prev = sh_years[0], sh_years[1]
+        year_t, year_prev = sh_pair
         sh, sh_prev = sh_per[year_t], sh_per[year_prev]
         # Crecimiento en Decimal: 103/100 - 1 en binario flotante supera el
         # umbral 0.03 por error de redondeo y marcaria una falsa alerta.
         growth = None if sh_prev.value == 0 else float((sh.value - sh_prev.value) / sh_prev.value)
         inputs = {"shares_diluted": _input(sh), "shares_diluted_prev": _input(sh_prev)}
-        detail = None
+        stale = _stale_pair_note({"shares_diluted": sh_per}, ("shares_diluted",), year_t)
+        detail = stale or None
         sbc = sbc_per.get(year_t)
         rev = rev_per.get(year_t)
         if sbc is not None and rev is not None and rev.value != 0:
             inputs["stock_based_compensation"] = _input(sbc)
             inputs["revenue"] = _input(rev)
-            detail = f"SBC = {float(sbc.value / rev.value) * 100:.1f}% de los ingresos."
+            sbc_detail = f"SBC = {float(sbc.value / rev.value) * 100:.1f}% de los ingresos."
+            detail = f"{stale} {sbc_detail}" if stale else sbc_detail
         flags.append(
             _flag(
                 "share_dilution",
@@ -383,6 +404,7 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
                 value=value,
                 threshold=LEVERAGE_INDEX_ALERT,
                 inputs=lev_inputs,
+                detail=_stale_pair_note(lev_per, lev_metrics, year_t) or None,
             )
         )
 
@@ -432,6 +454,7 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
                         "revenue": _input(gmi_per["revenue"][year_t]),
                         "revenue_prev": _input(gmi_per["revenue"][year_prev]),
                     },
+                    detail=_stale_pair_note(gmi_per, gmi_metrics, year_t) or None,
                 )
             )
 
@@ -532,6 +555,7 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
                             "value": ic_prev,
                         },
                     },
+                    detail=_stale_pair_note(roic_per, roic_metrics, year_t) or None,
                 )
             )
 
