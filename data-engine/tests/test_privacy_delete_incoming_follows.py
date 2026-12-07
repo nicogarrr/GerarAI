@@ -32,7 +32,8 @@ def _follows(engine):
         ).all()
 
 
-def test_delete_account_removes_follows_pointing_at_the_deleted_tenant(engine, monkeypatch):
+@pytest.fixture
+def stubbed(engine, monkeypatch):
     monkeypatch.setattr(ps, "engine", engine)
     monkeypatch.setattr(ps, "SessionLocal", sessionmaker(bind=engine))
     monkeypatch.setattr(ps.DocumentStore, "delete", lambda self, uri: True)
@@ -40,6 +41,9 @@ def test_delete_account_removes_follows_pointing_at_the_deleted_tenant(engine, m
     monkeypatch.setattr(ps.RAGIndex, "delete_tenant_points", lambda self, tid: 0)
     monkeypatch.setattr(ps.PrivacyService, "_delete_knowledge_vectors", staticmethod(lambda tid: 0))
     monkeypatch.setattr(ps, "purge_llm_response_cache", lambda **kw: 0)
+
+
+def test_delete_account_removes_follows_pointing_at_the_deleted_tenant(engine, stubbed):
     with Session(engine) as s:
         a, b, c = (Tenant(external_id=f"t{i}", name=f"t{i}") for i in (1, 2, 3))
         s.add_all([a, b, c])
@@ -57,3 +61,13 @@ def test_delete_account_removes_follows_pointing_at_the_deleted_tenant(engine, m
     assert _follows(engine) == [(ids[1], "fb", ids[2], "uc")]
     # El informe cuenta la fila propia (a->c) y la ajena (b->a).
     assert out["tables"]["thesis_investor_follows"] == 2
+
+
+def test_delete_account_without_incoming_follows_leaves_no_follow_entry(engine, stubbed):
+    with Session(engine) as s:
+        a, c = Tenant(external_id="t1", name="t1"), Tenant(external_id="t3", name="t3")
+        s.add_all([a, c])
+        s.flush()
+        s.info["tenant_id"], s.info["user_id"] = a.id, "ua"
+        out = PrivacyService().delete_account(s, confirmation=DELETE_CONFIRMATION)
+    assert "thesis_investor_follows" not in out["tables"]
