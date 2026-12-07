@@ -343,7 +343,7 @@
       "tier1": "Solo sostienen una puntuación las fuentes primarias identificadas: regulador, la propia empresa y transcripciones de llamadas.",
       "tier2": "Prensa, datos de proveedor, semillas de arranque y notas del usuario documentan contexto: se reportan, no puntúan.",
       "ruleContradict": "La evidencia en contra resta con el mismo peso que la a favor.",
-      "ruleBreadth": "La amplitud cuenta: hacen falta al menos 2 referencias con confianza media suficiente; una sola fuente repetida no demuestra un foso.",
+      "ruleBreadth": "La amplitud cuenta: para salir de 'evidencia escasa' hacen falta al menos 2 referencias de evidencia puntuable y confianza media suficiente, y tener pocas referencias penaliza la puntuación hasta llegar a 5.",
       "ruleCeiling": "La confianza tiene techo: por mucha evidencia que haya, nunca se declara certeza total.",
       "ruleNotEvaluable": "Sin evidencia suficiente, la categoría se declara no evaluable y queda fuera del agregado: nunca se muestra como un 0."
     }

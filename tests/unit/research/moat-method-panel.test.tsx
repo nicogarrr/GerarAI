@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { MoatMethodPanel } from '@/components/research/MoatPanel';
@@ -80,6 +81,44 @@ describe('moat method panel shows the scoring policy next to the result', () => 
     expect(uiNull.container).toBeEmptyDOMElement();
   });
 
+  it('a real aggregate of 0 (evidence against) renders as 0/100, never as not evaluable', () => {
+    // Mutante: comprobar falsedad (!strength) en vez de null tumba este test
+    // pintando un 0 real como "no evaluable", que es la mentira contraria.
+    render(<MoatMethodPanel moat={withMethod({ aggregate: {
+      strength: 0, comparable: true, method: 'Fixture method.',
+      evaluated_categories: ['switching_costs'], excluded_categories: [],
+    } })} ti={ti} locale="en" />);
+    expect(screen.getByText('0/100')).toBeInTheDocument();
+    expect(screen.queryByText(/not evaluable/i)).not.toBeInTheDocument();
+  });
+
+  it('needs BOTH score_version and aggregate: either one alone renders nothing', () => {
+    const onlyVersion = render(<MoatMethodPanel moat={{ ...baseMoat, score_version: 'MOAT_EVIDENCE_V2' }} ti={ti} locale="en" />);
+    expect(onlyVersion.container).toBeEmptyDOMElement();
+    const onlyAggregate = render(<MoatMethodPanel moat={{ ...baseMoat, aggregate: {
+      strength: 10, comparable: true, method: 'Fixture method.',
+      evaluated_categories: ['switching_costs'], excluded_categories: [],
+    } }} ti={ti} locale="en" />);
+    expect(onlyAggregate.container).toBeEmptyDOMElement();
+  });
+
+  it('an empty excluded list paints no unevaluated block', () => {
+    render(<MoatMethodPanel moat={withMethod({ aggregate: {
+      strength: 70, comparable: true, method: 'Fixture method.',
+      evaluated_categories: ['switching_costs', 'scale_economies'], excluded_categories: [],
+    }, unevaluated_moats: [] })} ti={ti} locale="en" />);
+    expect(screen.queryByText(/Considered but not scored/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the aggregate category lists when the top-level counts are absent', () => {
+    const moat = withMethod();
+    delete moat.categories_total;
+    delete moat.categories_evaluated;
+    render(<MoatMethodPanel moat={moat} ti={ti} locale="en" />);
+    expect(screen.getByText(/2 of 4/)).toBeInTheDocument();
+  });
+
   it('shows each unevaluated reason inside the item of the category it belongs to', () => {
     render(<MoatMethodPanel moat={withMethod()} ti={ti} locale="en" />);
     const items = screen.getAllByRole('listitem');
@@ -91,5 +130,14 @@ describe('moat method panel shows the scoring policy next to the result', () => 
     expect(networkItem?.textContent).not.toContain('solo hay evidencia de fuentes sin fuente primaria');
     expect(regulatoryItem?.textContent).toContain('solo hay evidencia de fuentes sin fuente primaria identificada');
     expect(regulatoryItem?.textContent).not.toContain('ninguna afirmación viva');
+  });
+});
+
+describe('moat method panel wiring in the research page', () => {
+  const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+
+  it('imports and renders MoatMethodPanel with the fetched moat', () => {
+    expect(page).toContain('MoatMethodPanel');
+    expect(page).toContain('<MoatMethodPanel moat={moat} ti={t} locale={locale} />');
   });
 });
