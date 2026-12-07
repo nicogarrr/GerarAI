@@ -59,7 +59,7 @@ function fireFetch(
     sw: ReturnType<typeof makeSw>,
     url: string,
     options?: { method?: string; mode?: string },
-): { respondWith: ReturnType<typeof vi.fn>; response: () => Promise<Response> | undefined } {
+): { respondWith: ReturnType<typeof vi.fn>; response: () => Promise<Response> } {
     let promise: Promise<Response> | undefined;
     const respondWith = vi.fn((p: Promise<Response>) => {
         promise = p;
@@ -68,7 +68,13 @@ function fireFetch(
         request: { url, method: options?.method ?? 'GET', mode: options?.mode ?? 'cors' },
         respondWith,
     } as never);
-    return { respondWith, response: () => promise };
+    return {
+        respondWith,
+        response: () => {
+            if (!promise) throw new Error('el SW no llamó a respondWith para esta petición');
+            return promise;
+        },
+    };
 }
 
 function fireLifecycle(sw: ReturnType<typeof makeSw>, type: 'install' | 'activate'): Promise<unknown> {
@@ -105,7 +111,7 @@ describe('service worker: política de caché', () => {
         sw.cacheStore.set(`${ORIGIN}/_next/static/chunk-abc123.js`, cached);
         const { respondWith, response } = fireFetch(sw, `${ORIGIN}/_next/static/chunk-abc123.js`);
         expect(respondWith).toHaveBeenCalledOnce();
-        await expect(response!()).resolves.toBe(cached);
+        await expect(response()).resolves.toBe(cached);
         expect(sw.fetchMock).not.toHaveBeenCalled();
     });
 
@@ -115,7 +121,7 @@ describe('service worker: política de caché', () => {
             const sw = makeSw();
             sw.fetchMock.mockResolvedValue(new Response('fresco', { status: 200 }));
             const { response } = fireFetch(sw, `${ORIGIN}${path}`);
-            const res = await response!();
+            const res = await response();
             expect(await res.text()).toBe('fresco');
             expect(sw.put).toHaveBeenCalledOnce();
         },
@@ -125,7 +131,7 @@ describe('service worker: política de caché', () => {
         const sw = makeSw();
         sw.fetchMock.mockResolvedValue(new Response('con cookie', { status: 200, headers: { 'set-cookie': 'sid=1' } }));
         const { response } = fireFetch(sw, `${ORIGIN}/_next/static/chunk.js`);
-        await response!();
+        await response();
         expect(sw.put).not.toHaveBeenCalled();
     });
 
@@ -133,7 +139,7 @@ describe('service worker: política de caché', () => {
         const sw = makeSw();
         sw.fetchMock.mockResolvedValue(new Response('boom', { status: 500 }));
         const { response } = fireFetch(sw, `${ORIGIN}/assets/icons/icon-512.png`);
-        await response!();
+        await response();
         expect(sw.put).not.toHaveBeenCalled();
     });
 
@@ -143,7 +149,7 @@ describe('service worker: política de caché', () => {
         sw.fetchMock.mockResolvedValue(page);
         for (const path of ['/', '/research/GOOGL', '/portfolio']) {
             const { response } = fireFetch(sw, `${ORIGIN}${path}`, { mode: 'navigate' });
-            await expect(response!()).resolves.toBe(page);
+            await expect(response()).resolves.toBe(page);
         }
         expect(sw.put).not.toHaveBeenCalled();
     });
@@ -152,7 +158,7 @@ describe('service worker: política de caché', () => {
         const sw = makeSw();
         sw.fetchMock.mockRejectedValue(new TypeError('fetch failed'));
         const { response } = fireFetch(sw, `${ORIGIN}/research/GOOGL`, { mode: 'navigate' });
-        const res = await response!();
+        const res = await response();
         expect(res.headers.get('Content-Type')).toContain('text/html');
         expect(await res.text()).toContain('Sin conexión');
         expect(sw.cachesMock.match).not.toHaveBeenCalled();
