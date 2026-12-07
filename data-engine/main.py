@@ -98,15 +98,14 @@ async def lifespan(_: FastAPI):
         # app_env tiene default "local": sin APP_ENV explicito la API arrancaba
         # con auth firmada/rate limit/nonce en modo local (fail-open). El API
         # exige declararlo; los workers no pasan por aqui.
-        raise RuntimeError(
-            "APP_ENV is not set: refusing to start the API with the implicit 'local' default"
-        )
+        raise RuntimeError("APP_ENV is not set: refusing to start the API with the implicit 'local' default")
     if settings.app_env.lower() != "test":
         from app.core.database import engine as _engine
         from app.core.pool_probe import install as _install_pool_probe
 
         _install_pool_probe(_engine)
         from app.core.slow_query import install as _install_slow_query
+
         _install_slow_query(_engine)
     if settings.app_env.lower() == "test":
         # Tests use an isolated disposable schema. Runtime environments migrate
@@ -283,8 +282,10 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         from app.core.error_reporting import report_exception
 
         report_exception(
-            exc, ref=detail.rsplit("ref: ", 1)[-1].rstrip(")"),
-            method=request.method, path=request.url.path,
+            exc,
+            ref=detail.rsplit("ref: ", 1)[-1].rstrip(")"),
+            method=request.method,
+            path=request.url.path,
         )
     except Exception:  # noqa: BLE001
         pass
@@ -292,7 +293,6 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         status_code=500,
         content={"detail": detail},
     )
-
 
 
 async def db_value_out_of_range_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -449,6 +449,7 @@ def get_csrf_token() -> dict[str, str]:
 
     return {"csrf_token": generate_csrf_token()}
 
+
 from app.api.routes.telegram_link import relay_router  # noqa: E402
 
 app.include_router(relay_router)
@@ -498,6 +499,14 @@ app.include_router(
     dependencies=private_dependencies,
 )
 
+# Honeypot (pentest fase 2): superficies falsas con canarios, solo en
+# produccion (en local/test no se montan: fail-closed). Aislado de datos
+# reales por construccion (fixtures estaticos, sin BD).
+if getattr(get_settings(), "app_env", "local").lower() in {"production", "prod"}:
+    from app.api.routes.honeypot import router as honeypot_router  # noqa: E402
+
+    app.include_router(honeypot_router)
+
 
 @app.get("/")
 async def root():
@@ -518,21 +527,15 @@ HEALTH_READY_TIMEOUT_SECONDS = 1.0
 # sonda de BD ya nofindaba ninguno -> checks["database"] != "ok" -> 503
 # permanente con la base de datos perfectamente sana, y sin reaper que lo
 # desbloquee. asyncio.wait_for cancela la espera, no el hilo.
-_HEALTH_REQUIRED_EXECUTOR = ThreadPoolExecutor(
-    max_workers=2, thread_name_prefix="gerarai-health-required"
-)
+_HEALTH_REQUIRED_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="gerarai-health-required")
 # Un executor dedicado evita que ``asyncio.run``/el cierre de un test espere a
 # los hilos de sondas que vencieron su timeout. Las sondas conservan su propio
 # timeout de red y los hilos remanentes terminan solos al concluir.
-_HEALTH_PROBE_EXECUTOR = ThreadPoolExecutor(
-    max_workers=4, thread_name_prefix="gerarai-health-probe"
-)
+_HEALTH_PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="gerarai-health-probe")
 # La sonda LLM es barata (config + bridge local) pero hard-required: un pool
 # propio evita que sondas opcionales colgadas la dejen sin hilo y conviertan
 # un backend sano en 503.
-_HEALTH_LLM_EXECUTOR = ThreadPoolExecutor(
-    max_workers=1, thread_name_prefix="gerarai-health-llm"
-)
+_HEALTH_LLM_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gerarai-health-llm")
 
 
 def _probe_database(_settings) -> str:
@@ -544,7 +547,7 @@ def _probe_database(_settings) -> str:
     with SessionLocal() as db:
         # statement_timeout acota la sonda a nivel de servidor. Sin el, un
         # lock de Postgres puede dejar el hilo bloqueado indefinidamente y
-        #Slottear el executor dedicado para siempre. En SQLite no aplica.
+        # Slottear el executor dedicado para siempre. En SQLite no aplica.
         if db.bind is not None and db.bind.dialect.name == "postgresql":
             db.execute(text("SET LOCAL statement_timeout = '1s'"))
         db.execute(text("SELECT 1"))
@@ -592,9 +595,7 @@ def _probe_minio(settings) -> str:
     if not endpoint.startswith("http"):
         endpoint = f"http://{endpoint}"
     try:
-        with urllib.request.urlopen(
-            endpoint, timeout=HEALTH_READY_TIMEOUT_SECONDS
-        ) as resp:
+        with urllib.request.urlopen(endpoint, timeout=HEALTH_READY_TIMEOUT_SECONDS) as resp:
             return "ok" if resp.status < 500 else f"error:status_{resp.status}"
     except urllib.error.HTTPError as exc:
         return "ok" if exc.code < 500 else f"error:status_{exc.code}"
@@ -628,15 +629,11 @@ def _probe_llm(settings) -> str:
         return f"error:{type(exc).__name__}"
 
 
-async def _run_health_probe(
-    name: str, probe, settings, executor=None
-) -> tuple[str, str]:
+async def _run_health_probe(name: str, probe, settings, executor=None) -> tuple[str, str]:
     """Ejecuta una sonda en un hilo y la corta al deadline compartido."""
     try:
         loop = asyncio.get_running_loop()
-        future = loop.run_in_executor(
-            executor or _HEALTH_PROBE_EXECUTOR, probe, settings
-        )
+        future = loop.run_in_executor(executor or _HEALTH_PROBE_EXECUTOR, probe, settings)
         result = await asyncio.wait_for(
             future,
             timeout=HEALTH_READY_TIMEOUT_SECONDS,
@@ -660,9 +657,7 @@ async def health_ready():
     # La BD va a un executor propio: es la unica que puede tirar el 503, y no
     # puede quedarse sin hilo por culpa de las opcionales.
     results = await asyncio.gather(
-        _run_health_probe(
-            "database", _probe_database, settings, _HEALTH_REQUIRED_EXECUTOR
-        ),
+        _run_health_probe("database", _probe_database, settings, _HEALTH_REQUIRED_EXECUTOR),
         *(
             _run_health_probe(name, probe, settings)
             for name, probe in (

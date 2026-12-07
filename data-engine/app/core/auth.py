@@ -63,13 +63,8 @@ def signature_payload(
         # Legacy payload: kept for local/test callers only.
         return f"{tenant_id}:{user_id}:{timestamp}".encode()
     if any(part is None for part in bound):
-        raise ValueError(
-            "nonce, method, path and body_hash must be provided together"
-        )
-    return (
-        f"{tenant_id}:{user_id}:{timestamp}:{nonce}:"
-        f"{(method or '').upper()}:{path}:{body_hash}"
-    ).encode()
+        raise ValueError("nonce, method, path and body_hash must be provided together")
+    return (f"{tenant_id}:{user_id}:{timestamp}:{nonce}:{(method or '').upper()}:{path}:{body_hash}").encode()
 
 
 def sign_research_identity(
@@ -244,9 +239,7 @@ MSG_REPLAYED = "Esta petición ya se había usado. Vuelve a intentarlo."
 
 
 def _unauthorized(detail: str) -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED, detail=detail
-    )
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
 
 
 async def get_research_principal(
@@ -265,12 +258,18 @@ async def get_research_principal(
     x_cavaai_username_signature: str | None = Header(default=None),
 ) -> ResearchPrincipal | None:
     settings = get_settings()
-    required = settings.research_auth_required or getattr(
-        settings, "is_production", False
-    )
-    supplied = all(
-        [x_cavaai_user, x_cavaai_tenant, x_cavaai_timestamp, x_cavaai_signature]
-    )
+    required = settings.research_auth_required or getattr(settings, "is_production", False)
+    # Honeypot: una clave canario solo existe en la trampa; presentarla aqui
+    # delata al atacante. Alerta sin cambiar la respuesta (el 401/429 de
+    # siempre) ni filtrar por tiempo (SHA-256 + compare_digest).
+    if x_cavaai_signature:
+        from app.services.honeypot import canary_presented
+
+        canary_presented(
+            x_cavaai_signature,
+            request.client.host if request.client else "unknown",
+        )
+    supplied = all([x_cavaai_user, x_cavaai_tenant, x_cavaai_timestamp, x_cavaai_signature])
     if not supplied:
         if required:
             raise _unauthorized(MSG_IDENTITY_REQUIRED)
@@ -309,20 +308,14 @@ async def get_research_principal(
         method = (x_cavaai_method or "").upper()
         path = x_cavaai_path or ""
         if method != request.method.upper() or path != request.url.path:
-            raise _unauthorized(
-                MSG_REQUEST_MISMATCH
-            )
+            raise _unauthorized(MSG_REQUEST_MISMATCH)
         raw_body = getattr(request.state, "raw_body", None)
         if raw_body is None:
             raw_body = await request.body()
         if (x_cavaai_body_hash or "") != body_digest(raw_body):
-            raise _unauthorized(
-                MSG_REQUEST_MISMATCH
-            )
+            raise _unauthorized(MSG_REQUEST_MISMATCH)
     elif _strict_binding(settings):
-        raise _unauthorized(
-            MSG_BOUND_SIGNATURE_REQUIRED
-        )
+        raise _unauthorized(MSG_BOUND_SIGNATURE_REQUIRED)
 
     expected = sign_research_identity(
         research_auth_secret,
@@ -343,9 +336,10 @@ async def get_research_principal(
     if uses_bound_payload:
         # Consume the nonce only once the signature is fully verified so an
         # attacker cannot burn nonces with forged requests.
-        nonce_key = "cavaai:nonce:" + hashlib.sha256(
-            f"{x_cavaai_tenant}:{x_cavaai_user}:{x_cavaai_nonce}".encode()
-        ).hexdigest()
+        nonce_key = (
+            "cavaai:nonce:"
+            + hashlib.sha256(f"{x_cavaai_tenant}:{x_cavaai_user}:{x_cavaai_nonce}".encode()).hexdigest()
+        )
         # Mismo criterio que el rate limiter (is_local_environment); antes
         # 'dev'/'ci' usaban Redis aqui y local alli.
         local_only = getattr(settings, "is_local_environment", None)
