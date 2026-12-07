@@ -35,6 +35,16 @@ TERMINAL_STATUSES = ("succeeded", "failed")
 MAX_ATTEMPTS = 3
 RUNNING_LEASE = timedelta(hours=6)
 DISPATCH_RECHECK = timedelta(minutes=5)
+# Reenvios sellados de un run que nadie consume (worker pausado/caido):
+# backoff por run y cap honesto. Medido en prod 7-dic-2026: con el worker
+# pausado, 13 runs queued acumularon ~1.138 mensajes duplicados en horas
+# (un reenvio cada DISPATCH_RECHECK; el sello dispatch_sent_at solo
+# estrangulaba, no distinguia "mensaje esperando en Redis" de "mensaje
+# perdido"). El contador viaja en input_payload y lo resetea el worker al
+# reclamar el run; al cap el run pasa a failed (RedispatchCapReached) y lo
+# retoma el alta o el sweep del dia siguiente con request_id nuevo.
+REDISPATCH_BACKOFF_MAX_SHIFT = 4  # 5m -> 10 -> 20 -> 40 -> 80m tope
+REDISPATCH_MAX = 24  # ~28 h de cobertura con backoff antes del fallo honesto
 
 # Real phases instrumented inside ThesisService._generate_atomic. Order matters.
 THESIS_PHASES: tuple[str, ...] = (
@@ -242,6 +252,11 @@ def dispatch_generation(db: Session, run: WorkflowRun) -> bool:
     return True
 
 
+def _redispatch_delay(count: int) -> timedelta:
+    """Espera antes del siguiente reenvio sellado: 5m, 10, 20, 40, 80m tope."""
+    return DISPATCH_RECHECK * (2 ** min(count, REDISPATCH_BACKOFF_MAX_SHIFT))
+
+
 def _redeliver_interrupted(db: Session, run: WorkflowRun) -> bool:
     """Re-envia el mensaje del actor para un run cuya unica entrega murio.
 
@@ -298,8 +313,25 @@ def reconcile_thesis_dispatches() -> dict:
             .limit(100)
         ).all()
         for run in runs:
+            payload = dict(run.input_payload or {})
+            count = int(payload.get("redispatch_count") or 0)
+            if count >= REDISPATCH_MAX:
+                run.status = "failed"
+                run.error_class = "RedispatchCapReached"
+                run.error_message = "Thesis job redispatch cap reached without a worker claim"
+                run.finished_at = now
+                db.commit()
+                continue
+            if _utc(run.updated_at) >= now - _redispatch_delay(count):
+                continue
+            sent_before = payload.get("dispatch_sent_at")
             success = dispatch_generation(db, run)
             stats["redispatched" if success else "dispatch_failed"] += 1
+            if success and (run.input_payload or {}).get("dispatch_sent_at") != sent_before:
+                fresh = dict(run.input_payload or {})
+                fresh["redispatch_count"] = count + 1
+                run.input_payload = fresh
+                db.commit()
         # updated_at < DISPATCH_RECHECK en ambas ramas: tras una re-entrega
         # sellada (o un worker que ya reclamo el run) el tick de 1 min no
         # multiplica despachos; un run sano en "running" tiene started_at
@@ -792,6 +824,9 @@ def run_thesis_job(run_id: int) -> None:
             payload["delivery_message_id"] = delivery_id
         else:
             payload.pop("delivery_message_id", None)
+        # El worker reclama el run: se acabo la espera en cola y con ella el
+        # backoff de reenvios; si este run vuelve a queued parte de cero.
+        payload.pop("redispatch_count", None)
         run.input_payload = payload
         run.status = "running"
         # Cada intento arranca con su propio started_at: conservar el del
