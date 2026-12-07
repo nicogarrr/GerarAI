@@ -1091,3 +1091,36 @@ def test_older_consecutive_pair_declares_notice_in_detail():
     assert flags["share_dilution"]["inputs"]["shares_diluted"]["fiscal_year"] == 2020
     assert flags["share_dilution"]["inputs"]["shares_diluted_prev"]["fiscal_year"] == 2019
     engine.dispose()
+
+
+def test_latest_filed_wins_even_with_lower_id():
+    """Orden cruzado: el duplicado con filed MAS RECIENTE gana aunque tenga
+    id MENOR (se inserto antes). Mata filed.desc->asc/None: sin esa clave
+    ganaria el id mayor, que es el filed antiguo."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    _seed(db, company, data)
+    _fact(db, company, "net_income", 2024, 111, filed=date(2025, 6, 1))
+    _fact(db, company, "net_income", 2024, 222, filed=date(2025, 3, 1))
+    db.commit()
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["inputs"]["net_income"]["value"] == 111.0
+    engine.dispose()
+
+
+def test_latest_fiscal_year_wins_even_when_inserted_first():
+    """Orden cruzado temporal: el ejercicio mas reciente gana aunque sus
+    facts se insertaran ANTES que los del previo. Mata
+    fiscal_year.desc->None: sin esa clave el orden de insercion mandaria."""
+    engine, db = _make_db()
+    company = _company(db)
+    for metric, (value_t, value_prev) in BASE.items():
+        _fact(db, company, metric, 2023, value_prev)
+    for metric, (value_t, value_prev) in BASE.items():
+        _fact(db, company, metric, 2024, value_t)
+    db.commit()
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["inputs"]["net_income"]["fiscal_year"] == 2024
+    assert flag["inputs"]["net_income"]["value"] == 80.0
+    engine.dispose()
