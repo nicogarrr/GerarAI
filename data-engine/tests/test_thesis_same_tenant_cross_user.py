@@ -5,6 +5,7 @@ Estas consultas pasan include_all_tenants=True y filtran a mano por (tenant, use
 quitar el filtro de user_id dejaria ver/borrar/contar filas del compañero de tenant
 sin que ningun test existente se enterase. Cada test fija un filtro concreto.
 """
+
 import pytest
 from sqlalchemy import text
 
@@ -88,7 +89,9 @@ def test_follows_are_per_user_inside_a_tenant(engine, monkeypatch):
     a, b = _s(engine, 1, "a"), _s(engine, 1, "b")
     tc.follow_comment_author(a, cid)
     assert [c["followed"] for c in tc.list_comments(b, "PLTR")["comments"]] == [False]  # pares por user
-    assert tc.follow_comment_author(b, cid)["followed"] is True  # follow existente, cupos activo y diario por user
+    assert (
+        tc.follow_comment_author(b, cid)["followed"] is True
+    )  # follow existente, cupos activo y diario por user
     assert _count(a, "thesis_investor_follows") == 2
     tc.unfollow_comment_author(b, cid)  # el unfollow de b no borra el de a
     assert _count(a, "thesis_investor_follows") == 1
