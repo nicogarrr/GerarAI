@@ -18,6 +18,11 @@ description = "FastAPI data engine for CavaAI"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.139.0,<0.166",
+    # opentelemetry-api 1.46.0 rompe fastapi (TypeError en cada peticion: fastapi
+    # llama a _logs.get_logger con 3 posicionales). Medido con una app minima:
+    # falla con 1.46.0 en fastapi 0.165.0 y 0.165.1, y funciona con 1.45.2 y
+    # 1.46.1. Se excluye solo la version mala. requirements.txt no trae el lock.
+    "opentelemetry-api>=1.45.2,!=1.46.0",
     "starlette>=1.3.1,<1.11",
     "uvicorn[standard]>=0.29.0,<0.55",
     "python-dotenv>=1.0.0,<2",
