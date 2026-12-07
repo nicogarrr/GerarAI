@@ -233,6 +233,7 @@ describe('DiscoverIdeasBlock', () => {
 
         expect(screen.getByText(esDiscover.ideas.unavailable)).toBeTruthy();
         expect(screen.getByRole('link', { name: esDiscover.ideas.retry }).getAttribute('href')).toBe('/discover');
+        expect(screen.getByRole('link', { name: esDiscover.ideas.retry }).className).toMatch(/\bmin-h-11\b/);
     });
 
     it('con datos parciales avisa y muestra solo lo declarado', async () => {
@@ -257,6 +258,7 @@ describe('DiscoverIdeasBlock', () => {
 
         expect(screen.getByText(esDiscover.ideas.unavailable)).toBeTruthy();
         expect(screen.queryByText('IDEA1')).toBeNull();
+        expect(screen.getByRole('link', { name: esDiscover.ideas.retry }).className).toMatch(/\bmin-h-11\b/);
     });
 
     it('desempata por calidad y luego por ticker cuando el margen coincide', async () => {
