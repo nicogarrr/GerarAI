@@ -174,6 +174,12 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
             "tests/test_thesis_veracity_service.py",
         ],
     ),
+    "red_flags_service": (
+        "app/services/red_flags_service.py",
+        [
+            "tests/test_red_flags_service.py",
+        ],
+    ),
     "thesis_job_service": (
         "app/services/thesis_job_service.py",
         [

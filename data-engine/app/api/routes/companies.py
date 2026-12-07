@@ -1123,6 +1123,19 @@ def get_company(ticker: str, db: Session = Depends(get_db)) -> Company:
     return company
 
 
+@router.get("/{ticker}/red-flags")
+def company_red_flags(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Red flags contables deterministas (checklist Nico 7-dic-2026): formula,
+    inputs con fuente y huecos declarados (sin_datos), nunca un 0 inventado.
+    Solo lectura de FinancialFact, sin LLM."""
+    from app.services.red_flags_service import compute_red_flags
+
+    company = resolve_company(db, ticker)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return compute_red_flags(db, company)
+
+
 @router.get("/{ticker}/data-depth")
 def company_data_depth(ticker: str, db: Session = Depends(get_db)) -> dict:
     """Ejercicios, precios y transcripciones realmente guardados (medido, n/d con motivo)."""
