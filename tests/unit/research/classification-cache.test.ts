@@ -93,6 +93,6 @@ describe('cableado en /research', () => {
     it('la clasificacion pasa por la cache y por usuario', async () => {
         const { readFileSync } = await import('node:fs');
         const page = readFileSync('app/(root)/research/page.tsx', 'utf8');
-        expect(page).toMatch(/snapshots-classify', async \(\) => \{[\s\S]*requireAuthenticatedUser\(\)[\s\S]*cachedClassification\(classifyUserId,[\s\S]*loadSnapshots\(classifyTickers\)/);
+        expect(page).toMatch(/snapshots-classify', async \(\) => \{[\s\S]*requireAuthenticatedUser\(\)[\s\S]*cachedClassification\(classificationCacheScope\(classifyUserId, classifyMode\),[\s\S]*loadSnapshots\(classifyTickers, classifyMode\)/);
     });
 });

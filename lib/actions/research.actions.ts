@@ -809,6 +809,33 @@ export async function getResearchCompanySnapshots(
   );
 }
 
+/**
+ * Snapshot reducido para CLASIFICAR (GET /api/companies/snapshots/lean):
+ * solo tesis, valoración y modelo. NO trae counts, research_health ni
+ * recent_changes (no son 0: no existen en la respuesta). No sirve para ordenar
+ * por cobertura ni para pintar tarjetas; eso sigue en getResearchCompanySnapshots.
+ */
+export type ResearchCompanySnapshotLean = Pick<
+  ResearchCompanySnapshotsBatch['snapshots'][string],
+  'latest_thesis' | 'valuation_summary' | 'model_summary'
+>;
+export type ResearchCompanySnapshotsLeanBatch = {
+  snapshots: Record<string, ResearchCompanySnapshotLean>;
+  missing?: string[];
+};
+
+export async function getResearchCompanySnapshotsLean(
+  tickers: string[],
+): Promise<ResearchCompanySnapshotsLeanBatch> {
+  const normalized = tickers.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean);
+  const query = encodeURIComponent(normalized.join(','));
+  return researchRequest<ResearchCompanySnapshotsLeanBatch>(
+    `/api/companies/snapshots/lean?tickers=${query}`,
+    // Mismas reglas que el lote completo: sin reintento de timeout, degrada a "no legible".
+    { fast: true, cache: 'no-store', retryOnTimeout: false },
+  );
+}
+
 type CalculatedMetricsResponse = components['schemas']['CalculatedMetricsResponse'];
 export type MoatScoreMetric = components['schemas']['CalculatedMetricOut'];
 

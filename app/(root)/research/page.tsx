@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { cachedClassification } from '@/lib/research/classification-cache';
+import { classificationCacheScope, classificationMode, visibleNeedsFullSnapshot, type ClassificationMode } from '@/lib/research/classification-source';
 import { classificationBlocksRender } from '@/lib/research/classification-gate';
 import { afterGate } from '@/lib/research/after-gate';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -14,7 +15,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FileSearch } from 'lucide-react';
 
-import { getResearchCompanySnapshots, getResearchDashboard, getResearchPortfolioPositions } from '@/lib/actions/research.actions';
+import { getResearchCompanySnapshots, getResearchCompanySnapshotsLean, getResearchDashboard, getResearchPortfolioPositions } from '@/lib/actions/research.actions';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { portfolioMembership } from '@/lib/research/portfolio-membership';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
@@ -148,12 +149,17 @@ function ratingLabel(value: string | null | undefined, t: TranslateFn): string {
  * conservan su detalle. `missing` (ticker sin company en el registro) también
  * se declara no legible, nunca se fabrica un snapshot vacío.
  */
-async function loadSnapshots(tickers: string[]): Promise<{
+async function loadSnapshots(tickers: string[], mode: ClassificationMode = 'full'): Promise<{
     snapshots: Record<string, CompanySnapshot>;
     unreadable: Set<string>;
 }> {
     const unique = [...new Set(tickers.map(normalizeTicker).filter(Boolean))];
-    const batches = await fetchInBatches(unique, SNAPSHOT_BATCH_SIZE, (batch) => getResearchCompanySnapshots(batch));
+    // lean: solo tesis/valoración/modelo (clasificar). Sus snapshots NO llevan
+    // research_health ni counts: nunca se pintan, las tarjetas piden el completo.
+    const fetchBatch = mode === 'lean'
+        ? (batch: string[]) => getResearchCompanySnapshotsLean(batch) as unknown as ReturnType<typeof getResearchCompanySnapshots>
+        : (batch: string[]) => getResearchCompanySnapshots(batch);
+    const batches = await fetchInBatches(unique, SNAPSHOT_BATCH_SIZE, fetchBatch);
     const snapshots: Record<string, CompanySnapshot> = {};
     const unreadable = new Set<string>();
     batches.forEach((part, index) => {
@@ -554,13 +560,15 @@ async function ResearchIndexSection({
     // que no haya valorables.
     const thesisCompanies = thesisSet ? ordered.filter((company) => thesisSet.has(normalizeTicker(company.ticker))) : [];
     const emptyClassification: Classification = { snapshots: {}, unreadable: new Set<string>() };
+    // Clasificación lean (sin conteos) salvo para ordenar por cobertura.
+    const classifyMode = classificationMode(sort);
     const runClassification = (): Promise<Classification> =>
         thesisCompanies.length
             ? ssr.measure('snapshots-classify', async () => {
                   const classifyTickers = thesisCompanies.map((company) => company.ticker);
                   const { id: classifyUserId } = await requireAuthenticatedUser();
                   // Cache 60 s por usuario (lib/research/classification-cache.ts): contador/filtro «valorables».
-                  return cachedClassification(classifyUserId, classifyTickers.map(normalizeTicker), () => loadSnapshots(classifyTickers));
+                  return cachedClassification(classificationCacheScope(classifyUserId, classifyMode), classifyTickers.map(normalizeTicker), () => loadSnapshots(classifyTickers, classifyMode));
               })
             : Promise.resolve(emptyClassification);
     // Bloquea solo si el resultado visible depende de ella (scope valuable u orden por snapshot);
@@ -614,9 +622,12 @@ async function ResearchIndexSection({
         : Promise.resolve({});
     const snapshotsToRead = sliceTickers.filter((ticker) => {
         const normalized = normalizeTicker(ticker);
-        if (classification.unreadable.has(normalized)) return true;
-        if (classification.snapshots[normalized]) return false;
-        return thesisSet === null || thesisSet.has(normalized);
+        return visibleNeedsFullSnapshot({
+            mode: classifyMode,
+            unreadable: classification.unreadable.has(normalized),
+            classified: Boolean(classification.snapshots[normalized]),
+            hasThesis: thesisSet === null ? null : thesisSet.has(normalized),
+        });
     });
     let visible: { snapshots: Record<string, CompanySnapshot>; unreadable: Set<string> };
     try {
