@@ -146,9 +146,17 @@ describe('hallazgo auditor 2: username no-string ya no crashea el plugin', () =>
         const response = await auth.handler(new Request('http://localhost:3000/api/auth/update-user', {
             method: 'POST',
             headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', cookie },
-            body: JSON.stringify({ username: { $gt: '' } }),
+            body: JSON.stringify({ displayUsername: { $gt: '' } }),
         }));
         expect(response.status).toBe(400);
+    });
+
+    it('username null (campo ausente de facto) no lo rechaza el filtro propio', async () => {
+        // El filtro solo rechaza no-strings; null equivale a no enviar el
+        // campo y sigue el camino normal de better-auth (alta sin username).
+        const response = await post('/sign-up/email', { name: 'A', email: 'nulo@b.test', username: null, password: 'test-password-123', acceptTerms: true });
+        const body = await response.json();
+        expect(body.code).not.toBe('INVALID_PROFILE_INPUT');
     });
 
     it('control: username string válido sigue llegando al plugin y se guarda', async () => {
