@@ -156,6 +156,15 @@ def test_macro_429_en_el_ultimo_intento_termina_en_skipped(monkeypatch):
             raise GdeltRateLimited(60.0)
 
     class _DB:
+        # EV-5007: el actor libera la transaccion antes de cada poll_gdelt
+        # (in_transaction + commit); sin estos metodos el stub moria con
+        # AttributeError en la guarda y el test nunca llegaba al 429.
+        def in_transaction(self):
+            return False
+
+        def commit(self):
+            pass
+
         def rollback(self):
             pass
 
