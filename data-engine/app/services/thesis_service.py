@@ -3079,9 +3079,15 @@ class ThesisService:
         menos de 3 riesgos especificos, el hueco se declara: nunca se
         inventan riesgos para cubrir el liston.
         """
-        # Limpieza antes de contar: blancos/None no son riesgos, y la
-        # deduplicacion va tras term_es (dos codigos pueden traducir igual).
-        raw_risks = [r for r in (company.special_risks or []) if r and str(r).strip()]
+        # Limpieza antes de contar: blancos/None no son riesgos, todo se
+        # normaliza a str y se recorta (un "alpha risk " con espacio final es
+        # duplicado de "alpha risk"), y la deduplicacion va tras term_es
+        # (dos codigos pueden traducir igual).
+        raw_risks = [
+            str(risk).strip()
+            for risk in (company.special_risks or [])
+            if risk and str(risk).strip()
+        ]
         risks = list(dict.fromkeys(term_es(risk) for risk in raw_risks))
         lines = ["Contratesis:"]
         if risks:

@@ -8,10 +8,12 @@ lo que la ingesta no cubre se declara como hueco (avisar en vez de ocultar).
 
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import get_settings
 from app.models import Company, Document, FinancialFact, Tenant
 from app.models.entities import Base
 from app.services.thesis_service import ThesisService
@@ -1564,6 +1566,88 @@ def test_comparables_documento_no_registrado_se_declara():
     db.commit()
     md = ThesisService()._comparables_markdown(db, target)
     assert "SEC (documento #999999 no registrado)" in md
+# --- PR de seguimiento: reservas #7025, #7026, #7027 ---
+
+
+def test_contratesis_espacios_al_final_no_inflan_el_conteo():
+    company = _company()
+    company.special_risks = ["alpha risk", "alpha risk ", "beta risk"]
+    md = ThesisService()._contratesis_markdown(company)
+    assert "registra 2 riesgos" in md  # "alpha risk " es duplicado tras strip
+
+
+def test_contratesis_entradas_no_str_se_normalizan():
+    company = _company()
+    company.special_risks = [5, "beta risk", "gamma risk"]
+    md = ThesisService()._contratesis_markdown(company)
+    assert "- Riesgo 1: 5" in md  # coaccion a str, nunca pinta el objeto
+    assert "registra 3 riesgos" not in md  # 3 validos: sin aviso de hueco
+
+
+def test_history_sin_tenant_con_auth_requerida_falla_cerrado(monkeypatch):
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _fact(db, company, "revenue", 2025, 1000)
+    db.commit()
+    db.info.pop("tenant_id")  # sin contexto de tenant
+    monkeypatch.setattr(get_settings(), "research_auth_required", True)
+    with pytest.raises(RuntimeError, match="Tenant context"):
+        ThesisService()._history_markdown(db, company)
+    engine.dispose()
+
+
+def test_history_sin_tenant_en_desarrollo_legado_no_falla():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _fact(db, company, "revenue", 2025, 1000)
+    db.commit()
+    db.info.pop("tenant_id")
+    md = ThesisService()._history_markdown(db, company)  # dev/test: legado sin scope
+    assert "1.000" in md
+    engine.dispose()
+
+
+def test_multiplo_ajustado_divisa_en_minuscula_casa():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _seed_fcf_shares(db, company)
+    fcf = db.query(FinancialFact).filter_by(metric="free_cash_flow").one()
+    fcf.unit = "usd"
+    db.commit()
+    md = ThesisService()._adjusted_multiple_line(
+        db, company, {"base_value": 60, "current_price": 45, "value_currency": "USD"}
+    )
+    assert "15,0x" in md  # usd == USD tras normalizar
+    engine.dispose()
+
+
+def test_multiplo_ajustado_crecimiento_bool_no_es_cifra():
+    engine, db = _make_db()
+    company = _company()
+    db.add(company)
+    db.flush()
+    _seed_fcf_shares(db, company)
+    md = ThesisService()._adjusted_multiple_line(
+        db,
+        company,
+        {
+            "base_value": 60,
+            "current_price": 45,
+            "value_currency": "USD",
+            "reverse_dcf": {"status": "ok", "required_revenue_growth": True},
+        },
+    )
+    assert "100,0 %" not in md
+    assert md.endswith(
+        "Motivo del ajuste: el múltiplo ajustado expresa el valor base "
+        "del modelo en múltiplos del FCF reportado de hoy."
+    )
     engine.dispose()
 
 
@@ -1613,4 +1697,53 @@ def test_comparables_cabecera_cuenta_solo_validos_antes_del_cap():
     assert "2 con margen operativo trazado de 4 seleccionados; se muestran 2." in md
     assert "| P1 |" in md and "| P2 |" in md
     assert "| P3 |" not in md and "| P4 |" not in md
+    engine.dispose()
+
+
+def test_comparables_ok_sin_source_fact_ids_no_es_muestra(monkeypatch):
+    # Reserva A2 de #7033: guarda `or not fact_ids` — una metrica ok sin
+    # hechos origen no puede publicarse (no hay fuente que mostrar).
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    p1 = _peer_company(db, "P1")
+    _seed_peer_facts(db, p1)
+    p2 = _peer_company(db, "P2")
+    _seed_peer_facts(db, p2, ebit=100)
+
+    from app.services.peer_comparison_service import PeerComparisonService
+
+    real_compare = PeerComparisonService.compare
+
+    def fake_compare(self, db_, company, limit=6, metrics=None):
+        result = real_compare(self, db_, company, limit=limit, metrics=metrics)
+        for row in result["companies"]:
+            if row["ticker"] == "P2":
+                row["metrics"]["operating_margin"]["source_fact_ids"] = []
+        return result
+
+    monkeypatch.setattr(PeerComparisonService, "compare", fake_compare)
+    md = ThesisService()._comparables_markdown(db, target)
+    assert "| P2 |" not in md  # sin hechos origen no es muestra
+    assert "| P1 |" not in md  # con menos de 2 validos se declara el hueco
+    assert "hueco declarado" in md
+    engine.dispose()
+
+
+def test_comparables_filas_ordenadas_por_ticker():
+    # Reserva A2 de #7033: la tabla sale ordenada por ticker (sorted), con
+    # independencia del orden en que el selector devuelve los pares.
+    engine, db = _make_db()
+    target = _company()
+    db.add(target)
+    db.flush()
+    _seed_peer_facts(db, target)
+    for ticker in ("PZ", "PA", "PM"):
+        peer = _peer_company(db, ticker)
+        _seed_peer_facts(db, peer)
+    md = ThesisService()._comparables_markdown(db, target)
+    filas = [line for line in md.splitlines() if line.startswith("| P")]
+    assert [line.split("|")[1].strip() for line in filas] == ["PA", "PM", "PZ"]
     engine.dispose()
