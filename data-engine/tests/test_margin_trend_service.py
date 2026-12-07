@@ -370,3 +370,12 @@ def test_note_declares_net_income_is_attributable(setup):
     db, company, _ = setup
     two_years(setup)
     assert "atribuible" in build_margin_trend(db, company, TODAY)["note"]
+
+
+def test_tie_between_360_and_370_days_picks_the_more_recent(setup):
+    # 2025-12-31 menos 360 dias = 2025-01-05; menos 370 = 2024-12-26: ambos a 5 dias de un ano.
+    assert _prior_of(setup, "2024-12-26", "2025-01-05") == "2025-01-05"
+
+
+def test_tie_between_360_and_370_days_reverse_insertion_order(setup):
+    assert _prior_of(setup, "2025-01-05", "2024-12-26") == "2025-01-05"

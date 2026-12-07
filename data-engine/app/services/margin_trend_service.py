@@ -134,7 +134,8 @@ def build_margin_trend(
         "note": (
             "Margen = beneficio / ingresos del mismo cierre. El cambio en puntos solo compara "
             "con el ejercicio anterior consecutivo. El beneficio neto es el atribuible a la "
-            "dominante tal como se ingiere (NetIncomeLoss; ProfitLoss solo de respaldo cuando "
-            "el emisor no informa minoritarios), no siempre el total."
+            "dominante tal como se ingiere: en US-GAAP NetIncomeLoss, con ProfitLoss (total) como "
+            "segundo alias si falta; en IFRS el atribuible a la dominante, y ProfitLoss solo si el "
+            "emisor no informa minoritarios. Puede ser el total en esos casos."
         ),
     }
