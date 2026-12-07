@@ -1368,12 +1368,30 @@ class ThesisService:
         facts = snapshot.facts
 
         _phase("source_audit")
-        claims = self._build_claims(company, facts, valuation, getattr(snapshot, "derived", None))
+        derived_map = getattr(snapshot, "derived", None) or {}
+        derived_evidence: dict[int, dict] = {}
+        if derived_map:
+            component_ids = [cid for ids in derived_map.values() for cid in ids]
+            if component_ids:
+                rows = db.scalars(select(FinancialFact).where(FinancialFact.id.in_(component_ids))).all()
+                by_id = {f.id: f for f in rows}
+                for ids in derived_map.values():
+                    for cid in ids:
+                        component = by_id.get(cid)
+                        if component is not None:
+                            derived_evidence[cid] = {
+                                "source_id": component.source_id,
+                                "is_reported": component.is_reported,
+                                "subject": company.ticker,
+                                "period": component.period,
+                            }
+        claims = self._build_claims(company, facts, valuation, derived_map, derived_evidence)
         audit = self.auditor.audit(
             claims=claims,
             calculation_trace=valuation.get("trace"),
             requires_sec_fmp_reconciliation=(valuation.get("trace") or {}).get("input_source")
             == "financial_facts",
+            derived_evidence=derived_evidence,
         )
 
         previous = self.latest(db, ticker)
@@ -2464,6 +2482,7 @@ class ThesisService:
         facts: dict[str, FinancialFact],
         valuation: dict,
         derived: dict[str, list[int]] | None = None,
+        derived_evidence: dict[int, dict] | None = None,
     ) -> list[dict]:
         """Build structured claims. Metadata is non-material; facts are material."""
         claims: list[dict] = []
@@ -2530,10 +2549,17 @@ class ThesisService:
             if not fact.is_reported:
                 # Trazabilidad del derivado: ids de los hechos reportados
                 # (con fuente) de los que sale la cifra (p. ej. deuda neta =
-                # deuda total - caja). El auditor la exige para soportar el
-                # claim cuando el derivado no tiene source_id propio.
+                # deuda total - caja). Solo se emite si CADA componente esta
+                # verificado (existe, reportado, con fuente, misma empresa y
+                # periodo); si no, la claim se queda sin derived_from y el
+                # auditor la bloquea: avisar en vez de ocultar.
                 components = (derived or {}).get(metric)
-                if components:
+                if components and derived_evidence and all(
+                    SourceAuditor._component_ok(
+                        derived_evidence.get(cid), company.ticker, fact.period
+                    )
+                    for cid in components
+                ):
                     claims[-1]["derived_from"] = list(components)
 
         if valuation.get("status") == "insufficient_data":

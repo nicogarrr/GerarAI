@@ -86,16 +86,38 @@ def test_score_never_drops_below_zero():
     assert result.source_coverage_score == 0
 
 
-def test_derived_claim_with_components_is_supported():
-    """Un claim derivado con componentes trazados (derived_from) esta soportado
-    aunque no tenga source_id propio: sus fuentes son las de los componentes."""
-    claim = _claim(
+def _evidence(*ids, source_id=900, is_reported=True, subject="ACME", period="2025-12-31:FY"):
+    """Mapa id -> evidencia como el que construye thesis_service desde la BD."""
+    return {
+        cid: {
+            "source_id": source_id,
+            "is_reported": is_reported,
+            "subject": subject,
+            "period": period,
+        }
+        for cid in ids
+    }
+
+
+def _derived_claim(**overrides):
+    base = _claim(
         claim="La deuda neta es 600M",
         source_id=None,
         verification_state="derived",
         derived_from=[101, 102],
+        subject="ACME",
+        period="2025-12-31:FY",
     )
-    result = SourceAuditor().audit([claim], {"engine": "dcf"})
+    base.update(overrides)
+    return base
+
+
+def test_derived_claim_with_verified_components_is_supported():
+    """Claim derivado con componentes verificados (existen, reportados, con
+    fuente, misma empresa y periodo) esta soportado sin source_id propio."""
+    result = SourceAuditor().audit(
+        [_derived_claim()], {"engine": "dcf"}, derived_evidence=_evidence(101, 102)
+    )
     assert result.passed is True
     assert result.unsupported_claims == []
     assert result.source_coverage_score == 100
@@ -104,16 +126,48 @@ def test_derived_claim_with_components_is_supported():
 def test_derived_claim_without_components_still_blocks():
     """Sin derived_from (o vacio), un claim derivado sin fuente sigue bloqueando:
     no se puede trazar de donde salio la cifra."""
-    claim = _claim(claim="La deuda neta es 600M", source_id=None, verification_state="derived")
-    result = SourceAuditor().audit([claim], {"engine": "dcf"})
+    claim = _derived_claim(derived_from=None)
+    result = SourceAuditor().audit([claim], {"engine": "dcf"}, derived_evidence=_evidence(101, 102))
     assert result.passed is False
     assert result.unsupported_claims == ["La deuda neta es 600M"]
-    empty = _claim(
-        claim="La deuda neta es 600M",
-        source_id=None,
-        verification_state="derived",
-        derived_from=[],
-    )
-    result2 = SourceAuditor().audit([empty], {"engine": "dcf"})
+    empty = _derived_claim(derived_from=[])
+    result2 = SourceAuditor().audit([empty], {"engine": "dcf"}, derived_evidence=_evidence(101, 102))
     assert result2.passed is False
     assert result2.unsupported_claims == ["La deuda neta es 600M"]
+
+
+def test_derived_claim_with_unknown_ids_blocks():
+    """Repro A5: derived_from=[999999, 888888] (ids que no estan en el mapa)
+    no soporta nada. Falla cerrado tambien sin mapa de evidencia."""
+    claim = _derived_claim(derived_from=[999999, 888888])
+    no_map = SourceAuditor().audit([claim], {"engine": "dcf"})
+    assert no_map.passed is False
+    assert no_map.unsupported_claims == ["La deuda neta es 600M"]
+    with_map = SourceAuditor().audit([claim], {"engine": "dcf"}, derived_evidence=_evidence(101, 102))
+    assert with_map.passed is False
+    assert with_map.unsupported_claims == ["La deuda neta es 600M"]
+
+
+def test_derived_claim_with_sourceless_component_blocks():
+    """Repro A5: componente existente pero sin source_id propio no respalda."""
+    evidence = _evidence(101, source_id=None)
+    evidence.update(_evidence(102))
+    result = SourceAuditor().audit([_derived_claim()], {"engine": "dcf"}, derived_evidence=evidence)
+    assert result.passed is False
+    assert result.unsupported_claims == ["La deuda neta es 600M"]
+
+
+def test_derived_claim_with_foreign_or_other_period_component_blocks():
+    """Componente de otra empresa u otro periodo no respalda al derivado."""
+    other_company = SourceAuditor().audit(
+        [_derived_claim()],
+        {"engine": "dcf"},
+        derived_evidence=_evidence(101, 102, subject="OTRA"),
+    )
+    assert other_company.passed is False
+    other_period = SourceAuditor().audit(
+        [_derived_claim()],
+        {"engine": "dcf"},
+        derived_evidence=_evidence(101, 102, period="2024-12-31:FY"),
+    )
+    assert other_period.passed is False
