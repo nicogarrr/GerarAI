@@ -118,6 +118,20 @@ describe('thesis-community actions', () => {
     expect(await followCommentAuthor(7)).toEqual({ ok: false, status, message });
   });
 
+  it.each([
+    [404, 'Company not found'],
+    [409, 'Thesis is not publishable'],
+    [403, 'Tenant context required'],
+  ])('seguir: el %i en inglés del motor sale en español', async (status, detail) => {
+    request.mockRejectedValue(new AppError(detail, 'RESEARCH_API_ERROR', status));
+    const result = await followCommentAuthor(7);
+    expect(result).toMatchObject({ ok: false, status });
+    const message = result.ok === false ? result.message : '';
+    expect(message).not.toBe(detail);
+    expect(message).not.toMatch(/\b(not|found|publishable|tenant|context|required|thesis|company)\b/i);
+    expect(message.length).toBeGreaterThan(10);
+  });
+
   it('seguir: un 5xx no filtra detalle interno', async () => {
     request.mockRejectedValue(new AppError('Research engine unavailable for /api/thesis/comments/7/follow', 'EXTERNAL_API_ERROR', 502));
     expect(await followCommentAuthor(7)).toEqual({ ok: false, status: 502, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
