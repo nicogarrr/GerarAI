@@ -41,6 +41,7 @@ from app.services.brain_service import (
     resolve_page_context,
     small_talk_answer,
 )
+from app.services.chat_company_en import asks_non_financial
 from app.services.chat_synthesis_service import ChatSynthesisService
 from app.services.claim_drift import drift_notice_es, thesis_claim_drift
 from app.services.claim_scope import latest_thesis_version, live_claims
@@ -541,16 +542,6 @@ def files_with_sec(company: Company) -> bool:
     return (company.exchange or "").strip().upper() in _SEC_EXCHANGES
 
 
-def primary_sources_hint(company: Company) -> str:
-    if files_with_sec(company):
-        return "ingiere sus fuentes primarias (SEC/FMP)"
-    market = (company.exchange or "").strip() or "su mercado"
-    return (
-        f"la SEC no cubre {market}, así que sus fuentes son FMP y los informes "
-        "anuales de la propia empresa: ingiérelos desde su ficha"
-    )
-
-
 def _news_headline_line(news: list[NewsEvent]) -> str | None:
     """Titulares recientes en una frase; None si no hay ninguno con texto.
 
@@ -749,6 +740,7 @@ def _natural_company_answer(
             thesis_withheld=thesis_withheld, sec=files_with_sec(company), margin_line=margin_line,
         )
     parts: list[str] = []
+    gap_line: str | None = None
     thesis_line: str | None = None
     if price_line:
         parts.append(price_line)
@@ -772,10 +764,9 @@ def _natural_company_answer(
         )
         parts.append(f"Datos almacenados: {rendered}.")
     else:
-        parts.append(
-            f"Todavía no tengo hechos financieros fiables almacenados para "
-            f"{company.ticker}; {primary_sources_hint(company)} y te respondo con cifras."
-        )
+        gap_line = f"Todavía no tengo hechos financieros fiables almacenados para {company.ticker}."
+        if not asks_non_financial(question, focus_metrics):
+            parts.append(gap_line)
     if thesis and thesis_withheld:
         thesis_line = archived_thesis_notice(thesis, thesis_withheld)
         parts.append(thesis_line)
@@ -816,7 +807,7 @@ def _natural_company_answer(
         )
     elif any(claim.status == "unverified" for claim in claims):
         parts.append("Hay afirmaciones pendientes de verificar.")
-    if missing_metrics:
+    if missing_metrics and not (not facts and asks_non_financial(question, focus_metrics)):
         labels = ", ".join(_METRIC_LABELS_ES.get(m, m) for m in missing_metrics)
         parts.append(f"Aun faltan datos almacenados de: {labels}.")
     lead = _answer_lead(
@@ -835,6 +826,8 @@ def _natural_company_answer(
             f"No puedo comparar dos empresas en una misma respuesta: te contesto solo sobre "
             f"{company.ticker}. Pregunta por la otra empresa por separado.",
         )
+    if not parts and gap_line:
+        parts.append(gap_line)
     return "\n\n".join(parts)
 
 

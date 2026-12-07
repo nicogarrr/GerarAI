@@ -80,9 +80,6 @@ def test_price_line_en_y_primary_sources_hint():
     assert line == "ASTS trades at $5.50 (adjusted close on Oct 16, 2026, source tiingo)."
     spot = ce.price_line_en("ASTS", Decimal("5.5"), "USD", adjusted=False, day="2026-10-16", source="tiingo")
     assert "(spot on Oct 16, 2026" in spot
-    assert ce.primary_sources_hint_en(CO, sec=True) == "ingest its primary sources (SEC/FMP)"
-    assert "NASDAQ" in ce.primary_sources_hint_en(CO, sec=False)
-    assert "its market" in ce.primary_sources_hint_en(SimpleNamespace(ticker="X", exchange=" "), sec=False)
 
 
 def test_question_metrics_en_keywords():
@@ -239,11 +236,11 @@ def test_answer_precio_market_cap_y_hechos():
     assert out.index("revenue 1 million USD") < out.index("net income")
 
 
-def test_answer_sin_hechos_hint_sec_y_no_sec():
-    out = _answer("hola", sec=True)
-    assert "ingest its primary sources (SEC/FMP)" in out
-    out = _answer("hola", sec=False)
-    assert "FMP and the company's own annual reports" in out
+def test_answer_sin_hechos_no_pide_ingerir_nada():
+    for sec in (True, False):
+        out = _answer("hola", sec=sec)
+        assert "I don't have reliable stored financial facts for ASTS." in out
+        assert "ingest" not in out and "SEC" not in out
 
 
 def test_answer_tesis_retenida_publicada_y_notas():

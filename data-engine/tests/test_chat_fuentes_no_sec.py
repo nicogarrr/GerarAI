@@ -11,7 +11,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.models.entities import Base, Company
-from app.services.chat_service import ChatService, files_with_sec, primary_sources_hint
+from app.services.chat_service import ChatService, files_with_sec
 
 
 def _co(ticker: str, exchange: str, cik: str | None = None) -> Company:
@@ -38,13 +38,6 @@ def test_files_with_sec(ticker, exchange, cik, expected):
     assert files_with_sec(_co(ticker, exchange, cik)) is expected
 
 
-def test_pista_sin_sec_para_lse():
-    hint = primary_sources_hint(_co("CGEO.L", "LSE"))
-    assert "SEC no cubre LSE" in hint
-    assert "SEC/FMP" not in hint
-    assert "SEC/FMP" in primary_sources_hint(_co("AAPL", "NASDAQ"))
-
-
 @pytest.fixture
 def db():
     engine = create_engine("sqlite:///:memory:")
@@ -59,7 +52,7 @@ def test_cerebro_no_manda_a_la_sec_un_valor_de_londres(db):
     db.commit()
     response = ChatService()._deterministic_answer(db, "¿Qué tal CGEO.L?", "company", "CGEO.L")
     assert "Todavía no tengo hechos financieros fiables almacenados para CGEO.L" in response.answer
-    assert "SEC/FMP" not in response.answer
-    assert "la SEC no cubre LSE" in response.answer
+    assert "SEC" not in response.answer
+    assert "ingiere" not in response.answer and "ingiérelos" not in response.answer
     assert not any("SEC/FMP" in action for action in response.proposed_actions)
     assert any("informes de CGEO.L" in action for action in response.proposed_actions)
