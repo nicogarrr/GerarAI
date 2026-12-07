@@ -190,11 +190,11 @@ async function WorkspaceSections({ query, operator, incompleteRun }: {
         <details className="mt-3"><summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm text-teal-300">{t('screener.screens.editOrDelete')}</summary>
           <MutationForm aria-label={t('screener.screens.updateFormAria', { name: screen.name })} action={updateSavedScreenResult} className="mt-3 grid gap-3" showSuccessInline>
             <input type="hidden" name="screen_id" value={screen.id} />
-            <label className="text-sm">{t('screener.screens.name')}<Input name="name" defaultValue={screen.name} required /></label>
-            <label className="text-sm">{t('screener.screens.description')}<Input name="description" defaultValue={screen.description} /></label>
+            <label className="text-sm">{t('screener.screens.name')}<Input className="min-h-11" name="name" defaultValue={screen.name} required /></label>
+            <label className="text-sm">{t('screener.screens.description')}<Input className="min-h-11" name="description" defaultValue={screen.description} /></label>
             <label className="text-sm">{t('screener.screens.criteriaJson')}<textarea className="mt-1 w-full rounded border border-gray-700 bg-black p-2 font-mono text-base sm:text-xs" name="criteria_json" defaultValue={JSON.stringify(screen.criteria, null, 2)} rows={6} required /></label>
-            <label className="text-sm">{t('screener.screens.orderBy')}<Input name="ranking_formula" defaultValue={screen.ranking_formula ?? ''} /></label>
-            <label className="text-sm">{t('screener.screens.direction')}<select className="ml-3 rounded bg-black p-2" name="ranking_direction" defaultValue={screen.ranking_direction}><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></label>
+            <label className="text-sm">{t('screener.screens.orderBy')}<Input className="min-h-11" name="ranking_formula" defaultValue={screen.ranking_formula ?? ''} /></label>
+            <label className="text-sm">{t('screener.screens.direction')}<select className="ml-3 min-h-11 rounded bg-black p-2" name="ranking_direction" defaultValue={screen.ranking_direction}><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></label>
             <label className="flex min-h-11 items-center gap-2 text-sm"><input className="size-5" type="checkbox" name="alerts_enabled" defaultChecked={screen.alerts_enabled} /> {t('screener.screens.notify')}</label>
             <Button type="submit" variant="outline">{t('screener.screens.saveChanges')}</Button>
           </MutationForm>
