@@ -4,13 +4,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
 import {
-    getPushStatus,
     registerPushDevice,
     removePushDevice,
     setPushPreference,
     type PushEventType,
     type PushStatus,
 } from '@/lib/actions/push.actions';
+import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
 import { isIos, isStandalone } from '@/lib/pwa/platform';
 
 // Etiquetas es enlazadas al diccionario: export de compatibilidad para los
@@ -70,7 +70,12 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
 
     const refresh = useCallback(async () => {
         try {
-            setStatus(await getPushStatus());
+            // UNA GET compartida con Telegram y correo (las tres lecturas
+            // en paralelo en el servidor) en vez de una action de cliente
+            // por canal: se ejecutaban EN SERIE (medido en prod, 7-dic-2026).
+            const { pushStatus } = await fetchDeliveryChannels();
+            if (!pushStatus) throw new Error('push status ausente');
+            setStatus(pushStatus);
             setLoadFailed(false);
         } catch {
             // No confundir una lectura fallida con preferencias vacías o un

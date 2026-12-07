@@ -10,8 +10,9 @@ import { Bell, Check, EyeOff, FileSearch, History, Plus, RefreshCcw, Send } from
 // Espejo de la validación de createAlert (lib/actions/alerts.actions.ts).
 const ALERT_SYMBOL_PATTERN = /^[A-Z0-9.\-]{1,20}$/;
 
-import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, getAlertTickerQuote, getRecentTriggeredAlerts, getUserAlertsResult, setAlertSnooze, updateAlert, type Alert, type AlertAnalysisRead, type AlertsLoadCause, type AlertTickerQuote, type AlertType, type CreateAlertInput, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
-import { getTelegramStatus, type TelegramStatus } from '@/lib/actions/telegram.actions';
+import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, getAlertTickerQuote, setAlertSnooze, updateAlert, type Alert, type AlertAnalysisRead, type AlertsLoadCause, type AlertTickerQuote, type AlertType, type CreateAlertInput, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import type { TelegramStatus } from '@/lib/actions/telegram.actions';
+import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { isEnglishLocale, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
@@ -405,16 +406,15 @@ function AlertsManager() {
         if (!background) setLoading(true);
         setLoadError(null);
         try {
-            // getUserAlertsResult resuelve la causa en servidor, donde el
+            // UNA GET (las tres lecturas en paralelo en el servidor) en vez
+            // de las tres actions de cliente, que se ejecutaban EN SERIE
+            // (medido en prod, 7-dic-2026: la página encadenaba 6 POSTs,
+            // ~3,4 s). El resultado resuelve la causa en servidor, donde el
             // código del AppError aún existe: session (local, probada),
             // forbidden (403), rate (429), offline (5xx/red), unknown
             // (incluido un 401 del backend, causa no probada). La vista no
             // adivina causas ni induce re-login sin prueba.
-            const [result, telegramStatus, recent] = await Promise.all([
-                getUserAlertsResult(),
-                getTelegramStatus().catch(() => null),
-                getRecentTriggeredAlerts(10).catch(() => [] as TriggeredAlertDelivery[]),
-            ]);
+            const { result, telegramStatus, recent } = await fetchAlertsOverview();
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
             // esta llegó tarde y no debe pisar la lista.
             if (seq !== loadSeq.current) return;

@@ -6,6 +6,13 @@ vi.mock('@/lib/actions/email-alerts.actions', () => ({
     getEmailAlertStatus: read,
     setEmailAlertPreference: save,
 }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
+    fetchDeliveryChannels: async () => ({
+        telegramSubs: null,
+        emailStatus: await read().catch(() => null),
+        pushStatus: null,
+    }),
+}));
 import EmailNotifications from '@/components/alerts/EmailNotifications';
 
 afterEach(() => cleanup());

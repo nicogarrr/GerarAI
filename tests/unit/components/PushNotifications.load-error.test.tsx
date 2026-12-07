@@ -14,6 +14,13 @@ vi.mock('@/lib/actions/push.actions', () => ({
     removePushDevice: mocks.remove,
     setPushPreference: mocks.pref,
 }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
+    fetchDeliveryChannels: async () => ({
+        telegramSubs: null,
+        emailStatus: null,
+        pushStatus: await mocks.status().catch(() => null),
+    }),
+}));
 
 import PushNotifications, { PUSH_TYPE_LABELS } from '@/components/alerts/PushNotifications';
 
