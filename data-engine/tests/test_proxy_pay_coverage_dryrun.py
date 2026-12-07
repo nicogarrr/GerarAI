@@ -130,3 +130,14 @@ def test_suelo_de_peticiones_5_por_segundo():
         assert time.monotonic() - t0 >= 2 * mod.MIN_INTERVAL - 0.01
     finally:
         http._fetch_json, http._fetch_bytes, sec_pacing.pacer.wait_sync = orig
+
+
+def test_fecha_de_presentacion_malformada_cae_en_error_sin_cortar_el_informe():
+    world = {
+        "0000000008": (_subs(("DEF 14A", "0-0-8", "f.htm", "no-es-fecha")),),
+        "0000000009": (_subs(("DEF 14A", "0-0-9", "g.htm", "2026-01-01")),),
+        "TEXT": {"f.htm": (FIX / "AAPL.htm").read_text(), "g.htm": (FIX / "AAPL.htm").read_text()},
+    }
+    rep = _run(world, [("BADDATE", "8"), ("GOOD", "9")])
+    assert rep["gaps"]["error:ValueError"]["tickers"] == ["BADDATE"]
+    assert rep["with_ceo_total"] == 1 and rep["examined"] == 2

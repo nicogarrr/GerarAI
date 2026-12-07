@@ -76,7 +76,7 @@ def run(
                 gap("sin_def14a", ticker)
                 continue
             url, filed = found
-            res = parse_proxy_pay(fetch_text(url), source_url=url)
+                res = parse_proxy_pay(fetch_text(url), source_url=url)
         except Exception as exc:  # noqa: BLE001
             gap(f"error:{type(exc).__name__}", ticker)
             continue
