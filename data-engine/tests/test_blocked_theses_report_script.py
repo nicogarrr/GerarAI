@@ -273,6 +273,15 @@ def test_action_for_prefijos_y_texto_exacto(script):
     assert script._action_for("clave_sin_mapear") is None
 
 
+def test_action_for_bordes_de_prefijo_exactos(script):
+    """Mutantes de A2: 'fx_rate' sin dos puntos, '_operating_metric' recortado
+    a 'metric' y startswith('segment_') eliminado en la rama de multiplo."""
+    assert script._action_for("fx_rate") is None
+    assert script._action_for("fx_rateEURUSD") is None
+    assert script._action_for("segment_energy_metric") is None
+    assert script._action_for("otro_valuation_multiple") is None
+
+
 def test_drivers_advisory_incluye_blocker_sin_duplicar(script):
     basis = {
         "value_drivers": {
