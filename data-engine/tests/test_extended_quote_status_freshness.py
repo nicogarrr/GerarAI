@@ -122,3 +122,29 @@ def test_barra_reciente_con_mercado_abierto_es_available():
         node["indicators"]["quote"][0][key].append(300.0)
     q = parse_extended_chart("AAPL", node, _et(7, 10, 30))
     assert q.status == "available" and q.price == 300.0
+
+
+def _regular_node_with_bar_at_1000() -> dict:
+    node = _monday_node()
+    node["timestamp"].append(_et(7, 10, 0))
+    for key in node["indicators"]["quote"][0]:
+        node["indicators"]["quote"][0][key].append(300.0)
+    return node
+
+
+@pytest.mark.parametrize(
+    ("age", "expected"),
+    [(0, "available"), (1199, "available"), (1200, "available"), (1201, "retrasado"), (3600, "retrasado")],
+)
+def test_frontera_de_edad_en_sesion_regular(age, expected):
+    q = parse_extended_chart("AAPL", _regular_node_with_bar_at_1000(), _et(7, 10, 0) + age)
+    assert q.session == "regular" and q.timestamp == _et(7, 10, 0)
+    assert q.status == expected
+
+
+@pytest.mark.parametrize("age", [0, 1199, 1200, 1201])
+def test_retraso_del_exchange_en_regular_marca_retrasado_con_cualquier_edad(age):
+    node = _regular_node_with_bar_at_1000()
+    node["meta"]["exchangeDataDelayedBy"] = 900
+    q = parse_extended_chart("AAPL", node, _et(7, 10, 0) + age)
+    assert q.status == "retrasado"
