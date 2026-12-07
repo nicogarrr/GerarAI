@@ -38,9 +38,25 @@ from app.models import Company, ThesisVersion  # noqa: E402
 BLOCKED_STATUSES = ("draft", "draft_failed_audit", "insufficient_data")
 
 # Acción recomendada por input ausente. La clave es el nombre canónico que
-# escribe el motor en `insufficient_signature.missing_inputs` o en
-# `value_drivers.blocker`.
+# escribe el motor en `insufficient_signature.missing_inputs` (vocabulario
+# medido en prod 7-dic-2026). Los pares `fx_rate:<PAR>` y los segmentos
+# `segment_<nombre>_*` tienen acción por prefijo/sufijo en classify().
 INPUT_ACTIONS: dict[str, str] = {
+    "non_negative_fcf_margin": "el margen FCF reportado es negativo (quema de caja): la orientación por convergencia exige un margen FCF objetivo inferido con base y fuentes https; sin él no hay rango por acción",
+    "positive_midcycle_fcf_margin": "aportar un margen FCF de mitad de ciclo con fuente (el reportado en un valle de ciclo no es publicable)",
+    "free_cash_flow_or_fcf_margin": "derivar FCF = OCF - capex del mismo periodo o aportar un margen FCF con fuente",
+    "net_operating_income": "derivar NOI con ingresos de alquiler y gastos de la propiedad del mismo periodo",
+    "positive_cap_rate_and_shares": "cap rate o acciones no positivos: revisar la fuente del cap rate de mercado y las acciones del REIT",
+    "cost_of_equity_above_book_value_growth": "inputs inconsistentes para el P/B justificado (coste de equity <= crecimiento del book): revisar las fuentes de Ke y del crecimiento antes de publicar",
+    "valid_shares_and_cost_of_equity_spread": "acciones no positivas o crecimiento del book no por debajo del coste de equity: inputs inconsistentes, revisar fuentes",
+    "cost_of_equity_source": "el coste de equity no es trazable a hechos reportados: aportarlo como supuesto documentado (método + fecha + inputs)",
+    "holding_company_discount": "aportar el descuento de holding con fuente (p. ej. Berger-Ofek)",
+    "cash_cost_per_unit": "ingerir el coste caja por unidad del reporte de la minera",
+    "commodity_earnings_multiple": "aportar el múltiplo de beneficios de referencia para la commodity con fuente",
+    "effective_tax_rate": "derivar el tipo efectivo con provisión y beneficio antes de impuestos del mismo ejercicio",
+    "production_volume_or_sales_volume": "ingerir el volumen de producción o ventas del periodo",
+    "realized_or_spot_commodity_price": "ingerir el precio realizado o el spot de la commodity con fuente",
+    "single_reporting_currency": "los hechos mezclan monedas: falta una moneda única de reporte para consolidar",
     "tangible_book_value": "derivar book/tangible book desde patrimonio, goodwill e intangibles del mismo periodo",
     "tangible_common_equity": "derivar tangible common equity desde patrimonio y goodwill",
     "normalized_fcf_or_fcf_margin": "revisar capex/OCF y el FCF normalizado del mismo ejercicio",
@@ -65,20 +81,53 @@ def _text(value: object) -> str | None:
 
 
 def _missing_inputs(basis: dict) -> list[str]:
+    """Solo `insufficient_signature.missing_inputs` (lo que el motor declara
+    como dato ausente). Los value_drivers NO son missing inputs: su gate es
+    advisory (thesis_service persiste block_publication=False siempre)."""
     signature = basis.get("insufficient_signature")
     if isinstance(signature, dict):
         missing = signature.get("missing_inputs")
         if isinstance(missing, list):
             return [str(item) for item in missing if str(item).strip()]
-    drivers = basis.get("value_drivers")
-    if isinstance(drivers, dict):
-        blocking = drivers.get("blocking")
-        if isinstance(blocking, list):
-            return [str(item) for item in blocking if str(item).strip()]
-        blocker = _text(drivers.get("blocker"))
-        if blocker:
-            return [blocker]
     return []
+
+
+def _drivers_advisory(basis: dict) -> list[str]:
+    """Impulsores materiales sin tratar (advisory, nunca bloquean).
+
+    `blocking` lleva DICTS DriverBlock {driver_key, name, status, why}: se
+    nombra por driver_key (o name), nunca str(dict).
+    """
+    drivers = basis.get("value_drivers")
+    if not isinstance(drivers, dict):
+        return []
+    out: list[str] = []
+    blocking = drivers.get("blocking")
+    if isinstance(blocking, list):
+        for item in blocking:
+            if isinstance(item, dict):
+                key = _text(item.get("driver_key")) or _text(item.get("name"))
+            else:
+                key = _text(item)
+            if key and key not in out:
+                out.append(key)
+    blocker = _text(drivers.get("blocker"))
+    if blocker and blocker not in out:
+        out.append(blocker)
+    return out
+
+
+def _action_for(missing: str) -> str | None:
+    action = INPUT_ACTIONS.get(missing)
+    if action is not None:
+        return action
+    if missing.startswith("fx_rate:"):
+        return "ingerir el tipo de cambio del par (llega con la ingesta FX/ECB)"
+    if missing.startswith("segment_") and missing.endswith("_operating_metric"):
+        return "ingerir la métrica operativa del segmento con fuente"
+    if missing.startswith("segment_") and missing.endswith("_valuation_multiple"):
+        return "aportar el múltiplo de valoración del segmento con fuente"
+    return None
 
 
 def classify(thesis: ThesisVersion) -> dict:
@@ -103,7 +152,7 @@ def classify(thesis: ThesisVersion) -> dict:
 
     for item in missing:
         causes.append(f"falta {item}")
-        action = INPUT_ACTIONS.get(item)
+        action = _action_for(item)
         if action and action not in actions:
             actions.append(action)
 
@@ -116,12 +165,6 @@ def classify(thesis: ThesisVersion) -> dict:
             else:
                 causes.append("consenso fuera de rango")
             actions.append("revisar valoración frente a consenso antes de publicar")
-
-    drivers = basis.get("value_drivers")
-    if isinstance(drivers, dict):
-        reason = _text(drivers.get("reason"))
-        if drivers.get("block_publication") is True and reason:
-            causes.append(f"drivers: {reason}")
 
     if not causes:
         # Un draft sin `valuation_basis` no es "sin causa": la generación no
@@ -136,6 +179,7 @@ def classify(thesis: ThesisVersion) -> dict:
 
     return {
         "missing_inputs": missing,
+        "drivers_advisory": _drivers_advisory(basis),
         "causes": list(dict.fromkeys(causes)),
         "actions": list(dict.fromkeys(actions)),
     }
