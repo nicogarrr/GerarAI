@@ -94,6 +94,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/portfolio/image/review",
         "/api/portfolio/import/commit",
         "/api/portfolio/import/file",
+        "/api/portfolio/what-if",
         "/api/portfolio/import/ibkr",
         "/api/portfolio/import/ibkr/csv",
         "/api/portfolio/import/ibkr/xml",

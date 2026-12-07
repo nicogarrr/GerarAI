@@ -74,7 +74,7 @@ def test_pydantic_models_validate_all_event_types_including_price_alert():
         smtp=True,
         preferences=[{"event_type": kind, "enabled": kind == "price_alert"} for kind in EVENT_TYPES],
     )
-    assert email_out.preferences[-1].event_type == "price_alert"
+    assert [p.event_type for p in email_out.preferences if p.enabled] == ["price_alert"]
 
     push_out = PushStatusOut(
         enabled=True,
@@ -82,7 +82,7 @@ def test_pydantic_models_validate_all_event_types_including_price_alert():
         devices=1,
         preferences=[{"event_type": kind, "enabled": kind == "price_alert"} for kind in EVENT_TYPES],
     )
-    assert push_out.preferences[-1].event_type == "price_alert"
+    assert [p.event_type for p in push_out.preferences if p.enabled] == ["price_alert"]
 
 
 def test_http_outbound_routes_serve_and_toggle_price_alert(monkeypatch):
