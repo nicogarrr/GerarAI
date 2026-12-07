@@ -488,6 +488,57 @@ def test_email_preferences_cross_tenant(env):
         assert row is not None and row.enabled is True
 
 
+def test_email_preferences_cross_user_mismo_tenant(env):
+    """Mismo tenant, DOS usuarios: el PUT de uno nunca toca la fila del otro.
+
+    Hermano same-tenant del mutante M3c de push (#7082): el guard de
+    user_id en el select del PUT es lo unico que impide que user-b pise la
+    preferencia de user-a. Sin el, B encontraria la fila de A (mismo
+    tenant y event_type) y la apagaria.
+    """
+    call = env["call"]
+    user_a = f"user-a-{env['suffix']}"
+    user_b = f"user-b-mismo-tenant-{env['suffix']}"
+    with SessionLocal() as db:
+        db.add(
+            EmailPreference(
+                tenant_id=env["tenant_id"]("a"),
+                user_id=user_a,
+                event_type="daily_digest",
+                enabled=True,
+            )
+        )
+        db.commit()
+
+    # B (mismo tenant) no ve la preferencia de A.
+    listed_b = call("a", "GET", "/api/alerts/email-preferences", user=user_b)
+    assert listed_b.status_code == 200, listed_b.text
+    prefs_b = {row["event_type"]: row["enabled"] for row in listed_b.json().get("preferences", [])}
+    assert prefs_b.get("daily_digest") is not True
+
+    # B escribe SU preferencia: la de A queda intacta.
+    put_b = call("a", "PUT", "/api/alerts/email-preferences/daily_digest", {"enabled": False}, user=user_b)
+    assert put_b.status_code == 200, put_b.text
+
+    with SessionLocal() as db:
+        row_a = db.scalar(
+            select(EmailPreference).where(
+                EmailPreference.tenant_id == env["tenant_id"]("a"),
+                EmailPreference.user_id == user_a,
+                EmailPreference.event_type == "daily_digest",
+            )
+        )
+        assert row_a is not None and row_a.enabled is True
+        row_b = db.scalar(
+            select(EmailPreference).where(
+                EmailPreference.tenant_id == env["tenant_id"]("a"),
+                EmailPreference.user_id == user_b,
+                EmailPreference.event_type == "daily_digest",
+            )
+        )
+        assert row_b is not None and row_b.enabled is False
+
+
 def test_telegram_subscriptions_cross_tenant(env):
     call = env["call"]
     # chat_id valido segun el schema (^[1-9][0-9]{0,19}$): si contiene letras
