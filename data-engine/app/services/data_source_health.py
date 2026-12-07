@@ -108,6 +108,13 @@ class DataSourceStatus:
                 return False
             return True
 
+    def release_probe(self) -> None:
+        """La sonda de HALF_OPEN no llego a salir (p. ej. rechazada por el pacer):
+        se devuelve para que la siguiente llamada pueda ser la sonda."""
+        with self._transition_lock:
+            if self.state == CircuitState.HALF_OPEN:
+                self.probe_started = None
+
     def record_reachable(self) -> None:
         """La fuente respondio (p. ej. 400/404 por un simbolo): cierra un HALF_OPEN.
 

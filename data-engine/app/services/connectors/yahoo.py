@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 
+from app.services.connectors.yahoo_gate import DEFAULT_MAX_WAIT_SECONDS, YahooBusy, note_retry_after, pace
 from app.services.data_source_health import get_data_source_registry
 
 # Clave de este proveedor en el registry de salud de fuentes: sin registrar
@@ -58,6 +59,8 @@ class YahooCircuitOpen(RuntimeError):
 
 class YahooFinanceClient:
     name = "yahoo"
+    # Tope de espera del pacer en la ruta de peticion (ver yahoo_gate).
+    max_wait_seconds = DEFAULT_MAX_WAIT_SECONDS
     base_url = "https://query1.finance.yahoo.com/v8/finance/chart"
     headers = {
         "User-Agent": (
@@ -93,12 +96,21 @@ class YahooFinanceClient:
         skip, _fallback = registry.should_use_fallback(REGISTRY_KEY)
         if skip:
             raise YahooCircuitOpen("circuito de Yahoo abierto tras fallos consecutivos; sin llamada")
+        # Ritmo global con espera acotada: YahooBusy (RuntimeError) si no hay hueco.
+        try:
+            await pace(self.max_wait_seconds)
+        except YahooBusy:
+            # No salio ninguna llamada: la sonda de HALF_OPEN no se consume.
+            registry.get_status(REGISTRY_KEY).release_probe()
+            raise
         started = time.perf_counter()
         try:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.get(
                     f"{self.base_url}/{yahoo_chart_symbol(ticker)}", params=params, headers=self.headers
                 )
+                if getattr(response, "status_code", None) == 429:
+                    note_retry_after(response.headers.get("Retry-After"))
                 response.raise_for_status()
                 payload = response.json()
         except httpx.HTTPStatusError as exc:
