@@ -273,6 +273,8 @@ export type ResearchThesis = {
     value_per_share_basis?: string | null;
     adr_ratio?: number | null;
     listed_share_values?: Partial<Record<'bear' | 'base' | 'bull' | 'expected', number>> | null;
+    /** Firma del veredicto sin valoración (insufficient_data / quema_de_caja): motivo, motor y método del motor. */
+    insufficient_signature?: { reason?: string | null; engine?: string | null; method?: string | null } | null;
   } | null;
   stale?: boolean;
   latest_data_at?: string | null;

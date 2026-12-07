@@ -298,6 +298,7 @@
     "loading": "Cargando el control"
   },
   "analysisStatus": {
+    "cashBurn": "Sin valoración: quema de caja",
     "running": "Analizando",
     "retryPending": "Análisis pendiente de reintento",
     "failed": "No se pudo completar el análisis",

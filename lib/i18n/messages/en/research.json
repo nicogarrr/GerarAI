@@ -1290,6 +1290,21 @@
     "reconciliation": "SEC/FMP reconciliation",
     "reconciliationMissing": "The reported financial figures have not been reconciled with SEC/FMP."
   },
+  "cashBurn": {
+    "ariaLabel": "Verdict: no valuation because of cash burn",
+    "title": "No valuation: cash burn",
+    "badge": "cash burn",
+    "lead": "The reported data shows the company is burning cash. This is a result of the analysis, not missing data.",
+    "reportedLabel": "Reported figure",
+    "reportedLabelEngine": "Reported figure (engine text, in Spanish)",
+    "formulaLabel": "Formula",
+    "formula": "FCF margin = free cash flow ÷ revenue. With reported FCF or margin at or below zero, discounted cash flow does not apply: it would give a per-share value below zero, and equity cannot be worth less than zero. No valuation range is published.",
+    "sourceLabel": "Source",
+    "engine": "Engine: {engine}",
+    "method": "method: {method}",
+    "next": "Valuing it would need a sourced, normalized FCF margin, or treating it as a pre-profit company with scenarios.",
+    "navAria": "Review the cash burn"
+  },
   "blockedValuation": {
     "ariaLabel": "Valuation blocked",
     "title": "Valuation blocked: {model}",
@@ -1990,6 +2005,7 @@
     "notReported": "The provider doesn't report a P/E (e.g. negative earnings)"
   },
   "valuability": {
+    "cashBurn": "No valuation: cash burn",
     "notValuable": "Not valuable / missing evidence",
     "review": "Review thesis and assumptions",
     "noThesis": "No published thesis",

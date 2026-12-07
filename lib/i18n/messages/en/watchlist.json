@@ -298,6 +298,7 @@
     "loading": "Loading the control"
   },
   "analysisStatus": {
+    "cashBurn": "No valuation: cash burn",
     "running": "Analyzing",
     "retryPending": "Analysis waiting to retry",
     "failed": "The analysis couldn't be completed",

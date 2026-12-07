@@ -45,6 +45,8 @@ import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { researchValuability, researchValuabilityLabel, visibleThesisRating } from '@/lib/research/coverage-state';
+import CashBurnVerdict from '@/components/research/CashBurnVerdict';
+import { cashBurnEvidenceFromValuation, isCashBurn } from '@/lib/research/cash-burn';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getProfile } from '@/lib/actions/finnhub.actions';
@@ -490,6 +492,9 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
         title={t('research.ficha.valuationEmptyTitle')}
       />
     );
+  }
+  if (isCashBurn(valuation.status)) {
+    return <CashBurnVerdict evidence={cashBurnEvidenceFromValuation(valuation)} locale={locale} ticker={ticker} />;
   }
   if (valuation.status === 'insufficient_data') {
     return <BlockedValuation valuation={valuation} ticker={ticker} locale={locale} />;

@@ -1290,6 +1290,21 @@
     "reconciliation": "Conciliación SEC/FMP",
     "reconciliationMissing": "Falta conciliar con SEC/FMP las cifras financieras reportadas."
   },
+  "cashBurn": {
+    "ariaLabel": "Veredicto: sin valoración por quema de caja",
+    "title": "Sin valoración: quema de caja",
+    "badge": "quema de caja",
+    "lead": "El dato reportado muestra que la empresa consume caja. Es un resultado del análisis, no un dato que falte.",
+    "reportedLabel": "Dato reportado",
+    "reportedLabelEngine": "Dato reportado (texto del motor, en español)",
+    "formulaLabel": "Fórmula",
+    "formula": "Margen FCF = flujo de caja libre ÷ ingresos. Con FCF o margen reportado menor o igual que cero no se aplica el descuento de flujos: daría un valor por acción menor que cero y el capital propio no vale menos de cero. No se publica rango de valoración.",
+    "sourceLabel": "Fuente",
+    "engine": "Motor: {engine}",
+    "method": "método: {method}",
+    "next": "Para valorarla haría falta un margen FCF normalizado con fuente, o tratarla como empresa pre-beneficio con escenarios.",
+    "navAria": "Revisar la quema de caja"
+  },
   "blockedValuation": {
     "ariaLabel": "Valoración bloqueada",
     "title": "Valoración bloqueada: {model}",
@@ -1990,6 +2005,7 @@
     "notReported": "El proveedor no informa PER (p. ej. beneficio negativo)"
   },
   "valuability": {
+    "cashBurn": "Sin valoración: quema de caja",
     "notValuable": "No valorable / falta evidencia",
     "review": "Revisar tesis y supuestos",
     "noThesis": "Sin tesis publicada",

@@ -38,6 +38,8 @@ export function analysisStatusLabel(analysis: TrackedAnalysisStatus | null | und
   if (analysis.status === 'dispatch_failed') return t('watchlist.analysisStatus.retryPending');
   if (analysis.status === 'failed') return t('watchlist.analysisStatus.failed');
   if (analysis.status === 'succeeded') {
+    // Veredicto, no hueco: quema de caja no pide datos.
+    if (analysis.thesis_status === 'quema_de_caja') return t('watchlist.analysisStatus.cashBurn');
     if (analysis.thesis_status === 'insufficient_data') {
       const reason = missingReason(analysis.missing_inputs, t);
       return reason ? t('watchlist.analysisStatus.missingWithReason', { reason }) : t('watchlist.analysisStatus.missing');
