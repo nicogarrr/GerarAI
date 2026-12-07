@@ -2813,6 +2813,7 @@ PROPICKS_PRICES_BUDGET_SECONDS = 20 * 60
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, time_limit=PROPICKS_PRICES_TIME_LIMIT_MS,
                 queue_name=COMPUTED_QUEUE_NAME)
+@_coalesce_on_success("refresh_propicks_prices", 6 * 3600, ("tenant_id",))
 def refresh_propicks_prices(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -2856,6 +2857,7 @@ def refresh_propicks_prices(
 
 @dramatiq.actor(max_retries=1, min_backoff=60_000, time_limit=1_800_000,
               queue_name=COMPUTED_QUEUE_NAME)
+@_coalesce_on_success("propicks_radar_scan", 6 * 3600)
 def propicks_radar_scan(
     tenant_id: int | None = None,
     user_id: str | None = None,
