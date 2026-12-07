@@ -559,7 +559,8 @@ def store_readings(db: Any, company: Any, tenant_id: int, readings: Sequence[tup
 
 def refresh_press_estimates(db: Any, company: Any, tenant_id: int, *, max_articles: int = MAX_ARTICLES,
                             fetch=None, today: date | None = None, timeout: float = 240.0) -> dict[str, Any]:
-    """Recoge y guarda las estimaciones de prensa de una empresa. No hace commit."""
+    """Recoge y guarda las estimaciones de prensa de una empresa. Commitea las lecturas previas a la red;
+    lo guardado despues lo commitea el llamador."""
     from sqlalchemy import select
 
     from app.models import AnalystNote
@@ -581,6 +582,11 @@ def refresh_press_estimates(db: Any, company: Any, tenant_id: int, *, max_articl
         # Los enlaces de Google News no llevan la URL del medio (y su robots.txt los prohíbe).
         if url.startswith("https://") and host and not host.endswith("news.google.com"):
             known.append((url, f"{row.title} {row.summary or ''}"[:500], row.date.date() if row.date else None))
+    # EV-5007: las lecturas de arriba abren transaccion; la red (hasta ``timeout``
+    # s) no debe correr con ella abierta. Unico llamador: el actor, fuera de savepoint.
+    from app.services.tx_release import release_read_transaction
+
+    release_read_transaction(db)
     report = run_from_any_context(
         collect(company, known_urls=known, extra_firms=list(dict.fromkeys(firms)), max_articles=max_articles,
                 fetch=fetch, today=today),
@@ -625,29 +631,88 @@ def _mark_collected(db: Any, company: Any, tenant_id: int, report: CollectReport
                        "articles_read": report.articles_read, "with_estimates": len(report.readings)}
 
 
-def order_by_oldest_refresh(db: Any, tenant_id: int, companies: list[Any]) -> list[Any]:
-    """Empresas ordenadas por antiguedad de su ultima recogida de prensa.
+FAILURE_BACKOFF_BASE = timedelta(days=1)
+FAILURE_BACKOFF_MAX = timedelta(days=7)
 
-    Nunca recogidas primero; despues la ``last_success_at`` mas antigua; empate
-    por ticker (orden estable). Con un presupuesto de tiempo que corta el
-    barrido, las que quedan fuera hoy son las recien refrescadas, no siempre
-    las mismas (EV-5012).
+
+def failure_backoff(consecutive_errors: int) -> timedelta:
+    """1 dia tras el primer fallo, el doble por cada fallo seguido, tope 7 dias."""
+    if consecutive_errors <= 0:
+        return timedelta(0)
+    return min(FAILURE_BACKOFF_BASE * (2 ** (consecutive_errors - 1)), FAILURE_BACKOFF_MAX)
+
+
+def record_collect_failure(db: Any, company: Any, tenant_id: int, exc: BaseException,
+                           *, now: datetime | None = None) -> None:
+    """Marca el intento fallido de una empresa (no hace commit).
+
+    Solo guarda el tipo de la excepcion, no su mensaje. No toca ``last_success_at``:
+    el orden usa la marca de fallo + backoff para no dejar siempre primera a una
+    empresa que falla siempre.
     """
     from sqlalchemy import select
 
     from app.models import ConnectorState
 
-    last = {
-        company_id: ts
-        for company_id, ts in db.execute(select(ConnectorState.company_id, ConnectorState.last_success_at).where(
+    now = now or datetime.now(UTC)
+    state = db.scalars(select(ConnectorState).where(
+        ConnectorState.tenant_id == tenant_id, ConnectorState.connector == COLLECTOR_NAME,
+        ConnectorState.company_id == company.id, ConnectorState.feed_url.is_(None))).first()
+    if state is None:
+        state = ConnectorState(tenant_id=tenant_id, connector=COLLECTOR_NAME, company_id=company.id,
+                               metadata_={})
+        db.add(state)
+    state.last_started_at = state.last_started_at or now
+    state.consecutive_errors = (state.consecutive_errors or 0) + 1
+    state.last_error = type(exc).__name__[:200]
+    state.metadata_ = {**(state.metadata_ or {}), "last_failure_at": now.isoformat()}
+
+
+def _backoff_until(errors: int, metadata: Any) -> datetime | None:
+    raw = metadata.get("last_failure_at") if isinstance(metadata, dict) else None
+    if not errors or not raw:
+        return None
+    try:
+        failed_at = datetime.fromisoformat(raw)
+    except (TypeError, ValueError):
+        return None
+    if failed_at.tzinfo is None:
+        failed_at = failed_at.replace(tzinfo=UTC)
+    return failed_at + failure_backoff(errors)
+
+
+def order_by_oldest_refresh(db: Any, tenant_id: int, companies: list[Any],
+                            *, now: datetime | None = None) -> list[Any]:
+    """Empresas ordenadas por antiguedad de su ultima recogida de prensa.
+
+    Nunca recogidas primero; despues la ``last_success_at`` mas antigua; empate
+    por ticker (orden estable). Las que fallaron y siguen en backoff van al
+    final, por fin de backoff: una que falla siempre no queda primera para
+    siempre. Con un presupuesto que corta el barrido, las que quedan fuera hoy
+    son las recien refrescadas, no siempre las mismas (EV-5012).
+    """
+    from sqlalchemy import select
+
+    from app.models import ConnectorState
+
+    now = now or datetime.now(UTC)
+    rows = {
+        company_id: (ts, errors, meta)
+        for company_id, ts, errors, meta in db.execute(select(
+            ConnectorState.company_id, ConnectorState.last_success_at,
+            ConnectorState.consecutive_errors, ConnectorState.metadata_,
+        ).where(
             ConnectorState.tenant_id == tenant_id, ConnectorState.connector == COLLECTOR_NAME,
             ConnectorState.feed_url.is_(None)))
     }
     epoch = datetime.min.replace(tzinfo=UTC)
 
-    def key(company: Any) -> tuple[bool, datetime, str]:
-        ts = last.get(company.id)
-        return (ts is not None, ts or epoch, company.ticker)
+    def key(company: Any) -> tuple[bool, bool, datetime, str]:
+        ts, errors, meta = rows.get(company.id, (None, 0, None))
+        until = _backoff_until(errors or 0, meta)
+        if until is not None and until > now:
+            return (True, True, until, company.ticker)
+        return (False, ts is not None, ts or epoch, company.ticker)
 
     return sorted(companies, key=key)
 
