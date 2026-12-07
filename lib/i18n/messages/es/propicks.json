@@ -395,6 +395,7 @@
   },
   "trackRecord": {
     "noExitPrice": "sin precio de salida",
+    "currencyUndeclared": "divisa no declarada",
     "noCurrent": "sin dato actual",
     "lastDate": "último {date}",
     "active": "activo",

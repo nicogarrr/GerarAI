@@ -25,7 +25,10 @@ export type MarketMover = {
   sector: string;
   /** ISO 4217 de la compañía; null si el backend aún no la sirve */
   currency?: string | null;
-  price: number;
+  /** null = sin precio verificable (p. ej. divisa no declarada: ver price_note) */
+  price: number | null;
+  /** Motivo del N/D del precio cuando el backend lo informa (p. ej. «divisa no declarada») */
+  price_note?: string | null;
   /** null = sin cierre anterior registrado (cambio no medible, nunca 0 inventado) */
   change_pct: number | null;
   volume: number | null;

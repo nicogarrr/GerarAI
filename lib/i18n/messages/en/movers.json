@@ -9,6 +9,7 @@
     "volume": "Volume",
     "volShort": "Vol.",
     "dateOf": "as of {date}",
+    "currencyUndeclared": "currency not declared",
     "registered": "Recorded: {datetime}"
   },
   "regime": {
