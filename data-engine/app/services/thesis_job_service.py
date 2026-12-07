@@ -45,6 +45,10 @@ DISPATCH_RECHECK = timedelta(minutes=5)
 # retoma el alta o el sweep del dia siguiente con request_id nuevo.
 REDISPATCH_BACKOFF_MAX_SHIFT = 4  # 5m -> 10 -> 20 -> 40 -> 80m tope
 REDISPATCH_MAX = 24  # ~28 h de cobertura con backoff antes del fallo honesto
+# Fallos de envio consecutivos (broker caido): misma escalera y cap propio.
+# 6 reintentos = ~4 h (5+10+20+40+80+80m); una via de envio caida tanto
+# tiempo no vuelve martilleandola: fallo honesto y re-encolado por el alta.
+DISPATCH_FAIL_MAX = 6
 
 # Real phases instrumented inside ThesisService._generate_atomic. Order matters.
 THESIS_PHASES: tuple[str, ...] = (
@@ -174,6 +178,11 @@ def enqueue_generation(
                 existing.attempt = int(existing.attempt or 1) + 1
                 existing.started_at = None
                 existing.finished_at = None
+                # Reintento iniciado por el usuario: escalera de fallos a
+                # cero, como el reset de redispatch_count al reclamar.
+                fresh = dict(existing.input_payload or {})
+                fresh.pop("dispatch_fail_count", None)
+                existing.input_payload = fresh
                 db.commit()
             dispatch_generation(db, existing)
         return existing, False
@@ -241,12 +250,16 @@ def dispatch_generation(db: Session, run: WorkflowRun) -> bool:
             run.status = "dispatch_failed"
             run.error_class = type(exc).__name__
             run.error_message = "Thesis job dispatch failed"
+            fresh = dict(run.input_payload or {})
+            fresh["dispatch_fail_count"] = int(fresh.get("dispatch_fail_count") or 0) + 1
+            run.input_payload = fresh
             db.commit()
         return False
     db.refresh(run)
     payload = dict(run.input_payload or {})
     payload["dispatch_sent_at"] = datetime.now(UTC).isoformat()
     payload["attempt"] = run.attempt
+    payload.pop("dispatch_fail_count", None)  # un envio sellado olvida los fallos
     run.input_payload = payload
     db.commit()
     return True
@@ -315,6 +328,14 @@ def reconcile_thesis_dispatches() -> dict:
         for run in runs:
             payload = dict(run.input_payload or {})
             count = int(payload.get("redispatch_count") or 0)
+            fail_count = int(payload.get("dispatch_fail_count") or 0)
+            if run.status == "dispatch_failed" and fail_count >= DISPATCH_FAIL_MAX:
+                run.status = "failed"
+                run.error_class = "DispatchFailedCapReached"
+                run.error_message = "Thesis job dispatch failed repeatedly without a worker claim"
+                run.finished_at = now
+                db.commit()
+                continue
             if count >= REDISPATCH_MAX:
                 run.status = "failed"
                 run.error_class = "RedispatchCapReached"
@@ -322,7 +343,11 @@ def reconcile_thesis_dispatches() -> dict:
                 run.finished_at = now
                 db.commit()
                 continue
-            if _utc(run.updated_at) >= now - _redispatch_delay(count):
+            # Backoff por tipo de reintento: sellados con su contador y
+            # fallos de envio con el suyo, misma escalera; el primer
+            # reintento tras un fallo espera DISPATCH_RECHECK (count 0).
+            delay_count = max(fail_count - 1, 0) if run.status == "dispatch_failed" else count
+            if _utc(run.updated_at) >= now - _redispatch_delay(delay_count):
                 continue
             sent_before = payload.get("dispatch_sent_at")
             success = dispatch_generation(db, run)
