@@ -109,7 +109,7 @@ import { NextStepLink } from '@/components/research/NextStepLink';
 import { missingLayerAction, missingLayerLabel } from '@/lib/research/missing-layer-guidance';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { methodLabel } from '@/lib/research/framework-terms';
-import { MoatPanel, MoatClassificationPanel, MoatChecklistPanel } from '@/components/research/MoatPanel';
+import { MoatPanel, MoatClassificationPanel, MoatChecklistPanel, MoatMethodPanel } from '@/components/research/MoatPanel';
 import { ThesisScenariosPanel } from '@/components/research/ThesisScenariosPanel';
 import { getThesisWithScenarios } from '@/lib/actions/thesis-scenarios.actions';
 import {
@@ -1868,6 +1868,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <MutationForm aria-label={t('research.fichaMoatFormAria')} action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaMoatRefreshed')}><Button type="submit" variant="outline"><ShieldCheck className="mr-2 h-4 w-4" />{t('research.fichaReevaluateEvidence')}</Button></MutationForm>
         <MoatClassificationPanel moat={moat} ti={t} locale={locale} />
         <MoatChecklistPanel moat={moat} ti={t} />
+        <MoatMethodPanel moat={moat} ti={t} locale={locale} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {moat?.moats.length ? moat.moats.map((item) => {
             const definition = moatDefinition(item.type, locale);

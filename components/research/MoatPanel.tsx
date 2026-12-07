@@ -197,6 +197,44 @@ export function MoatClassificationPanel({ moat, ti = esT, locale = DEFAULT_LOCAL
   </section>;
 }
 
+/**
+ * Método junto al resultado: versión del scoring, agregado (nunca un 0
+ * disfrazado) y categorías no puntuadas con el motivo literal del backend.
+ * Payloads antiguos sin estos campos no renderizan nada: omitir, no inventar.
+ */
+export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { moat: import('@/lib/actions/research.actions').ResearchMoat | null; ti?: TiFn; locale?: Locale }) {
+  if (!moat?.score_version || !moat.aggregate) return null;
+  const { aggregate } = moat;
+  const reasonByType = new Map((moat.unevaluated_moats ?? []).map((item) => [item.type, item.status_label || item.status]));
+  return <section className="space-y-3" aria-label={ti('research.moat.method.label')}>
+    <h2 className="text-lg font-semibold text-gray-100">{ti('research.moat.method.title')}</h2>
+    <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+      <p className="text-sm text-gray-200">
+        <span className="font-semibold text-gray-100">{ti('research.moat.method.aggregate')}: </span>
+        {aggregate.strength === null
+          ? <span className="text-amber-300">{ti('research.moat.method.notEvaluable')}</span>
+          : <span className="text-gray-100">{aggregate.strength}/100</span>}
+      </p>
+      <p className="mt-1 text-xs text-gray-400">
+        {ti('research.moat.method.evaluatedCount', { evaluated: moat.categories_evaluated ?? aggregate.evaluated_categories.length, total: moat.categories_total ?? (aggregate.evaluated_categories.length + aggregate.excluded_categories.length) })}
+        {' · '}{aggregate.method}
+      </p>
+      {aggregate.excluded_categories.length ? <div className="mt-3">
+        <h3 className="text-xs font-medium text-gray-300">{ti('research.moat.method.unevaluatedTitle')}</h3>
+        <ul className="mt-1 space-y-1 text-xs text-gray-400">
+          {aggregate.excluded_categories.map((item) => <li key={item.type}>
+            <span className="text-gray-300">{moatLabel(item.type, locale)}</span>{': '}{reasonByType.get(item.type) ?? item.status}
+          </li>)}
+        </ul>
+      </div> : null}
+      <p className="mt-3 text-xs text-gray-500">
+        {ti('research.moat.method.version', { version: moat.score_version })}
+        {' · '}<a className="text-teal-300 underline" href="/metodologia#moat-evidencia">{ti('research.moat.method.link')}</a>
+      </p>
+    </div>
+  </section>;
+}
+
 export function MoatChecklistPanel({ moat, ti = esT }: { moat: import('@/lib/actions/research.actions').ResearchMoat | null; ti?: TiFn }) {
   if (!moat?.qualitative_checklist) return null;
   return <section className="space-y-3" aria-label={ti('research.moat.checklist.label')}>

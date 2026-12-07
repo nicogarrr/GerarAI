@@ -629,6 +629,16 @@
       "against": "Evidence against",
       "for": "Evidence for",
       "unclassified": "Unclassified relation"
+    },
+    "method": {
+      "label": "Moat scoring method",
+      "title": "How this moat is scored",
+      "aggregate": "Aggregate moat",
+      "notEvaluable": "Not evaluable: not enough primary-source evidence. This is not a 0; it is missing data.",
+      "evaluatedCount": "{evaluated} of {total} categories with traceable scoring",
+      "unevaluatedTitle": "Considered but not scored",
+      "version": "Method {version}",
+      "link": "Read the full policy in Methodology"
     }
   },
   "shareCapital": {

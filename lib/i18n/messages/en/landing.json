@@ -336,6 +336,16 @@
         "title": "Infrastructure: self-hosted",
         "text": "Frontend and backend self-hosted on our own machine (Oracle Cloud server, served behind Caddy). No cloud bill: just the host's power and hardware."
       }
+    },
+    "moatEvidence": {
+      "title": "Evidence-based moat: scoring policy",
+      "intro": "Each moat category is scored only with evidence traceable to a primary source. The current method version is shown next to each assessment.",
+      "tier1": "Only identified primary sources support a score: the regulator, the company itself, and earnings-call transcripts.",
+      "tier2": "Press, vendor data, bootstrap seeds and user notes document context: they are reported, not scored.",
+      "ruleContradict": "Contradicting evidence subtracts with the same weight as supporting evidence.",
+      "ruleBreadth": "Breadth matters: at least 2 references with enough average confidence are required; a single repeated source does not prove a moat.",
+      "ruleCeiling": "Confidence is capped: no amount of evidence ever declares full certainty.",
+      "ruleNotEvaluable": "Without enough evidence, the category is declared not evaluable and left out of the aggregate: it is never shown as a 0."
     }
   },
   "privacidad": {
