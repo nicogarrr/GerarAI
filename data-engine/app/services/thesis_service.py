@@ -1378,13 +1378,17 @@ class ThesisService:
                 for ids in derived_map.values():
                     for cid in ids:
                         component = by_id.get(cid)
-                        if component is not None:
-                            derived_evidence[cid] = {
-                                "source_id": component.source_id,
-                                "is_reported": component.is_reported,
-                                "subject": company.ticker,
-                                "period": component.period,
-                            }
+                        # La evidencia es de ESTA empresa o no es evidencia:
+                        # un id de otra compania no entra en el mapa y la
+                        # claim derivada cae bloqueada (falla cerrado).
+                        if component is None or component.company_id != company.id:
+                            continue
+                        derived_evidence[cid] = {
+                            "source_id": component.source_id,
+                            "is_reported": component.is_reported,
+                            "subject": company.ticker,
+                            "period": component.period,
+                        }
         claims = self._build_claims(company, facts, valuation, derived_map, derived_evidence)
         audit = self.auditor.audit(
             claims=claims,
