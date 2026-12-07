@@ -514,7 +514,10 @@ services:
       DOCLING_ARTIFACTS_PATH: /data/docling-artifacts
     volumes:
       - duckdb_data:/data
-      - ./data-esef-snapshots:/data/esef-snapshots:ro
+      # rw (no :ro): refresh_esef_fundamentals (actor sin queue_name => cola default => este servicio)
+      # reconstruye los snapshots ESEF aqui cada sabado. Con :ro el job no podia escribir (6-dic). Antes de
+      # recrear: chown -R 999:999 ./data-esef-snapshots en el host. backend/worker-thesis/worker-kpis siguen :ro.
+      - ./data-esef-snapshots:/data/esef-snapshots
       - ./data-sp500-factsheet-snapshots:/data/sp500-factsheet-snapshots:ro
     logging: *default-logging
     healthcheck:
