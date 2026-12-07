@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import calendar
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -22,6 +24,15 @@ FUENTE_URL = "https://data.ecb.europa.eu/data/datasets/{flow}"
 MAX_AGE_DAYS_DAILY = (
     7  # curva diaria: publica con ~1 dia habil de retraso; 7 cubre fines de semana y festivos
 )
+# Cache corta DECLARADA (no medida): la curva es diaria y las otras series mas lentas; solo se cachean respuestas buenas.
+CACHE_TTL_SECONDS = 6 * 3600
+_cache: dict[str, tuple[float, list[EcbObservation]]] = {}
+
+
+def clear_cache() -> None:
+    _cache.clear()
+
+
 MAX_AGE_DAYS_MONTHLY = 62  # media mensual del Euribor, ya cerrada a final de mes
 
 
@@ -124,16 +135,22 @@ def _unavailable(spec: EcbSpec) -> dict[str, Any]:
 
 
 async def get_ecb_indicators(
-    client: EcbDataClient | None = None, today: date | None = None
+    client: EcbDataClient | None = None,
+    today: date | None = None,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     client = client or EcbDataClient()
     today = today or local_today()
 
     async def one(spec: EcbSpec) -> dict[str, Any]:
+        hit = _cache.get(spec.id)
+        if hit is not None and 0 <= monotonic() - hit[0] < CACHE_TTL_SECONDS:
+            return build_indicator(spec, hit[1], today)
         try:
             obs = await client.last(spec.flow, spec.key)
         except (EcbDataError, UpstreamRateLimited):
             return _unavailable(spec)
+        _cache[spec.id] = (monotonic(), obs)
         return build_indicator(spec, obs, today)
 
     indicators = list(await asyncio.gather(*(one(s) for s in SPECS)))

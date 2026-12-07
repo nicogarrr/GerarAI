@@ -20,7 +20,7 @@ from app.services.data_source_health import get_data_source_registry
 
 REGISTRY_KEY = "ecb_data"
 BASE_URL = "https://data-api.ecb.europa.eu/service/data"
-_HEADERS = {"User-Agent": "GerarAI/0.1 (+mailto:contact@example.com)", "Accept": "text/csv"}
+_HEADERS = {"User-Agent": "GerarAI-macro/1.0", "Accept": "text/csv"}
 
 
 class EcbDataError(Exception):
