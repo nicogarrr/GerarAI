@@ -95,6 +95,7 @@ from app.services.kpi_extraction_service import CompanyKPIRegistryService
 from app.services.long_term_model_service import LongTermModelService
 from app.services.management_credibility_service import ManagementCredibilityService
 from app.services.metric_calculation_service import MetricCalculationService
+from app.services.moat_durability_service import MoatDurabilityService
 from app.services.moat_service import MoatService
 from app.services.peer_analysis_service import PeerAnalysisService
 from app.services.peer_comparison_service import DEFAULT_PEER_METRICS, PeerComparisonService
@@ -1865,6 +1866,17 @@ def moat_assessment(
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
     return MoatService().read(db, company)
+
+
+@router.get("/{ticker}/moat/durability")
+def moat_durability(
+    ticker: str,
+    db: Session = Depends(get_db),
+) -> dict:
+    company = resolve_company(db, ticker)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return MoatDurabilityService().durability(db, company)
 
 
 @router.post("/{ticker}/moat/refresh")
