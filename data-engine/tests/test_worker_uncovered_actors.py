@@ -337,3 +337,27 @@ def test_sotp_agents_job_sin_reintentos_y_cola_thesis():
     assert actor.queue_name == "thesis"
     assert actor.options["max_retries"] == 0
     assert actor.options["time_limit"] == 300_000
+
+
+def test_collect_estimates_presupuesto_agotado_corta_y_marca_partial(env, monkeypatch):
+    """EV-5012: sin presupuesto no se procesa ninguna empresa y el resultado no es 'ok'."""
+    watch = SimpleNamespace(symbol="abc")
+    companies = [SimpleNamespace(ticker="ABC"), SimpleNamespace(ticker="DEF")]
+    env.db.scalars.side_effect = _scalars_then([watch], companies)
+    calls = []
+    monkeypatch.setattr(worker, "COLLECT_ESTIMATES_BUDGET_SECONDS", -1)
+    monkeypatch.setattr(
+        "app.services.analyst_press_estimates.refresh_press_estimates",
+        lambda db, c, tenant, **kw: calls.append(c.ticker) or {"stored": []},
+    )
+
+    out = worker.collect_analyst_estimates.fn(tenant_id=7, user_id="u")
+
+    assert calls == []
+    assert out == {"actor": "collect_analyst_estimates", "status": "partial", "stored": {},
+                   "truncated": True, "skipped_companies": 2}
+
+
+def test_collect_estimates_presupuesto_constante_deja_margen_bajo_time_limit():
+    assert worker.COLLECT_ESTIMATES_BUDGET_SECONDS == 1200
+    assert worker.COLLECT_ESTIMATES_BUDGET_SECONDS * 1000 < 1_500_000

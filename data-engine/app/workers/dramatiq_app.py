@@ -5232,6 +5232,10 @@ def scan_contradictions(
         return _handle_actor_error(actor_name, exc, tenant_id=tenant_id, user_id=user_id)
 
 
+# Margen de 5 min sobre el time_limit de 25 min (1 empresa en vuelo ~120 s + congelado).
+COLLECT_ESTIMATES_BUDGET_SECONDS = 1200
+
+
 @dramatiq.actor(max_retries=2, min_backoff=60_000, time_limit=1_500_000)
 @_coalesce_on_success("collect_analyst_estimates", 20 * 3600, ("tenant_id", "ticker"))
 def collect_analyst_estimates(
@@ -5253,7 +5257,18 @@ def collect_analyst_estimates(
             symbols = [ticker.upper()] if ticker else [w.symbol for w in db.scalars(
                 select(WatchItem).where(WatchItem.tenant_id == tenant_id).order_by(WatchItem.id)).all()]
             done: dict[str, Any] = {}
+            from app.services.ticker_news_lane import Deadline
+
+            # EV-5012: cada empresa puede tardar hasta ~120 s de red; una
+            # watchlist larga superaba el time_limit (25 min) y el actor moria
+            # entero. Corte limpio entre empresas: las restantes las cubre el
+            # siguiente tick (status "partial": el coalescer no marca fresco).
+            deadline = Deadline(COLLECT_ESTIMATES_BUDGET_SECONDS)
+            skipped = 0
             for company in db.scalars(select(Company).where(Company.ticker.in_(symbols or ["-"]))).all():
+                if deadline.expired():
+                    skipped += 1
+                    continue
                 try:
                     with db.begin_nested():
                         res = refresh_press_estimates(db, company, tenant_id, max_articles=15, timeout=120.0)
@@ -5272,6 +5287,9 @@ def collect_analyst_estimates(
                 except Exception as exc:  # noqa: BLE001 - una empresa no para a las demás
                     db.rollback()
                     done[company.ticker] = type(exc).__name__
+            if deadline.truncated:
+                return {"actor": "collect_analyst_estimates", "status": "partial", "stored": done,
+                        "truncated": True, "skipped_companies": skipped}
             return {"actor": "collect_analyst_estimates", "status": "ok", "stored": done}
         finally:
             db.close()
