@@ -147,9 +147,12 @@ def test_cifra_inventada_no_se_muestra(db):
     assert resp.llm_trace["fallback_reason"] == "ungrounded"
     assert 41.5 in resp.llm_trace["ungrounded_numbers"]
     assert "41,5" not in resp.answer
-    # Respuesta determinista: POOL y KKR con +25,0 %; AAPL caro; IBRX y CPT sin valor justo.
-    assert "- POOL: +25,0 % (4X DCA)." in resp.answer
-    assert "- KKR: +25,0 % (2X DCA)." in resp.answer
+    # Respuesta determinista: POOL y KKR con +25,0 % (POOL ajustado a +30,0 %
+    # por la compra de insiders); HD +16,7 % solo por screener y ProPicks;
+    # AAPL caro; IBRX y CPT sin valor justo.
+    assert "- POOL: +25,0 % (ajustado +30,0 %: compras de insiders +5,0 pp) (4X DCA)." in resp.answer
+    assert "- KKR: +25,0 % (screener «Valor», ProPicks #2) (2X DCA)." in resp.answer
+    assert "- HD: +16,7 % (screener «Valor», ProPicks #1)." in resp.answer
     assert "AAPL -30,0 % (zona de recorte)" in resp.answer
     assert "UNH (3X DCA)" in resp.answer
     assert "IBRX" in resp.answer and "CPT" in resp.answer
@@ -1870,7 +1873,7 @@ def test_sondas_de_watchlist_casan_con_el_builder_real(db):
     from app.services import personal_answer as pa
 
     mos = {m.group(1): m.group(2) for m in pa._PACK_MOS_RE.finditer(text)}
-    assert mos == {"KKR": "+25,0", "POOL": "+25,0", "AAPL": "-30,0"}
+    assert mos == {"KKR": "+25,0", "POOL": "+25,0", "AAPL": "-30,0", "HD": "+16,7"}
     dca = {m.group(1): m.group(2) for m in pa._PACK_DCA_RE.finditer(text)}
     assert dca == {
         "ASTS": "RECORTE FUERTE", "UBER": "1X DCA", "KKR": "2X DCA",
@@ -1888,12 +1891,13 @@ def test_sondas_de_tesis_casan_con_el_builder_real(db):
     from app.services import personal_answer as pa
 
     ratings = {m.group(1): m.group(2) for m in pa._PACK_RATING_RE.finditer(text)}
-    assert ratings == dict.fromkeys(("ASTS", "CGEO.L", "AAPL", "POOL", "KKR"), "compra")
+    assert ratings == dict.fromkeys(("ASTS", "CGEO.L", "AAPL", "POOL", "KKR", "HD"), "compra")
     statuses = {m.group(1): m.group(2) for m in pa._PACK_STATUS_RE.finditer(text)}
-    assert statuses == dict.fromkeys(("ASTS", "CGEO.L", "AAPL", "POOL", "KKR"), "publicada")
+    assert statuses == dict.fromkeys(("ASTS", "CGEO.L", "AAPL", "POOL", "KKR", "HD"), "publicada")
     expected = {m.group(1): m.group(2) for m in pa._PACK_EXPECTED_VALUE_RE.finditer(text)}
     assert expected == {
         "ASTS": "60,00", "CGEO.L": "42,55", "AAPL": "200,00", "POOL": "400,00", "KKR": "160,00",
+        "HD": "240,00",
     }
     criteria = {m.group(1): m.group(2).rstrip(".") for m in pa._PACK_CRITERIA_RE.finditer(text)}
     assert criteria == {
@@ -1902,6 +1906,7 @@ def test_sondas_de_tesis_casan_con_el_builder_real(db):
         "AAPL": "Los servicios dejan de crecer a doble dígito",
         "POOL": "El margen bruto baja del 28 % dos trimestres seguidos",
         "KKR": "Las comisiones recurrentes caen por debajo del 60 % de los ingresos",
+        "HD": "Las ventas comparables caen dos trimestres seguidos",
     }
     # Dirección desigual: otro rating, estado o valor NO casa con la línea real.
     assert ratings["KKR"] != "venta"

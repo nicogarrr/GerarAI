@@ -21,15 +21,23 @@ from app.models.entities import (
     Company,
     DecisionJournalEntry,
     FundamentalModelVersion,
+    InsiderFiling,
+    InsiderTransaction,
     InvestmentPlan,
     MarketPrice,
+    NewsEvent,
     Portfolio,
     Position,
+    ProPickCandidate,
+    ProPickRun,
     ResearchAlert,
+    SavedScreen,
+    SavedScreenMatch,
     Tenant,
     ThesisVersion,
     WatchItem,
 )
+from app.models.paper_trading import PaperTrade
 
 TODAY = date(2026, 10, 27)
 NOW = datetime(2026, 10, 27, 12, 0, tzinfo=UTC)
@@ -57,6 +65,9 @@ COMPANIES = {
     "ABCL": ("AbCellera Biologics", "NASDAQ", "USD", "Health Care"),
     # IBRX se deja SIN ficha a propósito: «aún sin ficha en GerarAI».
     "AAPL": ("Apple", "NASDAQ", "USD", "Information Technology"),
+    # HD no está en la watchlist ni en la cartera: solo llega por screener y
+    # ProPicks, para probar que «qué está barato» mira más allá de la watchlist.
+    "HD": ("Home Depot", "NYSE", "USD", "Consumer Discretionary"),
 }
 
 # ticker: (cantidad, valor EUR, coste EUR, precio USD)
@@ -72,7 +83,7 @@ POSITIONS = {
 TOTAL_EUR = 10000.0
 
 # Watchlist: último cierre y tesis publicada (valor esperado).
-CLOSES = {"KKR": "120", "POOL": "300", "AAPL": "260", "CB": "280", "CGEO.L": "4200", "UNH": "320"}
+CLOSES = {"KKR": "120", "POOL": "300", "AAPL": "260", "CB": "280", "CGEO.L": "4200", "UNH": "320", "HD": "200"}
 THESES = {
     # ticker: (valor esperado, criterios de invalidación)
     "KKR": ("160", ["Las comisiones recurrentes caen por debajo del 60 % de los ingresos"]),
@@ -81,6 +92,8 @@ THESES = {
     # Precio en peniques (GBX) contra valor en GBP: margen NO calculable.
     "CGEO.L": ("42.55", ["El descuento sobre NAV se cierra sin recompras"]),
     "ASTS": ("60", ["Retraso de más de 12 meses en el despliegue de satélites BlueBird"]),
+    # HD: (240 − 200) / 240 = +16,7 %; solo en screener y ProPicks.
+    "HD": ("240", ["Las ventas comparables caen dos trimestres seguidos"]),
 }
 
 
@@ -181,6 +194,99 @@ def seeded_session() -> Session:
         tenant_id=1, portfolio_id=portfolio.id, monthly_contribution=Decimal("300"),
         monthly_contribution_currency="EUR", start_date=date(2026, 1, 1), horizon_years=20,
         target_allocations=[{"ticker": "POOL", "weight": 50}, {"ticker": "UBER", "weight": 50}],
+    ))
+    # Bloques nuevos (W-G1): screener, noticias, insiders, ProPicks, paper.
+    # POOL y KKR empatan en margen (+25,0 %): la compra de insiders de POOL
+    # (+5 pp) es lo que desempatará el ranking de «qué está barato».
+    screen = SavedScreen(
+        tenant_id=1, name="Valor", description="Margen de seguridad positivo",
+        criteria=[{"metric": "margin_of_safety", "op": ">", "value": 0.1}],
+        ranking_formula="margin_of_safety", ranking_direction="desc",
+        alerts_enabled=True, active=True, last_run_at=NOW,
+    )
+    db.add(screen)
+    db.flush()
+    for ticker in ("KKR", "UNH", "HD"):
+        db.add(SavedScreenMatch(
+            tenant_id=1, saved_screen_id=screen.id, company_id=companies[ticker].id,
+            first_matched_at=NOW, last_matched_at=NOW, active=True, result={"matched": True},
+        ))
+    db.add(NewsEvent(
+        tenant_id=1, company_id=companies["KKR"].id,
+        date=datetime(2026, 10, 25, 10, 0, tzinfo=UTC),
+        title="KKR eleva su dividendo trimestral", source="Yahoo RSS",
+        url="https://example.com/kkr-dividendo", summary="KKR sube el dividendo.",
+        event_type="dividend", materiality_score=70, impact_direction="positive",
+    ))
+    db.add(NewsEvent(
+        tenant_id=1, company_id=companies["POOL"].id,
+        date=datetime(2026, 10, 20, 9, 0, tzinfo=UTC),
+        title="Pool Corporation presenta resultados trimestrales", source="Google News RSS",
+        url="https://example.com/pool-resultados", summary="POOL publica resultados.",
+        event_type="earnings", materiality_score=40, impact_direction="neutral",
+    ))
+    filing_pool = InsiderFiling(
+        tenant_id=1, accession_number="0001234567-26-000001", form="4", is_amendment=False,
+        issuer_cik="0001234567", issuer_ticker="POOL", issuer_name=companies["POOL"].name,
+        filing_date="2026-10-22", parser_version="test", status="parsed",
+    )
+    filing_aapl = InsiderFiling(
+        tenant_id=1, accession_number="0001234567-26-000002", form="4", is_amendment=False,
+        issuer_cik="0001234567", issuer_ticker="AAPL", issuer_name=companies["AAPL"].name,
+        filing_date="2026-10-21", parser_version="test", status="parsed",
+    )
+    db.add_all([filing_pool, filing_aapl])
+    db.flush()
+    db.add(InsiderTransaction(
+        tenant_id=1, fingerprint="fp-pool-1", filing_id=filing_pool.id,
+        accession_number=filing_pool.accession_number, form="4", issuer_ticker="POOL",
+        insider="John Smith", role="officer", officer_title="Chief Financial Officer",
+        code="P", acquired_disposed="A", shares=500, price=290.0, value=145000.0,
+        tx_date="2026-10-22", is_derivative=False, rule_10b5_1=False,
+    ))
+    db.add(InsiderTransaction(
+        tenant_id=1, fingerprint="fp-aapl-1", filing_id=filing_aapl.id,
+        accession_number=filing_aapl.accession_number, form="4", issuer_ticker="AAPL",
+        insider="Jane Roe", role="director", officer_title="Director",
+        code="S", acquired_disposed="D", shares=200, price=250.0, value=50000.0,
+        tx_date="2026-10-21", is_derivative=False, rule_10b5_1=False,
+    ))
+    run = ProPickRun(
+        tenant_id=1, as_of=datetime(2026, 10, 26, 9, 0, tzinfo=UTC), status="completed",
+        funnel_version="test-v1", universe_size=100, passed_count=2, top_n=20, duration_ms=1000,
+    )
+    db.add(run)
+    db.flush()
+    for ticker, rank, score, passed, failed in (
+        ("HD", 1, 0.9, True, []), ("KKR", 2, 0.85, True, []), ("AAPL", None, 0.3, False, ["valoración"]),
+    ):
+        db.add(ProPickCandidate(
+            tenant_id=1, run_id=run.id, company_id=companies[ticker].id,
+            passed=passed, rank=rank, score=score, failed_gates=failed, metrics={}, coverage={},
+        ))
+    # KKR abierta: (120 − 115) × 10 = +50,00 USD no realizados. POOL cerrada:
+    # (320 − 300) × 5 = +100,00 USD realizados.
+    db.add(PaperTrade(
+        tenant_id=1, proposal_key="paper-kkr-1", ticker="KKR", direction="long", horizon="long",
+        thesis="Tesis de prueba", conviction=Decimal("0.8"),
+        proposed_entry=Decimal("110"), stop=Decimal("100"), target=Decimal("150"),
+        quantity=Decimal("10"), author="LLM", inference_label="inferencia",
+        inference_basis="Prueba", status="open",
+        proposal_currency="USD", proposal_currency_known=True, currency="USD",
+        entry_price=Decimal("115"), entry_at=datetime(2026, 10, 26, 10, 0, tzinfo=UTC),
+        mark_price=Decimal("120"), mark_at=NOW,
+    ))
+    db.add(PaperTrade(
+        tenant_id=1, proposal_key="paper-pool-1", ticker="POOL", direction="long", horizon="long",
+        thesis="Tesis de prueba", conviction=Decimal("0.7"),
+        proposed_entry=Decimal("295"), stop=Decimal("270"), target=Decimal("350"),
+        quantity=Decimal("5"), author="LLM", inference_label="inferencia",
+        inference_basis="Prueba", status="closed",
+        proposal_currency="USD", proposal_currency_known=True, currency="USD",
+        entry_price=Decimal("300"), entry_at=datetime(2026, 10, 1, 10, 0, tzinfo=UTC),
+        mark_price=Decimal("320"), mark_at=datetime(2026, 10, 15, 10, 0, tzinfo=UTC),
+        exit_price=Decimal("320"), exit_at=datetime(2026, 10, 15, 10, 0, tzinfo=UTC),
+        close_reason="target",
     ))
     db.commit()
     db.info["tenant_id"] = 1
