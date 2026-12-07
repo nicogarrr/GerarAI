@@ -450,15 +450,15 @@ def test_lvgi_boundary_exactly_at_threshold_is_ok():
 
 
 def test_gmi_boundary_exactly_at_threshold_is_ok():
-    """GMI = 1.05 exacto: status 'ok' (el guarda es >, no >=)."""
+    """GMI = 1.05 EXACTO en binario (0.525/0.5: dividir entre 0.5 es exacto):
+    status 'ok' (el guarda es >, no >=). Ojo: 0.21/0.2 da 1.0499...8, no vale."""
     engine, db = _make_db()
     company = _company(db)
     data = dict(BASE)
-    # gm_t = 200/1000 = 0.20; gm_prev = 189/900 = 0.21 -> GMI = 1.05 exacto.
-    data.update({"gross_profit": (200, 189)})
+    data.update({"gross_profit": (500, 525), "revenue": (1000, 1000)})
     _seed(db, company, data)
     flag = _flags(db, company)["gross_margin_index"]
-    assert flag["value"] == pytest.approx(1.05, abs=TWO_PLACES)
+    assert flag["value"] == 1.05  # igualdad exacta, no aproximada
     assert flag["status"] == "ok"
     engine.dispose()
 
@@ -475,6 +475,45 @@ def test_iroic_zero_is_ok_not_alert():
     assert flag["value"] == pytest.approx(0.0, abs=TWO_PLACES)
     assert flag["status"] == "ok"
     assert flag["threshold"] == 0.0
+    engine.dispose()
+
+
+def test_cash_backing_no_aplica_is_exact_dict():
+    """Beneficio neto <= 0: rama no_aplica con dict completo exacto (mata los
+    None/XX de label, formula, threshold, inputs y detail de la rama)."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    data["net_income"] = (-50, 70)
+    _seed(db, company, data)
+    flag = _flags(db, company)["cash_backing"]
+    _assert_flag(
+        flag,
+        key="cash_backing",
+        label="Respaldo en caja del beneficio",
+        formula="flujo de caja operativo / beneficio neto",
+        status="no_aplica",
+        value=None,
+        threshold=0.5,
+        inputs={"net_income": _inp(2024, -50), "operating_cash_flow": _inp(2024, 100)},
+        missing=[],
+        detail="Beneficio neto no positivo: el ratio no aplica.",
+    )
+    engine.dispose()
+
+
+def test_cash_backing_zero_income_is_no_aplica_not_ok():
+    """net_income = 0 exactamente: el guarda es <= 0, no < 0: no_aplica
+    (con < 0 saldria la rama normal con value None y status ok)."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    data["net_income"] = (0, 70)
+    _seed(db, company, data)
+    result = compute_red_flags(db, company)
+    flag = _flags(db, company)["cash_backing"]
+    assert flag["status"] == "no_aplica"
+    assert result["summary"]["no_aplica"] == 1
     engine.dispose()
 
 
@@ -894,4 +933,61 @@ def test_other_tenant_facts_are_ignored():
     db.info["tenant_id"] = 1
     flag = _flags(db, company)["tata_accruals"]
     assert flag["status"] == "sin_datos"
+    engine.dispose()
+
+
+def _seed_nonconsecutive(db, company, *, year_t=2025, year_prev=2019):
+    """BASE entera en dos ejercicios NO consecutivos (ejemplo del auditor)."""
+    for metric, (value_t, value_prev) in BASE.items():
+        _fact(db, company, metric, year_t, value_t)
+        _fact(db, company, metric, year_prev, value_prev)
+    db.commit()
+
+
+def test_nonconsecutive_years_declare_gap_in_annual_variation_flags():
+    """Datos 2025 y 2019: LVGI, GMI, ROIC incremental y dilucion NO comparan
+    como si fueran t y t-1 (seria una variacion de 6 anos con umbral anual):
+    los cuatro salen sin_datos con 'ejercicio previo no consecutivo'. TATA y
+    cash_backing (un solo ejercicio) computan con 2025."""
+    engine, db = _make_db()
+    company = _company(db)
+    _seed_nonconsecutive(db, company)
+    flags = _flags(db, company)
+    for key in ("leverage_drift", "gross_margin_index", "incremental_roic", "share_dilution"):
+        assert flags[key]["status"] == "sin_datos", key
+        assert flags[key]["missing_inputs"] == ["ejercicio previo no consecutivo"], key
+        assert flags[key]["value"] is None, key
+    assert flags["tata_accruals"]["status"] == "ok"
+    assert flags["tata_accruals"]["inputs"]["net_income"]["fiscal_year"] == 2025
+    assert flags["cash_backing"]["status"] == "ok"
+    engine.dispose()
+
+
+def test_nonconsecutive_with_gap_in_middle_uses_latest_consecutive_pair():
+    """2025, 2024 y 2020: el par alineado es (2025, 2024), no (2025, 2020)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _seed_nonconsecutive(db, company, year_t=2025, year_prev=2020)
+    for metric, (value_t, value_prev) in BASE.items():
+        _fact(db, company, metric, 2024, value_prev)
+    db.commit()
+    flags = _flags(db, company)
+    assert flags["share_dilution"]["status"] == "ok"
+    assert flags["share_dilution"]["inputs"]["shares_diluted"]["fiscal_year"] == 2025
+    assert flags["share_dilution"]["inputs"]["shares_diluted_prev"]["fiscal_year"] == 2024
+    engine.dispose()
+
+
+def test_duplicate_same_filed_winner_is_highest_id():
+    """Duplicados (metrica, ejercicio) con el MISMO filed: gana el id mayor
+    (orden determinista), no el primero insertado."""
+    engine, db = _make_db()
+    company = _company(db)
+    data = dict(BASE)
+    _seed(db, company, data)
+    _fact(db, company, "net_income", 2024, 111, filed=date(2025, 3, 1))
+    _fact(db, company, "net_income", 2024, 222, filed=date(2025, 3, 1))
+    db.commit()
+    flag = _flags(db, company)["tata_accruals"]
+    assert flag["inputs"]["net_income"]["value"] == 222.0
     engine.dispose()
