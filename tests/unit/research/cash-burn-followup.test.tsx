@@ -52,6 +52,10 @@ describe('ValuationView: vista de valoración bloqueada', () => {
         expect(screen.queryByRole('heading', { name: 'Sin valoración: quema de caja' })).not.toBeInTheDocument();
         expect(blockedValuationView({ valuation: valuation('ok'), ticker: 'ASTS', locale: 'es' })).toBeNull();
     });
+    it.each(['draft', 'published', 'ok', 'stale', 'pending', ''])('estado «%s» no es hueco ni veredicto: devuelve null y la ficha sigue con su vista normal', (status) => {
+        expect(blockedValuationView({ valuation: valuation(status), ticker: 'ASTS', locale: 'es' })).toBeNull();
+        expect(blockedValuationView({ valuation: valuation(status), ticker: 'ASTS', locale: 'en' })).toBeNull();
+    });
     it('la ficha delega en blockedValuationView antes de pintar escenarios', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
         const view = page.slice(page.indexOf('async function ValuationView'));
