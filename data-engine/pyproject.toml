@@ -22,7 +22,13 @@ dependencies = [
     # llama a _logs.get_logger con 3 posicionales). Medido con una app minima:
     # falla con 1.46.0 en fastapi 0.165.0 y 0.165.1, y funciona con 1.45.2 y
     # 1.46.1. Se excluye solo la version mala. requirements.txt no trae el lock.
-    "opentelemetry-api>=1.45.2,!=1.46.0",
+    "opentelemetry-api>=1.45.2,!=1.46.0,<1.47",
+    # sdk y el exporter OTLP HTTP entran transitivos via langfuse; sin pin
+    # directo, la imagen prod (pip + requirements.txt, sin lock) instalaria
+    # la ultima version publicada aunque el lock fije 1.46.1. Pin exacto a la
+    # version del lock; al re-locar, subir los tres a la par.
+    "opentelemetry-sdk==1.46.1",
+    "opentelemetry-exporter-otlp-proto-http==1.46.1",
     "starlette>=1.3.1,<1.11",
     "uvicorn[standard]>=0.29.0,<0.55",
     "python-dotenv>=1.0.0,<2",
