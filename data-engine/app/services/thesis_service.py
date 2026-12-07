@@ -3267,9 +3267,7 @@ class ThesisService:
         from app.models import Document
         from app.services.peer_comparison_service import PeerComparisonService
 
-        comparison = PeerComparisonService().compare(
-            db, company, limit=6, metrics=["operating_margin"]
-        )
+        comparison = PeerComparisonService().compare(db, company, limit=6, metrics=["operating_margin"])
         # Misma vara de medir que la serie del listón C: solo hechos
         # reportados y de fuentes reales (nunca seed/manual/test/dummy/
         # placeholder). Un par cuya cifra descansa solo en hechos no
@@ -3283,24 +3281,24 @@ class ThesisService:
                 continue
             fact_ids = sorted(payload["source_fact_ids"] or [])
             facts = (
-                list(
-                    db.scalars(
-                        select(FinancialFact).where(FinancialFact.id.in_(fact_ids))
-                    ).all()
-                )
+                list(db.scalars(select(FinancialFact).where(FinancialFact.id.in_(fact_ids))).all())
                 if fact_ids
                 else []
             )
+            facts_by_id = {fact.id: fact for fact in facts}
             valid_facts = [
-                fact
-                for fact in facts
-                if fact.is_reported and fact.source_type not in NOT_SOURCE_TYPES
+                facts_by_id[fact_id]
+                for fact_id in fact_ids
+                if fact_id in facts_by_id
+                and facts_by_id[fact_id].is_reported
+                and facts_by_id[fact_id].source_type not in NOT_SOURCE_TYPES
             ]
-            if not valid_facts:
+            # La cifra es mezcla de sus hechos: todos tienen que ser
+            # reportados y de fuente real; con un solo hecho seed o no
+            # reportado el par no es muestra, aunque algun hecho sea SEC.
+            if len(valid_facts) != len(set(fact_ids)) or not fact_ids:
                 continue
-            doc_ids = sorted(
-                {fact.source_id for fact in valid_facts if fact.source_id is not None}
-            )
+            doc_ids = sorted({fact.source_id for fact in valid_facts if fact.source_id is not None})
             docs = (
                 set(db.scalars(select(Document.id).where(Document.id.in_(doc_ids))).all())
                 if doc_ids
@@ -3319,8 +3317,8 @@ class ThesisService:
                 if label not in sources:
                     sources.append(label)
             rows.append((row["ticker"], payload, sources))
-            if len(rows) == 3:
-                break
+        valid_count = len(rows)
+        rows = rows[:3]
         if len(rows) < 2:
             return (
                 f"La ingesta ofrece {len(rows)} comparables con margen "
@@ -3331,7 +3329,7 @@ class ThesisService:
             )
         lines = [
             f"Comparables por misma industria o sector con factor común: "
-            f"{comparison['peer_count']} con margen operativo trazado de "
+            f"{valid_count} con margen operativo trazado de "
             f"{comparison['peer_count_selected']} seleccionados; se muestran "
             f"{len(rows)}.",
             "| Comparable | Margen operativo | Periodo | Fuente |",
@@ -3345,9 +3343,7 @@ class ThesisService:
             if payload.get("atypical"):
                 margin = f"{margin} (atípico: {payload['atypical']})"
             fuente = ", ".join(sources)
-            lines.append(
-                f"| {ticker} | {margin} | {payload['period']} | {fuente} |"
-            )
+            lines.append(f"| {ticker} | {margin} | {payload['period']} | {fuente} |")
         return "\n".join(lines)
 
     def _render_markdown(
@@ -3400,18 +3396,21 @@ class ThesisService:
             if scenario_probabilities
             else "Probabilidades: pendiente (el modelo no las ha persistido)."
         )
-        pendings_section = self._pendings_markdown(
-            valuation, long_term_model, sources, fact_sources
+        pendings_section = self._pendings_markdown(valuation, long_term_model, sources, fact_sources)
+        provenance_section = self._provenance_markdown(build_inputs_provenance(long_term_model))
+        catalysts_lines = (
+            "\n".join(
+                f"- {item.get('label')}: {item.get('date')}"
+                + (f" {_hora_es(item.get('time'))}" if item.get("time") else "")
+                + (
+                    f" (EPS estimado {item.get('eps_forecast')})"
+                    if item.get("eps_forecast") is not None
+                    else ""
+                )
+                for item in catalysts
+            )
+            or "- Sin catalizadores con fecha conocida; pendiente del calendario de resultados."
         )
-        provenance_section = self._provenance_markdown(
-            build_inputs_provenance(long_term_model)
-        )
-        catalysts_lines = "\n".join(
-            f"- {item.get('label')}: {item.get('date')}"
-            + (f" {_hora_es(item.get('time'))}" if item.get('time') else "")
-            + (f" (EPS estimado {item.get('eps_forecast')})" if item.get("eps_forecast") is not None else "")
-            for item in catalysts
-        ) or "- Sin catalizadores con fecha conocida; pendiente del calendario de resultados."
         invalidation_lines = "\n".join(f"- {criterion}" for criterion in invalidation_criteria)
         history_section = history_markdown or (
             "Serie anual no disponible en esta corrida (pendiente); los "
