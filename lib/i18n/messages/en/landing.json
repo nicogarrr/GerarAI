@@ -343,7 +343,7 @@
       "tier1": "Only identified primary sources support a score: the regulator, the company itself, and earnings-call transcripts.",
       "tier2": "Press, vendor data, bootstrap seeds and user notes document context: they are reported, not scored.",
       "ruleContradict": "Contradicting evidence subtracts with the same weight as supporting evidence.",
-      "ruleBreadth": "Breadth matters: at least 2 references with enough average confidence are required; a single repeated source does not prove a moat.",
+      "ruleBreadth": "Breadth matters: leaving 'limited evidence' takes at least 2 scoreable evidence references with enough average confidence, and having few references penalizes the score until 5 are reached.",
       "ruleCeiling": "Confidence is capped: no amount of evidence ever declares full certainty.",
       "ruleNotEvaluable": "Without enough evidence, the category is declared not evaluable and left out of the aggregate: it is never shown as a 0."
     }
