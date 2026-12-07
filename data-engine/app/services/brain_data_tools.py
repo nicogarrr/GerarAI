@@ -653,6 +653,56 @@ def _company_earnings_answer(db: Session, question: str) -> ChatResponse | None:
     return _response(lines, src, "company_earnings_date")
 
 
+_CONSENSUS_ASK_RE = re.compile(
+    r"(?i)\bconsenso\b|\brecomendaciones?\s+de\s+(?:los\s+)?analistas\b|\bqu[eé]\s+(?:dicen|opinan)\s+los\s+analistas\b"
+    r"|\banalyst\s+(?:consensus|ratings?|recommendations?)\b|\bwhat\s+do\s+analysts\s+(?:say|think)\b"
+)
+
+
+def _company_consensus_answer(db: Session, question: str, tenant: int) -> ChatResponse | None:
+    """Consenso de recomendaciones de analistas GUARDADO (snapshot Finnhub, con atribución y fecha)."""
+    from app.services.consensus_snapshots import latest_consensus
+
+    if not _CONSENSUS_ASK_RE.search(question or ""):
+        return None
+    if re.search(r"(?i)\b(?:precio|price)\s+(?:objetivo|target)\b|\bBPA\b|\bEPS\b|\bbeneficio\b", question):
+        return None
+    company = _company_in_question(db, question)
+    if company is None:
+        return None
+    english = _english()
+    head = f"**{company.ticker} · {company.name}**"
+    snap = latest_consensus(db, company, tenant)
+    if snap is None:
+        return _response([head, (
+            "I don't have a saved analyst consensus for it. I haven't checked the provider live." if english else
+            "No tengo guardado un consenso de analistas. No he consultado el proveedor en directo.")],
+            [], "company_consensus")
+    names = (("strong_buy", "strong buy", "compra fuerte"), ("buy", "buy", "compra"), ("hold", "hold", "mantener"),
+             ("sell", "sell", "venta"), ("strong_sell", "strong sell", "venta fuerte"))
+    parts = [f"{snap[key]} {en if english else es}" if snap[key] is not None
+             else f"{en if english else es}: {'not published' if english else 'sin publicar'}"
+             for key, en, es in names]
+    period = _date_en(snap["period"]) if english else _fecha_es(snap["period"])
+    captured = snap.get("captured_at")
+    captured_text = (_date_en(captured) if english else _fecha_es(captured)) if captured else ("N/A" if english else "N/D")
+    if english:
+        lines = [head, f"Saved analyst recommendation counts for the period starting {period}: {', '.join(parts)}."]
+        if snap["firms"] is not None:
+            lines.append(f"Total: {snap['firms']} firms.")
+        lines.append(f"{snap['attribution']}. Saved on {captured_text}. Recommendation counts only: no price targets or "
+                     "estimates. I haven't checked the provider live.")
+    else:
+        lines = [head, f"Recomendaciones de analistas guardadas del periodo que empieza el {period}: {', '.join(parts)}."]
+        if snap["firms"] is not None:
+            lines.append(f"Total: {snap['firms']} firmas.")
+        lines.append(f"{snap['attribution']}. Guardado el {captured_text}. Solo recuentos de recomendación: sin precios "
+                     "objetivo ni estimaciones. No he consultado el proveedor en directo.")
+    src = [_source("analyst_consensus", f"{company.ticker}:{snap['period']}",
+                   f"{'Consensus' if english else 'Consenso'} {company.ticker} · {snap['period']}", _link(company))]
+    return _response(lines, src, "company_consensus")
+
+
 _MY_THESES_EN_RE = re.compile(
     r"(?i)\b(?:my|active|current|open)\s+(?:investment\s+)?theses\b"
     r"|\b(?:what|which)\s+(?:investment\s+)?theses\s+(?:do\s+i\s+have|have\s+i)\b"
@@ -680,6 +730,9 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
     earnings_answer = _company_earnings_answer(db, question)
     if earnings_answer is not None:
         return earnings_answer
+    consensus_answer = _company_consensus_answer(db, question, tenant)
+    if consensus_answer is not None:
+        return consensus_answer
     news = bool(re.search(r"(?i)\bnoticias?\b", question)) and bool(re.search(r"(?i)\bmis\s+(?:empresas|acciones|posiciones)\b|\bmi\s+cartera\b", question))
     theses = bool(re.search(r"(?i)\btesis\b", question)) and bool(re.search(r"(?i)\b(?:tengo|mis|activas|vigentes)\b", question))
     # «What's the status of my theses?» / «my theses»: antes iban al modelo
