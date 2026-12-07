@@ -88,6 +88,9 @@ data-engine/venv/
 data-engine/.ruff_cache/
 data-engine/.mypy_cache/
 data-engine/htmlcov/
+# Cobertura de pytest del data-engine: .coverage es un artefacto local
+# (ver data-engine/.coveragerc y COVERAGE.md), nunca fuente.
+data-engine/.coverage
 
 # Builds de verificación de los agentes (no forman parte del producto)
 .next-*/

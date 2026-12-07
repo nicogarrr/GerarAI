@@ -19,7 +19,8 @@
   },
   "footer": {
     "disclaimer": "Educational analysis tool: GerarAI does not provide investment advice and the decisions are yours.",
-    "navAria": "Footer links"
+    "navAria": "Footer links",
+    "sourceCode": "Source code"
   },
   "hero": {
     "metaTitle": "Fundamental investment Research OS with traceable sources",
