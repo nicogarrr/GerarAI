@@ -36,6 +36,7 @@
         "check:i18n": "node scripts/check-i18n.mjs",
         "test:contract": "node scripts/contract-drift.mjs",
         "prepare": "node scripts/install-hooks.mjs",
+        "report:ir-post-event-gaps": "node --experimental-strip-types scripts/ir-post-event-gaps.mjs",
         "sync:ir-live-links": "node --experimental-strip-types scripts/sync-ir-live-links.mjs"
     },
     "dependencies": {
