@@ -75,7 +75,9 @@ def test_429_con_retry_after_activa_cooldown_global(pacer, monkeypatch):
         headers = {"Retry-After": "90"}
 
         def raise_for_status(self):
-            raise httpx.HTTPStatusError("429", request=httpx.Request("GET", "http://x"), response=httpx.Response(429))
+            raise httpx.HTTPStatusError(
+                "429", request=httpx.Request("GET", "http://x"), response=httpx.Response(429)
+            )
 
     class _C:
         def __init__(self, *a, **k):
@@ -257,3 +259,10 @@ def test_redis_acotado_rafaga_no_reserva_los_rechazados_y_espera_menos_que_el_to
     results = asyncio.run(burst())
     assert sum(results) == 5 and emulated.sets == 5  # los 45 rechazados no reservaron
     assert max(slept) <= 1.0
+
+
+def test_intervalo_de_yahoo_es_la_cota_declarada_de_5_req_por_segundo():
+    # 0.2 s (5 req/s) es una COTA DECLARADA, no medida contra Yahoo: se fija para que
+    # cambiarla (p. ej. a 0.5 s) sea una decision visible y no un cambio silencioso.
+    assert yahoo_gate.YAHOO_MIN_INTERVAL_SECONDS == 0.2
+    assert yahoo_gate.yahoo_pacer.min_interval_seconds == yahoo_gate.YAHOO_MIN_INTERVAL_SECONDS
