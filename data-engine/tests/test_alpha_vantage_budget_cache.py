@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -286,16 +287,30 @@ def test_quota_status_sin_clave_no_permite_llamadas():
     assert status["allowed"] is False
 
 
+OPS_TOKEN = "ops-token-de-prueba-32-chars-minimo!"
+
+
 def test_health_endpoint_expone_cuota_sin_gastarla(monkeypatch):
     """GET /api/health/data-sources incluye la cuota de Alpha Vantage leyendo
-    solo el contador local: la sonda nunca gasta cuota del proveedor."""
+    solo el contador local: la sonda nunca gasta cuota del proveedor. Tras el
+    hardening el detalle exige credencial: aqui, el token de ops."""
+    import app.api.routes.health as health_module
+
     monkeypatch.setenv("ALPHA_VANTAGE_API_KEY", "TEST_KEY_HEALTH")
     monkeypatch.setattr(av_mod, "_default_client", None)
+    monkeypatch.setattr(
+        health_module,
+        "get_settings",
+        lambda: SimpleNamespace(data_sources_token=OPS_TOKEN),
+    )
 
     app = FastAPI()
     app.include_router(health_router, prefix="/api")
     with patch("httpx.AsyncClient.get", new=AsyncMock()) as mock_get:
-        resp = TestClient(app).get("/api/health/data-sources")
+        resp = TestClient(app).get(
+            "/api/health/data-sources",
+            headers={"x-data-sources-token": OPS_TOKEN},
+        )
         assert resp.status_code == 200
         sources = resp.json()["sources"]
         av = next(s for s in sources if s["name"] == "Alpha Vantage")
@@ -304,6 +319,17 @@ def test_health_endpoint_expone_cuota_sin_gastarla(monkeypatch):
     assert av["quota"]["daily_limit"] == 25
     assert av["quota"]["remaining_today"] == 25
     assert av["quota"]["configured"] is True
+
+
+def test_health_endpoint_anonimo_solo_estado_agregado():
+    """Sin credencial, /api/health/data-sources devuelve SOLO el estado
+    agregado: la cuota, los vendors y los frenos 429 son recon para un
+    atacante (le dicen que proveedor agotar y cuando)."""
+    app = FastAPI()
+    app.include_router(health_router, prefix="/api")
+    resp = TestClient(app).get("/api/health/data-sources")
+    assert resp.status_code == 200
+    assert set(resp.json()) == {"overall_status"}
 
 
 @pytest.mark.anyio
