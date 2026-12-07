@@ -73,6 +73,25 @@ def followed_companies(db: Session) -> dict[str, dict[str, Any]]:
     return out
 
 
+def watch_symbols_without_company(db: Session) -> dict[str, str | None]:
+    """Simbolos de la watchlist del tenant que NO tienen fila Company -> etiqueta que dio el usuario (o None).
+
+    followed_companies parte de Company: un WatchItem sin ficha (el stub nace en el worker de tesis, no al anadir)
+    quedaba fuera del calendario sin aviso. Solo lectura: no crea stubs ni toca la red. Las posiciones no pueden
+    quedar huerfanas (Position.company_id es clave foranea), por eso aqui solo hay watchlist.
+    """
+    known = {
+        str(t).upper()
+        for t in db.scalars(select(Company.ticker).where(Company.ticker.is_not(None))).all()
+    }
+    out: dict[str, str | None] = {}
+    for item in db.scalars(select(WatchItem).where(*tenant_filters(db, WatchItem))).all():
+        symbol = str(item.symbol or "").strip().upper()
+        if symbol and symbol not in known:
+            out[symbol] = item.company
+    return out
+
+
 # Zona horaria del mercado por sufijo Yahoo. Yahoo da la fecha como instante UTC:
 # una publicacion el 5-nov en Tokio (00:00 JST) cae el 4-nov en UTC y mostraria el
 # dia equivocado. Sin sufijo = linea US. Sufijo desconocido = sin fecha (nunca el
@@ -388,6 +407,13 @@ def followed_calendar(
     db: Session, desde: date, hasta: date, *, now: datetime | None = None, scope: str = "followed"
 ) -> dict[str, Any]:
     followed = followed_companies(db)
+    # Watchlist sin ficha Company: se siguen igual (se leen sus filas de earnings_dates si las hay) y se AVISAN.
+    orphans = {
+        sym: {"company": None, "origin": "watchlist", "label": label}
+        for sym, label in watch_symbols_without_company(db).items()
+        if sym not in followed
+    }
+    followed = {**followed, **orphans}
     if scope == "watchlist":
         followed = {t: v for t, v in followed.items() if v["origin"] == "watchlist"}
     cutoff = (now or datetime.now(UTC)) - STALE_AFTER
@@ -411,7 +437,7 @@ def followed_calendar(
     events: list[dict[str, Any]] = []
     covered: set[str] = set()
     for ticker, group in by_ticker.items():
-        company = followed[ticker]["company"]
+        company = followed[ticker]["company"]  # None si el simbolo no tiene ficha Company
         upcoming = [r for r in group if r.event_date >= today]
         past = [r for r in group if r.event_date < today]
         # Futuro: la manual (empresa) gana, si no la mas proxima. Historia: solo la ultima ya ocurrida;
@@ -429,8 +455,9 @@ def followed_calendar(
         for chosen in chosen_rows:
             events.append({
                 "ticker": ticker,
-                "company": company.name,
-                "exchange": company.exchange,
+                "company": company.name if company is not None else (followed[ticker].get("label") or ticker),
+                "exchange": company.exchange if company is not None else None,
+                "company_missing": company is None,
                 "origin": followed[ticker]["origin"],
                 "date": chosen.event_date.isoformat(),
                 "session": chosen.session,
@@ -449,6 +476,8 @@ def followed_calendar(
         "desde": desde.isoformat(), "hasta": hasta.isoformat(),
         "followed_count": len(followed), "count": len(events),
         "days": [{"date": d, "events": evs} for d, evs in days.items()],
+        # Simbolos seguidos sin ficha Company (no hay stub: el calendario no sabe su bolsa ni el refresco los consulta).
+        "without_company": sorted(t for t in followed if followed[t]["company"] is None),
         "without_date_in_range": sorted(set(followed) - covered),
         # Subconjunto de lo anterior: tenia fecha futura, pero el dato no se renueva desde hace mas de STALE_AFTER.
         "stale_date_in_range": sorted((set(followed) - covered) & stale_future),
