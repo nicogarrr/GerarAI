@@ -456,3 +456,48 @@ def test_unreported_facts_are_excluded():
     inputs = flags["tata_accruals"]["inputs"]
     assert inputs["net_income"]["fiscal_year"] == 2024
     engine.dispose()
+
+
+def test_incremental_roic_sin_datos_tax_declares_exact_label_formula_and_threshold():
+    """Pin del flag incremental_roic sin_datos (tipo impositivo no positivo):
+    el texto que ve el usuario (etiqueta, formula, missing) y el umbral son
+    contrato del API; una capitalizacion o texto distinto es un cambio real."""
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=80, ocf_t=100, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    # Resultado antes de impuestos negativo en 2024 -> NOPAT no computable.
+    db.query(FinancialFact).filter_by(metric="income_before_tax", fiscal_year=2024).update(
+        {"value": Decimal("-5")}
+    )
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    flag = flags["incremental_roic"]
+    assert flag["status"] == "sin_datos"
+    assert flag["value"] is None
+    assert flag["label"] == "ROIC incremental"
+    assert flag["formula"] == "(NOPATt - NOPATt-1) / (capital invertido t - t-1)"
+    assert flag["missing_inputs"] == ["tipo impositivo efectivo positivo en ambos ejercicios"]
+    assert flag["threshold"] == 0.0
+    engine.dispose()
+
+
+def test_incremental_roic_no_aplica_when_invested_capital_does_not_grow():
+    """Pin de la rama no_aplica: capital invertido sin crecer -> el incremental
+    no aplica, con detail y umbral declarados y valor None (nunca un 0 falso)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=80, ocf_t=100, ta_t=1200, ni_prev=70, ocf_prev=90, ta_prev=1100)
+    # IC 2024 = 100+500-100 = 500 <= IC 2023 = 550+350-100 = 800.
+    db.query(FinancialFact).filter_by(metric="total_equity", fiscal_year=2024).update(
+        {"value": Decimal("100")}
+    )
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    flag = flags["incremental_roic"]
+    assert flag["status"] == "no_aplica"
+    assert flag["value"] is None
+    assert flag["label"] == "ROIC incremental"
+    assert flag["formula"] == "(NOPATt - NOPATt-1) / (capital invertido t - t-1)"
+    assert flag["threshold"] == 0.0
+    assert flag["detail"] == "El capital invertido no crecio: el incremental no aplica."
+    engine.dispose()
