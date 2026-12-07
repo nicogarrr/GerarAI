@@ -4,6 +4,7 @@ Cuenta solo la ultima version PUBLICADA de cada empresa con su ultima
 auditoria; una publicada sin auditoria se cuenta aparte, nunca como limpia.
 """
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -236,4 +237,88 @@ def test_veracity_summary_route():
     assert payload["published_theses"] == 4
     assert payload["theses_zero_unsupported"] == 1
     assert payload["unaudited_theses"] == 1
+    engine.dispose()
+
+
+def test_summary_fails_closed_without_tenant_in_production(monkeypatch):
+    """Sin contexto de tenant y con produccion activa, el agregado levanta en
+    vez de mezclar tenants (medido sin el filtro: unsupported 7 vs 2,
+    coverage 35,3 vs 60,3 - el agregado mezclado era mentira)."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "app.core.tenancy.get_settings",
+        lambda: SimpleNamespace(research_auth_required=False, is_production=True),
+    )
+    engine, db = _db_with_rows()
+    assert "tenant_id" not in db.info
+    with pytest.raises(RuntimeError, match="Tenant context is required"):
+        published_veracity_summary(db)
+    engine.dispose()
+
+
+def test_summary_audit_tiebreak_uses_highest_id_on_same_created_at():
+    """Dos auditorias con EL MISMO created_at para la ultima publicada: gana
+    la de id mayor (desempate determinista desc(created_at), desc(id))."""
+    from datetime import UTC, datetime
+
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    db = sessionmaker(engine)()
+    db.add(Tenant(id=1, external_id="t"))
+    company = Company(
+        ticker="AAA",
+        name="AAA",
+        exchange="NASDAQ",
+        currency="USD",
+        company_type="holding",
+        valuation_model="unassigned",
+    )
+    db.add(company)
+    db.flush()
+    thesis = ThesisVersion(
+        tenant_id=1,
+        company_id=company.id,
+        version=1,
+        status="published",
+        thesis_markdown="x",
+        executive_summary="x",
+    )
+    db.add(thesis)
+    db.flush()
+    stamp = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    db.add(
+        SourceAudit(
+            tenant_id=1,
+            thesis_version_id=thesis.id,
+            passed=True,
+            source_coverage_score=50,
+            unsupported_claims=["vieja"],
+            weak_claims=[],
+            data_conflicts=[],
+            required_fixes=[],
+            created_at=stamp,
+        )
+    )
+    db.add(
+        SourceAudit(
+            tenant_id=1,
+            thesis_version_id=thesis.id,
+            passed=True,
+            source_coverage_score=90,
+            unsupported_claims=[],
+            weak_claims=[],
+            data_conflicts=[],
+            required_fixes=[],
+            created_at=stamp,
+        )
+    )
+    db.commit()
+    db.info["tenant_id"] = 1
+    summary = published_veracity_summary(db)
+    assert summary["theses_zero_unsupported"] == 1  # gana la de id mayor (limpia)
+    assert summary["unsupported_claims_total"] == 0
+    assert summary["coverage_mean"] == 90.0
     engine.dispose()

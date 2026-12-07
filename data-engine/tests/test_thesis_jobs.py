@@ -1295,3 +1295,33 @@ def test_autopublicacion_se_omite_si_no_se_puede_leer_la_version_previa(monkeypa
 
 def test_fallo_de_la_autopublicacion_no_rompe_el_run(monkeypatch):
     assert _run_with_autopublish_spy(monkeypatch, {"universe_sweep": True}, "AMZN", spy_raises=True) == ([21], "succeeded")
+
+
+def test_redispatch_delay_literal_ladder_and_cap():
+    """Escalera del backoff con valores LITERALES: 5m, 10, 20, 40 y tope 80m
+    desde count=4 (pin del comentario medido en prod, no de la formula)."""
+    assert jobs._redispatch_delay(0) == timedelta(minutes=5)
+    assert jobs._redispatch_delay(1) == timedelta(minutes=10)
+    assert jobs._redispatch_delay(2) == timedelta(minutes=20)
+    assert jobs._redispatch_delay(3) == timedelta(minutes=40)
+    assert jobs._redispatch_delay(4) == timedelta(minutes=80)
+    assert jobs._redispatch_delay(5) == timedelta(minutes=80)
+    assert jobs._redispatch_delay(100) == timedelta(minutes=80)
+
+
+def test_reconciler_cap_is_literal_24_and_stamps_finished_at(monkeypatch):
+    """El cap es 24 LITERAL (no la constante simbolica): con 23 reenvios
+    sellados aun se reenvia; con 24 el run pasa a failed con finished_at
+    puesto (sin finished_at el run quedaria 'failed' pero abierto)."""
+    sent = []
+    run, _ = _enqueue_without_dispatch(monkeypatch, send=sent.append)
+    _age_run(run.id, minutes_ago=1000, redispatch_count=23)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 1
+    _age_run(run.id, minutes_ago=1000, redispatch_count=24)
+    assert jobs.reconcile_thesis_dispatches() == {"redispatched": 0, "dispatch_failed": 0}
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "failed"
+        assert stored.error_class == "RedispatchCapReached"
+        assert stored.finished_at is not None
+    assert len(sent) == 2  # alta + un reenvio (el del count=23); el de 24 no sale
