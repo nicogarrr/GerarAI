@@ -15,7 +15,32 @@
 /** Tipo de material enlazado. Cuatro cosas distintas: no se mezclan ni se infieren unas de otras. */
 export type IrAssetKind = 'presentacion' | 'webcast' | 'directo' | 'grabacion' | 'transcripcion';
 /** Enlace directo verificado a un archivo del evento; `source` es la pagina oficial donde se anuncia. */
-export type IrAsset = { kind: IrAssetKind; url: string; source: string };
+export type IrAsset = {
+    kind: IrAssetKind;
+    url: string;
+    source: string;
+    /** AAAA-MM-DD, EXCLUSIVO: desde ese dia el enlace deja de mostrarse. Solo para materiales que la propia
+     *  fuente declara con caducidad (p. ej. replay disponible N dias). Sin campo = sin caducidad conocida. */
+    expires?: string;
+};
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Dia local AAAA-MM-DD de ``now`` (los cortes de caducidad son fechas de calendario, no instantes). */
+export function isoDayOf(now: Date): string {
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+/** Vigente: sin ``expires`` o con ``expires`` posterior a ``today``. Un ``expires`` mal formado cuenta como
+ *  caducado (fail-closed: nunca se enlaza algo cuya caducidad no se puede leer). */
+export function isAssetActive(asset: IrAsset, today: string): boolean {
+    if (asset.expires === undefined) return true;
+    if (!ISO_DAY.test(asset.expires)) return false;
+    return today < asset.expires;
+}
 /** Clave i18n de la etiqueta de la seccion (calendar.earnings.irLabels.*): el texto vive en lib/i18n/messages. */
 export type IrSectionLabelKey =
     | 'investorEvents'
@@ -71,6 +96,10 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'presentacion', url: 'https://bn.brookfield.com/sites/brookfield-bn-v2/files/Brookfield-BN-IR-V2/2026/Q3/2026-q3-bn-supplemental.pdf', source: 'https://bn.brookfield.com/events/bn-q3-2026-conference-call-webcast' },
                     { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/a5qsvhzs', source: 'https://bn.brookfield.com/events-news/events-financial-calendar' },
+                    // La pagina del evento dice: "Replay of the event is available on the above webcast link for 90 days."
+                    // Leido el 2026-12-07. Caducidad = fecha del evento + 90 dias (2027-02-10, exclusivo): la pagina no
+                    // dice desde cuando cuentan los 90 dias, asi que es una estimacion; se retira ese dia.
+                    { kind: 'grabacion', url: 'https://edge.media-server.com/mmc/p/a5qsvhzs', source: 'https://bn.brookfield.com/events/bn-q3-2026-conference-call-webcast', expires: '2027-02-10' },
                 ],
             },
             {
@@ -628,12 +657,12 @@ export type IrLinks = {
     verifiedOn: string;
 };
 
-export function irLinksFor(ticker: string, eventDate: string): IrLinks | null {
+export function irLinksFor(ticker: string, eventDate: string, today: string = isoDayOf(new Date())): IrLinks | null {
     const entry = IR_REGISTRY[ticker.toUpperCase()];
     if (!entry) return null;
     const page = entry.events.find((e) => e.date === eventDate);
     return {
-        eventPage: page ? { url: page.url, period: page.period, assets: page.assets ?? [] } : null,
+        eventPage: page ? { url: page.url, period: page.period, assets: (page.assets ?? []).filter((a) => isAssetActive(a, today)) } : null,
         section: entry.section,
         verifiedOn: entry.verifiedOn,
     };
@@ -641,8 +670,12 @@ export function irLinksFor(ticker: string, eventDate: string): IrLinks | null {
 
 /** Directo oficial verificado del evento: kind 'directo' o, en su defecto, 'webcast'.
  *  Misma regla que el registro: fecha exacta o nada; sin entrada verificada no hay enlace. */
-export function irLiveAssetFor(ticker: string, eventDate: string): { asset: IrAsset; verifiedOn: string } | null {
-    const links = irLinksFor(ticker, eventDate);
+export function irLiveAssetFor(
+    ticker: string,
+    eventDate: string,
+    today: string = isoDayOf(new Date()),
+): { asset: IrAsset; verifiedOn: string } | null {
+    const links = irLinksFor(ticker, eventDate, today);
     if (!links) return null;
     const assets = links.eventPage?.assets ?? [];
     const asset = assets.find((a) => a.kind === 'directo') ?? assets.find((a) => a.kind === 'webcast');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { IR_REGISTRY, irLinksFor, irLiveAssetFor, type IrAssetKind, type IrSectionLabelKey } from '@/lib/ir-registry';
+import { IR_REGISTRY, irLinksFor, irLiveAssetFor, isAssetActive, isoDayOf, type IrAsset, type IrAssetKind, type IrSectionLabelKey } from '@/lib/ir-registry';
 
 const ASSET_KINDS: readonly IrAssetKind[] = ['presentacion', 'webcast', 'directo', 'grabacion', 'transcripcion'];
 const SECTION_LABEL_KEYS: readonly IrSectionLabelKey[] = [
@@ -202,9 +202,10 @@ describe('irLinksFor', () => {
         }
     });
 
-    it('BN enlaza presentacion y webcast del T3 2026 solo ese dia', () => {
-        const exact = irLinksFor('BN', '2026-11-12');
-        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast']);
+    it('BN enlaza presentacion, webcast y (con caducidad) grabacion del T3 2026 solo ese dia', () => {
+        const exact = irLinksFor('BN', '2026-11-12', '2026-12-07');
+        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast', 'grabacion']);
+        expect(irLinksFor('BN', '2026-11-12', '2027-02-10')?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast']);
         expect(irLiveAssetFor('BN', '2026-11-12')?.asset.url).toContain('edge.media-server.com');
         expect(irLinksFor('BN', '2026-11-13')?.eventPage).toBeNull();
     });
@@ -258,5 +259,48 @@ describe('irLinksFor', () => {
         expect(live?.asset.kind).toBe('webcast');
         expect(live?.asset.url).toBe('https://www.alibabagroup.com/en/ir/earnings');
         expect(irLiveAssetFor('BABA', '2026-11-20')).toBeNull();
+    });
+});
+
+describe('caducidad de assets (campo expires)', () => {
+    const base: IrAsset = { kind: 'grabacion', url: 'https://x.test/r', source: 'https://x.test/s' };
+    it('sin expires: vigente; con expires: vigente hasta el dia anterior, caducado ese dia (exclusivo)', () => {
+        expect(isAssetActive(base, '2099-01-01')).toBe(true);
+        expect(isAssetActive({ ...base, expires: '2027-02-10' }, '2027-02-09')).toBe(true);
+        expect(isAssetActive({ ...base, expires: '2027-02-10' }, '2027-02-10')).toBe(false);
+        expect(isAssetActive({ ...base, expires: '2027-02-10' }, '2027-02-11')).toBe(false);
+    });
+    it('expires mal formado: caducado (fail-closed)', () => {
+        for (const bad of ['', '10/02/2027', '2027-2-10', 'mañana']) {
+            expect(isAssetActive({ ...base, expires: bad }, '2026-01-01'), bad).toBe(false);
+        }
+    });
+    it('isoDayOf usa el dia local con ceros a la izquierda', () => {
+        expect(isoDayOf(new Date(2027, 0, 5, 23, 59))).toBe('2027-01-05');
+        expect(isoDayOf(new Date(2026, 11, 31, 0, 0))).toBe('2026-12-31');
+    });
+    it('BN T3 2026: la grabacion (replay del webcast, 90 dias) se muestra hasta 2027-02-09 y se retira el 2027-02-10', () => {
+        const kinds = (today: string) => irLinksFor('BN', '2026-11-12', today)?.eventPage?.assets.map((a) => a.kind) ?? [];
+        expect(kinds('2026-12-07')).toContain('grabacion');
+        expect(kinds('2027-02-09')).toContain('grabacion');
+        expect(kinds('2027-02-10')).not.toContain('grabacion');
+        expect(kinds('2027-02-10')).toContain('webcast');
+        const rec = irLinksFor('BN', '2026-11-12', '2026-12-07')?.eventPage?.assets.find((a) => a.kind === 'grabacion');
+        expect(rec?.url).toBe(irLinksFor('BN', '2026-11-12', '2026-12-07')?.eventPage?.assets.find((a) => a.kind === 'webcast')?.url);
+        expect(rec?.source).toBe('https://bn.brookfield.com/events/bn-q3-2026-conference-call-webcast');
+    });
+    it('irLiveAssetFor respeta la caducidad de un directo caducado', () => {
+        expect(irLiveAssetFor('BN', '2026-11-12', '2026-12-07')?.asset.kind).toBe('webcast');
+    });
+    it('todo expires del registro es ISO y posterior a la fecha de su evento', () => {
+        for (const [ticker, entry] of Object.entries(IR_REGISTRY)) {
+            for (const ev of entry.events) {
+                for (const a of ev.assets ?? []) {
+                    if (a.expires === undefined) continue;
+                    expect(a.expires, ticker).toMatch(ISO_DATE);
+                    expect(a.expires > ev.date, `${ticker} ${ev.date}`).toBe(true);
+                }
+            }
+        }
     });
 });
