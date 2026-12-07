@@ -49,6 +49,25 @@ describe('proxy /api/moat/ranking', () => {
     expect(url).toContain('format=csv');
   });
 
+  it('el fetch al backend recibe las cabeceras firmadas de identidad Research OS', async () => {
+    fetchMock.mockResolvedValue(
+      new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+    await GET(new Request('http://localhost/api/moat/ranking') as never);
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.headers).toEqual({ 'x-research-identity': 'signed' });
+  });
+
+  it.each([500, 401])('upstream %i se propaga como error, nunca pasa con cuerpo', async (status) => {
+    fetchMock.mockResolvedValue(
+      new Response('{"detail":"boom"}', { status, headers: { 'Content-Type': 'application/json' } }),
+    );
+    const res = await GET(new Request('http://localhost/api/moat/ranking') as never);
+    expect(res.status).toBe(status);
+    const body = (await res.json()) as { detail: string };
+    expect(body.detail).toContain(`Moat ranking failed (${status})`);
+  });
+
   it('sin format: pide JSON y propaga filtros sector y min_confidence', async () => {
     fetchMock.mockResolvedValue(
       new Response('{"evaluated":[]}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
