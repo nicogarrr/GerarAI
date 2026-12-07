@@ -292,3 +292,89 @@ def test_followed_calendar_manual_wins_per_side_and_default_horizon_unchanged():
     finally:
         db.rollback()
         db.close()
+
+
+def test_followed_calendar_same_day_rows_prefer_the_one_with_session_not_row_order():
+    """Prod tiene filas duplicadas ticker/fecha: nasdaq+yahoo (con session) y yahoo solo (sin session).
+    El calendario muestra UNA fila por lado, y debe ser la que tiene session aunque la otra se insertara antes."""
+    from datetime import UTC, datetime, timedelta
+
+    init_db()
+    db = SessionLocal()
+    try:
+        n = _tenant_with_watch(db, ["ZSA", "ZSB", "ZSC"])
+        now = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
+        fresh = now - timedelta(hours=1)
+        old = now - timedelta(days=9)
+        # ZSA futuro: la fila SIN session se inserta primero (id menor) y su source ordena antes (el orden del empate no es un criterio).
+        db.add(EarningsDate(ticker=n["ZSA"], event_date=date(2026, 11, 12), source="aaa-sin-session",
+                            source_label="Yahoo", confirmed=True, fetched_at=fresh))
+        db.add(EarningsDate(ticker=n["ZSA"], event_date=date(2026, 11, 12), source="zzz-con-session",
+                            source_label="N+Y", session="pre_market", fiscal_label="Sep/2026", confirmed=True,
+                            fetched_at=fresh))
+        # ZSB pasado confirmado, mismo caso.
+        db.add(EarningsDate(ticker=n["ZSB"], event_date=date(2026, 11, 5), source="aaa-sin-session",
+                            source_label="Yahoo", confirmed=True, fetched_at=old))
+        db.add(EarningsDate(ticker=n["ZSB"], event_date=date(2026, 11, 5), source="zzz-con-session",
+                            source_label="N+Y", session="after_market", confirmed=True, fetched_at=old))
+        # ZSC: una manual gana a todo (regla existente), aunque otra tenga session.
+        db.add(EarningsDate(ticker=n["ZSC"], event_date=date(2026, 11, 12), source="nasdaq+yahoo",
+                            source_label="N+Y", session="pre_market", confirmed=True, fetched_at=fresh))
+        db.add(EarningsDate(ticker=n["ZSC"], event_date=date(2026, 11, 12), source="manual",
+                            source_label="Comunicado", confirmed=True, fetched_at=fresh))
+        db.commit()
+        cal = followed_calendar(db, date(2026, 11, 1), date(2026, 12, 31), now=now)
+        events = [e for d in cal["days"] for e in d["events"]]
+        rows = {(e["ticker"], e["date"]): e for e in events}
+        assert len(events) == len(rows) == 3  # sin duplicados ticker/fecha
+        a = rows[(n["ZSA"], "2026-11-12")]
+        assert (a["session"], a["fiscal_label"], a["source_key"]) == ("pre_market", "Sep/2026", "zzz-con-session")
+        b = rows[(n["ZSB"], "2026-11-05")]
+        assert (b["session"], b["source_key"]) == ("after_market", "zzz-con-session")
+        assert rows[(n["ZSC"], "2026-11-12")]["source_key"] == "manual"
+    finally:
+        db.rollback()
+        db.close()
+
+
+def test_followed_calendar_same_day_tie_breaks_and_never_crosses_dates():
+    from datetime import UTC, datetime, timedelta
+
+    init_db()
+    db = SessionLocal()
+    try:
+        n = _tenant_with_watch(db, ["ZTA", "ZTB", "ZTC", "ZTD"])
+        now = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
+        fresh = now - timedelta(hours=1)
+        old = now - timedelta(days=9)
+
+        def add(t, d, src, **kw):
+            kw.setdefault("confirmed", True)
+            kw.setdefault("fetched_at", fresh)
+            db.add(EarningsDate(ticker=n[t], event_date=d, source=src, source_label=src, **kw))
+
+        # Ambas con session: gana la que ademas trae fiscal_label.
+        add("ZTA", date(2026, 11, 12), "aaa", session="pre_market")
+        add("ZTA", date(2026, 11, 12), "zzz", session="pre_market", fiscal_label="Sep/2026")
+        # Empate total: gana el id menor (la primera insertada), no el orden alfabetico del source.
+        add("ZTB", date(2026, 11, 12), "zzz", session="pre_market")
+        add("ZTB", date(2026, 11, 12), "aaa", session="pre_market")
+        # Fechas distintas: la mas proxima manda aunque la posterior traiga session (no se mezcla entre dias).
+        add("ZTC", date(2026, 11, 12), "aaa")
+        add("ZTC", date(2026, 11, 20), "zzz", session="pre_market")
+        # Pasado, mismo dia: la manual gana a la que tiene session.
+        add("ZTD", date(2026, 11, 5), "nasdaq+yahoo", session="after_market", fetched_at=old)
+        add("ZTD", date(2026, 11, 5), "manual")
+        db.commit()
+        cal = followed_calendar(db, date(2026, 11, 1), date(2026, 12, 31), now=now)
+        rows = {}
+        for d in cal["days"]:
+            for e in d["events"]:
+                rows.setdefault(e["ticker"], []).append(e)
+        assert [(e["date"], e["source_key"]) for e in rows[n["ZTA"]]] == [("2026-11-12", "zzz")]
+        assert [(e["date"], e["source_key"]) for e in rows[n["ZTB"]]] == [("2026-11-12", "zzz")]
+        assert [(e["date"], e["source_key"], e["session"]) for e in rows[n["ZTC"]]] == [("2026-11-12", "aaa", None)]
+        assert [(e["date"], e["source_key"]) for e in rows[n["ZTD"]]] == [("2026-11-05", "manual")]
+    finally:
+        db.rollback()
+        db.close()
