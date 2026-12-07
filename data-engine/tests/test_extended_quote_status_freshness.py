@@ -64,20 +64,38 @@ def test_lunes_mercado_cerrado_dato_viejo_no_es_retraso(now):
     assert q.timestamp == FRIDAY_LAST and q.price is not None
 
 
-@pytest.mark.parametrize(
-    ("session", "now"),
-    [
-        ("pre", _et(7, 4, 5)),
-        ("pre", _et(7, 8)),
-        ("regular", _et(7, 9, 35)),
-        ("regular", _et(7, 10, 30)),
-        ("post", _et(7, 16, 30)),
-    ],
-)
-def test_mercado_abierto_sin_barra_nueva_si_es_retrasado(session, now):
+@pytest.mark.parametrize("now", [_et(7, 9, 35), _et(7, 10, 30)])
+def test_regular_sin_barra_nueva_si_es_retrasado(now):
     q = parse_extended_chart("AAPL", _monday_node(), now)
-    assert q.session == session and q.status == "retrasado"
+    assert q.session == "regular" and q.status == "retrasado"
     assert q.timestamp == FRIDAY_LAST  # nunca se promueve a precio en vivo ni se cambia su hora
+
+
+@pytest.mark.parametrize(
+    ("session", "now"), [("pre", _et(7, 4, 5)), ("pre", _et(7, 8)), ("post", _et(7, 16, 30))]
+)
+def test_pre_post_sin_barra_nueva_no_se_marca_retrasado_por_edad(session, now):
+    # Medido en prod: valores poco liquidos pasan >20 min sin operar con el feed al dia.
+    q = parse_extended_chart("AAPL", _monday_node(), now)
+    assert q.session == session and q.status == "available"
+    assert q.timestamp == FRIDAY_LAST and now - q.timestamp > 20 * 60  # la edad real sigue visible
+
+
+def test_pre_con_barra_de_hace_una_hora_misma_sesion_available_y_hora_real():
+    node = _monday_node()
+    node["timestamp"].append(_et(7, 5, 0))
+    for key in node["indicators"]["quote"][0]:
+        node["indicators"]["quote"][0][key].append(301.0)
+    q = parse_extended_chart("AAPL", node, _et(7, 6, 0))
+    assert q.session == "pre" and q.price_session == "pre" and q.price == 301.0
+    assert q.timestamp == _et(7, 5, 0) and q.status == "available"
+
+
+def test_post_con_retraso_declarado_si_marca_retrasado():
+    node = _monday_node()
+    node["meta"]["exchangeDataDelayedBy"] = 900
+    q = parse_extended_chart("AAPL", node, _et(7, 16, 30))
+    assert q.session == "post" and q.status == "retrasado"
 
 
 def test_retraso_declarado_por_el_exchange_con_mercado_cerrado_no_marca_retrasado():
