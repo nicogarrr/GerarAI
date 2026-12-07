@@ -1,4 +1,7 @@
 """Capa editorial, no evidencia ni puntuacion. No fuerza categorias ambiguas."""
+
+from app.services.moat_subtype_taxonomy import editorial_subtypes
+
 NICO_MOAT_TYPES = {
     "real_product": "Diferenciación real de producto",
     "perceived_product": "Diferenciación percibida",
@@ -37,4 +40,4 @@ def classify_result(result: dict) -> dict:
         "mapping": MAPPING,
         "unclassified": ["network_effects", "distribution", "data", "ecosystem", "process_advantage"],
     }
-    return result
+    return editorial_subtypes(result)
