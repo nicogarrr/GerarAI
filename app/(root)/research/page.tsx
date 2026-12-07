@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { cachedClassification } from '@/lib/research/classification-cache';
-import { classificationCacheScope, classificationMode, visibleNeedsFullSnapshot, type ClassificationMode } from '@/lib/research/classification-source';
+import { classificationCacheScope, classificationMode, visibleNeedsFullSnapshot } from '@/lib/research/classification-source';
 import { classificationBlocksRender } from '@/lib/research/classification-gate';
 import { afterGate } from '@/lib/research/after-gate';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -15,7 +15,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FileSearch } from 'lucide-react';
 
-import { getResearchCompanySnapshots, getResearchCompanySnapshotsLean, getResearchDashboard, getResearchPortfolioPositions } from '@/lib/actions/research.actions';
+import { getResearchCompanySnapshots, getResearchCompanySnapshotsLean, getResearchDashboard, getResearchPortfolioPositions, type ResearchCompanySnapshotLean } from '@/lib/actions/research.actions';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { portfolioMembership } from '@/lib/research/portfolio-membership';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
@@ -35,6 +35,7 @@ import { Panel } from '@/components/ui/panel';
 import { sectorIndustryLine } from '@/lib/labels';
 import { sortCompaniesByRelevance } from '@/lib/research/relevance';
 import { fetchInBatches } from '@/lib/research/snapshots';
+import { mergeSnapshotBatches } from '@/lib/research/load-snapshots';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import {
     researchIndexCoverage,
@@ -149,41 +150,32 @@ function ratingLabel(value: string | null | undefined, t: TranslateFn): string {
  * conservan su detalle. `missing` (ticker sin company en el registro) también
  * se declara no legible, nunca se fabrica un snapshot vacío.
  */
-async function loadSnapshots(tickers: string[], mode: ClassificationMode = 'full'): Promise<{
+async function loadSnapshots(tickers: string[]): Promise<{
     snapshots: Record<string, CompanySnapshot>;
     unreadable: Set<string>;
 }> {
     const unique = [...new Set(tickers.map(normalizeTicker).filter(Boolean))];
-    // lean: solo tesis/valoración/modelo (clasificar). Sus snapshots NO llevan
-    // research_health ni counts: nunca se pintan, las tarjetas piden el completo.
-    const fetchBatch = mode === 'lean'
-        ? (batch: string[]) => getResearchCompanySnapshotsLean(batch) as unknown as ReturnType<typeof getResearchCompanySnapshots>
-        : (batch: string[]) => getResearchCompanySnapshots(batch);
-    const batches = await fetchInBatches(unique, SNAPSHOT_BATCH_SIZE, fetchBatch);
-    const snapshots: Record<string, CompanySnapshot> = {};
-    const unreadable = new Set<string>();
-    batches.forEach((part, index) => {
-        const batchTickers = unique.slice(
-            index * SNAPSHOT_BATCH_SIZE,
-            (index + 1) * SNAPSHOT_BATCH_SIZE,
-        );
-        if (part === null) {
-            batchTickers.forEach((ticker) => unreadable.add(ticker));
-            return;
-        }
-        for (const [ticker, snapshot] of Object.entries(part.snapshots)) {
-            snapshots[normalizeTicker(ticker)] = snapshot;
-        }
-        (part.missing ?? [])
-            .filter((ticker): ticker is string => Boolean(ticker))
-            .forEach((ticker) => unreadable.add(normalizeTicker(ticker)));
-    });
-    return { snapshots, unreadable };
+    const batches = await fetchInBatches(unique, SNAPSHOT_BATCH_SIZE, (batch) => getResearchCompanySnapshots(batch));
+    return mergeSnapshotBatches(unique, SNAPSHOT_BATCH_SIZE, batches, normalizeTicker);
+}
+
+/**
+ * Igual que loadSnapshots pero con el endpoint lean: solo tesis, valoración y
+ * modelo (clasificar). Sus snapshots NO llevan research_health ni conteos:
+ * tienen su propio tipo y nunca se pintan; las tarjetas piden el completo.
+ */
+async function loadSnapshotsLean(tickers: string[]): Promise<{
+    snapshots: Record<string, ResearchCompanySnapshotLean>;
+    unreadable: Set<string>;
+}> {
+    const unique = [...new Set(tickers.map(normalizeTicker).filter(Boolean))];
+    const batches = await fetchInBatches(unique, SNAPSHOT_BATCH_SIZE, (batch) => getResearchCompanySnapshotsLean(batch));
+    return mergeSnapshotBatches(unique, SNAPSHOT_BATCH_SIZE, batches, normalizeTicker);
 }
 
 function buildRow(
     company: Company,
-    snapshot: CompanySnapshot | null,
+    snapshot: CompanySnapshot | ResearchCompanySnapshotLean | null,
     unreadable: boolean,
     hasThesis: boolean,
     relevance: number,
@@ -231,7 +223,8 @@ function buildRow(
     const margin = researchIndexMargin(snapshot as ResearchIndexSnapshot);
     return {
         ...base,
-        snapshot,
+        // Solo el snapshot completo se pinta: el lean (sin research_health) clasifica y no entra en tarjetas.
+        snapshot: 'research_health' in snapshot ? snapshot : null,
         unreadable: false,
         reason: reasonValue === 'valuable' ? null : reasonValue,
         margin,
@@ -406,7 +399,7 @@ function CompanyGrid({
     );
 }
 
-type Classification = { snapshots: Record<string, CompanySnapshot>; unreadable: Set<string> };
+type Classification = { snapshots: Record<string, CompanySnapshot | ResearchCompanySnapshotLean>; unreadable: Set<string> };
 
 function deriveValuable(thesisCompanies: Company[], classification: Classification) {
     const valuableTickers = new Set<string>();
@@ -568,7 +561,7 @@ async function ResearchIndexSection({
                   const classifyTickers = thesisCompanies.map((company) => company.ticker);
                   const { id: classifyUserId } = await requireAuthenticatedUser();
                   // Cache 60 s por usuario (lib/research/classification-cache.ts): contador/filtro «valorables».
-                  return cachedClassification(classificationCacheScope(classifyUserId, classifyMode), classifyTickers.map(normalizeTicker), () => loadSnapshots(classifyTickers, classifyMode));
+                  return cachedClassification(classificationCacheScope(classifyUserId, classifyMode), classifyTickers.map(normalizeTicker), () => (classifyMode === 'lean' ? loadSnapshotsLean(classifyTickers) : loadSnapshots(classifyTickers)));
               })
             : Promise.resolve(emptyClassification);
     // Bloquea solo si el resultado visible depende de ella (scope valuable u orden por snapshot);
