@@ -169,3 +169,19 @@ def test_historia_acotada_a_250_sesiones():
     rows = _history(400, last_volume=100, last_close=None)
     out = relative_volume(rows, today=TODAY)
     assert out.status == "ok" and out.ratio_p90 == 1.0
+
+
+def test_ratio_igual_al_umbral_cuenta_como_alto():
+    out = relative_volume(
+        _history(WINDOW + MIN_RATIOS_FOR_P90 + 5, last_volume=100, last_close=None), today=TODAY
+    )
+    assert out.ratio == 1.0 and out.ratio_p90 == 1.0 and out.high_volume is True
+
+
+def test_la_historia_cuenta_hasta_250_sesiones():
+    # Picos en el tramo entre 100 y 250 sesiones atras: cuentan para el p90.
+    inside = [100] * 50 + [100, 400] * 75 + [100] * 100 + [100]
+    assert relative_volume(_rows(inside), today=TODAY).ratio_p90 == 1.6
+    # Picos mas viejos que 250 sesiones: no cuentan.
+    outside = [100, 400] * 50 + [100] * 300 + [100]
+    assert relative_volume(_rows(outside), today=TODAY).ratio_p90 == 1.0
