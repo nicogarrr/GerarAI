@@ -1807,9 +1807,11 @@ def test_comparables_ok_sin_source_fact_ids_no_es_muestra(monkeypatch):
     engine.dispose()
 
 
-def test_comparables_filas_ordenadas_por_ticker():
+def test_comparables_filas_ordenadas_por_ticker(monkeypatch):
     # Reserva A2 de #7033: la tabla sale ordenada por ticker (sorted), con
-    # independencia del orden en que el selector devuelve los pares.
+    # independencia del orden en que el selector devuelve los pares. El
+    # selector se fuerza a devolver el orden invertido: sin el sorted de la
+    # salida la tabla saldria PZ, PM, PA.
     engine, db = _make_db()
     target = _company()
     db.add(target)
@@ -1818,6 +1820,17 @@ def test_comparables_filas_ordenadas_por_ticker():
     for ticker in ("PZ", "PA", "PM"):
         peer = _peer_company(db, ticker)
         _seed_peer_facts(db, peer)
+
+    from app.services.peer_comparison_service import PeerComparisonService
+
+    real_compare = PeerComparisonService.compare
+
+    def reversed_compare(self, db_, company, limit=6, metrics=None):
+        result = real_compare(self, db_, company, limit=limit, metrics=metrics)
+        result["companies"] = list(reversed(result["companies"]))
+        return result
+
+    monkeypatch.setattr(PeerComparisonService, "compare", reversed_compare)
     md = ThesisService()._comparables_markdown(db, target)
     filas = [line for line in md.splitlines() if line.startswith("| P")]
     assert [line.split("|")[1].strip() for line in filas] == ["PA", "PM", "PZ"]
