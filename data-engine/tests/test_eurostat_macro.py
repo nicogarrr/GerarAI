@@ -331,3 +331,18 @@ def test_cache_no_guarda_fallos_y_la_fecha_de_hoy_se_evalua_en_cada_llamada():
     assert len(calls) == 2  # el fallo anterior no quedo en cache
     late = asyncio.run(svc.get_eurostat_indicators(client, date(2027, 6, 1)))
     assert len(calls) == 2 and {i["estado"] for i in late["indicators"]} == {"desfasado"}  # cache + hoy nuevo
+
+
+def test_cache_caduca_a_las_6_horas_en_segundos_literales():
+    # Fija el TTL en 21600 s sin leer la constante: un TTL x100 no puede pasar.
+    calls: list[str] = []
+    now = [1000.0]
+    clock = lambda: now[0]  # noqa: E731
+    client = _cuenta(calls)
+    asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
+    now[0] += 21599
+    asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
+    assert len(calls) == 2
+    now[0] += 2  # 21601 s desde la carga
+    asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
+    assert len(calls) == 4
