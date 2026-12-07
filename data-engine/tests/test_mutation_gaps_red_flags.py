@@ -1207,3 +1207,17 @@ def test_dilution_uses_most_recent_consecutive_pair_not_oldest():
     assert flag["inputs"]["shares_diluted"]["fiscal_year"] == 2024
     assert flag["inputs"]["shares_diluted_prev"]["fiscal_year"] == 2023
     engine.dispose()
+
+
+def test_cash_backing_declares_only_the_truly_missing_metric():
+    """Mutante years_needed 1->2 en cash_backing: con beneficio presente un
+    ejercicio y caja ausente, el hueco declarado es SOLO operating_cash_flow;
+    con 2 declararia net_income ausente teniendolo (mentira en la declaracion)."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "net_income", 2024, 100)
+    db.commit()
+    flag = _flags(db, company)["cash_backing"]
+    assert flag["status"] == "sin_datos"
+    assert flag["missing_inputs"] == ["operating_cash_flow"]
+    engine.dispose()
