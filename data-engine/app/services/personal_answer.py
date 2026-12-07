@@ -128,10 +128,19 @@ _RISK = re.compile(
     r"\b(?:riesgos?|arriesgad\w*|expuest\w*|exposicion|concentrad\w*|concentracion|vulnerab\w*|"
     r"me preocupa\w*|drawdown|risk\w*)\b"
 )
-# «¿Dónde debería recortar posición?»: pregunta sobre la cartera y sus niveles DCA de recorte. Exige
-# además una palabra de cartera para no atrapar «recortar gastos» o «recorta la frase».
+# «¿Dónde debería recortar posición?»: pregunta sobre la cartera y sus niveles DCA de recorte.
+# Exige un anclaje financiero (posesión, cartera, zona de recorte, DCA, acciones, importe o %) o
+# «posición» con un verbo de decisión sobre la propia cartera (debería/debo/conviene/toca), y excluye
+# el recorte de imágenes y textos («recortar posiciones en una foto», «recorta la frase»).
 _TRIM = re.compile(r"\brecort\w*\b")
-_TRIM_SCOPE = re.compile(r"\b(?:posicion\w*|acciones|accion|cartera|zona de recorte|dca)\b")
+_TRIM_ANCHOR = re.compile(
+    r"\b(?:mi|mis|cartera|zona de recorte|dca|acciones|accion)\b|%|€|\b(?:eur|usd)\b"
+)
+_TRIM_DECISION = re.compile(r"\bposicion\w*\b.*\b(?:deberia|deberias|debo|conviene|toca)\b|\b(?:deberia|debo|conviene|toca)\b.*\bposicion\w*\b")
+_TRIM_NOT_FINANCIAL = re.compile(
+    r"\b(?:imagen\w*|foto\w*|fotograf\w*|documento\w*|texto\w*|photoshop|frase\w*|parrafo\w*|pdf|"
+    r"video\w*|pantalla|captura\w*|archivo\w*|pagina\w*|diapositiva\w*|audio|canci\w*)\b"
+)
 _PLAN = re.compile(r"\b(?:aportacion\w*|aportar|plan de inversion|mi plan|cuanto (?:aporto|invierto|meto))\b")
 _THESES = re.compile(r"\b(?:mis tesis|tesis (?:activas|abiertas|vigentes)|invalidacion|invalida\w*)\b")
 _PORTFOLIO = re.compile(
@@ -162,7 +171,11 @@ def detect_personal_intent(question: str) -> PersonalIntent | None:
         kind = "watchlist"
     elif (
         (_RISK.search(text) and (personal or _PORTFOLIO.search(text)))
-        or (_TRIM.search(text) and _TRIM_SCOPE.search(text))
+        or (
+            _TRIM.search(text)
+            and (_TRIM_ANCHOR.search(text) or _TRIM_DECISION.search(text))
+            and not _TRIM_NOT_FINANCIAL.search(text)
+        )
     ) and not concept:
         kind = "riesgo"
     elif _PLAN.search(text) and not concept:

@@ -65,3 +65,37 @@ def test_end_to_end_the_model_receives_the_portfolio(monkeypatch):
         seeded_session(), "¿dónde debería recortar posición?", "portfolio", None))
     assert r.llm_trace["path"] == "personal_context"
     assert seen and "ASTS" in seen[0]["user_data"]
+
+
+@pytest.mark.parametrize("q", [
+    "¿cómo recortar posiciones en una foto?",
+    "¿cómo recorto la posición de una imagen?",
+    "¿puedes recortar esta posición del texto?",
+    "¿qué posición recorto en el documento?",
+    "¿me ayudas a recortar posiciones en Photoshop?",
+    "recorta la frase anterior",
+    "¿qué posición debería recortar en Photoshop?",
+    "¿qué posición debería recortar de la imagen?",
+])
+def test_image_and_text_cropping_never_loads_the_portfolio(q):
+    assert detect_personal_intent(q) is None
+
+
+@pytest.mark.parametrize("q", [
+    "¿qué posición debería recortar en mi cartera?",
+    "¿cuánto debería recortar de mis acciones?",
+    "¿qué posiciones toca recortar?",
+    "¿conviene recortar alguna posición?",
+    "¿recorto mi posición en ASTS?",
+    "¿qué acciones recorto?",
+    "¿recorto alguna acción?",
+    "¿recorto la posición un 20 %?",
+    "¿recorto la posición de 500 €?",
+])
+def test_financial_variants_still_route(q):
+    intent = detect_personal_intent(q)
+    assert intent is not None and intent.kind == "riesgo"
+
+
+def test_exclusion_beats_a_financial_anchor():
+    assert detect_personal_intent("¿cuánto debería recortar la foto un 20 %?") is None
