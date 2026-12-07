@@ -371,6 +371,10 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
         expect(calls.find((c) => c.ticker === 'AMRZ')).toMatchObject({ event: '2026-10-28', call: { date: '2026-10-29' } });
         expect(calls.find((c) => c.ticker === 'FFH.TO')).toMatchObject({ event: '2026-11-03', call: { date: '2026-11-04' } });
     });
+    it('medianoche local: 00:30 en Nueva York (EDT) es 04:30Z y 00:00 en Madrid (CEST) es 22:00Z del dia anterior', () => {
+        expect(callInstantUtc(mk({ time: '00:30' }))).toBe('2026-08-10T04:30:00.000Z');
+        expect(callInstantUtc(mk({ time: '00:00', tz: 'Europe/Madrid' }))).toBe('2026-08-09T22:00:00.000Z');
+    });
     it('fail-closed: fecha imposible, hora mal formada, zona inexistente, hora de salto de DST o ambigua', () => {
         expect(callInstantUtc(mk({ date: '2026-02-31' }))).toBeNull();
         expect(callInstantUtc(mk({ date: '2027-02-29' }))).toBeNull();
