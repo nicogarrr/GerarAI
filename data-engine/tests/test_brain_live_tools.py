@@ -640,3 +640,34 @@ def test_news_for_two_companies_is_not_attempted_live_so_no_failure_notice(db, m
     company(db, "AAPL", "Apple")
     patch_news(monkeypatch, {"articles": []})
     assert "Aviso: no he podido" not in _ask(db, "últimas noticias de ASTS y AAPL").answer
+
+
+FULL_NOTICE_ES = (
+    "Aviso: no he podido obtener la cotización en directo ahora (el proveedor "
+    "no ha respondido o no ha devuelto nada utilizable). Lo que sigue son datos guardados, "
+    "no en directo."
+)
+
+
+def test_full_spanish_notice_text_is_exact(db, monkeypatch):
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_quotes(monkeypatch, {})
+    answer = _ask(db, "¿Precio de ASTS?").answer
+    assert answer.startswith(FULL_NOTICE_ES + "\n")
+
+
+def test_full_english_notice_text_is_exact(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "get_settings", lambda: SimpleNamespace(i18n_generation_enabled=True))
+    company(db, "AAPL")
+    patch_quotes(monkeypatch, {})
+    db.info["language"] = "en"
+    answer = _ask(db, "price of AAPL").answer
+    expected = (
+        "Note: I could not get the live quote live right now (the provider "
+        "did not answer or returned nothing usable). What follows is stored data, not live."
+    )
+    assert answer.startswith(expected + "\n")
