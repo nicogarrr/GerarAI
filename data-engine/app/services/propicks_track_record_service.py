@@ -449,6 +449,7 @@ def build_track_record(db: Session, *, today: date | None = None) -> dict[str, A
                     "ticker": ticker,
                     "name": pick.get("name") or (company.name if company else ticker),
                     "currency": pick.get("currency"),
+                    **({"currency_note": pick["currency_note"]} if pick.get("currency_note") else {}),
                     "entry_month": snapshot.month,
                     "entry_price": float(entry_price) if entry_price is not None else None,
                     "entry_price_date": entry_price_date.isoformat() if entry_price_date else None,
