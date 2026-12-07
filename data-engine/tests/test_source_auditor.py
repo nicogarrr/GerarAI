@@ -171,3 +171,15 @@ def test_derived_claim_with_foreign_or_other_period_component_blocks():
         derived_evidence=_evidence(101, 102, period="2024-12-31:FY"),
     )
     assert other_period.passed is False
+
+
+def test_derived_claim_with_unreported_component_blocks():
+    """Reserva A1: componente con source_id pero is_reported=False NO respalda
+    al derivado: una cifra derivada no puede apoyarse en otra derivada."""
+    result = SourceAuditor().audit(
+        [_derived_claim()],
+        {"engine": "dcf"},
+        derived_evidence=_evidence(101, 102, is_reported=False),
+    )
+    assert result.passed is False
+    assert result.unsupported_claims == ["La deuda neta es 600M"]
