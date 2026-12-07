@@ -88,8 +88,8 @@ class YahooFinanceClient:
         registry = get_data_source_registry()
         # Tras 3 fallos seguidos (429/999/red) el registry abre el circuito;
         # antes solo se informaba en el panel y seguiamos golpeando a Yahoo,
-        # que es lo que acaba en baneo de IP. Pasado el enfriamiento, el
-        # primer intento (half-open) decide si se cierra.
+        # que es lo que acaba en baneo de IP. Pasado el enfriamiento, una
+        # sola sonda (half-open) decide si se cierra.
         skip, _fallback = registry.should_use_fallback(REGISTRY_KEY)
         if skip:
             raise YahooCircuitOpen("circuito de Yahoo abierto tras fallos consecutivos; sin llamada")
@@ -105,7 +105,9 @@ class YahooFinanceClient:
             status = exc.response.status_code
             if status in (400, 404):
                 # Ticker inexistente o clase con notacion distinta: la FUENTE
-                # respondio; no se degrada el circuito por un simbolo.
+                # respondio; no se degrada el circuito por un simbolo, pero
+                # una respuesta asi SI cierra una sonda HALF_OPEN.
+                registry.get_status(REGISTRY_KEY).record_reachable()
                 raise
             # 429 y 999 son las senales tipicas de rate limit / CAPTCHA de Yahoo
             reason = (
