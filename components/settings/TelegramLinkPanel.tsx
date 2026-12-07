@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import {
     confirmTelegramLink,
     getTelegramLinkStatus,
-    getTelegramStatus,
     getTelegramSubscriptions,
     setTelegramSubscription,
     startTelegramLink,
@@ -12,6 +11,7 @@ import {
     type TelegramStatus,
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
+import { fetchTelegramPanel } from '@/lib/settings/telegram-panel-fetch';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 import { useFormat, useT } from '@/lib/i18n/client';
@@ -51,10 +51,12 @@ export default function TelegramLinkPanel() {
 
     useEffect(() => {
         let cancelled = false;
-        const subsFn = optionalAction(() => getTelegramSubscriptions);
-        const loadSubs = subsFn ? subsFn().catch(() => null) : Promise.resolve(null);
-        Promise.all([getTelegramStatus(), loadSubs])
-            .then(([value, subs]) => {
+        // UNA GET (estado + suscripciones en paralelo en el servidor) en vez
+        // de las dos actions de cliente, que se ejecutaban EN SERIE (medido
+        // en prod, 7-dic-2026). Misma degradación: fetch rechazado = error
+        // visible con reintento; suscripciones null = se omiten.
+        fetchTelegramPanel()
+            .then(({ status: value, subscriptions: subs }) => {
                 if (cancelled) return;
                 setStatus(value);
                 if (Array.isArray(subs)) {
