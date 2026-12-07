@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.entities import AuditLog
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,14 @@ def list_audit_logs(
 ) -> list[AuditLog]:
     """Consulta registros de auditoria con filtros opcionales."""
     effective_tenant_id = tenant_id if tenant_id is not None else db.info.get("tenant_id")
+    if effective_tenant_id is None:
+        # AuditLog no es TenantOwnedMixin (sobrevive al borrado del tenant), asi
+        # que el loader criteria no lo acota: sin tenant, con auth obligatoria o
+        # en produccion, fallar cerrado como tenant_filters en vez de listar
+        # los registros de todos los tenants.
+        settings = get_settings()
+        if settings.research_auth_required or settings.is_production:
+            raise RuntimeError("Tenant context is required to list audit logs")
     query = select(AuditLog)
 
     if effective_tenant_id is not None:
