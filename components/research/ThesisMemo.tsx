@@ -33,6 +33,7 @@ import { Badge } from '@/components/ui/badge';
 // completo se queda eager: es contenido SSR, no una isla interactiva.
 import {
   LazyThesisHumanInputForm as ThesisHumanInputForm,
+  LazyThesisArgumentChecks as ThesisArgumentChecks,
   LazyThesisInvalidationRulesForm as ThesisInvalidationRulesForm,
   LazyThesisDebatePanel as ThesisDebatePanel,
 } from '@/components/research/LazyMemoControls';
@@ -594,6 +595,8 @@ export default function ThesisMemo({
           ) : null}
         </section>
       </div> : null}
+
+      {!hideFigures && ticker ? <ThesisArgumentChecks ticker={ticker} /> : null}
 
       {!hideFigures ? <section>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">

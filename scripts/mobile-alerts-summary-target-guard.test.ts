@@ -30,6 +30,7 @@ const FILES = [
   'components/research/SotpBreakdownSection.tsx',
   'components/research/ThesisHumanInputForm.tsx',
   'components/research/ThesisInvalidationRulesForm.tsx',
+  'components/research/ThesisArgumentChecks.tsx',
 ];
 
 // <summary> excluidos de la convención, fichero + marca textual del propio tag:

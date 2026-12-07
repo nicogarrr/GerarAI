@@ -20,4 +20,5 @@ const memoSectionFallback = () => <MemoSectionFallback />;
 
 export const LazyThesisHumanInputForm = dynamic(() => import('@/components/research/ThesisHumanInputForm'), { loading: memoSectionFallback });
 export const LazyThesisInvalidationRulesForm = dynamic(() => import('@/components/research/ThesisInvalidationRulesForm'), { loading: memoSectionFallback });
+export const LazyThesisArgumentChecks = dynamic(() => import('@/components/research/ThesisArgumentChecks'), { loading: memoSectionFallback });
 export const LazyThesisDebatePanel = dynamic(() => import('@/components/research/ThesisDebatePanel'), { loading: memoSectionFallback });
