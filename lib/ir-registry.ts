@@ -34,11 +34,19 @@ export function isoDayOf(now: Date): string {
     return `${y}-${m}-${d}`;
 }
 
+/** AAAA-MM-DD que es un dia REAL del calendario (round-trip por UTC: rechaza 2027-02-31, 2027-13-01, 29-feb no bisiesto). */
+export function isRealIsoDay(value: string): boolean {
+    if (!ISO_DAY.test(value)) return false;
+    const [y, m, d] = value.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 /** Vigente: sin ``expires`` o con ``expires`` posterior a ``today``. Un ``expires`` mal formado cuenta como
  *  caducado (fail-closed: nunca se enlaza algo cuya caducidad no se puede leer). */
 export function isAssetActive(asset: IrAsset, today: string): boolean {
     if (asset.expires === undefined) return true;
-    if (!ISO_DAY.test(asset.expires)) return false;
+    if (!isRealIsoDay(asset.expires)) return false;
     return today < asset.expires;
 }
 /** Clave i18n de la etiqueta de la seccion (calendar.earnings.irLabels.*): el texto vive en lib/i18n/messages. */

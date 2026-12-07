@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { IR_REGISTRY, irLinksFor, irLiveAssetFor, isAssetActive, isoDayOf, type IrAsset, type IrAssetKind, type IrSectionLabelKey } from '@/lib/ir-registry';
+import { IR_REGISTRY, irLinksFor, irLiveAssetFor, isAssetActive, isoDayOf, isRealIsoDay, type IrAsset, type IrAssetKind, type IrSectionLabelKey } from '@/lib/ir-registry';
 
 const ASSET_KINDS: readonly IrAssetKind[] = ['presentacion', 'webcast', 'directo', 'grabacion', 'transcripcion'];
 const SECTION_LABEL_KEYS: readonly IrSectionLabelKey[] = [
@@ -271,9 +271,19 @@ describe('caducidad de assets (campo expires)', () => {
         expect(isAssetActive({ ...base, expires: '2027-02-10' }, '2027-02-11')).toBe(false);
     });
     it('expires mal formado: caducado (fail-closed)', () => {
-        for (const bad of ['', '10/02/2027', '2027-2-10', 'mañana']) {
+        for (const bad of ['', '10/02/2027', '2027-2-10', 'mañana', '2027-02-31', '2027-13-01', '2027-00-10', '2027-02-00', '2027-02-29', '2100-02-29', '2027-04-31']) {
             expect(isAssetActive({ ...base, expires: bad }, '2026-01-01'), bad).toBe(false);
         }
+    });
+    it('expires imposible no es vigente ni siquiera lejos de su fecha (31 feb, mes 13, 29 feb no bisiesto)', () => {
+        for (const bad of ['2027-02-31', '2027-13-01', '2027-02-29']) {
+            expect(isAssetActive({ ...base, expires: bad }, '2027-01-01'), bad).toBe(false);
+            expect(isAssetActive({ ...base, expires: bad }, '2000-01-01'), bad).toBe(false);
+        }
+    });
+    it('isRealIsoDay: fechas reales si, bisiestos incluidos', () => {
+        for (const ok of ['2028-02-29', '2000-02-29', '2027-02-28', '2026-12-31', '2027-01-01']) expect(isRealIsoDay(ok), ok).toBe(true);
+        for (const bad of ['2027-02-29', '1900-02-29', '2027-06-31', '2027-1-01', '2027-01-1', ' 2027-01-01', '2027-01-01 ']) expect(isRealIsoDay(bad), bad).toBe(false);
     });
     it('isoDayOf usa el dia local con ceros a la izquierda', () => {
         expect(isoDayOf(new Date(2027, 0, 5, 23, 59))).toBe('2027-01-05');
