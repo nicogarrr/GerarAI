@@ -37,6 +37,24 @@ redis.call('SET', KEYS[1], string.format('%.0f', start + interval), 'PX', ttl)
 return math.max(0, start - now)
 """
 
+# Reserva ACOTADA: igual que la anterior, pero si la espera supera el tope
+# (ARGV[4], ms) devuelve -1 SIN reservar. Decidir antes de reservar evita que
+# los esperadores rechazados empujen el horizonte (colapso bajo sobrecarga).
+_CLAIM_SLOT_BOUNDED_LUA = """
+local now = tonumber(ARGV[1])
+local interval = tonumber(ARGV[2])
+local ttl = tonumber(ARGV[3])
+local cap = tonumber(ARGV[4])
+local next_slot = tonumber(redis.call('GET', KEYS[1]) or '0') or 0
+local blocked = tonumber(redis.call('GET', KEYS[2]) or '0') or 0
+local start = math.max(now, next_slot, blocked)
+if start - now > cap then
+  return -1
+end
+redis.call('SET', KEYS[1], string.format('%.0f', start + interval), 'PX', ttl)
+return math.max(0, start - now)
+"""
+
 # Cooldown 429 extend-only: una ventana marcada nunca se acorta (dos 429
 # seguidos se quedan con la mayor). Devuelve el fin de ventana vigente (ms).
 _EXTEND_COOLDOWN_LUA = """
@@ -177,6 +195,45 @@ class GlobalPacer:
             with self._local_lock:
                 if self._monotonic() >= self._local_blocked_until:
                     return
+
+    async def wait_within(self, max_wait: float) -> bool:
+        """Reserva un hueco SOLO si la espera cabe en ``max_wait`` s.
+
+        True: el hueco es suyo y ya durmio lo que faltaba. False: no cabia (o
+        hay cooldown mayor que el tope) y NO se reservo nada, asi que un
+        rechazo no retrasa a nadie mas. Sin Redis usa el reloj local.
+        """
+        client = self._client()
+        if client is not None:
+            try:
+                now_ms = int(self._wall() * 1000)
+                wait_ms = await asyncio.to_thread(
+                    client.eval,
+                    _CLAIM_SLOT_BOUNDED_LUA, 2, self._slot_key, self._cooldown_key,
+                    now_ms, int(self.min_interval_seconds * 1000), self._slot_ttl_ms, int(max_wait * 1000),
+                )
+                if float(wait_ms) < 0:
+                    return False
+                dormir = self._sleep_async if self._sleep_async is not None else asyncio.sleep
+                if float(wait_ms) > 0:
+                    await dormir(float(wait_ms) / 1000.0)
+                return True
+            except Exception as exc:  # noqa: BLE001 - Redis caido: pacing local
+                logger.warning("global pacer %s: Redis unavailable, fallback local: %s", self.key, exc)
+        if not self._fallback_local:
+            return True
+        self._log_local_fallback(client is None)
+        with self._local_lock:
+            now = self._monotonic()
+            start = max(now, self._local_next, self._local_blocked_until)
+            wait = start - now
+            if wait > max_wait:
+                return False
+            self._local_next = start + self.min_interval_seconds
+        if wait > 0:
+            dormir = self._sleep_async if self._sleep_async is not None else asyncio.sleep
+            await dormir(wait)
+        return True
 
     def wait_sync(self) -> None:
         """Synchronous consumers reserve the SAME Redis slots as async ones."""
