@@ -181,3 +181,13 @@ def test_orden_de_hechos_por_metrico_y_fin_de_periodo():
     )
     r = parse_proxy_pay(_doc(_f("2") + _f("1", ctx="o"), ctx=c2))
     assert [f.period_end for f in r.facts] == [date(2024, 9, 30), date(2025, 9, 30)]
+
+
+def test_contexto_instantaneo_o_fecha_invalida_se_descarta():
+    inst = '<xbrli:context id="i"><xbrli:period><xbrli:instant>2025-09-30</xbrli:instant></xbrli:period></xbrli:context>'
+    bad = (
+        '<xbrli:context id="x"><xbrli:period><xbrli:startDate>2024-13-45</xbrli:startDate>'
+        "<xbrli:endDate>2025-09-30</xbrli:endDate></xbrli:period></xbrli:context>"
+    )
+    r = parse_proxy_pay(_doc(_f(ctx="i") + _f(ctx="x"), ctx=inst + bad))
+    assert r.facts == [] and r.discarded == {"sin_contexto_o_periodo": 2}
