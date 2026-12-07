@@ -22,6 +22,7 @@ Propiedades sobre listas arbitrarias de eventos:
 Mutante que la rompe: quitar el bloque de descarte (el bug original) ->
 cae 1 en cuanto coinciden upcoming+priced sin dealID.
 """
+
 from __future__ import annotations
 
 from hypothesis import given
@@ -55,17 +56,23 @@ def _key(e):
 @given(events=st.lists(event, max_size=8))
 def test_priced_deal_is_not_also_upcoming(events):
     result = ipo_calendar._unique_deals(events)
-    priced_names = {(e["symbol"], _norm_company(e)) for e in result if e.get("status") == "priced" and e["symbol"]}
+    priced_names = {
+        (e["symbol"], _norm_company(e)) for e in result if e.get("status") == "priced" and e["symbol"]
+    }
     # 1. Ningun upcoming sin dealID sobrevive contra un priced del mismo nombre.
     for e in result:
         if e.get("status") == "upcoming" and not e.get("deal_id") and e["symbol"] and _norm_company(e):
             assert (e["symbol"], _norm_company(e)) not in priced_names, e
     # 4. Nunca se inventan eventos.
     assert len(result) <= len(events)
-    # 2. Todo priced sobrevive.
+    # 2. Todo priced sobrevive, y la fila superviviente ES la priced
+    # (auditor 6): ordenar upcoming primero o sobrescribir en vez de
+    # setdefault dejaria la upcoming con la misma clave y este assert cae.
     for e in events:
         if e.get("status") == "priced":
-            assert any(_key(r) == _key(e) for r in result), e
+            survivors = [r for r in result if _key(r) == _key(e)]
+            assert survivors, e
+            assert all(r.get("status") == "priced" for r in survivors), (e, survivors)
     # 5. Solo-simbolo no funde: upcoming sin dealID y empresa vacia cuya
     # clave es unica sobrevive aunque un priced tenga el mismo simbolo.
     for e in events:
