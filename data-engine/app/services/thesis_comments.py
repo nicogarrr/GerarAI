@@ -119,7 +119,7 @@ def list_comments(db: Session, ticker: str) -> dict:
     followed = _followed_pairs(db, tenant_id, user_id)  # una sola consulta
     entries = []
     for row in rows:
-        mine = tenant_id is not None and row.tenant_id == tenant_id and row.user_id == str(user_id)
+        mine = tenant_id is not None and bool(user_id) and row.tenant_id == tenant_id and row.user_id == str(user_id)
         if row.status == "removed" or (row.status == "hidden" and not mine):
             continue
         item = _item(row, mine=mine)
