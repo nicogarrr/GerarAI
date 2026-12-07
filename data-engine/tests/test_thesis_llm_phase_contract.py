@@ -5,9 +5,11 @@ determinista: toda cifra de la prosa sale del paquete de hechos, cualquier
 fallo rechaza la narrativa completa (fail-closed) y una tesis ya publicada
 nunca se regenera (el atajo por fingerprint ni siquiera llama al modelo).
 
-El pack de QRVO replica el de la medición en seco documentada en el PR
-(9.229 tokens de prompt, 124 hechos: valores reales de la tesis publicada
-id 269 y el peor caso realista de 10 métricas × 10 ejercicios SEC).
+El pack de QRVO replica la FORMA del de la medición en seco documentada
+en el PR (9.229 tokens de prompt, 124 hechos): pack sintético; la
+valoración, la hipótesis y los titulares están tomados de la tesis
+publicada id 269 (QRVO), y los fundamentales, filings, RAG y ownership son
+representativos (peor caso realista de 10 métricas × 10 ejercicios SEC).
 """
 
 import json
@@ -21,7 +23,7 @@ from app.services.memo_text_es import percent_es
 
 
 def _qrvo_inputs():
-    """Inputs reales de la tesis QRVO publicada (id 269) + peor caso de hechos."""
+    """Pack sintético: valoración, hipótesis y titulares tomados de la tesis publicada id 269 (QRVO)."""
     company = SimpleNamespace(ticker="QRVO", name="Qorvo Inc", currency="USD")
     valuation = {
         "status": "ok",
@@ -168,21 +170,42 @@ class _Provider:
 
     name = "opencode-go"
 
-    def __init__(self, payload):
+    def __init__(self, payload, *, error=None, raw_text=None):
         self.payload = payload
+        self.error = error
+        self.raw_text = raw_text
         self.calls = 0
         self.model_router = SimpleNamespace(resolve=lambda request: "deepseek-v4.1-flash")
 
     async def complete(self, request):
         self.calls += 1
+        if self.error:
+            raise self.error
         return SimpleNamespace(
-            text=json.dumps(self.payload, ensure_ascii=False),
+            text=self.raw_text if self.raw_text is not None else json.dumps(self.payload, ensure_ascii=False),
             model="deepseek-v4.1-flash",
             provider="opencode-go",
             degraded=False,
             fallback_trail=(),
             usage=SimpleNamespace(input_tokens=9229, output_tokens=4000, total_tokens=13229),
         )
+
+
+def _qrvo_pack_only():
+    """El pack medido sin llamar a la fase LLM (para tests del validador)."""
+    company, valuation, ltm, hypothesis, news, financial_facts, filings, rag, ownership = _qrvo_inputs()
+    return svc.fact_pack(
+        company,
+        valuation,
+        ltm,
+        hypothesis,
+        news,
+        filing_items=filings,
+        rag_context=rag,
+        financial_facts=financial_facts,
+        fact_locators={},
+        ownership_facts=ownership,
+    )
 
 
 @pytest.fixture
@@ -279,3 +302,72 @@ def test_llm_phase_pack_medido_qrvo_cifra_fuera_del_pack_se_rechaza(context):
     _, result = _qrvo_call(context, provider)
     assert result is None  # fail-closed: la narrativa determinista queda intacta
     assert provider.calls == 2  # un reintento con nota y fuera; nunca se publica
+
+
+def _valid_payload(facts):
+    return _qrvo_payload(facts)
+
+
+def _validate(payload, facts):
+    return svc._validate_sections(payload, facts)[1]
+
+
+def test_validador_longitud_total_fuera_de_rango_se_rechaza():
+    facts = _qrvo_pack_only()
+    payload = _valid_payload(facts)
+    # Por debajo de 800 chars en total: recorta cada parrafo al minimo.
+    for seccion in payload["secciones"]:
+        seccion["parrafos"] = ["Sin datos suficientes para explicar mas."]
+    assert _validate(payload, facts) == "longitud_total"
+    # Por encima de 20000: parrafos largos sin cifras (nada que anclar).
+    payload = _valid_payload(facts)
+    for seccion in payload["secciones"]:
+        seccion["parrafos"] = [("Explicacion extensa sin cifras adicionales. " * 44)[:1900]] * 6
+    assert _validate(payload, facts) == "longitud_total"
+
+
+def test_validador_exige_al_menos_tres_hechos_citados_distintos():
+    facts = _qrvo_pack_only()
+    payload = _valid_payload(facts)
+    ids = [fact["id"] for fact in facts]
+    for seccion in payload["secciones"]:
+        seccion["fact_ids"] = ids[:2]  # solo 2 hechos distintos en total
+    assert _validate(payload, facts) == "anclaje_insuficiente"
+
+
+def test_validador_id_de_seccion_invalido_o_duplicado_se_rechaza():
+    facts = _qrvo_pack_only()
+    payload = _valid_payload(facts)
+    payload["secciones"][1]["id"] = "seccion_inventada"
+    assert _validate(payload, facts) == "seccion_invalida"
+    payload = _valid_payload(facts)
+    payload["secciones"][1]["id"] = "que_sabemos"  # duplicado
+    assert _validate(payload, facts) == "seccion_invalida"
+
+
+def test_validador_lenguaje_veredicto_se_rechaza():
+    facts = _qrvo_pack_only()
+    payload = _valid_payload(facts)
+    payload["secciones"][0]["parrafos"][0] += " No es recomendacion de compra."
+    assert _validate(payload, facts) == "lenguaje_veredicto"
+
+
+def test_validador_url_en_parrafo_se_rechaza():
+    facts = _qrvo_pack_only()
+    payload = _valid_payload(facts)
+    payload["secciones"][0]["parrafos"][0] += " Ver sec.gov para mas detalle."
+    assert _validate(payload, facts) == "url_detectada"
+
+
+def test_llm_phase_excepcion_del_proveedor_falla_cerrado(context):
+    provider = _Provider(None, error=RuntimeError("429 quota agotada"))
+    facts, result = _qrvo_call(context, provider)
+    assert result is None  # el fallo del proveedor nunca degrada la tesis
+    assert provider.calls == 1  # excepcion: ni reintento
+
+
+def test_llm_phase_json_roto_falla_cerrado(context):
+    provider = _Provider(None, raw_text="{esto no es json")
+    facts, result = _qrvo_call(context, provider)
+    assert result is None  # JSON invalido: un reintento y fuera
+    assert provider.calls == 2
