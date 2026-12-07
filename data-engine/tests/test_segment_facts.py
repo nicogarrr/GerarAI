@@ -522,3 +522,14 @@ def test_las_peticiones_por_defecto_pasan_por_el_pacer_sec(monkeypatch):
     svc._paced_fetch_json("https://data.sec.gov/x")
     svc._paced_fetch_bytes("https://www.sec.gov/y")
     assert calls == ["wait", "json", "wait", "bytes"]
+
+
+def test_eje_repetido_en_el_contexto_se_descarta(db):
+    # Dos miembros del mismo eje en un contexto: ambiguo, no se atribuye a ninguno.
+    xml = _aapl_xml("segment_first").replace(
+        _aapl_ctx("segment_first"),
+        _ctx("a1", [(AXIS, "rklb:IphoneMember"), (AXIS, "rklb:MacMember")]),
+    )
+    out = _run(db, xml)
+    assert out.facts_written == 0
+    assert _facts(db) == {}
