@@ -3,6 +3,7 @@ import {mongodbAdapter} from "better-auth/adapters/mongodb";
 import {connectToDatabase} from "@/database/mongoose";
 import {nextCookies} from "better-auth/next-js";
 import {twoFactor, username} from "better-auth/plugins";
+import {normalizeSignInEmail, signInEmailLimited} from "@/lib/auth/sign-in-attempt-limit";
 import {validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
 import {usernameUpdateBefore} from "@/lib/auth/username-update-hook";
 import {withUsernameDuplicateKey} from "@/lib/auth/username-duplicate-key";
@@ -135,6 +136,17 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             // por el rate limit compartido de /api/auth.
             if (ctx.path === '/sign-in/email') {
                 const email: unknown = (ctx.body as { email?: unknown } | undefined)?.email;
+                // Freno por cuenta al credential stuffing: 10 intentos por
+                // email en 15 min, ademas del limite por IP. Va ANTES del
+                // chequeo de estado de cuenta para frenar tambien el oraculo.
+                // Corre INCONDICIONALMENTE en cada /sign-in/email: tambien
+                // los logins exitosos consumen cupo (un usuario que entra y
+                // sale 10 veces en 15 min espera a que la ventana deslizante
+                // libere hueco; tradeoff aceptado, ventana corta).
+                const limitedEmail = normalizeSignInEmail(email);
+                if (limitedEmail && signInEmailLimited(limitedEmail)) {
+                    throw new APIError(429, { message: 'TOO_MANY_ATTEMPTS', code: 'TOO_MANY_ATTEMPTS' });
+                }
                 const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
                 if (!normalized) return;
                 const mongoose = await connectToDatabase();
