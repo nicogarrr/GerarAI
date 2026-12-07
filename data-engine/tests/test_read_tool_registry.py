@@ -21,10 +21,15 @@ def test_conjunto_de_herramientas_es_exactamente_el_cerrado():
     Un mutante que sume una herramienta (http_fetch, shell, ...) a _ALLOWED
     muere aqui aunque los tests fail-closed de nombres desconocidos sigan
     pasando."""
-    assert read_tool_registry._ALLOWED == frozenset(
-        {"company_facts", "company_thesis", "company_news", "company_documents"}
+    assert (
+        frozenset({"company_facts", "company_thesis", "company_news", "company_documents"})
+        == read_tool_registry._ALLOWED
     )
-    prohibidas = [n for n in read_tool_registry._ALLOWED if any(k in n for k in ("fetch", "url", "http", "shell", "search"))]
+    prohibidas = [
+        n
+        for n in read_tool_registry._ALLOWED
+        if any(k in n for k in ("fetch", "url", "http", "shell", "search"))
+    ]
     assert prohibidas == []
 
 

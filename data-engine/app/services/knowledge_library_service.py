@@ -293,15 +293,15 @@ class KnowledgeLibraryService:
 
         tenant_id = session_tenant_id(db)
         if tenant_id is not None:
-            current = db.scalar(
-                select(func.count(KnowledgeDocument.id)).where(
-                    KnowledgeDocument.tenant_id == tenant_id
+            current = (
+                db.scalar(
+                    select(func.count(KnowledgeDocument.id)).where(KnowledgeDocument.tenant_id == tenant_id)
                 )
-            ) or 0
+                or 0
+            )
             if current >= MAX_TENANT_DOCUMENTS:
                 raise ValueError(
-                    "Tenant knowledge document quota exceeded "
-                    f"({MAX_TENANT_DOCUMENTS} documents)"
+                    f"Tenant knowledge document quota exceeded ({MAX_TENANT_DOCUMENTS} documents)"
                 )
 
         extension = _extension(filename, content_type)
