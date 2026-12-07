@@ -699,7 +699,7 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # ultimo run (tras el run de las 21:30). Tras el cierre de mercado US.
     _register(
         scheduler,
-        partial(enqueue_for_all_tenants, refresh_propicks_prices),
+        partial(enqueue_for_all_tenants, refresh_propicks_prices, scheduled=True),
         "cron",
         job_id="propicks_prices_daily",
         hour=22,
@@ -724,7 +724,7 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # del actor sigue frenando solapes entre procesos.
     _register(
         scheduler,
-        partial(enqueue_once, propicks_radar_scan),
+        partial(enqueue_once, propicks_radar_scan, scheduled=True),
         "cron",
         job_id="propicks_radar_scan_daily",
         hour=23,
