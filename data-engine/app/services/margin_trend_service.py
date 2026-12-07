@@ -96,7 +96,9 @@ def build_margin_trend(
         }
     series = []
     for end in sorted((e for e in computed if "revenue" in by_close[e]), reverse=True)[:closes]:
-        prior = next((p for p in computed if PRIOR_MIN_DAYS <= (end - p).days <= PRIOR_MAX_DAYS), None)
+        candidates = [p for p in computed if PRIOR_MIN_DAYS <= (end - p).days <= PRIOR_MAX_DAYS]
+        # Con dos cierres en la ventana gana el mas cercano a un ano; a igual distancia, el mas reciente.
+        prior = min(candidates, key=lambda p: (abs((end - p).days - 365), -p.toordinal()), default=None)
         margins = {}
         for key, (num, label) in MARGINS.items():
             value = computed[end][key]
@@ -131,6 +133,8 @@ def build_margin_trend(
         "series": series,
         "note": (
             "Margen = beneficio / ingresos del mismo cierre. El cambio en puntos solo compara "
-            "con el ejercicio anterior consecutivo."
+            "con el ejercicio anterior consecutivo. El beneficio neto es el atribuible a la "
+            "dominante tal como se ingiere (NetIncomeLoss; ProfitLoss solo de respaldo cuando "
+            "el emisor no informa minoritarios), no siempre el total."
         ),
     }

@@ -342,3 +342,31 @@ def test_two_companies_and_two_tenants_do_not_mix(monkeypatch):
     assert get(ext_a, t1)["series"][0]["margins"]["operating_margin"]["pct"] == 10
     assert get(ext_a, t2)["series"][0]["margins"]["operating_margin"]["pct"] == 5
     assert get(ext_b, t1)["status"] == "SIN_DATOS"
+
+
+def _prior_of(setup, *dates):
+    db, company, _ = setup
+    fact(setup, "revenue", 100, "2025-12-31:FY")
+    for d in dates:
+        fact(setup, "revenue", 100, f"{d}:FY")
+    return {x["date"]: x["prior_date"] for x in build_margin_trend(db, company, TODAY)["series"]}[
+        "2025-12-31"
+    ]
+
+
+def test_two_closes_in_window_pick_closest_to_one_year(setup):
+    assert _prior_of(setup, "2025-01-15", "2024-12-31", "2024-12-17") == "2024-12-31"
+
+
+def test_prior_pick_does_not_depend_on_insertion_order(setup):
+    assert _prior_of(setup, "2025-01-15", "2024-12-17") == "2024-12-17"  # 350 (a 15 dias) vs 379 (a 14)
+
+
+def test_equal_distance_prefers_the_more_recent_close(setup):
+    assert _prior_of(setup, "2024-12-21", "2025-01-06") == "2025-01-06"  # 375 y 355 a 10 dias
+
+
+def test_note_declares_net_income_is_attributable(setup):
+    db, company, _ = setup
+    two_years(setup)
+    assert "atribuible" in build_margin_trend(db, company, TODAY)["note"]
