@@ -428,3 +428,28 @@ def test_harness_isolate_collection_fuerza_eval_aunque_haya_override(monkeypatch
     finally:
         rag.RAGIndex._collection = original_collection
         rag.RAGIndex.collection_name = original_name
+
+
+# -- consulta e5: solo "query: ", nunca "passage: query: " (bug medido en #7179) --
+
+
+def test_search_completo_embebe_la_consulta_exactamente_como_query(monkeypatch):
+    idx = _index(monkeypatch, rag_dense_model=E5_MODEL, rag_dense_dims=1024)
+    seen = _wire_search(idx, monkeypatch, _FakeQdrant())
+    idx.search("margen operativo", tenant_id=1, hybrid=False)
+    assert seen["texts"] == ["query: margen operativo"]
+
+
+def test_documento_que_empieza_por_query_sigue_recibiendo_passage(monkeypatch):
+    idx = _index(monkeypatch, rag_dense_model=E5_MODEL, rag_dense_dims=1024)
+    seen = _wire_search(idx, monkeypatch, _FakeQdrant())
+    idx._dense_vectors(["query: texto de un documento"])
+    assert seen["texts"] == ["passage: query: texto de un documento"]
+
+
+def test_search_hibrido_e5_tambien_embebe_query(monkeypatch):
+    idx = _index(monkeypatch, rag_dense_model=E5_MODEL, rag_dense_dims=1024)
+    seen = _wire_search(idx, monkeypatch, _FakeQdrant())
+    monkeypatch.setattr(idx, "_sparse_embeddings", lambda texts: [SimpleNamespace(indices=[1], values=[1.0]) for _ in texts], raising=False)
+    idx.search("margen operativo", tenant_id=1, hybrid=True)
+    assert seen["texts"][0] == "query: margen operativo"
