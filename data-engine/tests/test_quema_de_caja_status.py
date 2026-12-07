@@ -265,24 +265,21 @@ def test_claims_quema_de_caja_objeto_propio_y_texto_del_motor():
     insufficient_data) y el texto sale del reason del motor, con fallback
     honesto cuando la traza no lo trae."""
     service = ThesisService()
-    company = SimpleNamespace(
-        ticker="BURN", company_type="standard", valuation_model="standard_dcf"
-    )
+    company = SimpleNamespace(ticker="BURN", company_type="standard", valuation_model="standard_dcf")
     blocked = [
-        c for c in service._build_claims(company, {}, _valuation())
-        if c["predicate"] == "valuation_status"
+        c for c in service._build_claims(company, {}, _valuation()) if c["predicate"] == "valuation_status"
     ]
     assert len(blocked) == 1
     assert blocked[0]["object"] == "quema_de_caja"
     assert blocked[0]["claim"] == f"El valor razonable de BURN no se publica: {VERDICT}."
 
     sin_reason = [
-        c for c in service._build_claims(company, {}, _valuation(reason=None))
+        c
+        for c in service._build_claims(company, {}, _valuation(reason=None))
         if c["predicate"] == "valuation_status"
     ][0]
     assert sin_reason["claim"] == (
-        "El valor razonable de BURN no se publica: "
-        "quema de caja (margen FCF reportado negativo)."
+        "El valor razonable de BURN no se publica: quema de caja (margen FCF reportado negativo)."
     )
 
 
@@ -295,3 +292,138 @@ def test_markdown_quema_de_caja_sin_traza_declara_motor_desconocido():
         "La empresa quema caja (margen FCF reportado negativo).\n\n"
         "GerarAI no publica un valor justo a partir de supuestos de arranque."
     )
+
+
+@pytest.fixture()
+def db():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models.entities import Base
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = Session(engine)
+    yield session
+    session.close()
+
+
+def _company_row(db, ticker):
+    from app.models.entities import Company
+
+    company = Company(
+        ticker=ticker,
+        name=ticker,
+        exchange="NYSE",
+        currency="USD",
+        company_type="listed",
+        valuation_model="pre_revenue",
+    )
+    db.add(company)
+    db.flush()
+    return company
+
+
+def test_live_quema_da_bloque_con_veredicto_no_gap_no_value(db, monkeypatch):
+    """Camino LIVE: una corrida quema_de_caja produce EngineBlock con el
+    veredicto del motor; el «Sin valor justo» nunca cae al gap no_value_live
+    (el motor SI respondio: hay un hecho medido, no una ausencia)."""
+    from datetime import date
+
+    from app.services import fair_value_service as fvs
+
+    company = _company_row(db, "QLIVE")
+    db.commit()
+
+    class Quema:
+        def value_company(self, _db, _c):
+            return {**_valuation(), "expected_value": None}
+
+    monkeypatch.setattr("app.services.valuation_service.ValuationService", Quema)
+    out = fvs.resolve_fair_value(db, company, live=True, today=date(2026, 12, 7))
+    assert out["value"] is None and out["source"] is None
+    assert "Quema de caja" in out["reason"]
+    assert "no dio un valor por acción positivo" not in out["reason"]
+
+
+def test_live_quema_reason_no_lista_inputs_que_faltan(db, monkeypatch):
+    """En quema_de_caja el motivo es el veredicto (dato reportado); la lista de
+    inputs que faltan del motor pre_revenue («faltan non_negative_fcf_margin»)
+    no puede colarse en el texto: seria leer un hecho como un hueco."""
+    from datetime import date
+
+    from app.services import fair_value_service as fvs
+
+    company = _company_row(db, "QLIVE2")
+    db.commit()
+
+    class Quema:
+        def value_company(self, _db, _c):
+            return {**_valuation(), "expected_value": None}
+
+    monkeypatch.setattr("app.services.valuation_service.ValuationService", Quema)
+    out = fvs.resolve_fair_value(db, company, live=True, today=date(2026, 12, 7))
+    assert "non_negative_fcf_margin" not in out["reason"]
+    assert "faltan" not in out["reason"]
+    assert "Quema de caja" in out["reason"]
+
+
+def test_status_no_listado_draft_no_infiere_bloque(db, monkeypatch):
+    """Test negativo: un modelo en draft (status no listado) no genera
+    EngineBlock aunque su traza parezca un veredicto, ni en el camino
+    persistido ni en el live; solo insufficient_data y quema_de_caja infieren."""
+    from datetime import date
+
+    from app.models.entities import ValuationModel
+    from app.services import fair_value_service as fvs
+
+    company = _company_row(db, "QDRAFT")
+    db.add(
+        ValuationModel(
+            company_id=company.id,
+            model_type="pre_revenue",
+            version=1,
+            status="draft",
+            calculation_trace=_valuation()["trace"],
+        )
+    )
+    db.commit()
+    _engines, blocks = fvs.persisted_engine_readings(db, [int(company.id)])
+    assert int(company.id) not in blocks
+
+    class Draft:
+        def value_company(self, _db, _c):
+            return {
+                "status": "draft",
+                "publishable": False,
+                "expected_value": None,
+                "trace": _valuation()["trace"],
+            }
+
+    monkeypatch.setattr("app.services.valuation_service.ValuationService", Draft)
+    out = fvs.resolve_fair_value(db, company, live=True, today=date(2026, 12, 7))
+    assert "Quema de caja" not in out["reason"]
+    assert "no dio un valor por acción positivo" in out["reason"]
+
+
+def test_quema_persistida_nunca_tiene_outputs_con_cifra(db):
+    """Contrato que sostiene la equivalencia de los consumidores (own_by_model
+    en fair_value y candidatos de margen en screener): un veredicto
+    quema_de_caja se persiste SIN filas ValuationOutput —margen y valores son
+    None—, asi que aunque un consumidor lo incluyera entre los candidatos no
+    habria cifra que leer."""
+    from sqlalchemy import func, select
+
+    from app.models.entities import ValuationOutput
+    from app.services.valuation_service import ValuationService
+
+    company = _company_row(db, "QPERSIST")
+    db.commit()
+    model = ValuationService().persist_output(db, company, _valuation(), commit=True)
+    assert model.status == "quema_de_caja"
+    n_outputs = db.scalar(
+        select(func.count())
+        .select_from(ValuationOutput)
+        .where(ValuationOutput.valuation_model_id == model.id)
+    )
+    assert n_outputs == 0
