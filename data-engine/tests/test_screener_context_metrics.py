@@ -394,3 +394,48 @@ def test_margin_cache_single_flight(db, monkeypatch):
         t.join(timeout=30)
     assert calls["n"] == 1
     assert len(results) == 4
+
+
+def _price(db: Session, company: Company, day: date, close, currency: str = "USD") -> None:
+    from app.models import MarketPrice
+
+    db.add(MarketPrice(company_id=company.id, date=day, open=close or 0, high=close or 0,
+                       low=close or 0, close=close, quote_currency=currency, source="test"))
+    db.commit()
+
+
+def test_margin_price_read_picks_latest_positive_close(db, monkeypatch):
+    """La lectura de cierres elige la MISMA fila que la antigua ventana rn=1.
+
+    Regresion del context_read de margen_seguridad (14,9 s y 1,4 GB de spill
+    en prod 7-dic): la ventana row_number sobre todo market_prices se
+    sustituye por una sonda LIMIT 1 por empresa. El UNIQUE (company_id, date)
+    hace el desempate por id inalcanzable, asi que el orden date DESC basta.
+    Casos clavados: cierre NULL o 0 en las ultimas sesiones no gana a la
+    ultima sesion con cierre positivo, y entre sesiones gana la mas reciente.
+    """
+    a = _company(db, "MRA")
+    b = _company(db, "MRB")
+    # A: la ultima sesion tiene close NULL y la anterior 0 -> gana la de 100.
+    _price(db, a, date(2026, 12, 1), Decimal("100"))
+    _price(db, a, date(2026, 12, 2), Decimal("0"))
+    _price(db, a, date(2026, 12, 3), None)
+    # B: la ultima sesion es positiva -> gana la mas reciente (50, no 80).
+    _price(db, b, date(2026, 12, 1), Decimal("80"))
+    _price(db, b, date(2026, 12, 3), Decimal("50"))
+
+    def fake_readings(_db, _companies):
+        return {
+            a.id: {"value": Decimal("200"), "currency": "USD", "publishable": True,
+                   "as_of": "2026-12-03", "label": "tesis publicada", "source": "tesis"},
+            b.id: {"value": Decimal("200"), "currency": "USD", "publishable": True,
+                   "as_of": "2026-12-03", "label": "tesis publicada", "source": "tesis"},
+        }
+
+    monkeypatch.setattr(scm, "resolve_fair_values", fake_readings)
+    scm._margin_cache.clear()
+    obs = scm._margin_of_safety(db)
+    assert obs[a.id].value == Decimal("0.5")  # (200 - 100) / 200
+    assert "cierre 2026-12-01" in obs[a.id].source
+    assert obs[b.id].value == Decimal("0.75")  # (200 - 50) / 200
+    assert "cierre 2026-12-03" in obs[b.id].source
