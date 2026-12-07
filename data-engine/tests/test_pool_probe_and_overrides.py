@@ -109,3 +109,45 @@ def test_pool_pre_ping_enabled():
     
     # Check that pool_pre_ping is set on the engine
     assert engine.pool._pre_ping is True
+
+
+def test_query_summary_logs_names_and_only_allowlisted_values():
+    summary = pool_probe.query_summary(
+        b"lane=macro&limit=100&offset=20&ticker=aapl&tickers=AAPL,MSFT,,NVDA&token=secret&q=mi+busqueda"
+    )
+    assert summary == "lane=macro,limit=100,offset=20,ticker=AAPL,tickers=n3,token,q"
+    assert "secret" not in summary and "busqueda" not in summary
+
+
+def test_query_summary_edges():
+    assert pool_probe.query_summary(None) == "-"
+    assert pool_probe.query_summary(b"") == "-"
+    assert pool_probe.query_summary("limit=5") == "limit=5"
+    # valor permitido pero con forma sospechosa: solo el nombre
+    assert pool_probe.query_summary(b"lane=macro%20x%3Bdrop") == "lane"
+    assert pool_probe.query_summary(b"ticker=a%2Fb") == "ticker"
+    # nombre raro: nunca se vuelca tal cual
+    assert pool_probe.query_summary(b"secret%20key=1") == "?"
+    assert len(pool_probe.query_summary(("&".join(f"p{i}=1" for i in range(500))).encode())) <= 200
+
+
+def test_query_summary_never_raises(monkeypatch):
+    monkeypatch.setattr(pool_probe, "parse_qsl", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    assert pool_probe.query_summary(b"a=1") == "?"
+
+
+def test_slow_request_log_carries_query_summary_without_secrets(caplog):
+    import asyncio
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    async def run():
+        mw = pool_probe.SlowRequestMiddleware(app, threshold_s=0, pool_out=lambda: 1)
+        scope = {"type": "http", "method": "GET", "path": "/api/news", "query_string": b"lane=macro&limit=100&token=secret"}
+        await mw(scope, None, lambda m: asyncio.sleep(0))
+
+    with caplog.at_level(logging.WARNING, logger=pool_probe.logger.name):
+        asyncio.run(run())
+    assert "query=lane=macro,limit=100,token" in caplog.text
+    assert "secret" not in caplog.text

@@ -12,9 +12,11 @@ edades: nunca consultas, parametros ni datos.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 import traceback
+from urllib.parse import parse_qsl
 
 from sqlalchemy import event
 
@@ -76,6 +78,38 @@ def install(engine, *, threshold: int = 10, min_interval_s: float = 30.0) -> Non
 
 SLOW_REQUEST_SECONDS = 5.0
 
+# Valores de query que SI se loguean (acotan el coste y no son secretos); del
+# resto solo el NOMBRE del parametro. `tickers` (lista) solo con su recuento.
+_LOGGED_QUERY_VALUES = frozenset({"lane", "limit", "offset", "sort", "scope", "press"})
+_SAFE_VALUE = re.compile(r"^[A-Za-z0-9_.\-]{1,20}$")
+_QUERY_SUMMARY_MAX = 200
+
+
+def query_summary(raw: bytes | str | None) -> str:
+    """Resumen seguro de la query string: nombres de parametros, valores solo de
+    los permitidos (y solo si son tokens cortos), `ticker` y recuento de `tickers`.
+    Nunca devuelve valores de parametros no listados (tokens, claves, busquedas)."""
+    if not raw:
+        return "-"
+    try:
+        text = raw.decode("latin-1") if isinstance(raw, bytes) else raw
+        parts: list[str] = []
+        for name, value in parse_qsl(text, keep_blank_values=True)[:20]:
+            key = name.lower()[:30]
+            if not _SAFE_VALUE.match(key):
+                key = "?"
+            if key in _LOGGED_QUERY_VALUES and _SAFE_VALUE.match(value):
+                parts.append(f"{key}={value}")
+            elif key == "ticker" and _SAFE_VALUE.match(value):
+                parts.append(f"ticker={value.upper()}")
+            elif key == "tickers":
+                parts.append(f"tickers=n{len([t for t in value.split(',') if t.strip()])}")
+            else:
+                parts.append(key)
+        return ",".join(parts)[:_QUERY_SUMMARY_MAX] or "-"
+    except Exception:  # noqa: BLE001 - observabilidad: jamas rompe la peticion
+        return "?"
+
 
 class SlowRequestMiddleware:
     """ASGI puro: avisa de las peticiones que tardan mas de `threshold_s`.
@@ -117,10 +151,11 @@ class SlowRequestMiddleware:
             elapsed = time.monotonic() - started
             if elapsed >= self.threshold_s:
                 logger.warning(
-                    "slow request: %s %s status=%s %.1fs pool_checkedout=%s",
+                    "slow request: %s %s status=%s %.1fs pool_checkedout=%s query=%s",
                     scope.get("method", "?"),
                     scope.get("path", "?"),
                     state["status"] or "-",
                     elapsed,
                     self._checked_out(),
+                    query_summary(scope.get("query_string")),
                 )
