@@ -10,7 +10,7 @@
 import random
 
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, Phase, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
@@ -18,6 +18,9 @@ from sqlalchemy.pool import StaticPool
 
 from app.models.entities import Base, Position, Tenant, Transaction
 from app.services.transaction_import_service import ParsedTransaction, TransactionImportService
+
+# Sin fase de shrink: un rojo falla en segundos en vez de minimizar el ejemplo.
+_NO_SHRINK = [Phase.explicit, Phase.reuse, Phase.generate]
 
 
 @pytest.fixture(autouse=True)
@@ -60,7 +63,7 @@ def _state(s):
     return rows, pos
 
 
-@settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=25, deadline=None, phases=_NO_SHRINK, suppress_health_check=[HealthCheck.too_slow])
 @given(raw=legs)
 def test_reimporting_the_same_batch_changes_nothing(raw):
     s = _session()
@@ -73,7 +76,7 @@ def test_reimporting_the_same_batch_changes_nothing(raw):
     assert _state(s) == before
 
 
-@settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=25, deadline=None, phases=_NO_SHRINK, suppress_health_check=[HealthCheck.too_slow])
 @given(raw=legs, seed=st.integers(0, 10_000))
 def test_permuted_renumbered_batch_with_one_new_row_inserts_only_the_new_one(raw, seed):
     s = _session()
@@ -90,7 +93,7 @@ def test_permuted_renumbered_batch_with_one_new_row_inserts_only_the_new_one(raw
     assert s.scalar(select(func.count(Transaction.id))) == total + 1
 
 
-@settings(max_examples=15, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=15, deadline=None, phases=_NO_SHRINK, suppress_health_check=[HealthCheck.too_slow])
 @given(n=st.integers(2, 4))
 def test_identical_legs_inside_one_file_stay_distinct(n):
     s = _session()
@@ -101,7 +104,7 @@ def test_identical_legs_inside_one_file_stay_distinct(n):
     assert s.scalar(select(func.count(Transaction.id))) == n
 
 
-@settings(max_examples=20, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=20, deadline=None, phases=_NO_SHRINK, suppress_health_check=[HealthCheck.too_slow])
 @given(raw=legs, field=st.sampled_from(["date", "quantity", "price", "fees", "ticker"]))
 def test_changing_any_economic_field_is_a_new_operation_not_a_duplicate(raw, field):
     s = _session()
