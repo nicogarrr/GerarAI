@@ -134,4 +134,24 @@ describe('página de calendario macro y 8-K', () => {
         expect(container.textContent).toContain('Dato de octubre de 2026');
         expect(screen.getByRole('link', { name: 'Fuente: Eurostat' })).toHaveAttribute('href', 'https://ec.europa.eu/eurostat/x');
     });
+
+    it('BCE caido no tumba la pagina y no aparece ninguna cifra del BCE', async () => {
+        getEcbIndicators.mockRejectedValue(new Error('boom'));
+        render(await MacroCalendarPage({ searchParams: params() }));
+        expect(screen.getByRole('heading', { name: 'Tipos y curva del euro' })).toBeInTheDocument();
+        expect(screen.getByText('Sin datos del BCE ahora mismo. No se muestra ninguna cifra.')).toBeInTheDocument();
+    });
+
+    it('BCE con datos: cifra, periodo y fuente visibles', async () => {
+        getEcbIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'bono_aaa_10a', nombre: 'x', unidad: '%', fuente: 'BCE', fuente_url: 'https://data.ecb.europa.eu/x',
+                tipo: 'diaria', valor: 3.27, periodo: '2026-12-04', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('3,27 %');
+        expect(screen.getByRole('link', { name: 'Fuente: Banco Central Europeo' })).toHaveAttribute('href', 'https://data.ecb.europa.eu/x');
+    });
 });
