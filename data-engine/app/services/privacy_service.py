@@ -71,6 +71,7 @@ from app.models import (
     ThesisComment,
     ThesisCommentReport,
     ThesisDiff,
+    ThesisInvestorFollow,
     ThesisSection,
     ThesisVersion,
     ThesisVote,
@@ -469,6 +470,19 @@ class PrivacyService:
                 if count:
                     counts[table.name] = int(count)
                     connection.execute(table.delete().where(where))
+            # Follows AJENOS que apuntan a este tenant: llevan el user_id del
+            # usuario borrado (followed_user_id) y el borrado por tenant_id no
+            # los alcanza porque su tenant_id es el del seguidor.
+            follows_table = ThesisInvestorFollow.__table__
+            incoming = connection.execute(
+                follows_table.delete().where(
+                    follows_table.c.followed_tenant_id == tenant_id
+                )
+            ).rowcount
+            if incoming:
+                counts[follows_table.name] = counts.get(follows_table.name, 0) + int(
+                    incoming
+                )
             tombstoned = connection.execute(
                 Tenant.__table__.update()
                 .where(Tenant.__table__.c.id == tenant_id)
