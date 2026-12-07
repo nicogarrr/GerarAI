@@ -91,9 +91,16 @@ async def what_to_believe(ticker: str, db: Session = Depends(get_db)) -> WhatToB
     consensus_source = None
     if valuation_result.get("status") in ("ok", "partial"):
         from app.services.analyst_targets_service import analyst_targets_service
+        from app.services.propicks_price_service import yahoo_symbol
 
-        targets = await analyst_targets_service.get(company.ticker)
-        if targets.status == "available" and targets.consensus is not None:
+        # Simbolo del listado real: el ticker pelado resuelve al homonimo US.
+        consensus_symbol = yahoo_symbol(company)
+        targets = (
+            await analyst_targets_service.get(consensus_symbol)
+            if consensus_symbol
+            else None
+        )
+        if targets is not None and targets.status == "available" and targets.consensus is not None:
             consensus_price = targets.consensus.mean
             consensus_currency = targets.currency
             consensus_source = targets.source
