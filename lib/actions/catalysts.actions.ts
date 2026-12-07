@@ -45,6 +45,8 @@ export async function getCatalystCalendar(options?: { desde?: string; hasta?: st
 export type FollowedEarningsEvent = {
     ticker: string;
     company: string;
+    /** Bolsa de la empresa seguida (Company.exchange); null/ausente si no consta. Alias BME del registro IR. */
+    exchange?: string | null;
     origin: 'cartera' | 'watchlist';
     date: string;
     /** Solo la franja que publica la fuente; nunca una hora. */
