@@ -48,14 +48,14 @@ def _production(**extra) -> Settings:
 
 def test_defaults_are_the_owner_approved_go_deepseek_model() -> None:
     settings = _settings()
-    assert settings.opencode_go_base_url == "https://opencode.ai/zen/go/v1"
+    assert settings.opencode_go_base_url == "https://opencode.ai/inference/go/openai/v1"
     assert settings.opencode_go_model == "deepseek-v4.1-flash"
     assert settings.opencode_go_fallback_model == ""
     assert settings.opencode_go_chat_reasoning_effort == "high"
     assert settings.opencode_go_reasoning_effort == "high"
     assert settings.chat_total_timeout_seconds == 45.0
     assert settings.chat_go_subscription_enabled is True
-    assert settings.chat_go_subscription_base_url == "https://opencode.ai/zen/go/v1"
+    assert settings.chat_go_subscription_base_url == "https://opencode.ai/inference/go/openai/v1"
     assert GO_SUBSCRIPTION_MODEL == "deepseek-v4.1-flash"
     assert frozenset({"deepseek-v4.1-flash"}) == GO_SUBSCRIPTION_MODELS
     assert settings.opencode_go_model not in VERIFIED_FREE_MODELS

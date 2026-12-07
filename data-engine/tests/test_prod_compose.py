@@ -77,7 +77,7 @@ def test_prod_llm_defaults_match_the_owner_approved_go_model():
             "${OPENCODE_GO_CHAT_REASONING_EFFORT:-high}"
         ), service
         assert env.get("OPENCODE_GO_BASE_URL") == (
-            "${OPENCODE_GO_BASE_URL:-https://opencode.ai/zen/go/v1}"
+            "${OPENCODE_GO_BASE_URL:-https://opencode.ai/inference/go/openai/v1}"
         ), service
         assert env.get("OPENCODE_GO_MODEL") == (
             "${OPENCODE_GO_MODEL:-deepseek-v4.1-flash}"

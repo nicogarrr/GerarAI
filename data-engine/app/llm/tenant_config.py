@@ -48,7 +48,7 @@ class ProviderSpec:
 
 PROVIDER_CATALOG: dict[str, ProviderSpec] = {
     "opencode-go": ProviderSpec(
-        "opencode-go", "OpenCode Go", "https://opencode.ai/zen/go/v1", "deepseek-v4.1-flash"
+        "opencode-go", "OpenCode Go", "https://opencode.ai/inference/go/openai/v1", "deepseek-v4.1-flash"
     ),
     "openrouter": ProviderSpec(
         "openrouter",

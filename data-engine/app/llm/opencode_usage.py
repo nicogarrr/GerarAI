@@ -78,16 +78,23 @@ async def fetch_go_usage(
     base = (base_url or "").strip().rstrip("/")
     # Only this provider origin may receive the platform credential.
     # No redirects are followed (httpx default). Tenant/custom URLs never enter.
-    if base != "https://opencode.ai/zen/go/v1":
+    # La doc oficial publica /usage en /inference/go/v1, distinto de la base de
+    # chat (/inference/go/openai/v1); la ruta anterior conserva {base}/usage.
+    usage_urls = {
+        "https://opencode.ai/inference/go/openai/v1": "https://opencode.ai/inference/go/v1/usage",
+        "https://opencode.ai/zen/go/v1": "https://opencode.ai/zen/go/v1/usage",
+    }
+    usage_url = usage_urls.get(base)
+    if usage_url is None:
         return None
-    if not key or not base:
+    if not key:
         return None
     headers = {"Authorization": f"Bearer {key}", "User-Agent": "GerarAI-usage/1.0"}
     if session:
         headers["x-opencode-session"] = session
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.get(f"{base}/usage", headers=headers)
+            response = await client.get(usage_url, headers=headers)
     except httpx.HTTPError as exc:
         logger.warning("opencode usage: fallo de transporte (%s)", type(exc).__name__)
         return None

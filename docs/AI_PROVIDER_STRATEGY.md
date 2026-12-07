@@ -9,7 +9,7 @@ owner's already-contracted OpenCode Go subscription. It is not a new provider
 and it is not billed per token: the cost is the existing subscription.
 
 ```text
-https://opencode.ai/zen/go/v1/chat/completions
+https://opencode.ai/inference/go/openai/v1/chat/completions
 ```
 
 The owner approved this model explicitly. Decision 2026-10-27 (revised the same
@@ -70,14 +70,14 @@ when `GEMINI_API_KEY` is set, an `OPENROUTER_MODEL` ending in `:free` when
 LLM_ENABLED=true
 LLM_PROVIDER=opencode-go
 OPENCODE_GO_API_KEY=replace_with_the_owner_subscription_key
-OPENCODE_GO_BASE_URL=https://opencode.ai/zen/go/v1
+OPENCODE_GO_BASE_URL=https://opencode.ai/inference/go/openai/v1
 OPENCODE_GO_MODEL=deepseek-v4.1-flash
 OPENCODE_GO_FALLBACK_MODEL=
 OPENCODE_GO_REASONING_EFFORT=high
 OPENCODE_GO_CHAT_REASONING_EFFORT=high
 CHAT_TOTAL_TIMEOUT_SECONDS=45
 CHAT_GO_SUBSCRIPTION_ENABLED=true
-CHAT_GO_SUBSCRIPTION_BASE_URL=https://opencode.ai/zen/go/v1
+CHAT_GO_SUBSCRIPTION_BASE_URL=https://opencode.ai/inference/go/openai/v1
 OPENCODE_GO_ALLOW_UNVERIFIED_MODEL=false
 LLM_MODEL_OVERRIDES=
 ```

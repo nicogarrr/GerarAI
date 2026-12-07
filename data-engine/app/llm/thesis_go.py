@@ -41,7 +41,11 @@ logger = logging.getLogger(__name__)
 #: Endpoint Go aprobado. Cualquier otro (incluido un bridge local) invalida
 #: la config dedicada: una URL distinta podría servir otro modelo cobrando
 #: como Go.
-THESIS_GO_ENDPOINT = "https://opencode.ai/zen/go/v1"
+THESIS_GO_ENDPOINT = "https://opencode.ai/inference/go/openai/v1"
+
+#: Ruta anterior, aun aceptada (mismo proveedor y origen) para que un .env
+#: antiguo no apague la narrativa. Cualquier otra se rechaza.
+THESIS_GO_LEGACY_ENDPOINT = "https://opencode.ai/zen/go/v1"
 
 #: Allowlist cerrada del modelo aprobado para las narrativas de tesis.
 THESIS_GO_ALLOWED_MODELS = frozenset({"deepseek-v4.1-flash"})
@@ -81,7 +85,7 @@ def create_thesis_narrative_provider(
     base_url = (settings.thesis_go_base_url or "").strip().rstrip("/")
     model = (settings.thesis_go_model or "").strip()
     key = settings.thesis_go_api_key
-    if base_url != THESIS_GO_ENDPOINT:
+    if base_url not in (THESIS_GO_ENDPOINT, THESIS_GO_LEGACY_ENDPOINT):
         logger.warning(
             "thesis Go dedicado: endpoint no aprobado (%r); narrativa omitida",
             base_url,
@@ -102,7 +106,7 @@ def create_thesis_narrative_provider(
             "llm_provider": "opencode-go",
             "llm_model_overrides": {},
             "opencode_go_api_key": key,
-            "opencode_go_base_url": THESIS_GO_ENDPOINT,
+            "opencode_go_base_url": base_url,
             "opencode_go_model": model,
             # Fail-closed real: sin fallback interno del adaptador. Si Go
             # falla, la narrativa se omite; nunca otro modelo facturable

@@ -48,6 +48,7 @@ def test_all_factories_pin_to_platform_free_even_with_byok(factory, byok, monkey
 
 @pytest.mark.parametrize('url,model', [
     ('https://opencode.ai/zen/go/v1/chat/completions', 'deepseek-v4.1-flash'),
+    ('https://opencode.ai/inference/go/openai/v1/chat/completions', 'deepseek-v4.1-flash'),
     ('https://api.openai.com/v1/chat/completions', 'gpt-4.1'),
     ('https://opencode.ai/zen/v1/chat/completions', 'deepseek-v4.1-flash'),
     ('http://opencode.ai/zen/v1/chat/completions', 'deepseek-v4.1-flash-free'),
