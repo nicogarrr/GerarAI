@@ -204,3 +204,32 @@ def test_fcc_icfs_redirect_to_other_path_or_host_is_denied(monkeypatch):
     monkeypatch.setattr(httpx, "Client", lambda **kw: Client())
     with pytest.raises(ValueError, match="redirect denied"):
         public_fetch.fetch_public_url("https://api-prod.fcc.gov/icfs-attachment/start", allowed_url=_official)
+
+
+def test_transaction_released_before_parse_and_object_store(db, monkeypatch):
+    """EV-5007: ni el parseo ni put_bytes corren con la transaccion de lectura abierta."""
+    session, _, events = db
+    from app.services import primary_source_ingestion as module
+    from app.services.document_ingestion_service import DocumentIngestionService
+    from app.services.document_store import DocumentStore
+
+    seen = {}
+    real_parse = DocumentIngestionService._parse
+
+    def parse(self, *args, **kwargs):
+        seen["parse"] = session.in_transaction()
+        return real_parse(self, *args, **kwargs)
+
+    def put(*args, **kwargs):
+        seen["store"] = session.in_transaction()
+        return "test://original"
+
+    html = b"<html><body>ITU registration record D-BLUEBIRD with official orbital parameters.</body></html>"
+    monkeypatch.setattr(module, "fetch_public_url", lambda *a, **k: (html, "text/html", "https://www.itu.int/record"))
+    monkeypatch.setattr(DocumentIngestionService, "_parse", parse)
+    monkeypatch.setattr(DocumentStore, "put_bytes", put)
+    out = ingest_explicit_primary_source(session, news_event_id=events[0].id,
+                                         official_url="https://www.itu.int/record",
+                                         reference_kind="official_registry")
+    assert out["status"] == "ingested"
+    assert seen == {"parse": False, "store": False}
