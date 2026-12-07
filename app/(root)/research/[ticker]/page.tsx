@@ -10,7 +10,6 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import { getParticipationFilings } from '@/lib/actions/research.actions';
 import { ParticipationFilingsPanel } from '@/components/research/ParticipationFilingsPanel';
 import { FactTable } from '@/components/research/FactsPanels';
-import BlockedValuation from '@/components/research/BlockedValuation';
 import { DecisionDefensibilityPanel, type DefensibilityThesis } from '@/components/research/DecisionDefensibilityPanel';
 import { ThesisSummary } from '@/components/research/ThesisSummary';
 import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
@@ -45,8 +44,7 @@ import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { researchValuability, researchValuabilityLabel, visibleThesisRating } from '@/lib/research/coverage-state';
-import CashBurnVerdict from '@/components/research/CashBurnVerdict';
-import { cashBurnEvidenceFromValuation, isCashBurn } from '@/lib/research/cash-burn';
+import { blockedValuationView } from '@/components/research/blockedValuationView';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getProfile } from '@/lib/actions/finnhub.actions';
@@ -493,12 +491,8 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
       />
     );
   }
-  if (isCashBurn(valuation.status)) {
-    return <CashBurnVerdict evidence={cashBurnEvidenceFromValuation(valuation)} locale={locale} ticker={ticker} />;
-  }
-  if (valuation.status === 'insufficient_data') {
-    return <BlockedValuation valuation={valuation} ticker={ticker} locale={locale} />;
-  }
+  const blocked = blockedValuationView({ valuation, ticker, locale });
+  if (blocked) return blocked;
   const engine = typeof valuation.trace?.engine === 'string' ? valuation.trace.engine : null;
   const method = typeof valuation.trace?.method === 'string' ? valuation.trace.method : null;
   const periods = Object.entries(valuation.trace?.periods ?? {})
