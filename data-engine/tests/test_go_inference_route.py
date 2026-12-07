@@ -5,6 +5,7 @@ Solo configuracion y transporte simulado: ninguna llamada de red.
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 
 import httpx
@@ -166,10 +167,18 @@ def test_usage_never_sends_key_elsewhere(base):
 
 
 @pytest.mark.parametrize("rel", [
-    "docker-compose.yml", "docker-compose.prod.yml", ".env.production.example", "docker.env.example"])
+    "docker-compose.yml", "docker-compose.prod.yml", ".env.production.example",
+    "docker.env.example", "lib/env.ts"])
 def test_deploy_files_default_to_new_route(rel):
     text = (REPO / rel).read_text(encoding="utf-8")
     assert NEW in text
+    checked = 0
     for line in text.splitlines():
-        if "GO_BASE_URL" in line and not line.lstrip().startswith("#"):
+        if line.lstrip().startswith("#"):
+            continue
+        if re.search(r"(OPENCODE_GO|THESIS_GO|CHAT_GO_SUBSCRIPTION)_BASE_URL", line) or (
+            "SUBSCRIPTION_BASE_URL" in line
+        ):
+            checked += 1
             assert OLD not in line, (rel, line)
+    assert checked
