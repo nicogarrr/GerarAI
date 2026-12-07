@@ -11,6 +11,8 @@ const api = vi.hoisted(() => ({
     setTelegramSubscription: vi.fn(),
 }));
 vi.mock('@/lib/actions/telegram.actions', () => api);
+const panel = vi.hoisted(() => ({ fetchTelegramPanel: vi.fn() }));
+vi.mock('@/lib/settings/telegram-panel-fetch', () => panel);
 
 import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
 
@@ -32,12 +34,13 @@ const writeText = vi.hoisted(() => vi.fn());
 
 beforeEach(() => {
     for (const fn of Object.values(api)) fn.mockReset();
+    panel.fetchTelegramPanel.mockReset();
     writeText.mockReset();
     Object.defineProperty(navigator, 'clipboard', {
         configurable: true,
         value: { writeText },
     });
-    api.getTelegramStatus.mockResolvedValue(configured);
+    panel.fetchTelegramPanel.mockResolvedValue({ status: configured, subscriptions: [] });
     api.startTelegramLink.mockResolvedValue({ ok: true, link });
     api.getTelegramLinkStatus.mockResolvedValue({ chat_id: null, confirmed: false });
     api.confirmTelegramLink.mockResolvedValue({
@@ -54,12 +57,15 @@ beforeEach(() => {
 
 describe('TelegramLinkPanel', () => {
     it('sin configurar avisa del servidor y no afirma que Telegram esté conectado', async () => {
-        api.getTelegramStatus.mockResolvedValue({
-            enabled: false,
-            has_bot_token: false,
-            has_chat_id: false,
-            configured: false,
-            bot_username: null,
+        panel.fetchTelegramPanel.mockResolvedValue({
+            status: {
+                enabled: false,
+                has_bot_token: false,
+                has_chat_id: false,
+                configured: false,
+                bot_username: null,
+            },
+            subscriptions: [],
         });
 
         render(<TelegramLinkPanel />);
@@ -101,7 +107,7 @@ describe('TelegramLinkPanel', () => {
     });
 
     it('sin nombre de bot abre Telegram genérico y lo advierte', async () => {
-        api.getTelegramStatus.mockResolvedValue({ ...configured, bot_username: null });
+        panel.fetchTelegramPanel.mockResolvedValue({ status: { ...configured, bot_username: null }, subscriptions: [] });
         render(<TelegramLinkPanel />);
 
         fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
@@ -129,9 +135,9 @@ describe('TelegramLinkPanel', () => {
     });
 
     it('visible error si no se puede consultar el estado, con reintento', async () => {
-        api.getTelegramStatus
+        panel.fetchTelegramPanel
             .mockRejectedValueOnce(new Error('offline'))
-            .mockResolvedValueOnce(configured);
+            .mockResolvedValueOnce({ status: configured, subscriptions: [] });
         render(<TelegramLinkPanel />);
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -139,7 +145,7 @@ describe('TelegramLinkPanel', () => {
         );
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
         expect(await screen.findByRole('button', { name: 'Conectar Telegram' })).toBeInTheDocument();
-        expect(api.getTelegramStatus).toHaveBeenCalledTimes(2);
+        expect(panel.fetchTelegramPanel).toHaveBeenCalledTimes(2);
     });
 
     it('visible error si no se puede iniciar el enlace', async () => {
@@ -167,12 +173,15 @@ describe('TelegramLinkPanel', () => {
     });
 
     it('si el servidor sigue sin configurar, confirma el chat sin prometer envíos', async () => {
-        api.getTelegramStatus.mockResolvedValue({
-            ...configured,
-            enabled: false,
-            has_bot_token: false,
-            has_chat_id: false,
-            configured: false,
+        panel.fetchTelegramPanel.mockResolvedValue({
+            status: {
+                ...configured,
+                enabled: false,
+                has_bot_token: false,
+                has_chat_id: false,
+                configured: false,
+            },
+            subscriptions: [],
         });
         api.getTelegramLinkStatus.mockResolvedValue({ chat_id: '123456', confirmed: false });
         render(<TelegramLinkPanel />);
@@ -219,7 +228,7 @@ describe('TelegramLinkPanel', () => {
     });
 
     it('el botón de reintento tras fallo de estado mantiene 44px', async () => {
-        api.getTelegramStatus.mockRejectedValue(new Error('offline'));
+        panel.fetchTelegramPanel.mockRejectedValue(new Error('offline'));
         render(<TelegramLinkPanel />);
 
         const retry = await screen.findByRole('button', { name: 'Reintentar' });
@@ -237,10 +246,13 @@ describe('TelegramLinkPanel', () => {
     });
 
     it('al montar con chat ya vinculado muestra estado conectado y toggles sin activar nada por defecto', async () => {
-        api.getTelegramSubscriptions.mockResolvedValue([
-            { event_type: 'thesis_broken', enabled: false, chat_id: '123456' },
-            { event_type: 'price_alert', enabled: false, chat_id: '123456' },
-        ]);
+        panel.fetchTelegramPanel.mockResolvedValue({
+            status: configured,
+            subscriptions: [
+                { event_type: 'thesis_broken', enabled: false, chat_id: '123456' },
+                { event_type: 'price_alert', enabled: false, chat_id: '123456' },
+            ],
+        });
         render(<TelegramLinkPanel />);
 
         expect(await screen.findByText(/Telegram vinculado/)).toBeInTheDocument();

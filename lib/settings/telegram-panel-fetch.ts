@@ -1,0 +1,22 @@
+import type { TelegramStatus, TelegramSubscription } from '@/lib/actions/telegram.actions';
+
+export type TelegramPanelData = {
+    status: TelegramStatus | null;
+    subscriptions: TelegramSubscription[] | null;
+};
+
+/** Lectura de montaje del panel de Telegram en /settings: UNA GET propia
+ *  (estado + suscripciones en paralelo en el servidor) en vez de las dos
+ *  server actions de cliente, que se ejecutan EN SERIE (medido en prod,
+ *  7-dic-2026: 2 POSTs seguidos de ~0,4 s cada uno). Lanza ante error de
+ *  sección, HTTP o estado ausente: el panel pinta su error visible con
+ *  reintento, igual que cuando la action de estado rechazaba. */
+export async function fetchTelegramPanel(): Promise<TelegramPanelData> {
+    const res = await fetch('/api/settings/telegram', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`telegram panel http ${res.status}`);
+    const body = (await res.json()) as { data?: TelegramPanelData; error?: string | null };
+    if (body.error || !body.data || !body.data.status) {
+        throw new Error(body.error ?? 'telegram panel: estado ausente');
+    }
+    return body.data;
+}
