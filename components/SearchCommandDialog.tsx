@@ -5,8 +5,9 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { CornerDownLeft, Loader2, Terminal, TrendingUp } from "lucide-react";
-import { searchStocksWithStatus, getPopularStocks } from "@/lib/actions/finnhub.actions";
+import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
+import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
 import { isNextRedirectError } from "@/lib/types/errors";
 import { flattenNavItems, ROUTE_CATALOG, SYMBOL_VALIDATION } from "@/lib/constants";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -198,7 +199,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         queueMicrotask(() => {
             if (active) setLoading(true);
         });
-        loadPopularStocks(getPopularStocks)
+        loadPopularStocks(fetchPopularStocks)
             .then((list) => {
                 if (!active) return;
                 setPopular(list);
