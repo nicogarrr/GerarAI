@@ -62,7 +62,7 @@ def test_snapshot_propicks_no_emite_cadena_vacia_como_divisa():
         session.flush()
         _full_metrics(session, c)
         _five_good_years(session, c)
-        c.currency = ""
+        c.currency = "  "
         session.add(MarketPrice(company_id=c.id, date=date(2026, 10, 16), close=Decimal("12.5"), volume=10))
         session.commit()
         snap = freeze_monthly_snapshot(session, now=datetime(2026, 10, 19, tzinfo=UTC))
