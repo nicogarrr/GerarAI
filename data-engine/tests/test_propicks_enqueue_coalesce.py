@@ -26,28 +26,46 @@ tests/test_scheduler_coalesce_window_guard.py.
 from __future__ import annotations
 
 import threading
+from unittest.mock import patch
 
+import app.workers.scheduler as sched
 from app.workers import dramatiq_app
 from app.workers.dramatiq_app import _COALESCE_POLICIES
 
 
 class FakeRedis:
-    """Mini-Redis thread-safe con SET NX y compare-and-delete."""
+    """Mini-Redis thread-safe con SET NX, compare-and-delete y TTL con reloj
+    controlable (advance): el claim de 6 h puede "caducar" en el test."""
 
     def __init__(self):
         self.store = {}
         self.lock = threading.Lock()
+        self.clock = 0.0
+
+    def advance(self, seconds):
+        with self.lock:
+            self.clock += seconds
+
+    def _purge(self, key):
+        entry = self.store.get(key)
+        if entry is not None and entry[1] is not None and entry[1] <= self.clock:
+            self.store.pop(key, None)
 
     def set(self, key, value, nx=False, ex=None):
         with self.lock:
+            self._purge(key)
             if nx and key in self.store:
                 return None
-            self.store[key] = value
+            self.store[key] = (value, self.clock + ex if ex is not None else None)
             return True
 
     def get(self, key):
         with self.lock:
-            value = self.store.get(key)
+            self._purge(key)
+            entry = self.store.get(key)
+        if entry is None:
+            return None
+        value = entry[0]
         return value.encode() if isinstance(value, str) else value
 
     def delete(self, key):
@@ -57,7 +75,9 @@ class FakeRedis:
     def eval(self, script, numkeys, *args):
         key, token = args
         with self.lock:
-            if self.store.get(key) == token:
+            self._purge(key)
+            entry = self.store.get(key)
+            if entry is not None and entry[0] == token:
                 self.store.pop(key)
 
 
@@ -215,3 +235,85 @@ def test_error_libera_el_claim_y_la_siguiente_copia_trabaja(monkeypatch):
     assert first["status"] == "error"
     assert second["status"] == "ok"
     assert len(runs) == 1
+
+
+def test_scheduler_encola_ambos_jobs_con_scheduled_true():
+    """El partial del scheduler lleva scheduled=True: sin el, el tick diario
+    es una copia manual mas y el claim de una pulsacion lo deja en skipped.
+    Mata el mutante que quita el kwarg de scheduler.py."""
+    jobs = []
+
+    class Fake:
+        def add_job(self, func, trigger, id=None, **kw):
+            jobs.append((id, func))
+
+    with (
+        patch.object(sched, "BlockingScheduler", return_value=Fake()),
+        patch.object(sched, "tenant_contexts", return_value=[]),
+        patch("app.workers.dramatiq_app._redis_client", return_value=None),
+    ):
+        sched.build_scheduler()
+
+    found = {}
+    for job_id, func in jobs:
+        if job_id in ("propicks_prices_daily", "propicks_radar_scan_daily"):
+            found[job_id] = dict(getattr(func, "keywords", {}) or {})
+    assert set(found) == {"propicks_prices_daily", "propicks_radar_scan_daily"}
+    assert found["propicks_prices_daily"].get("scheduled") is True
+    assert found["propicks_radar_scan_daily"].get("scheduled") is True
+
+
+def test_tick_programado_renueva_la_marca_con_el_ttl_de_la_ventana(monkeypatch):
+    """Claim manual CADUCADO (>6 h) -> el tick programado trabaja y renueva la
+    marca con el TTL de la ventana: el spam posterior skippea. Mata dos
+    mutantes: quitar la renovacion (spam correria) y ponerle ex=1 (la marca
+    caduca enseguida y el spam corre)."""
+    import app.services.propicks_price_service as price_service
+
+    runs = []
+    monkeypatch.setattr(
+        price_service,
+        "refresh_propicks_prices",
+        lambda db, budget_seconds: runs.append(1) or {"status": "ok", "prices": 40},
+    )
+    redis_client = FakeRedis()
+    _patch_commons(monkeypatch, redis_client)
+
+    manual = dramatiq_app.refresh_propicks_prices(tenant_id=3, user_id="u1")
+    assert manual["status"] == "ok"
+    # Pasan mas de 6 h: el claim manual caduca por su TTL.
+    redis_client.advance(6 * 3600 + 1)
+
+    programado = dramatiq_app.refresh_propicks_prices(tenant_id=3, user_id="u1", scheduled=True)
+    assert programado["status"] == "ok"
+    assert len(runs) == 2
+    # La marca renovada lleva el TTL de la ventana (21600 s), no otro.
+    claim = redis_client.store["coalesce:refresh_propicks_prices:3"]
+    assert claim[1] - redis_client.clock == 6 * 3600
+
+    redis_client.advance(60)
+    spam = dramatiq_app.refresh_propicks_prices(tenant_id=3, user_id="u1")
+    assert spam["status"] == "skipped" and spam["reason"] == "fresh_or_running"
+    assert len(runs) == 2
+
+
+def test_tick_programado_radar_tampoco_queda_bloqueado(monkeypatch):
+    """El bypass cubre tambien el radar: quitar bypass_arg solo del radar
+    dejaba su job diario (23:00) en skipped tras una pulsacion manual."""
+    import app.services.propicks_radar_job as radar_job
+
+    runs = []
+    monkeypatch.setattr(
+        radar_job,
+        "run_radar_scan",
+        lambda db: runs.append(1) or {"status": "completed", "scanned": 1000},
+    )
+    _patch_commons(monkeypatch, FakeRedis())
+
+    manual = dramatiq_app.propicks_radar_scan(tenant_id=3, user_id="u1")
+    programado = dramatiq_app.propicks_radar_scan(tenant_id=3, user_id="u1", scheduled=True)
+    spam = dramatiq_app.propicks_radar_scan(tenant_id=3, user_id="u1")
+    assert manual["status"] == "completed"
+    assert programado["status"] == "completed"
+    assert spam["status"] == "skipped" and spam["reason"] == "fresh_or_running"
+    assert len(runs) == 2
