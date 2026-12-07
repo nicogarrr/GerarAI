@@ -80,6 +80,31 @@ describe('FichaNewsShowMore', () => {
         expect(getByRole('button').className).toContain('md:hidden');
     });
 
+    it('colapsado, las 7 filas siguen en el DOM (solo se ocultan por CSS) y el botón mide al menos 44 px (min-h-11)', () => {
+        const { container, getByRole } = render(
+            <FichaNewsShowMore hasHidden hasHiddenDesktop>
+                <div>
+                    <table>
+                        <tbody>
+                            {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                                <tr key={n}>
+                                    <td>evento {n}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </FichaNewsShowMore>,
+        );
+        expect(container.querySelectorAll('tbody > tr')).toHaveLength(7);
+        expect(container.querySelector('section')).toHaveAttribute('data-expanded', 'false');
+        const cls = getByRole('button').className;
+        expect(cls).toContain('min-h-11');
+        expect(cls).toContain('min-w-11');
+        fireEvent.click(getByRole('button'));
+        expect(container.querySelectorAll('tbody > tr')).toHaveLength(7);
+    });
+
     it('con 6+ eventos (corte en ambos anchos) el botón es visible también en desktop', () => {
         const { getByRole } = render(
             <FichaNewsShowMore hasHidden hasHiddenDesktop>
