@@ -86,6 +86,16 @@ def _cell_text(row: list[Cell], i: int) -> str:
     return row[i].text.strip() if i < len(row) else ""
 
 
+def _has_substance(row: list[Cell]) -> bool:
+    """Fila con algo que perder: tipo, ISIN, fecha valida o algun dato de titulos/precio/importe."""
+    return bool(
+        _cell_text(row, 4)
+        or _cell_text(row, 5)
+        or _iso_date(_cell_text(row, 0))
+        or any(_cell_text(row, i) for i in (7, 9, 10))
+    )
+
+
 def _headers_of(rows: list[list[Cell]], needle: str) -> int | None:
     for i, row in enumerate(rows[:6]):
         if any(needle in _norm(c.text) for c in row):
@@ -119,10 +129,8 @@ class MyInvestorFundsParser:
     def parse_table(self, rows: list[list[Cell]]) -> TransactionImportPreviewResponse:
         header_at = _headers_of(rows, "isin") or 0
         data = [
-            (n, r)
-            for n, r in enumerate(rows, start=1)
-            if n > header_at + 1 and _cell_text(r, 4) + _cell_text(r, 5)
-        ]  # sin tipo ni ISIN: relleno o totales (la subcabecera «Operacion|Liquidacion» tambien)
+            (n, r) for n, r in enumerate(rows, start=1) if n > header_at + 1 and _has_substance(r)
+        ]  # solo callan subcabeceras y totales: sin tipo, ISIN, fecha valida ni importes
         items: list[ParsedTransaction] = []
         errors: list[RowValidationError] = []
         warnings: list[RowValidationError] = []

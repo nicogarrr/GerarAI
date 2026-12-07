@@ -489,3 +489,32 @@ def test_width_boundaries_ten_funds_cells_and_six_movement_cells_are_short():
     six = "<tr><td>14/07/2026</td><td>14/07/2026</td><td>BIZUM</td><td>x</td><td>C</td><td>-1,00</td></tr>"
     res = _preview(_movs(six), "Movimientos.xls")
     assert "fila con 6 columnas" in _warn(res)
+
+
+def test_row_without_type_and_isin_but_with_date_or_amounts_is_not_silent():
+    base = (
+        "<tr><td>{d}</td><td>2026-01-09</td><td>{op}</td><td>FONDOS</td><td></td><td></td><td>X</td>"
+        "<td>{sh}</td><td>EUR</td><td>{pr}</td><td>{am}</td></tr>"
+    )
+    full = base.format(d="2026-01-06", op="7", sh="1", pr="10", am="10")
+    res = _preview(_funds(_fund(op="1"), full))
+    assert (res.total_rows, res.valid_rows_count) == (2, 1)
+    assert "tipo de operacion no soportado (vacio)" in _warn(res)
+    for kw in (
+        {"d": "", "sh": "", "pr": "", "am": "5"},
+        {"d": "", "sh": "", "pr": "3", "am": ""},
+        {"d": "", "sh": "2", "pr": "", "am": ""},
+        {"d": "2026-01-06", "sh": "", "pr": "", "am": ""},
+    ):
+        res = _preview(_funds(_fund(op="1"), base.format(op="", **kw)))
+        assert res.total_rows == 2, kw
+    # totales/subcabeceras sin fecha ni importes: callan y no cuentan
+    res = _preview(_funds(_fund(op="1"), base.format(d="Total", op="", sh="", pr="", am="")))
+    assert res.total_rows == 1
+
+
+def test_fee_argument_of_cost_contrast_is_zero():
+    # 10 x 10 = 100: ni 100 +/- 1000 ni 1100/-900 pueden pasar el contraste
+    for amount in ("1100", "1099", "-900", "900"):
+        res = _preview(_funds(_fund(shares="10", price="10", amount=amount)))
+        assert res.valid_rows_count == 0 and "no cuadra" in _warn(res), amount
