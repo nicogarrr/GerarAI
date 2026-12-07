@@ -151,6 +151,12 @@ async def lifespan(_: FastAPI):
         from app.api.routes.market import start_themes_warmup
 
         start_themes_warmup()
+        # common_sessions (market_prices GROUP BY date, 0,8-11 s en frio) la
+        # comparten /api/news, /api/market/changes y quotes_for: un calculo en
+        # hilo al arrancar, con statement_timeout; fallo = solo log.
+        from app.services.market_change import start_common_sessions_prewarm
+
+        start_common_sessions_prewarm()
 
     if settings.app_env.lower() != "test":
         # Lo vivo tras el arranque (modulos, ORM, esquemas) ya no lo recorre el
