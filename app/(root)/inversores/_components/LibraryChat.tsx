@@ -9,6 +9,8 @@ type LibraryChatProps = {
   authors?: string[];
   documentId?: number;
   documentTitle?: string;
+  /** Ticker con el que se abre el chat de biblioteca (W-G7): filtra la doctrina a sus documentos. */
+  ticker?: string;
   /** Texto del botón compacto; lo pasa la página con t(), como en /inversores/cartas. */
   label: string;
   className?: string;
@@ -25,7 +27,7 @@ type LibraryChatProps = {
  * un botón compacto que abre ese mismo Cerebro flotante. No hay un segundo
  * asistente: es el mismo panel, con la misma conversación.
  */
-export function LibraryChat({ scope = 'letters', authors = [], documentId, documentTitle, label, className = '' }: LibraryChatProps) {
+export function LibraryChat({ scope = 'letters', authors = [], documentId, documentTitle, ticker, label, className = '' }: LibraryChatProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   // El botón llega en el HTML del servidor, clicable antes de hidratar: el
   // script inline del layout (lib/early-open) retiene ese clic y GlobalBrain
@@ -37,6 +39,7 @@ export function LibraryChat({ scope = 'letters', authors = [], documentId, docum
     authors,
     ...(documentId ? { documentId } : {}),
     ...(documentTitle ? { documentTitle } : {}),
+    ...(ticker?.trim() ? { ticker: ticker.trim() } : {}),
   };
   return (
     <>
@@ -47,6 +50,7 @@ export function LibraryChat({ scope = 'letters', authors = [], documentId, docum
         data-authors={JSON.stringify(authors)}
         data-document-id={documentId}
         data-document-title={documentTitle}
+        data-ticker={ticker?.trim() || undefined}
       />
       <button
         type="button"

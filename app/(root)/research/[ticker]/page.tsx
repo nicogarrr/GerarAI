@@ -160,7 +160,8 @@ import { InstitutionalActivitySection } from '@/components/research/Institutiona
 import { InstitutionalHoldersPanel } from '@/components/research/InstitutionalHoldersPanel';
 import { getShareCapital } from '@/lib/actions/share-capital.actions';
 import { getDecisionLessons, getDriverAssumptions, getFinancialTerminal, getManagementCredibility } from '@/lib/actions/research-tools.actions';
-import { getKnowledgeDocumentsForTicker } from '@/lib/actions/research-tools.actions';
+import { getKnowledgeDocumentsForTicker, getKnowledgePrinciplesForTicker } from '@/lib/actions/research-tools.actions';
+import { LibraryChat } from '@/app/(root)/inversores/_components/LibraryChat';
 import { libraryDocumentHref } from '@/lib/knowledge/document-ticker';
 import { getWatchlist } from '@/lib/actions/watchlist.actions';
 import BackendOffline from '@/components/system/BackendOffline';
@@ -1952,9 +1953,13 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const fmt = await getFormat();
     // Conexión 10a: las lecturas de la biblioteca enlazadas a este ticker se
     // piden en paralelo; si la biblioteca falla, la vista sigue sin ellas.
-    const [documents, libraryReadings] = await Promise.all([
+    const [documents, libraryReadings, doctrinePrinciples] = await Promise.all([
       viewData('documents'),
       getKnowledgeDocumentsForTicker(ticker).catch(() => null),
+      // W-G7: qué dice la doctrina sobre esta empresa (principios aprobados
+      // de sus documentos enlazados); si falla, el panel avisa sin tumbar
+      // la vista.
+      getKnowledgePrinciplesForTicker(ticker).catch(() => null),
     ]);
     return (
       <div className="space-y-6">
@@ -2011,6 +2016,33 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               action={<EmptyLink href="/knowledge">{t('research.fichaAssignTickerToDoc')}</EmptyLink>}
               title={t('research.fichaNoLibraryLink', { ticker })}
             />
+          )}
+        </Panel>
+        <Panel title={t('research.fichaDoctrineTitle', { ticker })} actions={<LibraryChat label={t('research.fichaAskLibraryTicker', { ticker })} scope="library" ticker={ticker} />}>
+          {doctrinePrinciples === null ? (
+            <EmptyState title={t('research.fichaLibraryLoadError')} />
+          ) : doctrinePrinciples.length ? (
+            <ul className="space-y-3">
+              {doctrinePrinciples.map((principle) => {
+                const source = libraryReadings?.find((reading) => reading.id === principle.knowledge_document_id);
+                return (
+                  <li className="rounded-lg border border-gray-800 p-4" key={principle.id}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline">{principle.category}</Badge>
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-gray-200">{principle.principle}</p>
+                    <p className="mt-2 text-xs text-gray-500">
+                      <Link className="text-teal-300 hover:text-teal-200" href={libraryDocumentHref(principle.knowledge_document_id)}>
+                        {source?.title ?? t('knowledge.documentRef', { id: principle.knowledge_document_id })}
+                      </Link>
+                      {principle.page_number !== null && principle.page_number !== undefined ? ` · ${t('knowledge.pageLabel', { page: fmt.formatNumber(principle.page_number, { maximumFractionDigits: 0 }) })}` : ''}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState title={t('research.fichaDoctrineEmpty', { ticker })} />
           )}
         </Panel>
       </div>

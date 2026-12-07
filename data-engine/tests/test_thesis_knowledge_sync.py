@@ -10,8 +10,16 @@ import pytest
 from sqlalchemy import select
 
 from app.core.database import SessionLocal, init_db
-from app.models import Company, KnowledgeChunk, KnowledgeCollection, KnowledgeDocument, ThesisVersion
+from app.models import (
+    Company,
+    KnowledgeChunk,
+    KnowledgeCollection,
+    KnowledgeDocument,
+    ProcessingJob,
+    ThesisVersion,
+)
 from app.services.thesis_approval_service import apply_approval_decision
+from app.services.thesis_knowledge_sync import THESIS_KNOWLEDGE_SYNC_JOB_TYPE
 
 
 @pytest.fixture
@@ -67,6 +75,9 @@ def test_approve_indexes_thesis_as_knowledge(db_thesis):
     docs = _auto_docs(db, company.ticker)
     assert len(docs) == 1
     assert docs[0].document_type == "own_thesis"
+    # W-G7: el documento lleva el ticker en la columna (no solo en
+    # metadata), para que aparezca en la ficha y en el filtro del chat.
+    assert docs[0].ticker == company.ticker
     collection = db.get(KnowledgeCollection, docs[0].collection_id)
     assert collection is not None
     assert collection.name == "Tesis publicadas"
@@ -177,4 +188,51 @@ def test_sync_failure_reports_failed_and_never_raises(db_thesis, monkeypatch):
     # La aprobacion se mantiene; el fallo de indexado se reporta, no se oculta.
     db.refresh(thesis)
     assert thesis.status == "published"
-    assert out["knowledge_sync"] == {"status": "failed", "document_id": None}
+    assert out["knowledge_sync"] == {
+        "status": "failed",
+        "document_id": None,
+        "error": "RuntimeError",
+    }
+
+
+def test_fallo_de_sync_queda_persistido_para_el_panel(db_thesis, monkeypatch):
+    """W-G7: un fallo de sync crea la fila que lista /knowledge (con reintento)."""
+    db, company, thesis = db_thesis
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("ingesta rota")
+
+    monkeypatch.setattr("app.services.thesis_knowledge_sync._sync", _boom)
+    apply_approval_decision(db, thesis.id, "approve", via="test")
+    jobs = list(
+        db.scalars(
+            select(ProcessingJob).where(
+                ProcessingJob.job_type == THESIS_KNOWLEDGE_SYNC_JOB_TYPE,
+                ProcessingJob.entity_type == "thesis_version",
+                ProcessingJob.entity_id == thesis.id,
+            )
+        ).all()
+    )
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job.status == "failed"
+    assert job.error == "RuntimeError"
+    assert job.result["ticker"] == company.ticker
+    assert job.result["thesis_version_id"] == thesis.id
+    assert job.result["thesis_version"] == thesis.version
+    assert job.result["published"] is True
+
+
+def test_exito_de_sync_no_crea_fila_de_panel(db_thesis):
+    """W-G7: solo los fallos se persisten; los exitos no ensucian el panel."""
+    db, company, thesis = db_thesis
+    apply_approval_decision(db, thesis.id, "approve", via="test")
+    assert (
+        db.scalar(
+            select(ProcessingJob).where(
+                ProcessingJob.job_type == THESIS_KNOWLEDGE_SYNC_JOB_TYPE,
+                ProcessingJob.entity_id == thesis.id,
+            )
+        )
+        is None
+    )

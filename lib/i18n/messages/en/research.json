@@ -2773,5 +2773,8 @@
     "label": "Transcript (PDF)",
     "none": "This ticker has no official transcript yet.",
     "error": "Could not download the transcript. Try again."
-  }
+  },
+  "fichaDoctrineTitle": "What the doctrine says about {{ticker}}",
+  "fichaDoctrineEmpty": "No approved principles about {{ticker}} in the library.",
+  "fichaAskLibraryTicker": "Ask the library about {{ticker}}"
 }

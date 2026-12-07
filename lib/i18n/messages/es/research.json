@@ -2773,5 +2773,8 @@
     "label": "Transcripción (PDF)",
     "none": "Este ticker aún no tiene transcripción oficial.",
     "error": "No se pudo descargar la transcripción. Inténtalo de nuevo."
-  }
+  },
+  "fichaDoctrineTitle": "Qué dice la doctrina sobre {{ticker}}",
+  "fichaDoctrineEmpty": "Sin principios aprobados sobre {{ticker}} en la biblioteca.",
+  "fichaAskLibraryTicker": "Preguntar a la biblioteca sobre {{ticker}}"
 }
