@@ -20,6 +20,13 @@ TODAY = date(2026, 12, 8)
 MRO, EURIBOR, YIELD = svc.SPECS
 
 
+@pytest.fixture(autouse=True)
+def _limpia_cache():
+    svc.clear_cache()
+    yield
+    svc.clear_cache()
+
+
 def text(name: str) -> str:
     return (FX / name).read_text(encoding="utf-8")
 
@@ -188,3 +195,62 @@ def test_ruta_ecb_devuelve_el_servicio(monkeypatch):
     monkeypatch.setattr(svc, "get_ecb_indicators", fake)
     r = TestClient(app).get("/api/macro-calendar/ecb")
     assert r.status_code == 200 and r.json() == {"status": "ok", "indicators": []}
+
+
+def test_el_servicio_pide_exactamente_las_series_declaradas():
+    # Una clave cambiada mostraria OTRA serie del BCE sin fallar.
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return _serve(request)
+
+    asyncio.run(svc.get_ecb_indicators(_client(handler), TODAY))
+    assert sorted(p.split("/service/data/")[-1] for p in paths) == sorted(
+        [
+            "FM/B.U2.EUR.4F.KR.MRR_FR.LEV",
+            "FM/M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA",
+            "YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
+        ]
+    )
+
+
+def test_user_agent_neutro_sin_correo():
+    assert "@" not in conn._HEADERS["User-Agent"] and "example" not in conn._HEADERS["User-Agent"]
+
+
+def test_cache_dentro_del_ttl_no_repite_llamadas_y_recarga_al_vencer():
+    calls: list[str] = []
+    now = [1000.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return _serve(request)
+
+    client = _client(handler)
+    clock = lambda: now[0]  # noqa: E731
+    asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
+    assert len(calls) == 3
+    now[0] += svc.CACHE_TTL_SECONDS - 1
+    asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
+    assert len(calls) == 3
+    now[0] += 2
+    asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
+    assert len(calls) == 6
+
+
+def test_cache_no_guarda_fallos_y_hoy_se_evalua_cada_vez():
+    calls: list[str] = []
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return _serve(request)
+
+    assert (
+        asyncio.run(svc.get_ecb_indicators(_client(lambda r: httpx.Response(500, text="x")), TODAY))["status"]
+        == "unavailable"
+    )
+    client = _client(ok)
+    assert asyncio.run(svc.get_ecb_indicators(client, TODAY))["status"] == "ok" and len(calls) == 3
+    late = asyncio.run(svc.get_ecb_indicators(client, date(2027, 6, 1)))
+    assert len(calls) == 3 and [i["estado"] for i in late["indicators"]] == ["ok", "desfasado", "desfasado"]
