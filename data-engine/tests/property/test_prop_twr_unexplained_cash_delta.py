@@ -21,7 +21,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -35,6 +35,14 @@ DAY2 = date(2026, 12, 4)  # viernes: a un dia habil, sin obsolescencia de caja
 balance = st.decimals(min_value=Decimal("-50000"), max_value=Decimal("50000"), places=2)
 
 
+# Bordes del umbral 0,005 forzados: con saldos de 2 decimales el delta mas
+# pequeno posible es 0,01 y el muestreo uniforme casi nunca lo genera, asi
+# que un mutante con el umbral corrido (0.005 -> 0.05) sobrevivia por suerte
+# de muestreo (auditor 6). Estos ejemplos lo matan siempre.
+@example(previous=Decimal("0"), current=Decimal("0.01"))
+@example(previous=Decimal("0"), current=Decimal("0.00"))
+@example(previous=Decimal("1000"), current=Decimal("1000.01"))
+@example(previous=Decimal("1000"), current=Decimal("999.99"))
 @given(previous=balance, current=balance)
 def test_unexplained_cash_delta_blocks_twr_iff_above_half_cent(previous, current):
     engine = create_engine("sqlite:///:memory:")
