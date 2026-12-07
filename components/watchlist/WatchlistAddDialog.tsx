@@ -21,12 +21,27 @@ import { SYMBOL_VALIDATION } from '@/lib/constants';
  * símbolo). Carga diferido al abrir el diálogo (ver WatchlistAddButton), así
  * el buscador no viaja en el JS inicial de /watchlist.
  */
-export default function WatchlistAddDialog({ followedSymbols }: { followedSymbols: string[] }) {
+export default function WatchlistAddDialog({ followedSymbols, open }: { followedSymbols: string[]; open: boolean }) {
     const router = useRouter();
     const t = useT();
     const [term, setTerm] = useState('');
     const [adding, setAdding] = useState<string | null>(null);
     const [added, setAdded] = useState<Set<string>>(new Set());
+    // Lo seguido AL ABRIR el diálogo: la prop followedSymbols cambia cuando
+    // handleAdd hace router.refresh() y el servidor devuelve la lista ya con
+    // el símbolo añadido; con la prop viva, el aviso «Ya sigues» reaparecía a
+    // los pocos cientos de ms junto al toast de «añadido» (sonda #6961). El
+    // contenido queda MONTADO al cerrar (openedOnce), así que no vale
+    // congelarlo en el montaje: al reabrir seguiría viejo y el diálogo quedaría
+    // en blanco para un símbolo ya seguido (sonda reapertura #6961). Se
+    // recalcula en cada apertura ajustando el estado durante el render (patrón
+    // oficial de React: sin efecto, sin parpadeo).
+    const [followedAtOpen, setFollowedAtOpen] = useState(() => new Set(followedSymbols.map((s) => s.toUpperCase())));
+    const [wasOpen, setWasOpen] = useState(open);
+    if (open !== wasOpen) {
+        setWasOpen(open);
+        if (open) setFollowedAtOpen(new Set(followedSymbols.map((s) => s.toUpperCase())));
+    }
     const followed = new Set([...followedSymbols.map((s) => s.toUpperCase()), ...added]);
     // Alta por símbolo (realqa-1): si la búsqueda no encuentra la empresa
     // (proveedor sin clave, ticker poco común, mercado no cubierto), el
@@ -41,7 +56,11 @@ export default function WatchlistAddDialog({ followedSymbols }: { followedSymbol
         !followed.has(manualSymbol);
     // Prueba real 27/10: escribir un ticker que ya sigues (AAPL) dejaba el
     // diálogo en blanco, porque la búsqueda oculta los símbolos seguidos.
-    const alreadyFollowed = manualSymbol.length > 0 && followed.has(manualSymbol);
+    // Solo cuenta lo seguido AL ABRIR el diálogo (followedAtOpen): al añadir
+    // desde la búsqueda, el buscador deja el símbolo escrito
+    // (TickerSearchInput.choose) y el aviso «Ya sigues» saldría junto al toast
+    // de «añadido», contradiciéndolo (prod 7-dic-2026).
+    const alreadyFollowed = manualSymbol.length > 0 && followedAtOpen.has(manualSymbol);
 
     const handleAdd = async (stock: StockWithWatchlistStatus) => {
         if (adding || followed.has(stock.symbol.toUpperCase())) return;
