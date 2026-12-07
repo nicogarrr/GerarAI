@@ -344,3 +344,7 @@ from app.models.analyst_consensus_snapshot import (
 )
 
 __all__.append("AnalystConsensusSnapshot")
+
+from app.models.thesis_argument_check import ThesisArgumentCheck as ThesisArgumentCheck  # noqa: E402
+
+__all__.append("ThesisArgumentCheck")

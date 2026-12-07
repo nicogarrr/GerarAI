@@ -52,6 +52,7 @@ from app.api.routes import (
     taxes,
     telegram_link,
     thesis,
+    thesis_arguments,
     thesis_projection,
     thesis_scenarios,
     thesis_track_record,
@@ -82,6 +83,7 @@ api_router.include_router(analyst_notes.router, prefix="/companies", tags=["comp
 api_router.include_router(analyst_report.router, prefix="/companies", tags=["companies"])
 api_router.include_router(estimates.router, prefix="/companies", tags=["companies"])
 api_router.include_router(thesis_v2.router, prefix="/companies", tags=["companies"])
+api_router.include_router(thesis_arguments.router, prefix="/companies", tags=["companies"])
 api_router.include_router(
     corporate_actions.router, prefix="/corporate-actions", tags=["corporate-actions"]
 )
