@@ -18,7 +18,7 @@ async function getHandler(request: NextRequest) {
     const parsed = Number(request.nextUrl.searchParams.get('limit') ?? '');
     const limit = Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= MAX_LIMIT ? parsed : DEFAULT_LIMIT;
     return sectionResponse(
-        () => getHomeWatchlistPreview(limit).then((preview) => {
+        () => getHomeWatchlistPreview(limit, timer).then((preview) => {
             // Mensaje interno (la copia la resuelve el cliente con t() via sectionErrorKey).
             if (preview.unavailable) throw new Error('watchlist unavailable');
             return preview;

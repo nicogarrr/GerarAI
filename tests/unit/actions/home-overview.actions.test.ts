@@ -27,6 +27,30 @@ beforeEach(() => {
     getResearchCompanyBasics.mockResolvedValue(null);
 });
 
+describe('getHomeWatchlistPreview: Server-Timing por sub-lectura', () => {
+    it('anota state, basics, dated y quote-N sin cambiar el resultado', async () => {
+        getWatchlistState.mockResolvedValue({ items: [{ symbol: 'AAPL' }, { symbol: 'MSFT' }], unavailable: false });
+        getWatchlistEntryData.mockImplementation(async (sym: string) => (
+            { symbol: sym, name: sym, price: 1, currency: 'USD', changePercent: 0, priceKind: 'live', priceAsOf: null }));
+        const names: string[] = [];
+        const timer = {
+            measure: async <T,>(name: string, fn: () => Promise<T>) => { names.push(name); return fn(); },
+            lap: () => undefined,
+            header: () => '',
+        };
+        const withTimer = await getHomeWatchlistPreview(5, timer);
+        expect(names.sort()).toEqual(['basics', 'dated', 'quote-0', 'quote-1', 'state']);
+        const without = await getHomeWatchlistPreview(5);
+        expect(withTimer).toEqual(without);
+    });
+
+    it('un timer mal formado se ignora (llamada directa), el resultado es el mismo', async () => {
+        getWatchlistState.mockResolvedValue({ items: [], unavailable: false });
+        const out = await getHomeWatchlistPreview(5, {} as never);
+        expect(out).toEqual({ unavailable: false, total: 0, items: [] });
+    });
+});
+
 describe('getHomeWatchlistPreview', () => {
     it('watchlist no disponible -> se declara, sin items', async () => {
         getWatchlistState.mockResolvedValue({ items: [], unavailable: true });

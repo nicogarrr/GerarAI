@@ -9,6 +9,7 @@ import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import { getFairValueReading, getScreenerStocksReal, type FairValueSource } from '@/lib/actions/screener.actions';
 import { DCF_MIN_UPSIDE_PCT } from '@/lib/overview/dcf-candidates';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
+import type { ServerTimer } from '@/lib/home/server-timing';
 
 /**
  * Lecturas agregadas del inicio.
@@ -54,8 +55,18 @@ export type HomeWatchlistPreview = {
     items: HomeWatchlistItem[];
 };
 
-export async function getHomeWatchlistPreview(limit: number): Promise<HomeWatchlistPreview> {
-    const { items, unavailable } = await getWatchlistState();
+/**
+ * `timer` (solo observabilidad, lo pasa el route handler): anota en el
+ * Server-Timing cada sub-lectura por separado (`state`, `basics`, `dated`,
+ * `quote-N` = cotización del símbolo N, que topa en ENTRY_DATA_BUDGET_MS si
+ * agotó el presupuesto). Sin `timer` no cambia nada. Las lecturas corren en
+ * paralelo: los tramos se solapan y NO suman el total.
+ */
+export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer): Promise<HomeWatchlistPreview> {
+    // Un cliente no puede enviar funciones: este guard solo cubre una llamada directa mal formada.
+    const timed = <T,>(name: string, fn: () => Promise<T>): Promise<T> =>
+        timer && typeof timer.measure === 'function' ? timer.measure(name, fn) : fn();
+    const { items, unavailable } = await timed('state', () => getWatchlistState());
     if (unavailable) return { unavailable: true, total: 0, items: [] };
     const pageItems = items.slice(0, limit);
     const pageSymbols = pageItems.map((item) => item.symbol);
@@ -65,12 +76,12 @@ export async function getHomeWatchlistPreview(limit: number): Promise<HomeWatchl
     // por símbolo (N peticiones) seguido de la cadena quote/metrics por
     // símbolo, y la sección entera del inicio esperaba esa suma (344 ms
     // medidos frente a 64 ms de cartera, 11-nov-2026).
-    const datedChangesPromise = fetchDatedChanges(pageSymbols);
+    const datedChangesPromise = timed('dated', () => fetchDatedChanges(pageSymbols));
     // El master (nombre, bolsa, divisa) en UNA petición agregada al backend,
     // fuera del presupuesto: conserva nombre/divisa aunque la cotización
     // agote el suyo. Si el backend aún no sirve el agregado (despliegue
     // escalonado front/back) se mantiene la oleada por símbolo.
-    const batchedBasics = await getResearchCompaniesBasics(pageSymbols);
+    const batchedBasics = await timed('basics', () => getResearchCompaniesBasics(pageSymbols));
     const basicsPromises = pageItems.map((item) => {
         const symbol = item.symbol.trim().toUpperCase();
         return batchedBasics
@@ -87,7 +98,7 @@ export async function getHomeWatchlistPreview(limit: number): Promise<HomeWatchl
     const entryPromises = pageItems.map((item, index) => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         return Promise.race([
-            basicsPromises[index].then((basics) => getWatchlistEntryData(item.symbol, basics)),
+            basicsPromises[index].then((basics) => timed(`quote-${index}`, () => getWatchlistEntryData(item.symbol, basics))),
             new Promise<null>((resolve) => {
                 timer = setTimeout(() => resolve(null), ENTRY_DATA_BUDGET_MS);
             }),
