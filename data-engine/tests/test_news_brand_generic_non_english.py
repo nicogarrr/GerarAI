@@ -55,8 +55,34 @@ def test_cada_palabra_generica_no_cita_suelta(palabra):
     assert company_mentioned(_co(f"{palabra.capitalize()} Xyz"), f"{palabra.capitalize()} Xyz anuncia dividendo", _ev)
 
 
+_COMPARTIDAS = [  # token compartido por 2+ emisores (catálogo prod 7-dic-2026)
+    "inmobiliaria", "fidelity", "paramount", "patterson", "mueller", "lineage",
+]
+
+
+@pytest.mark.parametrize("palabra", _COMPARTIDAS)
+def test_token_compartido_por_emisores_no_cita_suelto(palabra):
+    nombre, suelto = f"{palabra.capitalize()} Xyz", f"{palabra.capitalize()} anuncia dividendo"
+    assert not company_mentioned(_co(nombre), suelto, _ev)
+    assert company_mentioned(_co(nombre), f"{nombre} anuncia dividendo", _ev)
+
+
 def test_lista_exacta_de_palabras_genericas():
-    assert frozenset(_PALABRAS) == _GENERIC_NON_ENGLISH_NAME_WORDS
+    assert frozenset(_PALABRAS + _COMPARTIDAS) == _GENERIC_NON_ENGLISH_NAME_WORDS
+
+
+def test_perdida_aceptada_parcial_de_dos_palabras_no_cita():
+    # Decisión de main (7-dic): con el primer token bloqueado solo cita el
+    # nombre COMPLETO exacto; un parcial de 2 palabras NO cita. Hueco futuro:
+    # bloquear solo si lo que sigue no extiende el nombre.
+    assert not company_mentioned(_co("Paramount Group Inc"), "Paramount Group renews lease", _ev)
+    assert not company_mentioned(_co("Lineage Cell Therapeutics"), "Lineage Cell reports", _ev)
+    assert not company_mentioned(_co("Mueller Water Products"), "Mueller Water wins", _ev)
+    assert not company_mentioned(_co("Fidelity National Financial"), "Fidelity National Information beats", _ev)
+    assert company_mentioned(_co("Mueller Water Products"), "Mueller Water Products wins", _ev)
+    # «Group» es ruido del nombre: «Paramount Group Inc» no tiene frase de 2+
+    # palabras distintivas, así que solo cita por alias o ticker.
+    assert not company_mentioned(_co("Paramount Group Inc"), "Paramount Group Inc renews lease", _ev)
 
 
 def test_falso_negativo_aceptado_caixa_seguridade():
@@ -64,3 +90,9 @@ def test_falso_negativo_aceptado_caixa_seguridade():
     # «Caixa Seguridade»; ahora solo cita por frase completa, alias o ticker.
     assert not company_mentioned(_co("Caixa Seguridade"), "Caixa anuncia dividendo", _ev)
     assert company_mentioned(_co("Caixa Seguridade"), "Caixa Seguridade anuncia dividendo", _ev)
+
+
+def test_mismo_emisor_con_varias_clases_no_se_toca():
+    # FedEx (FDX/FDXF), Honeywell: mismo emisor, la marca sigue citando.
+    assert company_mentioned(_co("FedEx Corporation"), "FedEx raises rates", _ev)
+    assert company_mentioned(_co("Honeywell International"), "Honeywell spins off unit", _ev)
