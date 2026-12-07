@@ -12,7 +12,6 @@ from app.llm.adapters import DisabledProvider, OpenAICompatibleProvider
 from app.llm.contracts import LLMRequest, Message
 from app.llm.thesis_go import (
     THESIS_GO_ALLOWED_MODELS,
-    THESIS_GO_ENDPOINT,
     THESIS_GO_LEGACY_ENDPOINT,
     create_thesis_narrative_provider,
 )
