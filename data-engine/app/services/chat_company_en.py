@@ -133,14 +133,19 @@ def price_line_en(ticker: str, value, currency: str | None, *, adjusted: bool, d
     return f"{ticker} trades at {price_display_en(value, currency)} ({kind} on {fmt_date_en(day)}, source {source})."
 
 
-def primary_sources_hint_en(company: Company, *, sec: bool) -> str:
-    if sec:
-        return "ingest its primary sources (SEC/FMP)"
-    market = (company.exchange or "").strip() or "its market"
-    return (
-        f"the SEC doesn't cover {market}, so its sources are FMP and the company's own annual "
-        "reports: ingest them from its page"
-    )
+_NON_FINANCIAL_ASK_RE = re.compile(
+    r"(?i)\btesis\b|\bcatalizador\w*|\briesgos?\b|\bnoticias?\b|\bmargen\s+de\s+seguridad\b|\binvalid\w*"
+    r"|\bthes[ie]s\b|\bcatalysts?\b|\brisks?\b|\bnews\b|\bmargin\s+of\s+safety\b|\binvalidat\w*"
+)
+
+
+def asks_non_financial(question: str, focus_metrics) -> bool:
+    """Pregunta de tesis/catalizadores/riesgos/noticias/margen de seguridad sin cifra financiera pedida.
+
+    Con una cifra pedida (``focus_metrics``) y sin hechos, el «no tengo» honesto se queda;
+    sin ella, decir que faltan hechos financieros no contesta lo preguntado.
+    """
+    return not focus_metrics and bool(_NON_FINANCIAL_ASK_RE.search(question or ""))
 
 
 def question_metrics_en(question: str) -> set[str]:
@@ -240,6 +245,7 @@ def natural_company_answer_en(
     thesis_withheld: str | None, sec: bool, margin_line: str | None = None,
 ) -> str:
     parts: list[str] = []
+    gap_line: str | None = None
     thesis_line: str | None = None
     if price_line:
         parts.append(price_line)
@@ -252,10 +258,9 @@ def natural_company_answer_en(
         rendered = "; ".join(f"{METRIC_LABELS_EN.get(f.metric, f.metric)} {_fact_text(f)}" for f in facts[:5])
         parts.append(f"Stored data: {rendered}.")
     else:
-        parts.append(
-            f"I don't have reliable stored financial facts for {company.ticker} yet; "
-            f"{primary_sources_hint_en(company, sec=sec)} and I'll answer with figures."
-        )
+        gap_line = f"I don't have reliable stored financial facts for {company.ticker}."
+        if not asks_non_financial(question, focus):
+            parts.append(gap_line)
     if thesis and thesis_withheld:
         stamp = thesis.created_at.date().isoformat() if thesis.created_at else "unverified date"
         thesis_line = f"Archived thesis v{thesis.version} ({stamp}): {withheld_reason_en(thesis_withheld)}"
@@ -285,7 +290,7 @@ def natural_company_answer_en(
         parts.append(f"There are {len(contradiction_claims)} contradicted or outdated claims worth reviewing.")
     elif any(claim.status == "unverified" for claim in claims):
         parts.append("There are claims pending verification.")
-    if missing_metrics:
+    if missing_metrics and not (not facts and asks_non_financial(question, focus)):
         labels = ", ".join(METRIC_LABELS_EN.get(m, m) for m in missing_metrics)
         parts.append(f"Still missing stored data for: {labels}.")
     lead = _lead_en(
@@ -303,6 +308,8 @@ def natural_company_answer_en(
             f"I can't compare two companies in one answer: I'm answering only about {company.ticker}. "
             "Ask about the other company separately.",
         )
+    if not parts and gap_line:
+        parts.append(gap_line)
     return "\n\n".join(parts)
 
 

@@ -76,8 +76,8 @@ def test_company_summary_in_english():
 def test_company_without_facts_in_english():
     db = _session("en", with_data=False)
     answer = _ask(db, "Tell me about ASTS").answer
-    assert "I don't have reliable stored financial facts for ASTS yet; ingest its primary sources (SEC/FMP) and " \
-        "I'll answer with figures." in answer
+    assert "I don't have reliable stored financial facts for ASTS." in answer
+    assert "ingest" not in answer
     assert "Still missing stored data for: revenue, free cash flow" in answer
     assert "Todavía" not in answer and "Aun faltan" not in answer
 
