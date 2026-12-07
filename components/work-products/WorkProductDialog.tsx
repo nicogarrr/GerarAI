@@ -153,7 +153,7 @@ export default function WorkProductDialog() {
                         max={20}
                         value={years}
                         onChange={(event) => { setError(null); setYears(event.target.value); }}
-                        className="border-gray-700/80 bg-surface-2 tabular-nums text-gray-100"
+                        className="border-gray-700/80 bg-surface-2 tabular-nums text-gray-100 max-sm:min-h-11"
                     />
                 </div>
 
