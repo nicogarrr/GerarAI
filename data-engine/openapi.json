@@ -7928,7 +7928,8 @@
               "dca_levels",
               "macro_event",
               "earnings",
-              "price_alert"
+              "price_alert",
+              "screen_new_matches"
             ],
             "title": "Event Type",
             "type": "string"
@@ -19319,7 +19320,8 @@
               "dca_levels",
               "macro_event",
               "earnings",
-              "price_alert"
+              "price_alert",
+              "screen_new_matches"
             ],
             "title": "Event Type",
             "type": "string"
@@ -22127,6 +22129,11 @@
             "title": "Name",
             "type": "string"
           },
+          "new_matches_today": {
+            "default": 0,
+            "title": "New Matches Today",
+            "type": "integer"
+          },
           "ranking_direction": {
             "title": "Ranking Direction",
             "type": "string"
@@ -23524,7 +23531,8 @@
               "dca_levels",
               "macro_event",
               "earnings",
-              "price_alert"
+              "price_alert",
+              "screen_new_matches"
             ],
             "title": "Event Type",
             "type": "string"
@@ -28164,7 +28172,8 @@
                 "dca_levels",
                 "macro_event",
                 "earnings",
-                "price_alert"
+                "price_alert",
+                "screen_new_matches"
               ],
               "title": "Event Type",
               "type": "string"
@@ -28644,7 +28653,8 @@
                 "dca_levels",
                 "macro_event",
                 "earnings",
-                "price_alert"
+                "price_alert",
+                "screen_new_matches"
               ],
               "title": "Event Type",
               "type": "string"
@@ -31744,7 +31754,8 @@
                 "dca_levels",
                 "macro_event",
                 "earnings",
-                "price_alert"
+                "price_alert",
+                "screen_new_matches"
               ],
               "title": "Event Type",
               "type": "string"
