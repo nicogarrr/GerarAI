@@ -149,7 +149,7 @@ describe('irLinksFor', () => {
         ['AMZN', '2026-10-29', ['grabacion']],
         ['REXR', '2026-10-22', ['presentacion', 'webcast']],
         ['AMRZ', '2026-10-28', ['transcripcion']],
-        ['FRPH', '2026-11-05', ['webcast', 'presentacion']],
+        ['FRPH', '2026-11-04', ['webcast', 'presentacion']],
         ['GCC.MX', '2026-10-27', ['presentacion', 'transcripcion']],
     ])('los materiales del T3 2026 de %s enlazan solo en su dia exacto', (ticker, date, kinds) => {
         const exact = irLinksFor(ticker, date);

@@ -609,9 +609,13 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         section: { url: 'https://investors.frpdev.com/quarterly-reports', labelKey: 'quarterlyResults' },
         events: [
             {
-                date: '2026-11-05',
+                // Comunicado y 8-K (item 2.02) del 4-nov tras el cierre (nota 16:05 ET); llamada el 5-nov. Aviso: el Exhibit 99.1
+                // lleva un dateline 'November 5' que no coincide con el 8-K ni con la nota (no verificado por mi, lo senala el piloto).
+                // Ademas el comunicado enlaza el webcast .../54289 y la web IR .../54642: se mantiene el de la web IR.
+                date: '2026-11-04',
                 period: 'T3 2026',
                 url: 'https://investors.frpdev.com/quarterly-reports',
+                call: { date: '2026-11-05', time: '09:00', tz: 'America/New_York', quote: 'The Company will host a conference call on Thursday, November 5, 2026, at 9:00 a.m. (ET).', source: 'https://www.accessnewswire.com/newsroom/en/real-estate/frp-holdings-inc.-reports-fiscal-2026-third-quarter-results-1246557' },
                 assets: [
                     { kind: 'webcast', url: 'https://www.webcaster5.com/Webcast/Page/3158/54642', source: 'https://investors.frpdev.com/quarterly-reports' },
                     { kind: 'presentacion', url: 'https://irp.cdn-website.com/fa80a5ca/files/uploaded/FRPH+Earnings+Deck+Q3-26+v1+BW.pdf', source: 'https://investors.frpdev.com/quarterly-reports' },
