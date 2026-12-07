@@ -1,0 +1,131 @@
+"""Margenes anuales y su cambio en puntos porcentuales frente al ejercicio anterior.
+
+Veracidad: solo hechos FY reportados (SEC/ESEF/CNMV) en USD con fuente https. Un margen
+usa ingresos y beneficio del MISMO cierre; sin alguno de los dos no hay margen (no se
+rellena con otro cierre). El cambio en puntos solo se calcula contra el cierre anterior
+consecutivo (350 a 380 dias antes); con un hueco de ejercicios no se compara. Ingresos
+<= 0 no dan margen.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+from urllib.parse import urlsplit
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.models import Company, Document, FinancialFact
+
+MARGINS = {
+    "gross_margin": ("gross_profit", "Margen bruto"),
+    "operating_margin": ("operating_income", "Margen operativo"),
+    "net_margin": ("net_income", "Margen neto"),
+}
+METRICS = ("revenue", *(num for num, _ in MARGINS.values()))
+OFFICIAL_SOURCES = {"SEC", "ESEF", "CNMV"}
+DEFAULT_CLOSES = 5
+PRIOR_MIN_DAYS = 350
+PRIOR_MAX_DAYS = 380
+
+
+def _https_url(value: str | None) -> str | None:
+    try:
+        parsed = urlsplit(value or "")
+    except ValueError:
+        return None
+    return value if parsed.scheme == "https" and parsed.hostname else None
+
+
+def _evidence(fact: FinancialFact, url: str) -> dict[str, Any]:
+    return {
+        "value": float(fact.value),
+        "fact_id": fact.id,
+        "source": fact.source_type,
+        "source_url": url,
+        "reported_on": fact.filed.isoformat() if fact.filed else None,
+    }
+
+
+def build_margin_trend(
+    db: Session, company: Company, today: date | None = None, closes: int = DEFAULT_CLOSES
+) -> dict[str, Any]:
+    today = today or date.today()
+    rows = db.scalars(
+        select(FinancialFact)
+        .options(selectinload(FinancialFact.source).load_only(Document.source_url))
+        .where(FinancialFact.company_id == company.id, FinancialFact.metric.in_(METRICS))
+        .order_by(FinancialFact.id.desc())
+    ).all()
+    by_close: dict[date, dict[str, dict[str, Any]]] = {}
+    for fact in rows:
+        url = _https_url(fact.source.source_url) if fact.source is not None else None
+        if (
+            url is None
+            or not fact.is_reported
+            or fact.source_type not in OFFICIAL_SOURCES
+            or fact.unit != "USD"
+            or fact.fiscal_quarter != "FY"
+            or not fact.period.endswith(":FY")
+            or not fact.value.is_finite()
+        ):
+            continue
+        try:
+            end = date.fromisoformat(fact.period.split(":")[0])
+        except ValueError:
+            continue
+        if end > today:
+            continue
+        by_close.setdefault(end, {}).setdefault(fact.metric, _evidence(fact, url))
+    computed: dict[date, dict[str, float | None]] = {}
+    for end, parts in by_close.items():
+        revenue = parts.get("revenue")
+        computed[end] = {
+            key: (
+                parts[num]["value"] / revenue["value"] * 100
+                if revenue is not None and revenue["value"] > 0 and num in parts
+                else None
+            )
+            for key, (num, _label) in MARGINS.items()
+        }
+    series = []
+    for end in sorted((e for e in computed if "revenue" in by_close[e]), reverse=True)[:closes]:
+        prior = next((p for p in computed if PRIOR_MIN_DAYS <= (end - p).days <= PRIOR_MAX_DAYS), None)
+        margins = {}
+        for key, (num, label) in MARGINS.items():
+            value = computed[end][key]
+            before = computed[prior][key] if prior is not None else None
+            delta = value - before if value is not None and before is not None else None
+            margins[key] = {
+                "label": label,
+                "pct": value,
+                "prior_pct": before,
+                "change_pp": delta,
+                "change_status": "DERIVADO" if delta is not None else "SIN_DATOS",
+                "status": "DERIVADO" if value is not None else "SIN_DATOS",
+                "evidence": {
+                    "revenue": by_close[end]["revenue"],
+                    num: by_close[end].get(num),
+                }
+                if value is not None
+                else None,
+            }
+        series.append(
+            {
+                "date": end.isoformat(),
+                "prior_date": prior.isoformat() if prior is not None else None,
+                "margins": margins,
+            }
+        )
+    return {
+        "ticker": company.ticker,
+        "status": "DERIVADO" if series else "SIN_DATOS",
+        "as_of": today.isoformat(),
+        "unit_change": "pp",
+        "series": series,
+        "note": (
+            "Margen = beneficio / ingresos del mismo cierre. El cambio en puntos solo compara "
+            "con el ejercicio anterior consecutivo."
+        ),
+    }
