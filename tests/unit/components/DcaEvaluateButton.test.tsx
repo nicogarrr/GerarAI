@@ -38,6 +38,8 @@ it('fallo de red: el toast ofrece Reintentar que repite la evaluación',async()=
  render(<DcaEvaluateButton/>);
  fireEvent.click(screen.getByRole('button',{name:'Ejecutar pendientes ahora'}));
  await waitFor(()=>expect(showError).toHaveBeenCalledTimes(1));
+ // El toast se muestra antes del finally que libera loading: sin esperar, Reintentar puede toparse con la guarda de busy.
+ await waitFor(()=>expect(document.querySelector('button[aria-busy="true"]')).toBeNull());
  const retry=showError.mock.calls[0][1].onRetry as ()=>void;
  retry();
  await vi.advanceTimersByTimeAsync(5100);
@@ -50,6 +52,8 @@ it('Reintentar con una evaluación en curso no duplica el envío',async()=>{
  render(<DcaEvaluateButton/>);
  fireEvent.click(screen.getByRole('button',{name:'Ejecutar pendientes ahora'}));
  await waitFor(()=>expect(showError).toHaveBeenCalledTimes(1));
+ // El toast se muestra antes del finally que libera loading: sin esperar, Reintentar puede toparse con la guarda de busy.
+ await waitFor(()=>expect(document.querySelector('button[aria-busy="true"]')).toBeNull());
  fireEvent.click(screen.getByRole('button',{name:'Ejecutar pendientes ahora'}));
  await waitFor(()=>expect(action).toHaveBeenCalledTimes(2));
  const retry=showError.mock.calls[0][1].onRetry as ()=>void;
@@ -62,6 +66,8 @@ it('el backend rechaza el arranque: el Reintentar del toast vuelve a intentarlo'
  render(<DcaEvaluateButton/>);
  fireEvent.click(screen.getByRole('button',{name:'Ejecutar pendientes ahora'}));
  await waitFor(()=>expect(showError).toHaveBeenCalledTimes(1));
+ // El toast se muestra antes del finally que libera loading: sin esperar, Reintentar puede toparse con la guarda de busy.
+ await waitFor(()=>expect(document.querySelector('button[aria-busy="true"]')).toBeNull());
  expect(showError.mock.calls[0][0]).toBe('Failed to fetch');
  const retry=showError.mock.calls[0][1].onRetry as ()=>void;
  retry();
@@ -76,6 +82,8 @@ it('la tanda termina en fallo: el Reintentar del toast repite la evaluación',as
  fireEvent.click(screen.getByRole('button',{name:'Ejecutar pendientes ahora'}));
  await vi.advanceTimersByTimeAsync(5100);
  await waitFor(()=>expect(showError).toHaveBeenCalledTimes(1));
+ // El toast se muestra antes del finally que libera loading: sin esperar, Reintentar puede toparse con la guarda de busy.
+ await waitFor(()=>expect(document.querySelector('button[aria-busy="true"]')).toBeNull());
  const retry=showError.mock.calls[0][1].onRetry as ()=>void;
  retry();
  await waitFor(()=>expect(action).toHaveBeenCalledTimes(2));
