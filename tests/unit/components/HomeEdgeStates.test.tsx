@@ -13,7 +13,7 @@ vi.mock('@/lib/actions/home-overview.actions', () => ({
     getHomeWatchlistPreview: async () => ({ unavailable: false, total: 0, items: [] }),
     getHomeOpportunities: async () => [],
 }));
-vi.mock('@/lib/actions/holding-signals.actions', () => ({ getHoldingSignals: async () => ({ fairValues: {}, dca: null }) }));
+vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({ fetchHoldingSignals: async () => ({ fairValues: {}, dca: null }) }));
 
 import { GET as homePortfolioGET } from '@/app/api/home/portfolio/route';
 import { GET as homeAlertsGET } from '@/app/api/home/alerts/route';

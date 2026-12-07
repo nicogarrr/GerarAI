@@ -37,7 +37,7 @@ vi.mock('@/lib/actions/home-overview.actions', () => ({
 vi.mock('@/lib/actions/research.actions', () => ({
     getResearchThesisTickers: () => getResearchThesisTickers(),
 }));
-vi.mock('@/lib/actions/holding-signals.actions', () => ({ getHoldingSignals: (...a: unknown[]) => getHoldingSignals(...a) }));
+vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({ fetchHoldingSignals: (...a: unknown[]) => getHoldingSignals(...a) }));
 // Bloques con sus propios tests: aquí solo se comprueba que el inicio los recibe.
 vi.mock('@/components/portfolio/PortfolioValueBreakdown', () => ({
     PortfolioValueBreakdown: ({ summary }: { summary: { totalValue: number } }) => <div>desglose {summary.totalValue}</div>,

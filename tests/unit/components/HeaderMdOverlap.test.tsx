@@ -13,7 +13,9 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({
     searchStocksWithStatus: vi.fn().mockResolvedValue({ status: 'ok', stocks: [] }),
-    getPopularStocks: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('@/lib/search/popular-stocks-fetch', () => ({
+    fetchPopularStocks: vi.fn().mockResolvedValue({ status: 'ok', stocks: [] }),
 }));
 vi.mock('@/lib/actions/auth.actions', () => ({ signOut: vi.fn() }));
 vi.mock('@/lib/auth/sign-out-flow', () => ({ runSignOut: vi.fn() }));
