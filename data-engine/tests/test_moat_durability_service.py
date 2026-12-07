@@ -158,19 +158,86 @@ def test_missing_publication_date_is_declared_not_hidden(db):
         assert hold["as_of_note"] == NO_DATE_LABEL
 
 
-def test_risks_are_separate_from_support(db):
-    # Mutante: meter la evidencia en contra en why_it_holds -> rojo.
+def test_risks_supports_and_neutral_follow_the_relation_sets(db):
+    # CONTRADICTING_RELATIONS = contradicts + supersedes; SUPPORTING = supports.
+    # Lo que no es ni una cosa ni otra va a neutral_evidence, declarado.
+    # Mutante: meter supersedes o neutral en why_it_holds -> rojo.
     company = _company(db)
     claim = _claim(db, company.id)
     _evidence(db, claim.id, kind="supports")
     _evidence(db, claim.id, kind="contradicts")
-    _assessment(db, company.id, [], [claim.id])
+    _evidence(db, claim.id, kind="supersedes")
+    _evidence(db, claim.id, kind="review")  # neutral
+    _assessment(db, company.id, [claim.id], [claim.id])
     payload = MoatDurabilityService().durability(db, company)
     card = payload["categories"][0]["claims"][0]
-    assert card["role"] == "contradicting"
-    assert len(card["risks"]) == 1
-    assert len(card["why_it_holds"]) == 1  # solo la de apoyo, nunca el riesgo
-    assert card["risks"][0]["summary"] != card["why_it_holds"][0]["summary"] or True
+    assert len(card["why_it_holds"]) == 1
+    assert len(card["risks"]) == 2  # contradicts Y supersedes
+    assert len(card["neutral_evidence"]) == 1
+
+
+def test_trend_and_persistence_are_read_not_invented(db):
+    # Segundo fixture con valores distintos: si el servicio fijara
+    # persistence/trend (mutante persistence="high" constante), muere aqui.
+    company = _company(db)
+    claim = _claim(db, company.id)
+    row = _assessment(db, company.id, [claim.id])
+    row.trend = "declining"
+    row.persistence = "low"
+    db.commit()
+    payload = MoatDurabilityService().durability(db, company)
+    category = payload["categories"][0]
+    assert category["trend"] == "declining"
+    assert category["persistence"] == "low"
+
+
+def test_fixed_query_cap_with_six_claims(db):
+    # Anti N+1: 1 (valoraciones) + 1 (claims IN) + 1 (evidencia IN) +
+    # 1 (documentos IN), independientemente del numero de claims.
+    from sqlalchemy import event
+
+    company = _company(db)
+    claim_ids = [_claim(db, company.id, f"Claim {i}").id for i in range(6)]
+    doc = _document(db)
+    for claim_id in claim_ids:
+        _evidence(db, claim_id, document_id=doc.id)
+    _assessment(db, company.id, claim_ids[:3], claim_ids[3:])
+    statements = []
+    engine = db.get_bind()
+
+    def _count(_conn, _cursor, sql, _params, _ctx, _many, /):
+        statements.append(sql)
+
+    event.listen(engine, "before_cursor_execute", _count)
+    try:
+        payload = MoatDurabilityService().durability(db, company)
+    finally:
+        event.remove(engine, "before_cursor_execute", _count)
+    selects = [sql for sql in statements if sql.lstrip().upper().startswith("SELECT")]
+    assert len(payload["categories"][0]["claims"]) == 6
+    # 4 del servicio + 1 de refresco del company (expire_on_commit). Tope fijo:
+    # no crece con el numero de claims (6 aqui).
+    assert len(selects) <= 5
+
+
+def test_freshness_field_of_other_lane_is_not_exposed(db):
+    # claims.last_reviewed_at es el carril de frescura de otro exec: NO sale.
+    company = _company(db)
+    claim = _claim(db, company.id)
+    _evidence(db, claim.id)
+    _assessment(db, company.id, [claim.id])
+    payload = MoatDurabilityService().durability(db, company)
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                assert key != "last_reviewed_at"
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(payload)
 
 
 def test_tenant_isolation_other_tenant_assessments_invisible(db):
@@ -214,6 +281,7 @@ def test_tenant_predicate_is_explicit_in_all_durability_statements(db):
     from app.services.moat_durability_service import (
         assessments_statement,
         claims_statement,
+        documents_statement,
         evidence_statement,
     )
 
@@ -222,5 +290,7 @@ def test_tenant_predicate_is_explicit_in_all_durability_statements(db):
     assert "moat_assessments.tenant_id = 1" in compiled
     compiled_claims = str(claims_statement(db, [1]).compile(compile_kwargs={"literal_binds": True})).lower()
     assert "claims.tenant_id = 1" in compiled_claims
-    compiled_ev = str(evidence_statement(db, 1).compile(compile_kwargs={"literal_binds": True})).lower()
+    compiled_ev = str(evidence_statement(db, [1]).compile(compile_kwargs={"literal_binds": True})).lower()
     assert "claim_evidence.tenant_id = 1" in compiled_ev
+    compiled_docs = str(documents_statement(db, [1]).compile(compile_kwargs={"literal_binds": True})).lower()
+    assert "documents.tenant_id = 1" in compiled_docs
