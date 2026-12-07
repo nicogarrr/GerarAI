@@ -88,3 +88,13 @@ def test_margen_de_seguridad_dice_divisa_no_verificada_y_no_da_numero(db, monkey
     text = chat_service._company_margin_answer(db, company)
     assert "unverified currency" in text or "divisa" in text.lower()
     assert "%" not in text.replace("margen de seguridad", "")  # sin porcentaje de margen
+
+
+def test_pb_sin_divisa_de_ficha_ni_unidad_en_los_hechos_es_none(db):
+    """Hechos sin unidad contra ficha sin divisa: '' == '' no es una divisa verificada."""
+    from app.services.valuation_metrics_service import _book_value_per_share
+
+    company = _minimal(db)
+    _fact(db, company, "total_equity", "1000", "")
+    _fact(db, company, "shares_diluted", "100", "shares")
+    assert _book_value_per_share(db, company, date(2026, 10, 27)) is None
