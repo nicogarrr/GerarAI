@@ -430,6 +430,86 @@ def test_dispatch_failed_recovery_needs_no_browser(monkeypatch):
     assert jobs.reconcile_thesis_dispatches() == {"redispatched": 0, "dispatch_failed": 0}
 
 
+def _age_run(run_id, *, minutes_ago, redispatch_count=None):
+    """Envejece updated_at (naive UTC, como el resto del archivo) y fija el
+    contador de reenvios sellados si se pide."""
+    from datetime import UTC as _UTC
+    from datetime import datetime as _dt
+
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run_id)
+        stored.updated_at = _dt.now(_UTC).replace(tzinfo=None) - timedelta(minutes=minutes_ago)
+        if redispatch_count is not None:
+            payload = dict(stored.input_payload or {})
+            payload["redispatch_count"] = redispatch_count
+            stored.input_payload = payload
+        db.commit()
+
+
+def test_reconciler_backs_off_sealed_redispatches(monkeypatch):
+    """Worker pausado: un run queued no puede recibir una copia nueva cada
+    DISPATCH_RECHECK (medido en prod 7-dic-2026: 13 runs -> ~1.138 dupes).
+    Tras cada reenvio sellado la espera se duplica hasta el tope de shift."""
+    sent = []
+    run, _ = _enqueue_without_dispatch(monkeypatch, send=sent.append)
+    assert sent == [run.id]  # despacho inicial del alta
+    _age_run(run.id, minutes_ago=6)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 1
+    assert sent == [run.id, run.id]
+    # count=1 -> espera 10 min: a los 6 no toca.
+    _age_run(run.id, minutes_ago=6)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 0
+    assert len(sent) == 2
+    # A los 11 si; tras ese reenvio count=2 -> espera 20 min.
+    _age_run(run.id, minutes_ago=11)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 1
+    assert len(sent) == 3
+    _age_run(run.id, minutes_ago=15)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 0
+    assert len(sent) == 3
+    # A los 21 si; tras ese reenvio count=3 -> espera 40 min.
+    _age_run(run.id, minutes_ago=21)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 1
+    assert len(sent) == 4
+    _age_run(run.id, minutes_ago=25)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 0
+    assert len(sent) == 4
+    _age_run(run.id, minutes_ago=41)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 1
+    assert len(sent) == 5
+
+
+def test_reconciler_caps_sealed_redispatches_as_honest_failure(monkeypatch):
+    """Cap de reenvios sellados: el run pasa a failed (RedispatchCapReached)
+    en vez de multiplicar mensajes para siempre; lo retoma el alta/sweep."""
+    sent = []
+    run, _ = _enqueue_without_dispatch(monkeypatch, send=sent.append)
+    _age_run(run.id, minutes_ago=1000, redispatch_count=jobs.REDISPATCH_MAX)
+    assert jobs.reconcile_thesis_dispatches() == {"redispatched": 0, "dispatch_failed": 0}
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "failed"
+        assert stored.error_class == "RedispatchCapReached"
+    assert sent == [run.id]  # solo el despacho inicial del alta
+    # El cap es estable: ni un envio mas en ticks siguientes.
+    _age_run(run.id, minutes_ago=2000)
+    assert jobs.reconcile_thesis_dispatches()["redispatched"] == 0
+    assert sent == [run.id]
+
+
+def test_run_job_claim_resets_redispatch_count(monkeypatch):
+    """Un run reclamado por el worker olvida su backoff: la siguiente vez que
+    quede queued parte de la espera base, no del tope acumulado."""
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    _age_run(run.id, minutes_ago=0, redispatch_count=3)
+    monkeypatch.setattr(ThesisService, "generate", _fake_generate())
+    jobs.run_thesis_job(run.id)
+    with SessionLocal() as db:
+        stored = db.get(WorkflowRun, run.id)
+        assert stored.status == "succeeded"
+        assert "redispatch_count" not in (stored.input_payload or {})
+
+
 def test_reconciler_does_not_restart_healthy_active_or_terminal_runs(monkeypatch):
     """Un run SANO nunca se re-despacha: lease de ejecucion fresco (running),
     reintento de dramatiq aun pendiente (retrying reciente) o estado terminal.
