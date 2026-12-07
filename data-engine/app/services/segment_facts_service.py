@@ -189,7 +189,9 @@ def backfill_segment_facts(
             continue
         found[(f"{fact.end.isoformat()}:FY", classified[0], classified[1], metric)].add(fact.value)
     if not found:
-        return SegmentFactsResult(ticker, 0, (), skipped_reason="sin hechos de segmento, geografia ni producto")
+        return SegmentFactsResult(
+            ticker, 0, (), skipped_reason="sin hechos de segmento, geografia ni producto"
+        )
 
     # Un valor contradictorio para la misma clave no se adivina: se descarta
     # (y su eje/ejercicio ya no cuadrara si faltaba una parte).
@@ -221,7 +223,9 @@ def backfill_segment_facts(
                 skipped_periods.add(period)
             continue
         revenues = [
-            v for (p, pre, _m, metric), v in values.items() if p == period and pre == prefix and metric == "revenue"
+            v
+            for (p, pre, _m, metric), v in values.items()
+            if p == period and pre == prefix and metric == "revenue"
         ]
         consolidated = db.scalar(
             select(FinancialFact.value)

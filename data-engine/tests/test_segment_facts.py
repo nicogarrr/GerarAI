@@ -299,17 +299,36 @@ def _axes_instance(*, geo_us=300000, geo_row=301799, tag="us-gaap:Revenues") -> 
         + _ctx("row", [(GEO, "rklb:RestOfWorldMember")])
         + _ctx("hw", [(PROD, "rklb:HardwareProductMember")])
         + _ctx("sv", [(PROD, "rklb:ServicesMember")])
-        + _ctx("a1", [(AXIS, "rklb:IphoneMember"), ("us-gaap:ConsolidationItemsAxis", "us-gaap:OperatingSegmentsMember")])
-        + _ctx("a2", [(AXIS, "rklb:MacMember"), ("us-gaap:ConsolidationItemsAxis", "us-gaap:OperatingSegmentsMember")])
+        + _ctx(
+            "a1",
+            [
+                (AXIS, "rklb:IphoneMember"),
+                ("us-gaap:ConsolidationItemsAxis", "us-gaap:OperatingSegmentsMember"),
+            ],
+        )
+        + _ctx(
+            "a2",
+            [(AXIS, "rklb:MacMember"), ("us-gaap:ConsolidationItemsAxis", "us-gaap:OperatingSegmentsMember")],
+        )
         + _ctx("tot", [(AXIS, "us-gaap:OperatingSegmentsMember")])
-        + _ctx("bad", [(AXIS, "rklb:MacMember"), ("us-gaap:ConsolidationItemsAxis", "us-gaap:CorporateNonSegmentMember")])
+        + _ctx(
+            "bad",
+            [
+                (AXIS, "rklb:MacMember"),
+                ("us-gaap:ConsolidationItemsAxis", "us-gaap:CorporateNonSegmentMember"),
+            ],
+        )
     )
     facts = "".join(
         [
-            _rev("us", geo_us, tag), _rev("row", geo_row, tag),
-            _rev("hw", 400000, tag), _rev("sv", 201799, tag),
-            _rev("a1", 400000, tag), _rev("a2", 201799, tag),
-            _rev("tot", 601799, tag), _rev("bad", 5, tag),
+            _rev("us", geo_us, tag),
+            _rev("row", geo_row, tag),
+            _rev("hw", 400000, tag),
+            _rev("sv", 201799, tag),
+            _rev("a1", 400000, tag),
+            _rev("a2", 201799, tag),
+            _rev("tot", 601799, tag),
+            _rev("bad", 5, tag),
         ]
     )
     return f"""<?xml version="1.0"?>
@@ -374,7 +393,10 @@ def test_geo_sin_consolidado_no_se_escribe(db):
 
 def test_geo_y_producto_no_escriben_coste_ni_beneficio_bruto(db):
     extra = _ctx("us", [(GEO, "country:USMember")])
-    xml = _axes_instance().replace("</xbrl>", '<us-gaap:GrossProfit contextRef="us" unitRef="usd" scale="3">9</us-gaap:GrossProfit></xbrl>')
+    xml = _axes_instance().replace(
+        "</xbrl>",
+        '<us-gaap:GrossProfit contextRef="us" unitRef="usd" scale="3">9</us-gaap:GrossProfit></xbrl>',
+    )
     xml = xml.replace("<unit", extra.replace('id="us"', 'id="usx"') + "<unit", 1)
     _run(db, xml)
     assert not [k for k in _facts(db, "geo_") if not k[0].endswith("_revenue")]
