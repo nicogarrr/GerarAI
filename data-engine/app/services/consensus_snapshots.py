@@ -7,7 +7,8 @@ cuentas gratuitas; la restriccion a SOLO su tenant y a Finnhub
 lectura de la licencia FREE de Finnhub como de uso personal
 (finnhub.io/terms-of-service, consultada 4-dic-2026: "strictly for personal
 use", sin redistribucion del dato ni de derivados) es interpretacion del
-agente, no verificada con Finnhub. Abrirlo a mas tenants o a perfiles
+agente, no verificada con Finnhub. Medido 7-dic-2026 (GET de prueba, clave gratis): /stock/recommendation
+devuelve HTTP 200 y 4 periodos (AAPL), aunque la tabla de precios lo liste en planes de pago. Abrirlo a mas tenants o a perfiles
 publicos requiere licencia comercial: el flag
 ``analyst_consensus_open_to_all`` (settings) es la puerta para ese caso
 futuro; con False solo sirve el tenant personal de Nico.
