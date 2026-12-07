@@ -107,3 +107,17 @@ def test_automatic_publish_leaves_an_event_with_its_via_and_no_user():
     (event,) = _events(db)
     assert event.user_id is None
     assert event.after_state["via"] == "universe-sweep"
+
+
+def test_explicit_actor_wins_over_session_principal():
+    db, thesis = _thesis("final", user_id="sesion")
+    approval.apply_approval_decision(db, thesis.id, "approve", via="api", actor="explicito")
+    (event,) = _events(db)
+    assert event.user_id == "explicito"
+
+
+def test_without_explicit_actor_falls_back_to_session_principal():
+    db, thesis = _thesis("final", user_id="sesion")
+    approval.apply_approval_decision(db, thesis.id, "approve", via="api")
+    (event,) = _events(db)
+    assert event.user_id == "sesion"
