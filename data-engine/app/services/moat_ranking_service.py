@@ -42,6 +42,12 @@ NOT_EVALUABLE_REASON = (
     "Sin categorias con evidencia evaluable persistida; un 0 aqui seria ausencia de dato, no veredicto."
 )
 
+STALE_POLICY_REASON = (
+    "Solo hay valoraciones de una política antigua: cuentan como histórico "
+    "(categorías valoradas y versiones) pero el agregado no mezcla políticas; "
+    "hace falta una reevaluación con la política vigente."
+)
+
 
 def _row_score_version(assessment: MoatAssessment) -> str:
     trace = assessment.assessment_trace or {}
@@ -150,6 +156,11 @@ class MoatRankingService:
                     continue
                 if assessment.strength is None:
                     continue
+                # Misma regla que MoatService.read(): solo agrega la política
+                # vigente. Las filas antiguas cuentan en assessed_categories y
+                # score_versions, pero NO en el agregado.
+                if _row_score_version(assessment) != SCORE_VERSION:
+                    continue
                 if min_confidence is not None and float(assessment.confidence) < min_confidence:
                     continue
                 categories.append(
@@ -177,7 +188,10 @@ class MoatRankingService:
                 "current_policy_only": versions == {SCORE_VERSION},
             }
             if not categories:
-                entry["reason"] = NOT_EVALUABLE_REASON
+                if versions and SCORE_VERSION not in versions:
+                    entry["reason"] = STALE_POLICY_REASON
+                else:
+                    entry["reason"] = NOT_EVALUABLE_REASON
                 not_evaluable.append(entry)
                 continue
             aggregate = aggregate_strength(categories)
