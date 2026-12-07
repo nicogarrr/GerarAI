@@ -779,3 +779,16 @@ export function irLiveAssetFor(
     const asset = assets.find((a) => a.kind === 'directo') ?? assets.find((a) => a.kind === 'webcast');
     return asset ? { asset, verifiedOn: links.verifiedOn } : null;
 }
+
+/** Ultimo evento ya celebrado del registro (fecha <= hoy, el mas reciente). Sin entrada o sin evento pasado: null,
+ *  nunca se infiere uno. `today` es AAAA-MM-DD en la zona del llamador. */
+export function irLatestPastEventFor(
+    ticker: string,
+    today: string,
+): { event: IrEventPage; section: IrEntry['section']; verifiedOn: string } | null {
+    const entry = IR_REGISTRY[ticker.toUpperCase()];
+    if (!entry) return null;
+    const past = entry.events.filter((e) => e.date <= today).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const event = past[0];
+    return event ? { event, section: entry.section, verifiedOn: entry.verifiedOn } : null;
+}
