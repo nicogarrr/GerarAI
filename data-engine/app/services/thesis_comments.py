@@ -27,7 +27,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.i18n import current_language
-from app.models import ThesisComment, ThesisCommentReport, ThesisInvestorFollow, ThesisInvestorFollowEvent
+from app.models import (
+    Tenant,
+    ThesisComment,
+    ThesisCommentReport,
+    ThesisInvestorFollow,
+    ThesisInvestorFollowEvent,
+)
 from app.services import thesis_votes as _votes
 from app.services.llm_output_guard import inspect_text
 from app.services.thesis_votes import VoteError, _holds_position, votable_thesis
@@ -347,9 +353,15 @@ def report_comment(db: Session, comment_id: int, reason: str) -> dict:
 
 
 def _require_owner(db: Session) -> None:
-    _, user_id = _identity(db)
+    tenant_id, user_id = _identity(db)
     owner = str(get_settings().global_alert_owner_user_id or "").strip()
     if not owner or user_id != owner:
+        raise CommentError(403, "Solo el propietario modera.")
+    # El propietario es el par (tenant, usuario), como en owner_destination:
+    # su tenant tiene como external_id su id de usuario. El mismo user_id en
+    # otro tenant no modera.
+    tenant = db.get(Tenant, tenant_id, execution_options={"include_all_tenants": True})
+    if tenant is None or tenant.external_id != owner:
         raise CommentError(403, "Solo el propietario modera.")
 
 
