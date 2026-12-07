@@ -27,7 +27,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy import desc, func, inspect, select
+from sqlalchemy import desc, inspect, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -127,35 +127,36 @@ def _margin_of_safety(db: Session) -> dict[int, Any]:
 
     readings = resolve_fair_values(db, companies)
     company_ids = [int(company.id) for company in companies]
-    ranked_prices = (
-        select(
-            MarketPrice.company_id,
-            MarketPrice.close,
-            MarketPrice.quote_currency,
-            MarketPrice.date,
-            func.row_number()
-            .over(
-                partition_by=MarketPrice.company_id,
-                order_by=[desc(MarketPrice.date), desc(MarketPrice.id)],
-            )
-            .label("rn"),
-        )
+    # Ultimo cierre positivo por empresa SIN ventana sobre toda la tabla:
+    # subconsulta correlacionada LIMIT 1 por empresa, resuelta en prod con
+    # sondas al indice unico uq_market_price_company_date (company_id, date).
+    # La ventana row_number leia las ~8,6 M filas del universo en cada
+    # corrida (EXPLAIN ANALYZE en prod 7-dic: 14,9 s, Incremental Sort +
+    # WindowAgg, ~1,4 GB de spill a disco). Misma fila exacta: el UNIQUE
+    # (company_id, date) hace el desempate id DESC inalcanzable.
+    latest_price_id = (
+        select(MarketPrice.id)
         .where(
-            MarketPrice.company_id.in_(company_ids),
+            MarketPrice.company_id == Company.id,
             MarketPrice.close.is_not(None),
             MarketPrice.close > 0,
         )
-        .subquery()
+        .order_by(desc(MarketPrice.date), desc(MarketPrice.id))
+        .limit(1)
+        .correlate(Company)
+        .scalar_subquery()
     )
     latest_prices = {
         int(row.company_id): row
         for row in db.execute(
             select(
-                ranked_prices.c.company_id,
-                ranked_prices.c.close,
-                ranked_prices.c.quote_currency,
-                ranked_prices.c.date,
-            ).where(ranked_prices.c.rn == 1)
+                Company.id.label("company_id"),
+                MarketPrice.close,
+                MarketPrice.quote_currency,
+                MarketPrice.date,
+            )
+            .join(MarketPrice, MarketPrice.id == latest_price_id)
+            .where(Company.id.in_(company_ids))
         ).all()
     }
 
