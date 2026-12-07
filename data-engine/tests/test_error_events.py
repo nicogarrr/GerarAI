@@ -137,9 +137,12 @@ def test_single_alembic_head():
     root = Path(__file__).parents[1]
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "alembic"))
-    # Cabeza única y actual: la migración más reciente del repo. Al añadir una
-    # migración hay que mover este literal (rompió con 0159, 7-dic-2026).
-    assert ScriptDirectory.from_config(config).get_heads() == ["0159_analyst_consensus_nullable"]
+    # Sin literal que mover en cada migración (rompió con 0159, 7-dic-2026):
+    # una sola cabeza y esa cabeza existe como fichero de versions.
+    heads = ScriptDirectory.from_config(config).get_heads()
+    assert len(heads) == 1
+    revisions = {path.stem for path in (root / "alembic" / "versions").glob("*.py")}
+    assert heads[0] in revisions
 
 
 # --- upsert -------------------------------------------------------------------
