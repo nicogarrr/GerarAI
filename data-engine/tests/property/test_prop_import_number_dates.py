@@ -35,12 +35,13 @@ def render(value: Decimal, locale: str, grouping: bool) -> str:
 
 
 amounts = st.decimals(min_value=Decimal("-99999"), max_value=Decimal("99999"), places=2, allow_nan=False)
+prices3 = st.decimals(min_value=Decimal("0"), max_value=Decimal("99999"), places=3, allow_nan=False)
 prices4 = st.decimals(min_value=Decimal("0"), max_value=Decimal("99999"), places=4, allow_nan=False)
 
 
 @settings(max_examples=300, deadline=None)
 @given(
-    values=st.lists(st.one_of(amounts, prices4), min_size=1, max_size=12),
+    values=st.lists(st.one_of(amounts, prices3, prices4), min_size=1, max_size=12),
     locale=st.sampled_from(["es", "en"]),
     grouping=st.booleans(),
 )
