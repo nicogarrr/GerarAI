@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from math import isfinite
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -196,6 +197,21 @@ def load_consensus(
     if ticker is None or not str(ticker).strip():
         return None
     ticker = str(ticker).strip()
+    # Yahoo resuelve el ticker pelado en la linea US: IBG (Iberpapel, BME)
+    # recibia el consenso del homonimo americano (0,92 USD; 3-dic-2026).
+    # Se consulta el simbolo del LISTADO REAL; sin simbolo seguro, sin consenso.
+    from app.services.propicks_price_service import yahoo_symbol
+
+    ticker = yahoo_symbol(
+        SimpleNamespace(
+            ticker=ticker,
+            exchange=_get(company, "exchange"),
+            currency=_get(company, "currency"),
+            isin=_get(company, "isin"),
+        )
+    ) or ""
+    if not ticker:
+        return None
     try:
         if loader is not None:
             targets = loader(ticker)

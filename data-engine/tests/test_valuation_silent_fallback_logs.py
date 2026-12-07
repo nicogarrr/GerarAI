@@ -20,7 +20,9 @@ def test_consenso_que_falla_devuelve_none_y_avisa(caplog):
         raise RuntimeError("fuente caida")
 
     with caplog.at_level(logging.WARNING):
-        assert consensus_context.load_consensus(None, {"ticker": "ACME"}, loader=boom) is None
+        assert consensus_context.load_consensus(
+            None, {"ticker": "ACME", "exchange": "NASDAQ", "currency": "USD"}, loader=boom
+        ) is None
     assert _warnings(caplog, "ACME")
 
 
