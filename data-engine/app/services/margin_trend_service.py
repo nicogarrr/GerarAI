@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
 
 MARGINS = {
@@ -55,7 +56,11 @@ def build_margin_trend(
     rows = db.scalars(
         select(FinancialFact)
         .options(selectinload(FinancialFact.source).load_only(Document.source_url))
-        .where(FinancialFact.company_id == company.id, FinancialFact.metric.in_(METRICS))
+        .where(
+            FinancialFact.company_id == company.id,
+            FinancialFact.metric.in_(METRICS),
+            *tenant_filters(db, FinancialFact),
+        )
         .order_by(FinancialFact.id.desc())
     ).all()
     by_close: dict[date, dict[str, dict[str, Any]]] = {}

@@ -239,7 +239,7 @@ def test_non_finite_value_is_ignored():
         id=1,
         filed=None,
     )
-    db = NS(scalars=lambda _q: NS(all=lambda: [row]))
+    db = NS(info={"tenant_id": 1}, scalars=lambda _q: NS(all=lambda: [row]))
     assert build_margin_trend(db, NS(id=1, ticker="T"), TODAY)["series"] == []
 
 
@@ -270,3 +270,75 @@ def test_route_200_and_404(monkeypatch):
     assert ok.json()["status"] == "SIN_DATOS"
     miss = signed_request(client, SECRET, ext, "u", "GET", "/api/companies/NOEXISTE9/margin-trend")
     assert miss.status_code == 404
+
+
+def _company_row():
+    db = SessionLocal()
+    ticker = f"ZE{uuid4().hex[:5]}".upper()
+    db.add(
+        Company(
+            ticker=ticker,
+            name="E",
+            exchange="NYSE",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    db.commit()
+    db.close()
+    return ticker
+
+
+def _seed(ticker, tenant_ext, revenue):
+    db = SessionLocal()
+    tenant = db.query(Tenant).filter_by(external_id=tenant_ext).one()
+    company = db.query(Company).filter_by(ticker=ticker).one()
+    doc = Document(
+        company_id=company.id,
+        tenant_id=tenant.id,
+        title="10-K",
+        source_type="SEC",
+        source_url="https://www.sec.gov/x",
+        published_at=datetime(2026, 2, 1, tzinfo=UTC),
+    )
+    db.add(doc)
+    db.flush()
+    for metric, value in (("revenue", revenue), ("operating_income", 10)):
+        db.add(
+            FinancialFact(
+                company_id=company.id,
+                tenant_id=tenant.id,
+                source_id=doc.id,
+                source_type="SEC",
+                metric=metric,
+                value=Decimal(value),
+                unit="USD",
+                period="2025-12-31:FY",
+                fiscal_quarter="FY",
+                is_reported=True,
+            )
+        )
+    db.commit()
+    db.close()
+
+
+def test_two_companies_and_two_tenants_do_not_mix(monkeypatch):
+    monkeypatch.setattr(auth_module, "get_settings", lambda: auth_settings(strict=True, secret=SECRET))
+    init_db()
+    ext_a, ext_b = f"mt-{uuid4().hex[:8]}", f"mt-{uuid4().hex[:8]}"
+    db = SessionLocal()
+    db.add_all([Tenant(external_id=ext_a, name="a"), Tenant(external_id=ext_b, name="b")])
+    db.commit()
+    db.close()
+    t1, t2 = _company_row(), _company_row()
+    _seed(t1, ext_a, 100)
+    _seed(t2, ext_a, 200)
+    client = TestClient(main.app)
+
+    def get(ext, ticker):
+        return signed_request(client, SECRET, ext, "u", "GET", f"/api/companies/{ticker}/margin-trend").json()
+
+    assert get(ext_a, t1)["series"][0]["margins"]["operating_margin"]["pct"] == 10
+    assert get(ext_a, t2)["series"][0]["margins"]["operating_margin"]["pct"] == 5
+    assert get(ext_b, t1)["status"] == "SIN_DATOS"
