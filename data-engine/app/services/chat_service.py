@@ -3041,12 +3041,20 @@ class ChatService:
             answer += f" Le sigue {nxt.ticker} con {_fmt_money_es(keyfn(rows[1]))} {_currency_display(cur)}."
         if english:
             answer = self._ranking_text_en(rows, keyfn, key_name, label, highest, _currency_display(cur))
+        # Cada cifra citada lleva su fuente y la respuesta la fecha del dato guardado. Con el peso
+        # (total de la cartera) cuenta la fecha más antigua de TODAS; con el coste, la de las citadas.
+        cited = rows[:2]
+        dated = rows if key_name == "value" else cited
+        oldest = min(p.as_of for p, _ in dated if p.as_of is not None) if any(p.as_of for p, _ in dated) else None
+        if oldest is not None:
+            answer += (f" Data as of {_fmt_date_en(oldest.isoformat())}." if english
+                       else f" Datos a {_fmt_date_es(oldest.isoformat())}.")
         return ChatResponse(
             answer=answer,
             sources=[self._source_entry(
-                "position", pos.id, f"{'Position' if english else 'Posición'} {comp.ticker}",
-                url="/portfolio", as_of=str(pos.as_of),
-            )],
+                "position", p.id, f"{'Position' if english else 'Posición'} {c.ticker}",
+                url="/portfolio", as_of=str(p.as_of),
+            ) for p, c in cited],
             model="deterministic",
             prompt_version="portfolio-ranking-v1",
             confidence=0.9,
