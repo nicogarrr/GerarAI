@@ -42,9 +42,11 @@ def _https_url(value: str | None) -> str | None:
 
 
 def _direction(kind: str, value: float) -> str:
-    if kind == "charge":
-        return "cargo" if value > 0 else "signo_inesperado"
-    return "plusvalia" if value > 0 else "minusvalia"
+    if value > 0:
+        return "cargo" if kind == "charge" else "plusvalia"
+    if value < 0:
+        return "signo_inesperado" if kind == "charge" else "minusvalia"
+    return "nulo"
 
 
 def build_non_recurring(
