@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { summary, tearsheet, user, buildMemoPdf, locale } = vi.hoisted(() => ({
-    summary: vi.fn(), tearsheet: vi.fn(), user: vi.fn(), buildMemoPdf: vi.fn(), locale: vi.fn(),
+import { createTranslator } from '@/lib/i18n/translate';
+
+const { summary, tearsheet, user, buildMemoPdf, locale, getT } = vi.hoisted(() => ({
+    summary: vi.fn(), tearsheet: vi.fn(), user: vi.fn(), buildMemoPdf: vi.fn(), locale: vi.fn(), getT: vi.fn(),
 }));
-vi.mock('@/lib/i18n/server', () => ({ getLocale: locale }));
+vi.mock('@/lib/i18n/server', () => ({ getLocale: locale, getT }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: summary, getPortfolioTearsheet: tearsheet }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: user }));
 vi.mock('@/lib/thesis/memo-pdf', () => ({ buildMemoPdf }));
@@ -18,6 +20,9 @@ describe('GET /api/portfolio/report/pdf', () => {
         vi.resetModules(); vi.clearAllMocks();
         user.mockResolvedValue({ id: 'u1' });
         locale.mockResolvedValue('es');
+        // Traductor real honrando el locale mockeado: el 503 pinta el error
+        // en el idioma del usuario, no un literal fijo.
+        getT.mockImplementation(async () => createTranslator(await locale()));
         summary.mockResolvedValue(ok);
         tearsheet.mockResolvedValue(null);
         buildMemoPdf.mockResolvedValue(Buffer.from('%PDF-'));
@@ -39,6 +44,16 @@ describe('GET /api/portfolio/report/pdf', () => {
         const res = await GET();
         expect(res.status).toBe(503);
         expect(buildMemoPdf).not.toHaveBeenCalled();
+        expect(await res.json()).toEqual({ error: 'Informe no disponible' });
+    });
+    it('sin resumen responde 503 en el idioma del usuario (en)', async () => {
+        locale.mockResolvedValue('en');
+        summary.mockRejectedValue(new Error('backend caído'));
+        const { GET } = await import('@/app/api/portfolio/report/pdf/route');
+        const res = await GET();
+        expect(res.status).toBe(503);
+        expect(buildMemoPdf).not.toHaveBeenCalled();
+        expect(await res.json()).toEqual({ error: 'Report unavailable' });
     });
     it('sin sesión no lee la cartera de nadie', async () => {
         // Tras resetModules la ruta carga su propia copia de la clase de error.
