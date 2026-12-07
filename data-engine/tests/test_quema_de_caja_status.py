@@ -31,17 +31,23 @@ def _valuation(status="quema_de_caja", reason=VERDICT):
 
 def test_markdown_quema_de_caja_es_veredicto_no_hueco():
     md = ThesisService()._valuation_markdown(_valuation())
-    assert md.startswith("**SIN VALORACIÓN — quema de caja**")
-    assert VERDICT in md
-    assert "datos insuficientes" not in md
-    assert "Faltan" not in md
-    assert "no publica un valor justo a partir de supuestos" in md
+    # Igualdad exacta: el markdown del veredicto es contrato con el front.
+    assert md == (
+        "**SIN VALORACIÓN — quema de caja**\n\n"
+        "Motor: Pre-ingresos\n\n"
+        f"{VERDICT}\n\n"
+        "GerarAI no publica un valor justo a partir de supuestos de arranque."
+    )
 
 
 def test_markdown_quema_de_caja_sin_reason_tiene_texto_honesto():
     md = ThesisService()._valuation_markdown(_valuation(reason=None))
-    assert md.startswith("**SIN VALORACIÓN — quema de caja**")
-    assert "margen FCF reportado negativo" in md
+    assert md == (
+        "**SIN VALORACIÓN — quema de caja**\n\n"
+        "Motor: Pre-ingresos\n\n"
+        "La empresa quema caja (margen FCF reportado negativo).\n\n"
+        "GerarAI no publica un valor justo a partir de supuestos de arranque."
+    )
 
 
 def test_rating_quema_de_caja_es_propio_no_insufficient():
@@ -252,3 +258,40 @@ def test_input_source_default_sigue_siendo_insufficient_data():
     assert insufficient_with_moat(company, engine_key="e", current_price=None, missing=[], reason="r")[
         "trace"
     ]["input_source"] == ("insufficient_data")
+
+
+def test_claims_quema_de_caja_objeto_propio_y_texto_del_motor():
+    """El claim estructurado del veredicto lleva object quema_de_caja (no
+    insufficient_data) y el texto sale del reason del motor, con fallback
+    honesto cuando la traza no lo trae."""
+    service = ThesisService()
+    company = SimpleNamespace(
+        ticker="BURN", company_type="standard", valuation_model="standard_dcf"
+    )
+    blocked = [
+        c for c in service._build_claims(company, {}, _valuation())
+        if c["predicate"] == "valuation_status"
+    ]
+    assert len(blocked) == 1
+    assert blocked[0]["object"] == "quema_de_caja"
+    assert blocked[0]["claim"] == f"El valor razonable de BURN no se publica: {VERDICT}."
+
+    sin_reason = [
+        c for c in service._build_claims(company, {}, _valuation(reason=None))
+        if c["predicate"] == "valuation_status"
+    ][0]
+    assert sin_reason["claim"] == (
+        "El valor razonable de BURN no se publica: "
+        "quema de caja (margen FCF reportado negativo)."
+    )
+
+
+def test_markdown_quema_de_caja_sin_traza_declara_motor_desconocido():
+    """Sin traza no se inventa el motor: 'desconocido', no un nombre plausible."""
+    md = ThesisService()._valuation_markdown({"status": "quema_de_caja"})
+    assert md == (
+        "**SIN VALORACIÓN — quema de caja**\n\n"
+        "Motor: desconocido\n\n"
+        "La empresa quema caja (margen FCF reportado negativo).\n\n"
+        "GerarAI no publica un valor justo a partir de supuestos de arranque."
+    )
