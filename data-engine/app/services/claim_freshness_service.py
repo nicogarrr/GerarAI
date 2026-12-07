@@ -11,10 +11,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Company
-from app.services.claim_scope import live_claims
+from app.core.tenancy import tenant_filters
+from app.models import Claim, Company
+from app.services.claim_scope import latest_thesis_version
 
 DEFAULT_MONTHS = 12
 DAYS_PER_MONTH = 30
@@ -30,8 +32,18 @@ def build_claim_freshness(
 ) -> dict[str, Any]:
     now = _aware(now or datetime.now(UTC))
     limit_days = months * DAYS_PER_MONTH
+    thesis = latest_thesis_version(db, company)
+    # Mismo conjunto que claim_scope.live_claims (version vigente + sin version), con el
+    # filtro de tenant explicito; no se carga la evidencia, no hace falta.
+    live = or_(
+        Claim.thesis_version_id.is_(None),
+        Claim.thesis_version_id == thesis.id if thesis is not None else Claim.thesis_version_id.is_(None),
+    )
+    claims = db.scalars(
+        select(Claim).where(Claim.company_id == company.id, live, *tenant_filters(db, Claim))
+    ).all()
     items = []
-    for claim in live_claims(db, company):
+    for claim in claims:
         reviewed = _aware(claim.last_reviewed_at) if claim.last_reviewed_at else None
         base = reviewed or _aware(claim.created_at)
         age = max((now - base).days, 0)

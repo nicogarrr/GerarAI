@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 import main
 from app.core import auth as auth_module
 from app.core.database import SessionLocal, init_db
-from app.models import Claim, Company, Tenant
+from app.models import Claim, Company, Tenant, ThesisVersion
 from app.models.entities import Base
 from app.services.claim_freshness_service import build_claim_freshness
 from tests.auth_helpers import auth_settings, signed_request
@@ -104,6 +104,23 @@ def test_no_claims_and_missing_created_at(setup):
     db, company = setup
     out = build_claim_freshness(db, company, now=NOW)
     assert out["claims"] == [] and out["needs_review"] == 0
+
+
+def test_only_current_thesis_version_and_unattached_claims_are_live(setup):
+    db, company = setup
+    v1 = ThesisVersion(
+        company_id=company.id, version=1, status="final", thesis_markdown="a", executive_summary="a"
+    )
+    v2 = ThesisVersion(
+        company_id=company.id, version=2, status="final", thesis_markdown="b", executive_summary="b"
+    )
+    db.add_all([v1, v2])
+    db.flush()
+    old = claim(setup, "version vieja", reviewed_days=1, thesis_version_id=v1.id)
+    cur = claim(setup, "version vigente", reviewed_days=1, thesis_version_id=v2.id)
+    free = claim(setup, "sin version", reviewed_days=1)
+    ids = {c["claim_id"] for c in build_claim_freshness(db, company, now=NOW)["claims"]}
+    assert ids == {cur.id, free.id} and old.id not in ids
 
 
 SECRET = "claim-freshness-route-test-secret-32-chars!"
