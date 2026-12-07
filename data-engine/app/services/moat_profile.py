@@ -8,6 +8,39 @@ from __future__ import annotations
 
 from app.models import Company
 
+MARKET_STRUCTURE_LABELS = {
+    "monopoly": "Monopolio o cuasi monopolio",
+    "oligopoly": "Oligopolio",
+    "competitive": "Mercado competitivo",
+    "unknown": "No consta estructura de mercado declarada",
+}
+
+#: Etiquetas declaradas de la empresa que constatan una estructura de
+#: mercado. La estructura NUNCA se infiere de margenes, sector ni tipo:
+#: un oligopolio no se deduce de un margen alto, se declara.
+_MARKET_STRUCTURE_TAGS = {
+    "monopoly": "monopoly",
+    "quasi_monopoly": "monopoly",
+    "oligopoly": "oligopoly",
+    "competitive": "competitive",
+    "fragmented": "competitive",
+}
+
+
+def market_structure(company) -> tuple[str, str]:
+    """Estructura de mercado solo desde etiquetas declaradas de la empresa.
+
+    Devuelve (clave, base). "unknown" no es un veredicto de mercado
+    competitivo: declara que no consta etiqueta, igual que el perfil
+    "unknown" declara que no consta clasificacion suficiente.
+    """
+    tags = {str(tag).lower() for tag in (company.factor_tags or [])}
+    for tag in sorted(tags):
+        if tag in _MARKET_STRUCTURE_TAGS:
+            return _MARKET_STRUCTURE_TAGS[tag], f"Etiqueta declarada: {tag}."
+    return "unknown", "No consta etiqueta de estructura de mercado en la ficha."
+
+
 PROFILE_LABELS = {
     "early_stage": "Etapa temprana / antes de caja recurrente",
     "financial": "Financiera",
