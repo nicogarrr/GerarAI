@@ -293,8 +293,16 @@ def should_alert(
 def _yahoo_symbol_for(item: TrackedSymbol) -> str | None:
     from app.services.propicks_price_service import yahoo_symbol
 
-    if item.company is not None:
-        return yahoo_symbol(item.company)
+    company = item.company
+    if company is not None:
+        # Ficha minima del alta en watchlist (exchange UNKNOWN/vacio y divisa
+        # vacia): sin datos de listado, igual que sin ficha. yahoo_symbol la
+        # daria por no segura y DCA omitiria el simbolo hasta que el worker
+        # enriquezca la ficha.
+        exchange = (getattr(company, "exchange", "") or "").strip().upper()
+        if not (getattr(company, "currency", "") or "").strip() and exchange in ("", "UNKNOWN"):
+            return item.symbol
+        return yahoo_symbol(company)
     # Sin ficha: el simbolo tal y como lo escribio el usuario en la watchlist.
     return item.symbol
 
