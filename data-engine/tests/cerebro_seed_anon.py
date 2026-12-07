@@ -55,17 +55,60 @@ def _replace_json(value, table: dict[str, str]):
     return json.loads(_replace(json.dumps(value, ensure_ascii=False), table))
 
 
-# Columnas numéricas por tipo de escala. Cualquier columna numérica con datos que no esté aquí
-# hace fallar el anonimizador (falla cerrado): un importe nuevo no puede colarse sin escalar.
+# Clasificación de TODA columna Numeric/Float del metadata (con o sin datos en la semilla).
+# Un test exige que ninguna quede sin clasificar: una columna nueva obliga a decidir aquí.
 PRICE_COLS = {"open", "high", "low", "close", "adj_close", "current_price", "bear_value", "base_value",
-              "bull_value", "expected_value", "price", "average_cost", "market_price"}
-QTY_COLS = {"quantity"}
+              "bull_value", "expected_value", "price", "average_cost", "market_price", "live_price",
+              "price_usd", "price_at_note", "pt_old", "pt_new", "bull_target", "bear_target",
+              "proposed_entry", "stop", "target", "entry_price", "mark_price", "exit_price",
+              "market_price_native", "value_per_share", "value_per_share_marginal",
+              "fair_value_at_entry", "eps"}
+QTY_COLS = {"quantity", "shares", "shares_to_sell", "shares_outstanding", "shares_after", "aggregate_shares",
+            "sole_voting_power", "shared_voting_power", "sole_dispositive_power", "shared_dispositive_power",
+            "voting_sole", "voting_shared", "voting_none"}
 VALUE_COLS = {"market_value", "market_value_native", "market_value_base", "unrealized_pnl",
               "unrealized_pnl_base", "realized_pnl", "realized_pnl_base", "cost_basis_native",
-              "cost_basis_base"}
+              "cost_basis_base", "balance", "settled_cash", "amount", "aggregate_market_value",
+              "acquired_amount", "disposed_amount", "value_usd", "value_usd_thousands",
+              "positions_value_base", "cash_value_base", "total_value_base", "net_external_flow_base",
+              "balance_native", "balance_base", "fees", "entry_fee", "exit_fee", "dividends_total",
+              "equity_value", "revenue", "fcf", "value", "previous_value", "new_value", "actual_value",
+              "target_value", "normalized_value", "metric_value", "numerator", "denominator", "variance",
+              "base"}
 PLAN_COLS = {"monthly_contribution"}
-KEEP_COLS = {"margin_of_safety", "data_confidence_score", "volume"}  # razones/puntuaciones, no importes
+# Pesos de cartera: se transforman (y se renormalizan al mismo total dentro de cada lista).
+WEIGHT_QUALIFIED = {"position_daily_snapshots.weight"}
+# Razones, puntuaciones, tasas y costes de la propia app: no son importes ni pesos de la cartera.
+KEEP_COLS = {"margin_of_safety", "data_confidence_score", "volume", "weight_pct", "confidence", "interest_rate",
+             "ratio", "rate", "fx_rate", "ownership_pct", "percent_of_class", "score", "base_score",
+             "outcome_return", "probability", "daily_return", "cumulative_twr", "pricing_coverage", "strength",
+             "variance_percent", "upside_at_entry", "conviction", "threshold", "input_cost", "output_cost",
+             "cost", "cost_eur"}
+KEEP_QUALIFIED = {"knowledge_graph_edges.weight"}
 MONEY_COLS = PRICE_COLS | QTY_COLS | VALUE_COLS | PLAN_COLS
+SCALED_JSON_KEYS = {"price": "price", "weight": "weight"}
+
+
+def _kind(table: str, column: str) -> str | None:
+    q = f"{table}.{column}"
+    if q in WEIGHT_QUALIFIED:
+        return "weight"
+    if q in KEEP_QUALIFIED or column in KEEP_COLS:
+        return "keep"
+    if column in PRICE_COLS:
+        return "price"
+    if column in QTY_COLS:
+        return "qty"
+    if column in VALUE_COLS:
+        return "value"
+    if column in PLAN_COLS:
+        return "plan"
+    return None
+
+
+def unclassified_columns() -> list[str]:
+    return [f"{t.name}.{c.name}" for t in cerebro_seed.Base.metadata.sorted_tables for c in t.columns
+            if isinstance(c.type, (Numeric, Float)) and not c.foreign_keys and _kind(t.name, c.name) is None]
 
 
 def _factor(company_id: int, salt: int) -> Decimal:
@@ -76,27 +119,69 @@ def _factor(company_id: int, salt: int) -> Decimal:
     return Decimal(str(round(f, 2)))
 
 
+def _scale_weights(items: list[dict]) -> None:
+    """Pesos de una lista: factor distinto por posición y mismo total que el original."""
+    idx = [i for i, it in enumerate(items) if isinstance(it.get("weight"), (int, float))
+           and not isinstance(it.get("weight"), bool)]
+    if not idx:
+        return
+    total = sum(float(items[i]["weight"]) for i in idx)
+    raw = [float(items[i]["weight"]) * float(_factor(n + 1, 13)) for n, i in enumerate(idx)]
+    norm = sum(raw)
+    for n, i in enumerate(idx):
+        items[i]["weight"] = round(raw[n] / norm * total, 1)
+
+
+def _scale_json(value, company_id: int, where: str):
+    """Transforma los números de un JSON; falla cerrado ante una clave numérica sin regla."""
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                kind = SCALED_JSON_KEYS.get(k)
+                if kind is None:
+                    raise RuntimeError(f"Número en JSON sin regla de anonimizado: {where}.{k}")
+                out[k] = round(float(Decimal(str(v)) * _factor(company_id or 1, 7)), 2) if kind == "price" else v
+            else:
+                out[k] = _scale_json(v, company_id, f"{where}.{k}")
+        return out
+    if isinstance(value, list):
+        items = [_scale_json(v, company_id, where + "[]") for v in value]
+        if all(isinstance(i, dict) for i in items):
+            _scale_weights(items)
+        return items
+    return value
+
+
 def _scale_numbers(db: Session) -> None:
     for tbl in cerebro_seed.Base.metadata.sorted_tables:
-        cols = [c for c in tbl.columns if isinstance(c.type, (Numeric, Float)) and not c.foreign_keys]
+        cols = [c for c in tbl.columns if isinstance(c.type, (Numeric, Float, JSON)) and not c.foreign_keys]
         rows = db.execute(tbl.select()).mappings().all()
         used = [c for c in cols if any(r[c.name] is not None for r in rows)]
-        unknown = [c.name for c in used if c.name not in MONEY_COLS | KEEP_COLS]
+        unknown = [c.name for c in used if isinstance(c.type, (Numeric, Float)) and _kind(tbl.name, c.name) is None]
         if unknown:
             raise RuntimeError(f"Columna numérica sin regla de anonimizado: {tbl.name}.{unknown}")
         for row in rows:
-            cid = row.get("company_id", 0)
-            fp, fq = _factor(cid or 1, 7), _factor(cid or 1, 11)
+            cid = (row.get("company_id", 0)) or 1
+            fp, fq = _factor(cid, 7), _factor(cid, 11)
             changes = {}
             for c in used:
                 v = row[c.name]
-                if v is None or c.name in KEEP_COLS:
+                if v is None:
                     continue
-                f = (fp if c.name in PRICE_COLS else fq if c.name in QTY_COLS
-                     else fp * fq if c.name in VALUE_COLS else Decimal("0.83"))
+                if isinstance(c.type, JSON):
+                    new = _scale_json(v, cid, f"{tbl.name}.{c.name}")
+                    if new != v:
+                        changes[c.name] = new
+                    continue
+                kind = _kind(tbl.name, c.name)
+                if kind in ("keep", "weight"):
+                    continue
+                f = fp if kind == "price" else fq if kind == "qty" else fp * fq if kind == "value" else Decimal("0.83")
                 changes[c.name] = (Decimal(str(v)) * f).quantize(Decimal("0.01"))
             if changes:
-                db.connection().execute(tbl.update().where(*[c == row[c.name] for c in tbl.primary_key.columns]).values(**changes))
+                db.connection().execute(
+                    tbl.update().where(*[c == row[c.name] for c in tbl.primary_key.columns]).values(**changes))
 
 
 def anonymized_session() -> Session:
@@ -165,23 +250,44 @@ def leaks(db: Session) -> list[str]:
     return found
 
 
+def _num_leaves(value, path=""):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from _num_leaves(v, f"{path}.{k}")
+    elif isinstance(value, list):
+        for n, v in enumerate(value):
+            yield from _num_leaves(v, f"{path}[{n}]")
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        yield path, value
+
+
 def surviving_amounts(real: Session, anon: Session) -> list[str]:
-    """Importes de cartera idénticos al original (misma fila y columna, distintos de 0)."""
+    """Importes, pesos y números en JSON idénticos al original (misma fila y columna, distintos de 0)."""
     found: list[str] = []
     for tbl in cerebro_seed.Base.metadata.sorted_tables:
-        cols = [c.name for c in tbl.columns if c.name in MONEY_COLS]
+        cols = [c for c in tbl.columns if isinstance(c.type, JSON)
+                or (isinstance(c.type, (Numeric, Float)) and _kind(tbl.name, c.name) not in ("keep", None))]
         if not cols:
             continue
         pk = [c.name for c in tbl.primary_key.columns]
         a_rows = {tuple(r[k] for k in pk): r for r in anon.execute(tbl.select()).mappings().all()}
         for r in real.execute(tbl.select()).mappings().all():
-            other = a_rows.get(tuple(r[k] for k in pk))
-            for name in cols:
-                v = r[name]
-                if v is not None and Decimal(str(v)) != 0 and other is not None and \
-                        Decimal(str(other[name])) == Decimal(str(v)):
-                    found.append(f"{tbl.name}.{name}#{tuple(r[k] for k in pk)}={v}")
+            key = tuple(r[k] for k in pk)
+            other = a_rows.get(key)
+            if other is None:
+                continue
+            for c in cols:
+                v = r[c.name]
+                if v is None:
+                    continue
+                if isinstance(c.type, JSON):
+                    mine = dict(_num_leaves(v))
+                    theirs = dict(_num_leaves(other[c.name]))
+                    found += [f"{tbl.name}.{c.name}{p}#{key}={x}" for p, x in mine.items()
+                              if x != 0 and theirs.get(p) == x]
+                elif Decimal(str(v)) != 0 and Decimal(str(other[c.name])) == Decimal(str(v)):
+                    found.append(f"{tbl.name}.{c.name}#{key}={v}")
     return found
 
 
-__all__ = ["anon_dca_reader", "anonymized_session", "leaks", "mapping", "surviving_amounts"]
+__all__ = ["anon_dca_reader", "anonymized_session", "leaks", "mapping", "surviving_amounts", "unclassified_columns"]

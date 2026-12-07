@@ -100,3 +100,33 @@ def test_quantity_and_price_are_scaled_independently_in_the_session():
     ratios = [(float(anon[i].quantity / real[i].quantity), float(anon[i].market_price / real[i].market_price))
               for i in real]
     assert any(abs(q - p) > 0.01 for q, p in ratios)
+
+
+def test_every_numeric_column_in_the_metadata_is_classified():
+    from tests.cerebro_seed_anon import unclassified_columns
+    assert unclassified_columns() == []
+
+
+def test_json_numbers_are_transformed_and_weights_keep_their_total():
+    from sqlalchemy import select
+
+    from app.models.entities import AlertRule, InvestmentPlan
+    real, anon = seeded_session(), anonymized_session()
+    rw = [a["weight"] for a in real.scalars(select(InvestmentPlan)).first().target_allocations]
+    aw = [a["weight"] for a in anon.scalars(select(InvestmentPlan)).first().target_allocations]
+    assert rw == [50, 50] and aw != rw and abs(sum(aw) - sum(rw)) < 0.11
+    assert real.scalars(select(AlertRule)).first().condition["price"] != anon.scalars(select(AlertRule)).first().condition["price"]
+
+
+def test_json_number_without_rule_fails_closed():
+    from tests.cerebro_seed_anon import _scale_json
+    with pytest.raises(RuntimeError):
+        _scale_json({"unknown_metric": 3}, 1, "t.c")
+
+
+def test_surviving_amounts_sees_json_numbers(monkeypatch):
+    from tests import cerebro_seed_anon as m
+    real = seeded_session()
+    monkeypatch.setattr(m, "_scale_json", lambda v, cid, where: v)
+    found = m.surviving_amounts(real, m.anonymized_session())
+    assert any("target_allocations" in f for f in found) and any("condition" in f for f in found)
