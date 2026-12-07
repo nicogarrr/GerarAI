@@ -31,7 +31,7 @@ def test_undated_draft_is_withheld_in_english():
 
 
 def test_persisted_block_missing_inputs_and_date_in_english():
-    model = SimpleNamespace(calculation_trace={'missing_inputs': ['net_debt', 'shares_outstanding']}, created_at=date(2026, 11, 4))
+    model = SimpleNamespace(status='insufficient_data', calculation_trace={'missing_inputs': ['net_debt', 'shares_outstanding']}, created_at=date(2026, 11, 4))
     out = fvs._engine_block(model)
     assert out.reason == 'The latest engine valuation from Nov 4, 2026 produced no value: missing net_debt, shares_outstanding.'
     assert out.missing_inputs == ('net_debt', 'shares_outstanding')
