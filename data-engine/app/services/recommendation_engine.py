@@ -1,0 +1,1002 @@
+"""Motor de recomendaciones de inversión del cerebro de GerarAI.
+
+Investigación, no asesoramiento financiero: cada recomendación lleva el
+aviso «Not financial advice» y explica qué dato sostiene cada afirmación,
+con su fuente. Nada se inventa: un dato ausente se marca ``SIN_DATOS`` y
+nunca se sustituye por un valor supuesto.
+
+Diseño
+-------
+El motor es determinista y no usa LLM: puntúa a partir de los datos que ya
+existen en el repo y redacta la explicación con plantillas. Reutiliza los
+servicios existentes en lugar de duplicarlos; :func:`build_inputs` es el
+único adaptador que los consulta (cada fuente en su propio ``try/except``:
+si una fuente falla, ese bloque queda en ``SIN_DATOS`` y el resto sigue).
+
+Fuentes reutilizadas (todas leídas, ninguna reescrita):
+
+* tesis y valoración: ``fair_value_service.resolve_fair_values`` (tesis
+  publicada o motor publicable, con precedencia única) y
+  ``thesis_invalidation_rules.syncable_thesis_rules`` (qué invalidaría la
+  tesis, descrito con ``describe_rule``);
+* mercado: ``cached_market_data.CachedMarketDataService.get_latest_price``;
+* noticias y análisis de alertas: ``NewsEvent`` persistidos y
+  ``alert_analysis_service.read_analysis`` (vía los análisis ya guardados);
+* RAG con fuentes: ``rag.RAGIndex.search`` (colección legacy
+  ``portfolio_research_documents``) — SOLO si ``CAVAAI_ENABLE_VECTOR_CHAT=1``
+  (en chat está apagado por defecto; el adaptador respeta ese mismo
+  interruptor y no lo puentea). Sin resultados no se cita nada. El RAG de
+  conocimiento (``knowledge_rag``, ``knowledge_rag_v1``) está apagado por
+  defecto (``KNOWLEDGE_RAG_ENABLED=false``, API 503, sin corpus real ni
+  piloto ejecutado) y el motor NO lo consulta: queda en
+  ``disabled_sources``. Tampoco se usa el equipo de expertos
+  (``EXPERT_TEAM_ENABLED=false`` por defecto, no escribe ``ThesisVersion``)
+  ni el consenso de analistas (no cableado en el adaptador: solo se acepta
+  ya resuelto por quien llama).
+* screener: ``screener_service.ScreenerService.run_saved`` a través de
+  ``SavedScreenMatch`` persistidos (qué screens guardados casa el ticker);
+* cartera: ``cached_portfolio_valuation`` (resumen de posiciones);
+* DCA: ``dca_level_reader.read_dca_levels`` (último veredicto guardado,
+  sin recalcular; ``DcaEngineLevelProvider`` es la vía en vivo);
+* alertas de nivel: ``entry_level_alerts`` / ``ResearchAlert`` persistidas;
+* insider: ``InsiderTransaction`` (Form 4, ``ca_insider_ingestion``);
+* 13F: ``ManagerHolding`` guarda CUSIP + nombre del emisor y el repo
+  prohíbe inferir tickers, así que el adaptador NO afirma posiciones 13F
+  por ticker; el motor acepta el bloque institucional solo cuando quien
+  llama lo aporta ya resuelto (p. ej. ``brain_13f_tools``).
+
+Regla de puntuación (máx. 100, documentada en ``docs/recomendaciones-motor.md``)
+-------------------------------------------------------------------------------
+* valoración (upside frente al valor justo): 0–35
+* tesis publicada vigente: 0–10
+* consenso de analistas: 0–10
+* screener (screens guardados que casa): 0–10
+* catalizadores próximos: 0–10
+* noticias / análisis de alertas: 0–5
+* insider (compras netas de insiders): 0–5
+* institucional 13F (cuando viene resuelto): 0–5
+* nivel DCA: 0–5
+* cartera (en cartera sin sobrepeso): 0–5
+
+Confianza (0–1): fracción de los 10 bloques de datos presentes, con tope
+0,6 si el valor justo está desactualizado (``stale``) y 0,5 si no es
+publicable. Sin valor justo no hay recomendación: el veredicto es
+``sin_base`` y la puntuación es ``None``.
+
+Veredictos (acciones de investigación, nunca órdenes):
+
+* ``estudiar``: puntuación >= 65, confianza >= 0,5 y upside >= 15 %.
+* ``vigilar``: puntuación >= 40.
+* ``no_prioritaria``: resto.
+* ``sin_base``: sin valor justo (``SIN_DATOS``).
+
+El motor no persiste nada ni ejecuta órdenes: :func:`build_recommendation`
+es una función pura sobre :class:`RecommendationInputs`.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+DISCLAIMER_ES = "Not financial advice — Esto es investigación, no asesoramiento financiero."
+DISCLAIMER_EN = "Not financial advice — This is research, not financial advice."
+
+NOT_DATA_ES = "SIN_DATOS"
+NOT_DATA_EN = "NO_DATA"
+
+#: Bloques de datos que alimentan la confianza (10).
+DATA_BLOCKS = (
+    "fair_value",
+    "price",
+    "thesis",
+    "analysts",
+    "screener",
+    "catalysts",
+    "news",
+    "insider_13f",
+    "dca",
+    "portfolio",
+)
+
+BLOCK_LABELS_ES = {
+    "fair_value": "valor justo",
+    "price": "precio de mercado",
+    "thesis": "tesis publicada",
+    "analysts": "consenso de analistas",
+    "screener": "screener",
+    "catalysts": "catalizadores",
+    "news": "noticias y análisis de alertas",
+    "insider_13f": "insider / 13F",
+    "dca": "nivel DCA",
+    "portfolio": "cartera",
+}
+
+VERDICTS = ("estudiar", "vigilar", "no_prioritaria", "sin_base")
+
+VERDICT_LABEL_ES = {
+    "estudiar": "Estudiar en profundidad",
+    "vigilar": "Vigilar",
+    "no_prioritaria": "No prioritaria ahora",
+    "sin_base": "Sin base para recomendar",
+}
+
+VERDICT_LABEL_EN = {
+    "estudiar": "Study in depth",
+    "vigilar": "Watch",
+    "no_prioritaria": "Not a priority now",
+    "sin_base": "No basis to recommend",
+}
+
+
+# ------------------------------------------------------------------ datos
+
+
+@dataclass(frozen=True)
+class SourceCitation:
+    """Una cita concreta: nunca se construye sin dato real detrás."""
+
+    kind: str  # tesis | valor_justo | precio | noticia | rag | screener | ...
+    label: str
+    detail: str = ""
+    url: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"kind": self.kind, "label": self.label}
+        if self.detail:
+            out["detail"] = self.detail
+        if self.url:
+            out["url"] = self.url
+        return out
+
+
+@dataclass
+class RecommendationInputs:
+    """Todo lo que el motor puede usar. Cada campo ausente es SIN_DATOS."""
+
+    ticker: str
+    language: str = "es"
+    # Valoración (lectura de fair_value_service; None = SIN_DATOS).
+    fair_value: dict[str, Any] | None = None
+    price: float | None = None
+    price_as_of: str | None = None
+    price_source: str | None = None
+    # Tesis publicada vigente.
+    thesis_version: int | None = None
+    thesis_status: str | None = None
+    thesis_as_of: str | None = None
+    invalidation_rules: list[dict[str, Any]] = field(default_factory=list)
+    # Consenso de analistas (analyst_targets_service / analyst_consensus).
+    analyst_target_mean: float | None = None
+    analyst_recommendation: str | None = None
+    analyst_count: int | None = None
+    # Screener: nombres de los screens guardados que casa el ticker.
+    screener_matches: list[str] = field(default_factory=list)
+    # Catalizadores próximos (catalyst_calendar_service.build_catalysts,
+    # alimentado solo con tablas guardadas: EarningsDate, DividendRecord y
+    # CorporateAction; nunca con llamadas a proveedores).
+    catalysts: list[dict[str, Any]] = field(default_factory=list)
+    # Noticias / análisis de alertas (alert_analysis_service, NewsEvent).
+    news: list[dict[str, Any]] = field(default_factory=list)
+    # Insider Form 4 (ca_insider_ingestion) e institucional 13F resuelto.
+    insider_buys: int | None = None
+    insider_sells: int | None = None
+    institutional_note: str | None = None
+    institutional_buying: bool | None = None
+    # DCA (dca_level_provider / dca_level_reader).
+    dca_level: int | None = None
+    dca_status: str | None = None
+    dca_source: str | None = None
+    # Cartera (PortfolioIntelligenceService / cached_portfolio_valuation).
+    held: bool | None = None
+    portfolio_weight_pct: float | None = None
+    # RAG: solo citas reales devueltas por RAGIndex.search (o por el cerebro).
+    rag_sources: list[SourceCitation] = field(default_factory=list)
+    # Alertas de nivel de entrada (entry_level_alerts / ResearchAlert).
+    entry_alerts: list[str] = field(default_factory=list)
+    # Fuentes apagadas o no cableadas (revisión cerebro/RAG 2026-12-07):
+    # se declaran, no se simulan. P. ej. "RAG de conocimiento (apagado:
+    # KNOWLEDGE_RAG_ENABLED=false)".
+    disabled_sources: list[str] = field(default_factory=list)
+
+    @property
+    def upside_pct(self) -> float | None:
+        """(valor justo − precio) / precio, o None si falta un dato."""
+        if self.fair_value is None or self.price is None:
+            return None
+        value = self.fair_value.get("value")
+        if value is None or self.price <= 0:
+            return None
+        try:
+            return (float(value) - float(self.price)) / float(self.price)
+        except (TypeError, ValueError):
+            return None
+
+
+@dataclass
+class Recommendation:
+    ticker: str
+    verdict: str
+    score: int | None
+    confidence: float
+    upside_pct: float | None
+    fair_value: dict[str, Any] | None
+    price: float | None
+    what: str
+    why: list[str]
+    risks: list[str]
+    invalidators: list[str]
+    sources: list[SourceCitation]
+    missing_data: list[str]
+    disabled_sources: list[str]
+    disclaimer: str
+    language: str = "es"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ticker": self.ticker,
+            "verdict": self.verdict,
+            "verdict_label": (VERDICT_LABEL_ES if self.language == "es" else VERDICT_LABEL_EN)[self.verdict],
+            "score": self.score,
+            "score_max": 100,
+            "confidence": self.confidence,
+            "upside_pct": self.upside_pct,
+            "fair_value": self.fair_value,
+            "price": self.price,
+            "what": self.what,
+            "why": self.why,
+            "risks": self.risks,
+            "invalidators": self.invalidators,
+            "sources": [s.to_dict() for s in self.sources],
+            "missing_data": self.missing_data,
+            "disabled_sources": self.disabled_sources,
+            "disclaimer": self.disclaimer,
+            "language": self.language,
+        }
+
+
+# ------------------------------------------------------------- puntuación
+
+
+def _valuation_points(upside: float | None) -> int:
+    if upside is None:
+        return 0
+    if upside >= 0.30:
+        return 35
+    if upside >= 0.15:
+        return 28
+    if upside >= 0.05:
+        return 18
+    if upside >= -0.05:
+        return 8
+    if upside >= -0.15:
+        return 3
+    return 0
+
+
+def _score_components(inp: RecommendationInputs) -> dict[str, int]:
+    """Puntos por bloque. Un bloque ausente suma 0 y queda en SIN_DATOS."""
+    comps: dict[str, int] = {}
+    comps["valoracion"] = _valuation_points(inp.upside_pct)
+    comps["tesis"] = 10 if inp.thesis_version is not None and inp.thesis_status == "published" else 0
+    if inp.analyst_target_mean is not None and inp.price:
+        analyst_upside = (inp.analyst_target_mean - inp.price) / inp.price
+        comps["analistas"] = 10 if analyst_upside >= 0.15 else 6 if analyst_upside >= 0.05 else 2
+    elif inp.analyst_recommendation:
+        comps["analistas"] = 5
+    else:
+        comps["analistas"] = 0
+    comps["screener"] = min(10, 5 * len(inp.screener_matches))
+    comps["catalizadores"] = min(10, 5 * len(inp.catalysts))
+    positive_news = sum(
+        1 for n in inp.news if str(n.get("impact_direction", "")).lower() in ("positive", "positiva", "positivo")
+    )
+    comps["noticias"] = 5 if positive_news else (2 if inp.news else 0)
+    if inp.insider_buys is not None or inp.insider_sells is not None:
+        buys = inp.insider_buys or 0
+        sells = inp.insider_sells or 0
+        comps["insider"] = 5 if buys > sells else 2 if buys == sells and buys > 0 else 0
+    else:
+        comps["insider"] = 0
+    if inp.institutional_buying is True:
+        comps["institucional"] = 5
+    elif inp.institutional_buying is False:
+        comps["institucional"] = 0
+    else:
+        comps["institucional"] = 0
+    if inp.dca_level is None:
+        comps["dca"] = 0
+    elif inp.dca_level >= 3:
+        comps["dca"] = 5
+    elif inp.dca_level == 2:
+        comps["dca"] = 3
+    elif inp.dca_level == 1:
+        comps["dca"] = 1
+    else:  # nivel de recorte (< 1): no suma
+        comps["dca"] = 0
+    if inp.held is True:
+        weight = inp.portfolio_weight_pct
+        comps["cartera"] = 5 if weight is None or weight <= 10 else 2
+    else:
+        comps["cartera"] = 0
+    return comps
+
+
+def _present_blocks(inp: RecommendationInputs) -> set[str]:
+    present: set[str] = set()
+    if inp.fair_value is not None and inp.fair_value.get("value") is not None:
+        present.add("fair_value")
+    if inp.price is not None:
+        present.add("price")
+    if inp.thesis_version is not None:
+        present.add("thesis")
+    if inp.analyst_target_mean is not None or inp.analyst_recommendation:
+        present.add("analysts")
+    if inp.screener_matches:
+        present.add("screener")
+    if inp.catalysts:
+        present.add("catalysts")
+    if inp.news:
+        present.add("news")
+    if (
+        inp.insider_buys is not None
+        or inp.insider_sells is not None
+        or inp.institutional_buying is not None
+    ):
+        present.add("insider_13f")
+    if inp.dca_level is not None:
+        present.add("dca")
+    if inp.held is not None:
+        present.add("portfolio")
+    return present
+
+
+def _missing_data(inp: RecommendationInputs, *, english: bool) -> list[str]:
+    tag = NOT_DATA_EN if english else NOT_DATA_ES
+    return [f"{tag}: {BLOCK_LABELS_ES[b]}" for b in DATA_BLOCKS if b not in _present_blocks(inp)]
+
+
+def _fmt_pct(value: float | None) -> str:
+    if value is None:
+        return "SIN_DATOS"
+    return f"{value * 100:.1f}%"
+
+
+# -------------------------------------------------------------- motor puro
+
+
+def build_recommendation(inp: RecommendationInputs) -> Recommendation:
+    """Construye la recomendación explicada. Función pura, sin I/O ni LLM.
+
+    Sin valor justo no hay recomendación: veredicto ``sin_base``,
+    puntuación ``None`` y el motivo en ``missing_data`` / ``why``.
+    """
+    english = inp.language == "en"
+    disclaimer = DISCLAIMER_EN if english else DISCLAIMER_ES
+    ticker = inp.ticker.strip().upper()
+    sources: list[SourceCitation] = []
+    why: list[str] = []
+    risks: list[str] = []
+    invalidators: list[str] = []
+
+    fair = inp.fair_value
+    fair_value = None
+    if fair is not None and fair.get("value") is not None:
+        fair_value = {
+            "value": fair.get("value"),
+            "currency": fair.get("currency"),
+            "source": fair.get("source"),
+            "rule": fair.get("rule"),
+            "stale": bool(fair.get("stale")),
+            "publishable": bool(fair.get("publishable", True)),
+            "as_of": fair.get("as_of"),
+            "thesis_version": fair.get("thesis_version"),
+            "reason": fair.get("reason"),
+        }
+        fv_label = (
+            f"Valor justo {fair_value['value']} {fair_value.get('currency') or ''} "
+            f"(fuente: {fair_value.get('source') or 'SIN_DATOS'}, regla: {fair_value.get('rule') or 'SIN_DATOS'})"
+            if not english
+            else f"Fair value {fair_value['value']} {fair_value.get('currency') or ''} "
+            f"(source: {fair_value.get('source') or 'NO_DATA'}, rule: {fair_value.get('rule') or 'NO_DATA'})"
+        )
+        sources.append(SourceCitation(kind="valor_justo", label="fair_value_service.resolve_fair_values", detail=fv_label))
+        why.append(fv_label)
+        if fair_value["stale"]:
+            risks.append(
+                "El valor justo procede de una tesis desactualizada: la cifra puede no reflejar los datos actuales."
+                if not english
+                else "The fair value comes from a stale thesis: it may not reflect current data."
+            )
+        if not fair_value["publishable"]:
+            risks.append(
+                "El valor justo no es publicable (orientativo): no debe leerse como precio objetivo."
+                if not english
+                else "The fair value is not publishable (indicative): do not read it as a price target."
+            )
+
+    if inp.price is not None:
+        price_label = (
+            f"Precio {inp.price} (fuente: {inp.price_source or 'SIN_DATOS'}"
+            f"{', a ' + str(inp.price_as_of) if inp.price_as_of else ''})"
+            if not english
+            else f"Price {inp.price} (source: {inp.price_source or 'NO_DATA'}"
+            f"{', as of ' + str(inp.price_as_of) if inp.price_as_of else ''})"
+        )
+        sources.append(SourceCitation(kind="precio", label="cached_market_data.get_latest_price", detail=price_label))
+        why.append(price_label)
+
+    upside = inp.upside_pct
+    if upside is not None:
+        upside_label = (
+            f"Potencial frente al valor justo: {_fmt_pct(upside)}"
+            if not english
+            else f"Upside vs fair value: {_fmt_pct(upside)}"
+        )
+        why.append(upside_label)
+        if upside < 0:
+            risks.append(
+                "El precio está por encima del valor justo: comprar ahora pagaría más de lo que el modelo estima."
+                if not english
+                else "The price is above fair value: buying now would pay more than the model estimates."
+            )
+
+    if inp.thesis_version is not None:
+        thesis_label = (
+            f"Tesis publicada v{inp.thesis_version}"
+            f"{', actualizada ' + str(inp.thesis_as_of) if inp.thesis_as_of else ''}"
+            if not english
+            else f"Published thesis v{inp.thesis_version}"
+            f"{', updated ' + str(inp.thesis_as_of) if inp.thesis_as_of else ''}"
+        )
+        sources.append(SourceCitation(kind="tesis", label="ThesisVersion", detail=thesis_label))
+        why.append(thesis_label)
+
+    if inp.analyst_target_mean is not None or inp.analyst_recommendation:
+        detail = (
+            f"Objetivo medio de analistas: {inp.analyst_target_mean}"
+            + (f" ({inp.analyst_count} analistas)" if inp.analyst_count else "")
+            + (f", recomendación: {inp.analyst_recommendation}" if inp.analyst_recommendation else "")
+            if not english
+            else f"Analyst mean target: {inp.analyst_target_mean}"
+            + (f" ({inp.analyst_count} analysts)" if inp.analyst_count else "")
+            + (f", recommendation: {inp.analyst_recommendation}" if inp.analyst_recommendation else "")
+        )
+        sources.append(SourceCitation(kind="analistas", label="analyst_targets_service", detail=detail))
+        why.append(detail)
+
+    for name in inp.screener_matches:
+        sources.append(SourceCitation(kind="screener", label="SavedScreenMatch", detail=f"El ticker casa el screen guardado «{name}»." if not english else f"The ticker matches the saved screen “{name}”."))
+        why.append(f"Casa el screen guardado «{name}»." if not english else f"Matches the saved screen “{name}”.")
+    for cat in inp.catalysts:
+        label = str(cat.get("title") or cat.get("type") or "catalizador")
+        when = str(cat.get("date") or "")
+        detail = f"{label} ({when})" if when else label
+        sources.append(SourceCitation(kind="catalizador", label="catalyst_calendar_service.build_catalysts", detail=detail))
+        why.append(f"Catalizador próximo: {detail}." if not english else f"Upcoming catalyst: {detail}.")
+    for item in inp.news:
+        title = str(item.get("title") or item.get("summary") or "")
+        if not title:
+            continue
+        sources.append(
+            SourceCitation(
+                kind="noticia",
+                label=str(item.get("source") or "NewsEvent"),
+                detail=title,
+                url=str(item["url"]) if item.get("url") else None,
+            )
+        )
+        why.append(f"Noticia: {title}." if not english else f"News: {title}.")
+    for entry in inp.entry_alerts:
+        sources.append(SourceCitation(kind="alerta", label="entry_level_alerts / ResearchAlert", detail=entry))
+        why.append(f"Alerta: {entry}." if not english else f"Alert: {entry}.")
+
+    if inp.insider_buys is not None or inp.insider_sells is not None:
+        detail = (
+            f"Insiders (Form 4): {inp.insider_buys or 0} compras, {inp.insider_sells or 0} ventas."
+            if not english
+            else f"Insiders (Form 4): {inp.insider_buys or 0} buys, {inp.insider_sells or 0} sells."
+        )
+        sources.append(SourceCitation(kind="insider", label="InsiderTransaction", detail=detail))
+        why.append(detail)
+        if (inp.insider_sells or 0) > (inp.insider_buys or 0):
+            risks.append(
+                "Las ventas de insiders superan a las compras en el periodo consultado."
+                if not english
+                else "Insider sells outweigh buys in the queried period."
+            )
+    if inp.institutional_note:
+        sources.append(SourceCitation(kind="institucional_13f", label="brain_13f_tools / ManagerHolding", detail=inp.institutional_note))
+        why.append(inp.institutional_note)
+
+    if inp.dca_level is not None:
+        if english:
+            detail = f"DCA level {inp.dca_level}"
+            if inp.dca_status:
+                detail += f" ({inp.dca_status})"
+            if inp.dca_source:
+                detail += f", source: {inp.dca_source}"
+        else:
+            detail = f"Nivel DCA {inp.dca_level}"
+            if inp.dca_status:
+                detail += f" ({inp.dca_status})"
+            if inp.dca_source:
+                detail += f", fuente: {inp.dca_source}"
+        sources.append(SourceCitation(kind="dca", label="dca_level_reader.read_dca_levels", detail=detail))
+        why.append(detail)
+        if inp.dca_level < 1:
+            risks.append(
+                "El motor DCA está en zona de recorte para este ticker."
+                if not english
+                else "The DCA engine is in trim zone for this ticker."
+            )
+
+    if inp.held is True:
+        detail = (
+            f"En cartera"
+            + (f" con un peso del {inp.portfolio_weight_pct:.1f}%" if inp.portfolio_weight_pct is not None else "")
+            if not english
+            else f"In portfolio"
+            + (f" with a {inp.portfolio_weight_pct:.1f}% weight" if inp.portfolio_weight_pct is not None else "")
+        )
+        sources.append(SourceCitation(kind="cartera", label="cached_portfolio_valuation", detail=detail))
+        why.append(detail + ".")
+        if inp.portfolio_weight_pct is not None and inp.portfolio_weight_pct > 10:
+            risks.append(
+                "El peso en cartera ya supera el 10%: añadir más concentraría el riesgo."
+                if not english
+                else "The portfolio weight already exceeds 10%: adding more would concentrate risk."
+            )
+    elif inp.held is False:
+        why.append("No está en cartera." if not english else "Not in the portfolio.")
+
+    # Solo se citan las fuentes RAG que existen de verdad.
+    for cite in inp.rag_sources:
+        sources.append(cite)
+        if cite.detail:
+            why.append(f"Fuente documental: {cite.detail}." if not english else f"Document source: {cite.detail}.")
+
+    # Qué invalidaría la tesis: reglas de la tesis, descritas por el servicio.
+    try:
+        from app.services.thesis_invalidation_rules import describe_rule
+
+        for rule in inp.invalidation_rules:
+            if isinstance(rule, dict):
+                invalidators.append(describe_rule(rule))
+    except Exception:  # noqa: BLE001 - sin el servicio, reglas en crudo
+        for rule in inp.invalidation_rules:
+            if isinstance(rule, dict):
+                invalidators.append(str(rule.get("description") or rule))
+    if not invalidators:
+        invalidators.append(
+            "Sin reglas de invalidación registradas para esta tesis: no hay un criterio explícito de qué la invalidaría."
+            if not english
+            else "No invalidation rules registered for this thesis: there is no explicit criterion for what would invalidate it."
+        )
+        if fair_value is not None:
+            invalidators.append(
+                "Que el precio supere el valor justo de forma sostenida."
+                if not english
+                else "The price sustainably exceeding fair value."
+            )
+    if not risks:
+        risks.append(
+            "Sin riesgos específicos registrados en los datos consultados: la ausencia de riesgo visible no es ausencia de riesgo."
+            if not english
+            else "No specific risks recorded in the consulted data: no visible risk is not the absence of risk."
+        )
+
+    missing = _missing_data(inp, english=english)
+    present = _present_blocks(inp)
+    confidence = round(len(present) / len(DATA_BLOCKS), 2)
+    if fair_value is not None:
+        if fair_value["stale"]:
+            confidence = min(confidence, 0.6)
+        if not fair_value["publishable"]:
+            confidence = min(confidence, 0.5)
+    confidence = max(0.0, min(1.0, confidence))
+
+    # Sin valor justo no hay recomendación: fail-closed.
+    if fair_value is None:
+        no_fv = (
+            "Sin valor justo: no hay tesis publicada ni valoración del motor para este ticker, "
+            "así que no se puede estimar potencial ni recomendar nada."
+            if not english
+            else "No fair value: there is no published thesis or engine valuation for this ticker, "
+            "so no upside can be estimated and nothing can be recommended."
+        )
+        return Recommendation(
+            ticker=ticker,
+            verdict="sin_base",
+            score=None,
+            confidence=0.0,
+            upside_pct=None,
+            fair_value=None,
+            price=inp.price,
+            what=no_fv,
+            why=[no_fv, *why] if why else [no_fv],
+            risks=risks,
+            invalidators=invalidators,
+            sources=sources,
+            missing_data=missing,
+            disabled_sources=list(inp.disabled_sources),
+            disclaimer=disclaimer,
+            language=inp.language,
+        )
+
+    components = _score_components(inp)
+    score = int(sum(components.values()))
+    score = max(0, min(100, score))
+
+    if score >= 65 and confidence >= 0.5 and (upside is not None and upside >= 0.15):
+        verdict = "estudiar"
+    elif score >= 40:
+        verdict = "vigilar"
+    else:
+        verdict = "no_prioritaria"
+
+    if verdict == "estudiar":
+        what = (
+            f"Estudiar {ticker} en profundidad: potencial del {_fmt_pct(upside)} frente al valor justo, "
+            f"puntuación {score}/100 y confianza {confidence:.0%}."
+            if not english
+            else f"Study {ticker} in depth: {_fmt_pct(upside)} upside vs fair value, score {score}/100, confidence {confidence:.0%}."
+        )
+    elif verdict == "vigilar":
+        what = (
+            f"Vigilar {ticker}: puntuación {score}/100 y confianza {confidence:.0%}; "
+            "hay señales, pero no bastan para priorizar su estudio ahora."
+            if not english
+            else f"Watch {ticker}: score {score}/100, confidence {confidence:.0%}; there are signals, but not enough to prioritise studying it now."
+        )
+    else:
+        what = (
+            f"{ticker} no es prioritaria ahora: puntuación {score}/100 y confianza {confidence:.0%}."
+            if not english
+            else f"{ticker} is not a priority now: score {score}/100, confidence {confidence:.0%}."
+        )
+
+    return Recommendation(
+        ticker=ticker,
+        verdict=verdict,
+        score=score,
+        confidence=confidence,
+        upside_pct=upside,
+        fair_value=fair_value,
+        price=inp.price,
+        what=what,
+        why=why,
+        risks=risks,
+        invalidators=invalidators,
+        sources=sources,
+        missing_data=missing,
+        disabled_sources=list(inp.disabled_sources),
+        disclaimer=disclaimer,
+        language=inp.language,
+    )
+
+
+# ------------------------------------------------------- adaptador desde BD
+
+
+def _vector_chat_enabled() -> bool:
+    """RAG legacy: en chat está apagado salvo CAVAAI_ENABLE_VECTOR_CHAT=1.
+
+    El adaptador respeta el mismo interruptor en lugar de puentearlo.
+    """
+    import os
+
+    return os.getenv("CAVAAI_ENABLE_VECTOR_CHAT") == "1"
+
+
+def disabled_source_notes() -> list[str]:
+    """Fuentes apagadas o no cableadas (revisión cerebro/RAG 2026-12-07).
+
+    Se declaran en cada recomendación; nunca se simulan sus datos.
+    """
+    from app.core.config import get_settings
+
+    notes: list[str] = []
+    try:
+        settings = get_settings()
+    except Exception:  # noqa: BLE001 - sin settings, se declaran por defecto
+        settings = None
+    if settings is None or not getattr(settings, "knowledge_rag_enabled", False):
+        notes.append(
+            "RAG de conocimiento (knowledge_rag_v1) apagado: KNOWLEDGE_RAG_ENABLED=false, sin corpus real ni piloto ejecutado"
+        )
+    if settings is None or not getattr(settings, "expert_team_enabled", False):
+        notes.append(
+            "Equipo de expertos apagado: EXPERT_TEAM_ENABLED=false, no escribe ThesisVersion"
+        )
+    if not _vector_chat_enabled():
+        notes.append(
+            "RAG legacy (portfolio_research_documents) apagado en chat salvo CAVAAI_ENABLE_VECTOR_CHAT=1"
+        )
+    notes.append(
+        "Consenso de analistas no cableado en el adaptador (solo se acepta ya resuelto por quien llama)"
+    )
+    notes.append(
+        "13F por ticker sin inferencia: ManagerHolding guarda CUSIP + nombre del emisor, nunca un ticker inferido"
+    )
+    return notes
+
+
+def build_inputs(
+    db,
+    company,
+    *,
+    language: str = "es",
+    rag_sources: list[SourceCitation] | None = None,
+    analyst: dict[str, Any] | None = None,
+) -> RecommendationInputs:
+    """Reúne los datos del ticker desde los servicios existentes.
+
+    Solo lectura. Cada fuente va en su propio ``try/except``: si una falla
+    o no tiene datos, ese bloque queda ausente (``SIN_DATOS``) y el resto
+    sigue. No recalcula el motor de valoración (usa lo persistido) ni
+    ejecuta órdenes ni persiste recomendaciones.
+    """
+    from sqlalchemy import desc, select
+
+    ticker = str(company.ticker).upper()
+    inp = RecommendationInputs(ticker=ticker, language=language, rag_sources=list(rag_sources or []))
+
+    # 1. Valor justo único (tesis o motor persistido, sin recalcular).
+    try:
+        from app.services.fair_value_service import resolve_fair_values
+
+        readings = resolve_fair_values(db, [company])
+        reading = readings.get(int(company.id))
+        if reading is not None:
+            inp.fair_value = dict(reading)
+            if reading.get("thesis_version") is not None:
+                inp.thesis_version = int(reading["thesis_version"])
+                inp.thesis_status = "published"
+                as_of = reading.get("as_of")
+                inp.thesis_as_of = str(as_of) if as_of else None
+    except Exception:  # noqa: BLE001 - degrada a SIN_DATOS
+        logger.warning("recommendations: valor justo no disponible para %s", ticker, exc_info=True)
+
+    # 2. Precio de mercado en caché (5 min TTL).
+    try:
+        from app.services.cached_market_data import CachedMarketDataService
+
+        quote = CachedMarketDataService().get_latest_price(db, int(company.id))
+        if quote:
+            inp.price = float(quote["price"])
+            inp.price_as_of = str(quote.get("as_of") or "")
+            inp.price_source = str(quote.get("source") or "")
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: precio no disponible para %s", ticker, exc_info=True)
+
+    # 3. Reglas de invalidación de la última tesis publicada.
+    try:
+        from app.services.thesis_invalidation_rules import latest_thesis, syncable_thesis_rules
+
+        thesis = latest_thesis(db, int(company.id))
+        if thesis is not None and getattr(thesis, "status", None) == "published":
+            inp.thesis_version = int(thesis.version)
+            inp.thesis_status = "published"
+            inp.invalidation_rules = list(syncable_thesis_rules(thesis))
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: reglas de tesis no disponibles para %s", ticker, exc_info=True)
+
+    # 4. Screener: screens guardados que casa el ticker (persistidos).
+    try:
+        from app.models import SavedScreen, SavedScreenMatch
+
+        rows = db.scalars(
+            select(SavedScreenMatch).where(
+                SavedScreenMatch.company_id == int(company.id),
+                SavedScreenMatch.active.is_(True),
+            )
+        ).all()
+        if rows:
+            screens = {
+                int(s.id): str(s.name)
+                for s in db.scalars(
+                    select(SavedScreen).where(SavedScreen.id.in_([int(r.saved_screen_id) for r in rows]))
+                ).all()
+            }
+            inp.screener_matches = [screens[int(r.saved_screen_id)] for r in rows if int(r.saved_screen_id) in screens]
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: screener no disponible para %s", ticker, exc_info=True)
+
+    # 5. Catalizadores próximos (90 días; solo tablas guardadas).
+    # Antes se llamaba a build_catalysts con listas vacías y el bloque
+    # salía siempre vacío: ahora se alimenta con EarningsDate (refresco
+    # programado), DividendRecord y CorporateAction persistidos.
+    try:
+        from app.models import EarningsDate
+        from app.services.catalyst_calendar_service import (
+            build_catalysts,
+            pending_actions,
+            upcoming_dividend_records,
+        )
+
+        today = date.today()
+        from datetime import timedelta
+
+        until = today + timedelta(days=90)
+        earnings_rows = db.scalars(
+            select(EarningsDate).where(
+                EarningsDate.ticker == ticker,
+                EarningsDate.event_date >= today,
+                EarningsDate.event_date <= until,
+            )
+        ).all()
+        earnings = [
+            {
+                "symbol": ticker,
+                "date": row.event_date.isoformat(),
+                "time": row.session or "time-not-supplied",
+            }
+            for row in earnings_rows
+        ]
+        events = build_catalysts(
+            held={ticker},
+            held_us=set(),
+            desde=today,
+            hasta=until,
+            earnings=earnings,
+            dividends=[],
+            actions=pending_actions(db, today, until),
+            watchlist={ticker},
+            watchlist_us={ticker},
+            records=upcoming_dividend_records(db, {ticker}, today, until),
+        )
+        inp.catalysts = [dict(e) for e in events if str(e.get("ticker", "")).upper() == ticker][:10]
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: catalizadores no disponibles para %s", ticker, exc_info=True)
+
+    # 6. Noticias recientes de la empresa (persistidas, con su fuente y URL).
+    try:
+        from app.models import NewsEvent
+
+        rows = db.scalars(
+            select(NewsEvent)
+            .where(NewsEvent.company_id == int(company.id))
+            .order_by(desc(NewsEvent.date), desc(NewsEvent.id))
+            .limit(5)
+        ).all()
+        inp.news = [
+            {
+                "title": r.title,
+                "source": r.source,
+                "url": r.url,
+                "impact_direction": r.impact_direction,
+                "date": r.date.isoformat() if isinstance(r.date, datetime) else str(r.date),
+            }
+            for r in rows
+        ]
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: noticias no disponibles para %s", ticker, exc_info=True)
+
+    # 7. Insider Form 4 recientes (compras vs ventas, sin derivados).
+    try:
+        from app.models import InsiderTransaction
+
+        rows = db.scalars(
+            select(InsiderTransaction).where(InsiderTransaction.issuer_ticker == ticker)
+        ).all()
+        buys = sells = 0
+        for row in rows:
+            if getattr(row, "is_derivative", False):
+                continue
+            if str(getattr(row, "acquired_disposed", "") or "").upper() == "A":
+                buys += 1
+            elif str(getattr(row, "acquired_disposed", "") or "").upper() == "D":
+                sells += 1
+        if rows:
+            inp.insider_buys = buys
+            inp.insider_sells = sells
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: insider no disponible para %s", ticker, exc_info=True)
+
+    # 8. Nivel DCA guardado (sin recalcular el motor).
+    try:
+        from app.core.tenancy import session_tenant_id
+        from app.services.dca_level_reader import read_dca_levels
+
+        tenant = session_tenant_id(db)
+        if tenant is not None:
+            levels = read_dca_levels(db, int(tenant), [ticker])
+            reading = (levels or {}).get(ticker)
+            if reading is not None:
+                inp.dca_level = int(reading.level)
+                inp.dca_status = str(reading.status)
+                inp.dca_source = "dca_signal_engine (persistido)"
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: nivel DCA no disponible para %s", ticker, exc_info=True)
+
+    # 9. Cartera: ¿en cartera? ¿con qué peso?
+    try:
+        from app.services.cached_portfolio_valuation import CachedPortfolioValuationService
+
+        summary = CachedPortfolioValuationService().get_positions_summary(db) or {}
+        positions = summary.get("positions") or summary.get("items") or []
+        total = float(summary.get("total_value") or summary.get("total") or 0) or None
+        for pos in positions:
+            pos_ticker = str(pos.get("ticker") or pos.get("symbol") or "").upper()
+            if pos_ticker == ticker:
+                inp.held = True
+                value = pos.get("value") or pos.get("market_value")
+                if value is not None and total:
+                    inp.portfolio_weight_pct = float(value) / float(total) * 100.0
+                break
+        else:
+            if positions:
+                inp.held = False
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: cartera no disponible para %s", ticker, exc_info=True)
+
+    # 10. Alertas de nivel de entrada activas para la empresa.
+    try:
+        from app.models import ResearchAlert
+
+        rows = db.scalars(
+            select(ResearchAlert).where(ResearchAlert.company_id == int(company.id))
+        ).all()
+        for row in rows:
+            status = str(getattr(row, "status", "") or "")
+            if status in ("triggered", "active", "firing"):
+                label = str(getattr(row, "title", "") or getattr(row, "name", "") or f"alerta {row.id}")
+                inp.entry_alerts.append(label)
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: alertas no disponibles para %s", ticker, exc_info=True)
+
+    # 11. RAG legacy: solo si el llamador aporta tenant Y el interruptor
+    # de chat vectorial está encendido (CAVAAI_ENABLE_VECTOR_CHAT=1). El
+    # adaptador respeta el mismo gate que chat_service: apagado, no se
+    # busca y la fuente queda declarada en disabled_sources, no simulada.
+    # El RAG de conocimiento no se consulta nunca (apagado por defecto).
+    try:
+        from app.core.tenancy import session_tenant_id
+        from app.services.rag import RAGIndex
+
+        tenant = session_tenant_id(db)
+        if tenant is not None and _vector_chat_enabled():
+            hits = RAGIndex().search(ticker, ticker=ticker, limit=3, tenant_id=int(tenant))
+            for hit in hits or []:
+                title = str(hit.get("title") or hit.get("text", "")[:120] or "")
+                if not title:
+                    continue
+                inp.rag_sources.append(
+                    SourceCitation(
+                        kind="rag",
+                        label=str(hit.get("source_type") or hit.get("document_id") or "RAG"),
+                        detail=title,
+                    )
+                )
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations: RAG no disponible para %s", ticker, exc_info=True)
+
+    # Fuentes apagadas o no cableadas: se declaran en la respuesta.
+    try:
+        inp.disabled_sources = disabled_source_notes()
+    except Exception:  # noqa: BLE001 - la declaración nunca rompe la lectura
+        logger.warning("recommendations: no se pudo declarar fuentes apagadas para %s", ticker, exc_info=True)
+
+    # 12. Consenso de analistas, solo si el llamador lo aporta ya resuelto.
+    if analyst:
+        try:
+            if analyst.get("target_mean") is not None:
+                inp.analyst_target_mean = float(analyst["target_mean"])
+            if analyst.get("recommendation"):
+                inp.analyst_recommendation = str(analyst["recommendation"])
+            if analyst.get("count") is not None:
+                inp.analyst_count = int(analyst["count"])
+        except (TypeError, ValueError):
+            logger.warning("recommendations: consenso de analistas inválido para %s", ticker)
+
+    return inp
+
+
+def recommend_for_company(db, company, *, language: str = "es", analyst: dict[str, Any] | None = None) -> Recommendation:
+    """Atajo: reúne los datos y construye la recomendación (solo lectura)."""
+    return build_recommendation(build_inputs(db, company, language=language, analyst=analyst))

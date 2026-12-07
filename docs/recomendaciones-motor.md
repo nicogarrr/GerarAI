@@ -1,0 +1,108 @@
+# Motor de recomendaciones de inversión
+
+El cerebro de GerarAI puede recomendar qué estudiar usando **todos** los
+datos que ya tiene el repo. Es investigación, no asesoramiento financiero:
+cada recomendación lleva el aviso «Not financial advice» y explica qué dato
+sostiene cada afirmación, con su fuente.
+
+> **Not financial advice** — Esto es investigación, no asesoramiento financiero.
+
+## Dónde vive
+
+| Pieza | Fichero |
+|---|---|
+| Motor (puro, determinista, sin LLM) | `data-engine/app/services/recommendation_engine.py` |
+| API (solo lectura) | `data-engine/app/api/routes/recommendations.py` (`GET /api/recommendations/{ticker}`, `GET /api/recommendations?tickers=A,B`) |
+| Vista mínima | `app/(root)/recomendaciones/page.tsx` |
+| Tests | `data-engine/tests/test_recommendation_engine.py` |
+| Guard de honestidad | `scripts/recommendations-honesty-guard.test.ts` |
+| Textos | `lib/i18n/messages/{es,en}/recommendations.json` |
+
+## Fuentes (reutilizadas, no duplicadas)
+
+Verificación hecha en `main` (26820ba) contra la revisión del cerebro/RAG
+de 2026-12-07 (`workspace/your_files/revision-cerebro-rag-biblioteca.md`):
+el motor usa **solo las fuentes que de verdad aportan datos**; las apagadas
+o no cableadas se declaran en `disabled_sources` en cada respuesta, no se
+simulan.
+
+| Dato | Fuente en el repo | Estado |
+|---|---|---|
+| Valor justo único (tesis o motor) | `fair_value_service.resolve_fair_values` | Activa. Cobertura propia baja: solo 15 de 48 posiciones tienen tesis publicada, así que muchos tickers saldrán `sin_base` hasta cerrar esa cobertura |
+| Qué invalidaría la tesis | `thesis_invalidation_rules.syncable_thesis_rules` + `describe_rule` | Activa |
+| Precio de mercado | `cached_market_data.CachedMarketDataService.get_latest_price` | Activa |
+| Noticias de la empresa | `NewsEvent` persistidos (con fuente y URL); ingesta programada (`refresh_news`) | Activa. Las noticias **no** entran en Qdrant ni en valoración: el motor las lee directamente, no vía RAG |
+| Screener | `SavedScreenMatch` persistidos; `ScreenerService.run_saved` corre en el refresco de mercado | Activa |
+| Cartera | `cached_portfolio_valuation` (resumen de posiciones) | Activa |
+| Nivel DCA | `dca_level_reader.read_dca_levels` sobre `DcaSignalState`, escrito por `dca_signal_service` | Activa |
+| Alertas de nivel de entrada | `ResearchAlert`; evaluación programada cada 5 min (`alert_rule_evaluation`) | Activa |
+| Insider | `InsiderTransaction` (Form 4, `ca_insider_ingestion` en workers) | Activa |
+| Catalizadores | `catalyst_calendar_service.build_catalysts` alimentado solo con tablas guardadas: `EarningsDate` (refresco programado), `DividendRecord`, `CorporateAction` | Activa (tras corregir la primera versión, que lo llamaba con listas vacías y siempre salía vacío) |
+| RAG legacy | `rag.RAGIndex.search` (colección `portfolio_research_documents`) | **Apagada por defecto**: solo se busca si `CAVAAI_ENABLE_VECTOR_CHAT=1`, el mismo interruptor que usa `chat_service`. Apagada, queda en `disabled_sources` |
+| RAG de conocimiento | `knowledge_rag` (`knowledge_rag_v1`) | **Apagado**: `KNOWLEDGE_RAG_ENABLED=false` por defecto, API 503, sin corpus real ni piloto ejecutado. El motor no lo consulta |
+| Doctrina / biblioteca (RAG v2 e5-large) | índice descrito en el frontend (3.020 puntos, 586 documentos) | **No cableado** para recomendaciones: el backend no expone una búsqueda por ticker para el motor; la contradicción v2 vs `knowledge_rag` apagado sigue sin verificarse en producción |
+| Equipo de expertos | `expert_team` | **Apagado**: `EXPERT_TEAM_ENABLED=false` por defecto y no escribe `ThesisVersion` |
+| Consenso de analistas | `analyst_targets_service` | **No cableado** en el adaptador: solo se acepta ya resuelto por quien llama. El control de consenso sí existe en la puerta de publicación de tesis, pero el motor no lo consulta |
+| Institucional 13F | `ManagerHolding` guarda CUSIP + nombre del emisor y el repo prohíbe inferir tickers: el adaptador **no** afirma posiciones 13F por ticker; el motor acepta el bloque solo cuando quien llama lo aporta ya resuelto (p. ej. `brain_13f_tools`) | No cableado por ticker |
+
+Cada fuente va en su propio `try/except` en `build_inputs`: si una falla,
+ese bloque queda en `SIN_DATOS` y el resto sigue. El adaptador no recalcula
+el motor de valoración (usa lo persistido) y no usa LLM: la puntuación es
+determinista y la explicación sale de plantillas.
+
+## Regla de puntuación y confianza (máx. 100)
+
+| Bloque | Puntos | Regla |
+|---|---|---|
+| Valoración | 0–35 | upside ≥ 30% → 35; ≥ 15% → 28; ≥ 5% → 18; ≥ −5% → 8; ≥ −15% → 3; menos → 0 |
+| Tesis publicada vigente | 0–10 | 10 si hay tesis publicada |
+| Consenso de analistas | 0–10 | según su objetivo medio frente al precio (o 5 si solo hay recomendación) |
+| Screener | 0–10 | 5 por cada screen guardado que casa, tope 10 |
+| Catalizadores próximos | 0–10 | 5 por catalizador en 90 días, tope 10 |
+| Noticias / análisis | 0–5 | 5 si hay noticia positiva, 2 si hay noticias |
+| Insider | 0–5 | 5 si las compras superan a las ventas |
+| Institucional 13F | 0–5 | 5 si viene resuelto como compra neta |
+| Nivel DCA | 0–5 | nivel ≥ 3 → 5; 2 → 3; 1 → 1; recorte → 0 |
+| Cartera | 0–5 | 5 si está en cartera sin sobrepeso (> 10% → 2) |
+
+**Confianza (0–1):** fracción de los 10 bloques de datos presentes, con
+tope 0,6 si el valor justo está desactualizado (`stale`) y 0,5 si no es
+publicable.
+
+**Veredictos** (acciones de investigación, nunca órdenes):
+
+- `estudiar`: puntuación ≥ 65, confianza ≥ 0,5 y upside ≥ 15%.
+- `vigilar`: puntuación ≥ 40.
+- `no_prioritaria`: resto.
+- `sin_base`: sin valor justo.
+
+## Límites (honestidad fail-closed)
+
+- **Sin valor justo no hay recomendación.** El veredicto es `sin_base`,
+  la puntuación es `None` y la confianza 0: jamás se inventa un potencial.
+- **Un dato ausente es `SIN_DATOS`**, nunca un valor supuesto.
+- **Sin fuentes RAG no se cita nada.** Las citas RAG son solo los
+  documentos que devuelve `RAGIndex.search`, y solo se busca si
+  `CAVAAI_ENABLE_VECTOR_CHAT=1`. El RAG de conocimiento y el equipo de
+  expertos están apagados y se declaran en `disabled_sources` en cada
+  respuesta: la recomendación dice qué no pudo consultar, no lo esconde.
+- **13F sin inferencia de tickers.** Ver la tabla de fuentes.
+- **El motor no persiste nada ni ejecuta órdenes.** `build_recommendation`
+  es una función pura sobre `RecommendationInputs`; la API es `GET` y no
+  escribe. Las recomendaciones son investigación: no son órdenes de compra
+  ni de venta.
+- **Coste 0.** Sin LLM y sin servicios de pago nuevos; reutiliza datos ya
+  persistidos o en caché.
+
+## Fase 2 (pendiente, fuera de esta PR)
+
+- Consenso de analistas resuelto en el adaptador (hoy solo vía parámetro).
+- Análisis de alertas (`alert_analysis_service.read_analysis`) por ticker.
+- Ejecutar el piloto del RAG de conocimiento y, si pasa, cablearlo en el
+  motor con su propio gate (hoy apagado y declarado).
+- Cerrar la cobertura de tesis propias (33 de 48 posiciones sin tesis
+  publicada): es el mayor límite real del motor, porque sin tesis ni
+  valoración del motor no hay recomendación.
+- Ranking de cartera completa y vista de comparación entre tickers.
+- Historial de recomendaciones (persistir solo como registro de
+  investigación, nunca como hecho) y seguimiento de aciertos.
