@@ -315,6 +315,18 @@ class Settings(BaseSettings):
     # knowledge_rag_v2 lleva 1024 dims.
     knowledge_rag_dense_model: str = "intfloat/multilingual-e5-large"
     knowledge_rag_dense_dims: int = Field(default=1024, ge=1, le=4096)
+    # Noticias en Qdrant (W-G2, ver app/services/news_rag.py). Coleccion
+    # PROPIA, separada de knowledge_rag_v2 y de portfolio_research_documents.
+    # Apagado por defecto: sin el flag ni la ingesta ni la busqueda RAG
+    # tocan Qdrant; la valoracion usa el pack de evidencia desde la BD
+    # (app/services/news_valuation.py). Geometria = la del RAG de
+    # conocimiento (knowledge_rag_dense_model/dims): la migracion de
+    # embeddings es de W-G4, no de este flag.
+    news_rag_enabled: bool = False
+    news_rag_collection: str = "news_rag_v1"
+    news_rag_max_age_days: int = Field(default=90, ge=1, le=365)
+    news_rag_half_life_days: float = Field(default=30.0, ge=1.0, le=365.0)
+    news_rag_top_k: int = Field(default=5, ge=1, le=20)
     minio_endpoint: str = "localhost:9002"
     minio_access_key: str = "portfolio"
     minio_secret_key: str = "portfoliosecret"
@@ -639,7 +651,7 @@ class Settings(BaseSettings):
     #: por primera vez con el guard activo recibe ventana nueva desde ese init.
     #: Pasado el deadline, o con contador ausente tras el init, aborta.
     llm_run_guard_window_seconds: int = 7 * 24 * 3600
-    thesis_go_base_url: str = "https://opencode.ai/zen/go/v1"
+    thesis_go_base_url: str = "https://opencode.ai/inference/go/openai/v1"
     thesis_go_api_key: str | None = Field(default=None, repr=False)
     thesis_go_model: str = "deepseek-v4.1-flash"
     opencode_go_api_key: str | None = Field(default=None, repr=False)
@@ -647,7 +659,7 @@ class Settings(BaseSettings):
     # `deepseek-v4.1-flash`, cubierto por su suscripcion ya contratada. El
     # endpoint /zen/go/v1 es el aprobado; el bridge local queda como opcion
     # para free/legacy, no como camino obligatorio.
-    opencode_go_base_url: str = "https://opencode.ai/zen/go/v1"
+    opencode_go_base_url: str = "https://opencode.ai/inference/go/openai/v1"
     # Modelo aprobado por el dueno (no es free: lo paga la suscripcion Go).
     # Overridable via OPENCODE_GO_MODEL; en produccion solo se aceptan free
     # verificados o el modelo Go aprobado (ver validate_production_llm_model).
@@ -785,7 +797,7 @@ class Settings(BaseSettings):
     # verificada (bridge opcional) sin tocar codigo. Env:
     # CHAT_GO_SUBSCRIPTION_ENABLED.
     chat_go_subscription_enabled: bool = True
-    chat_go_subscription_base_url: str = "https://opencode.ai/zen/go/v1"
+    chat_go_subscription_base_url: str = "https://opencode.ai/inference/go/openai/v1"
     # Respaldo por la capa FREE de OpenCode Zen (/zen/v1), entre Go y Gemini,
     # para los usuarios de plataforma: misma clave Go de GerarAI, modelo free
     # (deepseek), gasto 0. La cuota free no tiene API publica: el breaker de
