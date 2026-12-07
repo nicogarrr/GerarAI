@@ -61,7 +61,8 @@ describe('company page actions in English', () => {
         expect(screen.getByRole('link', { name: 'View alerts' })).toHaveAttribute('href', '/alerts');
         await waitFor(() => expect(screen.getByRole('button', { name: '+ Alert' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: '+ Alert' }));
-        expect(mocks.error).toHaveBeenCalledWith('Enter a valid target price');
+        expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid target price');
+        expect(mocks.error).not.toHaveBeenCalled();
         fireEvent.change(input, { target: { value: '1,234.5' } });
         fireEvent.click(screen.getByRole('button', { name: '+ Alert' }));
         await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Alert created: MSFT price above $1,234.50'));
@@ -81,7 +82,8 @@ describe('company page actions in English', () => {
         await waitFor(() => expect(button).toBeEnabled());
         fireEvent.change(input, { target: { value } });
         fireEvent.click(button);
-        expect(mocks.error).toHaveBeenCalledWith('Enter a valid target price');
+        expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid target price');
+        expect(mocks.error).not.toHaveBeenCalled();
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
@@ -93,21 +95,35 @@ describe('company page actions in English', () => {
         const button = screen.getByRole('button', { name: '+ Alert' });
         await waitFor(() => expect(button).toBeEnabled());
         fireEvent.click(button);
-        expect(mocks.error).toHaveBeenCalledWith('Enter a valid target change');
+        expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid target change');
+        expect(mocks.error).not.toHaveBeenCalled();
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
-    it.each([
-        ['duplicate', 'info', 'You already have this alert set up.'],
-        ['validation', 'error', 'That target is outside the allowed range.'],
-    ] as const)('quick alert shows the backend reason for %s without a false success', async (cause, channel, message) => {
-        mocks.create.mockResolvedValue({ ok: false, cause, message });
+    it('quick alert shows a duplicate as a persistent notice plus an info toast, never a false success', async () => {
+        const message = 'You already have this alert set up.';
+        mocks.create.mockResolvedValue({ ok: false, cause: 'duplicate', message });
         const { input, button } = renderQuickAlert();
         await waitFor(() => expect(button).toBeEnabled());
         fireEvent.change(input, { target: { value: '42' } });
         fireEvent.click(button);
-        await waitFor(() => expect(mocks[channel]).toHaveBeenCalledWith(message));
-        expect(mocks[channel === 'info' ? 'error' : 'info']).not.toHaveBeenCalled();
+        await waitFor(() => expect(mocks.info).toHaveBeenCalledWith(message));
+        expect(screen.getByRole('alert')).toHaveTextContent(message);
+        expect(mocks.error).not.toHaveBeenCalled();
+        expect(mocks.success).not.toHaveBeenCalled();
+        expect(input).toHaveValue('42');
+    });
+
+    it('quick alert shows the backend validation reason inline only (no toast), without a false success', async () => {
+        const message = 'That target is outside the allowed range.';
+        mocks.create.mockResolvedValue({ ok: false, cause: 'validation', message });
+        const { input, button } = renderQuickAlert();
+        await waitFor(() => expect(button).toBeEnabled());
+        fireEvent.change(input, { target: { value: '42' } });
+        fireEvent.click(button);
+        expect(await screen.findByRole('alert')).toHaveTextContent(message);
+        expect(mocks.error).not.toHaveBeenCalled();
+        expect(mocks.info).not.toHaveBeenCalled();
         expect(mocks.success).not.toHaveBeenCalled();
         expect(input).toHaveValue('42');
     });
