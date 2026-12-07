@@ -214,3 +214,110 @@ def test_other_tenant_versions_never_leak_into_report(world):
         report3 = script.build_report(db, tenant_id=3)
     assert [(row["ticker"], row["version"]) for row in report2["items"]] == [("BANK", 1)]
     assert [(row["ticker"], row["version"]) for row in report3["items"]] == [("FCF", 5)]
+
+
+def _drivers_basis(blocking, block_publication=False, reason=None):
+    return {
+        "valuation_status": "partial",
+        "valuation_publishable": False,
+        "value_drivers": {
+            "publishable": True,
+            "block_publication": block_publication,
+            "reason": reason,
+            "blocking": blocking,
+        },
+    }
+
+
+def test_driver_blocks_son_dicts_y_advisory_nunca_causa(world):
+    """value_drivers.blocking lleva DICTS DriverBlock {driver_key, name, status,
+    why}: str(dict) daba la causa basura «falta {'driver_key': ...}». El gate de
+    drivers es advisory (thesis_service persiste block_publication=False): no son
+    causa de bloqueo ni missing_input; se reportan aparte, por driver_key."""
+    script, engine, ids = world
+    _add(
+        engine,
+        ids,
+        "BANK",
+        1,
+        "draft",
+        "blocked",
+        _drivers_basis(
+            [
+                {
+                    "driver_key": "tangible_book_value",
+                    "name": "Valor contable tangible",
+                    "status": "untreated",
+                    "why": "sin tratamiento en la corrida",
+                }
+            ]
+        ),
+    )
+    with Session(engine) as db:
+        report = script.build_report(db, tenant_id=2)
+    item = next(row for row in report["items"] if row["ticker"] == "BANK")
+    assert not any(cause.startswith("falta {") for cause in item["causes"])
+    assert item["missing_inputs"] == []
+    assert item["drivers_advisory"] == ["tangible_book_value"]
+
+
+def test_block_publication_true_tampoco_es_causa(world):
+    """La causa «drivers: ...» era codigo muerto (block_publication se fuerza a
+    False al persistir). Aunque llegara True, los drivers no bloquean: advisory."""
+    script, engine, ids = world
+    _add(
+        engine,
+        ids,
+        "BANK",
+        1,
+        "draft",
+        "blocked",
+        _drivers_basis(
+            [{"driver_key": "roe", "name": "ROE", "status": "untreated", "why": "x"}],
+            block_publication=True,
+            reason="impulsor material sin tratar",
+        ),
+    )
+    with Session(engine) as db:
+        report = script.build_report(db, tenant_id=2)
+    item = next(row for row in report["items"] if row["ticker"] == "BANK")
+    assert not any(cause.startswith("drivers:") for cause in item["causes"])
+    assert item["drivers_advisory"] == ["roe"]
+
+
+def test_vocabulario_actual_de_motores_tiene_accion_mapeada(script):
+    """Los nombres que emiten los motores HOY (medidos en prod 7-dic-2026) deben
+    tener accion recomendada: compuestos de sector_specific/ddm_fcfe, la familia
+    FCF, SOTP, commodity y los pares fx_rate:*."""
+    from types import SimpleNamespace
+
+    for missing in (
+        "positive_cap_rate_and_shares",
+        "cost_of_equity_above_book_value_growth",
+        "valid_shares_and_cost_of_equity_spread",
+        "cost_of_equity_source",
+        "non_negative_fcf_margin",
+        "positive_midcycle_fcf_margin",
+        "free_cash_flow_or_fcf_margin",
+        "net_operating_income",
+        "holding_company_discount",
+        "cash_cost_per_unit",
+        "commodity_earnings_multiple",
+        "effective_tax_rate",
+        "production_volume_or_sales_volume",
+        "realized_or_spot_commodity_price",
+        "single_reporting_currency",
+        "fx_rate:JPY/EUR",
+        "segment_vehiculos_operating_metric",
+        "segment_vehiculos_valuation_multiple",
+    ):
+        thesis = SimpleNamespace(
+            valuation_basis={
+                "valuation_status": "insufficient_data",
+                "insufficient_signature": {"missing_inputs": [missing]},
+            },
+            status="insufficient_data",
+            rating="insufficient_data",
+        )
+        details = script.classify(thesis)
+        assert details["actions"], f"{missing} sin accion recomendada"
