@@ -39,9 +39,7 @@ def published_veracity_summary(db: Session) -> dict:
         .where(ThesisVersion.status == "published", *tenant_filters(db, ThesisVersion))
         .subquery()
     )
-    version_ids = [
-        row.id for row in db.execute(select(ranked_versions.c.id).where(ranked_versions.c.r == 1))
-    ]
+    version_ids = [row.id for row in db.execute(select(ranked_versions.c.id).where(ranked_versions.c.r == 1))]
     if not version_ids:
         return {
             "published_theses": 0,
@@ -69,26 +67,16 @@ def published_veracity_summary(db: Session) -> dict:
         )
         .subquery()
     )
-    audit_ids = [
-        row.id for row in db.execute(select(ranked_audits.c.id).where(ranked_audits.c.r == 1))
-    ]
-    audits = (
-        list(db.scalars(select(SourceAudit).where(SourceAudit.id.in_(audit_ids))))
-        if audit_ids
-        else []
-    )
+    audit_ids = [row.id for row in db.execute(select(ranked_audits.c.id).where(ranked_audits.c.r == 1))]
+    audits = list(db.scalars(select(SourceAudit).where(SourceAudit.id.in_(audit_ids)))) if audit_ids else []
     coverages = [audit.source_coverage_score for audit in audits]
     return {
         "published_theses": len(version_ids),
         "audited_theses": len(audits),
         "unaudited_theses": len(version_ids) - len(audits),
         "theses_zero_unsupported": sum(1 for audit in audits if not audit.unsupported_claims),
-        "unsupported_claims_total": sum(
-            len(audit.unsupported_claims or []) for audit in audits
-        ),
+        "unsupported_claims_total": sum(len(audit.unsupported_claims or []) for audit in audits),
         "weak_claims_total": sum(len(audit.weak_claims or []) for audit in audits),
-        "coverage_mean": (
-            round(sum(coverages) / len(coverages), 1) if coverages else None
-        ),
+        "coverage_mean": (round(sum(coverages) / len(coverages), 1) if coverages else None),
         "as_of": datetime.now(UTC).isoformat(),
     }
