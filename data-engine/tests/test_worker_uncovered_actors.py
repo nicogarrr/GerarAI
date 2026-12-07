@@ -226,7 +226,7 @@ def _scalars_then(*pages):
 
 def test_collect_estimates_ok_una_empresa(env, monkeypatch):
     watch = SimpleNamespace(symbol="abc")
-    company = SimpleNamespace(ticker="ABC")
+    company = SimpleNamespace(id=1, ticker="ABC")
     env.db.scalars.side_effect = _scalars_then([watch], [company])
     monkeypatch.setattr(
         "app.services.analyst_press_estimates.refresh_press_estimates",
@@ -244,7 +244,7 @@ def test_collect_estimates_ok_una_empresa(env, monkeypatch):
 
 def test_collect_estimates_empresa_falla_no_para_al_resto(env, monkeypatch):
     watch = SimpleNamespace(symbol="abc")
-    company = SimpleNamespace(ticker="ABC")
+    company = SimpleNamespace(id=1, ticker="ABC")
     env.db.scalars.side_effect = _scalars_then([watch], [company])
     boom = ValueError("payload malo")
 
@@ -342,7 +342,7 @@ def test_sotp_agents_job_sin_reintentos_y_cola_thesis():
 def test_collect_estimates_presupuesto_agotado_corta_y_marca_partial(env, monkeypatch):
     """EV-5012: sin presupuesto no se procesa ninguna empresa y el resultado no es 'ok'."""
     watch = SimpleNamespace(symbol="abc")
-    companies = [SimpleNamespace(ticker="ABC"), SimpleNamespace(ticker="DEF")]
+    companies = [SimpleNamespace(id=1, ticker="ABC"), SimpleNamespace(id=2, ticker="DEF")]
     env.db.scalars.side_effect = _scalars_then([watch], companies)
     calls = []
     monkeypatch.setattr(worker, "COLLECT_ESTIMATES_BUDGET_SECONDS", -1)
