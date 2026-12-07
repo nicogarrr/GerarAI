@@ -740,12 +740,27 @@ class SynthesisSection(BaseModel):
     citations: list[str] = Field(default_factory=list)
 
 
+class ProposedActionTarget(BaseModel):
+    """Destino ejecutable de una acción propuesta por el chat.
+
+    `label` es la misma cadena de `ChatResponse.proposed_actions`; `href`
+    (ruta interna de la app) o `panel_action` (acción local del panel del
+    cerebro) dicen qué hace la UI al pulsarla. Sin destino, la acción se
+    muestra como texto, nunca como botón muerto.
+    """
+
+    label: str = Field(min_length=1, max_length=500)
+    href: str | None = Field(default=None, max_length=500, pattern=r"^/[^/\s]")
+    panel_action: Literal["focus-ticker"] | None = None
+
+
 class ChatResponse(BaseModel):
     answer: str
     sections: list[SynthesisSection] = Field(default_factory=list)
     sources: list[dict]
     blocked: bool = False
     proposed_actions: list[str] = Field(default_factory=list)
+    proposed_action_targets: list[ProposedActionTarget] = Field(default_factory=list)
     evidence_suggestions: list[dict] = Field(default_factory=list)
     prompt_version: str | None = None
     model: str | None = None
