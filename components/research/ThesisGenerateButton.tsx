@@ -14,7 +14,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 
 const THESIS_STATUS_LABELS = {
     insufficient_data: 'research.thesisGenerate.status.insufficientData',
-    quema_de_caja: 'research.cashBurn.badge',
+    quema_de_caja: 'researchShared.cashBurn.badge',
     draft_failed_audit: 'research.thesisGenerate.status.failedAudit',
 } as const;
 

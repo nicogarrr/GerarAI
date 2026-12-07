@@ -87,7 +87,7 @@ const STATUS_KEYS: Record<string, TranslationKey> = {
   approved: 'research.memo.statusApproved', published: 'research.memo.statusPublished', rejected: 'research.memo.statusRejected',
   stale: 'research.memo.statusStale', draft_failed_audit: 'research.memo.statusDraftFailedAudit',
   changes_requested: 'research.memo.statusChangesRequested', insufficient_data: 'research.memo.insufficientData',
-  quema_de_caja: 'research.cashBurn.badge',
+  quema_de_caja: 'researchShared.cashBurn.badge',
 };
 
 const CATALYST_TIME_KEYS: Record<string, TranslationKey> = {
@@ -296,7 +296,7 @@ export default function ThesisMemo({
     locale,
   );
   const generatedLabel = formatGeneratedDate(thesis.created_at);
-  const ratingBadge = cashBurn ? t('research.cashBurn.badge') : modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumLabel(RATING_LABELS, thesis.rating);
+  const ratingBadge = cashBurn ? t('researchShared.cashBurn.badge') : modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumLabel(RATING_LABELS, thesis.rating);
   const statusBadge = keyedLabel(t, STATUS_KEYS, thesis.status) ?? enumLabel(STATUS_LABELS, thesis.status);
 
   return (

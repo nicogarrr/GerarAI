@@ -74,7 +74,7 @@ describe('textos de quema_de_caja salen de i18n, no de español a mano', () => {
     });
     it('la página de tesis etiqueta estado y rating con la clave, en es y en en', () => {
         const page = readFileSync('app/(root)/research/[ticker]/tesis/page.tsx', 'utf8');
-        expect(page.match(/if \(isCashBurn\((status|rating)\)\) return t\('research\.cashBurn\.badge'\);/g)).toHaveLength(2);
+        expect(page.match(/if \(isCashBurn\((status|rating)\)\) return t\('researchShared\.cashBurn\.badge'\);/g)).toHaveLength(2);
         expect(page).not.toMatch(/quema_de_caja: 'quema de caja'/);
     });
 });

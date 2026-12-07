@@ -168,5 +168,8 @@
     "noDate": "No date",
     "warningsCount": "{count} warning(s)"
   },
-  "fairValueModelWarnings": "Fair-value model warnings"
+  "fairValueModelWarnings": "Fair-value model warnings",
+  "cashBurn": {
+    "badge": "cash burn"
+  }
 }

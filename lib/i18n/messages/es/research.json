@@ -1299,7 +1299,6 @@
   "cashBurn": {
     "ariaLabel": "Veredicto: sin valoración por quema de caja",
     "title": "Sin valoración: quema de caja",
-    "badge": "quema de caja",
     "lead": "El dato reportado muestra que la empresa consume caja. Es un resultado del análisis, no un dato que falte.",
     "reportedLabel": "Dato reportado",
     "reportedLabelEngine": "Dato reportado (texto del motor, en español)",
