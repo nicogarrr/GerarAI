@@ -88,6 +88,7 @@ def test_item_with_pct_and_provenance(setup):
     assert item["fact_id"] == f.id and item["source_url"] == "https://www.sec.gov/test"
     assert item["reported_on"] == "2026-02-01" and item["date"] == "2025-12-31"
     assert "no significa" in out["coverage_note"]
+    assert "USD" in out["coverage_note"] and "SEC, ESEF, CNMV" in out["coverage_note"]
 
 
 def test_pct_absent_when_net_income_missing_or_not_positive(setup):
@@ -148,7 +149,7 @@ def test_non_finite_value_is_ignored():
         id=1,
         filed=None,
     )
-    db = NS(scalars=lambda _q: NS(all=lambda: [row]))
+    db = NS(info={"tenant_id": 1}, scalars=lambda _q: NS(all=lambda: [row]))
     assert build_non_recurring(db, NS(id=1, ticker="T"), TODAY)["items"] == []
 
 

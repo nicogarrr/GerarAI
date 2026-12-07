@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
 
 # metrica -> (etiqueta, tipo). "charge": el emisor la etiqueta como gasto (positivo =
@@ -28,8 +29,9 @@ ITEMS: dict[str, tuple[str, str]] = {
 OFFICIAL_SOURCES = {"SEC", "ESEF", "CNMV"}
 DEFAULT_YEARS = 10
 COVERAGE_NOTE = (
-    "Solo partidas que el emisor etiqueta con estos conceptos; lo no etiquetado no "
-    "aparece y no significa que no exista."
+    "Solo partidas que el emisor etiqueta con estos conceptos, en USD y de fuentes "
+    "oficiales (SEC, ESEF, CNMV); lo no etiquetado o en otra moneda no aparece y no "
+    "significa que no exista."
 )
 
 
@@ -57,7 +59,11 @@ def build_non_recurring(
     rows = db.scalars(
         select(FinancialFact)
         .options(selectinload(FinancialFact.source).load_only(Document.source_url, Document.published_at))
-        .where(FinancialFact.company_id == company.id, FinancialFact.metric.in_(metrics))
+        .where(
+            FinancialFact.company_id == company.id,
+            FinancialFact.metric.in_(metrics),
+            *tenant_filters(db, FinancialFact),
+        )
         .order_by(FinancialFact.id.desc())
     ).all()
     found: dict[tuple[str, str], dict[str, Any]] = {}
