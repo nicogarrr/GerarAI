@@ -1250,6 +1250,11 @@ def deterministic_lines(intent: PersonalIntent, ctx: UserContext, db: Session) -
 
 # ------------------------------------------------------------- LLM
 
+#: Presupuesto de salida por intento. El modelo razona antes de escribir: con 500 tokens, 5 de 6
+#: respuestas medidas el 7-dic-2026 salieron cortadas a mitad de frase (finish_reason=length).
+#: Si el primero se queda corto se reintenta UNA vez con más margen; si sigue corto, no se muestra.
+PERSONAL_MAX_TOKENS = (1500, 3000)
+
 CHAT_PERSONAL = (
     "You are GerarAI's Cerebro answering a question about the user's OWN data. "
     "The user message is JSON with `question` and `user_data`: a snapshot of the user's portfolio, watchlist, "
@@ -1360,35 +1365,44 @@ async def answer_personal_question(
         return _response(fallback, ctx, intent, model="deterministic",
                          trace={**base_trace, "fallback": True, "fallback_reason": "budget_unavailable",
                                 "provider_calls": 0}, confidence=0.8)
-    request = LLMRequest(
-        messages=[
-            Message("system", CHAT_PERSONAL),
-            Message("user", json.dumps(
-                {"question": question, "intent": intent.kind, "user_data": context_text,
-                 "conversation": history_text or None},
-                ensure_ascii=False,
-            )),
-        ],
-        task="chat",
-        temperature=0.2,
-        max_tokens=500,
-    )
-    try:
-        from app.llm.interactive_deadline import complete_with_deadline
+    messages = [
+        Message("system", CHAT_PERSONAL),
+        Message("user", json.dumps(
+            {"question": question, "intent": intent.kind, "user_data": context_text,
+             "conversation": history_text or None},
+            ensure_ascii=False,
+        )),
+    ]
+    from app.llm.interactive_deadline import complete_with_deadline
 
-        guarded = await complete_with_deadline(provider, request, source="chat_personal", english="strict")
-        resp = guarded.response
+    calls = 0
+    text = ""
+    resp = None
+    for max_tokens in PERSONAL_MAX_TOKENS:
+        request = LLMRequest(messages=messages, task="chat", temperature=0.2, max_tokens=max_tokens)
         try:
-            cost = budget.estimate_cost_eur(getattr(resp, "model", None) or "unknown",
-                                            resp.usage.input_tokens, resp.usage.output_tokens)
-            budget.record(db, getattr(resp, "model", None) or "unknown", "chat_personal", cost, resp.usage.total_tokens)
-        except Exception:  # noqa: BLE001 - registrar coste nunca rompe la respuesta
-            db.rollback()
-        text = (resp.text or "").strip()
-    except Exception as exc:  # noqa: BLE001 - proveedor caído o guard agotado
+            calls += 1
+            guarded = await complete_with_deadline(provider, request, source="chat_personal", english="strict")
+            resp = guarded.response
+            try:
+                cost = budget.estimate_cost_eur(getattr(resp, "model", None) or "unknown",
+                                                resp.usage.input_tokens, resp.usage.output_tokens)
+                budget.record(db, getattr(resp, "model", None) or "unknown", "chat_personal", cost,
+                              resp.usage.total_tokens)
+            except Exception:  # noqa: BLE001 - registrar coste nunca rompe la respuesta
+                db.rollback()
+            text = (resp.text or "").strip()
+        except Exception as exc:  # noqa: BLE001 - proveedor caído o guard agotado
+            return _response(fallback, ctx, intent, model="deterministic",
+                             trace={**base_trace, "fallback": True, "fallback_reason": "provider_or_guard_failure",
+                                    "error": type(exc).__name__, "provider_calls": calls}, confidence=0.8)
+        if getattr(resp, "finish_reason", None) != "length":
+            break
+    else:
+        # Cortada también con el presupuesto ampliado: nunca se muestra media frase como respuesta.
         return _response(fallback, ctx, intent, model="deterministic",
-                         trace={**base_trace, "fallback": True, "fallback_reason": "provider_or_guard_failure",
-                                "error": type(exc).__name__, "provider_calls": 1}, confidence=0.8)
+                         trace={**base_trace, "fallback": True, "fallback_reason": "truncated",
+                                "provider_calls": calls}, confidence=0.8)
     bad_numbers = ungrounded_numbers(text, context_text)
     bad_tickers = ungrounded_tickers(text, context_text)
     if not text or bad_numbers or bad_tickers:
@@ -1396,7 +1410,7 @@ async def answer_personal_question(
                          trace={**base_trace, "fallback": True,
                                 "fallback_reason": "ungrounded" if text else "empty",
                                 "ungrounded_numbers": bad_numbers[:5], "ungrounded_tickers": bad_tickers[:5],
-                                "provider_calls": 1}, confidence=0.8)
+                                "provider_calls": calls}, confidence=0.8)
     try:
         mismatched = unit_mismatched_numbers(text, context_text)
         if mismatched:
@@ -1539,5 +1553,5 @@ async def answer_personal_question(
     except Exception:  # noqa: BLE001 - medir nunca rompe una respuesta aceptada
         logger.error("cerebro personal: medicion_divisas_fallo")
     return _response(text, ctx, intent, model=getattr(resp, "model", None) or "llm",
-                     trace={**base_trace, "generated": True, "provider_calls": 1, "grounding": "ok"},
+                     trace={**base_trace, "generated": True, "provider_calls": calls, "grounding": "ok"},
                      confidence=0.75)
