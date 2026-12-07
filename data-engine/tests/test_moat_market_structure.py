@@ -66,3 +66,79 @@ def test_moat_service_result_carries_market_structure_block():
     assert 'result["market_structure"]' in src
     assert "MARKET_STRUCTURE_LABELS[structure]" in src
     assert "market_structure(company)" in src
+
+
+# --- Nivel servicio (SQLite en memoria): dict completo y score intacto ---
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.models.entities import Base, Company
+from app.services.moat_profile import MARKET_STRUCTURE_LABELS
+from app.services.moat_service import MoatService
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+
+
+def _real_company(db: Session, ticker: str, factor_tags: list) -> Company:
+    company = Company(
+        ticker=ticker,
+        name=ticker,
+        exchange="NASDAQ",
+        currency="USD",
+        sector="Tech",
+        industry="Tech",
+        company_type="holding",
+        valuation_model="unassigned",
+        special_sources=[],
+        special_risks=[],
+        factor_tags=factor_tags,
+    )
+    db.add(company)
+    db.commit()
+    return company
+
+
+def _score_view(result: dict) -> dict:
+    """Solo lo puntuable: nada informativo (perfil, estructura, trazas)."""
+    return {
+        "aggregate": result["aggregate"],
+        "moats": [
+            {"type": item["type"], "strength": item["strength"], "status": item["status"]}
+            for item in result["moats"]
+        ],
+        "unevaluated": [
+            {"type": item["type"], "status": item["status"]} for item in result["unevaluated_moats"]
+        ],
+    }
+
+
+def test_service_market_structure_full_dict_and_basis_declared(db):
+    tagged = MoatService().assess(db, _real_company(db, "OLI", ["oligopoly"]))
+    block = tagged["market_structure"]
+    assert block == {
+        "structure": "oligopoly",
+        "label": MARKET_STRUCTURE_LABELS["oligopoly"],
+        "basis": "Etiqueta declarada: oligopoly.",
+    }
+    # Mutante: basis -> "" tumba este test (la base declarada es obligatoria).
+    assert isinstance(block["basis"], str) and block["basis"].strip()
+
+    untagged = MoatService().assess(db, _real_company(db, "NOTAG", []))
+    block2 = untagged["market_structure"]
+    assert block2["structure"] == "unknown"
+    assert block2["label"] == MARKET_STRUCTURE_LABELS["unknown"]
+    assert isinstance(block2["basis"], str) and block2["basis"].strip()
+
+
+def test_declared_structure_never_changes_the_score(db):
+    with_tag = MoatService().assess(db, _real_company(db, "WITHTAG", ["oligopoly"]))
+    without_tag = MoatService().assess(db, _real_company(db, "CLEAN", []))
+    assert _score_view(with_tag) == _score_view(without_tag)
