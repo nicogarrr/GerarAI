@@ -12,7 +12,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import KnowledgeChunk, KnowledgeDocument
-from app.services.rag import RAGIndex
 
 # Las cartas están en inglés: una pregunta en castellano se recupera también
 # con los términos de inversión equivalentes. Sin LLM ni coste.
@@ -304,6 +303,17 @@ def retrieve_library_context(
 
 
 def _vector_library_context(db: Session, question: str, limit: int, tenant_id: int) -> list[dict]:
+    """Doctrina por la frontera unificada (v2 verificado + legacy + nada mas).
+
+    La recuperacion vectorial ya no depende de ningun flag: siempre se
+    intenta y degrada sola (indice caido o vacio -> sin pasajes de esa pata,
+    con nota). Los pasajes v2 llegan con la cita verificada por hash y se
+    usan tal cual; los legacy solo ordenan candidatos y el texto de evidencia
+    se rehidrata desde Postgres (el texto del payload Qdrant nunca es
+    evidencia), como antes.
+    """
+    from app.services.unified_retrieval import retrieve_unified, to_library_row
+
     queries = [question]
     expanded = expand_query_en(question)
     if expanded:
@@ -311,43 +321,46 @@ def _vector_library_context(db: Session, question: str, limit: int, tenant_id: i
     per_query: list[list[dict]] = []
     for query in queries:
         try:
-            per_query.append(
-                RAGIndex().search(
-                    query,
-                    ticker=None,
-                    limit=20,
-                    tenant_id=tenant_id,
-                    entity_type="knowledge_chunk",
-                )
+            result = retrieve_unified(
+                query, tenant_id=tenant_id, db=db, limit=20, include_lexical=False
             )
         except Exception:
             continue
+        per_query.append([to_library_row(p) for p in result.passages])
     # Intercalados: la consulta original y la expandida compiten por igual.
     hits = [hit for group in zip_longest(*per_query) for hit in group if hit is not None]
     if not hits:
         return []
-    # Hidratacion en lote (anti N+1): una consulta para todos los candidatos
-    # con los mismos filtros (tenant, documento ready); el orden y el cap se
-    # siguen decidiendo al recorrer los hits.
-    candidate_ids = [
-        hit["entity_id"]
+    # Hidratacion en lote (anti N+1) SOLO para la pata legacy: los pasajes v2
+    # (id ``kr:``) ya traen cita verificada y no tienen chunk en Postgres.
+    # Los legacy (id entero) se verifican como antes: punto Qdrant == chunk.
+    legacy_ids = [
+        hit["chunk_id"]
         for hit in hits
-        if hit.get("entity_type") == "knowledge_chunk" and type(hit.get("entity_id")) is int
+        if hit.get("retrieval_origin") == "legacy_vector" and type(hit.get("chunk_id")) is int
     ]
     hydrated: dict[int, tuple[KnowledgeChunk, KnowledgeDocument]] = {}
-    if candidate_ids:
+    if legacy_ids:
         for row in db.execute(
             select(KnowledgeChunk, KnowledgeDocument)
             .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id)
-            .where(KnowledgeChunk.id.in_(candidate_ids), KnowledgeChunk.tenant_id == tenant_id,
+            .where(KnowledgeChunk.id.in_(legacy_ids), KnowledgeChunk.tenant_id == tenant_id,
                    KnowledgeDocument.tenant_id == tenant_id, KnowledgeDocument.status == "ready")
         ).all():
             hydrated[row[0].id] = (row[0], row[1])
     contexts = []
     seen = set()
     for hit in hits:
-        chunk_id = hit.get("entity_id")
-        if hit.get("entity_type") != "knowledge_chunk" or type(chunk_id) is not int or chunk_id in seen:
+        if hit.get("retrieval_origin") == "knowledge_rag_v2":
+            if hit["id"] in seen:
+                continue
+            seen.add(hit["id"])
+            contexts.append({k: v for k, v in hit.items() if k not in {"retrieval_origin", "verified"}})
+            if len(contexts) >= limit:
+                break
+            continue
+        chunk_id = hit.get("chunk_id")
+        if type(chunk_id) is not int or chunk_id in seen:
             continue
         row = hydrated.get(chunk_id)
         if not row:

@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import os
 import re
 from datetime import date
 from decimal import Decimal
@@ -1813,8 +1812,9 @@ class ChatService:
         company: Company | None,
         limit: int = 4,
     ) -> list[dict]:
-        if os.getenv("CAVAAI_ENABLE_VECTOR_CHAT") != "1":
-            return []
+        # Sin puerta por flag: la busqueda vectorial siempre se intenta y
+        # RAGIndex.search devuelve [] si el indice no responde (fail-closed
+        # para el llamante, con warning). Ver unified_retrieval.
         try:
             from app.services.rag import RAGIndex
 
@@ -4293,15 +4293,11 @@ class ChatService:
         # empresa. Antes se recuperaba siempre y la seccion "inferences" citaba
         # cada chunk, asi que una respuesta sobre ASTS salia con "Fuentes:
         # Numantia Patrimonio - Carta 2020" sin relacion alguna con ASTS.
-        vector_chat = os.getenv("CAVAAI_ENABLE_VECTOR_CHAT") == "1"
-        # Con el vectorial apagado la doctrina llega por texto SQL. En una
-        # pregunta general (sin empresa) se busca siempre: exigir palabras como
-        # "cartas" o "Buffett" dejaba fuera "¿qué es el margen de seguridad?" o
-        # "¿cuánto ha rentado Numantia?" aunque la biblioteca lo tuviera. El
-        # umbral lexico (dos terminos juntos, una frase o una entidad) evita
-        # traer fragmentos a un "hola".
+        # La recuperacion vectorial ya no tiene puerta por flag: la frontera
+        # unificada (retrieve_library_context) siempre intenta v2 + legacy y
+        # degrada a lexico SQL cuando el indice no responde.
         library_context = (
-            retrieve_library_context(db, question, vector=vector_chat, lexical_fallback=True)
+            retrieve_library_context(db, question, vector=True, lexical_fallback=True)
             if company is None or _is_doctrine_question(question or "")
             else []
         )

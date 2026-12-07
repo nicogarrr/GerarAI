@@ -1,0 +1,87 @@
+{
+  "cases": 46,
+  "answerable": 38,
+  "unanswerable": 8,
+  "recall@1": 0.5263157894736842,
+  "recall@3": 0.7368421052631579,
+  "recall@6": 0.7631578947368421,
+  "citation_verifiable_rate": 1.0,
+  "citation_precision": 0.19736842105263158,
+  "abstention_rate": 0.0,
+  "config": {
+    "dense_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "dense_dims": 384,
+    "candidates": 100,
+    "reranker": null,
+    "top_k": 6,
+    "chunk_child_max_tokens": 200,
+    "chunk_overlap_tokens": 50,
+    "chunk_parent_max_tokens": 900,
+    "sources_indexed": 8,
+    "chunks_indexed": 0,
+    "points": 285,
+    "ingest_seconds": 111.2,
+    "query_seconds": 14.1,
+    "query_translation": false,
+    "notes": "Sin traduccion ES->EN de la consulta (necesita LLM); el cruce de idiomas lo cubren el e5 multilingue y el BM25. Corpus real del repo, no de doctrina."
+  },
+  "thresholds": {
+    "recall@6": 0.8,
+    "citation_precision": 0.6,
+    "citation_verifiable_rate": 1.0,
+    "abstention_rate": 0.85
+  },
+  "verdict": {
+    "recall@6": false,
+    "citation_precision": false,
+    "citation_verifiable_rate": true,
+    "abstention_rate": false
+  },
+  "misses": [
+    {
+      "id": "kp-002",
+      "question": "¿Qué puerto usa el frontend Next.js en local?",
+      "expected_quote": "| Frontend (Next.js) | 3000 |"
+    },
+    {
+      "id": "kp-003",
+      "question": "¿Qué puerto usa el backend FastAPI en local?",
+      "expected_quote": "| Backend (FastAPI) | 8000 |"
+    },
+    {
+      "id": "kp-012",
+      "question": "¿Qué principio no negociable define la visión de producto?",
+      "expected_quote": "GerarAI must treat the thesis and memory as the core of the product."
+    },
+    {
+      "id": "kp-013",
+      "question": "¿Qué no debe llegar a ser GerarAI?",
+      "expected_quote": "It should not become a generic stock screener, a DCF factory, an auto-trading bot, or a thin LLM wrapper without durable memory."
+    },
+    {
+      "id": "kp-031",
+      "question": "¿Qué es GerarAI en una frase?",
+      "expected_quote": "GerarAI is a long-term investor's memory."
+    },
+    {
+      "id": "kp-033",
+      "question": "¿Cuál es el principio no negociable del producto?",
+      "expected_quote": "GerarAI must treat the thesis and memory as the core of the product."
+    },
+    {
+      "id": "kp-035",
+      "question": "¿Qué es GerarAI en una frase?",
+      "expected_quote": "GerarAI is a long-term investor's memory."
+    },
+    {
+      "id": "kp-036",
+      "question": "Where do secrets go in production?",
+      "expected_quote": "En producción (Vercel / Oracle / Render) los secretos van solo en el dashboard de deploy, nunca en el repo ni en logs."
+    },
+    {
+      "id": "kp-037",
+      "question": "¿Qué no debe llegar a ser GerarAI?",
+      "expected_quote": "It should not become a generic stock screener, a DCF factory, an auto-trading bot, or a thin LLM wrapper without durable memory."
+    }
+  ]
+}

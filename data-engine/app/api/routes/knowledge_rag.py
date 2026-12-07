@@ -1,7 +1,9 @@
 """API del RAG de conocimiento profesional (cartas, libros, memos).
 
-Apagada por defecto (KNOWLEDGE_RAG_ENABLED). No sube bytes: la ingesta nombra un
-fichero RELATIVO al inbox del servidor, que el actor lee tras comprobar disco.
+Encendida por defecto (KNOWLEDGE_RAG_ENABLED=true). El flag solo es el
+kill-switch: a false la API responde 503 y el actor rechaza el trabajo.
+No sube bytes: la ingesta nombra un fichero RELATIVO al inbox del servidor,
+que el actor lee tras comprobar disco.
 """
 
 from __future__ import annotations

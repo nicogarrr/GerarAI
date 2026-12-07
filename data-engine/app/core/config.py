@@ -293,9 +293,12 @@ class Settings(BaseSettings):
     # en el piloto de conocimiento).
     rag_reranker_candidates: int = Field(default=100, ge=10, le=500)
     # RAG de conocimiento profesional (app/services/knowledge_rag/). Coleccion
-    # PROPIA, separada de portfolio_research_documents. Apagado por defecto:
-    # sin el flag la API responde 503 y el actor rechaza el trabajo.
-    knowledge_rag_enabled: bool = False
+    # PROPIA, separada de portfolio_research_documents. ENCENDIDO por defecto:
+    # el flag ya no es la puerta de la recuperacion (la frontera unificada
+    # siempre intenta el v2 y degrada sola); solo es el kill-switch: ponerlo
+    # a false apaga la pata v2 en la API y en la frontera, con nota. Ver
+    # app/services/unified_retrieval.py y docs/knowledge-rag.md.
+    knowledge_rag_enabled: bool = True
     # La coleccion por defecto va con el denso por defecto: v2 es 1024 dims
     # (e5-large); knowledge_rag_v1 era la del piloto a 384 (MiniLM).
     knowledge_rag_collection: str = "knowledge_rag_v2"
