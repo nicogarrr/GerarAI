@@ -25,6 +25,7 @@ vi.mock('next/dynamic', () => ({
 }));
 
 import WorkProductDialog from '@/components/work-products/WorkProductDialog';
+import { AppError } from '@/lib/types/errors';
 
 const boton = () => screen.getByRole('button', { name: /Generar|Generando/ });
 
@@ -92,13 +93,26 @@ describe('WorkProductDialog', () => {
         expect(screen.queryByTestId('markdown-viewer')).toBeNull();
     });
 
-    it('fallo de la acción: toast de error, sin resultado y botón libre', async () => {
+    it('fallo desconocido de la acción: aviso persistente (role=alert), sin toast, sin resultado y botón libre', async () => {
         generateWorkProduct.mockRejectedValue(new Error('backend caído'));
         render(<WorkProductDialog />);
         fireEvent.click(boton());
-        await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
+        // Sin acción que ofrecer (Reintentar/Recargar) no hay toast: el aviso junto al formulario basta.
+        expect(showErrorToast).not.toHaveBeenCalled();
         expect(screen.queryByTestId('markdown-viewer')).toBeNull();
         expect(boton()).not.toBeDisabled();
         expect(boton()).toHaveAttribute('aria-busy', 'false');
+    });
+
+    it('fallo de red/servidor: aviso persistente Y toast con Reintentar, botón libre', async () => {
+        generateWorkProduct.mockRejectedValue(new AppError('motor caído', 'EXTERNAL_API_ERROR', 502));
+        render(<WorkProductDialog />);
+        fireEvent.click(boton());
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
+        expect(showErrorToast.mock.calls[0][1]).toEqual({ onRetry: expect.any(Function) });
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+        expect(screen.queryByTestId('markdown-viewer')).toBeNull();
+        expect(boton()).not.toBeDisabled();
     });
 });
