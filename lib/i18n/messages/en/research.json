@@ -1862,6 +1862,15 @@
     "unverifiedCurrency": "Issuer currency not verified.",
     "source": "Model projection {model} v{version}, as of {date}."
   },
+  "thesisExport": {
+    "readDownload": "Read / Download",
+    "read": "Read the thesis",
+    "pdf": "Download PDF",
+    "markdown": "Download Markdown",
+    "pdfDraftLabel": "Download PDF (draft v{version})",
+    "pdfDraftTitle": "PDF of draft v{version}, with no verdict or figures.",
+    "print": "Print"
+  },
   "thesisAudio": {
     "group": "Listen to the thesis",
     "generating": "Generating audio…",

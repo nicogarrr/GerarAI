@@ -1862,6 +1862,15 @@
     "unverifiedCurrency": "Divisa del emisor no verificada.",
     "source": "Proyección del modelo {model} v{version}, corte {date}."
   },
+  "thesisExport": {
+    "readDownload": "Leer / Descargar",
+    "read": "Leer la tesis",
+    "pdf": "Descargar PDF",
+    "markdown": "Descargar Markdown",
+    "pdfDraftLabel": "Descargar PDF (borrador v{version})",
+    "pdfDraftTitle": "PDF de la v{version} en borrador, sin veredicto ni cifras.",
+    "print": "Imprimir"
+  },
   "thesisAudio": {
     "group": "Escuchar la tesis",
     "generating": "Generando audio…",
