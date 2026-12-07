@@ -40,6 +40,15 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
   const [t, locale] = await Promise.all([getT(), getLocale()]);
   const query = await searchParams;
   const searched = Boolean(query.q?.trim());
+  const hasActiveFilters = [
+    query.ticker,
+    query.entity_types,
+    query.source_types,
+    query.statuses,
+    query.collection_id,
+    query.date_from,
+    query.date_to,
+  ].some((v) => Boolean(v?.trim()));
   // El botón «Reintentar» de BackendOffline vuelve a la MISMA consulta: sin
   // estos parámetros el usuario perdería los filtros al reintentar.
   const currentParams = new URLSearchParams();
@@ -147,7 +156,16 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
               </div>
             </article>
           ))}
-          {!response.results.length ? <div className="rounded-xl border border-dashed border-gray-800 p-8 text-center text-sm text-gray-500">{t('search.noEvidence')}</div> : null}
+          {!response.results.length ? (
+            <div data-testid="search-no-results" className="rounded-xl border border-dashed border-gray-800 p-8 text-center text-sm text-gray-500">
+              <p>{t('search.noEvidence')}</p>
+              <p className="mt-2">{t('search.noEvidenceHint')}</p>
+              <p className="mt-2">{t('search.emptyExamples')}</p>
+              {hasActiveFilters ? (
+                <Button asChild className="mt-4 h-11" variant="outline"><Link href={`/search?q=${encodeURIComponent(query.q ?? '')}`}>{t('search.clearFilters')}</Link></Button>
+              ) : null}
+            </div>
+          ) : null}
         </section>
         </ErrorBoundary>
       ) : (

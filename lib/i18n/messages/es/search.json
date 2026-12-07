@@ -26,6 +26,8 @@
   "reference": "referencia {value}",
   "score": "puntuación {value}",
   "noEvidence": "Ninguna evidencia coincide con la consulta y los filtros.",
+  "noEvidenceHint": "Revisa la ortografía, prueba con un término más general o busca por ticker (por ejemplo, MSFT).",
+  "clearFilters": "Quitar filtros",
   "emptyTitle": "Empieza por una empresa, concepto, KPI o decisión previa",
   "emptyExamples": "Ejemplos: riesgo de dilución, ROIC incremental, promesas de la directiva, vender demasiado pronto.",
   "tickerPlaceholder": "Buscar por ticker o empresa",

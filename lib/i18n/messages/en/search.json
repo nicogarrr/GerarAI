@@ -26,6 +26,8 @@
   "reference": "reference {value}",
   "score": "score {value}",
   "noEvidence": "No evidence matches the query and filters.",
+  "noEvidenceHint": "Check the spelling, try a broader term or search by ticker (for example, MSFT).",
+  "clearFilters": "Clear filters",
   "emptyTitle": "Start with a company, concept, KPI or past decision",
   "emptyExamples": "Examples: dilution risk, incremental ROIC, management promises, selling too early.",
   "tickerPlaceholder": "Search by ticker or company",
