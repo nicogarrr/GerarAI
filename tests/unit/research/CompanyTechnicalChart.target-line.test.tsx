@@ -20,8 +20,8 @@ const captured = vi.hoisted(() => ({
 }));
 const remoteHistory = vi.hoisted(()=>vi.fn());
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: remoteHistory }));
-vi.mock('@/lib/actions/price-events.actions', () => ({
-    getChartEvents: vi.fn(async () => ({ events: captured.events, averageCost: null, firstBuyDate: captured.firstBuyDate, target: captured.target, targetCurrency: 'USD' })),
+vi.mock('@/lib/research/chart-events-fetch', () => ({
+    fetchChartEvents: vi.fn(async () => ({ events: captured.events, averageCost: null, firstBuyDate: captured.firstBuyDate, target: captured.target, targetCurrency: 'USD' })),
 }));
 vi.mock('lightweight-charts', () => {
     const stub = (): unknown => new Proxy({}, { get: (_t, key) => (key === 'then' ? undefined : vi.fn(() => stub())) });

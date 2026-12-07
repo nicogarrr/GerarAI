@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 const m = vi.hoisted(() => ({ get: vi.fn(), generate: vi.fn() }));
-vi.mock('@/lib/actions/ai-availability.actions', () => ({ getAiAvailability: m.get }));
+vi.mock('@/lib/ai/ai-availability-fetch', () => ({ fetchAiAvailability: m.get }));
 vi.mock('@/lib/i18n/client', () => ({ useT: () => createTranslator('es') }));
 import { AiAvailabilityNotice, useAiAvailability } from '@/components/ai/AiAvailabilityNotice';
 
