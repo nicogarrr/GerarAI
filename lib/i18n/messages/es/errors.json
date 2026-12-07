@@ -101,5 +101,9 @@
   "backendAdmission": {
     "concurrentTenant": "Hay varias consultas en curso. Espera unos segundos y reintenta.",
     "capacityBusy": "El motor está atendiendo muchas consultas a la vez. Espera unos segundos y reintenta."
+  },
+  "relay": {
+    "bodyTooLarge": "Cuerpo demasiado grande.",
+    "engineUnavailable": "Motor no disponible."
   }
 }

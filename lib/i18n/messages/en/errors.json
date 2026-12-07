@@ -101,5 +101,9 @@
   "backendAdmission": {
     "concurrentTenant": "Several queries are running. Wait a few seconds and retry.",
     "capacityBusy": "The engine is handling many queries at once. Wait a few seconds and retry."
+  },
+  "relay": {
+    "bodyTooLarge": "Request body too large.",
+    "engineUnavailable": "Engine unavailable."
   }
 }

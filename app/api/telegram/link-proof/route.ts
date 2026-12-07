@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 
+import { DEFAULT_LOCALE } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +20,7 @@ const RELAY_TIMEOUT_MS = 10_000;
  */
 function tooLarge() {
     return NextResponse.json(
-        { error: 'Cuerpo demasiado grande.' },
+        { error: createTranslator(DEFAULT_LOCALE)('errors.relay.bodyTooLarge') },
         { status: 413, headers: { 'Cache-Control': 'no-store' } },
     );
 }
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
         });
     } catch {
         return NextResponse.json(
-            { error: 'Motor no disponible.' },
+            { error: createTranslator(DEFAULT_LOCALE)('errors.relay.engineUnavailable') },
             { status: 502, headers: { 'Cache-Control': 'no-store' } },
         );
     }
