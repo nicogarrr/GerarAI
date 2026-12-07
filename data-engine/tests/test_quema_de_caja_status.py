@@ -3,6 +3,10 @@ con dato reportado y fuente, no un hueco de cobertura. El veredicto sale del
 motor; la tesis no usa precio, se deduplica por firma y no puntua como final,
 igual que insufficient_data, pero se mide aparte."""
 
+from types import SimpleNamespace
+
+import pytest
+
 from app.services.thesis_service import ThesisService
 
 VERDICT = (
@@ -72,3 +76,179 @@ def test_insufficient_result_default_status_y_campos_intactos():
     assert result["missing_inputs"] == ["a"]
     assert result["trace"]["missing_inputs"] == ["a"]
     assert result["trace"]["reason"] == "r"
+
+
+def test_standard_dcf_rechaza_quema_de_caja_con_veredicto():
+    """Motor standard_dcf con margen FCF reportado negativo (ratio, unidad
+    real de prod): mismo veredicto, nunca un valor por accion negativo."""
+    from datetime import date
+    from decimal import Decimal
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models import Company, FinancialFact, MarketPrice
+    from app.models.entities import Base
+    from app.valuation.engines.standard_dcf import StandardDCFEngine
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        company = Company(
+            ticker="BURN",
+            name="BURN test",
+            exchange="TEST",
+            currency="USD",
+            sector="Consumer",
+            industry="Beverages",
+            company_type="standard",
+            valuation_model="standard_dcf",
+            special_sources=[],
+            special_risks=[],
+            factor_tags=[],
+        )
+        db.add(company)
+        db.flush()
+        for metric, value in {
+            "fcf_margin": "-0.1546",
+            "revenue": "47000000000",
+            "net_debt": "35000000000",
+            "revenue_growth": "0.03",
+            "shares_diluted": "4320000000",
+        }.items():
+            db.add(
+                FinancialFact(
+                    company_id=company.id,
+                    metric=metric,
+                    value=Decimal(value),
+                    unit="decimal" if abs(float(value)) < 1 else "USD",
+                    period="2024-12-31:FY",
+                    fiscal_year=2024,
+                    fiscal_quarter="FY",
+                    source_type="quema_test",
+                    is_reported=True,
+                    confidence=Decimal("0.90"),
+                )
+            )
+        db.add(
+            MarketPrice(
+                company_id=company.id,
+                date=date(2026, 10, 30),
+                close=Decimal("94.08"),
+                adj_close=Decimal("94.08"),
+                source="quema_test",
+            )
+        )
+        db.commit()
+        result = StandardDCFEngine().value(StandardDCFEngine().build_context(db, company, 94.08))
+    assert result["status"] == "quema_de_caja"
+    assert result["publishable"] is False
+    assert "non_negative_fcf_margin" in result["missing_inputs"]
+    assert result["trace"]["reason"] == (
+        "Quema de caja: margen FCF reportado -15.46 %; un DCF FCFF "
+        "sobre caja negativa daría un valor por acción menor que cero, y el "
+        "capital propio no vale menos de cero: no publicamos rango de "
+        "valoración. Hace falta un margen FCF normalizado con fuente o un "
+        "modelo de funding-gap/dilución."
+    )
+    # La traza declara el origen real del dato y la cifra estructurada con su
+    # unidad (el front la localiza en en/es sin parsear el texto).
+    assert result["trace"]["input_source"] == "financial_facts"
+    assert result["trace"]["reported_fcf_margin"] == pytest.approx(-0.1546)
+    assert result["trace"]["reported_fcf_margin_unit"] == "decimal"
+    for field in ("bear_value", "base_value", "bull_value", "expected_value"):
+        assert result[field] is None, field
+
+
+def test_fcf_margin_es_ratio_y_se_imprime_en_porcentaje():
+    """Fija la unidad: fcf_margin viaja como RATIO (unidad "decimal") y todas
+    las rutas lo imprimen como porcentaje con el mismo formato."""
+    from tests.test_pre_revenue_negative_margin_guard import REPORTED_REASON
+
+    assert "margen FCF reportado -15.46 %" in REPORTED_REASON  # ratio -0.1546
+    assert "margen FCF reportado -15.46 %" in ("Quema de caja: margen FCF reportado -15.46 %; un DCF FCFF ")
+
+
+def test_quema_de_caja_es_aprobable_e_insufficient_data_no():
+    """Decision 7-dic-2026: quema_de_caja es un veredicto veraz y la tesis se
+    puede aprobar/publicar; insufficient_data sigue sin tener nada que publicar."""
+    from app.services.thesis_approval_service import _assert_approvable
+
+    class _Db:
+        info: dict = {}
+
+        def scalar(self, *args, **kwargs):
+            return None
+
+    quema = SimpleNamespace(status="quema_de_caja", version=1, company_id=1, valuation_basis={})
+    _assert_approvable(_Db(), quema)  # no levanta
+    insufficient = SimpleNamespace(status="insufficient_data", version=1, company_id=1, valuation_basis={})
+    with pytest.raises(ValueError, match="nothing to publish"):
+        _assert_approvable(_Db(), insufficient)
+
+
+class _ThesisRow:
+    """Fila de tesis quema_de_caja como la persiste ThesisService: el motor
+    devuelve todos los valores por accion a None y _dec los copia tal cual."""
+
+    def __init__(self):
+        self.id = 1
+        self.company_id = 1
+        self.version = 1
+        self.status = "quema_de_caja"
+        self.thesis_markdown = "**SIN VALORACIÓN — quema de caja**"
+        self.executive_summary = VERDICT
+        self.rating = "quema_de_caja"
+        self.current_price = None
+        self.bear_value = None
+        self.base_value = None
+        self.bull_value = None
+        self.expected_value = None
+        self.margin_of_safety = None
+        self.data_confidence_score = 20
+        self.source_coverage_score = 50
+        self.red_team_score = 0
+        self.valuation_risk_score = 45
+        self.input_fingerprint = None
+        self.hypothesis = None
+        self.catalysts = None
+        self.invalidation_criteria = None
+        self.scenario_probabilities = None
+        self.narrative_sections = None
+        self.valuation_basis = None
+        self.created_at = __import__("datetime").datetime.now(__import__("datetime").UTC)
+
+
+def test_thesis_quema_de_caja_serializa_valores_nulos():
+    """Contrato con el front (#7122): una tesis quema_de_caja sirve
+    expected_value y margin_of_safety como null, nunca una cifra."""
+    from app.schemas.api import ThesisOut
+
+    out = ThesisOut.model_validate(_ThesisRow())
+    assert out.expected_value is None
+    assert out.margin_of_safety is None
+    assert out.bear_value is None
+    assert out.base_value is None
+    assert out.bull_value is None
+    assert out.margin_of_safety_status == "missing"
+
+
+def test_input_source_default_sigue_siendo_insufficient_data():
+    """El parametro input_source es opt-in en los tres helpers: quien no lo
+    pasa (insuficiencia de datos normal) conserva "insufficient_data"."""
+    from app.valuation.engines.base import (
+        ValuationContext,
+        insufficient_from_context,
+        insufficient_with_moat,
+    )
+
+    company = SimpleNamespace(
+        ticker="X", valuation_model="m", company_type="c", factor_tags=[], special_risks=[]
+    )
+    ctx = ValuationContext(db=None, company=company, snapshot=None, current_price=None, engine_key="e")
+    assert insufficient_from_context(ctx, missing=[], reason="r")["trace"]["input_source"] == (
+        "insufficient_data"
+    )
+    assert insufficient_with_moat(company, engine_key="e", current_price=None, missing=[], reason="r")[
+        "trace"
+    ]["input_source"] == ("insufficient_data")

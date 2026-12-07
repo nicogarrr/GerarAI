@@ -434,7 +434,7 @@ class PreRevenueScenarioEngine(ValuationEngine):
                 missing=["non_negative_fcf_margin"],
                 reason=(
                     "Quema de caja: en el último ejercicio la empresa consumió "
-                    f"caja (margen FCF {margin:.2f} % reportado). Un modelo de "
+                    f"caja (margen FCF {margin * 100:.2f} %). Un modelo de "
                     "descuento de flujos sobre caja negativa daría un valor "
                     "por acción menor que cero, y el capital propio no vale "
                     "menos de cero: no publicamos rango de valoración. Para "
@@ -443,6 +443,14 @@ class PreRevenueScenarioEngine(ValuationEngine):
                     "escenarios."
                 ),
                 status=QUEMA_DE_CAJA,
+                # Aqui el margen <= 0 solo puede venir de un objetivo INFERIDO:
+                # un margen/FCF reportado no positivo ya salio por
+                # _reported_non_positive_fcf (arriba) con su propio veredicto.
+                input_source="inferred_inputs",
+                extra_trace={
+                    "reported_fcf_margin": float(margin),
+                    "reported_fcf_margin_unit": "decimal",
+                },
             )
 
         # Near-zero revenue speculative names: still allow but flag low confidence.
@@ -718,11 +726,13 @@ class PreRevenueScenarioEngine(ValuationEngine):
             engine_key=self.key,
             current_price=current_price,
             missing=list(snapshot.missing_inputs) + ["non_negative_fcf_margin"],
+            input_source="financial_facts",
             reason=(
                 "Quema de caja: "
                 + "; ".join(
-                    f"{'margen FCF' if metric == 'fcf_margin' else 'FCF'} "
-                    f"reportado {value:.2f}"
+                    f"{'margen FCF' if metric == 'fcf_margin' else 'FCF'} reportado {value * 100:.2f} %"
+                    if metric == "fcf_margin"
+                    else f"FCF reportado {value:,.0f}"
                     for metric, value in sorted(rejected.items())
                 )
                 + ". Un margen inferido no puede sustituir ese dato: no "
@@ -732,6 +742,8 @@ class PreRevenueScenarioEngine(ValuationEngine):
             snapshot=snapshot,
             status=QUEMA_DE_CAJA,
             extra_trace={
+                "reported_fcf_margin": (float(rejected["fcf_margin"]) if "fcf_margin" in rejected else None),
+                "reported_fcf_margin_unit": "decimal",
                 "rejected_reported_fcf": rejected,
                 "observed_cash_burn": {
                     metric: float(value)

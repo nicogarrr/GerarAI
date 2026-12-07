@@ -37,11 +37,20 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
     ),
     "engines_pre_revenue": (
         "app/valuation/engines/pre_revenue.py",
-        ["tests/test_pre_revenue_negative_margin_guard.py", "tests/test_pre_revenue_margin_convergence.py", "tests/test_wacc_and_dcf_money.py"],
+        [
+            "tests/test_pre_revenue_negative_margin_guard.py",
+            "tests/test_pre_revenue_margin_convergence.py",
+            "tests/test_wacc_and_dcf_money.py",
+            "tests/test_quema_de_caja_status.py",
+        ],
     ),
     "engines_standard_dcf": (
         "app/valuation/engines/standard_dcf.py",
-        ["tests/test_standard_dcf_scenario_nd.py", "tests/test_dcf_fcf_margin_normalization.py"],
+        [
+            "tests/test_standard_dcf_scenario_nd.py",
+            "tests/test_dcf_fcf_margin_normalization.py",
+            "tests/test_quema_de_caja_status.py",
+        ],
     ),
     "thesis_service": (
         "app/services/thesis_service.py",
@@ -54,6 +63,13 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
             "tests/test_thesis_memo_es.py",
             "tests/test_thesis_memo_terms_es.py",
             "tests/test_thesis_provenance.py",
+        ],
+    ),
+    "thesis_approval_service": (
+        "app/services/thesis_approval_service.py",
+        [
+            "tests/test_quema_de_caja_status.py",
+            "tests/test_thesis_withhold_inferred.py",
         ],
     ),
     "valuation_service": (

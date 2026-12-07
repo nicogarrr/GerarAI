@@ -200,11 +200,14 @@ def insufficient_result(
     snapshot: FinancialSnapshot | None = None,
     extra_trace: dict | None = None,
     status: str = "insufficient_data",
+    input_source: str = "insufficient_data",
 ) -> dict:
+    # input_source declara el origen real de las entradas: un veredicto con
+    # dato reportado (quema_de_caja) dice "financial_facts", no "insufficient_data".
     trace: dict[str, Any] = {
         "method": model_type,
         "engine": engine_key,
-        "input_source": "insufficient_data",
+        "input_source": input_source,
         "publishable": False,
         "status": status,
         "missing_inputs": missing_inputs,
@@ -267,6 +270,7 @@ def insufficient_with_moat(
     snapshot: FinancialSnapshot | None = None,
     extra_trace: dict | None = None,
     status: str = "insufficient_data",
+    input_source: str = "insufficient_data",
 ) -> dict:
     """``insufficient_result`` con el marco de moat vacio adjunto.
 
@@ -284,6 +288,7 @@ def insufficient_with_moat(
         snapshot=snapshot,
         extra_trace=extra_trace,
         status=status,
+        input_source=input_source,
     )
     result["moat"] = empty_moat_framework(
         company.company_type,
@@ -300,6 +305,7 @@ def insufficient_from_context(
     reason: str,
     extra_trace: dict | None = None,
     status: str = "insufficient_data",
+    input_source: str = "insufficient_data",
 ) -> dict:
     """Atajo de :func:`insufficient_with_moat` para motores con ``ValuationContext``."""
     return insufficient_with_moat(
@@ -311,6 +317,7 @@ def insufficient_from_context(
         snapshot=context.snapshot,
         extra_trace=extra_trace,
         status=status,
+        input_source=input_source,
     )
 
 

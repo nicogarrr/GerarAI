@@ -31,9 +31,36 @@ class _Snap:
         return {}
 
 
-def _run(values):
+REPORTED_VALUES = {
+    "revenue": 70_918_000.0,
+    "shares_diluted": 255_982_592.0,
+    "fcf_margin": -0.1546,
+    "net_debt": 100_000_000.0,
+}
+
+# Veredicto exacto del rechazo por dato reportado (_reported_non_positive_fcf):
+# la cifra viaja en el texto y no se edita a mano.
+REPORTED_REASON = (
+    "Quema de caja: margen FCF reportado -15.46 %. Un margen inferido no "
+    "puede sustituir ese dato: no publicamos valor por acción hasta tener "
+    "un margen normalizado con fuente."
+)
+
+# Veredicto exacto del rechazo por margen derivado no positivo sin dato
+# reportado (_value_ordinary, margen inferido): defensivo, mismo criterio.
+DERIVED_REASON = (
+    "Quema de caja: en el último ejercicio la empresa consumió caja "
+    "(margen FCF -5.00 %). Un modelo de descuento de flujos "
+    "sobre caja negativa daría un valor por acción menor que cero, y el "
+    "capital propio no vale menos de cero: no publicamos rango de "
+    "valoración. Para valorarla haría falta un margen FCF normalizado "
+    "con fuente, o tratarla como empresa pre-beneficio con escenarios."
+)
+
+
+def _run(values, db=None, company_id=None):
     company = SimpleNamespace(
-        id=None,
+        id=company_id,
         ticker="BURN",
         valuation_model="probability_weighted_scenarios+dilution",
         company_type="space_telecom_pre_fcf",
@@ -41,27 +68,71 @@ def _run(values):
         special_risks=[],
     )
     ctx = ValuationContext(
-        db=None, company=company, snapshot=_Snap(values), current_price=63.12, engine_key="pre_revenue"
+        db=db, company=company, snapshot=_Snap(values), current_price=63.12, engine_key="pre_revenue"
     )
     return PreRevenueScenarioEngine().value(ctx)
 
 
 def test_negative_fcf_margin_publishes_no_negative_per_share_value():
-    result = _run(
-        {
-            "revenue": 70_918_000.0,
-            "shares_diluted": 255_982_592.0,
-            "fcf_margin": -15.46,
-            "net_debt": 100_000_000.0,
-        }
-    )
+    result = _run(REPORTED_VALUES)
     assert result["status"] == "quema_de_caja"
     assert result["publishable"] is False
     assert "non_negative_fcf_margin" in result["missing_inputs"]
     # Veredicto honesto (decision 7-dic-2026): la quema es un hecho, no un
     # hueco; el texto declara el dato reportado y por que no hay rango.
-    assert "Quema de caja" in result["trace"]["reason"]
-    assert "-15.46" in result["trace"]["reason"]
+    # Igualdad exacta: la cifra reportada viaja en el texto (ratio -> %).
+    assert result["trace"]["reason"] == REPORTED_REASON
+    # Traza estructurada: origen real y cifra con unidad para el front.
+    assert result["trace"]["input_source"] == "financial_facts"
+    assert result["trace"]["reported_fcf_margin"] == -0.1546
+    assert result["trace"]["reported_fcf_margin_unit"] == "decimal"
+    for field in ("bear_value", "base_value", "bull_value", "expected_value", "margin_of_safety"):
+        assert result[field] is None, field
+
+
+def test_reported_reason_lists_each_rejected_metric():
+    """Con margen y FCF reportados no positivos, el veredicto nombra cada
+    dato con su formato (ratio en %, FCF absoluto con miles)."""
+    result = _run({**REPORTED_VALUES, "free_cash_flow": -7_300_000.0})
+    assert result["status"] == "quema_de_caja"
+    assert result["trace"]["reason"] == (
+        "Quema de caja: margen FCF reportado -15.46 %; FCF reportado "
+        "-7,300,000. Un margen inferido no puede sustituir ese dato: no "
+        "publicamos valor por acción hasta tener un margen normalizado "
+        "con fuente."
+    )
+
+
+def test_derived_non_positive_margin_without_reported_figure(monkeypatch):
+    """Sin FCF reportado, un margen inferido no positivo (objetivo de
+    analista inconsistente) tambien es quema de caja: el motor no publica
+    un valor por accion negativo ni lo maquilla de insufficient_data."""
+    from decimal import Decimal
+
+    from app.services.inferred_input_service import InferredInputService
+
+    monkeypatch.setattr(
+        InferredInputService,
+        "latest_valid",
+        lambda self, db, company_id, key, as_of=None: SimpleNamespace(value=Decimal("-0.05")),
+    )
+    monkeypatch.setattr(
+        PreRevenueScenarioEngine, "_margin_convergence_orientation", lambda self, *a, **k: None
+    )
+    values = {
+        "revenue": 70_918_000.0,
+        "shares_diluted": 255_982_592.0,
+        "net_debt": 100_000_000.0,
+    }
+    result = _run(values, db=object(), company_id=1)
+    assert result["status"] == "quema_de_caja"
+    assert result["publishable"] is False
+    assert "non_negative_fcf_margin" in result["missing_inputs"]
+    assert result["trace"]["reason"] == DERIVED_REASON
+    # El margen aqui es INFERIDO (sin dato reportado): la traza lo declara.
+    assert result["trace"]["input_source"] == "inferred_inputs"
+    assert result["trace"]["reported_fcf_margin"] == -0.05
+    assert result["trace"]["reported_fcf_margin_unit"] == "decimal"
     for field in ("bear_value", "base_value", "bull_value", "expected_value", "margin_of_safety"):
         assert result[field] is None, field
 
@@ -69,13 +140,6 @@ def test_negative_fcf_margin_publishes_no_negative_per_share_value():
 def test_quema_de_caja_no_es_insufficient_data_generico():
     """El estado nuevo viaja tambien en la traza (la UI y el informe de
     cobertura lo distinguen de un hueco de datos)."""
-    result = _run(
-        {
-            "revenue": 70_918_000.0,
-            "shares_diluted": 255_982_592.0,
-            "fcf_margin": -15.46,
-            "net_debt": 100_000_000.0,
-        }
-    )
+    result = _run(REPORTED_VALUES)
     assert result["trace"]["status"] == "quema_de_caja"
     assert result["status"] != "insufficient_data"

@@ -445,14 +445,19 @@ class StandardDCFEngine(ValuationEngine):
                 context,
                 missing=["non_negative_fcf_margin"],
                 reason=(
-                    "Quema de caja: el margen FCF reportado es "
-                    f"{margin:.2f} %; un DCF FCFF sobre caja negativa daría "
+                    "Quema de caja: margen FCF reportado "
+                    f"{margin * 100:.2f} %; un DCF FCFF sobre caja negativa daría "
                     "un valor por acción menor que cero, y el capital propio "
                     "no vale menos de cero: no publicamos rango de "
                     "valoración. Hace falta un margen FCF normalizado con "
                     "fuente o un modelo de funding-gap/dilución."
                 ),
                 status=QUEMA_DE_CAJA,
+                input_source="financial_facts",
+                extra_trace={
+                    "reported_fcf_margin": float(margin),
+                    "reported_fcf_margin_unit": "decimal",
+                },
             )
 
         growth = snapshot.value("revenue_growth")

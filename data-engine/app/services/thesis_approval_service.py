@@ -301,7 +301,11 @@ def apply_approval_decision(
 
 # States that can never be published: there is nothing to approve.
 NON_APPROVABLE_STATUSES = frozenset({"insufficient_data", "draft_failed_audit"})
-APPROVABLE_STATUSES = frozenset({"draft", "final", STATUS_CHANGES_REQUESTED, STATUS_PUBLISHED})
+# quema_de_caja es un veredicto veraz con dato reportado (decision 7-dic-2026):
+# la tesis se aprueba y publica como veredicto, sin rango de valoracion.
+APPROVABLE_STATUSES = frozenset(
+    {"draft", "final", STATUS_CHANGES_REQUESTED, STATUS_PUBLISHED, "quema_de_caja"}
+)
 
 
 def _assert_approvable(db: Session, thesis: ThesisVersion) -> None:
