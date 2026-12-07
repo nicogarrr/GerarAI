@@ -191,3 +191,69 @@ def test_redis_acotado_rechaza_sin_reservar_y_pasa_el_argumento_de_tope():
     ok = _FakeRedis(0)
     p2 = GlobalPacer("yahoo-r2", min_interval_seconds=0.2, redis_client_factory=lambda: ok)
     assert asyncio.run(p2.wait_within(1.0)) is True
+
+
+def test_guarda_nan_de_retry_after_devuelve_none():
+    # "nan" no es <= 0: sin la guarda math.isnan llegaria como cooldown NaN (y a
+    # Redis como argumento invalido). Se comprueba la funcion, no el efecto local.
+    assert yahoo_gate._retry_after_seconds("nan") is None
+    assert yahoo_gate._retry_after_seconds("inf") == float("inf")  # el tope lo pone note_retry_after
+    assert yahoo_gate._retry_after_seconds("-inf") is None
+
+
+def test_lua_acotado_rechaza_antes_de_reservar_y_usa_el_tope_argv4():
+    """Sin motor Lua en el entorno (ni fakeredis/lupa), se fija la estructura del
+    script: comparar con el tope ARGV[4] y devolver -1 ANTES de cualquier SET.
+    El camino Python (wait_within) se prueba con eval doble en otros tests."""
+    from app.services.connectors import global_pacing
+
+    script = global_pacing._CLAIM_SLOT_BOUNDED_LUA
+    assert "local cap = tonumber(ARGV[4])" in script
+    guard = script.index("if start - now > cap then")
+    reject = script.index("return -1")
+    first_set = script.index("redis.call('SET'")
+    assert guard < reject < first_set
+    # El script sin tope (el de wait()) sigue sin devolver -1.
+    assert "return -1" not in global_pacing._CLAIM_SLOT_LUA
+
+
+class _EmulatedRedis:
+    """eval doble que implementa la MISMA semantica que el Lua acotado."""
+
+    def __init__(self):
+        self.next_slot = 0
+        self.sets = 0
+
+    def eval(self, script, numkeys, slot_key, cooldown_key, now_ms, interval_ms, ttl_ms, cap_ms):
+        start = max(now_ms, self.next_slot)
+        if start - now_ms > cap_ms:
+            return -1
+        self.next_slot = start + interval_ms
+        self.sets += 1
+        return max(0, start - now_ms)
+
+    def get(self, _key):
+        return None
+
+
+def test_redis_acotado_rafaga_no_reserva_los_rechazados_y_espera_menos_que_el_tope():
+    emulated = _EmulatedRedis()
+    slept: list[float] = []
+
+    async def fake_sleep(d):
+        slept.append(d)
+
+    p = GlobalPacer(
+        "yahoo-emul",
+        min_interval_seconds=0.25,
+        redis_client_factory=lambda: emulated,
+        wall_clock=lambda: 1000.0,
+        sleep_async=fake_sleep,
+    )
+
+    async def burst():
+        return [await p.wait_within(1.0) for _ in range(50)]
+
+    results = asyncio.run(burst())
+    assert sum(results) == 5 and emulated.sets == 5  # los 45 rechazados no reservaron
+    assert max(slept) <= 1.0
