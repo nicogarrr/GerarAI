@@ -3,7 +3,7 @@
 import { HelpCircle } from 'lucide-react';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { glossaryFor, moatGlossaryKey, moatLabel, type GlossaryKey } from '@/lib/glossary';
+import { glossaryFor, moatGlossaryKey, moatLabel, type GlossaryEntry, type GlossaryKey } from '@/lib/glossary';
 import { useLocale } from '@/lib/i18n/client';
 
 interface GlossaryTermProps {
@@ -33,10 +33,22 @@ export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
         </span>
       </TooltipTrigger>
       <TooltipContent>
-        <p className="font-semibold text-gray-100">{entry.term}</p>
-        <p className="mt-1 text-gray-300">{entry.short}</p>
+        <GlossaryEntryContent entry={entry} />
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+/** Contenido del tooltip: definición y, si la entrada los trae, ventaja, fragilidad y ejemplo genérico. Sin esos campos no se inventa nada. */
+export function GlossaryEntryContent({ entry }: { entry: GlossaryEntry }) {
+  return (
+    <>
+      <p className="font-semibold text-gray-100">{entry.term}</p>
+      <p className="mt-1 text-gray-300">{entry.short}</p>
+      {entry.advantages ? <p className="mt-2 text-xs text-gray-400"><span className="font-medium text-teal-300">+ </span>{entry.advantages}</p> : null}
+      {entry.disadvantages ? <p className="mt-2 text-xs text-gray-400"><span className="font-medium text-rose-400">− </span>{entry.disadvantages}</p> : null}
+      {entry.example ? <p className="mt-2 text-xs italic text-gray-500">{entry.example}</p> : null}
+    </>
   );
 }
 
