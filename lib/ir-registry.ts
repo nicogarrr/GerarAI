@@ -638,9 +638,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         section: { url: 'https://www.eurazeo.com/en/shareholders/results-center', labelKey: 'resultsAndReports' },
         events: [
             // Trading update 9M (Eurazeo no publica resultados trimestrales completos).
-            { date: '2026-11-05', period: '9M 2026', url: 'https://www.eurazeo.com/sites/default/files/2026-11/Q3-2026-eurazeo-press%20release_.pdf' },
+            // La URL anterior (/sites/default/files/2026-11/...) dio 404 el 2026-12-07. Esta es la que enlaza el centro de
+            // resultados (https://www.eurazeo.com/en/shareholders/results-center); el PDF dice "Paris, November 5, 2026" y
+            // "Trading Update 9M 2026" (200, application/pdf, leido el 2026-12-07).
+            { date: '2026-11-05', period: '9M 2026', url: 'https://media.corporate.eurazeo-aws.com/Q3_2026_eurazeo_press_release_285fd952f6.pdf' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-07',
     },
     SKYH: {
         name: 'Sky Harbour',
