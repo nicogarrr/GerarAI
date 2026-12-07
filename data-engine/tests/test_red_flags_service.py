@@ -263,3 +263,81 @@ def test_lowercase_annual_marker_counts_as_annual():
     assert flags["share_dilution"]["status"] == "alerta"
     assert abs(flags["share_dilution"]["value"] - 0.10) < 1e-9
     engine.dispose()
+
+
+def test_partial_missing_input_still_sin_datos():
+    """Con UN solo input ausente (aqui operating_cash_flow), TATA debe salir
+    sin_datos igualmente: el guarda es OR, no AND."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "net_income", 2024, 100)
+    _fact(db, company, "net_income", 2023, 90)
+    _fact(db, company, "total_assets", 2024, 1000)
+    _fact(db, company, "total_assets", 2023, 950)
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["tata_accruals"]["status"] == "sin_datos"
+    assert flags["tata_accruals"]["missing_inputs"] == ["operating_cash_flow"]
+    engine.dispose()
+
+
+def test_sin_datos_flag_keeps_label_formula_and_threshold():
+    """El flag sin_datos conserva etiqueta, formula y umbral: el aviso debe
+    ser completo aunque falten datos."""
+    engine, db = _make_db()
+    company = _company(db)
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    flag = flags["tata_accruals"]
+    assert flag["status"] == "sin_datos"
+    assert flag["label"] == "Devengos totales sobre activos (TATA)"
+    assert flag["formula"] == "(beneficio neto - flujo de caja operativo) / activos totales"
+    assert flag["threshold"] == 0.10
+    engine.dispose()
+
+
+def test_other_company_facts_do_not_leak():
+    """Los facts de OTRA empresa no entran en el calculo (filtro company_id):
+    BBB tiene net_income y AAA no; si el filtro company_id desapareciera,
+    TATA de AAA se computaria con el dato de BBB en vez de salir sin_datos."""
+    engine, db = _make_db()
+    company = _company(db, "AAA")
+    other = _company(db, "BBB")
+    _full_two_years(db, other, ni_t=900, ocf_t=100, ta_t=1000,
+                    ni_prev=800, ocf_prev=100, ta_prev=950)
+    # AAA tiene todo MENOS net_income.
+    for metric, cur, prev in (
+        ("operating_cash_flow", 95, 80), ("total_assets", 1000, 950),
+        ("revenue", 1000, 900), ("gross_profit", 300, 315),
+        ("shares_diluted", 103, 100), ("current_liabilities", 200, 150),
+        ("current_assets", 400, 380), ("total_equity", 600, 590),
+        ("long_term_debt", 100, 110), ("operating_income", 150, 140),
+        ("income_before_tax", 120, 110), ("income_tax_expense", 30, 28),
+        ("stock_based_compensation", 5, 5), ("depreciation_amortization", 10, 10),
+        ("cash_and_equivalents", 50, 45), ("total_debt", 300, 310),
+    ):
+        _fact(db, company, metric, 2024, cur)
+        _fact(db, company, metric, 2023, prev)
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["tata_accruals"]["status"] == "sin_datos"
+    assert flags["tata_accruals"]["missing_inputs"] == ["net_income"]
+    engine.dispose()
+
+
+def test_unreported_facts_are_excluded():
+    """is_reported=False no cuenta: solo entran facts reportados."""
+    engine, db = _make_db()
+    company = _company(db)
+    _full_two_years(db, company, ni_t=100, ocf_t=95, ta_t=1000,
+                    ni_prev=90, ocf_prev=80, ta_prev=950)
+    # Un FY mas reciente NO reportado: si el filtro is_reported cae, el par
+    # anual pasaria a ser 2025/2024 y el valor cambiaria.
+    fake = _fact(db, company, "net_income", 2025, 9999)
+    fake.is_reported = False
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert abs(flags["tata_accruals"]["value"] - (100 - 95) / 1000) < 1e-9
+    inputs = flags["tata_accruals"]["inputs"]
+    assert inputs["net_income"]["fiscal_year"] == 2024
+    engine.dispose()
