@@ -56,6 +56,10 @@ describe('EurostatSection', () => {
         view(data(paro({ estado: 'sin_datos', valor: 6.6, periodo: '2026-10' })));
         expect(screen.queryByText('6,6 %')).toBeNull();
     });
+    it('respuesta sin indicadores: aviso, no una lista vacia muda', () => {
+        view({ status: 'unavailable', indicators: [] });
+        expect(screen.getByRole('status')).toHaveTextContent(t('calendar.macro.eurostatUnavailable'));
+    });
     it('datos null (peticion fallida): bloque con aviso, sin cifras', () => {
         view(null);
         expect(screen.getByRole('status')).toHaveTextContent(t('calendar.macro.eurostatUnavailable'));
