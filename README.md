@@ -41,6 +41,17 @@
 
 <sub>Real app screenshots from a local run (Next.js + backend on SQLite) with the E2E test account and invented data: Northwind, Contoso, Fabrikam, Acme and Litware are sample companies; prices, amounts and trades are fictional. No real user data. Framed with <a href="https://github.com/benjitaylor/skills/tree/main/stageshow">Stageshow</a>.</sub>
 
+### Screener
+
+<table>
+  <tr>
+    <td width="65%"><img src="docs/images/readme/screener-desktop.jpg" alt="Screener on desktop: one-click filters with a save button each, and a results table for ROIC of at least 15 % over eight demo companies" /></td>
+    <td width="35%"><img src="docs/images/readme/screener-mobile.jpg" alt="Screener on a 390 px phone: the results section with one full result card for a demo company" /></td>
+  </tr>
+</table>
+
+<sub>Real UI from a local Next.js run (E2E test account) against a **minimal fake API with invented demo data**, not the real backend: the eight companies (Northwind, Contoso, Fabrikam, Acme, Litware, Tailspin, Wingtip, Adventure Works, all marked "(demo)") and their ROIC values are made up. No real user data. Other screens (company workspace, calendar) are not shown here because they need the full backend.</sub>
+
 ## The research loop
 
 1. Open a company workspace and inspect its data coverage and sources.
