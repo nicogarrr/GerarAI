@@ -251,3 +251,27 @@ def test_track_record_batches_market_price_reads():
             f"N+1: {len(statements)} SELECTs a market_prices "
             f"(esperado <= 2 con precarga por lotes)"
         )
+
+
+def test_currency_note_del_snapshot_se_reenvia_y_solo_cuando_existe():
+    """Un pick congelado sin divisa declarada (currency None + currency_note) llega asi al track record: N/D con motivo."""
+    with _db() as db:
+        sin = _company("NOCCY")
+        con = _company("WITHCCY")
+        db.add_all([sin, con])
+        db.flush()
+        _snapshot(
+            db,
+            "2026-09",
+            datetime(2026, 10, 1, tzinfo=UTC),
+            [
+                {"ticker": "NOCCY", "name": "NOCCY Co", "currency": None, "currency_note": "divisa no declarada",
+                 "score": 80, "price": 100.0, "price_date": "2026-09-30"},
+                {"ticker": "WITHCCY", "name": "W Co", "currency": "USD", "score": 70, "price": 50.0, "price_date": "2026-09-30"},
+            ],
+        )
+        db.commit()
+        out = build_track_record(db, today=TODAY)
+        by = {p["ticker"]: p for p in out["picks"]}
+        assert by["NOCCY"]["currency"] is None and by["NOCCY"]["currency_note"] == "divisa no declarada"
+        assert by["WITHCCY"]["currency"] == "USD" and "currency_note" not in by["WITHCCY"]
