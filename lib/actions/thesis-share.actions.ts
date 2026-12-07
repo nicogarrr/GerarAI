@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { researchRequest } from '@/lib/research/client';
 import { AppError } from '@/lib/types/errors';
 
@@ -18,9 +19,11 @@ export type ThesisShareCreate =
 
 const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.';
 
-function safeMessage(error: unknown): string {
+async function safeMessage(error: unknown): Promise<string> {
   if (error instanceof AppError && error.statusCode < 500 && error.code !== 'EXTERNAL_API_ERROR') {
-    return error.message || GENERIC_ERROR;
+    // El motor responde en inglés («No published thesis for ticker»): se traduce en la frontera de la UI.
+    const detail = error.message;
+    return detail ? await backendMessageForRequest(detail) : GENERIC_ERROR;
   }
   return GENERIC_ERROR;
 }
@@ -44,7 +47,7 @@ export async function createThesisShareLink(ticker: string): Promise<ThesisShare
     revalidatePath(`/research/${normalized}/tesis`);
     return { ok: true, path: data.path };
   } catch (error) {
-    return { ok: false, message: safeMessage(error) };
+    return { ok: false, message: await safeMessage(error) };
   }
 }
 
@@ -56,6 +59,6 @@ export async function revokeThesisShareLinks(ticker: string): Promise<ThesisShar
     revalidatePath(`/research/${normalized}/tesis`);
     return { ok: true, path: '' };
   } catch (error) {
-    return { ok: false, message: safeMessage(error) };
+    return { ok: false, message: await safeMessage(error) };
   }
 }

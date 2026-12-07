@@ -84,3 +84,34 @@ describe('revokeThesisShareLinks', () => {
         expect(result).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
     });
 });
+
+describe('createThesisShareLink: el detalle en inglés del motor sale en español', () => {
+    const GENERIC = 'No se pudo completar la operación. Inténtalo de nuevo.';
+
+    it.each([
+        [404, 'No published thesis for ticker'],
+        [409, 'Thesis is not publishable'],
+        [404, 'Company not found'],
+    ])('POST /share %i «%s»: mensaje en español, sin el texto original', async (status, detail) => {
+        mocks.researchRequest.mockRejectedValueOnce(new AppError(detail, 'RESEARCH_API_ERROR', status));
+        const result = await createThesisShareLink('ASTS');
+        expect(result.ok).toBe(false);
+        const message = result.ok === false ? result.message : '';
+        expect(message).not.toBe(detail);
+        expect(message).not.toMatch(/\b(not|published|publishable|thesis|ticker|company|found)\b/i);
+        expect(message.length).toBeGreaterThan(10);
+    });
+
+    it('revocar: 404 en inglés también sale en español', async () => {
+        mocks.researchRequest.mockRejectedValueOnce(new AppError('Company not found', 'RESEARCH_API_ERROR', 404));
+        const result = await revokeThesisShareLinks('ASTS');
+        expect(result.ok === false && result.message).not.toMatch(/not found/i);
+    });
+
+    it('el español del motor pasa intacto y 5xx sigue siendo genérico', async () => {
+        mocks.researchRequest.mockRejectedValueOnce(new AppError('La tesis no está publicada', 'RESEARCH_API_ERROR', 409));
+        expect(await createThesisShareLink('ASTS')).toEqual({ ok: false, message: 'La tesis no está publicada' });
+        mocks.researchRequest.mockRejectedValueOnce(new AppError('Internal Server Error', 'RESEARCH_API_ERROR', 500));
+        expect(await createThesisShareLink('ASTS')).toEqual({ ok: false, message: GENERIC });
+    });
+});
