@@ -1088,6 +1088,10 @@ def test_older_consecutive_pair_declares_notice_in_detail():
         assert flags[key]["status"] in ("ok", "alerta"), key
         assert "Aviso: FY 2025 sin ejercicio previo consecutivo" in (flags[key]["detail"] or ""), key
         assert "FY 2020" in flags[key]["detail"], key
+    # Nota EXACTA en LVGI (sin anadido SBC): mata year_t - 1 -> + 1 / - 2.
+    assert flags["leverage_drift"]["detail"] == (
+        "Aviso: FY 2025 sin ejercicio previo consecutivo; calculado con FY 2020 y FY 2019."
+    )
     assert flags["share_dilution"]["inputs"]["shares_diluted"]["fiscal_year"] == 2020
     assert flags["share_dilution"]["inputs"]["shares_diluted_prev"]["fiscal_year"] == 2019
     engine.dispose()
@@ -1148,16 +1152,25 @@ def test_dilution_nonconsecutive_branch_is_exact_dict():
     engine.dispose()
 
 
-def test_dilution_zero_prev_shares_gives_none_not_crash():
-    """shares_diluted FYt-1 = 0: growth es None (guarda == 0), status ok,
-    sin excepcion (mata el mutante que degrada la guarda a `and False`)."""
+def test_dilution_zero_prev_shares_is_sin_datos_not_ok():
+    """shares_diluted FYt-1 = 0: hueco de ingesta declarado como sin_datos
+    (un "ok" con value None diria que se calculo y no es verdad)."""
     engine, db = _make_db()
     company = _company(db)
     data = dict(BASE)
     data["shares_diluted"] = (100, 0)
     _seed(db, company, data)
     flag = _flags(db, company)["share_dilution"]
-    assert flag["status"] == "ok"
-    assert flag["value"] is None
-    assert flag["inputs"]["shares_diluted_prev"]["value"] == 0.0
+    _assert_flag(
+        flag,
+        key="share_dilution",
+        label="Dilucion por acciones (SBC)",
+        formula="acciones diluidas FYt / FYt-1 - 1",
+        status="sin_datos",
+        value=None,
+        threshold=0.03,
+        inputs={},
+        missing=["shares_diluted FYt-1 = 0"],
+        detail=None,
+    )
     engine.dispose()

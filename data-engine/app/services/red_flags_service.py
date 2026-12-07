@@ -322,12 +322,25 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
                 threshold=SHARES_YOY_ALERT,
             )
         )
+    elif sh_per[sh_pair[1]].value == 0:
+        # Cero acciones diluidas en FYt-1 es un hueco de ingesta, no una base
+        # real de calculo: sin_datos declarado, nunca "ok" con valor None.
+        flags.append(
+            _flag(
+                "share_dilution",
+                "Dilucion por acciones (SBC)",
+                "acciones diluidas FYt / FYt-1 - 1",
+                status="sin_datos",
+                missing=["shares_diluted FYt-1 = 0"],
+                threshold=SHARES_YOY_ALERT,
+            )
+        )
     else:
         year_t, year_prev = sh_pair
         sh, sh_prev = sh_per[year_t], sh_per[year_prev]
         # Crecimiento en Decimal: 103/100 - 1 en binario flotante supera el
         # umbral 0.03 por error de redondeo y marcaria una falsa alerta.
-        growth = None if sh_prev.value == 0 else float((sh.value - sh_prev.value) / sh_prev.value)
+        growth = float((sh.value - sh_prev.value) / sh_prev.value)
         inputs = {"shares_diluted": _input(sh), "shares_diluted_prev": _input(sh_prev)}
         stale = _stale_pair_note({"shares_diluted": sh_per}, ("shares_diluted",), year_t)
         detail = stale or None
