@@ -65,7 +65,7 @@ def test_alta_crea_ficha_minima_sin_red_ni_divisa_inventada(caller, jobs, probes
     rows = _companies(symbol)
     assert len(rows) == 1
     assert rows[0].name == symbol and rows[0].exchange == "UNKNOWN"
-    assert (rows[0].currency or "") == ""  # sin divisa inventada: el refresco lo omite (yahoo_symbol None) en vez de adivinar
+    assert (rows[0].currency or "") == ""  # sin divisa inventada (no se llama a fill_default_currency); un simbolo con sufijo (.MC) conserva su simbolo Yahoo, uno pelado daria yahoo_symbol None
     assert enrich_calls == []  # sin red en la ruta del alta
 
 
