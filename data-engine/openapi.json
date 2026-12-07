@@ -3539,6 +3539,39 @@
         "title": "CompanySearchOut",
         "type": "object"
       },
+      "CompanySnapshotLeanOut": {
+        "description": "Snapshot reducido para CLASIFICAR en el indice de research.\n\nSolo tesis, valoracion y modelo. NO incluye counts, research_health ni\nrecent_changes: se calculan con 8 conteos GROUP BY que no hacen falta para\nclasificar. Los campos ausentes no existen en el contrato (no hay ceros\ninventados que alguien pueda pintar).",
+        "properties": {
+          "latest_thesis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotThesisSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotModelSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valuation_summary": {
+            "$ref": "#/components/schemas/SnapshotValuationSummaryOut"
+          }
+        },
+        "required": [
+          "valuation_summary"
+        ],
+        "title": "CompanySnapshotLeanOut",
+        "type": "object"
+      },
       "CompanySnapshotOut": {
         "description": "Small, read-only bootstrap contract for the Research workspace.",
         "properties": {
@@ -3618,6 +3651,29 @@
           "snapshots"
         ],
         "title": "CompanySnapshotsBatchOut",
+        "type": "object"
+      },
+      "CompanySnapshotsLeanBatchOut": {
+        "properties": {
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "snapshots": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CompanySnapshotLeanOut"
+            },
+            "title": "Snapshots",
+            "type": "object"
+          }
+        },
+        "required": [
+          "snapshots"
+        ],
+        "title": "CompanySnapshotsLeanBatchOut",
         "type": "object"
       },
       "CompanyTimelineEventsOut": {
@@ -39428,6 +39484,242 @@
           }
         },
         "summary": "Company Snapshots Batch",
+        "tags": [
+          "companies"
+        ]
+      }
+    },
+    "/api/companies/snapshots/lean": {
+      "get": {
+        "description": "Como /snapshots pero SOLO tesis, valoracion y modelo (clasificar).\n\nNo calcula ni devuelve counts, research_health ni recent_changes: no se\nenvian como 0, simplemente no existen en esta respuesta. Mismo tope de\ntickers y mismo limitador de lotes que /snapshots. Para ordenar por\ncobertura (research_health) o pintar tarjetas usa /snapshots.",
+        "operationId": "company_snapshots_lean_batch_api_companies_snapshots_lean_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tickers",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Tickers",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySnapshotsLeanBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Company Snapshots Lean Batch",
         "tags": [
           "companies"
         ]

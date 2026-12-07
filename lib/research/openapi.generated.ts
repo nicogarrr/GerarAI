@@ -1057,6 +1057,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/snapshots/lean": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company Snapshots Lean Batch
+         * @description Como /snapshots pero SOLO tesis, valoracion y modelo (clasificar).
+         *
+         *     No calcula ni devuelve counts, research_health ni recent_changes: no se
+         *     envian como 0, simplemente no existen en esta respuesta. Mismo tope de
+         *     tickers y mismo limitador de lotes que /snapshots. Para ordenar por
+         *     cobertura (research_health) o pintar tarjetas usa /snapshots.
+         */
+        get: operations["company_snapshots_lean_batch_api_companies_snapshots_lean_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/thesis-tickers": {
         parameters: {
             query?: never;
@@ -8899,6 +8924,20 @@ export interface components {
             results: components["schemas"]["CompanySearchItemOut"][];
         };
         /**
+         * CompanySnapshotLeanOut
+         * @description Snapshot reducido para CLASIFICAR en el indice de research.
+         *
+         *     Solo tesis, valoracion y modelo. NO incluye counts, research_health ni
+         *     recent_changes: se calculan con 8 conteos GROUP BY que no hacen falta para
+         *     clasificar. Los campos ausentes no existen en el contrato (no hay ceros
+         *     inventados que alguien pueda pintar).
+         */
+        CompanySnapshotLeanOut: {
+            latest_thesis?: components["schemas"]["SnapshotThesisSummaryOut"] | null;
+            model_summary?: components["schemas"]["SnapshotModelSummaryOut"] | null;
+            valuation_summary: components["schemas"]["SnapshotValuationSummaryOut"];
+        };
+        /**
          * CompanySnapshotOut
          * @description Small, read-only bootstrap contract for the Research workspace.
          */
@@ -8931,6 +8970,15 @@ export interface components {
             /** Snapshots */
             snapshots: {
                 [key: string]: components["schemas"]["CompanySnapshotOut"];
+            };
+        };
+        /** CompanySnapshotsLeanBatchOut */
+        CompanySnapshotsLeanBatchOut: {
+            /** Missing */
+            missing?: string[];
+            /** Snapshots */
+            snapshots: {
+                [key: string]: components["schemas"]["CompanySnapshotLeanOut"];
             };
         };
         /** CompanyTimelineEventsOut */
@@ -18807,6 +18855,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanySnapshotsBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    company_snapshots_lean_batch_api_companies_snapshots_lean_get: {
+        parameters: {
+            query: {
+                tickers: string;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySnapshotsLeanBatchOut"];
                 };
             };
             /** @description Validation Error */
