@@ -46,6 +46,7 @@ describe('isTransientHttpStatus (propiedad #6840)', () => {
                 const expected = s >= 500 || s === 408 || s === 425 || s === 429 || s < 400;
                 expect(isTransientHttpStatus(s)).toBe(expected);
             }),
+            assertParams,
         );
     });
 
@@ -57,6 +58,7 @@ describe('isTransientHttpStatus (propiedad #6840)', () => {
                     expect(isTransientHttpStatus(status)).toBe(false);
                 },
             ),
+            assertParams,
         );
     });
 
@@ -65,6 +67,7 @@ describe('isTransientHttpStatus (propiedad #6840)', () => {
             fc.property(fc.integer({ min: 500, max: 599 }), (status) => {
                 expect(isTransientHttpStatus(status)).toBe(true);
             }),
+            assertParams,
         );
     });
 });
@@ -76,6 +79,7 @@ describe('isTransientUpstreamError (propiedad #6840)', () => {
                 expect(isTransientUpstreamError(new RateLimitError(message))).toBe(true);
                 expect(isTransientUpstreamError(unknownError)).toBe(true);
             }),
+            assertParams,
         );
     });
 
@@ -104,10 +108,12 @@ describe('isTransientUpstreamError (propiedad #6840)', () => {
         );
     });
 
-    it('RateLimitError es transitorio por la rama propia, no por el return final', () => {
-        // RateLimitError tiene statusCode 429 en AppError pero NO originalError:
-        // si cayera en la rama ExternalAPIError seria transitorio por accidente
-        // (sin status numerico). La rama instanceof es la que decide.
+    it('RateLimitError siempre es transitorio', () => {
+        // Comportamiento, sin mecanica: la rama `instanceof RateLimitError` de
+        // la implementacion es redundante a proposito (RateLimitError no es
+        // ExternalAPIError y caeria en el return true final con el mismo
+        // resultado); se conserva como documentacion y este test fija solo
+        // el resultado observable.
         expect(new RateLimitError('x')).not.toBeInstanceOf(ExternalAPIError);
         fc.assert(
             fc.property(fc.string(), (message) => {
