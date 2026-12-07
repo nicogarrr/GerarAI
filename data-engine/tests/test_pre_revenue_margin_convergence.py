@@ -113,7 +113,7 @@ def test_without_sourced_target_stays_explained_nd(engine):
         db.info["tenant_id"] = 2
         company = _company(db)
         result = _value(db, company)
-        assert result["status"] == "insufficient_data"
+        assert result["status"] == "quema_de_caja"
         assert "non_negative_fcf_margin" in result["missing_inputs"]
 
 

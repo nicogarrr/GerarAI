@@ -55,8 +55,27 @@ def test_negative_fcf_margin_publishes_no_negative_per_share_value():
             "net_debt": 100_000_000.0,
         }
     )
-    assert result["status"] == "insufficient_data"
+    assert result["status"] == "quema_de_caja"
     assert result["publishable"] is False
     assert "non_negative_fcf_margin" in result["missing_inputs"]
+    # Veredicto honesto (decision 7-dic-2026): la quema es un hecho, no un
+    # hueco; el texto declara el dato reportado y por que no hay rango.
+    assert "Quema de caja" in result["trace"]["reason"]
+    assert "-15.46" in result["trace"]["reason"]
     for field in ("bear_value", "base_value", "bull_value", "expected_value", "margin_of_safety"):
         assert result[field] is None, field
+
+
+def test_quema_de_caja_no_es_insufficient_data_generico():
+    """El estado nuevo viaja tambien en la traza (la UI y el informe de
+    cobertura lo distinguen de un hueco de datos)."""
+    result = _run(
+        {
+            "revenue": 70_918_000.0,
+            "shares_diluted": 255_982_592.0,
+            "fcf_margin": -15.46,
+            "net_debt": 100_000_000.0,
+        }
+    )
+    assert result["trace"]["status"] == "quema_de_caja"
+    assert result["status"] != "insufficient_data"

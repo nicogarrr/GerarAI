@@ -31,6 +31,7 @@ from app.valuation.dcf_fcff import (
 from app.valuation.engines.base import (
     MODEL_VERSION,
     NET_DEBT_REQUIRED_REASON,
+    QUEMA_DE_CAJA,
     ValuationContext,
     ValuationEngine,
     adr_ratio,
@@ -432,11 +433,16 @@ class PreRevenueScenarioEngine(ValuationEngine):
                 context,
                 missing=["non_negative_fcf_margin"],
                 reason=(
-                    f"El margen FCF reportado es {margin:.4f} (quema de caja): "
-                    "un DCF FCFF daria un valor por acción negativo. No se "
-                    "publica rango por acción sin un margen normalizado con "
-                    "fuente."
+                    "Quema de caja: en el último ejercicio la empresa consumió "
+                    f"caja (margen FCF {margin:.2f} % reportado). Un modelo de "
+                    "descuento de flujos sobre caja negativa daría un valor "
+                    "por acción menor que cero, y el capital propio no vale "
+                    "menos de cero: no publicamos rango de valoración. Para "
+                    "valorarla haría falta un margen FCF normalizado con "
+                    "fuente, o tratarla como empresa pre-beneficio con "
+                    "escenarios."
                 ),
+                status=QUEMA_DE_CAJA,
             )
 
         # Near-zero revenue speculative names: still allow but flag low confidence.
@@ -713,11 +719,18 @@ class PreRevenueScenarioEngine(ValuationEngine):
             current_price=current_price,
             missing=list(snapshot.missing_inputs) + ["non_negative_fcf_margin"],
             reason=(
-                "El FCF o margen FCF reportado es cero o negativo; un margen "
-                "inferido no puede sustituir ese dato. Sin valor por acción "
-                "hasta tener un margen normalizado con fuente."
+                "Quema de caja: "
+                + "; ".join(
+                    f"{'margen FCF' if metric == 'fcf_margin' else 'FCF'} "
+                    f"reportado {value:.2f}"
+                    for metric, value in sorted(rejected.items())
+                )
+                + ". Un margen inferido no puede sustituir ese dato: no "
+                "publicamos valor por acción hasta tener un margen "
+                "normalizado con fuente."
             ),
             snapshot=snapshot,
+            status=QUEMA_DE_CAJA,
             extra_trace={
                 "rejected_reported_fcf": rejected,
                 "observed_cash_burn": {
