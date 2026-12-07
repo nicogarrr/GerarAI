@@ -139,7 +139,14 @@ def get_run(
             .where(ProPickRun.id == run_id)
             .execution_options(include_all_tenants=True)
         )
-        shared = run is not None
+        # Misma regla que list_runs: el fallback shared solo sirve selecciones
+        # utiles (completed con aptos). Sin ella, un id secuencial enumeraba
+        # metadatos (as_of, passed_count, error) de runs vacios o fallidos de
+        # otros workspaces.
+        if run is not None and run.status == "completed" and run.passed_count > 0:
+            shared = True
+        else:
+            run = None
     if run is None:
         raise HTTPException(status_code=404, detail="propick run not found")
     stmt = select(ProPickCandidate, Company).join(
@@ -204,6 +211,11 @@ def get_run(
                 latest_prices.setdefault(price.company_id, price)
     out = ProPickRunDetailOut(**ProPickRunOut.model_validate(run).model_dump(), candidates=[])
     out.shared = shared
+    # Matiz de la lectura compartida: el embudo es determinista sobre datos
+    # de mercado, pero sus rankings pueden verse influidos por hechos
+    # manuales o sembrados por el tenant origen (sus entradas privadas
+    # alimentan el funnel). Es solo lectura informativa: nada escribe en el
+    # tenant que consulta.
     out.candidates = [
         ProPickCandidateOut(
             company_id=c.company_id,
