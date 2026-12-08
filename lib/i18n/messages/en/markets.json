@@ -57,6 +57,7 @@
     "fngUnit": "index from 0 (extreme fear) to 100 (extreme greed)",
     "fngPeriod": "As of {date}",
     "fngSource": "Source: alternative.me (Fear & Greed Index)",
+    "fngDisclaimer": "GerarAI is not alternative.me and is not affiliated with them.",
     "fngUnavailable": "No alternative.me data right now. No figure is shown.",
     "fngNoValue": "alternative.me returns no index values. No figure is shown.",
     "fngStale": "Stale data: the latest published value is from {date}.",

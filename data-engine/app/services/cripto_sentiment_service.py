@@ -69,7 +69,8 @@ def build_indicator(points: list[FngPoint], today: date) -> dict[str, Any]:
     last = points[-1]
     estado = "ok"
     aviso = None
-    if (today - last.dia).days > MAX_AGE_DAYS_DAILY:
+    # Una fecha FUTURA (reloj o dato raro) no es un dato al dia: se avisa igual que uno viejo.
+    if not 0 <= (today - last.dia).days <= MAX_AGE_DAYS_DAILY:
         estado = "desfasado"
         aviso = f"Dato desfasado: el último valor publicado es del {last.dia.isoformat()}."
     return {

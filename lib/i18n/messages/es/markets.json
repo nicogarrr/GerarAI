@@ -57,6 +57,7 @@
     "fngUnit": "índice de 0 (miedo extremo) a 100 (codicia extrema)",
     "fngPeriod": "Dato del {date}",
     "fngSource": "Fuente: alternative.me (Fear & Greed Index)",
+    "fngDisclaimer": "GerarAI no es alternative.me ni está afiliado a ellos.",
     "fngUnavailable": "Sin datos de alternative.me ahora mismo. No se muestra ninguna cifra.",
     "fngNoValue": "alternative.me no devuelve valores del índice. No se muestra ninguna cifra.",
     "fngStale": "Dato desfasado: el último valor publicado es del {date}.",

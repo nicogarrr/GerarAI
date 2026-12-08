@@ -72,7 +72,11 @@ def test_indicador_ok_con_fuente_dia_y_clasificacion():
     ind = svc.build_indicator(points(), TODAY)
     assert ind["estado"] == "ok" and ind["aviso"] is None
     assert (ind["valor"], ind["periodo"], ind["clasificacion"]) == (7, "2026-12-08", "Extreme Fear")
-    assert (ind["fuente"], ind["actualizado"], ind["territorio"]) == ("alternative.me", "2026-12-08", "Global")
+    assert (ind["fuente"], ind["actualizado"], ind["territorio"]) == (
+        "alternative.me",
+        "2026-12-08",
+        "Global",
+    )
     assert "alternative.me" in ind["fuente_url"]
 
 
@@ -132,7 +136,9 @@ def test_conector_error_registra_fallo():
 
 
 def test_servicio_ok():
-    out = asyncio.run(svc.get_fng_indicator(_client(lambda r: httpx.Response(200, json=load("fng_limit10.json"))), TODAY))
+    out = asyncio.run(
+        svc.get_fng_indicator(_client(lambda r: httpx.Response(200, json=load("fng_limit10.json"))), TODAY)
+    )
     assert out["status"] == "ok"
     assert [i["id"] for i in out["indicators"]] == ["fng_cripto"]
 
@@ -163,8 +169,11 @@ def test_cache_segundos_literales():
 
 
 def test_servicio_desfasado_no_es_status_ok():
-    out = asyncio.run(svc.get_fng_indicator(
-        _client(lambda r: httpx.Response(200, json=load("fng_limit10.json"))), date(2026, 12, 20)))
+    out = asyncio.run(
+        svc.get_fng_indicator(
+            _client(lambda r: httpx.Response(200, json=load("fng_limit10.json"))), date(2026, 12, 20)
+        )
+    )
     assert out["status"] == "partial" and out["indicators"][0]["estado"] == "desfasado"
 
 
@@ -180,8 +189,53 @@ def test_ruta_sentimiento_devuelve_el_resultado_del_servicio(monkeypatch):
 
 
 def test_source_row_lista_para_el_registro_unico():
-    out = asyncio.run(svc.get_fng_indicator(_client(lambda r: httpx.Response(200, json=load("fng_limit10.json"))), TODAY))
+    out = asyncio.run(
+        svc.get_fng_indicator(_client(lambda r: httpx.Response(200, json=load("fng_limit10.json"))), TODAY)
+    )
     row = svc.source_row(out)
     assert row["id"] == "fng_alternative" and row["fuente"] == "alternative.me"
     assert row["periodo"] == "2026-12-08" and row["estado"] == "ok"
     assert "alternative.me" in row["licencia"]
+
+
+def test_el_dia_del_timestamp_es_utc_aunque_el_proceso_corra_en_otra_zona(monkeypatch):
+    # 1796688000 = 2026-12-08 00:00:00 UTC = 2026-12-07 19:00 en Nueva York.
+    import time
+
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        out = parse_fng(
+            {"data": [{"value": "7", "value_classification": "Extreme Fear", "timestamp": "1796688000"}]}
+        )
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert out[0].dia == date(2026, 12, 8)
+
+
+def test_fecha_futura_es_desfasado_no_ok():
+    one = [FngPoint(dia=date(2026, 12, 9), value=7, classification="Extreme Fear")]
+    ind = svc.build_indicator(one, TODAY)
+    assert ind["estado"] == "desfasado" and "desfasado" in ind["aviso"]
+    # El dia de hoy y el borde de 3 dias siguen siendo ok.
+    assert svc.build_indicator(one, date(2026, 12, 9))["estado"] == "ok"
+    assert svc.build_indicator(one, date(2026, 12, 12))["estado"] == "ok"
+    assert svc.build_indicator(one, date(2026, 12, 13))["estado"] == "desfasado"
+
+
+def test_429_agotado_en_el_servicio_es_unavailable_sin_cifra_y_no_se_cachea():
+    from app.services.connectors.base import UpstreamRateLimited
+
+    class Limited:
+        calls = 0
+
+        async def fng(self, limit):
+            Limited.calls += 1
+            raise UpstreamRateLimited("429")
+
+    out = asyncio.run(svc.get_fng_indicator(Limited(), TODAY))
+    assert out["status"] == "unavailable"
+    assert out["indicators"][0]["valor"] is None and out["indicators"][0]["estado"] == "no_disponible"
+    asyncio.run(svc.get_fng_indicator(Limited(), TODAY))
+    assert Limited.calls == 2
