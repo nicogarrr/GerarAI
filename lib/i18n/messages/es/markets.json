@@ -49,7 +49,22 @@
     "metaDescription": "Sentimiento de criptomonedas, cuando una fuente con licencia clara lo permita.",
     "title": "Cripto",
     "intro": "Sentimiento de criptomonedas. Cada cifra llevará su fuente y su fecha; si una fuente no permite mostrar sus datos, no se muestran.",
-    "unavailableTitle": "Sin datos de cripto todavía",
-    "unavailableBody": "Estamos conectando una fuente de sentimiento cripto con licencia clara. Hasta que una fuente permita mostrar sus datos, no se muestra ninguna cifra."
+    "unavailableTitle": "Sin datos de mercado cripto todavía",
+    "unavailableBody": "Las fuentes de precios y capitalización revisadas no permiten mostrar sus datos en esta página, así que no se muestra ninguna cifra de mercado.",
+    "fngTitle": "Sentimiento cripto (Fear & Greed)",
+    "fngNote": "Índice diario de alternative.me: 0 es miedo extremo y 100 codicia extrema. Si falta el dato o está desfasado, se avisa y no se rellena.",
+    "fngName": "Índice Fear & Greed (cripto)",
+    "fngUnit": "índice de 0 (miedo extremo) a 100 (codicia extrema)",
+    "fngPeriod": "Dato del {date}",
+    "fngSource": "Fuente: alternative.me (Fear & Greed Index)",
+    "fngUnavailable": "Sin datos de alternative.me ahora mismo. No se muestra ninguna cifra.",
+    "fngNoValue": "alternative.me no devuelve valores del índice. No se muestra ninguna cifra.",
+    "fngStale": "Dato desfasado: el último valor publicado es del {date}.",
+    "fngClassExtremeFear": "Miedo extremo",
+    "fngClassFear": "Miedo",
+    "fngClassNeutral": "Neutral",
+    "fngClassGreed": "Codicia",
+    "fngClassExtremeGreed": "Codicia extrema",
+    "marketTitle": "Mercado cripto"
   }
 }
