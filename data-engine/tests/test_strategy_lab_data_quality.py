@@ -111,6 +111,12 @@ class TestChecksum:
         assert dq.series_checksum(reversed(pts)) == expected
         assert dq.CHECKSUM_VERSION == "adjclose-sha256-v1"
 
+    def test_misma_fecha_conserva_el_orden_de_entrada(self):
+        d = date(2024, 1, 2)
+        one = dq.series_checksum([(d, Decimal("2")), (d, Decimal("1"))])
+        other = dq.series_checksum([(d, Decimal("1")), (d, Decimal("2"))])
+        assert one != other
+
     def test_vacio_es_hash_de_cadena_vacia(self):
         import hashlib
         assert dq.series_checksum([]) == hashlib.sha256(b"").hexdigest()
@@ -184,6 +190,15 @@ class TestUniverse:
                                 adj_close=5 if i < 10 else None, source="t") for i in range(300)])
         db.commit()
         assert dq.universe_report(db)["historia_sesiones"][">=252"] == 0
+
+    def test_una_sola_fila_valida_ya_cuenta(self, db):
+        company(db, 1, "AAA", delisted=True)
+        company(db, 2, "BBB", delisted=True)
+        prices(db, 1, 1)
+        prices(db, 2, 4, close=5.0, adj=None)    # con cierre pero sin adj_close
+        r = dq.universe_report(db)
+        assert r["con_adj_close"] == 1
+        assert (r["deslistadas_registradas"], r["deslistadas_con_datos"]) == (2, 1)
 
     def test_deslistada_sin_filas_no_cuenta_con_datos(self, db):
         company(db, 1, "DDD", delisted=True)
