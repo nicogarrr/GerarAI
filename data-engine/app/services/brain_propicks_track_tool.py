@@ -67,7 +67,7 @@ def _pick_window(row: dict) -> tuple[float | None, float | None, str | None]:
     return row["exit_pct"], row["spy_pct_exit"], row["exit_price_date"]
 
 
-def _row_line(row: dict, en: bool, spy_ok: bool) -> str:
+def _row_core(row: dict, en: bool, spy_ok: bool) -> str:
     ret, spy, end_date = _pick_window(row)
     if row["status"] == "activo":
         state = "active" if en else "activo"
@@ -92,6 +92,23 @@ def _row_line(row: dict, en: bool, spy_ok: bool) -> str:
             else f", SPY {_pct(spy, en)} en la misma ventana"
         )
     return text + "."
+
+
+def _currency_suffix(row: dict, en: bool) -> str:
+    """Pick fuera de USD: su retorno va en su moneda y SPY en USD; se dice."""
+    currency = (row.get("currency") or "").strip().upper()
+    if not currency or currency == "USD":
+        return ""
+    if en:
+        text = f" Return in {currency}; SPY is in USD."
+    else:
+        text = f" Retorno en {currency}; SPY va en USD."
+    note = (row.get("currency_note") or "").strip()
+    return f"{text} {note}" if note else text
+
+
+def _row_line(row: dict, en: bool, spy_ok: bool) -> str:
+    return _row_core(row, en, spy_ok) + _currency_suffix(row, en)
 
 
 def answer_propicks_track_question(db: Session, question: str) -> ChatResponse | None:
