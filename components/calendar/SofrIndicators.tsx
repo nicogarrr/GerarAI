@@ -43,9 +43,13 @@ export function SofrIndicatorRow({ item, ti = esT, valueLabel, updatedLabel }: {
     );
 }
 
-export function SofrSection({ data, ti = esT, formatValue, formatDate }: {
+export function SofrSection({ data, ti = esT, formatValue, formatDailyValue, formatDate }: {
     data: SofrIndicatorsResult | null; ti?: TiFn;
-    formatValue: (value: number) => string; formatDate: (iso: string) => string;
+    /** Medias SOFRAI: los 5 decimales que publica el NY Fed. */
+    formatValue: (value: number) => string;
+    /** SOFR diario: 2 decimales publicados; se admiten hasta 5 si la fuente los diera. */
+    formatDailyValue: (value: number) => string;
+    formatDate: (iso: string) => string;
 }) {
     return (
         <section aria-labelledby="sofr-title">
@@ -60,7 +64,9 @@ export function SofrSection({ data, ti = esT, formatValue, formatDate }: {
                             key={item.id}
                             item={item}
                             ti={ti}
-                            valueLabel={item.valor === null ? null : `${formatValue(item.valor)} %`}
+                            valueLabel={item.valor === null
+                                ? null
+                                : `${item.id === 'sofr' ? formatDailyValue(item.valor) : formatValue(item.valor)} %`}
                             updatedLabel={item.actualizado ? formatDate(item.actualizado) : null}
                         />
                     ))}
@@ -68,6 +74,9 @@ export function SofrSection({ data, ti = esT, formatValue, formatDate }: {
             )}
             {data !== null && data.atribucion ? (
                 <p className="mt-2 text-xs text-gray-500" lang="en">{data.atribucion}</p>
+            ) : null}
+            {data !== null && data.aviso_dtcc ? (
+                <p className="mt-1 text-xs text-gray-500" lang="en">{data.aviso_dtcc}</p>
             ) : null}
         </section>
     );

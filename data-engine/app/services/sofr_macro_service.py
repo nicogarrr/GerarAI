@@ -7,8 +7,9 @@ JSON es dato ausente (None, nunca 0). Si el NY Fed no responde, se avisa y no
 se muestra ninguna cifra.
 
 Licencia [leida 2026-12-08, https://www.newyorkfed.org/privacy/termsofuse]:
-uso, copia y distribucion permitidos con atribucion; la UI muestra la
-atribucion verbatim exigida (ATRIBUCION_EN).
+uso, copia y distribucion permitidos con atribucion. Para Reference Rates los
+terminos exigen un aviso especifico (AVISO_NYFED_EN, verbatim, sin año) y el
+aviso de DTCC Solutions (AVISO_DTCC_EN, verbatim); la UI muestra ambos.
 """
 
 from __future__ import annotations
@@ -30,10 +31,27 @@ LICENCIA = (
     "sin modificar y sin implicar respaldo del NY Fed "
     "(newyorkfed.org/privacy/termsofuse)."
 )
-# Atribucion verbatim exigida por los terminos cuando no hay formato especifico.
-ATRIBUCION_EN = (
-    "© 2026 Federal Reserve Bank of New York. Content from the New York Fed "
-    "subject to the Terms of Use at newyorkfed.org."
+# Aviso especifico de Reference Rates [leido 2026-12-08, verbatim de
+# newyorkfed.org/privacy/termsofuse, con los corchetes cumplimentados]: los
+# terminos exigen ESTA forma para SOFR; la atribucion generica con (c) y año
+# solo aplica "if the Terms ... provide a specific form of attribution ...
+# Otherwise". Este aviso no lleva año.
+AVISO_NYFED_EN = (
+    "The SOFR data and SOFR Averages data is subject to the Terms of Use "
+    "posted at newyorkfed.org. The New York Fed is not responsible for "
+    "publication of the SOFR data and SOFR Averages data by GerarAI, does "
+    "not sanction or endorse any particular republication, and has no "
+    "liability for your use."
+)
+# Aviso DTCC Solutions, verbatim de la misma pagina (los espacios dobles del
+# HTML se colapsan como hace el navegador al renderizar).
+AVISO_DTCC_EN = (
+    "The Secured Overnight Financing Rate (SOFR) Data and Broad General "
+    "Collateral Rate (BGCR) Data are calculated using data provided under a "
+    "license granted to the New York Fed by DTCC Solutions LLC (“Solutions”), "
+    "an affiliate of The Depository Trust & Clearing Corporation. Solutions, "
+    "its affiliates, and third parties from which they obtained data have no "
+    "liability for the content of this material."
 )
 REGISTRY_ID = "nyfed"
 # Umbral DECLARADO (no medido): se publica cada dia laborable; 7 dias cubren
@@ -131,7 +149,8 @@ async def get_sofr_indicators(
         except (NyfedError, UpstreamRateLimited):
             return {
                 "status": "unavailable",
-                "atribucion": ATRIBUCION_EN,
+                "atribucion": AVISO_NYFED_EN,
+                "aviso_dtcc": AVISO_DTCC_EN,
                 "indicators": [
                     _unavailable(spec, "El NY Fed no responde ahora mismo. No se muestra ninguna cifra.")
                     for spec in SPECS
@@ -149,12 +168,21 @@ async def get_sofr_indicators(
 
     indicators = [build_indicator(spec, snap, today) for spec in SPECS]
     shown = sum(1 for i in indicators if i["estado"] in ("ok", "desfasado"))
-    status = (
-        "ok"
-        if shown == len(indicators) and all(i["estado"] == "ok" for i in indicators)
-        else ("unavailable" if shown == 0 else "partial")
-    )
-    return {"status": status, "atribucion": ATRIBUCION_EN, "indicators": indicators}
+    if shown == len(indicators) and all(i["estado"] == "ok" for i in indicators):
+        status = "ok"
+    elif shown == 0:
+        status = "unavailable"
+    elif shown == len(indicators) and all(i["estado"] == "desfasado" for i in indicators):
+        # Todo se muestra pero todo esta desfasado: no es "parcial", es viejo.
+        status = "desfasado"
+    else:
+        status = "partial"
+    return {
+        "status": status,
+        "atribucion": AVISO_NYFED_EN,
+        "aviso_dtcc": AVISO_DTCC_EN,
+        "indicators": indicators,
+    }
 
 
 def source_row(result: dict[str, Any]) -> dict[str, Any]:

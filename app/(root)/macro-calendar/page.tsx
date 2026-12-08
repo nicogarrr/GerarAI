@@ -189,6 +189,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 data={sofr}
                 ti={ti}
                 formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 5, maximumFractionDigits: 5 })}
+                formatDailyValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />
 

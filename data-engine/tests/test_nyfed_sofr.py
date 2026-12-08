@@ -119,7 +119,25 @@ def test_conector_no_json_es_error():
 def test_indicador_ok_con_fuente_fecha_y_atribucion():
     out = asyncio.run(svc.get_sofr_indicators(client=_client_both(), today=TODAY))
     assert out["status"] == "ok"
-    assert out["atribucion"].startswith("© 2026 Federal Reserve Bank of New York")
+    # N16: aviso especifico de Reference Rates VERBATIM (corchetes
+    # cumplimentados, sin año) y aviso DTCC VERBATIM [leidos 2026-12-08 de
+    # newyorkfed.org/privacy/termsofuse]. La atribucion generica con (c) NO
+    # aplica a SOFR porque los terminos dan forma especifica.
+    assert out["atribucion"] == (
+        "The SOFR data and SOFR Averages data is subject to the Terms of Use "
+        "posted at newyorkfed.org. The New York Fed is not responsible for "
+        "publication of the SOFR data and SOFR Averages data by GerarAI, does "
+        "not sanction or endorse any particular republication, and has no "
+        "liability for your use."
+    )
+    assert out["aviso_dtcc"] == (
+        "The Secured Overnight Financing Rate (SOFR) Data and Broad General "
+        "Collateral Rate (BGCR) Data are calculated using data provided under "
+        "a license granted to the New York Fed by DTCC Solutions LLC "
+        "(“Solutions”), an affiliate of The Depository Trust & Clearing "
+        "Corporation. Solutions, its affiliates, and third parties from which "
+        "they obtained data have no liability for the content of this material."
+    )
     por_id = {i["id"]: i for i in out["indicators"]}
     assert por_id["sofr"]["valor"] == 3.91
     assert por_id["sofr"]["periodo"] == "2026-12-04"
@@ -166,7 +184,8 @@ def test_servicio_api_caida_es_unavailable_con_atribucion_y_sin_cifra():
         svc.get_sofr_indicators(client=_client(lambda r: httpx.Response(503, text="x")), today=TODAY)
     )
     assert out["status"] == "unavailable"
-    assert out["atribucion"].startswith("© 2026")
+    assert out["atribucion"] == svc.AVISO_NYFED_EN
+    assert out["aviso_dtcc"] == svc.AVISO_DTCC_EN
     assert all(i["estado"] == "no_disponible" and i["valor"] is None for i in out["indicators"])
 
 
@@ -213,3 +232,26 @@ def test_source_row_lista_para_el_registro_unico():
     assert fila["actualizado"] == "2026-12-07"
     assert fila["estado"] == "ok"
     assert "licencia" in fila and fila["licencia"]
+
+
+def test_conector_sofrai_pide_limit_sin_rango():
+    # N9: las medias se piden con limit (sin fechas) [medido: /sofrai acepta
+    # limit=N sin rango]; un mutante que quite el limit o pida fechas muere.
+    seen = {}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen["params"] = dict(request.url.params)
+        return httpx.Response(200, text=SOFRAI)
+
+    asyncio.run(_client(handler).latest_averages())
+    assert seen["params"] == {"type": "rate", "limit": "5"}
+    assert "startDate" not in seen["params"]
+    assert "endDate" not in seen["params"]
+
+
+def test_status_desfasado_cuando_todo_esta_desfasado():
+    # N20: con todos los datos publicados pero viejos el estado global es
+    # "desfasado" (no "partial": no falta nada, esta viejo).
+    out = asyncio.run(svc.get_sofr_indicators(client=_client_both(), today=date(2026, 12, 15)))
+    assert all(i["estado"] == "desfasado" for i in out["indicators"])
+    assert out["status"] == "desfasado"

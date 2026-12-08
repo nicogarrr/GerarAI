@@ -64,7 +64,7 @@ beforeEach(() => {
     getTreasuryIndicators.mockReset();
     getTreasuryIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
     getSofrIndicators.mockReset();
-    getSofrIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
+    getSofrIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', aviso_dtcc: '', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
     getEightKDigest.mockResolvedValue(digestOk());
 });

@@ -269,9 +269,11 @@ export type SofrIndicator = {
 };
 
 export type SofrIndicatorsResult = {
-    status: 'ok' | 'partial' | 'unavailable';
-    /** Atribución verbatim exigida por los términos del NY Fed (siempre en inglés). */
+    status: 'ok' | 'partial' | 'desfasado' | 'unavailable';
+    /** Aviso específico de Reference Rates, verbatim de los términos del NY Fed (siempre en inglés, sin año). */
     atribucion: string;
+    /** Aviso de DTCC Solutions sobre los datos SOFR, verbatim (siempre en inglés). */
+    aviso_dtcc: string;
     indicators: SofrIndicator[];
 };
 
