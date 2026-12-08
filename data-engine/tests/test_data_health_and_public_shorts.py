@@ -265,3 +265,90 @@ def test_rss_feed_states_aggregate_into_one_line(db):
     assert row["status"] == "degraded" and row["errors"] == 1
     assert row["last_success"] is not None and row["last_attempt"] is not None
     assert any(r["source"] == "insider-monitor" for r in connectors)
+
+
+def test_chat_form4_connector_states_aggregate_into_one_line(db):
+    """Reserva A2 #7256: la sync Form 4 del chat crea una ConnectorState por
+    valor pedido; una linea por fila llenaria el panel. Se agrega en una sola
+    con contadores por desenlace y sin tragarse los demas conectores."""
+    now = datetime.now(UTC)
+    db.add_all(
+        [
+            ConnectorState(
+                tenant_id=1,
+                connector="sec_form4_chat",
+                company_id=1,
+                last_started_at=now,
+                last_success_at=now,
+                metadata_={"outcome": "ok"},
+            ),
+            ConnectorState(
+                tenant_id=1,
+                connector="sec_form4_chat",
+                company_id=2,
+                last_started_at=now,
+                last_success_at=now,
+                metadata_={"outcome": "no_cik"},
+            ),
+            ConnectorState(
+                tenant_id=1,
+                connector="sec_form4_chat",
+                company_id=3,
+                last_started_at=now,
+                consecutive_errors=2,
+                last_error="timeout",
+                metadata_={"outcome": "timeout"},
+            ),
+            ConnectorState(
+                tenant_id=1, connector="insider-monitor", last_started_at=now, last_success_at=now
+            ),
+        ]
+    )
+    db.commit()
+    connectors = inventory(db)["connectors"]
+    rows = [row for row in connectors if row["source"].startswith("sec_form4_chat")]
+    assert len(rows) == 1
+    row = rows[0]
+    assert "3 valores" in row["source"]
+    assert "ok 1" in row["source"] and "no SEC 1" in row["source"] and "error 1" in row["source"]
+    assert row["status"] == "degraded" and row["errors"] == 1
+    # Ninguna marca individual se cuela como fila propia.
+    assert not any(r["source"] == "sec_form4_chat" for r in connectors)
+    # El resto de conectores siguen saliendo como siempre.
+    assert any(r["source"] == "insider-monitor" for r in connectors)
+
+
+def test_chat_form4_aggregate_observed_cuando_todo_ok(db):
+    now = datetime.now(UTC)
+    db.add(
+        ConnectorState(
+            tenant_id=1,
+            connector="sec_form4_chat",
+            company_id=1,
+            last_started_at=now,
+            last_success_at=now,
+            metadata_={"outcome": "ok"},
+        )
+    )
+    db.commit()
+    row = [r for r in inventory(db)["connectors"] if r["source"].startswith("sec_form4_chat")][0]
+    assert row["status"] == "observed" and row["errors"] == 0
+
+
+def test_chat_form4_aggregate_observed_con_solo_no_cik(db):
+    # Un valor no-SEC es una consulta exitosa que aprendio que no hay nada:
+    # cuenta como observed, no como empty ni error.
+    now = datetime.now(UTC)
+    db.add(
+        ConnectorState(
+            tenant_id=1,
+            connector="sec_form4_chat",
+            company_id=1,
+            last_started_at=now,
+            last_success_at=now,
+            metadata_={"outcome": "no_cik"},
+        )
+    )
+    db.commit()
+    row = [r for r in inventory(db)["connectors"] if r["source"].startswith("sec_form4_chat")][0]
+    assert row["status"] == "observed" and row["errors"] == 0 and "no SEC 1" in row["source"]

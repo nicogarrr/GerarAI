@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import quote
 
 from sqlalchemy import desc, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.core.i18n import current_language_is_english as _english
@@ -2219,21 +2219,30 @@ class ChatService:
             # Tope duro: la descarga SEC corre en un hilo y no se puede matar,
             # pero pasado el limite se responde con el hueco declarado y la
             # marca de intento frena reintentos inmediatos (cooldown).
+            tenant_id = db.info.get("tenant_id")
+            entity_name = str(insider_company.name) if insider_company and insider_company.name else None
+            exchange = str(insider_company.exchange) if insider_company and insider_company.exchange else None
+
+            def _descarga_form4() -> dict:
+                # Sesion PROPIA del hilo: la del chat no es thread-safe y el
+                # hilo puede sobrevivir al timeout (wait_for no lo mata).
+                sesion_hilo = sessionmaker(bind=db.get_bind())()
+                sesion_hilo.info["tenant_id"] = tenant_id
+                try:
+                    return get_signals_for_ticker(
+                        missing_insider,
+                        entity_name=entity_name,
+                        exchange=exchange,
+                        db=sesion_hilo,
+                        tenant_id=tenant_id,
+                    )
+                finally:
+                    sesion_hilo.close()
+
             outcome, detail = "error", None
             try:
                 result = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        get_signals_for_ticker,
-                        missing_insider,
-                        entity_name=str(insider_company.name)
-                        if insider_company and insider_company.name
-                        else None,
-                        exchange=str(insider_company.exchange)
-                        if insider_company and insider_company.exchange
-                        else None,
-                        db=db,
-                        tenant_id=db.info.get("tenant_id"),
-                    ),
+                    asyncio.to_thread(_descarga_form4),
                     timeout=_INSIDER_SYNC_TIMEOUT_S,
                 )
                 status = str((result or {}).get("status") or "")

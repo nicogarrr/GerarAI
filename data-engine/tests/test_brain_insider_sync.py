@@ -13,6 +13,7 @@ from datetime import date
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.models import Company, InsiderFiling, InsiderTransaction
 from app.models.entities import Base
@@ -33,7 +34,11 @@ class _LLMCaido:
 def db():
     # La sincronización Form 4 corre en un hilo (asyncio.to_thread) como en
     # prod: sqlite en memoria es por conexión, así que se comparte el pool.
-    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    # StaticPool: la descarga Form 4 usa SU PROPIA sesion en un hilo; con el
+    # pool por hilo de sqlite cada hilo veria una BD en memoria distinta.
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         session.info["tenant_id"] = 1
@@ -519,3 +524,100 @@ def test_chat_compra_de_insiders_responde(db):
         ChatService(_LLMCaido()).answer(db, "compra de insiders de ASTS", "portfolio", None, use_jev=False)
     )
     assert "Abel Avellan" in response.answer
+
+
+# --- Delta pre-merge A2 #7256: sesion del hilo, tz-aware, ok/error ----------
+
+
+def test_hilo_usa_sesion_propia_con_tenant(db, monkeypatch):
+    sesiones = []
+
+    def _fake(ticker, **kwargs):
+        sesiones.append(kwargs["db"])
+        return _fake_sync_inserta_una_compra(ticker, **kwargs)
+
+    monkeypatch.setattr("app.services.insider_service.get_signals_for_ticker", _fake)
+    response = asyncio.run(
+        ChatService(_LLMCaido()).answer(db, NICO_QUESTION, "portfolio", None, use_jev=False)
+    )
+    assert "Abel Avellan" in response.answer
+    assert sesiones and sesiones[0] is not db  # nunca la sesion del chat
+    assert sesiones[0].info.get("tenant_id") == 1
+
+
+def test_sesion_del_hilo_se_cierra(db, monkeypatch):
+    cerradas = []
+
+    def _fake(ticker, **kwargs):
+        return {"ticker": ticker, "status": "ok", "signals": []}
+
+    monkeypatch.setattr("app.services.insider_service.get_signals_for_ticker", _fake)
+    real_sessionmaker = __import__("sqlalchemy.orm", fromlist=["sessionmaker"]).sessionmaker
+    fabrica = real_sessionmaker(bind=db.get_bind())
+
+    def _fabrica_espia():
+        sesion = fabrica()
+        real_close = sesion.close
+
+        def _close():
+            cerradas.append(1)
+            real_close()
+
+        sesion.close = _close
+        return sesion
+
+    monkeypatch.setattr("app.services.chat_service.sessionmaker", lambda **kwargs: _fabrica_espia)
+    asyncio.run(ChatService(_LLMCaido()).answer(db, NICO_QUESTION, "portfolio", None, use_jev=False))
+    assert cerradas == [1]
+
+
+def test_cooldown_con_marca_tz_aware(db, monkeypatch):
+    # Postgres timestamptz devuelve datetimes tz-aware; sqlite no lo ejerce.
+    from types import SimpleNamespace
+
+    company = db.scalars(select(Company).where(Company.ticker == "ASTS")).one()
+    aware = datetime.now(UTC) - timedelta(hours=1)
+    monkeypatch.setattr(
+        "app.services.brain_data_tools._insider_sync_mark",
+        lambda db_, tenant, comp: SimpleNamespace(last_started_at=aware),
+    )
+    assert insider_ticker_without_records(db, NICO_QUESTION) is None
+    vieja = datetime.now(UTC) - timedelta(hours=13)
+    monkeypatch.setattr(
+        "app.services.brain_data_tools._insider_sync_mark",
+        lambda db_, tenant, comp: SimpleNamespace(last_started_at=vieja),
+    )
+    assert insider_ticker_without_records(db, NICO_QUESTION) == "ASTS"
+
+
+def test_outcome_no_cik_por_reason(db, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.insider_service.get_signals_for_ticker",
+        lambda ticker, **kwargs: {
+            "ticker": ticker,
+            "status": "unavailable",
+            "reason": "not a US SEC filer",
+            "signals": [],
+        },
+    )
+    response = asyncio.run(
+        ChatService(_LLMCaido()).answer(db, NICO_QUESTION, "portfolio", None, use_jev=False)
+    )
+    mark = db.scalars(select(ConnectorState)).one()
+    assert mark.metadata_["outcome"] == "no_cik"
+    assert mark.consecutive_errors == 0  # no-SEC no es un fallo
+    assert "Consulte la SEC EDGAR en directo" in response.answer
+
+
+def test_outcome_error_por_reason(db, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.insider_service.get_signals_for_ticker",
+        lambda ticker, **kwargs: {"ticker": ticker, "status": "error", "reason": "parse roto", "signals": []},
+    )
+    response = asyncio.run(
+        ChatService(_LLMCaido()).answer(db, NICO_QUESTION, "portfolio", None, use_jev=False)
+    )
+    mark = db.scalars(select(ConnectorState)).one()
+    assert mark.metadata_["outcome"] == "error"
+    assert mark.consecutive_errors == 1
+    assert "no pude (parse roto)" in response.answer
