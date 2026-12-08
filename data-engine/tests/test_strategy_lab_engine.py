@@ -525,3 +525,45 @@ class TestRunStrategyExacto:
         px = {"A": series([1.0] * 10), "B": series([1.0] * 10)}
         with pytest.raises(ValueError, match="^sma_cross usa un solo ticker$"):
             eng.run_strategy("sma_cross", {"fast": 2, "slow": 4}, px, px["A"])
+
+
+class TestAuditoriaA3:
+    def test_max_stale_es_cinco(self):
+        assert eng.MAX_STALE == 5
+
+    def test_dos_huecos_no_consecutivos_no_liquidan_aunque_sumen_mas_de_max_stale(self):
+        row = [10.0, 10.0, None, None, None, 10.0, None, None, None, 10.0]   # 6 sin precio en total, nunca 6 seguidos
+        net = eng._simulate(days(len(row)), {"A": row}, {0: {"A": 1.0}}, 0.0)
+        assert net["events"] == []
+        assert net["equity"] == pytest.approx([1.0] * len(row))
+
+    def test_racha_de_max_stale_mas_uno_si_liquida_aunque_haya_precio_despues(self):
+        row = [10.0, 10.0] + [None] * (eng.MAX_STALE + 1) + [10.0]
+        net = eng._simulate(days(len(row)), {"A": row}, {0: {"A": 1.0}}, 0.0)
+        assert [e["ticker"] for e in net["events"]] == ["A"]
+
+    def test_drawdown_de_curva_que_sube_y_luego_baja(self):
+        assert eng._metrics(days(5), [1.0, 2.0, 1.0, 1.0, 1.0], 0)["max_drawdown"] == pytest.approx(-0.5)
+
+    def test_benchmark_alineado_en_la_fecha_de_inicio(self):
+        n = 70
+        cal = days(n)
+        px = {"A": series([10.0] * n)}
+        bench = [(d, 100.0 * 1.01 ** i) for i, d in enumerate(cal)]
+        out = eng.run_strategy("rebalance", {}, px, bench)
+        start = eng.month_end_indices(cal)[0]
+        assert out["inicio"] == cal[start].isoformat()
+        assert out["benchmark"]["retorno_total"] == pytest.approx(1.01 ** (n - 1 - start) - 1, abs=1e-6)
+        assert eng._benchmark_equity(cal, bench, start)[0] == 1.0
+
+    def test_precio_infinito_no_es_dato(self):
+        _, m = eng.build_matrix({"A": [(D0, float("inf")), (D0 + timedelta(days=1), 5.0)],
+                                 "B": [(D0, float("-inf")), (D0, float("nan"))]})
+        assert m == {"A": [None, 5.0]}
+
+    def test_umbral_de_desviacion_en_series_casi_constantes(self):
+        flat = [1.0, 1.0 + 1e-15, 1.0, 1.0 + 1e-15, 1.0]
+        assert eng._metrics(days(5), flat, 0)["sharpe_anual"] is None
+        wiggle = [1.0, 1.001, 1.0, 1.001, 1.0]
+        out = eng._metrics(days(5), wiggle, 0)
+        assert out["volatilidad_anual"] is not None and out["sharpe_anual"] is not None
