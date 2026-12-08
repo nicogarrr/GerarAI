@@ -2251,6 +2251,21 @@ class ChatService:
         if macro_answer is not None:
             macro_answer.context = context_echo
             return macro_answer
+        # Régimen de mercado guardado (snapshot FRED + HMM + concentración
+        # top-10, el mismo de la página Mercados): determinista, con fecha y
+        # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
+        # inventa, y si la pregunta no es de régimen sigue la ruta normal).
+        from app.services.brain_regime_tools import answer_regime_question
+
+        try:
+            regime_answer = answer_regime_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain regime tool failed", exc_info=True)
+            db.rollback()
+            regime_answer = None
+        if regime_answer is not None:
+            regime_answer.context = context_echo
+            return regime_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
