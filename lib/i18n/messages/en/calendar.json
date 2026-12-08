@@ -313,6 +313,21 @@
     "sofrAvg30": "SOFR, 30-day average",
     "sofrAvg90": "SOFR, 90-day average",
     "sofrAvg180": "SOFR, 180-day average",
-    "sofrUnit": "% per year"
+    "sofrUnit": "% per year",
+    "wbTitle": "World Bank: country macro",
+    "wbNote": "GDP, external trade, inflation and population published by the World Bank (World Development Indicators) for six countries. If a figure is missing or stale, it is flagged and never filled in.",
+    "wbSource": "Source: World Bank (WDI)",
+    "wbPeriod": "Data for {period}",
+    "wbUnavailable": "No World Bank data right now. No figure is shown.",
+    "wbNoValue": "The World Bank does not publish this data right now. No figure is shown.",
+    "wbStale": "Stale data: the latest published data is for {period}.",
+    "wbPib": "GDP (current US$)",
+    "wbComercio": "External trade",
+    "wbPrecios": "Inflation, consumer prices",
+    "wbPoblacion": "Total population",
+    "wbUnitUsd": "current US$",
+    "wbUnitPctPib": "% of GDP",
+    "wbUnitPct": "% per year",
+    "wbUnitHab": "people"
   }
 }

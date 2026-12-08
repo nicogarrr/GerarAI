@@ -5,6 +5,7 @@ import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CensusSection } from '@/components/calendar/CensusIndicators';
 import { SofrSection } from '@/components/calendar/SofrIndicators';
 import { TreasurySection } from '@/components/calendar/TreasuryIndicators';
+import { WorldBankSection } from '@/components/calendar/WorldBankIndicators';
 import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
 import { EurostatSection } from '@/components/calendar/EurostatIndicators';
@@ -14,6 +15,7 @@ import {
     getCensusIndicators,
     getSofrIndicators,
     getTreasuryIndicators,
+    getWorldBankIndicators,
     getCotIndicators,
     getEcbIndicators,
     getEightKDigest,
@@ -22,6 +24,7 @@ import {
     type BeaIndicatorsResult,
     type CensusIndicatorsResult,
     type SofrIndicatorsResult,
+    type WorldBankIndicatorsResult,
     type TreasuryIndicatorsResult,
     type CotIndicatorsResult,
     type EcbIndicatorsResult,
@@ -85,9 +88,10 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let census: CensusIndicatorsResult | null = null;
     let treasury: TreasuryIndicatorsResult | null = null;
     let sofr: SofrIndicatorsResult | null = null;
+    let worldbank: WorldBankIndicatorsResult | null = null;
     try {
         // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr] = await Promise.all([
+        [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr, worldbank] = await Promise.all([
             getMacroEvents(macroPage),
             getEightKDigest(k8Page),
             getEurostatIndicators().catch(() => null),
@@ -97,6 +101,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             getCensusIndicators().catch(() => null),
             getTreasuryIndicators().catch(() => null),
             getSofrIndicators().catch(() => null),
+            getWorldBankIndicators().catch(() => null),
         ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
@@ -191,6 +196,15 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 5, maximumFractionDigits: 5 })}
                 formatDailyValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
+            />
+
+            <WorldBankSection
+                data={worldbank}
+                ti={ti}
+                formatValue={(group, value) =>
+                    group === 'wb_pib' || group === 'wb_poblacion'
+                        ? f.formatNumber(value, { maximumFractionDigits: 0 })
+                        : f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             />
 
             <section aria-labelledby="k8-title">
