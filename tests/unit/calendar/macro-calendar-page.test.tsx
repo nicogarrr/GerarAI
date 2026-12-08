@@ -11,9 +11,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const getMacroEvents = vi.fn();
 const getEightKDigest = vi.fn();
+const getEurostatIndicators = vi.fn();
+const getEcbIndicators = vi.fn();
+const getCotIndicators = vi.fn();
+const getBeaIndicators = vi.fn();
+const getCensusIndicators = vi.fn();
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
+    getEurostatIndicators: (...a: unknown[]) => getEurostatIndicators(...a),
+    getEcbIndicators: (...a: unknown[]) => getEcbIndicators(...a),
+    getCotIndicators: (...a: unknown[]) => getCotIndicators(...a),
+    getBeaIndicators: (...a: unknown[]) => getBeaIndicators(...a),
+    getCensusIndicators: (...a: unknown[]) => getCensusIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -37,6 +47,16 @@ const excerptItem = { code: '2.02', title: 'Results', excerpts: [{ chunk_id: 'c1
 beforeEach(() => {
     getMacroEvents.mockReset();
     getEightKDigest.mockReset();
+    getEurostatIndicators.mockReset();
+    getEcbIndicators.mockReset();
+    getEcbIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
+    getEurostatIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
+    getCotIndicators.mockReset();
+    getCotIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
+    getBeaIndicators.mockReset();
+    getBeaIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
+    getCensusIndicators.mockReset();
+    getCensusIndicators.mockResolvedValue({ status: 'unavailable', disclaimer: '', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
     getEightKDigest.mockResolvedValue(digestOk());
 });
@@ -103,5 +123,73 @@ describe('página de calendario macro y 8-K', () => {
         getEightKDigest.mockRejectedValue(new Error('ECONNREFUSED'));
         render(await MacroCalendarPage({ searchParams: params() }));
         expect(screen.getByText('backend caído')).toBeInTheDocument();
+    });
+
+    it('Eurostat caido no tumba la pagina: avisa en su bloque y el resto sigue', async () => {
+        getEurostatIndicators.mockRejectedValue(new Error('boom'));
+        render(await MacroCalendarPage({ searchParams: params() }));
+        expect(screen.getByRole('heading', { name: 'Área euro: paro y PIB' })).toBeInTheDocument();
+        expect(screen.getByText('Sin datos de Eurostat ahora mismo. No se muestra ninguna cifra.')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Próximos eventos macro' })).toBeInTheDocument();
+    });
+
+    it('Eurostat con datos: cifra, periodo y fuente visibles', async () => {
+        getEurostatIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'paro_area_euro', nombre: 'x', unidad: 'x', fuente: 'Eurostat', fuente_url: 'https://ec.europa.eu/eurostat/x',
+                territorio: 'EA21', actualizado: '2026-12-02', valor: 6.6, periodo: '2026-10', periodo_texto: 'x', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('6,6 %');
+        expect(container.textContent).toContain('Dato de octubre de 2026');
+        expect(screen.getByRole('link', { name: 'Fuente: Eurostat' })).toHaveAttribute('href', 'https://ec.europa.eu/eurostat/x');
+    });
+
+    it('BCE caido no tumba la pagina y no aparece ninguna cifra del BCE', async () => {
+        getEcbIndicators.mockRejectedValue(new Error('boom'));
+        render(await MacroCalendarPage({ searchParams: params() }));
+        expect(screen.getByRole('heading', { name: 'Tipos y curva del euro' })).toBeInTheDocument();
+        expect(screen.getByText('Sin datos del BCE ahora mismo. No se muestra ninguna cifra.')).toBeInTheDocument();
+    });
+
+    it('BCE con datos: cifra, periodo y fuente visibles', async () => {
+        getEcbIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'bono_aaa_10a', nombre: 'x', unidad: '%', fuente: 'BCE', fuente_url: 'https://data.ecb.europa.eu/x',
+                tipo: 'diaria', valor: 3.27, periodo: '2026-12-04', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('3,27 %');
+        expect(screen.getByRole('link', { name: 'Fuente: Banco Central Europeo' })).toHaveAttribute('href', 'https://data.ecb.europa.eu/x');
+    });
+
+    it('BCE: los decimales publicados no se redondean (3,265 sigue siendo 3,265)', async () => {
+        getEcbIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'bono_aaa_10a', nombre: 'x', unidad: '%', fuente: 'BCE', fuente_url: 'https://data.ecb.europa.eu/x',
+                tipo: 'diaria', valor: 3.265, periodo: '2026-12-04', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('3,265 %');
+    });
+
+    it('BCE: tope de 4 decimales y nota que lo dice (no promete cifra literal)', async () => {
+        getEcbIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'bono_aaa_10a', nombre: 'x', unidad: '%', fuente: 'BCE', fuente_url: 'https://data.ecb.europa.eu/x',
+                tipo: 'diaria', valor: 2.6346818, periodo: '2026-12-04', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('2,6347 %');
+        expect(container.textContent).toContain('mostrados con hasta 4 decimales');
+        expect(container.textContent).not.toContain('tal como los publica el BCE');
     });
 });

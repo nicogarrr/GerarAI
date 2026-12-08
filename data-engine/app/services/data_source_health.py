@@ -183,6 +183,31 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source="cached_fx",
             ),
+            "eurostat": DataSourceStatus(
+                name="Eurostat",
+                is_primary=True,
+                fallback_source=None,
+            ),
+            "cot_cftc": DataSourceStatus(
+                name="CFTC COT (posicionamiento en futuros)",
+                is_primary=True,
+                fallback_source=None,
+            ),
+            "bea": DataSourceStatus(
+                name="BEA NIPA (PIB de EE. UU.)",
+                is_primary=True,
+                fallback_source=None,
+            ),
+            "census": DataSourceStatus(
+                name="US Census ACS (población, ingresos y vivienda)",
+                is_primary=True,
+                fallback_source=None,
+            ),
+            "ecb_data": DataSourceStatus(
+                name="BCE (Data Portal)",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "stooq": DataSourceStatus(
                 name="Stooq",
                 is_primary=False,

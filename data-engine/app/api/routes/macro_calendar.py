@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.core.ui_errors import ui_error
-from app.services import macro_calendar_service
+from app.services import bea_macro_service, census_macro_service, cot_macro_service, ecb_macro_service, eurostat_macro_service, macro_calendar_service
 from app.services.eight_k_digest import eight_k_digest
 
 router = APIRouter()
@@ -41,6 +41,36 @@ async def macro_events(
     offset = (page - 1) * page_size
     return {**result, "page": page, "page_size": page_size,
             "events": result["events"][offset:offset + page_size]}
+
+
+@router.get("/eurostat")
+async def eurostat_indicators() -> dict:
+    """Paro y PIB del area euro (Eurostat) con fuente y fecha del dato; N/D con aviso."""
+    return await eurostat_macro_service.get_eurostat_indicators()
+
+
+@router.get("/bea")
+async def bea_indicators() -> dict:
+    """PIB de EE. UU. (BEA, NIPA) con fuente, periodo y fecha de revision; N/D con aviso."""
+    return await bea_macro_service.get_bea_indicators()
+
+
+@router.get("/census")
+async def census_indicators() -> dict:
+    """Población, ingresos y vivienda de EE. UU. (Census, ACS 1-year) con fuente y año; N/D con aviso."""
+    return await census_macro_service.get_census_indicators()
+
+
+@router.get("/cot")
+async def cot_indicators() -> dict:
+    """Posicionamiento no comercial en futuros (CFTC COT) con fuente y fecha; N/D con aviso."""
+    return await cot_macro_service.get_cot_indicators()
+
+
+@router.get("/ecb")
+async def ecb_indicators() -> dict:
+    """Tipo del BCE, Euribor 3M y bono AAA a 10 anos con fuente y periodo; N/D con aviso."""
+    return await ecb_macro_service.get_ecb_indicators()
 
 
 @router.get("/8k")

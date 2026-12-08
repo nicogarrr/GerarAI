@@ -1,11 +1,26 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import BackendOffline from '@/components/system/BackendOffline';
+import { BeaSection } from '@/components/calendar/BeaIndicators';
+import { CensusSection } from '@/components/calendar/CensusIndicators';
+import { CotSection } from '@/components/calendar/CotIndicators';
+import { EcbSection } from '@/components/calendar/EcbIndicators';
+import { EurostatSection } from '@/components/calendar/EurostatIndicators';
 import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow';
 import {
+    getBeaIndicators,
+    getCensusIndicators,
+    getCotIndicators,
+    getEcbIndicators,
     getEightKDigest,
+    getEurostatIndicators,
     getMacroEvents,
+    type BeaIndicatorsResult,
+    type CensusIndicatorsResult,
+    type CotIndicatorsResult,
+    type EcbIndicatorsResult,
     type EightKDigest,
+    type EurostatIndicatorsResult,
     type MacroEventsResult,
 } from '@/lib/actions/macro-calendar.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
@@ -57,8 +72,22 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const k8Page = pageNumber(params.k8);
     let macro: MacroEventsResult;
     let digest: EightKDigest;
+    let eurostat: EurostatIndicatorsResult | null = null;
+    let ecb: EcbIndicatorsResult | null = null;
+    let cot: CotIndicatorsResult | null = null;
+    let bea: BeaIndicatorsResult | null = null;
+    let census: CensusIndicatorsResult | null = null;
     try {
-        [macro, digest] = await Promise.all([getMacroEvents(macroPage), getEightKDigest(k8Page)]);
+        // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
+        [macro, digest, eurostat, ecb, cot, bea, census] = await Promise.all([
+            getMacroEvents(macroPage),
+            getEightKDigest(k8Page),
+            getEurostatIndicators().catch(() => null),
+            getEcbIndicators().catch(() => null),
+            getCotIndicators().catch(() => null),
+            getBeaIndicators().catch(() => null),
+            getCensusIndicators().catch(() => null),
+        ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature={ti('calendar.macro.offlineFeature')} retryHref="/macro-calendar" />;
@@ -100,6 +129,44 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 )}
                 <Pager page={macro.page} size={macro.page_size} total={macro.total} param="macro" other={k8Page} ti={ti} />
             </section>
+
+            <EurostatSection
+                data={eurostat}
+                ti={ti}
+                locale={f.locale}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
+
+            <EcbSection
+                data={ecb}
+                ti={ti}
+                locale={f.locale}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
+
+            <CotSection
+                data={cot}
+                ti={ti}
+                locale={f.locale}
+                formatValue={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+            />
+
+            <BeaSection
+                data={bea}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatLevel={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
+
+            <CensusSection
+                data={census}
+                ti={ti}
+                formatNumber={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
 
             <section aria-labelledby="k8-title">
                 <h2 id="k8-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.k8Title')}</h2>
