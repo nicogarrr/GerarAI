@@ -66,3 +66,26 @@ def test_el_catalogo_no_toca_el_enrutado_macro_del_cerebro():
     assert [spec.id for spec in MACRO_SOURCES] == ["ecb", "eurostat"]
     assert [s.id for s in sources_for_question("paro de la zona euro")] == ["eurostat"]
     assert sources_for_question("informe de cortos de la AMF") == []
+
+
+def test_cada_ficha_lleva_terminos_y_atribucion() -> None:
+    """A5: fidelidad de licencias — cada ficha cita su fuente primaria y
+    declara si la atribucion es obligatoria."""
+    for ficha in KEYLESS_DATA_SOURCES:
+        assert ficha.atribucion_obligatoria in {"si", "no", "desconocido"}, ficha.id
+        if ficha.terms_url is None:
+            # Solo sin URL cuando no hay fuente primaria unica, y la nota lo explica.
+            assert ficha.atribucion_obligatoria == "desconocido", ficha.id
+            assert "sin fuente primaria" in ficha.license_note, ficha.id
+        else:
+            assert ficha.terms_url.startswith("https://"), ficha.id
+        assert isinstance(ficha.visible_en_app, bool), ficha.id
+
+
+def test_fichas_no_mostrablas_por_licencia() -> None:
+    """Stooq (sec. 5.3: sin redistribucion) y Yahoo (sin recogida automatizada
+    ni reuso comercial sin permiso expreso) no se pueden mostrar a usuarios."""
+    por_id = {f.id: f for f in KEYLESS_DATA_SOURCES}
+    assert por_id["stooq"].visible_en_app is False
+    assert por_id["yahoo"].visible_en_app is False
+    assert por_id["stooq"].terms_url == "https://stooq.com/terms.html"
