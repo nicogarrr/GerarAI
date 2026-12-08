@@ -57,9 +57,48 @@ def test_all_green_is_ok_with_disclaimer():
     ]
 
 
-def test_no_activity_is_pending_not_ok():
+def test_no_activity_is_pending_and_dependent_steps_are_not_green():
     r = build_assistant(2025, _good_report(realized=[], dividends=[], misc=[]), GOOD_720)
+    by = _by_id(r)
+    assert by["datos"]["status"] == PENDING
+    for step_id in ("tipos_de_cambio", "casillas", "revision_manual", "tme_borrador"):
+        assert by[step_id]["status"] == PENDING, step_id
+        assert by[step_id]["detail"] == "Sin operaciones que evaluar todavía."
+    assert by["modelo_720"]["status"] == OK and by["informe_actualizado"]["status"] == OK
+
+
+def test_no_activity_keeps_blocked_and_attention():
+    filing = {"available": False, "reason": "divisa no EUR"}
+    r = build_assistant(2025, _good_report(realized=[], dividends=[], misc=[], filing=filing, summary={"incomplete_fx": True}), GOOD_720)
+    by = _by_id(r)
+    assert by["casillas"]["status"] == BLOCKED and by["casillas"]["detail"] == "divisa no EUR"
+    assert by["tipos_de_cambio"]["status"] == ATTENTION
+
+
+def test_report_without_activity_lists_is_unknown_not_empty():
+    report = _good_report()
+    for key in ("realized", "dividends", "misc"):
+        report.pop(key)
+    r = build_assistant(2025, report, GOOD_720)
+    by = _by_id(r)
+    assert by["datos"]["status"] == UNKNOWN
+    assert by["casillas"]["status"] == PENDING
+    none_lists = build_assistant(2025, _good_report(realized=None, dividends="x", misc=None), GOOD_720)
+    assert _by_id(none_lists)["datos"]["status"] == UNKNOWN
+
+
+def test_one_published_empty_list_is_enough_to_say_no_operations():
+    r = build_assistant(2025, {"realized": [], "summary": {}, "filing": {}}, None)
     assert _by_id(r)["datos"]["status"] == PENDING
+
+
+def test_casillas_available_absent_is_blocked():
+    filing = {"available": True, "casillas": {}, "double_taxation": {"manual_review": []}, "loss_compensation": {"manual_review": []}}
+    r = build_assistant(2025, _good_report(filing=filing), GOOD_720)
+    step = _by_id(r)["casillas"]
+    assert step["status"] == BLOCKED and step["detail"] == "Casillas no disponibles para este ejercicio."
+    no_casillas = build_assistant(2025, _good_report(filing={"available": True}), GOOD_720)
+    assert _by_id(no_casillas)["casillas"]["status"] == BLOCKED
 
 
 def test_stale_and_unsaved_report():
@@ -127,7 +166,7 @@ def test_modelo_720_states():
 
 def test_overall_precedence():
     # desconocido gana a pendiente; atencion gana a desconocido
-    unk = build_assistant(2025, _good_report(realized=[], dividends=[], misc=[]), None)
+    unk = build_assistant(2025, _good_report(), None)
     assert unk["overall"] == UNKNOWN
     att = build_assistant(2025, _good_report(summary={"incomplete_fx": True}), None)
     assert att["overall"] == ATTENTION
@@ -206,9 +245,30 @@ def test_tme_step_only_for_known_statuses():
 def test_misc_only_counts_as_activity():
     r = build_assistant(2025, _good_report(realized=[], dividends=[], misc=[{"k": 1}]), GOOD_720)
     assert _by_id(r)["datos"]["status"] == OK
+    assert _by_id(r)["casillas"]["status"] == OK
 
 
 def test_unavailable_filing_never_counts_reviews():
     filing = {"available": False, "reason": "x", "double_taxation": {"manual_review": [{"a": 1}]}}
     r = build_assistant(2025, _good_report(filing=filing), GOOD_720)
     assert _by_id(r)["revision_manual"]["status"] == UNKNOWN
+
+
+def test_route_two_tenants_do_not_see_each_other(env):
+    client, factory = env
+    from datetime import UTC, datetime
+
+    with factory() as s:
+        other = Tenant(external_id="tax-assistant-2", name="o", metadata_={})
+        s.add(other)
+        s.commit()
+        other_id = other.id
+        s.add(TaxReport(fiscal_year=2025, tenant_id=other_id, summary={"incomplete_fx": True}, dividends=[],
+                        realized=[{"ticker": "SECRETO", "sales": []}], misc=[], generated_at=datetime.now(UTC)))
+        s.commit()
+    r = client.get("/taxes/assistant/2025")
+    assert r.status_code == 200
+    body = r.text
+    assert "SECRETO" not in body
+    steps = {s["id"]: s for s in r.json()["steps"]}
+    assert steps["datos"]["status"] == PENDING
