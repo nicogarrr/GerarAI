@@ -34,6 +34,7 @@ import { BrainExpertTeam } from './BrainExpertTeam';
 import { BrainSources } from './BrainSources';
 import { askKnowledgeResult, type LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
 import { isDoctrineLibraryQuestion } from '@/lib/brain/doctrine-route';
+import { resolveProposedActions, isInternalHref, type PanelActionId, type ProposedActionItem } from '@/lib/brain/proposed-actions';
 import { analysisLabels, analysisToText, isSubmitShortcut } from '@/lib/knowledge/analysis';
 
 /** Preguntas sugeridas en el idioma elegido (en español, las de BRAIN_SUGGESTED_QUESTIONS / SUGGESTED_QUESTIONS). */
@@ -51,6 +52,11 @@ export interface BrainMessage {
     expertSummary?: ExpertSummary[] | null;
     guide?: AssistantResponse;
     library?: LibraryAnswer;
+    /** Acciones propuestas de esta respuesta (chat general): etiqueta y
+        destino ya resueltos; sin destino se muestran como texto. */
+    proposedActions?: ProposedActionItem[];
+    /** Confianza 0-1 de esta respuesta, si el backend la calculó. */
+    confidence?: number | null;
 }
 
 export interface GlobalBrainPanelProps {
@@ -128,6 +134,22 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
     const onCloseRef = useRef(onClose);
     useEffect(() => { onCloseRef.current = onClose; });
     const closePanel = () => dialogRef.current?.close();
+    // Acción local del panel («Pregunta por un ticker»): abre el selector de
+    // ticker de la cabecera y lo enfoca. Ref como onCloseRef: onClearKnowledge
+    // llega nuevo en cada render del shell y el callback debe ser estable
+    // para no repintar las burbujas memoizadas.
+    const tickerWrapRef = useRef<HTMLDivElement | null>(null);
+    const onClearKnowledgeRef = useRef(onClearKnowledge);
+    useEffect(() => { onClearKnowledgeRef.current = onClearKnowledge; });
+    const handlePanelAction = useCallback((action: PanelActionId) => {
+        if (action !== 'focus-ticker') return;
+        onClearKnowledgeRef.current();
+        setShowGuideInput(true);
+        // El selector se monta al abrirlo: enfocar tras el pintado.
+        window.setTimeout(() => {
+            tickerWrapRef.current?.querySelector('input')?.focus();
+        }, 0);
+    }, []);
     // Handoffs de apertura: el shell (GlobalBrain) los recibe siempre montado
     // y pasa el detalle con un contador; cada apertura sustituye el anclaje
     // anterior, incluso sin review_id.
@@ -310,7 +332,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                 : await chatWithPortfolio(userMsg, userId, page, history);
             if (result.context) setEcho(result.context);
             if (result.success) {
-                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary }]);
+                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null }]);
             } else {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError') }]);
             }
@@ -349,7 +371,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                         <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{t('brain.panel.title')}</span>
                     </CardTitle>
                     {showGuideInput || guideTicker ? (
-                        <div className="w-[4.5rem] shrink-0 sm:w-20">
+                        <div ref={tickerWrapRef} className="w-[4.5rem] shrink-0 sm:w-20">
                         <TickerSearchInput
                             value={guideTicker}
                             onValueChange={(value) => { onClearKnowledge(); setGuideTicker(value); setReviewId(undefined); }}
@@ -443,6 +465,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                             copied={copied === i}
                             copyFailed={copyFailed === i}
                             onCopy={copyMessage}
+                            onPanelAction={handlePanelAction}
                         />
                     ))}
                     {messages.length === 1 && !loading && (
@@ -542,17 +565,77 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>['components'] = 
 };
 
 /**
+ * Confianza y acciones propuestas de una respuesta del chat general, junto
+ * a la respuesta que las genera. La confianza solo se muestra cuando el
+ * backend la calculó (> 0): sin ella no hay número, no un «0 %» inventado.
+ * Cada acción con destino es un enlace real o un botón que ejecuta su
+ * acción; sin destino es texto con la nota de que no hay acción directa.
+ */
+function BrainAnswerMeta({ message: m, onPanelAction }: {
+    message: BrainMessage;
+    onPanelAction: (action: PanelActionId) => void;
+}) {
+    const t = useT();
+    const locale = useLocale();
+    const confidenceValue = typeof m.confidence === 'number' && m.confidence > 0 ? m.confidence : null;
+    const hasActions = (m.proposedActions?.length ?? 0) > 0;
+    if (confidenceValue === null && !hasActions) return null;
+    const percent = confidenceValue === null
+        ? null
+        : new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { style: 'percent', maximumFractionDigits: 0 }).format(confidenceValue);
+    return (
+        <div className="mt-3 space-y-2 border-t border-gray-700/70 pt-2">
+            {percent ? (
+                <p className="text-xs text-slate-400">{t('brain.panel.confidence', { percent })}</p>
+            ) : null}
+            {hasActions ? (
+                <div>
+                    <p className="text-xs font-semibold text-slate-300">{t('brain.panel.suggestedActions')}</p>
+                    <ul className="mt-1 space-y-1">
+                        {m.proposedActions?.map((action) => {
+                            const panelAction = action.panelAction;
+                            return (
+                                <li key={action.label}>
+                                    {isInternalHref(action.href) ? (
+                                        <Link href={action.href} className="inline-flex min-h-11 items-center text-xs text-indigo-300 underline underline-offset-2 hover:text-indigo-200">
+                                            {action.label}
+                                        </Link>
+                                    ) : panelAction ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => onPanelAction(panelAction)}
+                                            className="inline-flex min-h-11 items-center text-xs text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
+                                        >
+                                            {action.label}
+                                        </button>
+                                    ) : (
+                                        <span className="text-xs text-slate-400">
+                                            {action.label} <span className="text-slate-500">({t('brain.panel.noDirectAction')})</span>
+                                        </span>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+/**
  * Un mensaje del chat. Memoizado: teclear en el campo de mensaje cambia el
  * estado del panel en cada pulsación, y antes eso volvía a parsear y pintar
  * el markdown de TODAS las respuestas (30 mensajes ≈ 95 ms por tecla en el
  * banco). Ahora solo se repinta el mensaje que cambia (p. ej. «Copiado»).
  */
-const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, onCopy }: {
+const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, onCopy, onPanelAction }: {
     message: BrainMessage;
     index: number;
     copied: boolean;
     copyFailed: boolean;
     onCopy: (index: number, content: string) => Promise<void>;
+    onPanelAction: (action: PanelActionId) => void;
 }) {
     const t = useT();
     return (
@@ -583,6 +666,9 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                         </div>
                     ) : (
                         m.content
+                    )}
+                    {m.role === 'assistant' && (
+                        <BrainAnswerMeta message={m} onPanelAction={onPanelAction} />
                     )}
                     {m.role === 'assistant' && i > 0 && (
                         <button

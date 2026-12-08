@@ -33,7 +33,7 @@ from app.models import (
     ThesisSection,
     ThesisVersion,
 )
-from app.schemas import ChatPageContext, ChatResponse, ChatTurn
+from app.schemas import ChatPageContext, ChatResponse, ChatTurn, ProposedActionTarget
 from app.services.brain_service import (
     LEADING_GREETING_RE,
     SMALL_TALK_RE,
@@ -371,6 +371,28 @@ _GENERAL_EN: dict[str, Any] = {
 
 def _general_texts() -> dict[str, Any]:
     return _GENERAL_EN if _english() else _GENERAL_ES
+
+
+# Destino de cada acción general de `_general_texts` (misma etiqueta, ES/EN):
+# «Pregunta por un ticker» abre el selector de ticker del panel del cerebro;
+# «Ingiere documentos de cartera» lleva al formulario de ingesta de /research/sources.
+# Una etiqueta sin entrada aquí no tiene destino: se muestra como texto, nunca
+# como botón muerto.
+_GENERAL_ACTION_TARGETS: dict[str, ProposedActionTarget] = {
+    "Pregunta por un ticker": ProposedActionTarget(label="Pregunta por un ticker", panel_action="focus-ticker"),
+    "Ask about a ticker": ProposedActionTarget(label="Ask about a ticker", panel_action="focus-ticker"),
+    "Ingiere documentos de cartera": ProposedActionTarget(label="Ingiere documentos de cartera", href="/research/sources"),
+    "Ingest portfolio documents": ProposedActionTarget(label="Ingest portfolio documents", href="/research/sources"),
+}
+
+
+def _general_action_targets(labels: list[str]) -> list[ProposedActionTarget]:
+    """Destinos de las acciones generales conocidas; las demás, sin destino."""
+    return [
+        _GENERAL_ACTION_TARGETS[label].model_copy()
+        for label in labels
+        if label in _GENERAL_ACTION_TARGETS
+    ]
 
 
 # Textos de relleno del panel plegado `sections` de la ficha de empresa (es, en).
@@ -4311,6 +4333,7 @@ class ChatService:
         ]
         sources: list[dict] = [self._fill_internal_url(item) for item in library_context]
         proposed_actions: list[str] = []
+        proposed_action_targets: list[ProposedActionTarget] = []
 
         if company:
             thesis = self._latest_thesis(db, company)
@@ -4585,20 +4608,38 @@ class ChatService:
                     )
                 )
             en = _english()
+            # Cada acción propuesta lleva su destino ejecutable junto a la
+            # etiqueta: la página de tesis (generar), la ficha en la vista de
+            # tesis (afirmaciones) o el feed de noticias del ticker. Ingerir
+            # hechos SEC/FMP no tiene destino en la UI (es trabajo de
+            # backoffice, no un formulario): se muestra como texto, sin botón.
+            ticker_path = quote(company.ticker, safe="")
             if not thesis:
-                proposed_actions.append(
+                label = (
                     f"Create the first thesis for {company.ticker}" if en
                     else f"Crear la primera tesis para {company.ticker}"
                 )
+                proposed_actions.append(label)
+                proposed_action_targets.append(
+                    ProposedActionTarget(label=label, href=f"/research/{ticker_path}/tesis")
+                )
             if any(claim.status in {"unverified", "contradicted"} for claim in claims):
-                proposed_actions.append(
+                label = (
                     "Review unverified or contradicted claims" if en
                     else "Revisar afirmaciones no verificadas o contradichas"
                 )
+                proposed_actions.append(label)
+                proposed_action_targets.append(
+                    ProposedActionTarget(label=label, href=f"/research/{ticker_path}?view=tesis")
+                )
             if any(event.requires_update for event in news):
-                proposed_actions.append(
+                label = (
                     "Review thesis changes from material news" if en
                     else "Revisar cambios de tesis por noticias materiales"
+                )
+                proposed_actions.append(label)
+                proposed_action_targets.append(
+                    ProposedActionTarget(label=label, href=f"/research/news?ticker={ticker_path}")
                 )
             if not facts:
                 if en:
@@ -4819,12 +4860,17 @@ class ChatService:
             ]
 
             sources = _prune_sources(sources, sections, answer)
-            return ChatResponse(
+            # Los destinos se deduplican por etiqueta en el mismo orden que las
+            # acciones: una etiqueta, un destino.
+            deduped_actions = list(dict.fromkeys(proposed_actions))
+            deduped_targets = list({target.label: target for target in proposed_action_targets}.values())
+            response = ChatResponse(
                 answer=answer,
                 sections=sections,
                 sources=sources,
                 blocked=not thesis or not sources,
-                proposed_actions=list(dict.fromkeys(proposed_actions)),
+                proposed_actions=deduped_actions,
+                proposed_action_targets=deduped_targets,
                 evidence_suggestions=[
                     {
                         "id": suggestion.id,
@@ -4840,6 +4886,12 @@ class ChatService:
                 prompt_version="source-aware-synthesis-v1",
                 model="deterministic",
             )
+            # Confianza del baseline determinista: sin ella los retornos que no
+            # pasan por síntesis (plazo agotado, fast-path Jev) salían con
+            # confidence=0 aunque la respuesta tuviera fuentes. La síntesis la
+            # sobrescribe en el camino normal.
+            response.confidence = ChatSynthesisService._baseline_confidence(response)
+            return response
 
         portfolio_memories = [retrieved.item for retrieved in retrieved_memory]
         for item in portfolio_memories:
@@ -4871,7 +4923,8 @@ class ChatService:
             + g["answer_no_claims"]
             + ("\n".join(library_lines) or g["answer_no_library"])
         )
-        return ChatResponse(
+        general_actions = list(g["actions"])
+        general_response = ChatResponse(
             answer=answer,
             sections=[
                 {
@@ -4923,7 +4976,11 @@ class ChatService:
             ],
             sources=sources,
             blocked=False,
-            proposed_actions=list(g["actions"]),
+            proposed_actions=general_actions,
+            proposed_action_targets=_general_action_targets(general_actions),
             prompt_version="source-aware-synthesis-v1",
             model="deterministic",
         )
+        # Misma confianza del baseline que en el camino de empresa (ver arriba).
+        general_response.confidence = ChatSynthesisService._baseline_confidence(general_response)
+        return general_response

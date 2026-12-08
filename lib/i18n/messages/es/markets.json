@@ -32,5 +32,16 @@
   },
   "metaTitle": "Mercados",
   "metaDescription": "Índices, futuros, acciones del IBEX 35, materias primas y divisas con la hora que informa la fuente y la antigüedad de cada cotización.",
-  "pageDescription": "Índices, futuros, acciones, materias primas y divisas, actualizado cada minuto."
+  "pageDescription": "Índices, futuros, acciones, materias primas y divisas, actualizado cada minuto.",
+  "quote": {
+    "pre": "Premercado",
+    "post": "Post-cierre",
+    "open": "Mercado abierto",
+    "lastPost": "Último post-cierre",
+    "lastPre": "Último premercado",
+    "close": "Cierre",
+    "lastRegular": "Último precio regular",
+    "overnight": "Negociación nocturna",
+    "delayed": "Retrasado"
+  }
 }

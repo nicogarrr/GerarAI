@@ -45,6 +45,47 @@ test('hay preguntas sugeridas en castellano y sin inventar datos', () => {
     for (const question of BRAIN_SUGGESTED_QUESTIONS) assert.ok(question.endsWith('?'));
 });
 
+test('round-trip conserva acciones propuestas y confianza', () => {
+    const messages = [
+        {
+            role: 'assistant' as const,
+            content: 'Respuesta',
+            confidence: 0.72,
+            proposedActions: [
+                { label: 'Crear la primera tesis para AAPL', href: '/research/AAPL/tesis', panelAction: null },
+                { label: 'Pregunta por un ticker', href: null, panelAction: 'focus-ticker' as const },
+            ],
+        },
+    ];
+    assert.deepEqual(restoreConversation(serializeConversation(messages)), messages);
+});
+
+test('acciones y confianza con forma inválida se filtran, sin reventar la restauración', () => {
+    const restored = restoreConversation(JSON.stringify([
+        {
+            role: 'assistant', content: 'Respuesta',
+            confidence: 0,
+            proposedActions: [
+                { label: 'Exterior', href: 'https://example.com/robo', panelAction: null },
+                { label: 'Esquema', href: 'javascript:alert(1)', panelAction: null },
+                { label: 'Acción inventada', href: null, panelAction: 'borrar-todo' },
+                { label: '', href: null, panelAction: null },
+                { label: 'Vale', href: '/research/sources', panelAction: null },
+            ],
+        },
+        { role: 'assistant', content: 'Otra', confidence: 1.5 },
+        { role: 'assistant', content: 'Tercera', confidence: 'alta' },
+    ]));
+    assert.deepEqual(restored, [
+        {
+            role: 'assistant', content: 'Respuesta',
+            proposedActions: [{ label: 'Vale', href: '/research/sources', panelAction: null }],
+        },
+        { role: 'assistant', content: 'Otra' },
+        { role: 'assistant', content: 'Tercera' },
+    ]);
+});
+
 test('el panel restaura, guarda, sugiere y copia', () => {
     const panel = readFileSync('components/brain/GlobalBrain.tsx', 'utf8') + '\n' + readFileSync('components/brain/GlobalBrainPanel.tsx', 'utf8');
     assert.ok(panel.includes('restoreConversation'));
@@ -58,4 +99,9 @@ test('el panel restaura, guarda, sugiere y copia', () => {
     assert.equal(dictBrain.panel.copied, 'Copiado');
     // El saludo inicial no lleva botón de copiar: no hay nada del usuario que copiar.
     assert.ok(panel.includes("m.role === 'assistant' && i > 0"));
+    // Las acciones propuestas y la confianza viajan con el mensaje y se
+    // guardan en sessionStorage: al reabrir, los botones siguen clicables.
+    assert.ok(panel.includes('proposedActions'));
+    assert.ok(panel.includes('brain.panel.suggestedActions'));
+    assert.ok(panel.includes('brain.panel.confidence'));
 });
