@@ -14,7 +14,15 @@ una foto única de los datos del usuario.
 * ``avisos``: avisos abiertos y reglas activas;
 * ``diario``: últimas decisiones registradas;
 * ``plan``: aportación mensual y asignación objetivo;
-* ``fiscal``: resumen del ejercicio, solo si se pide.
+* ``screener``: pantallas guardadas activas y sus valores, con el mismo
+  margen de seguridad y nivel DCA que la watchlist;
+* ``noticias``: noticias recientes sobre la cartera y la watchlist;
+* ``insider``: compras y ventas recientes en mercado abierto (Form 4, SEC)
+  de las empresas seguidas;
+* ``propicks``: última pasada del embudo ProPicks, con margen y nivel DCA;
+* ``paper``: operaciones abiertas de paper-trading y resultado de las cerradas;
+* ``fiscal``: resumen del ejercicio con detalle por empresa (dividendos y
+  ventas realizadas), solo si se pide.
 
 Cada línea dice de qué página sale (``/portfolio``, ``/watchlist``…), así el
 LLM puede citarla y la comprobación de cifras puede verificarla. Sin dato no
@@ -32,7 +40,7 @@ import importlib
 import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -46,11 +54,18 @@ from app.models import (
     AlertRule,
     Company,
     DecisionJournalEntry,
+    InsiderTransaction,
     InvestmentPlan,
     MarketPrice,
+    NewsEvent,
+    PaperTrade,
     Portfolio,
     Position,
+    ProPickCandidate,
+    ProPickRun,
     ResearchAlert,
+    SavedScreen,
+    SavedScreenMatch,
     ThesisVersion,
     WatchItem,
 )
@@ -60,8 +75,14 @@ from app.services.portfolio_ledger_service import trade_price_fallbacks
 from app.services.price_units import listing_price
 from app.valuation.currency import normalize_currency
 
-SECTIONS: tuple[str, ...] = ("cartera", "watchlist", "tesis", "avisos", "diario", "plan", "fiscal")
-DEFAULT_SECTIONS: tuple[str, ...] = ("cartera", "watchlist", "tesis", "avisos", "diario", "plan")
+SECTIONS: tuple[str, ...] = (
+    "cartera", "watchlist", "tesis", "avisos", "diario", "plan",
+    "screener", "noticias", "insider", "propicks", "paper", "fiscal",
+)
+DEFAULT_SECTIONS: tuple[str, ...] = (
+    "cartera", "watchlist", "tesis", "avisos", "diario", "plan",
+    "screener", "noticias", "insider", "propicks", "paper",
+)
 SECTION_PAGES: dict[str, str] = {
     "cartera": "/portfolio",
     "watchlist": "/watchlist",
@@ -69,6 +90,11 @@ SECTION_PAGES: dict[str, str] = {
     "avisos": "/alerts",
     "diario": "/research/TICKER/decision-lessons",
     "plan": "/plan",
+    "screener": "/screener",
+    "noticias": "/research/news",
+    "insider": "/insider",
+    "propicks": "/propicks",
+    "paper": "/paper-trading",
     "fiscal": "/taxes",
 }
 SECTION_TITLES: dict[str, str] = {
@@ -78,6 +104,11 @@ SECTION_TITLES: dict[str, str] = {
     "avisos": "Avisos",
     "diario": "Diario de decisiones",
     "plan": "Plan de aportación",
+    "screener": "Screener guardado",
+    "noticias": "Noticias recientes",
+    "insider": "Insiders",
+    "propicks": "ProPicks",
+    "paper": "Paper-trading",
     "fiscal": "Resumen fiscal",
 }
 # Límites por bloque: el contexto entero cabe en ~2.000 tokens.
@@ -87,6 +118,15 @@ MAX_THESES = 12
 MAX_ALERTS = 8
 MAX_JOURNAL = 6
 MAX_ALLOCATIONS = 12
+MAX_SCREENER_MATCHES = 10
+MAX_NEWS = 8
+MAX_INSIDER = 8
+MAX_PROPICKS = 10
+MAX_PAPER = 8
+MAX_FISCAL_ROWS = 5
+# Ventanas de frescura de los bloques nuevos: solo lo reciente pondera.
+NEWS_WINDOW_DAYS = 14
+INSIDER_WINDOW_DAYS = 90
 DEFAULT_MAX_CHARS = 9000
 # Un V/P fuera de [0,1; 10] es casi siempre un desajuste de unidades (GBX vs
 # GBP, ADR vs acción ordinaria): el margen no se calcula y se dice por qué.
@@ -381,6 +421,49 @@ def _fair_values(db: Session, companies: list[Company], today: date) -> dict[int
         return {}
 
 
+def _priced_mos(
+    comp: Company, reading: dict, raw_close: tuple[float, date, str | None] | None
+) -> dict[str, Any]:
+    """Precio en unidad mayor, valor justo y margen de seguridad de una empresa.
+
+    Misma regla que la watchlist: el cierre guardado va en la unidad de SU
+    cotización (Londres: GBp) y se pasa a la unidad mayor antes de compararlo
+    con el valor justo; sin unidad verificable no hay precio; si la divisa
+    del precio no casa con la del valor justo no hay margen; un V/P fuera de
+    [1/10; 10] es casi siempre un desajuste de unidades y tampoco hay margen.
+    ``price_state`` distingue «sin precio guardado» de «precio guardado sin
+    unidad verificable», para que cada bloque diga lo que falta sin inventar.
+    """
+    value = _f((reading or {}).get("value"))
+    listed = (
+        listing_price(Decimal(str(raw_close[0])), quote_currency=raw_close[2], company=comp)
+        if raw_close is not None
+        else None
+    )
+    out: dict[str, Any] = {"fair_value": value, "price": None, "price_currency": None,
+                           "price_day": None, "price_state": "sin_precio", "mos": None,
+                           "mos_blocked": False}
+    if raw_close is not None and listed is not None:
+        out["price"] = float(listed[0])
+        out["price_currency"] = listed[1]
+        out["price_day"] = raw_close[1]
+        out["price_state"] = "ok"
+    elif raw_close is not None:
+        out["price_state"] = "sin_unidad"
+    fair_major = normalize_currency(comp.currency)[0]
+    close_for_mos = None
+    if out["price_state"] == "ok" and (fair_major is None or out["price_currency"] == fair_major):
+        close_for_mos = out["price"]
+    mos = margin_of_safety(value, close_for_mos)
+    if mos is not None and value is not None and close_for_mos is not None:
+        ratio = value / close_for_mos
+        if ratio <= _MOS_SANE_RATIO and ratio >= 1 / _MOS_SANE_RATIO:
+            out["mos"] = mos
+        else:
+            out["mos_blocked"] = True
+    return out
+
+
 def _portfolio_block(
     db: Session, tenant: int, levels: dict[str, Any] | None, today: date | None = None
 ) -> ContextBlock:
@@ -540,7 +623,7 @@ def _watchlist_block(
         comp = companies.get(symbol)
         dca, level = _dca_text(levels, symbol, today)
         dca_en = _dca_text_en(levels, symbol, today)
-        row: dict[str, Any] = {"ticker": symbol, "dca_level": level, "mos": None, "fair_value": None, "price": None}
+        row: dict[str, Any] = {"ticker": symbol, "source": "watchlist", "dca_level": level, "mos": None, "fair_value": None, "price": None}
         if comp is None:
             block.lines.append(f"- {symbol}: aún sin ficha en GerarAI (sin precio ni valor justo); {dca}.")
             block.lines_en.append(f"- {symbol}: no GerarAI page yet (no price or fair value); {dca_en}.")
@@ -549,52 +632,33 @@ def _watchlist_block(
         parts = [f"- {symbol} ({_short(comp.name, 40)})"]
         parts_en = list(parts)
         reading = fair.get(int(comp.id)) or {}
-        value = _f(reading.get("value"))
-        raw_close = closes.get(int(comp.id))
-        currency = comp.currency
-        # El cierre guardado va en la unidad de SU cotizacion (Londres: GBp).
-        # Se pasa a la unidad mayor antes de rotularlo y compararlo con el
-        # valor justo; sin unidad verificable no hay precio (antes: «1200 GBP»).
-        close = None
-        listed = (
-            listing_price(Decimal(str(raw_close[0])), quote_currency=raw_close[2], company=comp)
-            if raw_close is not None
-            else None
-        )
-        if raw_close is not None and listed is not None:
-            close = (float(listed[0]), raw_close[1])
-            parts.append(f"cierre {num_es(close[0])} {listed[1]} ({_day(close[1])})")
-            parts_en.append(f"close {_num_en(close[0])} {listed[1]} ({_day_en(close[1])})")
-            row["price"] = close[0]
-        elif raw_close is not None:
+        priced = _priced_mos(comp, reading, closes.get(int(comp.id)))
+        value = priced["fair_value"]
+        if priced["price_state"] == "ok":
+            parts.append(f"cierre {num_es(priced['price'])} {priced['price_currency']} ({_day(priced['price_day'])})")
+            parts_en.append(f"close {_num_en(priced['price'])} {priced['price_currency']} ({_day_en(priced['price_day'])})")
+            row["price"] = priced["price"]
+        elif priced["price_state"] == "sin_unidad":
             parts.append("precio guardado sin unidad verificable")
             parts_en.append("saved price without a verifiable unit")
         else:
             parts.append("sin precio guardado")
             parts_en.append("no saved price")
-        fair_major = normalize_currency(currency)[0]
-        if close is not None and listed is not None and (fair_major is None or listed[1] != fair_major):
-            close_for_mos = None
-        else:
-            close_for_mos = close
         if value is not None:
             label = reading.get("label") or "valor justo"
-            parts.append(f"valor justo {num_es(value)} {normalize_currency(currency)[0] or currency} ({label})")
-            parts_en.append(f"fair value {_num_en(value)} {normalize_currency(currency)[0] or currency} ({_fair_label_en(reading)})")
+            parts.append(f"valor justo {num_es(value)} {normalize_currency(comp.currency)[0] or comp.currency} ({label})")
+            parts_en.append(f"fair value {_num_en(value)} {normalize_currency(comp.currency)[0] or comp.currency} ({_fair_label_en(reading)})")
             row["fair_value"] = value
         else:
             parts.append("sin valor justo (ni tesis publicada ni motor)")
             parts_en.append("no fair value (neither a published thesis nor the engine)")
-        mos = margin_of_safety(value, close_for_mos[0] if close_for_mos else None)
-        if mos is not None and value is not None and close_for_mos is not None:
-            ratio = value / close_for_mos[0]
-            if ratio > _MOS_SANE_RATIO or ratio < 1 / _MOS_SANE_RATIO:
-                parts.append("margen no calculado: posible desajuste de unidades o divisa entre precio y valor")
-                parts_en.append("margin not calculated: possible unit or currency mismatch between price and value")
-            else:
-                parts.append(f"margen de seguridad {pct_es(mos, signed=True)}")
-                parts_en.append(f"margin of safety {_pct_en(mos, signed=True)}")
-                row["mos"] = mos
+        if priced["mos"] is not None:
+            parts.append(f"margen de seguridad {pct_es(priced['mos'], signed=True)}")
+            parts_en.append(f"margin of safety {_pct_en(priced['mos'], signed=True)}")
+            row["mos"] = priced["mos"]
+        elif priced["mos_blocked"]:
+            parts.append("margen no calculado: posible desajuste de unidades o divisa entre precio y valor")
+            parts_en.append("margin not calculated: possible unit or currency mismatch between price and value")
         parts.append(dca)
         parts_en.append(dca_en)
         block.lines.append(", ".join(parts) + ".")
@@ -696,6 +760,8 @@ def _alerts_block(db: Session, tenant: int, now: datetime) -> ContextBlock:
             f"- {ticker}{_short(alert.title, 110)} (gravedad {alert.severity}, {when})."
         )
         block.lines_en.append(f"- {ticker}{_short(alert.title, 110)} (severity {alert.severity}, {when_en}).")
+        block.rows.append({"ticker": comp.ticker if comp is not None else None,
+                           "severity": alert.severity, "title": alert.title})
         if alert.alert_type in {"portfolio_data_review", "savings_plan_review"}:
             # These notices carry date/currency/weight-basis qualifiers. Titles
             # alone would hide the difference between a dated record and live data.
@@ -795,6 +861,368 @@ def _plan_block(db: Session, tenant: int) -> ContextBlock:
     return block
 
 
+def _candidate_line(
+    comp: Company, priced: dict, reading: dict, dca: str, *, suffix: str = ""
+) -> str:
+    """Línea de un candidato a «barato» con precio, valor justo y margen.
+
+    Misma forma que la watchlist para que la comprobación de atribución de
+    «lo más barato» la lea igual en los tres universos (watchlist, screener,
+    ProPicks): «- TICKER (Nombre), cierre X CUR (fecha), valor justo Y CUR
+    (etiqueta), margen de seguridad +Z %, nivel DCA …».
+    """
+    parts = [f"- {comp.ticker} ({_short(comp.name, 40)})"]
+    if priced["price_state"] == "ok":
+        parts.append(f"cierre {num_es(priced['price'])} {priced['price_currency']} ({_day(priced['price_day'])})")
+    elif priced["price_state"] == "sin_unidad":
+        parts.append("precio guardado sin unidad verificable")
+    else:
+        parts.append("sin precio guardado")
+    value = priced["fair_value"]
+    if value is not None:
+        label = reading.get("label") or "valor justo"
+        parts.append(f"valor justo {num_es(value)} {normalize_currency(comp.currency)[0] or comp.currency} ({label})")
+    else:
+        parts.append("sin valor justo (ni tesis publicada ni motor)")
+    if priced["mos"] is not None:
+        parts.append(f"margen de seguridad {pct_es(priced['mos'], signed=True)}")
+    elif priced["mos_blocked"]:
+        parts.append("margen no calculado: posible desajuste de unidades o divisa entre precio y valor")
+    parts.append(dca)
+    if suffix:
+        parts.append(suffix)
+    return ", ".join(parts) + "."
+
+
+def _screener_block(
+    db: Session, tenant: int, levels: dict[str, Any] | None, today: date
+) -> ContextBlock:
+    block = ContextBlock("screener")
+    screens = db.scalars(
+        select(SavedScreen)
+        .where(SavedScreen.tenant_id == tenant, SavedScreen.active.is_(True))
+        .order_by(SavedScreen.name)
+    ).all()
+    if not screens:
+        block.lines.append("- Sin pantallas guardadas activas.")
+        return block
+    matches = db.execute(
+        select(SavedScreenMatch, Company)
+        .join(Company, Company.id == SavedScreenMatch.company_id)
+        .where(
+            SavedScreenMatch.tenant_id == tenant,
+            SavedScreenMatch.active.is_(True),
+            SavedScreenMatch.saved_screen_id.in_([s.id for s in screens]),
+        )
+        .order_by(SavedScreenMatch.saved_screen_id, SavedScreenMatch.last_matched_at.desc())
+    ).all()
+    grouped: dict[int, list] = {}
+    for match, comp in matches:
+        grouped.setdefault(match.saved_screen_id, []).append((match, comp))
+    block.lines.append(f"- {len(screens)} pantallas guardadas activas con {len(matches)} valores en total.")
+    for screen in screens:
+        run = _day(screen.last_run_at) if screen.last_run_at else "sin pasada registrada"
+        block.lines.append(
+            f"- Pantalla «{screen.name}»: {len(grouped.get(screen.id, []))} valores (última pasada {run})."
+        )
+    if not matches:
+        return block
+    companies = {comp.id: comp for _, comp in matches}
+    fair = _fair_values(db, list(companies.values()), today)
+    closes = _latest_closes(db, list(companies))
+    by_screen = {screen.id: screen for screen in screens}
+    for match, comp in matches[:MAX_SCREENER_MATCHES]:
+        screen = by_screen[match.saved_screen_id]
+        dca, level = _dca_text(levels, comp.ticker, today)
+        priced = _priced_mos(comp, fair.get(int(comp.id)) or {}, closes.get(int(comp.id)))
+        block.lines.append(_candidate_line(
+            comp, priced, fair.get(int(comp.id)) or {}, dca, suffix=f"pantalla «{screen.name}»"
+        ))
+        block.rows.append({
+            "ticker": comp.ticker, "source": "screener", "screen": screen.name,
+            "mos": priced["mos"], "fair_value": priced["fair_value"], "price": priced["price"],
+            "dca_level": level,
+        })
+        block.sources.append(
+            _source("saved_screen_match", match.id, f"Screener {screen.name}: {comp.ticker}", "/screener")
+        )
+    if len(matches) > MAX_SCREENER_MATCHES:
+        block.lines.append(f"- Y {len(matches) - MAX_SCREENER_MATCHES} valores más en /screener.")
+    return block
+
+
+_IMPACT_ES = {"positive": "positivo", "negative": "negativo", "neutral": "neutro"}
+
+
+def _news_block(db: Session, tenant: int, today: date) -> ContextBlock:
+    block = ContextBlock("noticias")
+    held = db.scalars(
+        select(Position.company_id).where(Position.tenant_id == tenant, Position.quantity > 0)
+    ).all()
+    watched_symbols = db.scalars(select(WatchItem.symbol).where(WatchItem.tenant_id == tenant)).all()
+    watched = db.scalars(
+        select(Company.id).where(Company.ticker.in_([str(s).upper() for s in watched_symbols]))
+    ).all()
+    company_ids = sorted({int(i) for i in [*held, *watched]})
+    if not company_ids:
+        block.lines.append("- Sin empresas seguidas: no hay noticias que mostrar.")
+        return block
+    since = datetime.combine(today - timedelta(days=NEWS_WINDOW_DAYS), time.min, tzinfo=UTC)
+    events = db.scalars(
+        select(NewsEvent)
+        .where(
+            NewsEvent.tenant_id == tenant,
+            NewsEvent.company_id.in_(company_ids),
+            NewsEvent.date >= since,
+        )
+        .order_by(NewsEvent.date.desc(), NewsEvent.id.desc())
+        .limit(MAX_NEWS)
+    ).all()
+    if not events:
+        block.lines.append(
+            f"- Sin noticias en los últimos {NEWS_WINDOW_DAYS} días sobre tu cartera y tu watchlist."
+        )
+        return block
+    companies = {
+        c.id: c
+        for c in db.scalars(
+            select(Company).where(Company.id.in_([e.company_id for e in events if e.company_id]))
+        ).all()
+    }
+    block.lines.append(
+        f"- {len(events)} noticias recientes sobre tu cartera y tu watchlist "
+        f"(últimos {NEWS_WINDOW_DAYS} días)."
+    )
+    for event in events:
+        comp = companies.get(event.company_id) if event.company_id else None
+        ticker = comp.ticker if comp else "¿empresa?"
+        impact = _IMPACT_ES.get((event.impact_direction or "").lower(), event.impact_direction or "neutro")
+        detail = f"{event.source or 'sin fuente'}, {_day(event.date)}, impacto {impact}"
+        if event.materiality_score:
+            detail += f", materialidad {event.materiality_score}"
+        block.lines.append(f"- {ticker}: {_short(event.title, 110)} ({detail}).")
+        block.rows.append({
+            "ticker": ticker, "title": event.title, "impact": event.impact_direction,
+            "materiality": event.materiality_score, "date": event.date,
+        })
+        if comp is not None:
+            block.sources.append(
+                _source("news_event", event.id, f"Noticia {ticker}", f"/research/{ticker}")
+            )
+    return block
+
+
+def _tx_day(raw: Any) -> date | None:
+    """Fecha de una operación Form 4 (texto ISO en la tabla). Sin fecha legible, None."""
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    try:
+        return date.fromisoformat(str(raw)[:10])
+    except (ValueError, TypeError):
+        return None
+
+
+def _insider_block(db: Session, tenant: int, today: date) -> ContextBlock:
+    block = ContextBlock("insider")
+    held = db.scalars(
+        select(Company.ticker)
+        .join(Position, Position.company_id == Company.id)
+        .where(Position.tenant_id == tenant, Position.quantity > 0)
+    ).all()
+    watched = db.scalars(select(WatchItem.symbol).where(WatchItem.tenant_id == tenant)).all()
+    tickers = sorted({str(t).upper() for t in [*held, *watched]})
+    if not tickers:
+        block.lines.append("- Sin empresas seguidas: no hay insiders que mostrar.")
+        return block
+    cutoff = today - timedelta(days=INSIDER_WINDOW_DAYS)
+    stored = db.scalars(
+        select(InsiderTransaction)
+        .where(
+            InsiderTransaction.tenant_id == tenant,
+            InsiderTransaction.issuer_ticker.in_(tickers),
+            InsiderTransaction.code.in_(("P", "S")),
+            InsiderTransaction.is_derivative.is_(False),
+        )
+        .order_by(InsiderTransaction.tx_date.desc(), InsiderTransaction.id.desc())
+        .limit(200)
+    ).all()
+    # Solo mercado abierto con fecha legible dentro de la ventana: P+A es
+    # compra, S+D es venta; cualquier otro código no es una operación de
+    # mercado y no pondera. Los importes Form 4 son USD (SEC).
+    recent: list[tuple[InsiderTransaction, date, bool]] = []
+    for tx in stored:
+        day = _tx_day(tx.tx_date)
+        if day is None or day < cutoff or day > today:
+            continue
+        buy = (tx.code or "").upper() == "P" and (tx.acquired_disposed or "").upper() == "A"
+        sell = (tx.code or "").upper() == "S" and (tx.acquired_disposed or "").upper() == "D"
+        if buy or sell:
+            recent.append((tx, day, buy))
+    recent.sort(key=lambda item: item[1], reverse=True)
+    buys = sum(1 for _, _, buy in recent if buy)
+    sells = len(recent) - buys
+    if not recent:
+        block.lines.append(
+            f"- Sin compras ni ventas en mercado abierto de insiders en los últimos "
+            f"{INSIDER_WINDOW_DAYS} días (Form 4, SEC)."
+        )
+        return block
+    block.lines.append(
+        f"- {buys} compras y {sells} ventas en mercado abierto de insiders en los últimos "
+        f"{INSIDER_WINDOW_DAYS} días (Form 4, SEC)."
+    )
+    for tx, day, buy in recent[:MAX_INSIDER]:
+        shares = _f(tx.shares)
+        price = _f(tx.price)
+        value = _f(tx.value)
+        if value is None and shares is not None and price is not None:
+            value = shares * price
+        who = tx.insider or "insider sin nombre"
+        role = tx.officer_title or tx.role
+        head = f"- {tx.issuer_ticker}: {who}"
+        if role:
+            head += f" ({_short(role, 60)})"
+        qty = f"{num_es(shares, 0)} acciones" if shares is not None else "acciones sin cantidad registrada"
+        price_text = f" a {num_es(price)} USD" if price is not None else ""
+        total = f" ({num_es(value)} USD en total)" if value is not None else ""
+        plan = " [plan 10b5-1]" if tx.rule_10b5_1 else ""
+        block.lines.append(f"{head} {'compró' if buy else 'vendió'} {qty}{price_text}{total} ({_day(day)}){plan}.")
+        block.rows.append({
+            "ticker": tx.issuer_ticker, "insider": who, "buy": buy, "shares": shares,
+            "price": price, "value": value, "tx_date": day, "rule_10b5_1": bool(tx.rule_10b5_1),
+        })
+        block.sources.append(_source("insider_transaction", tx.id, f"Insider {tx.issuer_ticker}", "/insider"))
+    return block
+
+
+def _propicks_block(
+    db: Session, tenant: int, levels: dict[str, Any] | None, today: date
+) -> ContextBlock:
+    block = ContextBlock("propicks")
+    run = db.scalar(
+        select(ProPickRun)
+        .where(ProPickRun.tenant_id == tenant, ProPickRun.status == "completed")
+        .order_by(ProPickRun.as_of.desc(), ProPickRun.id.desc())
+    )
+    if run is None:
+        block.lines.append("- Sin pasadas de ProPicks guardadas.")
+        return block
+    candidates = db.execute(
+        select(ProPickCandidate, Company)
+        .join(Company, Company.id == ProPickCandidate.company_id)
+        .where(
+            ProPickCandidate.tenant_id == tenant,
+            ProPickCandidate.run_id == run.id,
+            ProPickCandidate.passed.is_(True),
+        )
+        .order_by(ProPickCandidate.rank.asc().nulls_last(), ProPickCandidate.score.desc())
+    ).all()
+    block.lines.append(
+        f"- Última pasada ProPicks ({_day(run.as_of)}): {len(candidates)} de {run.universe_size} "
+        f"valores superan el embudo (top {run.top_n})."
+    )
+    if not candidates:
+        block.lines.append("- Ningún valor supera el embudo en la última pasada.")
+        return block
+    companies = [comp for _, comp in candidates]
+    fair = _fair_values(db, companies, today)
+    closes = _latest_closes(db, [c.id for c in companies])
+    for cand, comp in candidates[:MAX_PROPICKS]:
+        dca, level = _dca_text(levels, comp.ticker, today)
+        priced = _priced_mos(comp, fair.get(int(comp.id)) or {}, closes.get(int(comp.id)))
+        score = _f(cand.score)
+        suffix = f"ProPicks #{cand.rank}" if cand.rank is not None else "ProPicks"
+        if score is not None:
+            suffix += f" (puntuación {num_es(score, 2)})"
+        block.lines.append(_candidate_line(comp, priced, fair.get(int(comp.id)) or {}, dca, suffix=suffix))
+        block.rows.append({
+            "ticker": comp.ticker, "source": "propicks", "rank": cand.rank, "score": score,
+            "mos": priced["mos"], "fair_value": priced["fair_value"], "price": priced["price"],
+            "dca_level": level,
+        })
+        block.sources.append(
+            _source("propick_candidate", cand.id, f"ProPicks {comp.ticker} #{cand.rank}", "/propicks")
+        )
+    if len(candidates) > MAX_PROPICKS:
+        block.lines.append(f"- Y {len(candidates) - MAX_PROPICKS} valores más en /propicks.")
+    return block
+
+
+_DIRECTION_ES = {"long": "largo", "short": "corto"}
+_HORIZON_ES = {"short": "corto plazo", "long": "largo plazo"}
+
+
+def _paper_block(db: Session, tenant: int, now: datetime) -> ContextBlock:
+    block = ContextBlock("paper")
+    rows = db.scalars(
+        select(PaperTrade)
+        .where(PaperTrade.tenant_id == tenant)
+        .order_by(PaperTrade.created_at.desc())
+    ).all()
+    if not rows:
+        block.lines.append("- Sin operaciones de paper-trading.")
+        return block
+    from app.services.paper_trading_service import trade_out
+
+    open_rows = [row for row in rows if row.status in {"pending", "open"}]
+    closed = [row for row in rows if row.status == "closed"]
+    header = f"- {len(open_rows)} abiertas y {len(closed)} cerradas (solo simulación: no es dinero real)."
+    realized: dict[str, float] = {}
+    for row in closed:
+        pnl = trade_out(row, now).get("realized_pnl")
+        if pnl is None:
+            continue
+        currency = row.currency or "¿divisa?"
+        realized[currency] = realized.get(currency, 0.0) + float(pnl)
+    if realized:
+        header += " Realizado: " + "; ".join(
+            money_es(total, currency, signed=True) for currency, total in sorted(realized.items())
+        ) + "."
+    block.lines.append(header)
+    for row in open_rows[:MAX_PAPER]:
+        out = trade_out(row, now)
+        direction = _DIRECTION_ES.get(row.direction, row.direction)
+        horizon = _HORIZON_ES.get(row.horizon, row.horizon)
+        conviction = _f(row.conviction)
+        head = f"- {row.ticker} {direction}, horizonte {horizon}"
+        if conviction is not None:
+            head += f", convicción {pct_es(conviction)}"
+        currency = row.proposal_currency if row.proposal_currency_known else (row.currency or "¿divisa?")
+        parts = [head]
+        entry = _f(row.proposed_entry)
+        if entry is not None:
+            parts.append(f"entrada propuesta {num_es(entry)} {currency}")
+        executed = _f(row.entry_price)
+        if executed is not None:
+            parts.append(f"ejecutada a {num_es(executed)} {row.currency or currency} ({_day(row.entry_at)})")
+        else:
+            parts.append("pendiente de ejecución")
+        mark = out.get("mark_price")
+        if mark is not None:
+            parts.append(f"marca {num_es(float(mark))} {row.currency or currency} ({_day(row.mark_at)})")
+        else:
+            parts.append("sin marca reciente")
+        pnl = out.get("unrealized_pnl")
+        if pnl is not None:
+            parts.append(f"P&L no realizado {money_es(float(pnl), row.currency or currency, signed=True)}")
+        else:
+            parts.append("P&L no realizado sin dato")
+        block.lines.append(", ".join(parts) + ".")
+        block.rows.append({
+            "ticker": row.ticker, "direction": row.direction, "status": row.status,
+            "entry": executed if executed is not None else entry,
+            "mark": float(mark) if mark is not None else None,
+            "unrealized_pnl": float(pnl) if pnl is not None else None,
+            "currency": row.currency, "conviction": conviction,
+        })
+        block.sources.append(_source("paper_trade", row.id, f"Paper {row.ticker}", "/paper-trading"))
+    if len(open_rows) > MAX_PAPER:
+        block.lines.append(f"- Y {len(open_rows) - MAX_PAPER} operaciones abiertas más en /paper-trading.")
+    return block
+
+
 _FISCAL_LABELS_EN = {
     "total_dividends_base": "gross dividends",
     "total_withholding_base": "withholding at source",
@@ -804,12 +1232,69 @@ _FISCAL_LABELS_EN = {
 }
 
 
+def _fiscal_detail(report: dict, base: str, *, english: bool = False) -> list[str]:
+    """Detalle por empresa del informe fiscal: dividendos y ventas realizadas.
+
+    Solo cifras del informe (persistido o calculado al vuelo): un importe
+    sin dato fiable (None) no se lista, se omite, nunca se rellena. El
+    informe desactualizado o sin guardar se dice, no se esconde.
+    """
+    out: list[str] = []
+    dividends = [d for d in (report.get("dividends") or []) if isinstance(d, dict)]
+    top_div = sorted(
+        (d for d in dividends if _f(d.get("dividends_base")) is not None),
+        key=lambda d: _f(d["dividends_base"]) or 0.0,
+        reverse=True,
+    )[:MAX_FISCAL_ROWS]
+    if top_div:
+        items = []
+        for d in top_div:
+            text = f"{d.get('ticker') or '?'} {money_es(_f(d['dividends_base']) or 0.0, base)}"
+            withholding = _f(d.get("withholding_base"))
+            if withholding:
+                text += f" (retenido {money_es(withholding, base)})"
+            items.append(text)
+        out.append(("- Dividends by company: " if english else "- Dividendos por empresa: ")
+                   + "; ".join(items) + ".")
+    realized = [r for r in (report.get("realized") or []) if isinstance(r, dict)]
+    top_real = sorted(
+        (r for r in realized if _f(r.get("gain_base")) is not None),
+        key=lambda r: abs(_f(r["gain_base"]) or 0.0),
+        reverse=True,
+    )[:MAX_FISCAL_ROWS]
+    if top_real:
+        items = []
+        for r in top_real:
+            gain = _f(r["gain_base"]) or 0.0
+            text = f"{r.get('ticker') or '?'} {money_es(gain, base, signed=True)}"
+            blocked = _f(r.get("blocked_loss_base"))
+            if blocked:
+                text += (f" (blocked loss {money_es(blocked, base)})" if english
+                         else f" (pérdida bloqueada {money_es(blocked, base)})")
+            if r.get("wash_sale_window_open"):
+                text += " (wash-sale window open)" if english else " (ventana de recompra abierta)"
+            items.append(text)
+        out.append(("- Realized sales by company: " if english else "- Ventas realizadas por empresa: ")
+                   + "; ".join(items) + ".")
+    versioning = report.get("versioning") or {}
+    if versioning.get("stale"):
+        out.append("- Tax report out of date: the data changed since it was saved; regenerate it in /taxes."
+                   if english else
+                   "- Informe desactualizado: los datos han cambiado desde que se guardó; "
+                   "conviene regenerarlo en /taxes.")
+    if "persisted" in report and not report.get("persisted"):
+        out.append("- Draft calculated just now, not saved in /taxes." if english else
+                   "- Borrador calculado ahora, sin guardar en /taxes.")
+    return out
+
+
 def _fiscal_block(db: Session, year: int, *, english: bool = False) -> ContextBlock:
     block = ContextBlock("fiscal")
     try:
         from app.services.tax_report_service import TaxReportService
 
-        summary = (TaxReportService().get_report(db, year) or {}).get("summary") or {}
+        report = TaxReportService().get_report(db, year) or {}
+        summary = report.get("summary") or {}
     except Exception:  # noqa: BLE001 - el resumen fiscal nunca rompe el chat
         db.rollback()
         block.lines.append(
@@ -825,6 +1310,7 @@ def _fiscal_block(db: Session, year: int, *, english: bool = False) -> ContextBl
             value = _f(summary.get(key))
             parts_en.append(f"{label} {value:,.2f} {base}" if value is not None else f"{label}: no reliable data")
         block.lines.append(f"- Tax year {year}: " + "; ".join(parts_en) + ". Draft, not tax advice.")
+        block.lines.extend(_fiscal_detail(report, base, english=True))
         block.sources.append(_source("tax_report", year, f"Tax report {year}", "/taxes"))
         return block
     labels = (
@@ -839,6 +1325,7 @@ def _fiscal_block(db: Session, year: int, *, english: bool = False) -> ContextBl
         value = _f(summary.get(key))
         parts.append(f"{label} {money_es(value, base)}" if value is not None else f"{label}: sin dato fiable")
     block.lines.append(f"- Ejercicio {year}: " + "; ".join(parts) + ". Borrador, no asesoría fiscal.")
+    block.lines.extend(_fiscal_detail(report, base))
     block.sources.append(_source("tax_report", year, f"Informe fiscal {year}", "/taxes"))
     return block
 
@@ -864,13 +1351,51 @@ def build_user_context(
     wanted = [key for key in (sections or DEFAULT_SECTIONS) if key in SECTIONS]
     blocks: dict[str, ContextBlock] = {}
     levels: dict[str, Any] | None = None
-    if "cartera" in wanted or "watchlist" in wanted:
+    if "cartera" in wanted or "watchlist" in wanted or "screener" in wanted or "propicks" in wanted or "paper" in wanted:
         held = db.scalars(
             select(Company.ticker).join(Position, Position.company_id == Company.id)
             .where(Position.tenant_id == tenant, Position.quantity > 0)
         ).all()
         watched = db.scalars(select(WatchItem.symbol).where(WatchItem.tenant_id == tenant)).all()
         symbols = sorted({str(s).upper() for s in [*held, *watched]})
+        # El nivel DCA también se lee para los universos nuevos (screener,
+        # ProPicks, paper): sin él, sus líneas dirían «sin nivel DCA» aunque
+        # el motor ya lo haya evaluado. Si esa lectura falla, se degrada a
+        # los símbolos de cartera/watchlist, nunca se rompe el contexto.
+        if "screener" in wanted or "propicks" in wanted or "paper" in wanted:
+            try:
+                extra_ids = db.scalars(
+                    select(SavedScreenMatch.company_id).where(
+                        SavedScreenMatch.tenant_id == tenant, SavedScreenMatch.active.is_(True)
+                    )
+                ).all()
+                run_id = db.scalar(
+                    select(ProPickRun.id)
+                    .where(ProPickRun.tenant_id == tenant, ProPickRun.status == "completed")
+                    .order_by(ProPickRun.as_of.desc(), ProPickRun.id.desc())
+                )
+                if run_id is not None:
+                    extra_ids = [
+                        *extra_ids,
+                        *db.scalars(
+                            select(ProPickCandidate.company_id).where(
+                                ProPickCandidate.tenant_id == tenant,
+                                ProPickCandidate.run_id == run_id,
+                                ProPickCandidate.passed.is_(True),
+                            )
+                        ).all(),
+                    ]
+                extra_tickers = db.scalars(
+                    select(Company.ticker).where(Company.id.in_([int(i) for i in extra_ids]))
+                ).all() if extra_ids else []
+                paper_tickers = db.scalars(
+                    select(PaperTrade.ticker).where(
+                        PaperTrade.tenant_id == tenant, PaperTrade.status.in_(["pending", "open"])
+                    )
+                ).all()
+                symbols = sorted({*symbols, *(str(s).upper() for s in [*extra_tickers, *paper_tickers])})
+            except SQLAlchemyError:
+                db.rollback()
         levels = (dca_reader or default_dca_reader)(db, tenant, symbols)
     builders: dict[str, Callable[[], ContextBlock]] = {
         "cartera": lambda: _portfolio_block(db, tenant, levels, today),
@@ -879,6 +1404,11 @@ def build_user_context(
         "avisos": lambda: _alerts_block(db, tenant, now),
         "diario": lambda: _journal_block(db, tenant),
         "plan": lambda: _plan_block(db, tenant),
+        "screener": lambda: _screener_block(db, tenant, levels, today),
+        "noticias": lambda: _news_block(db, tenant, today),
+        "insider": lambda: _insider_block(db, tenant, today),
+        "propicks": lambda: _propicks_block(db, tenant, levels, today),
+        "paper": lambda: _paper_block(db, tenant, now),
         "fiscal": lambda: (
             _fiscal_block(db, fiscal_year or (today.year - 1), english=True) if english
             else _fiscal_block(db, fiscal_year or (today.year - 1))

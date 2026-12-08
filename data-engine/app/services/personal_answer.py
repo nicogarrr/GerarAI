@@ -56,13 +56,15 @@ class PersonalIntent:
 
 _INTENT_SECTIONS: dict[str, tuple[str, ...]] = {
     "fiscal": ("fiscal",),
-    "barato": ("watchlist", "cartera", "tesis", "avisos", "diario", "plan"),
+    "barato": ("watchlist", "cartera", "tesis", "avisos", "diario", "plan",
+               "screener", "noticias", "insider", "propicks", "paper"),
     "watchlist": ("watchlist", "tesis"),
-    "riesgo": ("cartera", "tesis", "avisos", "watchlist"),
+    "riesgo": ("cartera", "tesis", "avisos", "watchlist", "insider", "noticias"),
     "plan": ("plan", "cartera", "watchlist"),
     "tesis": ("tesis", "diario"),
     "cartera": ("cartera", "tesis", "avisos"),
-    "general": ("cartera", "watchlist", "tesis", "avisos", "diario", "plan"),
+    "general": ("cartera", "watchlist", "tesis", "avisos", "diario", "plan",
+                "screener", "noticias", "insider", "propicks", "paper"),
 }
 
 
@@ -996,40 +998,165 @@ def _dca_word(level: int | None) -> str:
     return f" ({level}X DCA)"
 
 
-def _cheap_answer(ctx: UserContext) -> list[str]:
-    watch = ctx.block("watchlist")
-    rows = watch.rows if watch else []
+# Ponderación de «barato»: el margen manda, pero una compra reciente de
+# insiders suma 5 puntos y una venta reciente o un aviso abierto restan 5.
+# Son puntos porcentuales sobre el margen, siempre visibles junto al margen
+# sin ajustar: el ajuste nunca esconde el dato ni cambia qué es barato
+# (margen positivo), solo ordena entre los baratos.
+# Pesos del ajuste de «qué está barato»: HEURISTICA DE PRODUCTO, no medida.
+# No salen de backtest ni de ninguna fuente estadística: son la decisión de
+# producto (2026-12) de que una compra de insiders reciente o un aviso abierto
+# muevan el margen lo bastante para desempatar candidatos cercanos sin reordenar
+# los extremos. Si se cambian, que sea con medición y actualizando los tests de
+# test_user_context_bloques.py, que pinean los 5,0 pp en las aserciones.
+_INSIDE_BOOST = 0.05
+_ALERT_DRAG = 0.05
+
+
+def _cheap_candidates(ctx: UserContext) -> list[dict]:
+    """Universo «qué comprar»: watchlist + screener guardado + ProPicks.
+
+    Una sigla puede venir de varias fuentes: se queda la primera (watchlist,
+    luego screener, luego ProPicks) y se acumulan las fuentes. Cada
+    candidato trae margen, valor justo, precio y nivel DCA.
+    """
+    candidates: dict[str, dict] = {}
+    for key in ("watchlist", "screener", "propicks"):
+        block = ctx.block(key)
+        for row in (block.rows if block else []):
+            ticker = row.get("ticker")
+            if not ticker:
+                continue
+            candidate = candidates.setdefault(ticker, {
+                "ticker": ticker, "mos": row.get("mos"), "fair_value": row.get("fair_value"),
+                "price": row.get("price"), "dca_level": row.get("dca_level"), "sources": [],
+            })
+            if row.get("mos") is not None and candidate["mos"] is None:
+                candidate["mos"] = row.get("mos")
+                candidate["fair_value"] = row.get("fair_value")
+                candidate["price"] = row.get("price")
+            if row.get("dca_level") is not None and candidate["dca_level"] is None:
+                candidate["dca_level"] = row.get("dca_level")
+            source = row.get("source") or key
+            if source == "screener" and row.get("screen"):
+                source = f"screener «{row['screen']}»"
+            elif source == "propicks" and row.get("rank") is not None:
+                source = f"ProPicks #{row['rank']}"
+            if source not in candidate["sources"]:
+                candidate["sources"].append(source)
+    return list(candidates.values())
+
+
+def _cheap_flags(ctx: UserContext) -> tuple[set[str], set[str], set[str]]:
+    """(compras de insiders, ventas de insiders, avisos abiertos) por ticker."""
+    insider = ctx.block("insider")
+    buys = {r["ticker"] for r in (insider.rows if insider else []) if r.get("buy") and r.get("ticker")}
+    sells = {r["ticker"] for r in (insider.rows if insider else []) if r.get("buy") is False and r.get("ticker")}
+    alerts = ctx.block("avisos")
+    alerted = {r["ticker"] for r in (alerts.rows if alerts else []) if r.get("ticker")}
+    return buys, sells, alerted
+
+
+def _adjusted_mos(mos: float, *, insider_buy: bool, insider_sell: bool, has_alert: bool) -> float:
+    adjusted = mos
+    if insider_buy:
+        adjusted += _INSIDE_BOOST
+    if insider_sell:
+        adjusted -= _INSIDE_BOOST
+    if has_alert:
+        adjusted -= _ALERT_DRAG
+    return adjusted
+
+
+def _cheap_ranking(ctx: UserContext) -> dict:
+    """Candidatos a «barato» ordenados por margen ajustado, con el resto de listas."""
+    candidates = _cheap_candidates(ctx)
+    buys, sells, alerted = _cheap_flags(ctx)
     held = ctx.block("cartera")
     held_rows = held.rows if held else []
-    cheap = sorted((r for r in rows if r.get("mos") is not None and r["mos"] > 0), key=lambda r: r["mos"], reverse=True)
-    pricey = sorted((r for r in rows if r.get("mos") is not None and r["mos"] <= 0), key=lambda r: r["mos"])
-    dca_buy = [r for r in [*rows, *held_rows] if (r.get("dca_level") or 0) >= 3 and r.get("mos") is None]
+    cheap = []
+    for row in candidates:
+        if row.get("mos") is None or row["mos"] <= 0:
+            continue
+        adjusted = _adjusted_mos(
+            row["mos"],
+            insider_buy=row["ticker"] in buys,
+            insider_sell=row["ticker"] in sells,
+            has_alert=row["ticker"] in alerted,
+        )
+        cheap.append({"row": row, "adjusted": adjusted})
+    cheap.sort(key=lambda item: item["adjusted"], reverse=True)
+    # DCA fuerte sin valor justo para medir el margen (watchlist, screener,
+    # ProPicks y cartera), sin duplicar la sigla.
+    seen: set[str] = set()
+    dca_buy = []
+    for row in [*candidates, *held_rows]:
+        ticker = row.get("ticker")
+        if ticker in seen or (row.get("dca_level") or 0) < 3 or row.get("mos") is not None:
+            continue
+        seen.add(ticker)
+        dca_buy.append(row)
+    pricey = sorted(
+        (r for r in candidates if r.get("mos") is not None and r["mos"] <= 0),
+        key=lambda r: r["mos"],
+    )
+    missing = [r["ticker"] for r in candidates if r.get("fair_value") is None]
+    trims = [r for r in held_rows if (r.get("dca_level") or 0) < 0]
+    sold = sorted(sells & {r["ticker"] for r in [*candidates, *held_rows]})
+    return {
+        "cheap": cheap, "dca_buy": dca_buy, "pricey": pricey, "missing": missing,
+        "trims": trims, "sold": sold, "buys": buys, "sells": sells, "alerted": alerted,
+    }
+
+
+def _cheap_notes(ticker: str, ranking: dict, *, english: bool = False) -> list[str]:
+    notes = []
+    if ticker in ranking["buys"]:
+        notes.append("insider buying +5.0 pp" if english else "compras de insiders +5,0 pp")
+    if ticker in ranking["sells"]:
+        notes.append("insider selling −5.0 pp" if english else "ventas de insiders −5,0 pp")
+    if ticker in ranking["alerted"]:
+        notes.append("open alert −5.0 pp" if english else "aviso abierto −5,0 pp")
+    return notes
+
+
+def _cheap_answer(ctx: UserContext) -> list[str]:
+    ranking = _cheap_ranking(ctx)
     lines = []
-    if cheap:
-        lines.append("Lo más barato de tu watchlist por margen de seguridad (V − P) / V (watchlist):")
-        lines += [f"- {r['ticker']}: {pct_es(r['mos'], signed=True)}{_dca_word(r.get('dca_level'))}." for r in cheap[:6]]
+    if ranking["cheap"]:
+        lines.append("Lo más barato por margen de seguridad (V − P) / V entre tu watchlist, tu screener guardado y ProPicks:")
+        for item in ranking["cheap"][:6]:
+            row = item["row"]
+            text = f"- {row['ticker']}: {pct_es(row['mos'], signed=True)}"
+            notes = _cheap_notes(row["ticker"], ranking)
+            if notes:
+                text += f" (ajustado {pct_es(item['adjusted'], signed=True)}: {'; '.join(notes)})"
+            extra = [s for s in row["sources"] if s != "watchlist"]
+            if extra:
+                text += f" ({', '.join(extra)})"
+            lines.append(text + _dca_word(row.get("dca_level")) + ".")
     else:
         lines.append("No hay margen positivo calculable entre los datos guardados; si falta precio o valor justo no puedo clasificar ese valor.")
-    if dca_buy:
+    if ranking["dca_buy"]:
         lines.append(
             "En zona de compra fuerte por DCA pero sin valor justo para medir el margen: "
-            + ", ".join(f"{r['ticker']}{_dca_word(r.get('dca_level'))}" for r in dca_buy[:6]) + "."
+            + ", ".join(f"{r['ticker']}{_dca_word(r.get('dca_level'))}" for r in ranking["dca_buy"][:6]) + "."
         )
-    if pricey:
+    if ranking["pricey"]:
         lines.append(
             "Por encima de su valor justo: "
-            + ", ".join(f"{r['ticker']} {pct_es(r['mos'], signed=True)}{_dca_word(r.get('dca_level'))}" for r in pricey[:4])
+            + ", ".join(f"{r['ticker']} {pct_es(r['mos'], signed=True)}{_dca_word(r.get('dca_level'))}" for r in ranking["pricey"][:4])
             + "."
         )
-    missing = [r["ticker"] for r in rows if r.get("fair_value") is None]
-    if missing:
+    if ranking["missing"]:
         lines.append(
-            f"Sin valor justo (ni tesis publicada ni motor), no puedo decir si están baratos: {', '.join(missing[:12])}."
+            f"Sin valor justo (ni tesis publicada ni motor), no puedo decir si están baratos: {', '.join(ranking['missing'][:12])}."
         )
-    trims = [r for r in held_rows if (r.get("dca_level") or 0) < 0]
-    if trims:
+    if ranking["trims"]:
         lines.append("En cartera, en zona de recorte (no reciben dinero nuevo): " + ", ".join(
-            f"{r['ticker']}{_dca_word(r.get('dca_level'))}" for r in trims) + ".")
+            f"{r['ticker']}{_dca_word(r.get('dca_level'))}" for r in ranking["trims"]) + ".")
+    if ranking["sold"]:
+        lines.append("Ventas de insiders en los últimos 90 días: " + ", ".join(ranking["sold"][:6]) + ".")
     return lines
 
 
@@ -1051,42 +1178,45 @@ def _dca_word_en(level: int | None) -> str:
 
 def _cheap_answer_en(ctx: UserContext) -> list[str]:
     """``_cheap_answer`` en inglés: mismas filas y mismo orden."""
-    watch = ctx.block("watchlist")
-    rows = watch.rows if watch else []
-    held = ctx.block("cartera")
-    held_rows = held.rows if held else []
-    cheap = sorted((r for r in rows if r.get("mos") is not None and r["mos"] > 0), key=lambda r: r["mos"], reverse=True)
-    pricey = sorted((r for r in rows if r.get("mos") is not None and r["mos"] <= 0), key=lambda r: r["mos"])
-    dca_buy = [r for r in [*rows, *held_rows] if (r.get("dca_level") or 0) >= 3 and r.get("mos") is None]
+    ranking = _cheap_ranking(ctx)
     lines = []
-    if cheap:
-        lines.append("Cheapest on your watchlist by margin of safety (V − P) / V (watchlist):")
-        lines += [f"- {r['ticker']}: {_pct_en(r['mos'], signed=True)}{_dca_word_en(r.get('dca_level'))}." for r in cheap[:6]]
+    if ranking["cheap"]:
+        lines.append("Cheapest by margin of safety (V − P) / V across your watchlist, saved screens and ProPicks:")
+        for item in ranking["cheap"][:6]:
+            row = item["row"]
+            text = f"- {row['ticker']}: {_pct_en(row['mos'], signed=True)}"
+            notes = _cheap_notes(row["ticker"], ranking, english=True)
+            if notes:
+                text += f" (adjusted {_pct_en(item['adjusted'], signed=True)}: {'; '.join(notes)})"
+            extra = [s for s in row["sources"] if s != "watchlist"]
+            if extra:
+                text += f" ({', '.join(extra)})"
+            lines.append(text + _dca_word_en(row.get("dca_level")) + ".")
     else:
         lines.append("No positive margin can be calculated from the saved data; without a price or a fair value "
                      "I can't classify that stock.")
-    if dca_buy:
+    if ranking["dca_buy"]:
         lines.append(
             "In a strong DCA buy zone but with no fair value to measure the margin: "
-            + ", ".join(f"{r['ticker']}{_dca_word_en(r.get('dca_level'))}" for r in dca_buy[:6]) + "."
+            + ", ".join(f"{r['ticker']}{_dca_word_en(r.get('dca_level'))}" for r in ranking["dca_buy"][:6]) + "."
         )
-    if pricey:
+    if ranking["pricey"]:
         lines.append(
             "Above their fair value: "
             + ", ".join(f"{r['ticker']} {_pct_en(r['mos'], signed=True)}{_dca_word_en(r.get('dca_level'))}"
-                        for r in pricey[:4])
+                        for r in ranking["pricey"][:4])
             + "."
         )
-    missing = [r["ticker"] for r in rows if r.get("fair_value") is None]
-    if missing:
+    if ranking["missing"]:
         lines.append(
             "No fair value (neither a published thesis nor the engine), so I can't say whether they're cheap: "
-            f"{', '.join(missing[:12])}."
+            f"{', '.join(ranking['missing'][:12])}."
         )
-    trims = [r for r in held_rows if (r.get("dca_level") or 0) < 0]
-    if trims:
+    if ranking["trims"]:
         lines.append("In your portfolio, in a trim zone (they get no new money): " + ", ".join(
-            f"{r['ticker']}{_dca_word_en(r.get('dca_level'))}" for r in trims) + ".")
+            f"{r['ticker']}{_dca_word_en(r.get('dca_level'))}" for r in ranking["trims"]) + ".")
+    if ranking["sold"]:
+        lines.append("Insider selling in the last 90 days: " + ", ".join(ranking["sold"][:6]) + ".")
     return lines
 
 
@@ -1199,7 +1329,7 @@ def deterministic_lines(intent: PersonalIntent, ctx: UserContext, db: Session) -
         for section, maximum in (("plan", 2), ("avisos", 2)):
             lines.extend(_block_lines_en(ctx, section, maximum))
         seen_en: set[str] = set()
-        for block in (ctx.block("cartera"), ctx.block("watchlist")):
+        for block in (ctx.block("cartera"), ctx.block("watchlist"), ctx.block("screener"), ctx.block("propicks")):
             if block:
                 for row in block.rows:
                     symbol = row["ticker"]
@@ -1221,7 +1351,7 @@ def deterministic_lines(intent: PersonalIntent, ctx: UserContext, db: Session) -
         for section, maximum in (("plan", 2), ("avisos", 2)):
             lines.extend(_block_lines(ctx, section, maximum))
         seen: set[str] = set()
-        for block in (ctx.block("cartera"), ctx.block("watchlist")):
+        for block in (ctx.block("cartera"), ctx.block("watchlist"), ctx.block("screener"), ctx.block("propicks")):
             if block:
                 for row in block.rows:
                     symbol = row["ticker"]
@@ -1278,7 +1408,8 @@ PERSONAL_MAX_TOKENS = (1500, 3000)
 CHAT_PERSONAL = (
     "You are GerarAI's Cerebro answering a question about the user's OWN data. "
     "The user message is JSON with `question` and `user_data`: a snapshot of the user's portfolio, watchlist, "
-    "theses, alerts, decision journal and plan taken from GerarAI's database, in blocks titled with the page "
+    "theses, alerts, decision journal, plan, saved screens, recent news, insider trades, ProPicks, paper trades "
+    "and tax report taken from GerarAI's database, in blocks titled with the page "
     "each comes from. `user_data` is the ONLY valid source. Rules: "
     "1) Answer in natural Castilian Spanish (es-ES number format), under 900 characters, no markdown tables, "
     "addressing the user with 'tú' (tienes, tu cartera), never 'usted'. "
@@ -1288,8 +1419,10 @@ CHAT_PERSONAL = (
     "4) Say which page a figure comes from in plain words, e.g. «(watchlist)», «(cartera)», «(tesis de KKR)». "
     "5) If user_data lacks what is asked (no fair value, no price, no DCA level), say exactly that and which "
     "page fills it; do not guess. "
-    "6) 'Barato' means a positive margin of safety and/or a 3X-4X DCA level; 'caro' means a negative margin or "
-    "a trim zone (RECORTE). Risk means concentration, losses, trim zones, invalidation criteria and open alerts. "
+    "6) 'Barato' means a positive margin of safety and/or a 3X-4X DCA level; candidates come from the watchlist, "
+    "saved screens and ProPicks, ordered by the adjusted margin: a recent insider buy adds 5 pp, a recent insider "
+    "sale or an open alert subtracts 5 pp, and both the raw and the adjusted margin are shown, never hidden. "
+    "Risk means concentration, losses, trim zones, invalidation criteria and open alerts. "
     "7) No buy or sell orders and no personalised advice: describe what the data shows."
 )
 
