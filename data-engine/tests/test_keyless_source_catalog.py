@@ -113,3 +113,19 @@ def test_atribuciones_condicionadas_pineadas() -> None:
     assert por_id["cnmv"].atribucion_obligatoria == "condicional"
     assert por_id["amf_vad"].atribucion_obligatoria == "si"
     assert "copyright" in por_id["amf_vad"].license_note
+
+
+def test_default_visible_en_app_es_true_y_solo_stooq_yahoo_lo_apagan() -> None:
+    """Fija el default del campo y el conjunto exacto de fichas ocultas.
+
+    Si alguien cambia el default a False, o apaga otra ficha sin declararlo,
+    el catalogo visible cambia sin que ningun test lo note.
+    """
+    import dataclasses
+
+    from app.services.macro_source_registry import KeylessSourceSpec
+
+    campo = next(f for f in dataclasses.fields(KeylessSourceSpec) if f.name == "visible_en_app")
+    assert campo.default is True
+    ocultas = {f.id for f in KEYLESS_DATA_SOURCES if not f.visible_en_app}
+    assert ocultas == {"stooq", "yahoo"}
