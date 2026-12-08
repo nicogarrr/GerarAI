@@ -100,8 +100,8 @@ def _fmt_day(value, en: bool) -> str:
 
 
 def _verification_tag(note: AnalystNote, en: bool) -> str:
-    if note.verification == "rumor_no_verificado":
-        return " [unverified rumour]" if en else " [rumor no verificado]"
+    # Los rumores se enmarcan en _line (etiqueta inline); aquí solo quedan
+    # los fragmentos, que sí siguen el formato normal de la nota.
     if note.verification == "fragmento":
         return " [fragment, full quote not verified]" if en else " [fragmento, sin cita completa verificada]"
     return ""
