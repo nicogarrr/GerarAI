@@ -1,12 +1,34 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { readAnalystHistory, readAnalystTargets } from '@/lib/actions/analyst-panels.actions';
 import { AnalystTargetsView } from './AnalystTargetsView';
 import { AnalystHistorySkeleton, AnalystHistoryView } from './AnalystHistoryView';
 import type { AnalystTargets } from '@/lib/research/analyst-targets';
+import type { AnalystHistory } from '@/lib/research/analyst-history';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { useT } from '@/lib/i18n/client';
+
+// Cada panel lee su route handler GET propio: las server actions de un
+// cliente se ejecutan EN SERIE (medido en prod 8-dic-2026: 7245ms + 1713ms
+// frío en /research/KO) y con fetch paralelos cada panel pinta en cuanto
+// llega. Mismo contrato {data, error} que app/api/home/* y null honesto
+// (nunca un dato inventado) cuando la sección no está disponible.
+async function readSection<T>(url: string, timeoutMs: number): Promise<T | null> {
+    try {
+        const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
+        if (!response.ok) return null;
+        const body = (await response.json()) as { data?: T | null } | null;
+        return body?.data ?? null;
+    } catch {
+        return null;
+    }
+}
+
+// Un peldaño por encima del presupuesto del motor (14s/25s en lib/research/*).
+const readAnalystTargets = (symbol: string) =>
+    readSection<AnalystTargets>(`/api/companies/${encodeURIComponent(symbol)}/analyst-targets`, 16000);
+const readAnalystHistory = (symbol: string) =>
+    readSection<AnalystHistory>(`/api/companies/${encodeURIComponent(symbol)}/analyst-history`, 27000);
 
 function usePanel<T>(symbol: string, read: (symbol: string) => Promise<T | null>, initial?: Promise<T | null>) {
     const [loaded, setLoaded] = useState<{ symbol: string; value: T | null } | null>(null);
