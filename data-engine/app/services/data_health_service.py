@@ -77,7 +77,9 @@ RSS_FEED_CONNECTOR = "rss"
 CHAT_FORM4_CONNECTOR = "sec_form4_chat"
 # Caché del sector no oficial (unofficial_sector.CONNECTOR): una fila por empresa, no es una fuente de ingesta.
 UNOFFICIAL_SECTOR_CONNECTOR = "sector-no-oficial"
-
+# Snapshot OHLC por valor pedido en el chat (brain_candles_tool): una marca
+# por compania; se agrega en una linea como el backfill SEC.
+CANDLES_CHAT_CONNECTOR = "yfinance_candles_chat"
 
 
 # Fuentes excluidas del panel (no son ingesta real). Lista fija de codigo:
@@ -246,7 +248,8 @@ def inventory(
                        "status": "degraded" if state.consecutive_errors else "observed" if state.last_success_at else "empty",
                        "errors": state.consecutive_errors} for state in states
                       if state.connector not in (SEC_BACKFILL_CONNECTOR, RSS_FEED_CONNECTOR,
-                                                 UNOFFICIAL_SECTOR_CONNECTOR, CHAT_FORM4_CONNECTOR)]
+                                                 UNOFFICIAL_SECTOR_CONNECTOR, CHAT_FORM4_CONNECTOR,
+                                                 CANDLES_CHAT_CONNECTOR)]
         rss = [state for state in states if state.connector == RSS_FEED_CONNECTOR]
         if rss:
             ok = sum(1 for s in rss if s.last_success_at and not s.consecutive_errors)
@@ -323,6 +326,33 @@ def inventory(
                     "last_success": last_success.isoformat() if last_success else None,
                     "last_attempt": last_attempt.isoformat() if last_attempt else None,
                     "status": status,
+                    "errors": counts["error"],
+                }
+            )
+        candles = [state for state in states if state.connector == CANDLES_CHAT_CONNECTOR]
+        if candles:
+            # Mismo motivo que el backfill SEC: una marca por valor pedido en
+            # el chat; se agrega en una linea con contadores por desenlace
+            # (metadata.outcome: ok / error / timeout; timeout cuenta error).
+            counts = {"ok": 0, "error": 0}
+            for state in candles:
+                if (state.metadata_ or {}).get("outcome") == "ok":
+                    counts["ok"] += 1
+                else:
+                    counts["error"] += 1
+            attempts = [stamp for s in candles if (stamp := utc(s.last_started_at)) is not None]
+            successes = [stamp for s in candles if (stamp := utc(s.last_success_at)) is not None]
+            last_attempt = max(attempts, default=None)
+            last_success = max(successes, default=None)
+            connectors.append(
+                {
+                    "source": (
+                        f"{CANDLES_CHAT_CONNECTOR} · {len(candles)} valores "
+                        f"(ok {counts['ok']} · error {counts['error']})"
+                    ),
+                    "last_success": last_success.isoformat() if last_success else None,
+                    "last_attempt": last_attempt.isoformat() if last_attempt else None,
+                    "status": "degraded" if counts["error"] else "observed" if counts["ok"] else "empty",
                     "errors": counts["error"],
                 }
             )

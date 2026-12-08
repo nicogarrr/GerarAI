@@ -352,3 +352,49 @@ def test_chat_form4_aggregate_observed_con_solo_no_cik(db):
     db.commit()
     row = [r for r in inventory(db)["connectors"] if r["source"].startswith("sec_form4_chat")][0]
     assert row["status"] == "observed" and row["errors"] == 0 and "no SEC 1" in row["source"]
+
+
+def test_candles_chat_states_aggregate_into_one_line(db):
+    """Mismo motivo que el backfill SEC: el chat guarda una marca por valor
+    pedido; una linea por marca llenaria el panel. Se agrega en una sola
+    linea con contadores (ok/error) y sin tragarse los demas conectores."""
+    now = datetime.now(UTC)
+    db.add_all([
+        ConnectorState(tenant_id=1, connector="yfinance_candles_chat",
+                       company_id=1,
+                       last_started_at=now, last_success_at=now,
+                       metadata_={"outcome": "ok", "bars": []}),
+        ConnectorState(tenant_id=1, connector="yfinance_candles_chat",
+                       company_id=2,
+                       last_started_at=now, last_success_at=now,
+                       metadata_={"outcome": "ok", "bars": []}),
+        ConnectorState(tenant_id=1, connector="yfinance_candles_chat",
+                       company_id=3,
+                       last_started_at=now, consecutive_errors=1,
+                       metadata_={"outcome": "timeout"}),
+        ConnectorState(tenant_id=1, connector="insider-monitor",
+                       last_started_at=now, last_success_at=now),
+    ])
+    db.commit()
+    rows = [row for row in inventory(db)["connectors"]
+            if row["source"].startswith("yfinance_candles_chat")]
+    assert len(rows) == 1
+    row = rows[0]
+    assert "3 valores" in row["source"]
+    assert "ok 2" in row["source"] and "error 1" in row["source"]
+    assert row["status"] == "degraded" and row["errors"] == 1
+    assert row["last_success"] is not None and row["last_attempt"] is not None
+    # El resto de conectores siguen saliendo como siempre.
+    assert any(r["source"] == "insider-monitor" for r in inventory(db)["connectors"])
+
+
+def test_candles_chat_aggregate_observed_when_only_ok(db):
+    now = datetime.now(UTC)
+    db.add(ConnectorState(tenant_id=1, connector="yfinance_candles_chat",
+                          company_id=1,
+                          last_started_at=now, last_success_at=now,
+                          metadata_={"outcome": "ok", "bars": []}))
+    db.commit()
+    row = [r for r in inventory(db)["connectors"]
+           if r["source"].startswith("yfinance_candles_chat")][0]
+    assert row["status"] == "observed" and row["errors"] == 0
