@@ -45,7 +45,9 @@ _CANDLES_ASK_RE = re.compile(
     r"|\bpatr[oó]n\s+de\s+velas\b|\bgr[aá]fic[oa]\s+de\s+velas\b"
 )
 # Pregunta de concepto: «qué es un doji/una vela» pide explicación, no datos.
-_CONCEPT_RE = re.compile(r"(?i)\bqu[eé]\s+es\s+(?:un[ao]?\s+)?(?:vela|doji|martillo|envolvente|candlestick)\b")
+_CONCEPT_RE = re.compile(
+    r"(?i)\bqu[eé]\s+es\s+(?:un[ao]?\s+)?(?:vela|doji|martillo|envolvente|candlestick)\b"
+)
 _NON_MARKET_RE = re.compile(r"(?i)\bcumplea[nñ]os\b|\bcera\b|\bencerar\b|\brom[aá]ntic")
 
 _BODY_DOJI_MAX = Decimal("0.1")  # cuerpo <= 10% del rango => doji
@@ -230,7 +232,9 @@ async def answer_candles_question(
     patterns = _patterns(bars)
     recent = patterns[-4:]
     if english:
-        when = f"downloaded just now from yfinance" if live else f"snapshot saved {captured_at}; not re-checked"
+        when = (
+            f"downloaded just now from yfinance" if live else f"snapshot saved {captured_at}; not re-checked"
+        )
         lines = [
             f"{head} — real daily candles ({when}).",
             f"Last candle: {_fmt_bar(last, english)}.",
@@ -256,7 +260,9 @@ async def answer_candles_question(
             *[_fmt_bar(b, english) for b in bars[-5:]],
         ]
         if recent:
-            lines.append("Patrones encontrados: " + "; ".join(f"{name} ({day})" for day, name in recent) + ".")
+            lines.append(
+                "Patrones encontrados: " + "; ".join(f"{name} ({day})" for day, name in recent) + "."
+            )
         else:
             lines.append("Sin doji, martillo ni envolvente en la ventana guardada.")
         if not live:
@@ -268,7 +274,9 @@ async def answer_candles_question(
         _source(
             "yfinance_candles",
             company.id,
-            f"OHLC diario {company.ticker} (yfinance)" if not english else f"Daily OHLC {company.ticker} (yfinance)",
+            f"OHLC diario {company.ticker} (yfinance)"
+            if not english
+            else f"Daily OHLC {company.ticker} (yfinance)",
             f"https://finance.yahoo.com/quote/{company.ticker}/history",
         )
     ]

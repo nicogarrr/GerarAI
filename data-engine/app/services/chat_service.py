@@ -2380,6 +2380,24 @@ class ChatService:
         if verdict_answer is not None:
             verdict_answer.context = context_echo
             return verdict_answer
+        # Velas japonesas reales (OHLC en vivo de yfinance con snapshot y
+        # cooldown): determinista, fecha de captura declarada siempre; sin
+        # datos lo dice en vez de inventar velas o patrones.
+        from app.services.brain_candles_tool import answer_candles_question
+
+        try:
+            candles_answer = await answer_candles_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain candles tool failed", exc_info=True)
+            db.rollback()
+            candles_answer = None
+        if candles_answer is not None:
+            candles_answer.context = context_echo
+            return candles_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
