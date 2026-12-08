@@ -49,9 +49,10 @@ def _valor(raw: Any) -> float | None:
     if text in ("", _MISSING):
         return None
     try:
-        return float(text)
+        value = float(text)
     except ValueError as exc:
         raise CensusError(f"valor ACS no numerico: {raw!r}") from exc
+    return None if value < 0 else value
 
 
 def parse_acs(payload: Any, *, year: str, variables: tuple[str, ...]) -> AcsRow:

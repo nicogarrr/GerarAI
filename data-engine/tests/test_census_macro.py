@@ -53,6 +53,28 @@ def test_parse_null_y_menos666_son_none_nunca_cero():
     assert r.values["B25077_001E"] == 371100.0
 
 
+def test_parse_codigos_de_anotacion_negativos_son_none():
+    # Reserva A2 de #7206: la ACS tiene varios codigos de anotacion negativos
+    # (-222222222, -333333333, -555555555, -888888888, -999999999), no solo
+    # -666666666. Poblacion, ingreso y vivienda no pueden ser negativos:
+    # cualquier negativo es anotacion (None), nunca una cifra.
+    for codigo in ("-222222222", "-333333333", "-555555555", "-888888888", "-999999999", "-666666666", "-1"):
+        payload = load("acs1_2025_us.json")
+        payload[1][1] = codigo
+        assert parse_acs(payload, year="2025", variables=VARIABLES).values["B01003_001E"] is None, codigo
+
+
+def test_parse_fila_con_columnas_de_mas_o_de_menos_es_error():
+    payload = load("acs1_2025_us.json")
+    payload[1] = payload[1][:-1]  # una columna de menos
+    with pytest.raises(CensusError):
+        parse_acs(payload, year="2025", variables=VARIABLES)
+    payload = load("acs1_2025_us.json")
+    payload[1] = payload[1] + ["extra"]  # una columna de mas
+    with pytest.raises(CensusError):
+        parse_acs(payload, year="2025", variables=VARIABLES)
+
+
 def test_parse_cero_publicado_se_conserva_como_cero():
     payload = load("acs1_2025_us.json")
     payload[1][1] = "0"
