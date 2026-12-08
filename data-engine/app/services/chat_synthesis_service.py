@@ -1527,19 +1527,6 @@ class ChatSynthesisService:
                 confidence=0.9, llm_trace={"path": "author_source_missing", "provider_calls": 0},
             )
         doctrine_sources = doctrine_sources[:3]
-        if mixed_portfolio and not doctrine_sources:
-            # La doctrina no era del autor pedido: sin carta no hay respuesta mixta.
-            scope = "abstain"
-            return ChatResponse(
-                answer=(
-                    "No tengo fuentes verificadas en esta ruta para responder "
-                    "a esa consulta sobre empresas o inversiones. Los datos actuales "
-                    "necesitan una fuente y fecha; los futuros no son hechos oficiales. "
-                    "Selecciona la empresa o su ticker para consultar sus fuentes."
-                ),
-                sources=[], model="abstain", prompt_version=GENERAL_PROMPT_VERSION, confidence=0.0,
-                llm_trace={"path": "general", "abstain": True, "reason": "financial_scope"},
-            )
         portfolio_rows = list(portfolio_context or []) if mixed_portfolio else []
         # Autores con fragmento propio en contexto: solo a ellos se puede
         # atribuir una opinion en la respuesta.
