@@ -154,4 +154,16 @@ describe('página de calendario macro y 8-K', () => {
         expect(container.textContent).toContain('3,27 %');
         expect(screen.getByRole('link', { name: 'Fuente: Banco Central Europeo' })).toHaveAttribute('href', 'https://data.ecb.europa.eu/x');
     });
+
+    it('BCE: los decimales publicados no se redondean (3,265 sigue siendo 3,265)', async () => {
+        getEcbIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'bono_aaa_10a', nombre: 'x', unidad: '%', fuente: 'BCE', fuente_url: 'https://data.ecb.europa.eu/x',
+                tipo: 'diaria', valor: 3.265, periodo: '2026-12-04', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('3,265 %');
+    });
 });

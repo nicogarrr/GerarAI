@@ -273,3 +273,13 @@ def test_cache_caduca_a_las_6_horas_en_segundos_literales():
     now[0] += 2
     asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
     assert len(calls) == 6
+
+
+def test_umbral_diario_son_7_dias_y_el_mensual_62_en_dias_literales():
+    # Sin leer las constantes: 99 d o 600 d no pueden pasar.
+    d = [EcbObservation("k", "2026-12-04", 1.0, None)]
+    assert svc.build_indicator(YIELD, d, date(2026, 12, 11))["estado"] == "ok"
+    assert svc.build_indicator(YIELD, d, date(2026, 12, 12))["estado"] == "desfasado"
+    m = [EcbObservation("k", "2026-11", 1.0, None)]
+    assert svc.build_indicator(EURIBOR, m, date(2027, 1, 31))["estado"] == "ok"
+    assert svc.build_indicator(EURIBOR, m, date(2027, 2, 1))["estado"] == "desfasado"
