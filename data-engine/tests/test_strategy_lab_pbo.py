@@ -25,11 +25,11 @@ def sharpe(xs):
     return mean(xs) / pstdev(xs)
 
 
-def reference_pbo(data, n_blocks):
+def reference_pbo(data, n_blocks, combos=None):
     size = len(next(iter(data.values()))) // n_blocks
     off = len(next(iter(data.values()))) - size * n_blocks
     logits, lost, is_best, oos_best = [], 0, [], []
-    for combo in combinations(range(n_blocks), n_blocks // 2):
+    for combo in combos or combinations(range(n_blocks), n_blocks // 2):
         def pick(series, wanted):
             return [x for b in wanted for x in series[off + b * size: off + (b + 1) * size]]
         rest = [b for b in range(n_blocks) if b not in combo]
@@ -93,6 +93,18 @@ class TestPbo:
         full = p.pbo_cscv(data, n_blocks=8, max_combinations=70)
         assert full["muestreado"] is False and full["n_combinaciones"] == 70
         assert p.pbo_cscv(data, n_blocks=8, max_combinations=69)["muestreado"] is True
+
+    def test_muestreo_usa_las_combinaciones_de_la_semilla(self):
+        data = trials(5, 320, 3)
+        results = []
+        for seed in (5, 6):
+            combos = random.Random(seed).sample(list(combinations(range(16), 8)), 100)
+            out = p.pbo_cscv(data, n_blocks=16, max_combinations=100, seed=seed)
+            pbo, med, lost, count, is_mean, oos_mean = reference_pbo(data, 16, combos)
+            assert (out["pbo"], out["n_combinaciones"]) == (pytest.approx(pbo), count)
+            assert out["logit_mediana"] == pytest.approx(med) and out["sharpe_oos_medio"] == pytest.approx(oos_mean)
+            results.append((out["pbo"], out["logit_mediana"]))
+        assert results[0] != results[1]
 
     def test_serie_constante_se_descarta_con_motivo(self):
         data = trials(4, 200, 4)
@@ -232,6 +244,14 @@ class TestNoise:
                        "avisos": ["El azar solo: series gaussianas independientes sin ventaja; colas gruesas "
                                   "no modeladas."]}
 
+    @pytest.mark.parametrize("n_sim,index", [(37, 35), (7, 6), (21, 19), (40, 37)])
+    def test_p95_con_n_sim_no_multiplo_de_20(self, n_sim, index):
+        rng = random.Random(2)
+        maxima = sorted(max(p.annual_sharpe([rng.gauss(0.0, 1.0) for _ in range(40)]) for _ in range(2))
+                        for _ in range(n_sim))
+        out = p.noise_best_of_n(40, 2, 0.5, n_sim=n_sim, seed=2)
+        assert out["p95_mejor"] == maxima[index] and out["mediana_mejor"] == maxima[n_sim // 2]
+
     def test_valores_por_defecto(self):
         import inspect
         noise = inspect.signature(p.noise_best_of_n).parameters
@@ -286,6 +306,24 @@ class TestBootstrap:
         assert out["metodo"] == "bootstrap_por_bloques_v1" and out["n_obs"] == 100 and out["n_sim"] == 1
         assert (out["block"], out["seed"]) == (7, 2) and out["p_valor"] in (0.5, 1.0)
         assert out["avisos"] == ["Hipotesis nula: serie sin media; los bloques conservan la dependencia corta."]
+
+    def test_valor_exacto_con_replica_independiente(self):
+        data = gauss_series(13, 100, 0.0)
+        n, block, n_sim, seed = 100, 7, 60, 3
+        mean_ = sum(data) / n
+        centred = [x - mean_ for x in data]
+        rng = random.Random(seed)
+        observed = p.annual_sharpe(data)
+        hits = 0
+        for _ in range(n_sim):
+            sample = []
+            while len(sample) < n:
+                start = rng.randrange(n)
+                sample.extend(centred[(start + k) % n] for k in range(block))
+            hits += p.annual_sharpe(sample[:n]) >= observed
+        out = p.bootstrap_sharpe_pvalue(data, n_sim=n_sim, block=block, seed=seed)
+        assert out["p_valor"] == (hits + 1) / (n_sim + 1)
+        assert out["sharpe_observado"] == observed and 0 < hits < n_sim
 
     def test_semilla_distinta_cambia_y_misma_repite(self):
         data = gauss_series(12, 200, 0.0)
