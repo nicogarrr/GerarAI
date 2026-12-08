@@ -11,6 +11,7 @@ cifra sale del 13F guardado; ninguna se calcula aquí salvo el formato.
 
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from typing import Any
@@ -18,6 +19,8 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.schemas import ChatResponse
+
+logger = logging.getLogger(__name__)
 
 #: «13F», «13-F», «13 F», «formulario 13F», «13F-HR».
 _ASKS_13F_RE = re.compile(r"(?i)(?<![\w-])13\s*-?\s*f(?:-hr)?(?![\w])")
@@ -114,6 +117,22 @@ def _response(lines: list[str], sources: list[dict], **trace: Any) -> ChatRespon
     )
 
 
+def _queue_holdings_sync(db: Session) -> bool:
+    """Encola la descarga 13F del tenant, como hacen /investors y ownership.
+
+    La pregunta de 13F sin datos debe curarse sola igual que la pantalla de
+    inversores (mismo actor y mismo cooldown de una hora); el encolado nunca
+    rompe la respuesta: un fallo de cola se anota y sale el N/D de siempre.
+    """
+    try:
+        from app.services.investor_autosync import maybe_autosync_holdings
+
+        return bool(maybe_autosync_holdings(db))
+    except Exception:  # noqa: BLE001 - un fallo de cola no rompe la respuesta
+        logger.warning("13F autosync queue failed", exc_info=True)
+        return False
+
+
 def answer_13f_question(db: Session, question: str) -> ChatResponse | None:
     """Respuesta con el último 13F guardado, o None si la pregunta no es de 13F de un inversor."""
     if not asks_13f(question):
@@ -127,11 +146,21 @@ def answer_13f_question(db: Session, question: str) -> ChatResponse | None:
     body = investor_portfolio(db, inv.slug)
     source = {"type": "investor_13f", "id": inv.slug, "title": f"13F {inv.firm}", "url": f"/investors/{inv.slug}"}
     if not body or body.get("status") != "ok":
-        line = (
-            f"N/D: missing {inv.firm}'s 13F in the app (reason: no 13F has been ingested for this manager yet)."
-            if en
-            else f"N/D: falta el 13F de {inv.firm} en la app (motivo: todavía no hay ningún 13F ingerido de este gestor)."
-        )
+        queued = _queue_holdings_sync(db)
+        if queued:
+            line = (
+                f"N/D: missing {inv.firm}'s 13F in the app (reason: no 13F has been ingested for this manager yet). "
+                "I have just requested the download from the SEC; ask again in a few minutes."
+                if en
+                else f"N/D: falta el 13F de {inv.firm} en la app (motivo: todavía no hay ningún 13F ingerido de este gestor). "
+                "Acabo de pedir su descarga a la SEC; vuelve a preguntar en unos minutos."
+            )
+        else:
+            line = (
+                f"N/D: missing {inv.firm}'s 13F in the app (reason: no 13F has been ingested for this manager yet)."
+                if en
+                else f"N/D: falta el 13F de {inv.firm} en la app (motivo: todavía no hay ningún 13F ingerido de este gestor)."
+            )
         return _response([line], [], investor=inv.slug, status="sin_datos")
     as_of = str(body.get("as_of") or "")
     positions = body.get("positions") or []
