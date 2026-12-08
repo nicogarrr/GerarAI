@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.core.ui_errors import ui_error
-from app.services import bea_macro_service, cot_macro_service, ecb_macro_service, eurostat_macro_service, macro_calendar_service
+from app.services import bea_macro_service, census_macro_service, cot_macro_service, ecb_macro_service, eurostat_macro_service, macro_calendar_service
 from app.services.eight_k_digest import eight_k_digest
 
 router = APIRouter()
@@ -53,6 +53,12 @@ async def eurostat_indicators() -> dict:
 async def bea_indicators() -> dict:
     """PIB de EE. UU. (BEA, NIPA) con fuente, periodo y fecha de revision; N/D con aviso."""
     return await bea_macro_service.get_bea_indicators()
+
+
+@router.get("/census")
+async def census_indicators() -> dict:
+    """Población, ingresos y vivienda de EE. UU. (Census, ACS 1-year) con fuente y año; N/D con aviso."""
+    return await census_macro_service.get_census_indicators()
 
 
 @router.get("/cot")
