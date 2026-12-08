@@ -290,3 +290,40 @@ def test_ingest_falla_total_si_todo_falla(db, monkeypatch):
 
     out = svc.ingest_benchmark_series(db, 7, fred_fetcher=fred_roto, today=TODAY)
     assert out["status"] == "failed" and out["series"] == []
+
+
+def test_serie_vacia_de_tiingo_es_error_por_simbolo_y_status_no_ok(db, monkeypatch):
+    monkeypatch.setattr(svc, "resolve_provider_key", lambda db_, t, p: (KEY, "x"))
+
+    def tiingo(symbol, token, start):
+        return [] if symbol == "GLD" else [_row(symbol, close="10", adj="9")]
+
+    out = svc.ingest_benchmark_series(db, 7, tiingo_fetcher=tiingo, fred_fetcher=_fred_ok, today=TODAY)
+    assert out["status"] == "partial"
+    assert out["errors"] == [{"symbol": "GLD", "error": "EmptySeriesError"}]
+    assert "GLD" not in {s["symbol"] for s in out["series"]}
+    assert {s["symbol"] for s in out["series"]} == (set(svc.ETF_SYMBOLS) - {"GLD"}) | {"DTB3"}
+
+
+def test_serie_vacia_de_fred_es_error_y_no_escribe(db, monkeypatch):
+    monkeypatch.setattr(svc, "resolve_provider_key", lambda db_, t, p: (KEY, "x"))
+    out = svc.ingest_benchmark_series(
+        db,
+        7,
+        tiingo_fetcher=lambda s, t, st: [_row(s, close="10", adj="9")],
+        fred_fetcher=lambda start: ([], 5),
+        today=TODAY,
+    )
+    assert out["status"] == "partial"
+    assert out["errors"] == [{"symbol": "DTB3", "error": "EmptySeriesError"}]
+    assert "DTB3" not in {k[0] for k in _all(db)}
+
+
+def test_todo_vacio_es_failed_no_ok(db, monkeypatch):
+    monkeypatch.setattr(svc, "resolve_provider_key", lambda db_, t, p: (KEY, "x"))
+    out = svc.ingest_benchmark_series(
+        db, 7, tiingo_fetcher=lambda s, t, st: [], fred_fetcher=lambda start: ([], 0), today=TODAY
+    )
+    assert out["status"] == "failed" and out["series"] == []
+    assert [e["symbol"] for e in out["errors"]] == [*svc.ETF_SYMBOLS, "DTB3"]
+    assert _all(db) == {}

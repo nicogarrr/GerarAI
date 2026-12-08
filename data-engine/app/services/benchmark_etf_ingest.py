@@ -57,6 +57,13 @@ GAP_DAYS = 6  # un hueco mayor de 6 dias naturales se declara
 _TIMEOUT = 30.0
 
 
+class EmptySeriesError(RuntimeError):
+    """La fuente respondio 200 pero sin ninguna fila para el simbolo."""
+
+    def __init__(self, symbol: str) -> None:
+        super().__init__(f"{symbol}: la fuente devolvio una serie vacia")
+
+
 @dataclass(frozen=True, slots=True)
 class BenchRow:
     symbol: str
@@ -278,12 +285,17 @@ def ingest_benchmark_series(
         for symbol in ETF_SYMBOLS:
             try:
                 rows = tiingo_fetcher(symbol, key, _start_for(db, symbol))
+                if not rows:
+                    # 200 con lista vacia: ni "ok" ni serie vacia silenciosa.
+                    raise EmptySeriesError(symbol)
                 series += upsert_rows(db, rows, source=SOURCE_TIINGO, today=today)
             except Exception as exc:  # noqa: BLE001 - una serie rota no tumba a las demas
                 db.rollback()
                 errors.append({"symbol": symbol, "error": type(exc).__name__})
     try:
         rows, missing = fred_fetcher(_start_for(db, TBILL_SYMBOL))
+        if not rows:
+            raise EmptySeriesError(TBILL_SYMBOL)
         reports = upsert_rows(db, rows, source=SOURCE_FRED, today=today)
         for rep in reports:
             rep["days_without_value"] = missing
