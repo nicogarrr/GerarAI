@@ -340,3 +340,15 @@ def test_review_count_equals_queue_length():
 def test_route_exposes_review_queue_empty_for_empty_tenant(env):
     client, _ = env
     assert client.get("/taxes/assistant/2025").json()["review_queue"] == []
+
+
+def test_queue_orders_same_ticker_by_date_and_keeps_empty_but_present_fields():
+    report = _flag_report(zero_cost_buys=[
+        {"ticker": "ZC", "date": "2025-06-01", "label": "b"},
+        {"ticker": "ZC", "date": "2025-01-01", "label": "a"},
+    ])
+    queue = build_review_queue(report, True)
+    assert [e["date"] for e in queue] == ["2025-01-01", "2025-06-01"]
+    report["filing"]["intereses"] = {"manual_review": [{"date": "", "currency": "", "amount_native": 0}]}
+    item = [e for e in build_review_queue(report, True) if e["source"] == "intereses"][0]
+    assert item == {"source": "intereses", "kind": "manual_review", "reason": "", "date": "", "currency": ""}
