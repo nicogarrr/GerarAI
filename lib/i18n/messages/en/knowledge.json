@@ -231,8 +231,8 @@
     "other": "{{count}} chunks"
   },
   "freshnessIngested": "Ingested: {{date}}",
-  "freshnessRagIndexed": "RAG: {{indexed}}/{{total}} · {{collection}}",
-  "freshnessRagNoCollection": "RAG: {{indexed}}/{{total}}",
+  "freshnessRagIndexed": "RAG: {{indexed}}/{{total}} with registered point · {{collection}}",
+  "freshnessRagNoCollection": "RAG: {{indexed}}/{{total}} with registered point",
   "freshnessRagUnknown": "RAG: no data",
   "freshnessStale": "Outdated",
   "freshnessStaleTitle": "Content from {{date}}: letters, reports and theses older than 5 years may be outdated",

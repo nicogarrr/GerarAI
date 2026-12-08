@@ -13,9 +13,9 @@ const t = ((key: string, vars?: Record<string, unknown>) => {
     case 'knowledge.freshnessIngested':
       return `Ingesta: ${vars?.date}`;
     case 'knowledge.freshnessRagIndexed':
-      return `RAG: ${vars?.indexed}/${vars?.total} · ${vars?.collection}`;
+      return `RAG: ${vars?.indexed}/${vars?.total} con punto registrado · ${vars?.collection}`;
     case 'knowledge.freshnessRagNoCollection':
-      return `RAG: ${vars?.indexed}/${vars?.total}`;
+      return `RAG: ${vars?.indexed}/${vars?.total} con punto registrado`;
     case 'knowledge.freshnessRagUnknown':
       return 'RAG: sin datos';
     case 'knowledge.freshnessStale':
@@ -43,7 +43,7 @@ describe('DocumentFreshness', () => {
     render(<DocumentFreshness {...base} />);
     expect(screen.getByText(/Ingesta: 5 mar 2024/)).toBeInTheDocument();
     expect(screen.getByText('3 fragmentos')).toBeInTheDocument();
-    expect(screen.getByText('RAG: 2/3 · portfolio_research_documents')).toBeInTheDocument();
+    expect(screen.getByText('RAG: 2/3 con punto registrado · portfolio_research_documents')).toBeInTheDocument();
     expect(screen.queryByText('Desactualizado')).not.toBeInTheDocument();
   });
 
@@ -67,6 +67,6 @@ describe('DocumentFreshness', () => {
 
   it('sin colección conocida muestra el recuento RAG sin ella', () => {
     render(<DocumentFreshness {...base} ragCollection={null} />);
-    expect(screen.getByText('RAG: 2/3')).toBeInTheDocument();
+    expect(screen.getByText('RAG: 2/3 con punto registrado')).toBeInTheDocument();
   });
 });

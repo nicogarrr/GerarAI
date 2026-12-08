@@ -128,6 +128,26 @@ def test_reintento_de_trabajo_inexistente_es_404(monkeypatch):
     assert call("GET", "/api/knowledge/thesis-sync/failed").json() == []
 
 
+def test_reintento_exige_trabajo_fallido_409(monkeypatch):
+    """Un trabajo completado NO se reintenta: 409 y la fila no se toca."""
+    _, call, tenant_id, suffix = _setup(monkeypatch)
+    _, _, job_id = _seed_thesis_and_failed_job(tenant_id, suffix)
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        job = db.get(ProcessingJob, job_id)
+        job.status = "completed"
+        job.error = None
+        db.commit()
+
+    retried = call("POST", f"/api/knowledge/thesis-sync/{job_id}/retry")
+    assert retried.status_code == 409
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        job = db.get(ProcessingJob, job_id)
+        assert job.status == "completed"
+        assert "retried_at" not in (job.result or {})
+
+
 def test_principios_por_ticker_solo_los_de_sus_documentos(monkeypatch):
     _, call, tenant_id, suffix = _setup(monkeypatch)
     ticker = f"P{suffix.upper()}"

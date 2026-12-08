@@ -231,8 +231,8 @@
     "other": "{{count}} fragmentos"
   },
   "freshnessIngested": "Ingesta: {{date}}",
-  "freshnessRagIndexed": "RAG: {{indexed}}/{{total}} · {{collection}}",
-  "freshnessRagNoCollection": "RAG: {{indexed}}/{{total}}",
+  "freshnessRagIndexed": "RAG: {{indexed}}/{{total}} con punto registrado · {{collection}}",
+  "freshnessRagNoCollection": "RAG: {{indexed}}/{{total}} con punto registrado",
   "freshnessRagUnknown": "RAG: sin datos",
   "freshnessStale": "Desactualizado",
   "freshnessStaleTitle": "Contenido del {{date}}: las cartas, informes y tesis de más de 5 años pueden estar desactualizados",

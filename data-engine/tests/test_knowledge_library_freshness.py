@@ -132,6 +132,19 @@ def test_chunk_count_y_rag_indexados_se_cuentan_desde_los_chunks():
     assert serialized["stale"] is False
 
 
+def test_stale_sobrevive_al_camino_serializado():
+    """Un documento viejo llega stale=True hasta document_dict: un stale
+    siempre-false en _documents_freshness o en la serializacion rompe este
+    test (el test de contadores solo ve un documento reciente)."""
+    db = _db()
+    doc = _doc(db, publication_date=date(2015, 1, 1))
+    _chunks(db, doc)
+    freshness = KnowledgeLibraryService._documents_freshness(db, [doc])
+    serialized = KnowledgeLibraryService.document_dict(doc, freshness=freshness)
+    assert serialized["stale"] is True
+    assert serialized["stale_reference_date"] == date(2015, 1, 1)
+
+
 def test_sin_mapa_de_frescura_los_contadores_quedan_sin_calcular_no_en_cero():
     db = _db()
     doc = _doc(db)
