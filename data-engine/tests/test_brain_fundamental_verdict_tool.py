@@ -136,7 +136,7 @@ def test_nota_resultados_exacta_y_hueco_wacc(db):
     _facts(db, db.query(Company).one())
     resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
     assert resp is not None
-    assert "Nota: 8.3/10 (5/6 criterios medibles superados)" in resp.answer
+    assert "Nota: 8.3/10 (5/6 criterios medibles superados; cobertura 6/7)" in resp.answer
     assert "Margen neto medio" in resp.answer and "20,00 %" in resp.answer
     assert "ROE medio" in resp.answer and "ROA medio" in resp.answer
     assert "Deuda neta / EBITDA: 1,14x" in resp.answer
@@ -255,7 +255,7 @@ def test_roic_mayor_que_wacc_cuando_hay_wacc(db):
     db.commit()
     resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
     assert "✔ ROIC > WACC" in resp.answer
-    assert "Nota: 8.6/10 (6/7 criterios medibles superados)" in resp.answer
+    assert "Nota: 8.6/10 (6/7 criterios medibles superados; cobertura 7/7)" in resp.answer
 
 
 def test_consistencia_justo_4_de_5_pasa(db):
@@ -307,9 +307,286 @@ def test_ventas_a_la_baja_no_pasan(db):
     db.commit()
     resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
     assert "✘ Crecimiento de ventas" in resp.answer
-    assert "Nota: 6.7/10 (4/6 criterios medibles superados)" in resp.answer
+    assert "Nota: 6.7/10 (4/6 criterios medibles superados; cobertura 6/7)" in resp.answer
 
 
 def test_toma_nota_final_no_enruta():
     # «toma nota final de ASTS: vender si baja» pide recordar, no una nota.
     assert not _is_score_ask("toma nota final de ASTS: vender si baja de 20")
+
+
+def _facts_custom(db, company, valores, anos=range(2021, 2026), tenant=1, market_cap=None):
+    for y in anos:
+        for metric, value in valores.items():
+            db.add(
+                FinancialFact(
+                    company_id=company.id,
+                    tenant_id=tenant,
+                    metric=metric,
+                    value=Decimal(value),
+                    unit="USD",
+                    period=f"FY{y}",
+                    fiscal_year=y,
+                    fiscal_quarter="FY",
+                    source_type="test_metric",
+                    is_reported=True,
+                    confidence=Decimal("0.90"),
+                )
+            )
+    if market_cap:
+        for cap in market_cap:
+            db.add(cap(company.id))
+    db.commit()
+
+
+def _cap(company_id, value="1000", unit="USD", year=2025, reported=True, source="test_metric"):
+    def make(cid):
+        return FinancialFact(
+            company_id=cid,
+            tenant_id=1,
+            metric="market_cap",
+            value=Decimal(value),
+            unit=unit,
+            period=f"FY{year}",
+            fiscal_year=year,
+            fiscal_quarter="FY",
+            source_type=source,
+            is_reported=reported,
+            confidence=Decimal("0.90"),
+        )
+
+    return make(company_id)
+
+
+# --- nota provisional y cobertura (A2 #7257) --------------------------------
+
+
+def test_nota_provisional_con_un_solo_criterio(db):
+    # Solo net_income: 1 criterio medible de 7. Un "10.0/10 (1/1)" a secas
+    # leia como verdict completo; se rotula provisional y con cobertura.
+    _facts_custom(db, db.query(Company).one(), {"net_income": "200"})
+    resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
+    assert "Nota provisional: 10.0/10 (1/1 criterios medibles superados; cobertura 1/7)" in resp.answer
+
+
+# --- umbrales en el borde (A2 #7257) ----------------------------------------
+
+
+def test_margen_y_roe_en_el_umbral_no_pasan(db):
+    # 15 % exacto NO supera "> 15 %": el borde queda fuera, no dentro.
+    _facts_custom(db, db.query(Company).one(), dict(VALORES, net_income="150"))
+    resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
+    assert "✘ Margen neto medio (hasta 5 años): 15,00 %" in resp.answer
+    assert "✘ ROE medio (hasta 5 años): 15,00 %" in resp.answer
+
+
+def test_roa_en_el_umbral_no_pasa(db):
+    _facts_custom(db, db.query(Company).one(), dict(VALORES, net_income="140"))
+    resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
+    assert "✘ ROA medio (hasta 5 años): 7,00 %" in resp.answer
+
+
+def test_deuda_en_el_umbral_no_pasa(db):
+    # 3,00x exacto NO supera "< 3x".
+    _facts_custom(db, db.query(Company).one(), dict(VALORES, net_debt="1050"))
+    resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
+    assert "✘ Deuda neta / EBITDA: 3,00x" in resp.answer
+
+
+def test_fcf_yield_en_el_umbral_no_pasa(db):
+    _facts_custom(db, db.query(Company).one(), dict(VALORES, free_cash_flow="50"), market_cap=[_cap])
+    resp = answer_fundamental_verdict_question(db, "analiza ASTS a precio actual nota")
+    assert "✘ FCF yield a precio actual: 5,00 %" in resp.answer
+
+
+def test_consistencia_3_de_5_no_pasa(db):
+    company = db.query(Company).one()
+    for y in range(2021, 2026):
+        for metric, value in VALORES.items():
+            v = "-100" if metric == "net_income" and y in (2021, 2022) else value
+            db.add(
+                FinancialFact(
+                    company_id=company.id,
+                    tenant_id=1,
+                    metric=metric,
+                    value=Decimal(v),
+                    unit="USD",
+                    period=f"FY{y}",
+                    fiscal_year=y,
+                    fiscal_quarter="FY",
+                    source_type="test_metric",
+                    is_reported=True,
+                    confidence=Decimal("0.90"),
+                )
+            )
+    db.commit()
+    resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
+    assert "✘ Beneficio en 4 de los últimos 5 años: 3" in resp.answer
+
+
+def test_roic_igual_a_wacc_no_pasa(db):
+    # Empate exacto ROIC == WACC (0,25 == 0,25 con deuda 0) NO supera
+    # "ROIC > WACC": el borde queda fuera, no dentro.
+    company = db.query(Company).one()
+    _facts(db, company, valores=dict(VALORES, total_debt="0", net_debt="0"), market_cap=False)
+    db.add(
+        FinancialFact(
+            company_id=company.id,
+            tenant_id=1,
+            metric="market_cap",
+            value=Decimal("10000"),
+            unit="USD",
+            period="FY2025",
+            fiscal_year=2025,
+            fiscal_quarter="FY",
+            source_type="SEC",
+            is_reported=True,
+            confidence=Decimal("0.90"),
+        )
+    )
+    for metric, value, unit in (
+        ("risk_free_rate", "0.04", "decimal"),
+        ("beta", "1.0", "ratio"),
+        ("equity_risk_premium", "0.21", "decimal"),
+        ("country_risk_premium", "0", "decimal"),
+        ("tax_rate", "0.25", "decimal"),
+        ("cost_of_debt", "0.06", "decimal"),
+    ):
+        db.add(
+            FinancialFact(
+                company_id=company.id,
+                tenant_id=1,
+                metric=metric,
+                value=Decimal(value),
+                unit=unit,
+                period="FY2025",
+                fiscal_year=2025,
+                fiscal_quarter="FY",
+                source_type="test_metric",
+                is_reported=True,
+                confidence=Decimal("0.90"),
+            )
+        )
+    db.commit()
+    resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
+    assert "✘ ROIC > WACC: 0,00 %" in resp.answer
+    assert "ROIC 25,00 % vs WACC 25,00 %" in resp.answer
+
+
+# --- market cap: unidad, fecha, provenance (A2 #7257) -----------------------
+
+
+def test_market_cap_cero_es_hueco(db):
+    _facts_custom(db, db.query(Company).one(), VALORES, market_cap=[lambda cid: _cap(cid, value="0")])
+    resp = answer_fundamental_verdict_question(db, "analiza ASTS a precio actual nota")
+    assert "FCF yield a precio actual: sin datos" in resp.answer
+    assert "falta market cap guardado" in resp.answer
+
+
+def test_market_cap_en_otra_divisa_es_hueco(db):
+    _facts_custom(db, db.query(Company).one(), VALORES, market_cap=[lambda cid: _cap(cid, unit="EUR")])
+    resp = answer_fundamental_verdict_question(db, "analiza ASTS a precio actual nota")
+    assert "FCF yield a precio actual: sin datos" in resp.answer
+    assert "divisa distinta (market cap EUR, FCF USD)" in resp.answer
+
+
+def test_market_cap_antiguo_es_hueco(db):
+    _facts_custom(db, db.query(Company).one(), VALORES, market_cap=[lambda cid: _cap(cid, year=2019)])
+    resp = answer_fundamental_verdict_question(db, "analiza ASTS a precio actual nota")
+    assert "FCF yield a precio actual: sin datos" in resp.answer
+    assert "market cap FY2019 más antiguo que el FCF FY2025" in resp.answer
+
+
+def test_market_cap_provenance_desconocida_es_hueco(db):
+    _facts_custom(
+        db,
+        db.query(Company).one(),
+        VALORES,
+        market_cap=[lambda cid: _cap(cid, reported=False, source="seed")],
+    )
+    resp = answer_fundamental_verdict_question(db, "analiza ASTS a precio actual nota")
+    assert "FCF yield a precio actual: sin datos" in resp.answer
+    assert "provenance no verificable (seed)" in resp.answer
+
+
+def test_market_cap_derivado_si_vale(db):
+    _facts_custom(
+        db,
+        db.query(Company).one(),
+        VALORES,
+        market_cap=[lambda cid: _cap(cid, reported=False, source="derived")],
+    )
+    resp = answer_fundamental_verdict_question(db, "analiza ASTS a precio actual nota")
+    assert "✔ FCF yield a precio actual: 10,00 %" in resp.answer
+    assert "cap FY2025 USD · FCF FY2025 USD" in resp.answer
+
+
+def test_market_cap_usa_el_mas_reciente(db):
+    # Dos caps guardados: el yield se calcula con el del ejercicio más
+    # reciente (FY2025 USD), no con el antiguo en otra divisa AUNQUE el
+    # antiguo se haya actualizado después (updated_at no es el ejercicio).
+    from datetime import UTC, datetime, timedelta
+
+    def cap_viejo_actualizado_despues(cid):
+        fact = _cap(cid, unit="EUR", year=2019)
+        fact.updated_at = datetime.now(UTC) + timedelta(hours=1)
+        return fact
+
+    _facts_custom(
+        db,
+        db.query(Company).one(),
+        VALORES,
+        market_cap=[_cap, cap_viejo_actualizado_despues],
+    )
+    resp = answer_fundamental_verdict_question(db, "analiza ASTS a precio actual nota")
+    assert "✔ FCF yield a precio actual: 10,00 %" in resp.answer
+
+
+# --- ventana sin continuidad (A2 #7257) -------------------------------------
+
+
+def test_ventana_sin_continuidad_se_rotula(db):
+    # Faltan FY2023: no son «los últimos 5 años», son ejercicios disponibles.
+    _facts_custom(db, db.query(Company).one(), VALORES, anos=(2021, 2022, 2024, 2025))
+    resp = answer_fundamental_verdict_question(db, "qué nota le pones a los resultados de ASTS")
+    # Tanto beneficio como crecimiento se rotulan «ejercicios disponibles».
+    assert resp.answer.count("ejercicios disponibles FY2021-FY2025") == 2
+
+
+# --- routing con dos compañías (A2 #7257) -----------------------------------
+
+
+def test_dos_companias_nombradas_no_enruta(db):
+    db.add(
+        Company(
+            ticker="MSFT",
+            name="Microsoft",
+            exchange="NASDAQ",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    db.commit()
+    assert answer_fundamental_verdict_question(db, "qué nota le pones a ASTS y MSFT") is None
+
+
+# --- wiring: excepción y rollback (A2 #7257) --------------------------------
+
+
+def test_wiring_excepcion_no_rompe_el_chat(db, monkeypatch):
+    from app.services import brain_fundamental_verdict_tool
+
+    def roto(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(brain_fundamental_verdict_tool, "answer_fundamental_verdict_question", roto)
+    response = asyncio.run(
+        ChatService(_LLMCaido()).answer(
+            db, "qué nota le pones a los resultados de ASTS", "portfolio", None, use_jev=False
+        )
+    )
+    assert response is not None
+    assert response.llm_trace.get("path") != "fundamental_verdict"
+    # La sesión sigue sana tras el rollback del wiring.
+    assert db.query(Company).count() == 1

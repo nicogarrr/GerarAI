@@ -71,6 +71,10 @@ _UMBRAL_ND_EBITDA = Decimal("3")
 _UMBRAL_FCF_YIELD = Decimal("0.05")
 _MIN_ANOS_POSITIVOS = 4
 _VENTANA_ANOS = 5
+# Con menos de 4 criterios medibles la nota se rotula provisional: un
+# "10.0/10 (1/1)" con 6 huecos lee como verdict completo y no lo es. La
+# cobertura viaja siempre en la propia linea de la nota.
+_MIN_CRITERIOS_NOTA = 4
 
 
 def _is_score_ask(text: str) -> bool:
@@ -101,6 +105,17 @@ def _annual_facts(db: Session, company: Company, metric: str, tenant: int | None
         seen.add(row.fiscal_year)
         unique.append(row)
     return unique
+
+
+def _contiguos(facts: list[FinancialFact]) -> bool:
+    """True si los ejercicios son consecutivos; si faltan años la ventana se
+    rotula «ejercicios disponibles» en vez de «últimos 5 años»."""
+    return all(
+        facts[i].fiscal_year is not None
+        and facts[i + 1].fiscal_year is not None
+        and facts[i].fiscal_year == facts[i + 1].fiscal_year + 1
+        for i in range(len(facts) - 1)
+    )
 
 
 def _metric_value(result) -> Decimal | None:
@@ -239,7 +254,12 @@ def _build_checks(
         )
     else:
         positivos = sum(1 for f in ventana_ni if f.value > 0)
-        anos = f"FY{ventana_ni[-1].fiscal_year}-FY{ventana_ni[0].fiscal_year}"
+        contiguos = _contiguos(ventana_ni)
+        anos = (
+            f"FY{ventana_ni[-1].fiscal_year}-FY{ventana_ni[0].fiscal_year}"
+            if contiguos
+            else f"ejercicios disponibles FY{ventana_ni[-1].fiscal_year}-FY{ventana_ni[0].fiscal_year}"
+        )
         confidences.append(Decimal("1"))
         checks.append(
             _check(
@@ -270,7 +290,11 @@ def _build_checks(
         )
     else:
         ultimo, primero = ventana_rev[0], ventana_rev[-1]
-        anos = f"FY{primero.fiscal_year}-FY{ultimo.fiscal_year}"
+        anos = (
+            f"FY{primero.fiscal_year}-FY{ultimo.fiscal_year}"
+            if _contiguos(ventana_rev)
+            else f"ejercicios disponibles FY{primero.fiscal_year}-FY{ultimo.fiscal_year}"
+        )
         confidences.append(Decimal("1"))
         checks.append(
             _check(
@@ -290,16 +314,40 @@ def _build_checks(
         cap_stmt = select(FinancialFact).where(
             FinancialFact.company_id == company.id,
             FinancialFact.metric == "market_cap",
+            FinancialFact.value > 0,
         )
         if tenant is not None:
             cap_stmt = cap_stmt.where(FinancialFact.tenant_id == tenant)
-        caps = list(db.execute(cap_stmt.order_by(FinancialFact.updated_at.desc()).limit(1)).scalars())
-        if not fcf or not caps or caps[0].value <= 0:
-            falta = []
-            if not fcf:
-                falta.append("free cash flow anual reportado")
-            if not caps or caps[0].value <= 0:
-                falta.append("market cap guardado (precio actual)")
+        caps = list(
+            db.execute(
+                cap_stmt.order_by(
+                    FinancialFact.fiscal_year.desc().nullslast(), FinancialFact.updated_at.desc()
+                ).limit(1)
+            ).scalars()
+        )
+        fcf_fact = fcf[0] if fcf else None
+        cap = caps[0] if caps else None
+        # «Precio actual» solo es actual si el market cap es del ejercicio del
+        # FCF o posterior, en la MISMA divisa y con provenance verificable
+        # (reportado o derived documentado). Un cap FY2019 en EUR frente a un
+        # FCF en USD no es un yield: es un numero inventado por cruce.
+        falta: list[str] = []
+        if fcf_fact is None:
+            falta.append("free cash flow anual reportado")
+        if cap is None:
+            falta.append("market cap guardado (precio actual)")
+        elif fcf_fact is not None:
+            if not cap.is_reported and cap.source_type != "derived":
+                falta.append(f"market cap con provenance no verificable ({cap.source_type})")
+            if cap.fiscal_year is None:
+                falta.append("market cap sin ejercicio conocido")
+            elif cap.fiscal_year < fcf_fact.fiscal_year:
+                falta.append(
+                    f"market cap FY{cap.fiscal_year} más antiguo que el FCF FY{fcf_fact.fiscal_year}"
+                )
+            if cap.unit and fcf_fact.unit and cap.unit != fcf_fact.unit:
+                falta.append(f"divisa distinta (market cap {cap.unit}, FCF {fcf_fact.unit})")
+        if falta:
             checks.append(
                 _check(
                     "FCF yield a precio actual",
@@ -312,7 +360,7 @@ def _build_checks(
                 )
             )
         else:
-            yield_v = fcf[0].value / caps[0].value
+            yield_v = fcf_fact.value / cap.value
             confidences.append(Decimal("1"))
             checks.append(
                 _check(
@@ -321,7 +369,7 @@ def _build_checks(
                     "> 5 %",
                     yield_v,
                     yield_v > _UMBRAL_FCF_YIELD,
-                    f"FY{fcf[0].fiscal_year}",
+                    f"cap FY{cap.fiscal_year} {cap.unit} · FCF FY{fcf_fact.fiscal_year} {fcf_fact.unit}",
                     None,
                     _pct,
                 )
@@ -348,10 +396,15 @@ def _score_block(checks: list[dict], confidences: list[Decimal], english: bool) 
     nota = round(10 * passed / len(evaluables), 1)
     cobertura = Decimal(len(evaluables)) / Decimal(len(checks))
     confianza = (sum(confidences) / Decimal(len(confidences))) * cobertura if confidences else Decimal("0")
+    provisional = len(evaluables) < _MIN_CRITERIOS_NOTA
+    titulo_es = "Nota provisional" if provisional else "Nota"
+    titulo_en = "Provisional score" if provisional else "Score"
     lines.append(
-        f"Nota: {nota}/10 ({passed}/{len(evaluables)} criterios medibles superados)."
+        f"{titulo_es}: {nota}/10 ({passed}/{len(evaluables)} criterios medibles superados; "
+        f"cobertura {len(evaluables)}/{len(checks)})."
         if not english
-        else f"Score: {nota}/10 ({passed}/{len(evaluables)} measurable criteria met)."
+        else f"{titulo_en}: {nota}/10 ({passed}/{len(evaluables)} measurable criteria met; "
+        f"coverage {len(evaluables)}/{len(checks)})."
     )
     for c in evaluables:
         marca = "✔" if c["pasa"] else "✘"
