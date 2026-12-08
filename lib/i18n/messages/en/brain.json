@@ -160,7 +160,10 @@
     "guideEmpty": "Guide for {ticker}: answer with no text.",
     "guideError": "The guide could not be fetched. Try again; nothing was changed.",
     "unknownError": "Sorry, an unknown error occurred.",
-    "responseError": "The answer could not be completed. If it takes longer than usual, try again in a few seconds."
+    "responseError": "The answer could not be completed. If it takes longer than usual, try again in a few seconds.",
+    "confidence": "Confidence in this answer: {percent}",
+    "suggestedActions": "Suggested actions",
+    "noDirectAction": "No direct action in the panel"
   },
   "suggested": {
     "general": {

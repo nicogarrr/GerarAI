@@ -26,7 +26,7 @@ describe('typecheck partition preserves the gate', () => {
         }
         const visited = [];
         const status = runTypecheck(root, (binary, args) => {
-          assert.ok(args.includes('--max-old-space-size=1408'));
+          assert.ok(args.includes('--max-old-space-size=4096'));
           const config = JSON.parse(fs.readFileSync(args.at(-1), 'utf8'));
           assert.equal(config.extends, path.join(root, 'tsconfig.json'));
           const name = path.basename(args.at(-1), '.json');
@@ -68,7 +68,7 @@ for (const outcome of [{ status: 0 }, { status: null }, { error: new Error('spaw
       fs.writeFileSync(path.join(root, 'sample.ts'), 'export {};');
       let spawns = 0;
       assert.equal(runTypecheck(root, (_binary, args) => {
-        assert.ok(args.includes('--max-old-space-size=1408'));
+        assert.ok(args.includes('--max-old-space-size=4096'));
         spawns++;
         return outcome;
       }), outcome.status === 0 ? 0 : 1);
@@ -104,7 +104,7 @@ for (const [name, first, second, diagnostic] of [
         fs.mkdirSync(path.join(root, group));
         fs.writeFileSync(path.join(root, group, 'sample.ts'), text);
       }
-      const monolith = spawnSync(process.execPath, ['--max-old-space-size=1408', path.resolve('node_modules/typescript/bin/tsc'), '--noEmit', '-p', path.join(root, 'tsconfig.json')], { encoding: 'utf8' });
+      const monolith = spawnSync(process.execPath, ['--max-old-space-size=4096', path.resolve('node_modules/typescript/bin/tsc'), '--noEmit', '-p', path.join(root, 'tsconfig.json')], { encoding: 'utf8' });
       assert.equal(monolith.status, 2);
       assert.ok(monolith.stdout.includes(diagnostic));
       assert.equal(runTypecheck(root), 2);
@@ -130,7 +130,7 @@ it('preserves conflicting globals contributed only by transitive module dependen
     fs.writeFileSync(path.join(root, 'tests/root.ts'), 'import "../dependencies/second"; export {};');
     fs.writeFileSync(path.join(root, 'dependencies/first.ts'), 'export {}; declare global { interface TransitiveShared { value: number } }');
     fs.writeFileSync(path.join(root, 'dependencies/second.ts'), 'export {}; declare global { interface TransitiveShared { value: string } }');
-    const monolith = spawnSync(process.execPath, ['--max-old-space-size=1408', path.resolve('node_modules/typescript/bin/tsc'), '--noEmit', '-p', path.join(root, 'tsconfig.json')], { encoding: 'utf8' });
+    const monolith = spawnSync(process.execPath, ['--max-old-space-size=4096', path.resolve('node_modules/typescript/bin/tsc'), '--noEmit', '-p', path.join(root, 'tsconfig.json')], { encoding: 'utf8' });
     assert.equal(monolith.status, 2);
     assert.ok(monolith.stdout.includes('TS2717'));
     assert.equal(runTypecheck(root), 2);

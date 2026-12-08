@@ -155,8 +155,10 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
         try {
             // Las respuestas de guía se guardan solo como texto: el payload
             // estructurado (secciones y citas tipadas) no viaja a sessionStorage.
+            // Las acciones propuestas y la confianza sí: son pequeñas y es lo
+            // que mantiene los botones clicables al reabrir el panel.
             window.sessionStorage.setItem(brainStorageKey(userId), serializeConversation(
-                messages.map((m) => ({ role: m.role, content: m.content, ...(m.citations ? { citations: m.citations } : {}) })),
+                messages.map((m) => ({ role: m.role, content: m.content, ...(m.citations ? { citations: m.citations } : {}), ...(m.proposedActions?.length ? { proposedActions: m.proposedActions } : {}), ...(typeof m.confidence === 'number' && m.confidence > 0 ? { confidence: m.confidence } : {}) })),
             ));
         } catch {
             // Cuota llena o almacenamiento bloqueado: no pasa nada, se sigue sin persistir.

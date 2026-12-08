@@ -32,5 +32,16 @@
   },
   "metaTitle": "Markets",
   "metaDescription": "Indices, futures, IBEX 35 stocks, commodities and currencies with the source-reported time and age of each quote.",
-  "pageDescription": "Indices, futures, stocks, commodities and currencies, updated every minute."
+  "pageDescription": "Indices, futures, stocks, commodities and currencies, updated every minute.",
+  "quote": {
+    "pre": "Pre-market",
+    "post": "After hours",
+    "open": "Market open",
+    "lastPost": "Last after-hours",
+    "lastPre": "Last pre-market",
+    "close": "Closing price",
+    "lastRegular": "Last regular price",
+    "overnight": "Overnight",
+    "delayed": "Delayed"
+  }
 }

@@ -31,6 +31,7 @@ from app.api.routes import (
     market,
     market_context,
     memory,
+    moat_ranking,
     money_flows,
     news,
     non_recurring,
@@ -45,6 +46,7 @@ from app.api.routes import (
     privacy,
     propicks,
     propicks_radar,
+    recommendations,
     research_assistant,
     reviews,
     risk,
@@ -104,6 +106,7 @@ api_router.include_router(portfolio_images.router, prefix="/portfolio", tags=["p
 api_router.include_router(portfolio_moves.router, prefix="/portfolio", tags=["portfolio"])
 api_router.include_router(privacy.router, prefix="/privacy", tags=["privacy"])
 api_router.include_router(propicks.router, prefix="/propicks", tags=["propicks"])
+api_router.include_router(recommendations.router, prefix="/recommendations", tags=["recommendations"])
 api_router.include_router(propicks_radar.router, prefix="/propicks", tags=["propicks"])
 api_router.include_router(plan.router, prefix="/plan", tags=["plan"])
 api_router.include_router(ownership.router, prefix="/ownership", tags=["ownership"])
@@ -141,6 +144,7 @@ api_router.include_router(settings.router, prefix="/settings", tags=["settings"]
 # /settings/language: preferencia de idioma de generacion del tenant (i18n B).
 api_router.include_router(language.router, prefix="/settings", tags=["settings"])
 api_router.include_router(market.router, prefix="/market", tags=["market"])
+api_router.include_router(moat_ranking.router, prefix="/moat", tags=["moat"])
 api_router.include_router(market_context.router, prefix="/market", tags=["market"])
 api_router.include_router(money_flows.router, prefix="/market/flows", tags=["market", "flows"])
 api_router.include_router(
