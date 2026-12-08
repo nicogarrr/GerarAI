@@ -547,6 +547,16 @@ def test_bordes_del_veredicto():
     puntos, medidas, votos = _technical_score(snap_mix)
     assert puntos == 0 and medidas == 5 and votos == 4
     assert "Confianza: alta" in _verdict_line(snap_mix, False)
+    # El rango de 52 semanas también cuenta como señal cuando es el único
+    # voto: nonzero=1, y la confianza es baja por cobertura (1 medida), no
+    # por empate a 0. Quitando su incremento de nonzero el test muere.
+    solo_rango_alto = _snapshot_para_veredicto(rango=(110.0, 10.0))
+    assert _technical_score(solo_rango_alto) == (1, 1, 1)
+    assert "Confianza: baja" in _verdict_line(solo_rango_alto, False)
+    assert "**neutral**" in _verdict_line(solo_rango_alto, False)
+    solo_rango_bajo = _snapshot_para_veredicto(rango=(1000.0, 90.9090909090909))
+    assert _technical_score(solo_rango_bajo) == (-1, 1, 1)
+    assert "Confianza: baja" in _verdict_line(solo_rango_bajo, False)
     # Cada señal no nula se cuenta también sola (MACD positivo, RSI bajo).
     assert _technical_score(_snapshot_para_veredicto(macd_hist=1.0))[2] == 1
     assert _technical_score(_snapshot_para_veredicto(rsi=40.0))[2] == 1

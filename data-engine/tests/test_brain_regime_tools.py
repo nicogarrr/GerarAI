@@ -350,6 +350,30 @@ def test_otros_mercados_oro_petroleo_sectores_no_los_coge(db):
         assert answer_regime_question(db, frase) is None, frase
 
 
+def test_otros_mercados_wti_brent_sectorial_no_los_coge(db):
+    for frase in (
+        "¿Cómo está el mercado del WTI?",
+        "¿Cómo está el mercado del Brent?",
+        "¿Cómo está el mercado sectorial?",
+        "how is the brent market doing?",
+    ):
+        assert answer_regime_question(db, frase) is None, frase
+
+
+def test_palabras_fiscales_dividendos_ahorro_no_las_coge(db):
+    for frase in (
+        "régimen fiscal de los dividendos",
+        "régimen de dividendos de KO",
+        "régimen de ahorro",
+        "¿cómo está el mercado del ahorro?",
+        "tax regime for dividends",
+        # «dividendos» es la única guardia: mercado + palabra de estado.
+        "¿cómo está el mercado de cara a los dividendos?",
+        "¿cómo va el mercado de dividendos?",
+    ):
+        assert answer_regime_question(db, frase) is None, frase
+
+
 def test_siglas_de_zona_no_son_tickers_en_ruta_ambigua(db):
     # US/EU/UK son stopwords de zona, no tickers: la ruta ambigua enruta.
     assert answer_regime_question(db, "¿cómo está el mercado US en general?") is not None
