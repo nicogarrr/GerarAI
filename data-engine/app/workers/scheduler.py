@@ -30,6 +30,7 @@ from app.workers.dramatiq_app import (
     dispatch_source_freshness_watchdog,
     dispatch_source_health_watchdog,
     dispatch_tracked_news_alerts,
+    enqueue_deep_price_backfills,
     evaluate_alert_rules,
     evaluate_dca_signals,
     evaluate_dca_signals_live,
@@ -216,6 +217,11 @@ def enqueue_for_all_tenants(actor, **kwargs) -> dict:
 def enqueue_official_closes_once() -> dict:
     """Prices are global, unlike tenant portfolios: enqueue only one context."""
     return enqueue_once(sync_official_closes)
+
+
+def enqueue_deep_price_backfills_once() -> dict:
+    """Lote diario de backfill de 2 anos: datos globales, un solo contexto."""
+    return enqueue_once(enqueue_deep_price_backfills)
 
 
 def enqueue_once(actor, **kwargs) -> dict:
@@ -796,6 +802,16 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # Actor's completed-session marker makes successful sessions a cheap skip.
     _register(scheduler, enqueue_official_closes_once, "interval",
               job_id="official_closes_recovery", hours=1)
+    # Backfill profundo (2 anos) acotado: 25 companias/dia, escalonadas, fuera
+    # de la ventana de los cierres oficiales (22:30 UTC).
+    _register(
+        scheduler,
+        enqueue_deep_price_backfills_once,
+        "cron",
+        job_id="deep_price_backfill_daily",
+        hour=3,
+        minute=10,
+    )
     # Senales DCA por niveles (watchlist + cartera): tras los cierres oficiales
     # de las 22:30 UTC, para evaluar con el cierre del dia ya asentado.
     _register(

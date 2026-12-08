@@ -3405,6 +3405,7 @@ def backfill_company_price_history(
     company_id: int,
     tenant_id: int | None = None,
     user_id: str | None = None,
+    deep: bool = False,
 ) -> dict[str, Any]:
     """Backfill de ~1 ano de MarketPrice para una compania recien en cartera.
 
@@ -3426,11 +3427,40 @@ def backfill_company_price_history(
             return {"status": "skipped", "reason": "company_not_found"}
         return {
             "actor": "backfill_company_price_history",
-            **backfill_company_history(db, company),
+            **backfill_company_history(db, company, deep=deep),
         }
     except Exception as exc:
         _rollback(db)
         return _handle_actor_error("backfill_company_price_history", exc, company_id=company_id)
+    finally:
+        db.close()
+
+
+@dramatiq.actor(max_retries=1, min_backoff=30_000, time_limit=300_000,
+              queue_name=EXTERNA_QUEUE_NAME)
+def enqueue_deep_price_backfills(
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Lote diario (presupuesto acotado) de backfills de 2 anos de cierres.
+
+    Cubre las companias con < 252 cierres que ningun otro job rellena
+    (refresh_propicks_prices solo mira los candidatos del ultimo run;
+    sync_official_closes solo escribe la ultima semana)."""
+    from app.services.market_close_sync import enqueue_deep_price_backfills as _enqueue
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("enqueue_deep_price_backfills", exc, tenant_id=tenant_id)
+    try:
+        return {
+            "actor": "enqueue_deep_price_backfills",
+            **_enqueue(db, tenant_id=tenant_id, user_id=user_id),
+        }
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("enqueue_deep_price_backfills", exc, tenant_id=tenant_id)
     finally:
         db.close()
 

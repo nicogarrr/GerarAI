@@ -60,6 +60,7 @@ ACTOR_CLASS: dict[str, str] = {
     "sync_one_tenant_ibkr_dedicated": INTERACTIVA,
     # ingesta: fuentes externas, idempotente, DL tras 3 fallos
     "backfill_company_price_history": INGESTA,
+    "enqueue_deep_price_backfills": INGESTA,
     "backfill_document_kpis": INGESTA,
     "backfill_finnhub_profiles": INGESTA,
     "backfill_sec_fundamentals": INGESTA,
