@@ -19,6 +19,7 @@ administradores. Sirve para las filiales britanicas que no cotizan de un holding
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import time
 from collections import deque
 from typing import Any
@@ -94,7 +95,18 @@ _WINDOW = _RateWindow()
 
 # Ventanas de cuota por namespace de clave de tenant (BYOK). Los namespaces
 # llevan hash irreversible de la clave, nunca la clave.
-_WINDOWS_BY_NAMESPACE: dict[str, _RateWindow] = {}
+def _window_key(api_key: str) -> str:
+    """Indice de ventana por clave (hash irreversible).
+
+    La cuota de Companies House es por API key: la misma clave guardada en
+    dos tenants DEBE compartir ventana (si no, juntas excederian el limite
+    real) y dos claves distintas jamas se mezclan. La clave nunca aparece
+    en el indice.
+    """
+    return "k" + hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+
+_WINDOWS_BY_KEY: dict[str, _RateWindow] = {}
 
 
 class CompaniesHouseClient:
@@ -221,22 +233,20 @@ def client_for_tenant(db: Any, tenant_id: int | None, **kwargs: Any) -> Companie
     """Cliente con la clave del tenant (BYOK pieza 6b) o la global.
 
     Con clave de tenant guardada en tenant_provider_settings, el cliente usa
-    ESA clave y una ventana de cuota PROPIA (la cuota de 600 peticiones / 5
-    min de la clave del tenant no se mezcla con la de la plataforma ni con
-    la de otros tenants). Sin clave de tenant, el cliente global de siempre
-    con la ventana compartida: comportamiento identico al anterior.
+    ESA clave y la ventana de cuota de ESA clave (la cuota de 600 peticiones
+    / 5 min es por API key: la misma clave en dos tenants comparte ventana y
+    dos claves distintas jamas se mezclan). Sin clave de tenant, el cliente
+    global de siempre con la ventana compartida: comportamiento identico al
+    anterior.
     """
     from app.core.config import get_settings
-    from app.services.tenant_provider_settings_service import (
-        resolve_provider_key,
-        tenant_key_namespace,
-    )
+    from app.services.tenant_provider_settings_service import resolve_provider_key
 
-    key, namespace = resolve_provider_key(db, tenant_id, "companies_house", get_settings())
+    key, _namespace = resolve_provider_key(db, tenant_id, "companies_house", get_settings())
     if key is None:
         return client_from_settings(**kwargs)
-    # Ventana por namespace: la cuota de una clave nunca se comparte.
-    window = _WINDOWS_BY_NAMESPACE.setdefault(namespace, _RateWindow())
+    # Ventana por hash de clave: la cuota es por API key, no por tenant.
+    window = _WINDOWS_BY_KEY.setdefault(_window_key(key), _RateWindow())
     return CompaniesHouseClient(key, window=window, **kwargs)
 
 

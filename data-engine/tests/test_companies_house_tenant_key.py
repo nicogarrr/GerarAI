@@ -1,14 +1,16 @@
 """Companies House con clave de tenant (BYOK pieza 6b).
 
-Con clave de tenant: esa clave (BasicAuth) y una ventana de cuota PROPIA
-por namespace (la cuota de 600 req / 5 min de un tenant no se mezcla con
-la de la plataforma ni otros tenants). La cache de grupos va por
-namespace: los datos pagados por un tenant no se sirven a otro. Sin clave
-de tenant: cliente global y ventana compartida, como antes.
+Con clave de tenant: esa clave (BasicAuth) y la ventana de cuota de ESA
+clave (la cuota de 600 req / 5 min es por API key: la misma clave en dos
+tenants comparte ventana; dos claves distintas jamas se mezclan). La
+cache de grupos va por namespace de tenant: los datos pagados por un
+tenant no se sirven a otro. Sin clave de tenant: cliente global y ventana
+compartida, como antes.
 """
 
 from __future__ import annotations
 
+import base64
 from uuid import uuid4
 
 from app.core.config import Settings
@@ -21,6 +23,10 @@ from app.services.connectors import companies_house as ch
 SECRET = "ch-tenant-test-secret-with-at-least-32-chars"
 TENANT_KEY = "ch-clave-del-tenant-0001"
 PLATFORM_KEY = "ch-clave-plataforma-0000"
+
+
+def _basic_header(api_key: str) -> str:
+    return "Basic " + base64.b64encode(f"{api_key}:".encode()).decode()
 
 
 def _crypto_settings() -> Settings:
@@ -58,7 +64,7 @@ def test_sin_clave_tenant_cliente_global_y_ventana_compartida(monkeypatch) -> No
         db.commit()
     monkeypatch.setattr(ch, "client_from_settings", lambda **kw: ch.CompaniesHouseClient(PLATFORM_KEY))
     client = ch.client_for_tenant(SessionLocal(), tid)
-    assert client._auth.username == PLATFORM_KEY.encode() if hasattr(client._auth, "username") else True
+    assert client._auth._auth_header == _basic_header(PLATFORM_KEY)
     assert client._window is ch._WINDOW
     client2 = ch.client_for_tenant(SessionLocal(), tid)
     assert client2._window is ch._WINDOW
@@ -69,11 +75,12 @@ def test_con_clave_tenant_clave_y_cuota_propias(monkeypatch) -> None:
     with SessionLocal() as db:
         client = ch.client_for_tenant(db, tid)
     assert client is not None
+    assert client._auth._auth_header == _basic_header(TENANT_KEY)
     assert client._window is not ch._WINDOW
-    # La cuota del tenant vive bajo su namespace y no se comparte.
-    namespace = provider_svc.tenant_key_namespace(tid, TENANT_KEY)
-    assert client._window is ch._WINDOWS_BY_NAMESPACE[namespace]
-    assert TENANT_KEY not in namespace
+    # La ventana se indexa por hash de la clave (la cuota es por API key).
+    window_key = ch._window_key(TENANT_KEY)
+    assert client._window is ch._WINDOWS_BY_KEY[window_key]
+    assert TENANT_KEY not in window_key
 
 
 def test_dos_tenants_no_comparten_ventana_ni_cache(monkeypatch) -> None:
@@ -83,6 +90,16 @@ def test_dos_tenants_no_comparten_ventana_ni_cache(monkeypatch) -> None:
         c1 = ch.client_for_tenant(db1, t1)
         c2 = ch.client_for_tenant(db2, t2)
     assert c1._window is not c2._window
+
+
+def test_misma_clave_en_dos_tenants_comparte_ventana(monkeypatch) -> None:
+    """La cuota es por API key: la misma clave en dos tenants, una ventana."""
+    t1 = _tenant_with_key(monkeypatch, "ch-clave-compartida-3333")
+    t2 = _tenant_with_key(monkeypatch, "ch-clave-compartida-3333")
+    with SessionLocal() as db1, SessionLocal() as db2:
+        c1 = ch.client_for_tenant(db1, t1)
+        c2 = ch.client_for_tenant(db2, t2)
+    assert c1._window is c2._window
 
 
 def test_cache_de_grupos_por_namespace(monkeypatch) -> None:
