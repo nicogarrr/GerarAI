@@ -2467,6 +2467,19 @@ class ChatService:
         if fcc_answer is not None:
             fcc_answer.context = context_echo
             return fcc_answer
+        # Veredictos guardados del Strategy Lab (DSR, overfitting):
+        # determinista sobre la tabla, sin LLM.
+        from app.services.brain_strategy_lab_tool import answer_strategy_lab_question
+
+        try:
+            lab_answer = answer_strategy_lab_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain strategy lab tool failed", exc_info=True)
+            db.rollback()
+            lab_answer = None
+        if lab_answer is not None:
+            lab_answer.context = context_echo
+            return lab_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
