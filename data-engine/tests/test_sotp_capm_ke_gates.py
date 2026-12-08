@@ -165,3 +165,38 @@ def test_the_most_recent_dated_row_decides_and_an_older_one_is_not_used_as_fallb
     _fact(db, company, "beta", 3.0, "2024-01-01:Q1")
     rate, _ = svc._capm_cost_of_equity(db, company, today=TODAY)
     assert rate == pytest.approx(0.125)
+
+
+def test_the_capm_query_applies_tenant_filters_to_financial_fact(db, monkeypatch):
+    import app.core.tenancy as tenancy
+
+    calls = []
+    real = tenancy.tenant_filters
+
+    def spy(session, *models):
+        calls.append(models)
+        return real(session, *models)
+
+    monkeypatch.setattr(tenancy, "tenant_filters", spy)
+    company = _company(db)
+    _inputs(db, company)
+    assert svc._capm_cost_of_equity(db, company, today=TODAY) is not None
+    assert calls and all(FinancialFact in models for models in calls)
+
+
+def test_a_null_value_on_the_latest_row_makes_the_input_absent(db, monkeypatch):
+    # financial_facts.value es NOT NULL en el esquema: se simula la fila con un doble.
+    from types import SimpleNamespace
+
+    company = _company(db)
+    _inputs(db, company)
+    real = db.scalars
+
+    def scalars(stmt, *a, **kw):
+        if "'beta'" in str(stmt.compile(compile_kwargs={"literal_binds": True})):
+            row = SimpleNamespace(period="2026-11-20:Q4", value=None, id=99)
+            return SimpleNamespace(all=lambda: [row])
+        return real(stmt, *a, **kw)
+
+    monkeypatch.setattr(db, "scalars", scalars)
+    assert svc._capm_cost_of_equity(db, company, today=TODAY) is None
