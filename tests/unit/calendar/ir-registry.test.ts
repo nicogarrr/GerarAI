@@ -254,7 +254,7 @@ describe('irLinksFor', () => {
             source: 'https://www.accessnewswire.com/newsroom/en/real-estate/frp-holdings-inc.-announces-release-date-for-its-2026-third-quarter-earnings-and-detail-1239780',
             expires: '2027-11-05',
         }]);
-        const kinds = (today: string) => irLatestPastEventFor('FRPH', today)?.event.assets.map((a) => a.kind);
+        const kinds = (today: string) => irLatestPastEventFor('FRPH', today)?.event.assets?.map((a) => a.kind);
         expect(kinds('2026-12-08')).toContain('grabacion');
         expect(kinds('2027-11-04')).toContain('grabacion');
         expect(kinds('2027-11-05')).not.toContain('grabacion');
