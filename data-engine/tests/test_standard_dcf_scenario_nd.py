@@ -110,6 +110,8 @@ def test_negative_expected_value_is_explained_nd():
         assert result["expected_value"] is None
         assert "expected" in result["scenario_notes"]
         assert "N/D" in result["scenario_notes"]["expected"]
+        # esperado <= 0 ya era N/D: conserva su propia nota, no la del base negativo
+        assert "equity negativo en escenario base" not in result["scenario_notes"]["expected"]
         assert result["trace"]["expected_value_raw"] is not None
         assert result["margin_of_safety"] is None
     finally:
@@ -131,4 +133,60 @@ def test_negative_expected_with_positive_bull_is_not_publishable():
         assert "N/D" in result["scenario_notes"]["expected"]
     finally:
         _cleanup(db, ["NDD"])
+        db.close()
+
+
+def _fcf100(nd):
+    return {**FACTS, "free_cash_flow": 100, "net_debt": nd}
+
+
+def test_negative_base_makes_expected_and_margin_nd_even_if_bull_keeps_it_positive():
+    """Equity negativo en el base (bull positivo arrastraba el esperado a > 0): N/D con motivo."""
+    init_db()
+    db = SessionLocal()
+    try:
+        result = _value(db, "NDE", facts=_fcf100(2100))
+        raw_scenarios = result["trace"]["scenarios"]
+        assert raw_scenarios["base"]["value_per_share_raw"] < 0
+        assert result["bull_value"] > 0
+        assert result["trace"]["expected_value_raw"] > 0
+        assert result["expected_value"] is None
+        assert result["margin_of_safety"] is None
+        assert result["status"] == result["trace"]["status"] == "partial"
+        assert result["publishable"] is False
+        note = result["scenario_notes"]["expected"]
+        assert "equity negativo en escenario base" in note
+        assert "lo sostendría el escenario alcista" in note
+        assert "N/D" in note
+    finally:
+        _cleanup(db, ["NDE"])
+        db.close()
+
+
+def test_positive_base_with_negative_bear_keeps_the_weighted_expected():
+    init_db()
+    db = SessionLocal()
+    try:
+        result = _value(db, "NDF", facts=_fcf100(1000))
+        assert result["trace"]["scenarios"]["bear"]["value_per_share_raw"] < 0
+        assert result["base_value"] > 0
+        assert result["expected_value"] == pytest.approx(result["trace"]["expected_value_raw"])
+        assert result["margin_of_safety"] is not None
+        assert result["publishable"] is True
+        assert "equity negativo en escenario base" not in result["scenario_notes"].get("expected", "")
+    finally:
+        _cleanup(db, ["NDF"])
+        db.close()
+
+
+def test_small_positive_base_keeps_the_expected():
+    """Base 0,38 > 0 (frontera): el esperado se mantiene."""
+    init_db()
+    db = SessionLocal()
+    try:
+        result = _value(db, "NDG", facts=_fcf100(2000))
+        assert 0 < result["base_value"] < 1
+        assert result["expected_value"] is not None and result["publishable"] is True
+    finally:
+        _cleanup(db, ["NDG"])
         db.close()

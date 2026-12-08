@@ -595,8 +595,10 @@ class StandardDCFEngine(ValuationEngine):
                 }
 
         # No se inventa un cero ni se reponderan los caminos restantes cuando
-        # Gordon no es valido. Los valores negativos por deuda SI conservan
-        # su peso: su FCF terminal es positivo y el puente equity es valido.
+        # Gordon no es valido. Los valores negativos por deuda del bear o del
+        # bull conservan su peso (su FCF terminal es positivo y el puente
+        # equity es valido); si el que es <= 0 es el BASE, el esperado pasa a
+        # N/D mas abajo: no lo sostiene solo el alcista.
         incomplete = any(data["value_per_share"] is None for data in scenario_results.values())
         weighted = (
             {"expected_value": None, "trace": {"reason": "positive_terminal_fcf", "complete": False}}
@@ -713,6 +715,18 @@ class StandardDCFEngine(ValuationEngine):
                 "El valor esperado (ponderado por probabilidad) sale "
                 f"{_num_es(expected_raw)} con estos supuestos: N/D, no se publica "
                 "una cifra negativa."
+            )
+
+        # Equity negativo en el escenario base: un esperado sostenido solo por el
+        # alcista no es un valor, es el sesgo de superviviente del escenario que
+        # queda. N/D con motivo visible; el bruto y las notas quedan en la traza.
+        base_raw = scenario_results["base"].get("value_per_share_raw", base)
+        if expected is not None and base_raw is not None and base_raw <= 0:
+            expected = None
+            scenario_notes["expected"] = (
+                "Valor esperado N/D: equity negativo en escenario base "
+                f"(valor por acción {_num_es(base_raw)}); el esperado solo lo sostendría el "
+                "escenario alcista, no se publica ni se calcula margen de seguridad."
             )
 
         # An explained N/D is not a publishable valuation. Keep the raw
