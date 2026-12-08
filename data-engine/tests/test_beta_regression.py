@@ -304,3 +304,32 @@ def test_refresh_non_us_company_gets_no_regression_beta(db, monkeypatch):
 
 def test_module_is_wired_in_the_service():
     assert wacc_input_service.WaccInputService._add_regression_beta
+
+
+@pytest.mark.parametrize("bad", [None, Decimal("0"), Decimal("-1")])
+def test_a_bad_middle_close_in_the_asset_drops_the_pair_and_leaves_251(db, bad):
+    # El activo pierde la sesion; el benchmark la conserva: ese retorno se omite (no hay
+    # retorno de 2 dias), quedan 251 de 252 y no hay beta.
+    company = _company(db)
+    days = _load(db, company, END, n=254)
+    row = db.scalar(
+        select(MarketPrice).where(MarketPrice.company_id == company.id, MarketPrice.date == days[100])
+    )
+    row.adj_close = bad
+    db.commit()
+    assert regression_beta(db, company, AS_OF) is None
+
+
+@pytest.mark.parametrize("bad", [None, Decimal("0"), Decimal("-1")])
+def test_a_bad_middle_close_in_spy_removes_the_session_and_gives_a_two_day_return(db, bad):
+    # SPY pierde la sesion con filtro: desaparece de ambas series y el retorno cubre 2 dias;
+    # siguen siendo 252 retornos, asi que hay beta (sin filtro el dato malo rompe o se cuela).
+    company = _company(db)
+    days = _load(db, company, END, n=254)
+    row = db.scalar(
+        select(BenchmarkPrice).where(BenchmarkPrice.symbol == "SPY", BenchmarkPrice.date == days[100])
+    )
+    row.adj_close = bad
+    db.commit()
+    out = regression_beta(db, company, AS_OF)
+    assert out is not None and out["sessions"] == 252
