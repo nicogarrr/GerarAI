@@ -14,12 +14,14 @@ const getEightKDigest = vi.fn();
 const getEurostatIndicators = vi.fn();
 const getEcbIndicators = vi.fn();
 const getCotIndicators = vi.fn();
+const getBeaIndicators = vi.fn();
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
     getEurostatIndicators: (...a: unknown[]) => getEurostatIndicators(...a),
     getEcbIndicators: (...a: unknown[]) => getEcbIndicators(...a),
     getCotIndicators: (...a: unknown[]) => getCotIndicators(...a),
+    getBeaIndicators: (...a: unknown[]) => getBeaIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -49,6 +51,8 @@ beforeEach(() => {
     getEurostatIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
     getCotIndicators.mockReset();
     getCotIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
+    getBeaIndicators.mockReset();
+    getBeaIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
     getEightKDigest.mockResolvedValue(digestOk());
 });

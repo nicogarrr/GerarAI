@@ -260,6 +260,19 @@
     "cotBonoUsa10a": "Nota del Tesoro de EE. UU. a 10 años (futuros)",
     "cotOro": "Oro (futuros)",
     "cotPetroleoWti": "Petróleo WTI (futuros)",
-    "cotEuroDolar": "Euro/dólar (futuros)"
+    "cotEuroDolar": "Euro/dólar (futuros)",
+    "beaTitle": "PIB de EE. UU. (BEA)",
+    "beaNote": "Datos de la BEA (tablas NIPA). La variación es del PIB real a tasa anual; el nivel está en millones de dólares corrientes. La BEA revisa sus cifras: se muestra la fecha de la última revisión. Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "beaSource": "Fuente: BEA (NIPA)",
+    "beaPeriod": "Dato del {period}",
+    "beaUnavailable": "Sin datos de la BEA ahora mismo. No se muestra ninguna cifra.",
+    "beaNoValue": "La BEA no publica valor para esta serie. No se muestra ninguna cifra.",
+    "beaStale": "Dato desfasado: el último periodo publicado es {period}.",
+    "beaRevised": "Última revisión de la tabla: {date}",
+    "beaQuarter": "{quarter}.º trimestre de {year}",
+    "beaPibVar": "PIB de EE. UU. (variación trimestral, tasa anual)",
+    "beaPibVarUnit": "% (PIB real, tasa anualizada)",
+    "beaPibNivel": "PIB de EE. UU. (nivel trimestral)",
+    "beaPibNivelUnit": "millones de dólares corrientes, tasa anual ajustada"
   }
 }

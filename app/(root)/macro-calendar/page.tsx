@@ -1,16 +1,19 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import BackendOffline from '@/components/system/BackendOffline';
+import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
 import { EurostatSection } from '@/components/calendar/EurostatIndicators';
 import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow';
 import {
+    getBeaIndicators,
     getCotIndicators,
     getEcbIndicators,
     getEightKDigest,
     getEurostatIndicators,
     getMacroEvents,
+    type BeaIndicatorsResult,
     type CotIndicatorsResult,
     type EcbIndicatorsResult,
     type EightKDigest,
@@ -69,14 +72,16 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let eurostat: EurostatIndicatorsResult | null = null;
     let ecb: EcbIndicatorsResult | null = null;
     let cot: CotIndicatorsResult | null = null;
+    let bea: BeaIndicatorsResult | null = null;
     try {
-        // Eurostat, BCE y COT son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat, ecb, cot] = await Promise.all([
+        // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
+        [macro, digest, eurostat, ecb, cot, bea] = await Promise.all([
             getMacroEvents(macroPage),
             getEightKDigest(k8Page),
             getEurostatIndicators().catch(() => null),
             getEcbIndicators().catch(() => null),
             getCotIndicators().catch(() => null),
+            getBeaIndicators().catch(() => null),
         ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
@@ -141,6 +146,14 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 ti={ti}
                 locale={f.locale}
                 formatValue={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+            />
+
+            <BeaSection
+                data={bea}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatLevel={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
             />
 
             <section aria-labelledby="k8-title">

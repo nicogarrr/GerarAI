@@ -166,3 +166,31 @@ export async function getCotIndicators(): Promise<CotIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<CotIndicatorsResult>('/api/macro-calendar/cot');
 }
+
+export type BeaIndicator = {
+    id: 'pib_usa_var' | 'pib_usa_nivel';
+    nombre: string;
+    unidad: string;
+    fuente: 'BEA';
+    fuente_url: string;
+    territorio: string | null;
+    /** Fecha (YYYY-MM-DD) de la última revisión oficial de la tabla NIPA. */
+    actualizado: string | null;
+    valor: number | null;
+    /** "2026-Q3" (trimestral), normalizado del "2026Q3" que publica la BEA. */
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type BeaIndicatorsResult = {
+    status: 'ok' | 'partial' | 'unavailable';
+    indicators: BeaIndicator[];
+};
+
+/** GET /api/macro-calendar/bea: PIB de EE. UU. (NIPA) con fuente, periodo y fecha de revisión. */
+export async function getBeaIndicators(): Promise<BeaIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<BeaIndicatorsResult>('/api/macro-calendar/bea');
+}
