@@ -621,6 +621,10 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 call: { date: '2026-11-05', time: '09:00', tz: 'America/New_York', quote: 'The Company will host a conference call on Thursday, November 5, 2026, at 9:00 a.m. (ET).', source: 'https://www.accessnewswire.com/newsroom/en/real-estate/frp-holdings-inc.-reports-fiscal-2026-third-quarter-results-1246557' },
                 assets: [
                     { kind: 'webcast', url: 'https://www.webcaster5.com/Webcast/Page/3158/54642', source: 'https://investors.frpdev.com/quarterly-reports' },
+                    // Replay: el aviso oficial del 22-oct dice 'Webcast replay will be available until November 5, 2027' y su enlace de replay
+                    // (pr.report/ski6) redirige a esta misma pagina (leido por el exec de fuentes el 2026-12-08). La pagina PIDE REGISTRO: el enlace
+                    // lleva al formulario, no al audio abierto. 'expires' es exclusivo: se deja de mostrar el propio 2027-11-05 (conservador).
+                    { kind: 'grabacion', url: 'https://www.webcaster5.com/Webcast/Page/3158/54642', source: 'https://www.accessnewswire.com/newsroom/en/real-estate/frp-holdings-inc.-announces-release-date-for-its-2026-third-quarter-earnings-and-detail-1239780', expires: '2027-11-05' },
                     { kind: 'presentacion', url: 'https://irp.cdn-website.com/fa80a5ca/files/uploaded/FRPH+Earnings+Deck+Q3-26+v1+BW.pdf', source: 'https://investors.frpdev.com/quarterly-reports' },
                 ],
             },

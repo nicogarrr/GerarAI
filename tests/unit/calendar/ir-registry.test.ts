@@ -149,7 +149,7 @@ describe('irLinksFor', () => {
         ['AMZN', '2026-10-29', ['grabacion']],
         ['REXR', '2026-10-22', ['presentacion', 'webcast']],
         ['AMRZ', '2026-10-28', ['transcripcion']],
-        ['FRPH', '2026-11-04', ['webcast', 'presentacion']],
+        ['FRPH', '2026-11-04', ['webcast', 'grabacion', 'presentacion']],
         ['GCC.MX', '2026-10-27', ['presentacion', 'transcripcion']],
     ])('los materiales del T3 2026 de %s enlazan solo en su dia exacto', (ticker, date, kinds) => {
         const exact = irLinksFor(ticker, date);
@@ -243,6 +243,21 @@ describe('irLinksFor', () => {
         expect((nvda?.assets ?? []).filter((a) => a.kind === 'transcripcion').map((a) => a.url)).toEqual([
             'https://s201.q4cdn.com/141608511/files/content_files/NVDA-3Q27-Earnings-Transcript.pdf',
         ]);
+    });
+
+    it('FRPH T3 2026: grabacion citada en el aviso oficial del 22-oct, caduca el 2027-11-05 (exclusivo)', () => {
+        const ev = IR_REGISTRY.FRPH.events.find((e) => e.date === '2026-11-04');
+        const rec = (ev?.assets ?? []).filter((a) => a.kind === 'grabacion');
+        expect(rec).toEqual([{
+            kind: 'grabacion',
+            url: 'https://www.webcaster5.com/Webcast/Page/3158/54642',
+            source: 'https://www.accessnewswire.com/newsroom/en/real-estate/frp-holdings-inc.-announces-release-date-for-its-2026-third-quarter-earnings-and-detail-1239780',
+            expires: '2027-11-05',
+        }]);
+        const kinds = (today: string) => irLatestPastEventFor('FRPH', today)?.event.assets.map((a) => a.kind);
+        expect(kinds('2026-12-08')).toContain('grabacion');
+        expect(kinds('2027-11-04')).toContain('grabacion');
+        expect(kinds('2027-11-05')).not.toContain('grabacion');
     });
 
     it('WOSG.L enlaza el evento oficial del 2026-12-10 solo ese dia', () => {
