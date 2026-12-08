@@ -58,7 +58,7 @@ def test_closes_boundary_251_is_lacking_252_is_not(db):
 
 def test_closes_outside_the_window_or_zero_do_not_count(db):
     old = _co(db, "OLD")
-    _prices(db, old, 300, start=TODAY - timedelta(days=mcs.DEEP_WINDOW_DAYS + 1))
+    _prices(db, old, 300, start=TODAY - timedelta(days=401))
     zero = _co(db, "ZER")
     _prices(db, zero, 300, close="0")
     edge = _co(db, "EDG")
@@ -69,7 +69,7 @@ def test_closes_outside_the_window_or_zero_do_not_count(db):
 def test_window_start_day_is_included(db):
     c = _co(db, "WIN")
     _prices(db, c, 251, start=TODAY - timedelta(days=1))
-    db.add(MarketPrice(company_id=c.id, date=TODAY - timedelta(days=mcs.DEEP_WINDOW_DAYS), open=1,
+    db.add(MarketPrice(company_id=c.id, date=TODAY - timedelta(days=400), open=1,
                        high=1, low=1, close=1, adj_close=1, source="yfinance"))
     db.flush()
     assert mcs.companies_lacking_deep_history(db, today=TODAY) == []
