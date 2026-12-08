@@ -376,3 +376,25 @@ def test_serie_guardada_invalida_se_declara(db, monkeypatch):
         assert response_en.insufficient_data is True
     finally:
         i18n.reset_language_scope(token)
+
+
+def test_tendencia_o_grafico_de_fundamentales_no_es_tecnico(db):
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 60)
+    # «Tendencia», «momentum», «impulso» y «gráfico» con métrica fundamental
+    # son de la ruta de datos guardados, no de la lectura del precio.
+    assert answer_technical_question(db, "tendencia de los ingresos de ASTS") is None
+    assert answer_technical_question(db, "momentum de ventas de ASTS") is None
+    assert answer_technical_question(db, "dame el gráfico de ingresos de ASTS") is None
+    assert answer_technical_question(db, "ASTS impulso de beneficios") is None
+
+
+def test_preguntas_puramente_tecnicas_siguen_enrutadas(db):
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 60)
+    assert answer_technical_question(db, "ASTS bullish o bearish") is not None
+    assert answer_technical_question(db, "soporte de ASTS") is not None
+    assert answer_technical_question(db, "está ASTS en sobrecompra") is not None
+    # Ambiguo sin métrica fundamental: el gráfico del precio es lo habitual.
+    assert answer_technical_question(db, "¿cómo ves el gráfico de ASTS?") is not None
+    assert answer_technical_question(db, "tendencia de ASTS") is not None

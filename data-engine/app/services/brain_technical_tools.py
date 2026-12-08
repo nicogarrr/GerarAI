@@ -47,15 +47,34 @@ from app.services.technical_indicators import (
 # retorno de 252 sesiones con margen para huecos de calendario.
 _SERIES_LIMIT = 400
 
-_TECHNICAL_ASK_RE = re.compile(
-    r"(?i)\b(?:bullish|bearish|alcista|bajista|tendencia|t[eé]cnic\w*|"
-    r"gr[aá]fic\w*|chart\w*|rsi|macd|sma|ema|"
+# Términos inequívocos: basta con que aparezcan para enrutar aquí.
+_TECHNICAL_CLEAR_RE = re.compile(
+    r"(?i)\b(?:bullish|bearish|alcista|bajista|t[eé]cnic\w*|"
+    r"rsi|macd|sma|ema|"
     r"medi[ae]s?\s+m[oó]vil(?:es)?|moving\s+averages?|"
     r"soportes?|resistencias?|support|resistance|"
     r"sobrecompr\w*|sobrevend\w*|overbought|oversold|"
-    r"cruce\s+(?:dorado|de\s+oro|de\s+la\s+muerte)|golden\s+cross|death\s+cross|"
-    r"momentum|impulso)\b"
+    r"cruce\s+(?:dorado|de\s+oro|de\s+la\s+muerte)|golden\s+cross|death\s+cross)\b"
 )
+# Términos ambiguos: «tendencia», «gráfico», «momentum» o «impulso» también
+# se usan para fundamentales («tendencia de los ingresos», «gráfico de
+# ventas»). Solo enrutan aquí si la pregunta NO menciona una métrica
+# fundamental; con métrica la responde la ruta de datos guardados.
+_TECHNICAL_AMBIGUOUS_RE = re.compile(r"(?i)\b(?:tendencia|gr[aá]fic\w*|chart\w*|momentum|impulso)\b")
+_FUNDAMENTAL_RE = re.compile(
+    r"(?i)\b(?:ingresos?|ventas|beneficios?|m[aá]rgen(?:es)?|deuda|dividendos?|"
+    r"eps|bpa|fcf|ebitda|flujo\s+de\s+caja|resultados?|"
+    r"revenue|sales|earnings|profits?|margins?|debt|dividends?|"
+    r"free\s+cash|cash\s+flow)\b"
+)
+
+
+def _is_technical_ask(text: str) -> bool:
+    if _TECHNICAL_CLEAR_RE.search(text):
+        return True
+    return bool(_TECHNICAL_AMBIGUOUS_RE.search(text)) and not _FUNDAMENTAL_RE.search(text)
+
+
 # «¿Qué es el RSI?» es una pregunta de concepto: la responde la ruta
 # general/LLM, que explica; esta herramienta mide una empresa concreta.
 _CONCEPT_RE = re.compile(
@@ -416,7 +435,7 @@ def answer_technical_question(
     responde después; nunca se adivina la empresa.
     """
     text = (question or "").strip()
-    if not text or not _TECHNICAL_ASK_RE.search(text) or _CONCEPT_RE.search(text):
+    if not text or not _is_technical_ask(text) or _CONCEPT_RE.search(text):
         return None
     companies = _companies_for_technical(db, text, page_company)
     if len(companies) != 1:
