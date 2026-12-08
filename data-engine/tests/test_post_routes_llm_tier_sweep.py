@@ -55,6 +55,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/companies/{ticker}/red-team",
         "/api/companies/{ticker}/refresh/esef",
         "/api/companies/{ticker}/thesis-5y/recalcular",
+        "/api/companies/{ticker}/thesis-arguments",  # revisada: estado y prueba medible de argumentos bull/bear; solo DB, sin LLM ni pago
         "/api/corporate-actions",
         "/api/corporate-actions/splits/sync",
         "/api/corporate-actions/{action_id}/apply",
@@ -66,6 +67,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/knowledge/collections/defaults",
         "/api/knowledge/corpus/ingest-async",
         "/api/knowledge/principles/{principle_id}/action",
+        "/api/knowledge/thesis-sync/{job_id}/retry",  # revisada: reintenta un job failed; con CAVAAI_ENABLE_VECTOR_INGEST=1 llega a RAGIndex.ingest_knowledge_document, pero el embedding es SentenceTransformer LOCAL (MiniLM/e5-large en la VM), y Qdrant y el object store (Garage) son contenedores propios: 0 EUR, sin API externa
         "/api/market/quotes/batch",
         "/api/memory/claims",
         "/api/memory/claims/{claim_id}/evidence",
@@ -100,6 +102,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/portfolio/snapshots/capture",
         "/api/portfolio/transactions",
         "/api/portfolio/transactions/batch",
+        "/api/portfolio/what-if",  # revisada: simulador what-if deterministico (matematicas de cartera), sin LLM ni pago
         "/api/propicks/prices/refresh",
         "/api/propicks/radar/scan",
         "/api/propicks/runs",
