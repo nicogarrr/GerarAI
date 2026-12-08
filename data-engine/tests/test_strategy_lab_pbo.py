@@ -356,3 +356,27 @@ class TestBootstrap:
             p.bootstrap_sharpe_pvalue([0.1, float("inf")] * 50)
         with pytest.raises(ValueError, match="^Simulacion demasiado grande"):
             p.bootstrap_sharpe_pvalue(gauss_series(1, 1000), n_sim=5001)
+
+
+def _series_lcg(seed_r: int, n: int = 1495) -> list[float]:
+    out = []
+    x = seed_r
+    for i in range(n):
+        x = (1103515245 * x + 12345) % (2**31)
+        out.append((x / 2**31 - 0.5) * 0.02)
+    return out
+
+
+def _fixture_cinco():
+    return {f"c{k}": [r + 0.0003 * (k - 2) for r in _series_lcg(k * 977 + 13)] for k in range(5)}
+
+
+class TestSeedFijada:
+    def test_seed_reproducible(self):
+        cand = _fixture_cinco()
+        assert p.pbo_cscv(cand, seed=5)["pbo"] == p.pbo_cscv(cand, seed=5)["pbo"]
+
+    def test_seed_cambia_el_resultado_valores_clavados(self):
+        cand = _fixture_cinco()
+        assert p.pbo_cscv(cand, seed=0)["pbo"] == pytest.approx(0.0026666666666666666)
+        assert p.pbo_cscv(cand, seed=5)["pbo"] == pytest.approx(0.002)
