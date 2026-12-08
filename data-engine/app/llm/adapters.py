@@ -705,3 +705,149 @@ class OpenAICompatibleProvider(LLMProvider):
             f"OpenAICompatibleProvider(provider_name={self.name!r}, "
             f"base_url={self._base_url!r})"
         )
+
+
+#: Cabecera de version de la Messages API de Anthropic. "2026-10-21" es la
+#: version mas reciente publicada en la pagina oficial de versioning
+#: (platform.claude.com/docs/en/api/versioning, leida 2026-12-08), que la
+#: recomienda, y la que usa el ejemplo oficial de la Messages API
+#: (platform.claude.com/docs/en/api/messages-examples, leida 2026-12-08).
+#: OJO: desde esa version temperature/top_p/top_k devuelven 400 si se envian.
+ANTHROPIC_API_VERSION = "2026-10-21"
+
+#: Lo que el adaptador nativo de Anthropic REALMENTE hace: texto y salida
+#: estructurada por contrato en el prompt (la Messages API no tiene
+#: `response_format`). Sin tool calling ni reasoning (fail closed: quien
+#: necesite esas capacidades no debe enrutar aqui).
+ANTHROPIC_CAPABILITIES: frozenset[str] = frozenset({"text", "structured_output"})
+
+
+class AnthropicMessagesProvider(OpenAICompatibleProvider):
+    """Adaptador nativo de la Messages API de Anthropic (Claude, BYOK).
+
+    No usa la capa de compatibilidad OpenAI de Anthropic: la propia Anthropic
+    la declara no orientada a produccion. Autenticacion con Developer API key
+    en `x-api-key` y version fijada en `anthropic-version`. El contrato JSON
+    viaja en el ultimo mensaje de usuario (mismo tratamiento que
+    `strip_response_format`); la validacion local del llamador sigue siendo
+    la puerta.
+    """
+
+    supported_capabilities = ANTHROPIC_CAPABILITIES
+
+    def _build_payload(self, request: LLMRequest, model: str) -> dict[str, Any]:
+        """Sobre Messages API. Unico lugar que decide que se envia."""
+        if request.tools or request.tool_choice is not None:
+            # Honesto, nunca silencioso: soltar las tools cambiaria la
+            # respuesta sin que el llamador lo pidiera.
+            raise ProviderDisabledError(
+                "anthropic_no_tool_calling: el adaptador de Anthropic no soporta tools"
+            )
+        system_parts: list[str] = []
+        messages: list[dict[str, str]] = []
+        for message in request.messages:
+            role = message.role.value if hasattr(message.role, "value") else str(message.role)
+            if role == "system":
+                system_parts.append(message.content)
+                continue
+            if role not in ("user", "assistant"):
+                raise ProviderDisabledError(
+                    f"anthropic_no_role_{role}: la Messages API solo admite user/assistant"
+                )
+            # La Messages API exige turnos alternos: se fusionan los
+            # consecutivos del mismo rol con un separador explicito.
+            if messages and messages[-1]["role"] == role:
+                messages[-1]["content"] = f"{messages[-1]['content']}\n\n{message.content}"
+            else:
+                messages.append({"role": role, "content": message.content})
+        if not messages:
+            raise ProviderDisabledError("anthropic_sin_mensajes: no hay turnos de usuario")
+        if request.response_format is not None:
+            response_format = request.response_format
+            instruction = (
+                "Responde SOLO con un objeto JSON valido, sin texto fuera del JSON ni bloque de codigo."
+            )
+            if response_format.type == "json_schema" and response_format.schema:
+                instruction += " Debe cumplir este esquema JSON: " + json.dumps(
+                    dict(response_format.schema), ensure_ascii=False, sort_keys=True
+                )
+            last = messages[-1]
+            if last["role"] == "user":
+                last["content"] = f"{last['content']}\n\n{instruction}"
+            else:
+                messages.append({"role": "user", "content": instruction})
+        requested = request.max_tokens if request.max_tokens is not None else self._max_output_tokens
+        payload: dict[str, Any] = {
+            "model": model,
+            # max_tokens es OBLIGATORIO en la Messages API.
+            "max_tokens": min(requested, self._max_output_tokens),
+            "messages": messages,
+        }
+        if system_parts:
+            payload["system"] = "\n\n".join(system_parts)
+        # temperature/top_p/top_k NO se envian: desde la version 2026-10-21 la
+        # Messages API devuelve 400 si aparecen (docs oficiales de versioning).
+        # Un 400 silencioso seria peor que ignorar el parametro.
+        return payload
+
+    async def _complete(self, request: LLMRequest, model: str) -> LLMResponse:
+        payload = self._build_payload(request, model)
+        response = await self._post_json(
+            f"{self._base_url}/messages",
+            headers={
+                # Primero las extra (nunca pueden pisar la auth real).
+                **self._extra_headers,
+                "x-api-key": self._api_key,
+                "anthropic-version": ANTHROPIC_API_VERSION,
+            },
+            payload=payload,
+        )
+        body = self._response_json(response)
+        blocks = body.get("content")
+        if not isinstance(blocks, list):
+            raise ProviderResponseError(f"{self.name} returned no content blocks") from None
+        content = _join_text_blocks(
+            [block for block in blocks if isinstance(block, dict) and block.get("type") == "text"]
+        )
+        if not content:
+            raise ProviderEmptyResponseError(f"{self.name} returned an empty assistant message")
+        if request.response_format is not None:
+            # Desenvolver ``` si el modelo lo usa: los validadores locales
+            # quieren el JSON puro.
+            content = content.strip()
+            if content.startswith("```"):
+                content = content.split("\n", 1)[1] if "\n" in content else ""
+                content = content.rsplit("```", 1)[0].strip()
+        usage_body = body.get("usage")
+        if not isinstance(usage_body, dict):
+            raise ProviderResponseError(f"{self.name} returned missing token usage")
+        raw_input_tokens = usage_body.get("input_tokens")
+        raw_output_tokens = usage_body.get("output_tokens")
+        if not isinstance(raw_input_tokens, int) or raw_input_tokens < 0:
+            raise ProviderResponseError(f"{self.name} returned invalid input token usage")
+        if not isinstance(raw_output_tokens, int) or raw_output_tokens < 0:
+            raise ProviderResponseError(f"{self.name} returned invalid output token usage")
+        usage = Usage(
+            input_tokens=raw_input_tokens,
+            output_tokens=raw_output_tokens,
+            total_tokens=raw_input_tokens + raw_output_tokens,
+            cache_read_tokens=_integer(usage_body.get("cache_read_input_tokens")),
+            cache_write_tokens=_integer(usage_body.get("cache_creation_input_tokens")),
+        )
+        finish_reason = body.get("stop_reason") if isinstance(body.get("stop_reason"), str) else None
+        warnings = self._collect_warnings(body)
+        # end_turn ya esta en CLEAN_FINISH_REASONS; max_tokens (truncado) y
+        # cualquier otro motivo marcan la respuesta como degradada (nunca se
+        # cachea un corte).
+        degraded = bool(warnings) or (finish_reason is not None and finish_reason not in CLEAN_FINISH_REASONS)
+        return LLMResponse(
+            message=Message(MessageRole.ASSISTANT, content),
+            usage=usage,
+            model=self._recorded_model(body.get("model"), model),
+            provider=self.name,
+            finish_reason=finish_reason,
+            request_id=body.get("id") if isinstance(body.get("id"), str) else None,
+            tool_calls=(),
+            degraded=degraded,
+            warnings=warnings,
+        )

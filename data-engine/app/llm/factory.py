@@ -3,7 +3,7 @@ from __future__ import annotations
 import httpx
 
 from app.core.config import Settings, get_settings
-from app.llm.adapters import DisabledProvider, OpenAICompatibleProvider
+from app.llm.adapters import AnthropicMessagesProvider, DisabledProvider, OpenAICompatibleProvider
 from app.llm.base import LLMProvider
 from app.llm.cascade import CascadeProvider
 from app.llm.model_aliases import VERIFIED_FREE_MODELS
@@ -146,6 +146,37 @@ def _tenant_provider(
             # "Sin especificar" en Ajustes = el nivel por defecto del despliegue
             # (OPENCODE_GO_REASONING_EFFORT, `high`), igual que la ruta global.
             effort = settings.opencode_go_reasoning_effort
+    if config.provider == "anthropic":
+        try:
+            provider = AnthropicMessagesProvider(
+                api_key=str(config.api_key or ""),
+                base_url=config.base_url,
+                default_model=config.model,
+                provider_name=config.provider,
+                extra_headers=headers,
+                model_overrides=overrides,
+                fallback_model=config.fallback_model or None,
+                response_cache=build_response_cache(settings),
+                client=client,
+                timeout_seconds=(
+                    settings.llm_timeout_seconds
+                    if timeout_seconds is None
+                    else timeout_seconds
+                ),
+                max_retries=(
+                    settings.llm_max_retries if max_retries is None else max_retries
+                ),
+                total_timeout_seconds=(
+                    settings.llm_total_timeout_seconds
+                    if total_timeout_seconds is None
+                    else total_timeout_seconds
+                ),
+                max_output_tokens=settings.llm_max_output_tokens,
+            )
+        except (ValueError, TypeError):
+            return DisabledProvider("tenant_llm_settings_invalid")
+        provider.billing_scope = "tenant"
+        return provider
     try:
         provider = OpenAICompatibleProvider(
             api_key=str(config.api_key or ""),
