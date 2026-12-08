@@ -19,19 +19,17 @@ Criterio del proyecto: 0 EUR, datos verificables, nada inventado, fuente y perio
 
 - **Motivo:** el Open Dataset (bulk CSV gratuito) se publica bajo CC BY-NC 4.0, que prohíbe el uso comercial. El uso comercial exige plan de pago. Además la Web API v3 exige plan de pago [medido 2026-12-08 al crear la cuenta gratuita]; el bulk gratuito solo cubre 5 años de historia con 12 meses de retraso y sigue siendo NC.
 - **Cita:** licencia CC BY-NC 4.0 en sus condiciones de datos [leído 2026-12-08]. Nota: al re-verificarlo el mismo día, la web actual de simfin.com (rediseñada) ya no muestra el texto de licencia al crawler, así que el enlace exacto de la cita queda **[sin verificar]**; la lectura de la mañana sí lo mostraba.
-- **Resto:** la cuenta gratuita creada con el Gmail de Nico queda sin uso (clave en el vault).
 
 ### Coinbase Exchange (mercado cripto)
 
-- **Motivo:** sus Market Data Terms prohíben mostrar o redistribuir los datos a usuarios finales.
-- **Cita** [leído 2026-12-08, https://www.coinbase.com/legal/market_data, términos actualizados 2026-08-07, cláusulas 2 y 3]:
-  > Cláusula 3: prohibido "Redistribute, display, or disseminate the Market Data [...] to any third party outside of your organization" sin consentimiento escrito.
-  > Cláusula 2: el uso se limita a fines personales o de investigación y prohíbe "build an application intended for use by end users".
+- **Motivo:** sus Market Data Terms limitan la licencia al uso personal o de investigación dentro de la propia organización y prohíben mostrar o redistribuir los datos a terceros.
+- **Cita** [leído 2026-12-08, https://www.coinbase.com/legal/market_data, términos actualizados 2026-08-07, cláusulas numeradas 2 y 3, visibles en el texto extraído]:
+  > Cláusula 2 ("Permission to Use Market Data"): "Your use of Market Data is exclusively for you or your entity's personal or research purposes and may not be used to build an application intended for use by end users other than for you or your officers/employees."
+  > Cláusula 3 ("Restrictions and Responsibilities"): "Absent prior express written consent from Coinbase, you may not: [...] Redistribute, display, or disseminate the Market Data—or any data, charts, analytics, research, or other works based on, referring to, or derived from the Market Data ('Derived Works')— to any third party outside of your organization by electronic means or otherwise".
 
 ### Kraken (mercado cripto)
 
-- **Motivo:** sus términos EEA no contienen permiso explícito de redistribución o muestra del market data de la API a usuarios finales. Regla del proyecto: si no está claro, no se muestra.
-- **Cita** [leído 2026-12-08, https://www.kraken.com/legal/eea-terms, términos actualizados 2026-12-02]: ninguna cláusula concede ese permiso.
+- **Motivo:** ausencia de permiso, no una prohibición explícita. En sus términos EEA [leído 2026-12-08, https://www.kraken.com/legal/eea-terms, actualizados 2026-12-02] no hay ninguna cláusula que permita redistribuir o mostrar el market data de la API a usuarios finales: la búsqueda de "market data" y "redistribut" en el texto devuelve 0 resultados. Regla del proyecto: si no está claro, no se muestra.
 
 ### Deribit (mercado cripto)
 
@@ -43,16 +41,16 @@ Criterio del proyecto: 0 EUR, datos verificables, nada inventado, fuente y perio
 
 ### IMF Data / DataMapper (#56)
 
-- **Motivo:** su página de copyright devuelve 403 a bots, así que la licencia queda **[sin verificar]**. La API responde [medido 2026-12-08: 200, 121 KB], pero sin licencia clara no entra.
+- **Motivo:** licencia **[sin verificar]**. Su página de copyright no es legible por bots (https://www.imf.org/en/Copyright-and-Usage: 403 a bots; reintento el 2026-12-08 agotado por timeout). Una medición propia de la API DataMapper devolvió 200 (121 KB), pero una comprobación posterior obtuvo 403, así que también la API queda **[sin verificar]**.
 - **Reactivable** cuando se confirme la licencia.
 
 ### Economic Policy Uncertainty (#60)
 
-- **Motivo:** su página de términos devuelve 404, licencia **[sin verificar]** (se espera cita académica). No evaluada a fondo por estar fuera de la cola de trabajo.
+- **Motivo:** licencia **[sin verificar]** (se espera cita académica). URL probada el 2026-12-08: https://www.policyuncertainty.com/terms.html, devuelve 404. No evaluada a fondo por estar fuera de la cola de trabajo.
 
 ### Cboe VIX history (#5)
 
-- **Motivo:** términos **[sin verificar]** (404 en su página de términos). No evaluada a fondo por estar fuera de la cola. El VIX sigue entrando vía Yahoo/FRED.
+- **Motivo:** términos **[sin verificar]**. URL probada el 2026-12-08: https://www.cboe.com/terms-of-use, devuelve 404. No evaluada a fondo por estar fuera de la cola. El VIX sigue entrando vía Yahoo/FRED.
 
 ## Excluidas por decisión (no por licencia)
 
