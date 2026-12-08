@@ -298,5 +298,9 @@
     "fiscalUnavailable": "Escenario fiscal no disponible",
     "methodTitle": "Método y fuentes",
     "backToTaxes": "Volver a Impuestos"
+  },
+  "notice": {
+    "title": "Orientativo, no es asesoramiento fiscal",
+    "body": "Los importes son un borrador de trabajo calculado a partir de tus datos importados. No son una declaración lista para presentar ni asesoramiento fiscal. Contrástalos con el borrador de la AEAT y, si tienes dudas, con un asesor fiscal colegiado. GerarAI no presenta nada ante la AEAT ni actúa en tu nombre."
   }
 }
