@@ -1,5 +1,5 @@
 import logging
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
@@ -19,6 +19,7 @@ from app.models import (
     KnowledgeCollection,
     KnowledgeDocument,
     ProcessingJob,
+    ThesisVersion,
 )
 from app.schemas import ChatPageContext
 from app.services.brain_service import resolve_page_context
@@ -81,6 +82,9 @@ class LibraryQuestion(BaseModel):
     author: str | None = Field(default=None, max_length=240)
     document_id: int | None = Field(default=None, ge=1)
     collection_id: int | None = Field(default=None, ge=1)
+    # Filtro por empresa (W-G7): solo doctrina de documentos enlazados a
+    # este ticker. Se normaliza (strip + upper) antes de recuperar.
+    ticker: str | None = Field(default=None, max_length=32)
     mode: Literal["respuesta", "analisis"] = "respuesta"
     page: ChatPageContext | None = None
 
@@ -95,6 +99,9 @@ async def chat_library(payload: LibraryQuestion, db: Session = Depends(get_db)) 
     page_context = resolve_page_context(db, payload.page)
     fields.pop("page", None)
     model = fields.pop("model", None)
+    # El ticker llega como texto libre del panel; normalizarlo aqui (no en
+    # el LLM ni en el frontend) es la unica validacion que necesita.
+    fields["ticker"] = normalize_knowledge_ticker(fields.get("ticker"))
     def work():
         if not model:
             return run_from_any_context(ask_library(db, **fields))
@@ -557,6 +564,80 @@ def get_job(job_id: int, db: Session = Depends(get_db)) -> dict:
     return _job(job)
 
 
+@router.get("/thesis-sync/failed")
+def list_failed_thesis_syncs(
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Sincronizaciones tesis -> Biblioteca que fallaron (W-G7).
+
+    Solo las fallidas y solo del tenant: el panel de /knowledge las lista
+    con su reintento. Los exitos no crean fila, asi que no hay nada que
+    filtrar mas alla del estado.
+    """
+    from app.services.thesis_knowledge_sync import THESIS_KNOWLEDGE_SYNC_JOB_TYPE
+
+    return [
+        _job(job)
+        for job in db.scalars(
+            select(ProcessingJob)
+            .where(
+                ProcessingJob.job_type == THESIS_KNOWLEDGE_SYNC_JOB_TYPE,
+                ProcessingJob.status == "failed",
+            )
+            .order_by(desc(ProcessingJob.created_at), desc(ProcessingJob.id))
+            .limit(limit)
+        ).all()
+    ]
+
+
+@router.post("/thesis-sync/{job_id}/retry")
+def retry_failed_thesis_sync(job_id: int, db: Session = Depends(get_db)) -> dict:
+    """Reintenta una sincronizacion tesis -> Biblioteca fallida (W-G7).
+
+    Re-ejecuta el mismo sync con el ticker, la version de tesis y el flag
+    de publicacion que guardo el intento fallido, y actualiza ESA fila
+    (completada si el reintento indexa, fallida con el nuevo error si no).
+    Si la empresa o la tesis ya no existen, 404 y la fila sigue fallida.
+    """
+    from app.services.thesis_knowledge_sync import (
+        THESIS_KNOWLEDGE_SYNC_JOB_TYPE,
+        sync_thesis_knowledge,
+    )
+
+    job = db.get(ProcessingJob, job_id)
+    if job is None or job.job_type != THESIS_KNOWLEDGE_SYNC_JOB_TYPE:
+        raise HTTPException(status_code=404, detail="Thesis sync job not found")
+    result = job.result or {}
+    ticker = result.get("ticker")
+    thesis_version_id = result.get("thesis_version_id")
+    if not isinstance(ticker, str) or not ticker or not isinstance(thesis_version_id, int):
+        raise HTTPException(status_code=404, detail="Thesis sync job has no thesis reference")
+    company = db.scalar(select(Company).where(Company.ticker == ticker))
+    thesis = db.get(ThesisVersion, thesis_version_id)
+    if company is None or thesis is None:
+        raise HTTPException(status_code=404, detail="Thesis or company no longer exists")
+    published = bool(result.get("published"))
+    job.started_at = datetime.now(UTC)
+    outcome = sync_thesis_knowledge(db, company, thesis, published=published)
+    job.completed_at = datetime.now(UTC)
+    if outcome.get("status") == "failed":
+        job.status = "failed"
+        job.error = outcome.get("error") or "sync failed"
+    else:
+        job.status = "completed"
+        job.error = None
+    job.result = {
+        **result,
+        "document_id": outcome.get("document_id"),
+        "retry_status": outcome.get("status"),
+        "retried_at": job.completed_at.isoformat(),
+    }
+    db.commit()
+    db.refresh(job)
+    return _job(job)
+
+
 @router.get("/principles/page")
 def principles_page(
     status: str | None = Query(default=None),
@@ -587,14 +668,25 @@ def principles_page(
 def list_principles(
     status: str | None = Query(default=None),
     collection_id: int | None = Query(default=None),
+    ticker: str | None = Query(default=None, max_length=32),
     limit: int = Query(default=200, ge=1, le=1000),
     db: Session = Depends(get_db),
 ) -> list[dict]:
+    """Principios, opcionalmente solo de documentos enlazados a un ticker
+    (W-G7: «qué dice la doctrina sobre esta empresa» en la ficha)."""
     statement = select(InvestmentPrinciple)
     if status:
         statement = statement.where(InvestmentPrinciple.status == status)
     if collection_id is not None:
         statement = statement.where(InvestmentPrinciple.collection_id == collection_id)
+    if ticker:
+        normalized = normalize_knowledge_ticker(ticker)
+        if normalized is None:
+            return []
+        statement = statement.join(
+            KnowledgeDocument,
+            KnowledgeDocument.id == InvestmentPrinciple.knowledge_document_id,
+        ).where(KnowledgeDocument.ticker == normalized)
     return [
         _principle(principle)
         for principle in db.scalars(

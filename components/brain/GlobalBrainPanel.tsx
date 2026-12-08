@@ -112,6 +112,9 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
     // el panel ya abierto los aplica el efecto de más abajo (por seq).
     const initialHandoff = openDetail ? brainHandoffContext(openDetail.detail) : null;
     const [guideTicker, setGuideTicker] = useState(initialHandoff?.ticker ?? '');
+    // Filtro por empresa del chat de biblioteca (W-G7): con ticker, la
+    // doctrina solo se busca en los documentos enlazados a esa empresa.
+    const [libraryTicker, setLibraryTicker] = useState(knowledge?.ticker ?? '');
     // El selector de ticker de la guía queda plegado tras un botón: un input
     // suelto en la cabecera parecía herramienta de desarrollo. Con ticker
     // activo (o al abrirlo) se muestra siempre.
@@ -190,6 +193,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         setReviewId(undefined);
         setAuthor('');
         setAnalysis(false);
+        setLibraryTicker(knowledge?.ticker ?? '');
     }
 
     // La pastilla "Viendo X": el eco del servidor manda sobre la etiqueta local.
@@ -255,9 +259,9 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
 
     // Consulta al RAG de doctrina: la comparten el modo biblioteca (knowledge)
     // y el enrutado de preguntas "de biblioteca" del chat general.
-    async function askLibrary(userMsg: string, scope: 'letters' | 'library', docAuthor: string, mode: 'respuesta' | 'analisis', documentId?: number) {
+    async function askLibrary(userMsg: string, scope: 'letters' | 'library', docAuthor: string, mode: 'respuesta' | 'analisis', documentId?: number, ticker?: string) {
         try {
-            const outcome = await askKnowledgeResult(userMsg, scope, docAuthor, mode, page, documentId);
+            const outcome = await askKnowledgeResult(userMsg, scope, docAuthor, mode, page, documentId, ticker);
             if (!outcome.ok) {
                 setMessages(prev => [...prev, { role: 'assistant', content: outcome.message }]);
                 return;
@@ -284,7 +288,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         setLoading(true);
 
         if (knowledge) {
-            await askLibrary(userMsg, knowledge.scope, author, analysis ? 'analisis' : 'respuesta', knowledge.documentId);
+            await askLibrary(userMsg, knowledge.scope, author, analysis ? 'analisis' : 'respuesta', knowledge.documentId, libraryTicker.trim() || undefined);
             return;
         }
         const cleanTicker = guideTicker.trim().toUpperCase();
@@ -444,6 +448,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
 
             {knowledge && <div className="shrink-0 flex flex-col gap-2 border-b border-slate-700 p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2"><span>{knowledge.documentTitle ? t('brain.panel.letterPrefix', { title: knowledge.documentTitle }) : knowledge.scope === 'letters' ? t('brain.panel.letters') : t('brain.panel.library')} · {t('brain.panel.doctrineNote')}</span><button type="button" className="min-h-11 text-indigo-300" onClick={() => onClearKnowledge()}>{t('brain.panel.backToChat')}</button></div>
+                <label>{t('brain.panel.libraryTickerLabel')}<input aria-label={t('brain.panel.libraryTickerLabel')} autoCapitalize="characters" className="block min-h-11 w-full rounded border border-gray-700/80 bg-surface-2 p-2 uppercase" maxLength={32} onChange={e => setLibraryTicker(e.target.value)} placeholder={t('brain.panel.libraryTickerPlaceholder')} value={libraryTicker} /></label>
                 <details><summary className="min-h-11 cursor-pointer py-2">{t('brain.panel.authorAnalysis')}</summary>
                 {!!knowledge.authors?.length && <label>{t('brain.panel.authorLabel')}<select aria-label={t('brain.panel.authorLabel')} value={author} onChange={e => setAuthor(e.target.value)} className="block min-h-11 w-full rounded border border-gray-700/80 bg-surface-2 p-2"><option value="">{t('brain.panel.allAuthors')}</option>{knowledge.authors.map(a => <option key={a} value={a}>{a}</option>)}</select></label>}
                 <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={analysis} onChange={e => setAnalysis(e.target.checked)} />{t('brain.panel.structuredAnalysis')}</label></details>

@@ -130,7 +130,8 @@ def _phrase_priority(question: str, terms: list[str]):
 
 
 def retrieve(db: Session, question: str, *, scope: str, author: str | None = None,
-             document_id: int | None = None, collection_id: int | None = None) -> tuple[list, str]:
+             document_id: int | None = None, collection_id: int | None = None,
+             ticker: str | None = None) -> tuple[list, str]:
     tenant = db.info.get("tenant_id")
     if tenant is None:
         return [], "sin_datos"
@@ -147,6 +148,10 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
         statement = statement.where(KnowledgeDocument.id == document_id)
     if collection_id:
         statement = statement.where(KnowledgeDocument.collection_id == collection_id)
+    if ticker:
+        # Filtro por empresa (W-G7): solo documentos enlazados a ese ticker
+        # (normalizado en mayusculas por normalize_knowledge_ticker).
+        statement = statement.where(KnowledgeDocument.ticker == ticker)
     # Una coleccion concreta es un limite duro: nunca se completa con el
     # catalogo publico. Sin coleccion, la semantica busca tenant OR publico;
     # el privado de otro tenant lo corta la verificacion SQL de abajo.
@@ -253,6 +258,8 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
             shared_stmt = shared_stmt.where(KnowledgeDocument.author == author)
         if document_id:
             shared_stmt = shared_stmt.where(KnowledgeDocument.id == document_id)
+        if ticker:
+            shared_stmt = shared_stmt.where(KnowledgeDocument.ticker == ticker)
         shared_candidates = list(
             db.execute(
                 shared_stmt.where(
@@ -312,9 +319,11 @@ def degraded_analysis(result: dict) -> dict:
 
 async def ask_library(db: Session, question: str, *, scope: str = "letters",
                       author: str | None = None, document_id: int | None = None,
-                      collection_id: int | None = None, mode: str = "respuesta", provider=None) -> dict:
+                      collection_id: int | None = None, mode: str = "respuesta", provider=None,
+                      ticker: str | None = None) -> dict:
     rows, retrieval = retrieve(db, question, scope=scope, author=author,
-                              document_id=document_id, collection_id=collection_id)
+                              document_id=document_id, collection_id=collection_id,
+                              ticker=ticker)
     result = {"status": "sin_datos", "kind": "doctrina", "mode": mode, "retrieval": retrieval, "answers": [],
               "message": "No hay fragmentos de la biblioteca para esta pregunta."}
     if not rows:

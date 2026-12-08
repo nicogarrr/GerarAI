@@ -98,6 +98,12 @@ describe('readLibraryContext: el marcador se sanea antes de abrir el cerebro', (
         expect(readLibraryContext(marker({ scope: 'otra' }))?.scope).toBe('library');
         expect(readLibraryContext(null)).toBeNull();
     });
+
+    it('ticker válido viaja en mayúsculas; ticker inválido no viaja', () => {
+        expect(readLibraryContext(marker({ scope: 'library', authors: '[]', ticker: 'san.mc' }))?.ticker).toBe('SAN.MC');
+        const ctx = readLibraryContext(marker({ scope: 'library', authors: '[]', ticker: '../X' }));
+        expect(ctx && 'ticker' in ctx).toBe(false);
+    });
 });
 
 describe('knowledgeHandoff: el handoff se valida en runtime', () => {
@@ -112,5 +118,10 @@ describe('knowledgeHandoff: el handoff se valida en runtime', () => {
         expect(knowledgeHandoff({ knowledge: { scope: 'otra' as 'letters', authors: [] } })).toBeNull();
         expect(knowledgeHandoff(undefined)).toBeNull();
         expect(knowledgeHandoff(null)).toBeNull();
+    });
+
+    it('ticker de biblioteca se normaliza a mayúsculas; inválido no viaja', () => {
+        expect(knowledgeHandoff({ knowledge: { scope: 'library', authors: [], ticker: 'san.mc' } })).toEqual({ scope: 'library', authors: [], ticker: 'SAN.MC' });
+        expect(knowledgeHandoff({ knowledge: { scope: 'library', authors: [], ticker: '../X' } })).toEqual({ scope: 'library', authors: [] });
     });
 });

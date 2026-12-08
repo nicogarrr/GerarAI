@@ -163,7 +163,9 @@
     "responseError": "The answer could not be completed. If it takes longer than usual, try again in a few seconds.",
     "confidence": "Confidence in this answer: {percent}",
     "suggestedActions": "Suggested actions",
-    "noDirectAction": "No direct action in the panel"
+    "noDirectAction": "No direct action in the panel",
+    "libraryTickerLabel": "Filter by company (ticker)",
+    "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)"
   },
   "suggested": {
     "general": {

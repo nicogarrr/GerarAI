@@ -6,7 +6,7 @@ import logging
 import os
 import re
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -73,6 +73,56 @@ PUBLIC_KNOWLEDGE_DOCUMENT_TYPES = frozenset({
     "third_party_thesis",
     "historical_case",
 })
+
+# Frescura visible (W-G7). La fecha de ingesta NO es una columna nueva: la
+# fila KnowledgeDocument se crea dentro de ingest_bytes, asi que created_at
+# ES la fecha de ingesta; document_dict la expone como ingested_at para que
+# la UI no tenga que adivinarlo. El nº de chunks y los indexados en Qdrant
+# se cuentan desde KnowledgeChunk (qdrant_point_id no nulo <=> punto
+# insertado por RAGIndex.ingest_knowledge_document); no se cachean en
+# metadata, porque un reindex posterior dejaria el dato obsoleto.
+# Desactualizado: solo los tipos sensibles al tiempo (cartas, informes,
+# articulos, tesis) cuya fecha de referencia (publicacion, o ingesta si no
+# la hay) tiene mas de 5 anos. Libros, papers, notas y casos historicos son
+# doctrina atemporal y nunca se marcan por edad.
+STALE_DOCUMENT_TYPES = frozenset({
+    "fund_letter",
+    "sector_report",
+    "article",
+    "third_party_thesis",
+    "own_thesis",
+})
+STALE_AFTER_DAYS = 1825  # 5 anos
+
+
+def _rag_collection_name() -> str | None:
+    """Coleccion Qdrant del RAG legacy. Fail-closed: None si no se lee la config."""
+    try:
+        from app.services.rag import RAGIndex
+
+        return RAGIndex()._collection()
+    except Exception:
+        return None
+
+
+def document_freshness(document: KnowledgeDocument, *, today: date | None = None) -> dict[str, Any]:
+    """Frescura pura de un documento: fecha de ingesta y distintivo de desactualizado.
+
+    La fecha de referencia es la de publicacion cuando existe; si no, la de
+    ingesta (created_at). Nunca se inventa una fecha de publicacion.
+    """
+    created = document.created_at.date() if document.created_at is not None else None
+    reference = document.publication_date or created
+    stale = bool(
+        document.document_type in STALE_DOCUMENT_TYPES
+        and reference is not None
+        and (today or date.today()) - reference > timedelta(days=STALE_AFTER_DAYS)
+    )
+    return {
+        "ingested_at": document.created_at,
+        "stale": stale,
+        "stale_reference_date": reference,
+    }
 
 
 def is_publicly_shareable_knowledge_doc(document: KnowledgeDocument) -> bool:
@@ -896,7 +946,21 @@ class KnowledgeLibraryService:
         return contradictions
 
     @staticmethod
-    def document_dict(document: KnowledgeDocument, *, shared: bool = False) -> dict:
+    def document_dict(
+        document: KnowledgeDocument,
+        *,
+        shared: bool = False,
+        freshness: dict[int, dict[str, Any]] | None = None,
+    ) -> dict:
+        """Serializacion de un documento con su frescura (W-G7).
+
+        ``freshness`` es el mapa de ``_documents_freshness`` (una consulta
+        para toda la pagina). Sin el, chunk_count/rag_* quedan en None
+        («sin calcular», nunca 0 inventado); la frescura por fechas siempre
+        se calcula, porque es pura.
+        """
+        fresh = document_freshness(document)
+        counts = (freshness or {}).get(document.id, {})
         return {
             "id": document.id,
             "collection_id": document.collection_id,
@@ -911,7 +975,51 @@ class KnowledgeLibraryService:
             "ticker": document.ticker,
             "metadata": document.metadata_,
             "created_at": document.created_at,
+            "ingested_at": fresh["ingested_at"],
+            "chunk_count": counts.get("chunk_count"),
+            "rag_indexed_chunks": counts.get("rag_indexed_chunks"),
+            "rag_collection": counts.get("rag_collection"),
+            "stale": fresh["stale"],
+            "stale_reference_date": fresh["stale_reference_date"],
             "shared": shared,
+        }
+
+    @staticmethod
+    def _documents_freshness(
+        db: Session, documents: list[KnowledgeDocument]
+    ) -> dict[int, dict[str, Any]]:
+        """chunk_count + chunks indexados en Qdrant + coleccion, en UNA consulta.
+
+        ``include_all_tenants``: los ids ya vienen de listas autorizadas
+        (propias o publicas compartidas); el filtro de tenant impediria
+        contar los fragmentos de un documento compartido de otro tenant.
+        ``count(qdrant_point_id)`` solo cuenta los no nulos: son los puntos
+        que el RAG legacy llego a insertar.
+        """
+        ids = [document.id for document in documents]
+        counts: dict[int, tuple[int, int]] = {}
+        if ids:
+            rows = db.execute(
+                select(
+                    KnowledgeChunk.knowledge_document_id,
+                    func.count(KnowledgeChunk.id),
+                    func.count(KnowledgeChunk.qdrant_point_id),
+                )
+                .where(KnowledgeChunk.knowledge_document_id.in_(ids))
+                .group_by(KnowledgeChunk.knowledge_document_id)
+                .execution_options(include_all_tenants=True)
+            ).all()
+            counts = {
+                int(row[0]): (int(row[1] or 0), int(row[2] or 0)) for row in rows
+            }
+        rag_collection = _rag_collection_name()
+        return {
+            document.id: {
+                "chunk_count": counts.get(document.id, (0, 0))[0],
+                "rag_indexed_chunks": counts.get(document.id, (0, 0))[1],
+                "rag_collection": rag_collection,
+            }
+            for document in documents
         }
 
     @staticmethod
@@ -988,7 +1096,11 @@ class KnowledgeLibraryService:
         )
         own_rows = list(db.scalars(statement).all())
         if own_rows:
-            return [KnowledgeLibraryService.document_dict(document, shared=False) for document in own_rows]
+            freshness = KnowledgeLibraryService._documents_freshness(db, own_rows)
+            return [
+                KnowledgeLibraryService.document_dict(document, shared=False, freshness=freshness)
+                for document in own_rows
+            ]
         if collection_id is not None or session_tenant_id(db) is None:
             return []
         own_total = db.scalar(
@@ -1001,9 +1113,11 @@ class KnowledgeLibraryService:
         shared = KnowledgeLibraryService._shared_public_documents(
             db, document_type=document_type, status=status, ticker=ticker
         )
+        page = shared[offset : offset + limit]
+        freshness = KnowledgeLibraryService._documents_freshness(db, page)
         return [
-            KnowledgeLibraryService.document_dict(document, shared=True)
-            for document in shared[offset : offset + limit]
+            KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
+            for document in page
         ]
 
     @staticmethod
@@ -1011,10 +1125,12 @@ class KnowledgeLibraryService:
         shared = KnowledgeLibraryService._shared_public_documents(db)
         if not shared:
             return {"items": [], "total": 0, "collection_counts": {}}
+        page = shared[offset : offset + limit]
+        freshness = KnowledgeLibraryService._documents_freshness(db, page)
         return {
             "items": [
-                KnowledgeLibraryService.document_dict(document, shared=True)
-                for document in shared[offset : offset + limit]
+                KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
+                for document in page
             ],
             "total": len(shared),
             "collection_counts": {},
@@ -1054,10 +1170,12 @@ class KnowledgeLibraryService:
                 .order_by(desc(KnowledgeDocument.created_at), desc(KnowledgeDocument.id))
                 .limit(limit).offset(offset)
             )
+            rows = db.scalars(statement).all()
+            freshness = KnowledgeLibraryService._documents_freshness(db, rows)
             return {
                 "items": [
-                    KnowledgeLibraryService.document_dict(document, shared=False)
-                    for document in db.scalars(statement).all()
+                    KnowledgeLibraryService.document_dict(document, shared=False, freshness=freshness)
+                    for document in rows
                 ],
                 "total": total,
                 "query": joined_query,
@@ -1071,10 +1189,12 @@ class KnowledgeLibraryService:
         if own_any > 0:
             return {"items": [], "total": 0, "query": joined_query, "scope": "tenant"}
         shared = KnowledgeLibraryService._shared_public_documents(db, extra_conditions=conditions)
+        page = shared[offset : offset + limit]
+        freshness = KnowledgeLibraryService._documents_freshness(db, page)
         return {
             "items": [
-                KnowledgeLibraryService.document_dict(document, shared=True)
-                for document in shared[offset : offset + limit]
+                KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
+                for document in page
             ],
             "total": len(shared),
             "query": joined_query,
@@ -1089,7 +1209,8 @@ class KnowledgeLibraryService:
         document.ticker = normalize_knowledge_ticker(ticker)
         db.commit()
         db.refresh(document)
-        return KnowledgeLibraryService.document_dict(document)
+        freshness = KnowledgeLibraryService._documents_freshness(db, [document])
+        return KnowledgeLibraryService.document_dict(document, freshness=freshness)
 
     @staticmethod
     def delete_document(db: Session, document: KnowledgeDocument) -> dict[str, int]:
@@ -1169,7 +1290,7 @@ class KnowledgeLibraryService:
 
     @staticmethod
     def get_document(db: Session, document_id: int) -> dict | None:
-        """Un documento por id (propio o público compartido), con ``chunk_count``."""
+        """Un documento por id (propio o público compartido), con frescura."""
         document = db.scalar(
             select(KnowledgeDocument).where(
                 KnowledgeDocument.id == document_id,
@@ -1177,15 +1298,8 @@ class KnowledgeLibraryService:
             )
         )
         if document is not None:
-            count = db.scalar(
-                select(func.count())
-                .select_from(KnowledgeChunk)
-                .where(
-                    KnowledgeChunk.knowledge_document_id == document_id,
-                    *tenant_filters(db, KnowledgeChunk),
-                )
-            )
-            return {**KnowledgeLibraryService.document_dict(document, shared=False), "chunk_count": int(count or 0)}
+            freshness = KnowledgeLibraryService._documents_freshness(db, [document])
+            return KnowledgeLibraryService.document_dict(document, shared=False, freshness=freshness)
         if session_tenant_id(db) is None:
             return None
         shared_doc = db.scalar(
@@ -1195,13 +1309,8 @@ class KnowledgeLibraryService:
         )
         if shared_doc is None or not is_publicly_shareable_knowledge_doc(shared_doc):
             return None
-        count = db.scalar(
-            select(func.count())
-            .select_from(KnowledgeChunk)
-            .where(KnowledgeChunk.knowledge_document_id == document_id)
-            .execution_options(include_all_tenants=True)
-        )
-        return {**KnowledgeLibraryService.document_dict(shared_doc, shared=True), "chunk_count": int(count or 0)}
+        freshness = KnowledgeLibraryService._documents_freshness(db, [shared_doc])
+        return KnowledgeLibraryService.document_dict(shared_doc, shared=True, freshness=freshness)
 
     @staticmethod
     def get_shared_document_chunks(

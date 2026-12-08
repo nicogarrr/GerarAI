@@ -225,5 +225,22 @@
     "langEn": "EN",
     "emptyFiltered": "Ningún documento en esta página coincide con los filtros seleccionados.",
     "clearFilters": "Quitar filtros"
-  }
+  },
+  "freshnessChunks": {
+    "one": "{{count}} fragmento",
+    "other": "{{count}} fragmentos"
+  },
+  "freshnessIngested": "Ingesta: {{date}}",
+  "freshnessRagIndexed": "RAG: {{indexed}}/{{total}} · {{collection}}",
+  "freshnessRagNoCollection": "RAG: {{indexed}}/{{total}}",
+  "freshnessRagUnknown": "RAG: sin datos",
+  "freshnessStale": "Desactualizado",
+  "freshnessStaleTitle": "Contenido del {{date}}: las cartas, informes y tesis de más de 5 años pueden estar desactualizados",
+  "thesisSyncTitle": "Sincronizaciones de tesis fallidas",
+  "thesisSyncDescription": "La tesis se aprobó igual: el fallo solo impidió copiarla a la biblioteca. Reinténtalo aquí.",
+  "thesisSyncJob": "Tesis {{ticker}} v{{version}}",
+  "thesisSyncError": "Error: {{error}}",
+  "thesisSyncRetry": "Reintentar",
+  "thesisSyncRetryAria": "Reintentar la sincronización {{id}}",
+  "thesisSyncRetried": "Sincronización reintentada"
 }

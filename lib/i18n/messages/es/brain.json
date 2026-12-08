@@ -163,7 +163,9 @@
     "responseError": "No se pudo completar la respuesta. Si tarda más de lo normal, reinténtalo en unos segundos.",
     "confidence": "Confianza de esta respuesta: {percent}",
     "suggestedActions": "Acciones sugeridas",
-    "noDirectAction": "Sin acción directa en el panel"
+    "noDirectAction": "Sin acción directa en el panel",
+    "libraryTickerLabel": "Filtrar por empresa (ticker)",
+    "libraryTickerPlaceholder": "p. ej., SAN.MC (vacío = toda la biblioteca)"
   },
   "suggested": {
     "general": {
