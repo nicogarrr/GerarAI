@@ -59,6 +59,10 @@ describe('FearGreedSection', () => {
 });
 
 describe('atribucion obligatoria (licencia alternative.me)', () => {
+    it('sin cifra (no_disponible) la fuente y el aviso de no afiliacion siguen visibles', () => {
+        view(data(fng({ estado: 'no_disponible', valor: null, periodo: null, clasificacion: null })));
+        expect(screen.getByRole('link', { name: 'Fuente: alternative.me (Fear & Greed Index)' }).closest('p')).toHaveTextContent('ni está afiliado a ellos');
+    });
     it('enlace en el mismo contenedor que la cifra, text-sm y contraste normal', () => {
         view(data(fng()));
         const link = screen.getByRole('link', { name: 'Fuente: alternative.me (Fear & Greed Index)' });
@@ -66,6 +70,9 @@ describe('atribucion obligatoria (licencia alternative.me)', () => {
         expect(block).not.toBeNull();
         // La atribucion va pegada al dato: mismo bloque <li> que el valor.
         expect(block).toContainElement(screen.getByText('7'));
+        // Aviso de no afiliacion exigido por la licencia, en el MISMO bloque y el mismo parrafo que el enlace.
+        expect(block).toHaveTextContent('GerarAI no es alternative.me ni está afiliado a ellos.');
+        expect(link.closest('p')).toHaveTextContent('GerarAI no es alternative.me ni está afiliado a ellos.');
         const attr = link.closest('p');
         expect(attr?.className).toContain('text-sm');
         expect(attr?.className).not.toContain('text-xs');

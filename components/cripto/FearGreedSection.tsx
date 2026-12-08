@@ -50,6 +50,7 @@ export function FearGreedRow({ item, ti = esT, dateLabel }: {
             ) : null}
             <p className="text-sm text-gray-200">
                 <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={item.fuente_url} target="_blank" rel="noopener noreferrer">{ti('markets.cripto.fngSource')}</a>
+                {' · '}{ti('markets.cripto.fngDisclaimer')}
             </p>
         </li>
     );
