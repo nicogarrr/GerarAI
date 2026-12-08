@@ -231,3 +231,49 @@ def test_parse_sin_ref_area_es_error():
     dims[0]["id"] = "PAIS"
     with pytest.raises(OecdError):
         conn.parse_observations(payload)
+
+
+def test_ultimo_es_el_maximo_aunque_lleguen_en_orden_inverso():
+    # O6: el ultimo periodo es el maximo aunque la API devuelva las filas
+    # en orden inverso; no vale quedarse con la ultima fila recibida.
+    # El maximo NO es ni la primera ni la ultima fila.
+    rows = [
+        conn.OecdRow(iso3="ESP", period="2026-09", value=10.4),
+        conn.OecdRow(iso3="ESP", period="2026-11", value=10.2),
+        conn.OecdRow(iso3="ESP", period="2026-10", value=10.3),
+    ]
+    row = svc._ultimo_no_nulo(rows, "ESP")
+    assert row is not None and row.period == "2026-11" and row.value == 10.2
+
+
+def test_cita_usa_el_anio_y_la_fecha_de_consulta():
+    # O22: el anio de la cita sale de la fecha de consulta, no es fijo.
+    c = svc.cita(date(2027, 3, 5))
+    assert c.startswith("OECD (2027), ")
+    assert "(consultado el 2027-03-05)." in c
+
+
+def test_todos_sin_datos_es_unavailable():
+    # O28: si ningun pais tiene dato, el status es unavailable.
+    payload = json.loads(UNE)
+    for obs in payload["data"]["dataSets"][0]["observations"].values():
+        obs[0] = None
+    out = asyncio.run(
+        svc.get_oecd_indicators(client=_client(lambda r: httpx.Response(200, json=payload)), today=TODAY)
+    )
+    assert out["status"] == "unavailable"
+    assert all(i["estado"] == "sin_datos" and i["valor"] is None for i in out["indicators"])
+
+
+def test_observacion_sin_valor_es_none_nunca_cero():
+    # O31: una observacion sin valor se propaga como None, nunca como 0.
+    payload = json.loads(UNE)
+    observations = payload["data"]["dataSets"][0]["observations"]
+    key = next(iter(observations))
+    observations[key][0] = None
+    rows = conn.parse_observations(payload)
+    nulas = [r for r in rows if r.value is None]
+    assert len(nulas) == 1
+    assert all(r.value != 0 for r in rows)
+    ind = svc.build_indicator(nulas[0].iso3, "X", svc._ultimo_no_nulo(rows, nulas[0].iso3), TODAY)
+    assert ind["valor"] is None or ind["valor"] != 0
