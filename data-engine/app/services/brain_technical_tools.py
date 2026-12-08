@@ -6,9 +6,12 @@ Movers y la watchlist) y los indicadores de ``technical_indicators``.
 
 Veracidad:
 
-- Tono descriptivo con evidencia y zonas: se enumeran los datos (precio
-  frente a medias, RSI con su zona, MACD, rango, retornos, volumen) y la
-  etiqueta la pone quien pregunta. Nunca una recomendación de inversión.
+- Veredicto medido, no relleno: alcista/bajista/neutral con nota técnica
+  0-10 sobre las señales con datos (contraída hacia 5 cuando faltan) y
+  confianza por cobertura. La evidencia se cita con cifras (precio frente
+  a medias, RSI con su zona, MACD, rango, retornos, volumen). La nota de
+  resultados y la nota de inversión a precio actual no salen del gráfico:
+  se declara que piden fundamentales y valoración en vez de inventarlas.
 - Cada hueco se declara: si no llegan las sesiones para la SMA200, la
   respuesta lo dice con el número que hay y el que hace falta; si la fuente
   no da volumen, lo dice. Nada de valores de relleno.
@@ -155,6 +158,89 @@ def _series(db: Session, company: Company) -> list[MarketPrice]:
     return [
         row for row in reversed(rows) if row.close is not None and math.isfinite(row.close) and row.close > 0
     ]
+
+
+# Señales del veredicto técnico: 3 medias + RSI + MACD + posición en el
+# rango. Cada señal ausente (sin datos suficientes) no vota y baja la
+# confianza; nunca se supone un valor.
+_VERDICT_SIGNALS = 6
+
+
+def _technical_score(snapshot: TechnicalSnapshot) -> tuple[int, int]:
+    """Puntos (-1/0/+1 por señal) y cuántas señales tenían datos."""
+    points = 0
+    available = 0
+    for period in SMA_PERIODS:
+        value = snapshot.sma.get(period)
+        if value is None or value <= 0:
+            continue
+        available += 1
+        if snapshot.last_series_value > value:
+            points += 1
+        elif snapshot.last_series_value < value:
+            points -= 1
+        # En empate exacto la media no dice nada: vota 0.
+    if snapshot.rsi is not None:
+        available += 1
+        if snapshot.rsi >= 60:
+            points += 1
+        elif snapshot.rsi <= 40:
+            points -= 1
+    if snapshot.macd is not None and snapshot.macd.histogram is not None:
+        available += 1
+        # Ruido de coma flotante (~1e-16) no es un signo: vota 0.
+        if snapshot.macd.histogram > 1e-9:
+            points += 1
+        elif snapshot.macd.histogram < -1e-9:
+            points -= 1
+    result = snapshot.range_52w
+    if result is not None and result.high > result.low:
+        available += 1
+        position = (snapshot.last_series_value - result.low) / (result.high - result.low)
+        if position >= 0.9:
+            points += 1
+        elif position <= 0.1:
+            points -= 1
+    return points, available
+
+
+def _technical_grade(points: int, available: int) -> float:
+    """Nota 0-10 de lo medido, contraída hacia 5 cuando faltan señales.
+
+    Con todas las señales a favor es un 10; cada señal sin datos acerca la
+    nota a 5: pocas señales nunca producen una nota firme.
+    """
+    if available == 0:
+        return 5.0
+    raw = (points + available) / (2 * available) * 10
+    return round(5 + (raw - 5) * available / _VERDICT_SIGNALS, 1)
+
+
+def _verdict_line(snapshot: TechnicalSnapshot, english: bool) -> str:
+    """Veredicto con nota y confianza: la respuesta directa a la pregunta."""
+    points, available = _technical_score(snapshot)
+    grade = _technical_grade(points, available)
+    if points >= 2:
+        label = "bullish" if english else "alcista"
+    elif points <= -2:
+        label = "bearish" if english else "bajista"
+    else:
+        label = "neutral"
+    if available >= 5:
+        confidence = "high" if english else "alta"
+    elif available >= 3:
+        confidence = "medium" if english else "media"
+    else:
+        confidence = "low" if english else "baja"
+    if english:
+        return (
+            f"Technical verdict: **{label}**, grade {_plain(grade, english, 1)}/10 "
+            f"({available} of {_VERDICT_SIGNALS} signals measured). Confidence: {confidence}."
+        )
+    return (
+        f"Veredicto técnico: **{label}**, nota {_plain(grade, english, 1)}/10 "
+        f"({available} de {_VERDICT_SIGNALS} señales medidas). Confianza: {confidence}."
+    )
 
 
 def _gap_line(gaps: list[str], english: bool) -> str | None:
@@ -519,7 +605,7 @@ def answer_technical_question(
             f"{date_label} ({snapshot.sessions} sesiones guardadas, {_field_label(snapshot.price_field, english)} "
             "de yfinance)."
         )
-    lines = [header]
+    lines = [header, _verdict_line(snapshot, english)]
     gaps: list[str] = []
     sma_lines, sma_gaps = _sma_lines(snapshot, company.currency, english)
     lines.extend(sma_lines)
@@ -542,9 +628,13 @@ def answer_technical_question(
     if gap_line is not None:
         lines.append(gap_line)
     lines.append(
-        "This is a description of the stored data, not investment advice."
+        "The results grade and the investment-at-current-price grade don't come from "
+        "the chart: they need earnings and valuation data, which this reading doesn't "
+        "measure. Ask me for them separately."
         if english
-        else "Es una descripción de los datos guardados, no una recomendación de inversión."
+        else "La nota de resultados y la nota de inversión a precio actual no salen del "
+        "gráfico: piden resultados y valoración, que esta lectura no mide. "
+        "Pídemelas aparte."
     )
     last = rows[-1]
     sources = [

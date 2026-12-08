@@ -44,11 +44,11 @@ def company(db, ticker, name=None):
     return row
 
 
-def seed_series(db, company, sessions=60, *, volume=1_000_000, adj=False, source="yfinance"):
-    """Serie ascendente: cierres 100, 100.5, ... (0.5 por sesión) hasta hoy."""
+def seed_series(db, company, sessions=60, *, volume=1_000_000, adj=False, source="yfinance", ascending=True):
+    """Serie de cierres 100, 100.5, ... (0.5 por sesión) hasta hoy."""
     last = date(2026, 12, 8)
     for index in range(sessions):
-        close = 100.0 + 0.5 * index
+        close = 100.0 + 0.5 * index if ascending else 200.0 - 0.5 * index
         db.add(
             MarketPrice(
                 company_id=company.id,
@@ -94,7 +94,10 @@ def test_pregunta_de_nico_enrutada_y_completa(db):
     assert "Rango de las últimas 210 sesiones guardadas (un año completo son 252)" in answer
     assert "Retornos (sesiones bursátiles):" in answer
     assert "Volumen de la última sesión: 1,0M" in answer
-    assert "no una recomendación de inversión" in answer
+    # Veredicto medido: alcista con nota y confianza; nada de disclaimers.
+    assert "Veredicto técnico: **alcista**, nota 9,2/10 (6 de 6 señales medidas). Confianza: alta." in answer
+    assert "La nota de resultados y la nota de inversión a precio actual no salen del gráfico" in answer
+    assert "no una recomendación de inversión" not in answer
     assert "Sin calcular" not in answer  # serie completa: sin huecos
     assert len(response.sources) == 1
     assert response.sources[0]["type"] == "market_price"
@@ -267,7 +270,11 @@ def test_ingles(db, monkeypatch):
     response = answer_technical_question(db, "How does the ASTS chart look, bullish or bearish?")
     assert response is not None
     assert "technical reading at the close of" in response.answer
-    assert "not investment advice" in response.answer
+    assert (
+        "Technical verdict: **bullish**, grade 8.3/10 (5 of 6 signals measured). Confidence: high."
+        in response.answer
+    )
+    assert "not investment advice" not in response.answer
     assert "RSI(14): 100.0, in overbought territory (70)" in response.answer
 
 
@@ -421,3 +428,112 @@ def test_direccion_y_momentum_puros_siguen_enrutados(db):
     assert answer_technical_question(db, "¿está ASTS bajista?") is not None
     assert answer_technical_question(db, "ASTS momentum") is not None
     assert answer_technical_question(db, "impulso de ASTS") is not None
+
+
+def test_sin_datos_confianza_baja_y_sin_veredicto_firme(db):
+    # Con 5 sesiones solo vota el rango: nada de veredicto firme inventado.
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 5)
+    response = answer_technical_question(db, NICO_QUESTION)
+    assert response is not None
+    assert (
+        "Veredicto técnico: **neutral**, nota 5,8/10 (1 de 6 señales medidas). Confianza: baja."
+        in response.answer
+    )
+    assert "**alcista**" not in response.answer
+    assert "**bajista**" not in response.answer
+
+
+def test_serie_descendente_da_veredicto_bajista(db):
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 60, adj=False, ascending=False)
+    response = answer_technical_question(db, NICO_QUESTION)
+    assert response is not None
+    assert (
+        "Veredicto técnico: **bajista**, nota 1,7/10 (5 de 6 señales medidas). Confianza: alta."
+        in response.answer
+    )
+
+
+def _snapshot_para_veredicto(*, sma=None, rsi=None, macd_hist=None, rango=None):
+    from app.services.technical_indicators import MacdResult, RangeResult, TechnicalSnapshot
+
+    return TechnicalSnapshot(
+        sessions=60,
+        last_date=date(2026, 12, 8),
+        last_close=100.0,
+        last_series_value=100.0,
+        price_field="close",
+        sma=sma or {},
+        rsi=rsi,
+        macd=MacdResult(line=1.0, signal=1.0, histogram=macd_hist),
+        range_52w=rango and RangeResult(high=rango[0], low=rango[1], sessions=60),
+        returns={},
+        volume_avg=None,
+        last_volume=None,
+    )
+
+
+def test_serie_plana_da_neutral_y_no_alcista(db):
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    last = date(2026, 12, 8)
+    for index in range(250):
+        db.add(
+            MarketPrice(
+                company_id=asts.id,
+                date=last - timedelta(days=249 - index),
+                open=100.0,
+                high=100.0,
+                low=100.0,
+                close=100.0,
+                adj_close=None,
+                volume=1_000_000,
+                source="yfinance",
+                quote_currency="USD",
+            )
+        )
+    db.flush()
+    response = answer_technical_question(db, NICO_QUESTION)
+    assert response is not None
+    assert (
+        "Veredicto técnico: **neutral**, nota 5,0/10 (4 de 6 señales medidas). Confianza: media."
+        in response.answer
+    )
+    assert "**alcista**" not in response.answer
+
+
+def test_bordes_del_veredicto():
+    from app.services.brain_technical_tools import _technical_score, _verdict_line
+
+    # RSI: 60 suma, 40 resta, en medio no vota.
+    snap60 = _snapshot_para_veredicto(rsi=60.0)
+    snap40 = _snapshot_para_veredicto(rsi=40.0)
+    snap50 = _snapshot_para_veredicto(rsi=50.0)
+    assert _technical_score(snap60)[0] == 1
+    assert _technical_score(snap40)[0] == -1
+    assert _technical_score(snap50)[0] == 0
+    # Posición en el rango: 0.9 suma, 0.1 resta, por dentro no vota.
+    snap_alto = _snapshot_para_veredicto(rango=(110.0, 10.0))
+    assert _technical_score(snap_alto)[0] == 1  # 100 sobre 10..110 = 0.9
+    snap_bajo = _snapshot_para_veredicto(rango=(1000.0, 90.9090909090909))
+    assert _technical_score(snap_bajo)[0] == -1  # 100 sobre 90.909... = 0.1
+    snap_medio = _snapshot_para_veredicto(rango=(150.0, 50.0))
+    assert _technical_score(snap_medio)[0] == 0
+    # Rango plano (high == low) no cuenta como señal medida.
+    snap_plano = _snapshot_para_veredicto(rango=(100.0, 100.0))
+    assert _technical_score(snap_plano)[1] == 0
+    # Etiqueta: -2 es bajista, -1 es neutral.
+    snap_m2 = _snapshot_para_veredicto(sma={20: 101.0, 50: 101.0})
+    assert _technical_score(snap_m2)[0] == -2
+    assert "**bajista**" in _verdict_line(snap_m2, False)
+    snap_m1 = _snapshot_para_veredicto(sma={20: 101.0})
+    assert _technical_score(snap_m1)[0] == -1
+    assert "**neutral**" in _verdict_line(snap_m1, False)
+    # Confianza: 3 señales medidas = media, 2 = baja.
+    snap_3 = _snapshot_para_veredicto(sma={20: 101.0, 50: 101.0, 200: 101.0})
+    assert "Confianza: media" in _verdict_line(snap_3, False)
+    snap_2 = _snapshot_para_veredicto(sma={20: 101.0, 50: 101.0})
+    assert "Confianza: baja" in _verdict_line(snap_2, False)
+    # MACD con histograma None no cuenta como medida.
+    snap_sin_macd = _snapshot_para_veredicto(macd_hist=None)
+    assert _technical_score(snap_sin_macd)[1] == 0
