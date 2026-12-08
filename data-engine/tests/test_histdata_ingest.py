@@ -206,3 +206,51 @@ def test_gap_between_years_exists_in_either_ingestion_order_and_is_not_duplicate
     for year in order:
         hd.ingest_histdata_year(db, 1, "SPXUSD", year, fetch=lambda p, y, t=texts: _zip(p, y, t[y]))
     assert _year_gaps(db) == gaps
+
+
+_FOREIGN = {
+    "otro_tenant": {"tenant_id": 2},
+    "otro_simbolo": {"symbol": "NSXUSD"},
+    "otra_fuente": {"source": "otra"},
+    "otro_intervalo": {"interval": "5m"},
+}
+
+
+def _seed_foreign_bar(db, kind: str, ts: datetime) -> None:
+    common = {"tenant_id": 1, "symbol": "SPXUSD", "source": "histdata", "interval": "1m", **_FOREIGN[kind]}
+    db.add(MarketBar(**common, ts_utc=ts, open=1, high=1, low=1, close=1))
+    db.commit()
+
+
+def _ingest(db, year: int):
+    texts = {2024: YEAR_2024, 2025: YEAR_2025}
+    hd.ingest_histdata_year(db, 1, "SPXUSD", year, fetch=lambda p, y: _zip(p, y, texts[y]))
+
+
+@pytest.mark.parametrize("kind", list(_FOREIGN))
+def test_prev_neighbor_ignores_bars_of_other_tenant_symbol_source_or_interval(db, kind):
+    """Ano contiguo anterior: una barra ajena justo antes de ``lo`` no puede cerrar el hueco de frontera."""
+    _ingest(db, 2024)
+    _seed_foreign_bar(db, kind, datetime(2025, 1, 2, 22, 59, tzinfo=UTC))  # 1 min antes de 2025
+    _ingest(db, 2025)
+    own = [
+        g
+        for g in db.scalars(select(MarketGap).where(MarketGap.tenant_id == 1, MarketGap.symbol == "SPXUSD", MarketGap.source == "histdata", MarketGap.interval == "1m"))
+    ]
+    assert [(g.gap_start_utc.replace(tzinfo=UTC), g.seconds) for g in own] == [
+        (datetime(2024, 12, 31, 21, 59, tzinfo=UTC), 176460)
+    ]
+
+
+@pytest.mark.parametrize("kind", list(_FOREIGN))
+def test_next_neighbor_ignores_bars_of_other_tenant_symbol_source_or_interval(db, kind):
+    """Ano contiguo posterior: una barra ajena justo despues de ``hi`` no puede partir el hueco de frontera."""
+    _ingest(db, 2025)
+    _seed_foreign_bar(db, kind, datetime(2024, 12, 31, 22, 0, tzinfo=UTC))  # 1 min despues de 2024
+    _ingest(db, 2024)
+    own = db.scalars(
+        select(MarketGap).where(MarketGap.tenant_id == 1, MarketGap.symbol == "SPXUSD", MarketGap.source == "histdata", MarketGap.interval == "1m")
+    ).all()
+    assert [(g.gap_start_utc.replace(tzinfo=UTC), g.seconds) for g in own] == [
+        (datetime(2024, 12, 31, 21, 59, tzinfo=UTC), 176460)
+    ]
