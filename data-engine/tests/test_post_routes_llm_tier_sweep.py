@@ -55,6 +55,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/companies/{ticker}/red-team",
         "/api/companies/{ticker}/refresh/esef",
         "/api/companies/{ticker}/thesis-5y/recalcular",
+        "/api/companies/{ticker}/thesis-arguments",  # revisada: estado y prueba medible de argumentos bull/bear; solo DB, sin LLM ni pago
         "/api/corporate-actions",
         "/api/corporate-actions/splits/sync",
         "/api/corporate-actions/{action_id}/apply",
@@ -100,6 +101,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/portfolio/snapshots/capture",
         "/api/portfolio/transactions",
         "/api/portfolio/transactions/batch",
+        "/api/portfolio/what-if",  # revisada: simulador what-if deterministico (matematicas de cartera), sin LLM ni pago
         "/api/propicks/prices/refresh",
         "/api/propicks/radar/scan",
         "/api/propicks/runs",
