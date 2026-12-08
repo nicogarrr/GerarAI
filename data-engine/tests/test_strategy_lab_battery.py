@@ -293,6 +293,34 @@ class TestBattery:
         want = [b._per_period_sharpe(sr[10:60] + sr[100:140]) for sr in sims.values()]
         assert row["_members"] == pytest.approx(want)
 
+    def test_ruina_solo_en_el_holdout_no_descarta_de_extremo_a_extremo(self, monkeypatch):
+        real = engine._simulate
+
+        def ruin_from(first_bad):
+            def fake(calendar, matrix, targets, rate):
+                out = real(calendar, matrix, targets, rate)
+                eq = list(out["equity"])
+                eq[first_bad:] = [0.0] * (len(eq) - first_bad)
+                return {**out, "equity": eq}
+            return fake
+
+        n_cal = len(self.bench)
+        monkeypatch.setattr(engine, "_simulate", ruin_from(n_cal - 100))  # dentro del holdout de 150
+        out = self.run(signals=["rebalance"])["senales"][0]
+        assert out["estado"] == "ok" and out["descartados"] == [] and out["miembros_validos"] == 2
+        assert max(w["test"][1] for w in out["walk_forward"]["ventanas"]) <= out["sesiones_serie"] - 150
+        monkeypatch.setattr(engine, "_simulate", ruin_from(n_cal - 200))  # dentro de la exploracion
+        bad = self.run(signals=["rebalance"])["senales"][0]
+        assert bad["estado"] == "historia_insuficiente" and bad["miembros_validos"] == 0
+        assert [d["motivo"] for d in bad["descartados"]] == ["no llega a operar o ruina"] * 2
+
+    def test_aviso_del_contador_dice_que_los_descartados_no_suman(self):
+        text = b.BASE_WARNINGS[-1]
+        assert text == ("El contador de pruebas suma solo las evaluaciones del walk-forward: los miembros de la "
+                        "rejilla descartados antes (no operan, ruina en exploracion o parametros no validos) "
+                        "no suman, y quedan listados en 'descartados'.")
+        assert text in self.run(signals=["rebalance"])["avisos"]
+
     def test_holdout_no_se_usa(self):
         out = self.run()
         for r in out["senales"]:
