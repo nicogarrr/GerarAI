@@ -166,3 +166,138 @@ def test_literal_limits_and_antithetic_parity_rule():
         mc_european(_x(), paths=1001)
     with pytest.raises(ValueError):
         mc_european(_x(), paths=1000.0, antithetic=False)
+
+
+# --- Valores exactos con caminos inyectados (independientes del generador aleatorio) ---
+import statistics  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+import app.services.options_mc as mod  # noqa: E402
+
+_PATHS = np.array([
+    [105.0, 115.0, 120.0],  # toca 120 exacto, payoff 20
+    [105.0, 110.0, 112.0],  # nunca toca, payoff 12
+    [95.0, 101.0, 130.0],   # supera 120, payoff 30
+    [99.0, 98.0, 96.0],     # payoff 0
+])
+
+
+@pytest.fixture
+def fake_paths(monkeypatch):
+    calls = []
+
+    def fake(x, steps, paths, seed, antithetic):
+        calls.append((steps, paths, seed, antithetic))
+        assert paths == _PATHS.shape[0]
+        return _PATHS[:, -steps:] if steps == 1 else _PATHS
+
+    monkeypatch.setattr(mod, "_simulate", fake)
+    return calls
+
+
+def _flat(rate=0.0):
+    return _x(rate=rate, q=0.0, years=1.0)
+
+
+def test_european_uses_one_step_exact_value_and_ddof1(fake_paths):
+    r = mc_european(_flat(0.05), paths=4, seed=1, antithetic=False)
+    pay = [20.0, 12.0, 30.0, 0.0]
+    disc = exp(-0.05)
+    assert fake_paths == [(1, 4, 1, False)]
+    assert r.price == pytest.approx(disc * statistics.mean(pay), abs=1e-12)
+    assert r.std_error == pytest.approx(disc * statistics.stdev(pay) / 2, abs=1e-12)
+    assert (r.ci_low, r.ci_high) == pytest.approx(
+        (r.price - 1.96 * r.std_error, r.price + 1.96 * r.std_error))
+
+
+def test_antithetic_pairs_are_rows_i_and_i_plus_half(fake_paths):
+    r = mc_european(_flat(), paths=4, seed=1, antithetic=True)
+    units = [(20.0 + 30.0) / 2, (12.0 + 0.0) / 2]
+    assert r.price == pytest.approx(statistics.mean(units))
+    assert r.std_error == pytest.approx(statistics.stdev(units) / sqrt(2))
+
+
+def test_asian_exact_value(fake_paths):
+    r = mc_asian(_flat(), steps=3, paths=4, seed=1, antithetic=False)
+    pay = [max(float(np.mean(row)) - 100.0, 0.0) for row in _PATHS]
+    assert r.price == pytest.approx(statistics.mean(pay), abs=1e-12)
+    assert r.std_error == pytest.approx(statistics.stdev(pay) / 2, abs=1e-12)
+
+
+def test_barrier_touch_exactly_counts_as_hit_and_in_plus_out_is_vanilla(fake_paths):
+    kw = dict(barrier=120, barrier_type="up", steps=3, paths=4, seed=1, antithetic=False)
+    out = mc_barrier(_flat(), knock="out", **kw)
+    inn = mc_barrier(_flat(), knock="in", **kw)
+    assert out.price == pytest.approx(3.0) and out.std_error == pytest.approx(3.0)
+    assert inn.price == pytest.approx(12.5) and inn.std_error == pytest.approx(7.5)
+    assert out.price + inn.price == pytest.approx(15.5)
+
+
+def test_down_barrier_touch_exact(fake_paths):
+    # Barrera 95 abajo: la fila 2 la toca en 95 exacto (y paga 30 de call): queda fuera.
+    out = mc_barrier(_flat(), barrier=95, barrier_type="down", knock="out", steps=3,
+                     paths=4, seed=1, antithetic=False)
+    assert out.price == pytest.approx(statistics.mean([20.0, 12.0, 0.0, 0.0]))
+    # Barrera 96 abajo, put knock-in: filas 2 (95) y 3 (96 exacto, paga 4).
+    inn = mc_barrier(_x("put", strike=100.0, rate=0.0, q=0.0), barrier=96, barrier_type="down",
+                     knock="in", steps=3, paths=4, seed=1, antithetic=False)
+    assert inn.price == pytest.approx(statistics.mean([0.0, 0.0, 0.0, 4.0]))
+
+
+@pytest.mark.parametrize("btype", ["up", "down"])
+def test_barrier_equal_to_spot_is_rejected(btype):
+    for knock in ("in", "out"):
+        with pytest.raises(ValueError):
+            mc_barrier(_x(), barrier=100.0, barrier_type=btype, knock=knock)
+
+
+@pytest.mark.parametrize("paths,antithetic,ok", [
+    (1, False, False), (2, False, True), (2, True, False), (3, True, False),
+    (4, True, True), (4, False, True)])
+def test_minimum_paths_so_that_std_error_exists(paths, antithetic, ok):
+    if ok:
+        r = mc_european(_x(), paths=paths, seed=1, antithetic=antithetic)
+        assert r.std_error > 0 and r.ci_low < r.ci_high
+    else:
+        with pytest.raises(ValueError):
+            mc_european(_x(), paths=paths, seed=1, antithetic=antithetic)
+
+
+def test_notice_travels_with_the_result():
+    e = mc_european(_x(), paths=1000, seed=1)
+    a = mc_asian(_x(), steps=4, paths=1000, seed=1)
+    b = mc_barrier(_x(), barrier=120, barrier_type="up", knock="out", steps=4, paths=1000, seed=1)
+    for r in (e, a, b):
+        assert "educativo" in r.notice.lower() and "no precio de mercado" in r.notice.lower()
+    assert "discreta" not in e.notice.lower() and "discreta" not in a.notice.lower()
+    assert "discreta" in b.notice.lower()
+
+
+def test_strict_integers_and_seed_bounds():
+    for bad in (True, False, 10.0, "10", None):
+        with pytest.raises(ValueError):
+            mc_asian(_x(), steps=bad, paths=1000)
+    with pytest.raises(ValueError):
+        mc_asian(_x(), steps=4, paths=True)
+    with pytest.raises(ValueError):
+        mc_european(_x(), paths=1000, seed=True)
+    with pytest.raises(ValueError):
+        mc_european(_x(), paths=1000, seed=2**32)
+    assert mc_european(_x(), paths=1000, seed=2**32 - 1).seed == 2**32 - 1
+    for bad in (True, "120", None):
+        for btype in ("up", "down"):
+            with pytest.raises(ValueError):
+                mc_barrier(_x(), barrier=bad, barrier_type=btype, knock="out")
+    assert mc_barrier(_x(), barrier=120, barrier_type="up", knock="out", steps=4, paths=1000)
+
+
+def test_pinned_value_for_fixed_seed():
+    # Fija el flujo del generador (PCG64, numpy 2.x): si cambia, se revisa a conciencia.
+    r = mc_european(_x(), paths=20_000, seed=12345)
+    assert r.price == pytest.approx(PINNED_PRICE, rel=1e-9)
+    assert r.std_error == pytest.approx(PINNED_SE, rel=1e-9)
+
+
+PINNED_PRICE = 8.828779805021927
+PINNED_SE = 0.0748564934840416

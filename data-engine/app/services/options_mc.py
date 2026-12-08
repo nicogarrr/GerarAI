@@ -20,6 +20,8 @@ MAX_PATHS = 200_000
 MAX_STEPS = 366
 MAX_CELLS = 5_000_000  # caminos x pasos: acota memoria (~40 MB de float64)
 Z95 = 1.96
+NOTICE = "Educativo, no precio de mercado."
+BARRIER_NOTICE = NOTICE + " Barrera con monitorizacion discreta (solo en los pasos simulados), sin rebate."
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,7 @@ class MCResult:
     ci_high: float
     paths: int
     seed: int
+    notice: str = NOTICE
 
 
 def _int(name: str, value: object, low: int, high: int) -> int:
@@ -39,7 +42,8 @@ def _int(name: str, value: object, low: int, high: int) -> int:
 
 
 def _check(paths: object, steps: object, seed: object, antithetic: bool) -> tuple[int, int, int]:
-    p = _int("paths", paths, 2 if antithetic else 1, MAX_PATHS)
+    # Al menos 2 unidades independientes (parejas si hay antiteticas): con 1 no hay SE.
+    p = _int("paths", paths, 4 if antithetic else 2, MAX_PATHS)
     n = _int("steps", steps, 1, MAX_STEPS)
     s = _int("seed", seed, 0, 2**32 - 1)
     if antithetic and p % 2:
@@ -62,7 +66,8 @@ def _simulate(x: Inputs, steps: int, paths: int, seed: int, antithetic: bool) ->
     return x.spot * np.exp(np.cumsum(incr, axis=1))
 
 
-def _result(payoff: np.ndarray, x: Inputs, paths: int, seed: int, antithetic: bool) -> MCResult:
+def _result(payoff: np.ndarray, x: Inputs, paths: int, seed: int, antithetic: bool,
+            notice: str = NOTICE) -> MCResult:
     disc = exp(-x.rate * x.years)
     if antithetic:
         half = paths // 2
@@ -71,8 +76,8 @@ def _result(payoff: np.ndarray, x: Inputs, paths: int, seed: int, antithetic: bo
         unit = payoff
     n = unit.shape[0]
     price = float(disc * unit.mean())
-    se = float(disc * unit.std(ddof=1) / sqrt(n)) if n > 1 else 0.0
-    return MCResult(price, se, price - Z95 * se, price + Z95 * se, paths, seed)
+    se = float(disc * unit.std(ddof=1) / sqrt(n))
+    return MCResult(price, se, price - Z95 * se, price + Z95 * se, paths, seed, notice)
 
 
 def _vanilla(kind: str, terminal: np.ndarray, strike: float) -> np.ndarray:
@@ -113,4 +118,4 @@ def mc_barrier(x: Inputs, *, barrier: float, barrier_type: Literal["up", "down"]
     hit = (sim >= barrier).any(axis=1) if barrier_type == "up" else (sim <= barrier).any(axis=1)
     alive = hit if knock == "in" else ~hit
     payoff = np.where(alive, _vanilla(x.kind, sim[:, -1], x.strike), 0.0)
-    return _result(payoff, x, p, s, antithetic)
+    return _result(payoff, x, p, s, antithetic, BARRIER_NOTICE)
