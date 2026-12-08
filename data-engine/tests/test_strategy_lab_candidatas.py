@@ -484,3 +484,54 @@ class TestCandidatasPublicas:
                        fechas, precios, None, holdout=40)
         filas = {r["nombre"]: r for r in res["candidatas"]}
         assert filas["mal"]["estado"] == "retornos_no_validos"
+
+
+class TestDeclaracionesA2:
+    """Reservas de auditoria: ventana exacta del filtro 12m, umbral T-bill, universo y avisos."""
+
+    def _panel_filtro(self, n: int, ret12m: float, tbill: float = 0.02):
+        """Un solo activo con retorno 12m exacto ``ret12m`` en el dia m = n - 2 (cierre de mes)."""
+        fechas = fechas_desde(dt.date(2020, 1, 1), n)
+        m = n - 2
+        px = [100.0] * n
+        for i in range(m - c.N_FILTRO + 1, n):
+            px[i] = px[m - c.N_FILTRO] * (1 + ret12m)
+        precios = {"SPY": px}
+        tipos = {"TBILL": [tbill] * n}
+        return fechas, precios, tipos, m
+
+    def test_filtro_ventana_exacta_dia_inicial(self):
+        # ret12m = 5 % > T-bill: con la ventana correcta [m-252, m] el activo entra;
+        # el mutante [m-251, m] (precios[m-N+1]) mediria ~0 % y lo echaria a caja.
+        n = 300
+        fechas, precios, tipos, m = self._panel_filtro(n, 0.05)
+        w = c._pesos_erc_filtro(precios, tipos, ("SPY",), m, None, 1.0)
+        assert w == [1.0]
+
+    def test_filtro_tbill_intermedio_calibra_umbral(self):
+        # T-bill 3 %: un activo al 2 % (bate al mutante con T-bill=0, no al correcto) va a caja.
+        n = 300
+        fechas, precios, tipos, m = self._panel_filtro(n, 0.02, tbill=0.03)
+        w = c._pesos_erc_filtro(precios, tipos, ("SPY",), m, None, 1.0)
+        assert w == [0.0]
+        # Y el umbral exacto: r_tb_12m = 252 * (0,03/252) = 0,03; un 3,5 % si entra.
+        fechas, precios, tipos, m = self._panel_filtro(n, 0.035, tbill=0.03)
+        w = c._pesos_erc_filtro(precios, tipos, ("SPY",), m, None, 1.0)
+        assert w == [1.0]
+
+    def test_universo_8_etfs_composicion_exacta(self):
+        assert c.ETFS_8 == ("SPY", "EFA", "EEM", "VNQ", "TLT", "IEF", "GLD", "DBC")
+        assert "AGG" not in c.ETFS_8
+
+    def test_avisos_declarados_llegan_al_resultado(self):
+        n = 600
+        fechas = fechas_desde(dt.date(2020, 1, 1), n)
+        precios = panel_constante(c.ETFS_8, n)
+        tipos = {"TBILL": [0.02] * n}
+        res = run_lote([c.hmp04_erc_filtro12m(), c.hmp09_erc_filtro12m_vol10(),
+                        c.benchmark_spy_vol10()], fechas, precios, tipos, holdout=100)
+        filas = {r["nombre"]: r for r in res["candidatas"]}
+        assert c.AVISO_SUPERVIVENCIA in filas["hmp04_erc_filtro12m"]["avisos"]
+        assert c.AVISO_SELECCION_PREVIA.format(n=86) in filas["hmp04_erc_filtro12m"]["avisos"]
+        assert c.AVISO_SELECCION_PREVIA.format(n=213) in filas["hmp09_erc_filtro12m_vol10"]["avisos"]
+        assert filas["benchmark_spy_vol10"]["avisos"] == [c.AVISO_SUPERVIVENCIA]

@@ -25,6 +25,15 @@ N_VOL = 126
 WARMUP_ERC = 253
 WARMUP_VOL = 127
 
+AVISO_SUPERVIVENCIA = (
+    "Sesgo de supervivencia NO_MEDIDO: universo actual de ETFs sin bajas ni delistings "
+    "registrados; puede inflar los resultados."
+)
+AVISO_SELECCION_PREVIA = (
+    "Sesgo de seleccion previo: el autor declara {n} variantes probadas antes de esta "
+    "candidata (fuera de nuestro contador de pruebas)."
+)
+
 
 def _fines_de_mes(fechas: Sequence, b: int) -> list[int]:
     """Indices del ultimo dia de cada mes dentro de [0, b); el ultimo indice cuenta como cierre."""
@@ -139,7 +148,8 @@ def hmp04_erc_filtro12m(coste: float = COSTE_LADO) -> Candidata:
         return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8,
                               lambda p, tp, m: _pesos_erc_filtro(p, tp, ETFS_8, m, None, 1.0),
                               coste, SPREAD_PRESTAMO, N_COV)
-    return Candidata("hmp04_erc_filtro12m", f, n_pruebas=1, warmup=WARMUP_ERC)
+    return Candidata("hmp04_erc_filtro12m", f, n_pruebas=1, warmup=WARMUP_ERC,
+                     avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=86)))
 
 
 def hmp09_erc_filtro12m_vol10(coste: float = COSTE_LADO) -> Candidata:
@@ -148,7 +158,8 @@ def hmp09_erc_filtro12m_vol10(coste: float = COSTE_LADO) -> Candidata:
         return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8,
                               lambda p, tp, m: _pesos_erc_filtro(p, tp, ETFS_8, m, 0.10, 2.0),
                               coste, SPREAD_PRESTAMO, N_COV)
-    return Candidata("hmp09_erc_filtro12m_vol10", f, n_pruebas=1, warmup=WARMUP_ERC)
+    return Candidata("hmp09_erc_filtro12m_vol10", f, n_pruebas=1, warmup=WARMUP_ERC,
+                     avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=213)))
 
 
 def benchmark_spy_vol10(coste: float = COSTE_LADO) -> Candidata:
@@ -157,4 +168,5 @@ def benchmark_spy_vol10(coste: float = COSTE_LADO) -> Candidata:
         return _motor_mensual(fechas, precios, tipos, a, b, ("SPY",),
                               lambda p, tp, m: _pesos_spy_vol(p, tp, m, 0.10),
                               coste, SPREAD_PRESTAMO, N_VOL)
-    return Candidata("benchmark_spy_vol10", f, n_pruebas=1, warmup=WARMUP_VOL, es_benchmark=True)
+    return Candidata("benchmark_spy_vol10", f, n_pruebas=1, warmup=WARMUP_VOL,
+                     es_benchmark=True, avisos=(AVISO_SUPERVIVENCIA,))

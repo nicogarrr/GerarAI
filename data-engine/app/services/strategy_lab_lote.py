@@ -42,6 +42,7 @@ class Candidata:
     n_pruebas: int = 1
     warmup: int = 0
     es_benchmark: bool = False
+    avisos: tuple = ()
 
 
 def _max_dd(rets: Series) -> float:
@@ -153,7 +154,8 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
         contador.add(c.nombre, c.n_pruebas)
         row: dict[str, Any] = {"nombre": c.nombre, "es_benchmark": c.es_benchmark, "n_pruebas": c.n_pruebas,
                                "warmup": c.warmup, "estado": "ok", "metricas": None, "dsr": None,
-                               "delta_sharpe_vs_benchmark": None, "bate_benchmark": None, "avisos": []}
+                               "delta_sharpe_vs_benchmark": None, "bate_benchmark": None,
+                               "avisos": list(c.avisos)}
         out["candidatas"].append(row)
         a = c.warmup
         if fin - a < MIN_SESSIONS:
