@@ -348,7 +348,8 @@
         "missing_fx": "An exchange rate to convert to EUR is missing: the affected total is not published.",
         "ambiguous_cash": "Ambiguous cash row (quantity other than 0 or 1) unresolved: the block is left out of the totals.",
         "zero_cost_buys": "Purchase recorded at zero cost: confirm it is correct."
-      }
+      },
+      "notEvaluated": "Queue not evaluated: no reliable manual-review data."
     },
     "detail": {
       "datos_ok": "The year has trades, dividends or interest.",

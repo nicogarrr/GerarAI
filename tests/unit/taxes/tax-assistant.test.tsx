@@ -70,10 +70,24 @@ describe('TaxAssistant', () => {
     expect(items[2].textContent).toBe('nuevoMotivo nuevo');
   });
 
-  it('cola vacia o ausente muestra "sin casos", no una lista', () => {
-    render(<TaxAssistant assistant={{ ...DATA, review_queue: [] }} t={t} />);
+  const OK_STEPS = [{ id: 'revision_manual', status: 'ok', detail: 'd', count: 0 }] as Data['steps'];
+
+  it('cola vacia con revision_manual ok muestra "sin casos", no una lista', () => {
+    render(<TaxAssistant assistant={{ ...DATA, steps: OK_STEPS, review_queue: [] }} t={t} />);
     expect(screen.getByText('taxes.assistant.queue.empty')).toBeTruthy();
     expect(screen.queryByTestId('review-queue')).toBeNull();
+  });
+
+  it.each([
+    ['review_queue ausente', { steps: OK_STEPS }],
+    ['review_queue no es lista', { steps: OK_STEPS, review_queue: { a: 1 } }],
+    ['revision_manual desconocido', { steps: [{ id: 'revision_manual', status: 'desconocido', detail: 'd' }], review_queue: [] }],
+    ['revision_manual pendiente', { steps: [{ id: 'revision_manual', status: 'pendiente', detail: 'd' }], review_queue: [] }],
+    ['sin paso revision_manual', { steps: [], review_queue: [] }],
+  ])('%s: "no evaluada", nunca "sin casos"', (_n, over) => {
+    render(<TaxAssistant assistant={{ ...DATA, ...over } as unknown as Data} t={t} />);
+    expect(screen.queryByText('taxes.assistant.queue.empty')).toBeNull();
+    expect(screen.getByText('taxes.assistant.queue.notEvaluated')).toBeTruthy();
   });
 
   it('detalle: por codigo traducido; sin codigo o codigo desconocido, el texto del backend', () => {
@@ -88,11 +102,6 @@ describe('TaxAssistant', () => {
     expect(within(a).getByText('taxes.assistant.detail.datos_ok')).toBeTruthy();
     expect(within(b).getByText('solo Renta 2025')).toBeTruthy();
     expect(within(c).getByText('sin codigo')).toBeTruthy();
-  });
-
-  it('review_queue que no es lista se trata como vacia', () => {
-    render(<TaxAssistant assistant={{ ...DATA, review_queue: { a: 1 } } as unknown as Data} t={t} />);
-    expect(screen.getByText('taxes.assistant.queue.empty')).toBeTruthy();
   });
 
   it('cabecera de la cola sin campos vacios ni "undefined"', () => {

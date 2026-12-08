@@ -73,6 +73,7 @@ function labels(t: T) {
         } as Record<string, string>,
         queueTitle: t('taxes.assistant.queue.title'),
         queueEmpty: t('taxes.assistant.queue.empty'),
+        queueNotEvaluated: t('taxes.assistant.queue.notEvaluated'),
         steps: {
             datos: t('taxes.assistant.steps.datos'),
             informe_actualizado: t('taxes.assistant.steps.informe_actualizado'),
@@ -109,7 +110,9 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
             </section>
         );
     }
-    const queue = Array.isArray(assistant.review_queue) ? assistant.review_queue : [];
+    const queueIsList = Array.isArray(assistant.review_queue);
+    const queue = queueIsList ? assistant.review_queue ?? [] : [];
+    const reviewOk = (assistant.steps ?? []).some((s) => s.id === 'revision_manual' && s.status === 'ok');
     const overall = isStatus(assistant.overall) ? assistant.overall : 'desconocido';
     return (
         <section data-testid="tax-assistant" className="rounded-lg border border-gray-800 bg-surface-1 p-4">
@@ -140,7 +143,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
             </ol>
             <h3 className="mt-4 text-sm font-semibold text-gray-100">{L.queueTitle}</h3>
             {queue.length === 0 ? (
-                <p className="mt-1 text-xs text-gray-400">{L.queueEmpty}</p>
+                <p className="mt-1 text-xs text-gray-400">{queueIsList && reviewOk ? L.queueEmpty : L.queueNotEvaluated}</p>
             ) : (
                 <ul data-testid="review-queue" className="mt-2 flex flex-col gap-2">
                     {queue.map((item, index) => (

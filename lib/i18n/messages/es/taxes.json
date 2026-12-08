@@ -348,7 +348,8 @@
         "missing_fx": "Falta un tipo de cambio para convertir a EUR: el total afectado no se publica.",
         "ambiguous_cash": "Fila de caja ambigua (cantidad fuera de 0 o 1) sin resolver: el bloque no entra en los totales.",
         "zero_cost_buys": "Compra registrada a coste cero: confirma que es correcta."
-      }
+      },
+      "notEvaluated": "Cola no evaluada: sin datos fiables de revisión manual."
     },
     "detail": {
       "datos_ok": "Hay operaciones, dividendos o intereses del ejercicio.",
