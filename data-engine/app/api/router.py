@@ -56,6 +56,7 @@ from app.api.routes import (
     settings,
     sotp,
     sources,
+    strategy_lab,
     taxes,
     telegram_link,
     thesis,
@@ -80,6 +81,7 @@ api_router.include_router(audit.router, tags=["audit"])
 api_router.include_router(bottlenecks.router, prefix="/bottlenecks", tags=["bottlenecks"])
 api_router.include_router(cache.router, prefix="/cache", tags=["cache"])
 api_router.include_router(data_health.router, prefix="/data-health", tags=["data-health"])
+api_router.include_router(strategy_lab.router, prefix="/strategy-lab", tags=["strategy-lab"])
 api_router.include_router(db_metrics.router, tags=["admin"])
 api_router.include_router(alerts.router, prefix="/alerts", tags=["alerts"])
 api_router.include_router(telegram_link.router, prefix="/alerts", tags=["alerts"])
