@@ -87,8 +87,9 @@ def enrich_figi_openfigi(
 
     Con tenant_id (y su sesion db) la clave se resuelve de
     tenant_provider_settings (BYOK pieza 6c): si el tenant tiene clave de
-    OpenFIGI guardada se usa ESA con su propio bucket de cuota; si no,
-    mismo comportamiento anonimo de siempre.
+    OpenFIGI guardada se usa ESA con su propio bucket de cuota; si NO
+    tiene, cae a la clave global (api_key / OPENFIGI_API_KEY), coherente
+    con resolve_provider_key. Sin tenant_id, la api_key del argumento.
     """
     from app.services.connectors.openfigi import OpenFIGIConnector, client_for_tenant
 
@@ -96,6 +97,9 @@ def enrich_figi_openfigi(
         if db is None:
             raise ValueError("tenant_id requiere una sesion db abierta")
         connector = client_for_tenant(db, tenant_id, requests_per_minute=requests_per_minute)
+        if connector.api_key is None and api_key:
+            # Tenant sin clave propia: cae a la clave global del despliegue.
+            connector = OpenFIGIConnector(api_key=api_key, requests_per_minute=requests_per_minute)
     else:
         connector = OpenFIGIConnector(api_key=api_key, requests_per_minute=requests_per_minute)
     enriched = 0

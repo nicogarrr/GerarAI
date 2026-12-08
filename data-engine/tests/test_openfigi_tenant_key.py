@@ -129,3 +129,104 @@ def test_script_enrich_sin_tenant_usa_api_key_argumento(monkeypatch) -> None:
     rows = [{"isin": "US0378331005", "figi": None}]
     sync_mod.enrich_figi_openfigi(rows, api_key="openfigi-clave-plataforma-0")
     assert seen == ["openfigi-clave-plataforma-0"]
+
+
+def test_script_enrich_tenant_sin_clave_cae_a_la_global(monkeypatch) -> None:
+    """Decision de Main: --tenant-id de un tenant SIN clave propia cae a
+    OPENFIGI_API_KEY (coherente con resolve_provider_key)."""
+    import scripts.sync_instruments as sync_mod
+
+    tid = _tenant_with_key(monkeypatch, None)
+    seen: list[str | None] = []
+
+    def fake_map(self, value, *, id_type="ID_ISIN", exch_code=None):
+        seen.append(self.api_key)
+        return {"status": "error", "identifier": value, "matches": [], "error": "off"}
+
+    monkeypatch.setattr(of.OpenFIGIConnector, "map_identifier", fake_map)
+    rows = [{"isin": "US0378331005", "figi": None}]
+    with SessionLocal() as db:
+        sync_mod.enrich_figi_openfigi(rows, db=db, tenant_id=tid, api_key="openfigi-clave-global-env")
+    assert seen == ["openfigi-clave-global-env"]
+
+
+def test_sync_pasa_tenant_y_db_al_enriquecido(monkeypatch, tmp_path) -> None:
+    """El cableado de sync(): la rama con tenant abre sesion y pasa tenant_id."""
+    from datetime import date
+    from pathlib import Path
+
+    import scripts.sync_instruments as sync_mod
+
+    fixture = Path("tests/fixtures/instruments/equities_sample.csv")
+    llamadas: list[dict] = []
+
+    def fake_enrich(rows, *, api_key=None, requests_per_minute=25, db=None, tenant_id=None):
+        llamadas.append({"db": db, "tenant_id": tenant_id})
+        return 0
+
+    monkeypatch.setattr(sync_mod, "enrich_figi_openfigi", fake_enrich)
+    stats = sync_mod.sync(
+        csv_paths=[fixture],
+        data_dir=tmp_path,
+        as_of=date(2026, 10, 1),
+        dry_run=True,
+        enrich_openfigi=True,
+        tenant_id=7,
+    )
+    assert stats["dry_run"] is True
+    assert len(llamadas) == 1
+    assert llamadas[0]["tenant_id"] == 7
+    assert llamadas[0]["db"] is not None
+
+
+def test_main_pasa_tenant_id_a_sync(monkeypatch) -> None:
+    """El cableado de main(): --tenant-id llega a sync()."""
+    import scripts.sync_instruments as sync_mod
+
+    capturado: dict = {}
+
+    def fake_sync(**kwargs):
+        capturado.update(kwargs)
+        return {
+            "source_base_url": "x",
+            "as_of": "2026-10-01",
+            "files": [],
+            "raw": 0,
+            "valid": 0,
+            "skipped_invalid": 0,
+            "enriched_openfigi": 0,
+            "inserted": 0,
+            "updated": 0,
+            "dry_run": True,
+        }
+
+    monkeypatch.setattr(sync_mod, "sync", fake_sync)
+    rc = sync_mod.main(["--csv", "dummy.csv", "--enrich-openfigi", "--tenant-id", "7"])
+    assert rc == 0
+    assert capturado["tenant_id"] == 7
+
+
+def test_main_sin_tenant_id_pasa_none(monkeypatch) -> None:
+    import scripts.sync_instruments as sync_mod
+
+    capturado: dict = {}
+
+    def fake_sync(**kwargs):
+        capturado.update(kwargs)
+        return {
+            "source_base_url": "x",
+            "as_of": "2026-10-01",
+            "files": [],
+            "raw": 0,
+            "valid": 0,
+            "skipped_invalid": 0,
+            "enriched_openfigi": 0,
+            "inserted": 0,
+            "updated": 0,
+            "dry_run": True,
+        }
+
+    monkeypatch.setattr(sync_mod, "sync", fake_sync)
+    rc = sync_mod.main(["--csv", "dummy.csv"])
+    assert rc == 0
+    assert capturado["tenant_id"] is None
