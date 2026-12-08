@@ -247,3 +247,28 @@ def test_wiring_excepcion_hace_rollback(db, monkeypatch):
         ChatService(_LLMCaido()).answer(db, "track record de ProPicks", "portfolio", None, use_jev=False)
     )
     assert resp.llm_trace.get("path") != "propicks_track"
+
+
+def test_chat_no_sale_a_la_red_por_spy(db, monkeypatch):
+    """Sin SPY ingerido el chat no descarga: ni una llamada a la descarga directa."""
+    import app.services.portfolio_intelligence_service as pis
+
+    llamadas = []
+    monkeypatch.setattr(pis, "_live_benchmark_prices", lambda cutoff: llamadas.append(cutoff) or [])
+    _seed(db, spy=False)
+    r = _ask(db)
+    assert llamadas == []
+    assert "SPY no tiene serie guardada" in r.answer
+
+
+def test_endpoint_conserva_la_descarga_directa(db, monkeypatch):
+    """Comportamiento por defecto de build_track_record intacto (GET /propicks/track-record)."""
+    import app.services.portfolio_intelligence_service as pis
+    from app.services.propicks_track_record_service import build_track_record
+
+    llamadas = []
+    monkeypatch.setattr(pis, "_live_benchmark_prices", lambda cutoff: llamadas.append(cutoff) or [])
+    _seed(db, spy=False)
+    out = build_track_record(db)
+    assert len(llamadas) == 1
+    assert out["spy"]["source"] == "sin_datos"
