@@ -460,3 +460,54 @@ def test_thesis_memo_macro_roto_se_declara_y_no_rompe_la_tesis(monkeypatch):
         memo = version.thesis_markdown
     assert "## Contexto macro oficial" in memo
     assert NO_DATA_NOTE_ES in memo
+
+
+def test_negative_cache_caduca_con_el_ttl(monkeypatch):
+    # Mata el mutante TTL eterno: pasado el minuto, la caché negativa muere
+    # y las fuentes se vuelven a consultar.
+    from app.services import brain_live_tools
+
+    calls = {"n": 0}
+    now = [1000.0]
+
+    async def failing():
+        calls["n"] += 1
+        raise RuntimeError("caída")
+
+    monkeypatch.setattr(brain_live_tools, "_live_calls_allowed", lambda: True)
+    monkeypatch.setattr(macro_evidence, "resolve_fetcher", lambda spec: failing)
+    monkeypatch.setattr(macro_evidence, "_negative_cache", None)
+    monkeypatch.setattr(macro_evidence.time, "monotonic", lambda: now[0])
+
+    first = asyncio.run(build_macro_evidence_pack())
+    assert first["status"] == "unavailable"
+    assert calls["n"] == 2
+    # Dentro del TTL: se sirve la caché.
+    now[0] = 1000.0 + 59.0
+    assert asyncio.run(build_macro_evidence_pack()) == first
+    assert calls["n"] == 2
+    # Pasado el TTL: se reintenta contra las fuentes.
+    now[0] = 1000.0 + 61.0
+    assert asyncio.run(build_macro_evidence_pack())["status"] == "unavailable"
+    assert calls["n"] == 4
+    monkeypatch.setattr(macro_evidence, "_negative_cache", None)
+
+
+def test_fuentes_inyectadas_jamas_se_cachean(monkeypatch):
+    # La caché negativa es solo del camino en vivo: con fuentes inyectadas
+    # (tests, y cualquier llamada explícita) no se escribe ni se lee.
+    calls = {"n": 0}
+
+    async def failing():
+        calls["n"] += 1
+        raise RuntimeError("caída")
+
+    monkeypatch.setattr(macro_evidence, "resolve_fetcher", lambda spec: failing)
+    monkeypatch.setattr(macro_evidence, "_negative_cache", None)
+
+    pack = asyncio.run(build_macro_evidence_pack((ECB, EUROSTAT)))
+    assert pack["status"] == "unavailable"
+    assert macro_evidence._negative_cache is None
+    pack2 = asyncio.run(build_macro_evidence_pack((ECB, EUROSTAT)))
+    assert pack2["status"] == "unavailable"
+    assert calls["n"] == 4  # cada llamada consulta: nunca cache de inyectadas
