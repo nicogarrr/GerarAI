@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.core.ui_errors import ui_error
-from app.services import ecb_macro_service, eurostat_macro_service, macro_calendar_service
+from app.services import cot_macro_service, ecb_macro_service, eurostat_macro_service, macro_calendar_service
 from app.services.eight_k_digest import eight_k_digest
 
 router = APIRouter()
@@ -47,6 +47,12 @@ async def macro_events(
 async def eurostat_indicators() -> dict:
     """Paro y PIB del area euro (Eurostat) con fuente y fecha del dato; N/D con aviso."""
     return await eurostat_macro_service.get_eurostat_indicators()
+
+
+@router.get("/cot")
+async def cot_indicators() -> dict:
+    """Posicionamiento no comercial en futuros (CFTC COT) con fuente y fecha; N/D con aviso."""
+    return await cot_macro_service.get_cot_indicators()
 
 
 @router.get("/ecb")

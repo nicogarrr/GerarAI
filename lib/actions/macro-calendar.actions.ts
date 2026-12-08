@@ -132,3 +132,37 @@ export async function getEcbIndicators(): Promise<EcbIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<EcbIndicatorsResult>('/api/macro-calendar/ecb');
 }
+
+export type CotIndicator = {
+    id: 'sp500' | 'nasdaq100' | 'bono_usa_10a' | 'oro' | 'petroleo_wti' | 'euro_dolar';
+    nombre: string;
+    unidad: string;
+    fuente: 'CFTC';
+    fuente_url: string;
+    /** Bolsa del contrato, tal como la publica la CFTC (en inglés). */
+    territorio: string | null;
+    actualizado: string | null;
+    /** Neta no comercial (largos menos cortos), en contratos; null si la CFTC no publica ambos. */
+    valor: number | null;
+    /** Fecha del informe (martes), "2026-12-01". */
+    periodo: string | null;
+    periodo_texto: string | null;
+    largos: number | null;
+    cortos: number | null;
+    interes_abierto: number | null;
+    /** Diferencia de la neta con el informe anterior; null si falta alguno de los dos. */
+    variacion_semanal: number | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type CotIndicatorsResult = {
+    status: 'ok' | 'partial' | 'unavailable';
+    indicators: CotIndicator[];
+};
+
+/** GET /api/macro-calendar/cot: posicionamiento no comercial en futuros (CFTC COT). */
+export async function getCotIndicators(): Promise<CotIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CotIndicatorsResult>('/api/macro-calendar/cot');
+}
