@@ -155,3 +155,14 @@ def test_ruta_refresh_fmp_sin_tenant_usa_cliente_global(monkeypatch) -> None:
     assert salida == {"facts_imported": 1}
     factory.assert_not_called()
     assert refresh.call_args.kwargs["client"] is cliente_global
+
+
+def test_override_solo_espacios_cae_a_la_global(monkeypatch) -> None:
+    """Hueco menor de #7230: una clave override de solo espacios no cuenta."""
+    monkeypatch.setenv("FMP_API_KEY", PLATFORM_KEY)
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    assert FMPClient(api_key="   ")._api_key_override is None
+    assert FMPClient(api_key="   ")._api_key() == PLATFORM_KEY
+    assert FMPClient(api_key=f"  {TENANT_KEY}  ")._api_key() == TENANT_KEY
