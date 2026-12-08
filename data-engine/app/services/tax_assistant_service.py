@@ -45,19 +45,74 @@ def _activity(report: dict) -> bool | None:
     return any(isinstance(v, list) and bool(v) for v in lists)
 
 
-def _manual_review_count(filing: dict) -> int | None:
-    """Revisiones manuales publicadas por la doble imposición y la compensación."""
-    total = 0
+_SUMMARY_FLAGS = (
+    ("over_sell", "ventas", "Vendes más de lo comprado según el libro: falta alguna compra o traspaso. "
+     "El remanente se valora a coste cero, así que la ganancia no es fiable."),
+    ("cost_unknown", "ventas", "El coste arrastra una pérdida diferida de una venta sin compras que la cubran: "
+     "coste y resultado quedan en N/D."),
+    ("cancelled_lot", "ventas", "La venta puede depender de una compra anulada: no se puede fiar hasta revisar el lote."),
+    ("missing_fx", "tipos_de_cambio", "Falta un tipo de cambio para convertir a EUR: el total afectado no se publica."),
+    ("ambiguous_cash", "caja", "Fila de caja ambigua (cantidad fuera de 0 o 1) sin resolver: el bloque no entra en los totales."),
+)
+_SOURCE_ORDER = ("ventas", "tipos_de_cambio", "caja", "compras", "doble_imposicion", "intereses")
+
+
+def _filing_lists(filing: dict) -> tuple[list, list] | None:
+    """Revisiones manuales publicadas por doble imposición e intereses (None si ninguna)."""
+    parts = []
     seen = False
-    for block in ("double_taxation", "loss_compensation"):
+    for block in ("double_taxation", "intereses"):
         part = filing.get(block)
-        if not isinstance(part, dict):
-            continue
-        items = part.get("manual_review")
+        items = part.get("manual_review") if isinstance(part, dict) else None
         if isinstance(items, list):
             seen = True
-            total += len(items)
-    return total if seen else None
+            parts.append(items)
+        else:
+            parts.append([])
+    return (parts[0], parts[1]) if seen else None
+
+
+def build_review_queue(report: dict, filing_available: bool) -> list[dict]:
+    """Cola de casos a revisar a mano, con el motivo tal cual lo publica el motor.
+
+    Fuentes: listas del resumen (tickers con ventas sin compras, coste
+    desconocido, lote anulado, sin tipo de cambio, caja ambigua), compras a
+    coste cero y, si la capa de declaración está disponible, las revisiones de
+    doble imposición e intereses. Los textos de las listas del resumen son
+    etiquetas fijas del significado de cada marca; los de la capa de
+    declaración se copian sin reescribir.
+    """
+    summary = report.get("summary") or {}
+    queue: list[dict] = []
+    for key, source, reason in _SUMMARY_FLAGS:
+        values = summary.get(key)
+        if isinstance(values, list):
+            for ticker in values:
+                queue.append({"source": source, "kind": key, "ticker": str(ticker), "reason": reason})
+    zero = summary.get("zero_cost_buys")
+    if isinstance(zero, list):
+        for row in zero:
+            if isinstance(row, dict):
+                queue.append({
+                    "source": "compras", "kind": "zero_cost_buys",
+                    "ticker": row.get("ticker"), "date": row.get("date"),
+                    "reason": str(row.get("label") or "Compra registrada a coste cero: confirma que es correcta."),
+                })
+    filing = report.get("filing") or {}
+    if filing_available:
+        lists = _filing_lists(filing)
+        if lists is not None:
+            for source, items in zip(("doble_imposicion", "intereses"), lists):
+                for item in items:
+                    if isinstance(item, dict):
+                        entry = {"source": source, "kind": "manual_review", "reason": str(item.get("reason") or "")}
+                        for k in ("ticker", "country", "date", "currency"):
+                            if item.get(k) is not None:
+                                entry[k] = item[k]
+                        queue.append(entry)
+    order = {name: n for n, name in enumerate(_SOURCE_ORDER)}
+    queue.sort(key=lambda e: (order.get(e["source"], len(order)), str(e.get("ticker") or ""), str(e.get("date") or "")))
+    return queue
 
 
 def _step_720(thresholds: dict | None) -> dict:
@@ -122,13 +177,14 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
     else:
         steps.append(_step("casillas", BLOCKED, str(casillas.get("unavailable_reason") or "Casillas no disponibles para este ejercicio.")))
 
-    reviews = _manual_review_count(filing) if filing.get("available") is True else None
-    if reviews is None:
-        steps.append(_step("revision_manual", UNKNOWN, "No se pudo contar las revisiones manuales."))
-    elif reviews:
-        steps.append(_step("revision_manual", ATTENTION, "Hay casos que requieren revisión manual.", count=reviews))
-    else:
+    filing_ok = filing.get("available") is True
+    queue = build_review_queue(report, filing_ok)
+    if queue:
+        steps.append(_step("revision_manual", ATTENTION, "Hay casos que requieren revisión manual.", count=len(queue)))
+    elif filing_ok and _filing_lists(filing) is not None:
         steps.append(_step("revision_manual", OK, "Sin casos pendientes de revisión manual.", count=0))
+    else:
+        steps.append(_step("revision_manual", UNKNOWN, "No se pudo contar las revisiones manuales."))
 
     dt = filing.get("double_taxation") if isinstance(filing.get("double_taxation"), dict) else {}
     if filing.get("available") is True and dt.get("status") == "pendiente_tme":
@@ -155,5 +211,6 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
         "fiscal_year": fiscal_year,
         "overall": overall,
         "steps": steps,
+        "review_queue": queue,
         "disclaimer": ASSISTANT_DISCLAIMER,
     }

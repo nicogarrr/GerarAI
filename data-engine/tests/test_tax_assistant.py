@@ -18,6 +18,7 @@ from app.services.tax_assistant_service import (
     PENDING,
     UNKNOWN,
     build_assistant,
+    build_review_queue,
 )
 
 
@@ -131,7 +132,7 @@ def test_casillas_blocked_keeps_reason_and_overall_blocked():
 def test_manual_review_counts_both_blocks():
     filing = _good_report()["filing"]
     filing["double_taxation"]["manual_review"] = [{"a": 1}, {"a": 2}]
-    filing["loss_compensation"]["manual_review"] = [{"b": 1}]
+    filing["intereses"] = {"manual_review": [{"date": "2025-03-01", "currency": "USD", "reason": "x"}]}
     r = build_assistant(2025, _good_report(filing=filing), GOOD_720)
     step = _by_id(r)["revision_manual"]
     assert step["status"] == ATTENTION and step["count"] == 3
@@ -277,3 +278,65 @@ def test_route_two_tenants_do_not_see_each_other(env):
 def test_non_list_values_never_count_as_activity():
     r = build_assistant(2025, {"realized": [], "dividends": "x", "misc": {"k": 1}, "summary": {}, "filing": {}}, None)
     assert _by_id(r)["datos"]["status"] == PENDING
+
+
+def _flag_report(**summary):
+    report = _good_report(summary={"incomplete_fx": False, **summary})
+    return report
+
+
+def test_queue_from_summary_flags_with_fixed_reasons_sorted():
+    report = _flag_report(over_sell=["ZZZ", "AAA"], cancelled_lot=["BBB"], missing_fx=["CCC"], ambiguous_cash=["DDD"], cost_unknown=["EEE"])
+    queue = build_review_queue(report, True)
+    assert [(e["source"], e["kind"], e["ticker"]) for e in queue] == [
+        ("ventas", "over_sell", "AAA"), ("ventas", "cancelled_lot", "BBB"), ("ventas", "cost_unknown", "EEE"),
+        ("ventas", "over_sell", "ZZZ"), ("tipos_de_cambio", "missing_fx", "CCC"), ("caja", "ambiguous_cash", "DDD"),
+    ]
+    assert all(e["reason"] for e in queue)
+    assert "coste cero" in queue[0]["reason"]
+
+
+def test_queue_zero_cost_and_filing_items_copied_verbatim():
+    report = _flag_report(zero_cost_buys=[{"ticker": "ZC", "date": "2025-01-02", "label": "Compra a coste cero"}, "basura"])
+    report["filing"]["double_taxation"]["manual_review"] = [{"ticker": "IRL", "country": "IE", "reason": "Irlanda: revisar"}]
+    report["filing"]["intereses"] = {"manual_review": [{"date": "2025-03-01", "currency": "USD", "amount_native": 5, "reason": "Interés sin EUR"}, "x"]}
+    queue = build_review_queue(report, True)
+    assert queue == [
+        {"source": "compras", "kind": "zero_cost_buys", "ticker": "ZC", "date": "2025-01-02", "reason": "Compra a coste cero"},
+        {"source": "doble_imposicion", "kind": "manual_review", "reason": "Irlanda: revisar", "ticker": "IRL", "country": "IE"},
+        {"source": "intereses", "kind": "manual_review", "reason": "Interés sin EUR", "date": "2025-03-01", "currency": "USD"},
+    ]
+
+
+def test_zero_cost_without_label_gets_generic_reason_and_none_ticker_sorts():
+    queue = build_review_queue(_flag_report(zero_cost_buys=[{"date": "2025-01-02"}]), True)
+    assert queue[0]["ticker"] is None and queue[0]["reason"].startswith("Compra registrada a coste cero")
+
+
+def test_unavailable_filing_keeps_summary_items_but_not_filing_items():
+    report = _flag_report(over_sell=["AAA"])
+    report["filing"] = {"available": False, "reason": "x", "double_taxation": {"manual_review": [{"ticker": "Z", "reason": "r"}]}}
+    queue = build_review_queue(report, False)
+    assert [e["ticker"] for e in queue] == ["AAA"]
+    r = build_assistant(2025, report, GOOD_720)
+    step = _by_id(r)["revision_manual"]
+    assert step["status"] == ATTENTION and step["count"] == 1
+    assert r["review_queue"] == queue
+
+
+def test_non_list_summary_values_are_ignored_and_absent_means_unknown():
+    report = _flag_report(over_sell="AAA", zero_cost_buys={"a": 1})
+    assert build_review_queue(report, True) == []
+    assert build_review_queue({}, False) == []
+
+
+def test_review_count_equals_queue_length():
+    report = _flag_report(over_sell=["A"], missing_fx=["B"])
+    report["filing"]["double_taxation"]["manual_review"] = [{"ticker": "C", "reason": "r"}]
+    r = build_assistant(2025, report, GOOD_720)
+    assert _by_id(r)["revision_manual"]["count"] == len(r["review_queue"]) == 3
+
+
+def test_route_exposes_review_queue_empty_for_empty_tenant(env):
+    client, _ = env
+    assert client.get("/taxes/assistant/2025").json()["review_queue"] == []
