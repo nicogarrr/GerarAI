@@ -2792,5 +2792,12 @@
   },
   "fichaDoctrineTitle": "Qué dice la doctrina sobre {{ticker}}",
   "fichaDoctrineEmpty": "Sin principios aprobados sobre {{ticker}} en la biblioteca.",
-  "fichaAskLibraryTicker": "Preguntar a la biblioteca sobre {{ticker}}"
+  "fichaAskLibraryTicker": "Preguntar a la biblioteca sobre {{ticker}}",
+  "consensusWarning": {
+    "title": "Los analistas ven un valor muy distinto",
+    "above": "Nuestro valor por acción ({ours}) es un {gap} mayor que la media de los analistas ({consensus}).",
+    "below": "Nuestro valor por acción ({ours}) es un {gap} menor que la media de los analistas ({consensus}).",
+    "range": "Queda fuera del rango de objetivos de los analistas: de {low} a {high}.",
+    "caution": "No hemos podido explicar esa diferencia con los datos de los analistas. Lee la cifra con cautela. La tesis sigue publicada y no hemos cambiado el valor."
+  }
 }
