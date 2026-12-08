@@ -61,17 +61,17 @@
   "fichaRefreshSec": "Refresh SEC",
   "fichaModelMetricsRefreshed": "Research metrics and model refreshed",
   "fichaRecalculate": "Recalculate",
-    "fichaRefreshFmpFormAria": "Refresh financials from FMP",
-    "fichaRefreshEsefFormAria": "Refresh ESEF financials",
-    "fichaRefreshSecFormAria": "Refresh SEC financials",
-    "fichaRecalculateFormAria": "Recalculate model metrics",
-    "fichaGenerateModelFormAria": "Generate long-term model",
-    "fichaMoatFormAria": "Reevaluate moat evidence",
-    "fichaUploadFormAria": "Upload a primary source",
-    "fichaImportUrlFormAria": "Import document from a URL",
-    "brainAskForm": {
-      "formAria": "Ask Brain about {ticker}"
-    },
+  "fichaRefreshFmpFormAria": "Refresh financials from FMP",
+  "fichaRefreshEsefFormAria": "Refresh ESEF financials",
+  "fichaRefreshSecFormAria": "Refresh SEC financials",
+  "fichaRecalculateFormAria": "Recalculate model metrics",
+  "fichaGenerateModelFormAria": "Generate long-term model",
+  "fichaMoatFormAria": "Reevaluate moat evidence",
+  "fichaUploadFormAria": "Upload a primary source",
+  "fichaImportUrlFormAria": "Import document from a URL",
+  "brainAskForm": {
+    "formAria": "Ask Brain about {ticker}"
+  },
   "fichaCurrentFundamentals": "Current fundamentals · TTM (last 4 quarters)",
   "fichaTraceableMetrics": "Traceable calculated metrics",
   "fichaCanonicalFacts": "Canonical financial facts",
@@ -1757,10 +1757,22 @@
     "loadFailed": "Could not load the arguments.",
     "failed": "Could not save the change. Try again.",
     "argumentRequired": "Write the argument.",
-    "side": { "bull": "For", "bear": "Against" },
+    "side": {
+      "bull": "For",
+      "bear": "Against"
+    },
     "emptySide": "None yet.",
-    "status": { "holding": "Holding", "weakening": "Weakening", "faded": "Faded", "no_evaluable": "Not evaluable" },
-    "review": { "vencida": "Review overdue ({date})", "al_dia": "Next review: {date}", "sin_fecha": "No review date" },
+    "status": {
+      "holding": "Holding",
+      "weakening": "Weakening",
+      "faded": "Faded",
+      "no_evaluable": "Not evaluable"
+    },
+    "review": {
+      "vencida": "Review overdue ({date})",
+      "al_dia": "Next review: {date}",
+      "sin_fecha": "No review date"
+    },
     "test": "Measurable test",
     "testPlaceholder": "Operating margin above 20%",
     "watch": "What to watch",
@@ -2782,7 +2794,8 @@
     "latestEvent": "{period} event · {date}",
     "latestPage": "Event page on IR",
     "latestNote": "Links to the company's own investor-relations site, verified on {date}. No content is copied and no third-party audio or transcripts are hosted.",
-    "footer": "Sources: Finnhub (calendar and EPS) and SEC EDGAR. The earnings presentation and exhibits are under Calendar, Results."
+    "footer": "Sources: Finnhub (calendar and EPS) and SEC EDGAR. The earnings presentation and exhibits are under Calendar, Results.",
+    "latestNoPost": "No current link to a recording or transcript in the registry. That does not mean they are unpublished: check the event page."
   },
   "fichaSecEventos": "Events and results",
   "transcriptButton": {

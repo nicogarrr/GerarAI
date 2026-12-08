@@ -24,6 +24,9 @@ export function LatestIrResults({ ticker, today, locale = 'es' }: { ticker: stri
   if (!latest) return null;
   const t = createTranslator(locale);
   const { event, verifiedOn } = latest;
+  const assets = event.assets ?? [];
+  // Solo eventos de dias anteriores: el mismo dia el material posterior aun no se espera.
+  const noPost = event.date < today && !assets.some((a) => a.kind === 'grabacion' || a.kind === 'transcripcion');
   const date = formatMarketDate(event.date, undefined, undefined, locale);
   return (
     <section className="mt-4 rounded-lg border border-gray-800 bg-surface-1 p-4" aria-label={t('research.companyEvents.latestTitle')} data-testid="latest-ir-results">
@@ -34,13 +37,16 @@ export function LatestIrResults({ ticker, today, locale = 'es' }: { ticker: stri
           {t('research.companyEvents.latestPage')}
           <ExternalLink aria-hidden="true" className="h-3 w-3" />
         </a>
-        {(event.assets ?? []).map((asset) => (
+        {assets.map((asset) => (
           <a key={`${asset.kind}:${asset.url}`} className={chip} href={asset.url} target="_blank" rel="noopener noreferrer">
             {t(ASSET_KEY[asset.kind])}
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
           </a>
         ))}
       </div>
+      {noPost ? (
+        <p className="mt-2 text-xs text-amber-300" data-testid="latest-ir-no-post">{t('research.companyEvents.latestNoPost')}</p>
+      ) : null}
       <p className="mt-2 text-xs text-gray-500">{t('research.companyEvents.latestNote', { date: formatMarketDate(verifiedOn, undefined, undefined, locale) })}</p>
     </section>
   );

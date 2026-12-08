@@ -57,4 +57,40 @@ describe('LatestIrResults', () => {
     const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
     expect(page).toMatch(/optionalSection\('eventos'[\s\S]{0,400}<CompanyEventsPanel[\s\S]{0,200}<LatestIrResults ticker=\{ticker\} today=\{[^\n]{0,120}Europe\/Madrid[^\n]{0,80}\} locale=\{locale\} \/>/);
   });
+
+  describe('aviso de material posterior sin enlace', () => {
+    const NO_POST = 'latest-ir-no-post';
+
+    it('evento pasado con directo/presentacion pero sin grabacion ni transcripcion: aviso que no afirma "no publicado"', () => {
+      render(<LatestIrResults ticker="META" today="2026-12-08" />);
+      const note = screen.getByTestId(NO_POST);
+      expect(note.textContent).toContain('Sin enlace vigente a grabación ni transcripción');
+      expect(note.textContent).toContain('no significa que no estén publicadas');
+    });
+
+    it('en ingles', () => {
+      render(<LatestIrResults ticker="META" today="2026-12-08" locale="en" />);
+      expect(screen.getByTestId(NO_POST).textContent).toContain('does not mean they are unpublished');
+    });
+
+    it('el mismo dia del evento no se avisa (aun no se espera material posterior)', () => {
+      render(<LatestIrResults ticker="META" today="2026-10-21" />);
+      expect(screen.queryByTestId(NO_POST)).toBeNull();
+    });
+
+    it('con grabacion o transcripcion vigente no se avisa', () => {
+      render(<LatestIrResults ticker="BN" today="2026-12-07" />);
+      expect(screen.queryByTestId(NO_POST)).toBeNull();
+    });
+
+    it('si la grabacion caduco (expires) y no queda otro material posterior, se avisa', () => {
+      render(<LatestIrResults ticker="BN" today="2027-02-10" />);
+      expect(screen.getByTestId(NO_POST)).toBeTruthy();
+    });
+
+    it('un evento con transcripcion pero sin grabacion no se avisa', () => {
+      render(<LatestIrResults ticker="BN" today="2026-11-11" />);
+      expect(screen.queryByTestId(NO_POST)).toBeNull();
+    });
+  });
 });

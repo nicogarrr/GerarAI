@@ -63,17 +63,17 @@
   "fichaRefreshSec": "Refrescar SEC",
   "fichaModelMetricsRefreshed": "Métricas y modelo de research refrescados",
   "fichaRecalculate": "Recalcular",
-    "fichaRefreshFmpFormAria": "Actualizar financieros desde FMP",
-    "fichaRefreshEsefFormAria": "Actualizar financieros ESEF",
-    "fichaRefreshSecFormAria": "Actualizar financieros SEC",
-    "fichaRecalculateFormAria": "Recalcular métricas del modelo",
-    "fichaGenerateModelFormAria": "Generar modelo a largo plazo",
-    "fichaMoatFormAria": "Reevaluar la evidencia del foso",
-    "fichaUploadFormAria": "Subir una fuente primaria",
-    "fichaImportUrlFormAria": "Importar documento desde una URL",
-    "brainAskForm": {
-      "formAria": "Preguntar al Cerebro sobre {ticker}"
-    },
+  "fichaRefreshFmpFormAria": "Actualizar financieros desde FMP",
+  "fichaRefreshEsefFormAria": "Actualizar financieros ESEF",
+  "fichaRefreshSecFormAria": "Actualizar financieros SEC",
+  "fichaRecalculateFormAria": "Recalcular métricas del modelo",
+  "fichaGenerateModelFormAria": "Generar modelo a largo plazo",
+  "fichaMoatFormAria": "Reevaluar la evidencia del foso",
+  "fichaUploadFormAria": "Subir una fuente primaria",
+  "fichaImportUrlFormAria": "Importar documento desde una URL",
+  "brainAskForm": {
+    "formAria": "Preguntar al Cerebro sobre {ticker}"
+  },
   "fichaCurrentFundamentals": "Fundamentales actuales · TTM (últimos 4 trimestres)",
   "fichaTraceableMetrics": "Métricas calculadas trazables",
   "fichaCanonicalFacts": "Hechos financieros canónicos",
@@ -1757,10 +1757,22 @@
     "loadFailed": "No se pudieron cargar los argumentos.",
     "failed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
     "argumentRequired": "Escribe el argumento.",
-    "side": { "bull": "A favor", "bear": "En contra" },
+    "side": {
+      "bull": "A favor",
+      "bear": "En contra"
+    },
     "emptySide": "Ninguno todavía.",
-    "status": { "holding": "Se cumple", "weakening": "Se debilita", "faded": "Ha decaído", "no_evaluable": "No evaluable" },
-    "review": { "vencida": "Revisión vencida ({date})", "al_dia": "Próxima revisión: {date}", "sin_fecha": "Sin fecha de revisión" },
+    "status": {
+      "holding": "Se cumple",
+      "weakening": "Se debilita",
+      "faded": "Ha decaído",
+      "no_evaluable": "No evaluable"
+    },
+    "review": {
+      "vencida": "Revisión vencida ({date})",
+      "al_dia": "Próxima revisión: {date}",
+      "sin_fecha": "Sin fecha de revisión"
+    },
     "test": "Prueba medible",
     "testPlaceholder": "Margen operativo por encima del 20%",
     "watch": "Qué vigilar",
@@ -2782,7 +2794,8 @@
     "latestEvent": "Evento {period} · {date}",
     "latestPage": "Página del evento en IR",
     "latestNote": "Enlaces a la web de relaciones con inversores de la empresa, verificados el {date}. No se copia contenido ni se alojan audios ni transcripciones de terceros.",
-    "footer": "Fuentes: Finnhub (calendario y BPA) y SEC EDGAR. La presentación de resultados y sus anexos están en Calendario, Resultados."
+    "footer": "Fuentes: Finnhub (calendario y BPA) y SEC EDGAR. La presentación de resultados y sus anexos están en Calendario, Resultados.",
+    "latestNoPost": "Sin enlace vigente a grabación ni transcripción en el registro. Eso no significa que no estén publicadas: míralo en la página del evento."
   },
   "fichaSecEventos": "Eventos y resultados",
   "transcriptButton": {
