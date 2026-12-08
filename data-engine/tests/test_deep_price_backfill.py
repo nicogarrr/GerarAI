@@ -271,11 +271,28 @@ def test_scheduler_registers_the_daily_cron_outside_the_official_closes_window(m
         orig(scheduler, func, trigger, job_id=job_id, **kw)
         seen[job_id] = (trigger, dict(kw), func)
 
+    monkeypatch.setenv("CAVAAI_ENABLE_DEEP_PRICE_BACKFILL", "1")
     monkeypatch.setattr(sched, "_register", spy)
     sched.build_scheduler(background=True)
     trigger, kw, func = seen["deep_price_backfill_daily"]
     assert trigger == "cron" and (kw["hour"], kw["minute"]) == (3, 10)
     assert func is sched.enqueue_deep_price_backfills_once
+
+
+def test_deep_backfill_cron_off_por_defecto(monkeypatch):
+    """Sin la variable, y con "0", el cron diario NO se registra (composicion
+    final del deploy). Mata los mutantes `if True` y `if getenv(...) truthy`."""
+    from app.workers import scheduler as sched
+
+    for valor in (None, "0"):
+        seen = {}
+        if valor is None:
+            monkeypatch.delenv("CAVAAI_ENABLE_DEEP_PRICE_BACKFILL", raising=False)
+        else:
+            monkeypatch.setenv("CAVAAI_ENABLE_DEEP_PRICE_BACKFILL", valor)
+        monkeypatch.setattr(sched, "_register", lambda scheduler, func, trigger, *, job_id, **kw: seen.update({job_id: trigger}))
+        sched.build_scheduler(background=True)
+        assert "deep_price_backfill_daily" not in seen, f"registrado con valor={valor!r}"
 
 
 def test_a_close_one_day_past_the_window_does_not_count(db):

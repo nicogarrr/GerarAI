@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import random
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -804,14 +805,18 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
               job_id="official_closes_recovery", hours=1)
     # Backfill profundo (2 anos) acotado: 25 companias/dia, escalonadas, fuera
     # de la ventana de los cierres oficiales (22:30 UTC).
-    _register(
-        scheduler,
-        enqueue_deep_price_backfills_once,
-        "cron",
-        job_id="deep_price_backfill_daily",
-        hour=3,
-        minute=10,
-    )
+    # Composicion final del deploy: el backfill profundo Yahoo queda OFF por
+    # defecto (riesgo ToS pendiente de decision de Nico). Activar con
+    # CAVAAI_ENABLE_DEEP_PRICE_BACKFILL=1.
+    if os.getenv("CAVAAI_ENABLE_DEEP_PRICE_BACKFILL") == "1":
+        _register(
+            scheduler,
+            enqueue_deep_price_backfills_once,
+            "cron",
+            job_id="deep_price_backfill_daily",
+            hour=3,
+            minute=10,
+        )
     # Senales DCA por niveles (watchlist + cartera): tras los cierres oficiales
     # de las 22:30 UTC, para evaluar con el cierre del dia ya asentado.
     _register(
