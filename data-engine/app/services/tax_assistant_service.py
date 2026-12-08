@@ -30,7 +30,9 @@ PENDING = "pendiente"
 
 
 def _step(step_id: str, status: str, detail: str, **extra: Any) -> dict:
-    return {"id": step_id, "status": status, "detail": detail, **extra}
+    # ``code`` es estable y sin idioma: la UI traduce por código y usa
+    # ``detail`` (español) solo si no conoce el código.
+    return {"id": step_id, "status": status, "code": f"{step_id}.{status}", "detail": detail, **extra}
 
 
 def _activity(report: dict) -> bool | None:
@@ -201,6 +203,7 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
         for step in steps:
             if step["id"] in _DATA_DEPENDENT and step["status"] == OK:
                 step["status"] = PENDING
+                step["code"] = "sin_operaciones"
                 step["detail"] = "Sin operaciones que evaluar todavía."
 
     statuses = {s["status"] for s in steps}

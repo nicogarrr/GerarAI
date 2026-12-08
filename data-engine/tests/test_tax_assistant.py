@@ -124,7 +124,7 @@ def test_casillas_blocked_keeps_reason_and_overall_blocked():
     assert step["status"] == BLOCKED and step["detail"] == "solo Renta 2025"
     assert r["overall"] == BLOCKED
     off = build_assistant(2025, _good_report(filing={"available": False, "reason": "divisa no EUR"}), GOOD_720)
-    assert _by_id(off)["casillas"] == {"id": "casillas", "status": BLOCKED, "detail": "divisa no EUR"}
+    assert _by_id(off)["casillas"] == {"id": "casillas", "status": BLOCKED, "code": "casillas.bloqueado", "detail": "divisa no EUR"}
     assert _by_id(off)["revision_manual"]["status"] == UNKNOWN
     assert "tme_borrador" not in _by_id(off)
 
@@ -352,3 +352,15 @@ def test_queue_orders_same_ticker_by_date_and_keeps_empty_but_present_fields():
     report["filing"]["intereses"] = {"manual_review": [{"date": "", "currency": "", "amount_native": 0}]}
     item = [e for e in build_review_queue(report, True) if e["source"] == "intereses"][0]
     assert item == {"source": "intereses", "kind": "manual_review", "reason": "", "date": "", "currency": ""}
+
+
+def test_every_step_has_stable_code_and_degraded_steps_change_it():
+    r = build_assistant(2025, _good_report(), GOOD_720)
+    assert [s["code"] for s in r["steps"]] == [f"{s['id']}.{s['status']}" for s in r["steps"]]
+    assert _by_id(r)["casillas"]["code"] == "casillas.ok"
+    empty = build_assistant(2025, _good_report(realized=[], dividends=[], misc=[]), GOOD_720)
+    by = _by_id(empty)
+    assert by["datos"]["code"] == "datos.pendiente"
+    for step_id in ("tipos_de_cambio", "casillas", "revision_manual", "tme_borrador"):
+        assert by[step_id]["code"] == "sin_operaciones"
+    assert by["modelo_720"]["code"] == "modelo_720.ok"
