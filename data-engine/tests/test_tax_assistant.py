@@ -272,3 +272,8 @@ def test_route_two_tenants_do_not_see_each_other(env):
     assert "SECRETO" not in body
     steps = {s["id"]: s for s in r.json()["steps"]}
     assert steps["datos"]["status"] == PENDING
+
+
+def test_non_list_values_never_count_as_activity():
+    r = build_assistant(2025, {"realized": [], "dividends": "x", "misc": {"k": 1}, "summary": {}, "filing": {}}, None)
+    assert _by_id(r)["datos"]["status"] == PENDING
