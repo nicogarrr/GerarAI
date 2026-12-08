@@ -262,3 +262,42 @@ def test_source_row_lista_para_el_registro_unico():
     assert fila["actualizado"] == "2026-12-07"
     assert fila["estado"] == "ok"
     assert "licencia" in fila and fila["licencia"]
+
+
+def test_conector_3xx_con_cuerpo_csv_valido_es_error():
+    # A3 T2: un no-200 que NO es 4xx/5xx (p. ej. 302) tampoco es un dato,
+    # aunque el cuerpo sea un CSV valido. El estado se mira antes de parsear.
+    with pytest.raises(TreasuryError):
+        asyncio.run(
+            _client(
+                lambda r: httpx.Response(
+                    302,
+                    text=CSV_REAL,
+                    headers={"location": "https://home.treasury.gov/login"},
+                )
+            ).latest_curve(2026, svc.TENORS)
+        )
+
+
+def test_conector_fallo_de_red_se_registra_en_salud():
+    # A3 T13: un fallo de red (sin respuesta HTTP) tambien cuenta en el
+    # registry; si no, el circuit breaker nunca se entera de la caida.
+    reg = get_data_source_registry()
+    reg.get_status(conn.REGISTRY_KEY).record_success(1.0)
+    before = reg.get_status(conn.REGISTRY_KEY).consecutive_failures
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("sin red", request=request)
+
+    with pytest.raises(TreasuryError):
+        asyncio.run(_client(handler).latest_curve(2026, svc.TENORS))
+    assert reg.get_status(conn.REGISTRY_KEY).consecutive_failures == before + 1
+    reg.get_status(conn.REGISTRY_KEY).record_success(1.0)
+
+
+def test_parse_csv_con_bom_parsea_igual():
+    # A3 T16: un BOM al inicio del CSV no rompe la cabecera ni el dato.
+    r = parse_curve("\ufeff" + CSV_REAL, svc.TENORS)
+    assert r is not None
+    assert r.record_date == date(2026, 12, 7)
+    assert r.values["10 Yr"] == 5.01
