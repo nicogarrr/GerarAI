@@ -151,7 +151,7 @@ def test_con_compania_nombrada_no_lo_coge(db):
 
 
 def test_sin_snapshot_declara_el_hueco(db):
-    response = answer_regime_question(db, "¿En qué régimen estamos?")
+    response = answer_regime_question(db, "¿En qué régimen de mercado estamos?")
     assert response is not None
     assert response.insufficient_data is True
     assert "todavía no hay ningún snapshot de régimen guardado" in response.answer
@@ -161,7 +161,7 @@ def test_sin_snapshot_declara_el_hueco(db):
 
 def test_snapshot_obsoleto_declara_cobertura(db):
     _snapshot(db, days_old=10)
-    response = answer_regime_question(db, "¿en qué régimen estamos?")
+    response = answer_regime_question(db, "¿en qué régimen de mercado estamos?")
     assert response is not None
     assert "obsoleta" in response.answer
 
@@ -178,7 +178,7 @@ def test_cobertura_parcial_declara_las_metricas_que_faltan(db):
         },
         probabilities={},
     )
-    response = answer_regime_question(db, "¿en qué régimen estamos?")
+    response = answer_regime_question(db, "¿en qué régimen de mercado estamos?")
     assert response is not None
     assert "cobertura parcial" in response.answer
     assert response.answer.count("sin datos recientes en el snapshot") == 6
@@ -200,7 +200,7 @@ def test_respuesta_en_ingles(db, monkeypatch):
 
 def test_sin_snapshot_en_ingles(db, monkeypatch):
     monkeypatch.setattr(brain_regime_tools, "_english", lambda: True)
-    response = answer_regime_question(db, "what regime are we in?")
+    response = answer_regime_question(db, "what market regime are we in?")
     assert response is not None
     assert response.insufficient_data is True
     assert "no regime snapshot stored yet" in response.answer
@@ -217,3 +217,111 @@ def test_como_esta_el_mercado_enruta_aqui(db):
     response = answer_regime_question(db, "¿Cómo está el mercado?")
     assert response is not None
     assert response.llm_trace["path"] == "regime"
+
+
+# --- Correcciones del auditor (NO-FAV #7254) -------------------------------
+
+
+def test_regimen_a_secas_sin_contexto_no_enruta(db):
+    assert answer_regime_question(db, "¿En qué régimen estamos?") is None
+
+
+def test_frases_fiscales_no_las_coge(db):
+    for frase in (
+        "mi régimen fiscal",
+        "régimen fiscal de los dividendos",
+        "régimen de dividendos de KO",
+        "régimen de retenciones",
+        "régimen de IRPF en España",
+        "régimen de ahorro",
+        "tax regime for dividends",
+        "régimen fiscal del mercado de valores",
+    ):
+        assert answer_regime_question(db, frase) is None, frase
+
+
+def test_otros_mercados_no_los_coge(db):
+    for frase in (
+        "¿Cómo está el mercado de criptomonedas?",
+        "¿Cómo está el mercado de bonos?",
+        "¿Cómo está el mercado europeo?",
+        "¿Cuál es la situación del mercado inmobiliario?",
+        "¿Cómo está el mercado laboral?",
+    ):
+        assert answer_regime_question(db, frase) is None, frase
+
+
+def test_token_ticker_desconocido_en_ruta_ambigua_no_enruta(db):
+    # Sin ASTS en el catálogo la guardia de compañías no resuelve; el token
+    # tipo ticker basta para no quedarse la pregunta.
+    assert answer_regime_question(db, "mercado de ASTS cómo va") is None
+
+
+def test_estado_sin_mercado_no_enruta(db):
+    assert answer_regime_question(db, "¿en qué estado está mi cartera?") is None
+
+
+def test_cabecera_declara_la_fecha_del_snapshot(db):
+    _snapshot(db)
+    response = answer_regime_question(db, "¿En qué régimen de mercado estamos?")
+    assert response is not None
+    assert f"snapshot del {_fecha_hoy_es()}" in response.answer
+
+
+def _fecha_hoy_es():
+    from datetime import UTC, datetime
+
+    from app.services.display_es import fecha_es
+
+    return fecha_es(datetime.now(UTC).date())
+
+
+def test_hmm_sin_datos_manda_sobre_probabilidades_huerfanas(db):
+    today = datetime.now(UTC).date()
+    _snapshot(
+        db,
+        metrics={
+            "hmm": {"status": "sin datos", "reason": "observaciones recientes ausentes"},
+        },
+        probabilities={"state_0": 0.9, "state_1": 0.1},
+    )
+    response = answer_regime_question(db, "¿en qué régimen de mercado estamos?")
+    assert response is not None
+    assert "Modelo de estados (HMM)**: sin datos (observaciones recientes ausentes)" in response.answer
+    assert "90,0%" not in response.answer
+
+
+def test_top10_sin_datos_manda_sobre_peso_huerfano(db):
+    today = datetime.now(UTC).date()
+    _snapshot(
+        db,
+        metrics={
+            "top_ten_sp500": {
+                "status": "sin datos",
+                "reason": "no_snapshot_in_disk",
+                "weight_top_ten_pct": 34.7,
+            },
+        },
+        probabilities={},
+    )
+    response = answer_regime_question(db, "¿en qué régimen de mercado estamos?")
+    assert response is not None
+    assert "Concentración top 10 del S&P 500**: sin datos (no_snapshot_in_disk)" in response.answer
+    assert "34,7%" not in response.answer
+
+
+def test_ticker_en_minuscula_no_lo_coge(db):
+    from app.models import Company
+
+    db.add(
+        Company(
+            ticker="ASTS",
+            name="AST SpaceMobile",
+            exchange="NASDAQ",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    db.commit()
+    assert answer_regime_question(db, "¿cómo está el mercado para asts?") is None

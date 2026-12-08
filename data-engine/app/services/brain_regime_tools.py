@@ -17,9 +17,13 @@ Veracidad:
   hay snapshot la respuesta dice que no hay y qué lo alimentará. Nada de
   ceros ni de valores de relleno.
 - Fail-closed: si la pregunta no es de régimen/mercado en general, es de
-  concepto («¿qué es un régimen?»), es de otro mercado (inmobiliario,
-  laboral) o nombra una compañía concreta del catálogo, devuelve ``None``
-  y la pregunta sigue su ruta normal.
+  concepto («¿qué es un régimen?»), es fiscal («mi régimen fiscal»,
+  «régimen de retenciones», «tax regime for dividends» — «régimen» a
+  secas nunca basta: exige contexto de mercado), es de otro mercado
+  (inmobiliario, laboral, cripto, bonos, europeo...), nombra una
+  compañía del catálogo o trae un token tipo ticker en la ruta ambigua
+  («mercado de ASTS cómo va»), devuelve ``None`` y la pregunta sigue su
+  ruta normal.
 """
 
 from __future__ import annotations
@@ -31,14 +35,18 @@ from sqlalchemy.orm import Session
 from app.core.i18n import current_language_is_english as _english
 from app.schemas import ChatResponse
 from app.services.brain_data_tools import _date_en, _number, _source
-from app.services.brain_live_tools import _companies_in_question
+from app.services.brain_technical_tools import _companies_for_technical
 from app.services.display_es import fecha_es as _fecha_es
 from app.services.market_snapshot_service import latest_snapshot
 
-# Términos inequívocos: basta con que aparezcan para enrutar aquí.
-_REGIME_CLEAR_RE = re.compile(
-    r"(?i)\b(?:r[eé]gimen(?:es)?|regimes?|"
-    r"risk[-\s]?on|risk[-\s]?off|"
+# «Régimen» a secas NO basta: «mi régimen fiscal», «régimen de
+# retenciones» o «tax regime for dividends» son preguntas fiscales. La
+# palabra régimen/regime solo enruta aquí con contexto de mercado.
+_REGIME_WORD_RE = re.compile(r"(?i)\b(?:r[eé]gimen(?:es)?|regimes?)\b")
+_REGIME_MARKET_CONTEXT_RE = re.compile(r"(?i)\b(?:de[l]?\s+mercado|mercado|markets?|bolsa|burs[aá]til)\b")
+# Apetito/aversión al riesgo y risk-on/off son inequívocos de mercado.
+_RISK_RE = re.compile(
+    r"(?i)\b(?:risk[-\s]?on|risk[-\s]?off|"
     r"apetito por (?:el )?riesgo|aversi[oó]n (?:al|a la) riesgo|"
     r"risk\s+appetite|risk\s+aversion)\b"
 )
@@ -51,12 +59,27 @@ _STATE_WORD_RE = re.compile(
     r"c[oó]mo\s+(?:est[aá]|va|anda)|"
     r"health|state|overall|doing|going|how\s+(?:is|are))\b"
 )
-# Otros mercados con el mismo molde («mercado inmobiliario/laboral»): no
-# es esta foto. El paro europeo lo cubre la herramienta macro, que corre
-# antes en el despacho.
-_OTHER_MARKET_RE = re.compile(
-    r"(?i)\b(?:inmobiliari\w*|laboral|real\s+estate|housing|job\s+market|labor\s+market)\b"
+# Fiscal no es régimen de mercado, por mucho que la frase diga «régimen» o
+# «mercado»: la exclusión manda sobre cualquier otra regla de enrutado.
+_FISCAL_RE = re.compile(
+    r"(?i)\b(?:fiscal(?:es)?|impuestos?|irpf|retenci[oó]n(?:es)?|dividendos?|"
+    r"ahorro|tax(?:es)?|withholding|hacienda)\b"
 )
+# Otros mercados con el mismo molde: el snapshot es el régimen macro de
+# EE. UU. (FRED + S&P 500), no la foto del mercado inmobiliario, laboral,
+# cripto, de bonos, europeo... El paro europeo lo cubre la herramienta
+# macro, que corre antes en el despacho.
+_OTHER_MARKET_RE = re.compile(
+    r"(?i)\b(?:inmobiliari\w*|laboral|cripto\w*|crypt\w*|bonos?|bonds?|renta\s+fija|"
+    r"europe[oa]s?|european|espa[ñn]ol\w*|spanish|emergente\w*|emerging|"
+    r"forex|divisas?|materias\s+primas|commodit\w+|"
+    r"real\s+estate|housing|job\s+market|labor\s+market)\b"
+)
+# Un token tipo ticker en la ruta ambigua («mercado de ASTS cómo va») es
+# pregunta de ese valor, aunque el ticker no esté en el catálogo y la
+# guardia de compañías no lo resuelva. Siglas de zona no son tickers.
+_TICKER_TOKEN_RE = re.compile(r"\b[A-Z][A-Z0-9.-]{1,14}\b")
+_TICKER_STOPWORDS = {"US", "USA", "EU", "UK"}
 # «¿Qué es un régimen de mercado?» es de concepto: la explica la ruta
 # general, que es quien enseña; esta herramienta lee el snapshot guardado.
 _CONCEPT_RE = re.compile(
@@ -84,8 +107,12 @@ _COVERAGE_LABEL = {
 
 
 def _is_regime_ask(text: str) -> bool:
-    if _REGIME_CLEAR_RE.search(text):
+    if _FISCAL_RE.search(text):
+        return False
+    if _RISK_RE.search(text):
         return True
+    if _REGIME_WORD_RE.search(text):
+        return bool(_REGIME_MARKET_CONTEXT_RE.search(text))
     return bool(_MARKET_WORD_RE.search(text)) and bool(_STATE_WORD_RE.search(text))
 
 
@@ -211,8 +238,18 @@ def answer_regime_question(db: Session, question: str) -> ChatResponse | None:
     text = (question or "").strip()
     if not text or not _is_regime_ask(text) or _CONCEPT_RE.search(text) or _OTHER_MARKET_RE.search(text):
         return None
-    if _companies_in_question(db, text, None):
+    # Misma resolución que la herramienta técnica: ticker en mayúsculas,
+    # nombre exacto o ticker en minúscula («para asts»). Nunca se adivina.
+    if _companies_for_technical(db, text, None):
         return None
+    if not _RISK_RE.search(text) and not (
+        _REGIME_WORD_RE.search(text) and _REGIME_MARKET_CONTEXT_RE.search(text)
+    ):
+        # Solo la ruta ambigua (mercado + estado): un token tipo ticker o
+        # sigla no mapeada convierte la pregunta en «ese valor», no en la
+        # foto del conjunto. Fail-closed: sigue la ruta normal.
+        if any(token not in _TICKER_STOPWORDS for token in _TICKER_TOKEN_RE.findall(text)):
+            return None
     payload = latest_snapshot(db)
     english = _english()
     coverage = payload.get("coverage", "unavailable")
