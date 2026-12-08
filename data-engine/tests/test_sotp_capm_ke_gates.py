@@ -127,3 +127,10 @@ def test_sotp_anchors_uses_its_own_today_for_the_capm_age(db, monkeypatch):
     stale = svc.sotp_anchors(db, company, today=date(2028, 1, 1))
     assert fresh["discount_rate"] == pytest.approx(0.11)
     assert stale["discount_rate"] != pytest.approx(0.11)
+
+
+@pytest.mark.parametrize(("rf", "erp"), [(0.01, 0.01), (0.2, 0.2)])
+def test_a_ke_outside_the_sanity_band_gives_none(db, rf, erp):
+    company = _company(db)
+    _inputs(db, company, rf=rf, erp=erp, crp=0.0)
+    assert svc._capm_cost_of_equity(db, company, today=TODAY) is None
