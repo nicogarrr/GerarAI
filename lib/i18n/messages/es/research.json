@@ -639,6 +639,22 @@
       "unevaluatedTitle": "Consideradas y no puntuadas",
       "version": "Método {version}",
       "link": "Ver la política completa en Metodología"
+    },
+    "ranking": {
+      "title": "Ranking de fosos",
+      "intro": "Ordena solo las empresas con foso evaluado. Las que no tienen categorías evaluables aparecen aparte y sin nota: un 0 sin evidencia sería ausencia de dato, no un veredicto.",
+      "method": "Método: {method}",
+      "evaluatedTitle": "Con foso evaluado",
+      "notEvaluableTitle": "Sin categorías evaluables",
+      "notEvaluableCell": "no evaluable",
+      "colCompany": "Empresa",
+      "colAggregate": "Agregado",
+      "colCategories": "Categorías evaluadas",
+      "colStructure": "Estructura de mercado",
+      "colPolicy": "Política",
+      "stalePolicy": "política antigua",
+      "empty": "Todavía no hay corridas de foso persistidas.",
+      "csv": "Descargar CSV"
     }
   },
   "shareCapital": {
@@ -2773,5 +2789,8 @@
     "label": "Transcripción (PDF)",
     "none": "Este ticker aún no tiene transcripción oficial.",
     "error": "No se pudo descargar la transcripción. Inténtalo de nuevo."
-  }
+  },
+  "fichaDoctrineTitle": "Qué dice la doctrina sobre {{ticker}}",
+  "fichaDoctrineEmpty": "Sin principios aprobados sobre {{ticker}} en la biblioteca.",
+  "fichaAskLibraryTicker": "Preguntar a la biblioteca sobre {{ticker}}"
 }

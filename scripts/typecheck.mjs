@@ -52,7 +52,7 @@ export function runTypecheck(root, run = spawnSync) {
   const groups = partitionRoots(parsed.fileNames, root);
   // Ambient effects can come from transitive dependencies, not just roots.
   // Use the original compiler graph so every partition sees the same globals.
-  const planned = spawnSync(process.execPath, ['--max-old-space-size=1408', fileURLToPath(import.meta.url), '--plan', root], { encoding: 'utf8' });
+  const planned = spawnSync(process.execPath, ['--max-old-space-size=4096', fileURLToPath(import.meta.url), '--plan', root], { encoding: 'utf8' });
   if (planned.status !== 0) { console.error(planned.stderr || planned.error?.message); return planned.status ?? 1; }
   const ambient = JSON.parse(planned.stdout);
   for (const name of Object.keys(groups)) groups[name] = [...new Set([...groups[name], ...ambient])];
@@ -67,9 +67,9 @@ export function runTypecheck(root, run = spawnSync) {
         compilerOptions: { tsBuildInfoFile: path.join(temporary, `${name}.tsbuildinfo`) },
         files, include: [], exclude: [],
       }));
-      console.log(`typecheck: ${name} (${files.length} roots, 1408 MB heap)`);
+      console.log(`typecheck: ${name} (${files.length} roots, 4096 MB heap)`);
       const result = run(process.execPath, [
-        '--max-old-space-size=1408', path.join(root, 'node_modules/typescript/bin/tsc'),
+        '--max-old-space-size=4096', path.join(root, 'node_modules/typescript/bin/tsc'),
         '--noEmit', '--project', config,
       ], { cwd: root, stdio: 'inherit' });
       if (result.error) { console.error(result.error.message); return 1; }

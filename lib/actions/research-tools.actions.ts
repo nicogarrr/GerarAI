@@ -39,6 +39,18 @@ export type KnowledgeDocument = {
   ticker: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
+  /** Fecha de ingesta en la biblioteca: es created_at (la fila se crea al ingerir). */
+  ingested_at: string | null;
+  /** Nº de fragmentos del documento (null = sin calcular). */
+  chunk_count: number | null;
+  /** Fragmentos con punto en el índice RAG legacy (null = sin calcular). */
+  rag_indexed_chunks: number | null;
+  /** Colección Qdrant del RAG legacy (null = desconocida). */
+  rag_collection: string | null;
+  /** Desactualizado: tipo sensible al tiempo con fecha de referencia > 5 años. */
+  stale: boolean;
+  /** Fecha de referencia de la caducidad (publicación, o ingesta si no hay). */
+  stale_reference_date: string | null;
   shared?: boolean;
 };
 
@@ -254,7 +266,7 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   // Búsqueda por título/autor/ticker en el backend (por tenant y paginada);
   // la página normal sigue dando el total y los recuentos por colección.
   const q = (options.q ?? '').trim().slice(0, 200);
-  const [collections, documentPage, principlePage, jobs, search] = await Promise.all([
+  const [collections, documentPage, principlePage, jobs, search, thesisSyncFailed] = await Promise.all([
     researchRequest<KnowledgeCollection[]>('/api/knowledge/collections'),
     researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number>; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 50}&offset=${q ? 0 : documentOffset}`),
     researchRequest<{ items: InvestmentPrinciple[]; total: number; proposed_total: number }>(`/api/knowledge/principles/page?limit=50&offset=${principleOffset}${status}`),
@@ -262,12 +274,16 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
     q
       ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=50&offset=${documentOffset}`)
       : Promise.resolve(null),
+    // Sincronizaciones tesis -> Biblioteca fallidas (W-G7): si la llamada
+    // falla, la pagina sigue sin el panel en vez de caer entera.
+    researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/thesis-sync/failed?limit=100').catch(() => null),
   ]);
   return { collections, documents: search ? search.items : documentPage.items, documentTotal: documentPage.total,
     documentSearch: search ? { query: q, total: search.total } : null,
     scope: search ? (search.scope ?? 'tenant') : (documentPage.scope ?? 'tenant'),
     collectionCounts: documentPage.collection_counts, principles: principlePage.items,
-    principleTotal: principlePage.total, proposedTotal: principlePage.proposed_total, jobs };
+    principleTotal: principlePage.total, proposedTotal: principlePage.proposed_total, jobs,
+    thesisSyncFailed: thesisSyncFailed ?? [] };
 }
 
 export type CorpusIngestResult = { success: true } | { success: false; message: string };
@@ -286,6 +302,26 @@ export async function ingestLettersCorpusNow(): Promise<CorpusIngestResult> {
 /** Lecturas de la biblioteca enlazadas a un ticker (para la ficha /research/[ticker]). */
 export async function getKnowledgeDocumentsForTicker(ticker: string) {
   return researchRequest<KnowledgeDocument[]>(libraryReadingsPath(ticker));
+}
+
+/** Principios aprobados de documentos enlazados a un ticker (W-G7: «qué
+ *  dice la doctrina sobre esta empresa» en la ficha). */
+export async function getKnowledgePrinciplesForTicker(ticker: string) {
+  const normalized = ticker.trim().toUpperCase();
+  if (!normalized) return [];
+  return researchRequest<InvestmentPrinciple[]>(
+    `/api/knowledge/principles?ticker=${encodeURIComponent(normalized)}&status=approved&limit=20`,
+  );
+}
+
+/** Reintenta una sincronización tesis -> Biblioteca fallida (W-G7).
+ *  Contrato del carril B: el rechazo de negocio vuelve como { ok: false }
+ *  y MutationForm lo muestra inline; el resto lanza. */
+export async function retryThesisKnowledgeSync(jobId: number): Promise<KnowledgeMutationResult> {
+  return formMutationResult(async () => {
+    await researchRequest(`/api/knowledge/thesis-sync/${assertPositiveInt(jobId, 'jobId')}/retry`, { method: 'POST' });
+    revalidatePath('/knowledge');
+  }, {});
 }
 
 /** Asigna, cambia o quita (campo vacío) el ticker de un documento de la biblioteca. */

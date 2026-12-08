@@ -65,6 +65,14 @@ PROVIDER_CATALOG: dict[str, ProviderSpec] = {
     "openai": ProviderSpec(
         "openai", "OpenAI", "https://api.openai.com/v1", "gpt-4.1-mini"
     ),
+    # Claude (Anthropic): Developer API key oficial (Claude Console), auth
+    # x-api-key/Bearer (docs platform.claude.com). Una suscripcion Claude
+    # Pro/Max NO es una clave API y no se acepta. El adaptador es el nativo
+    # de la Messages API (la capa de compatibilidad OpenAI de Anthropic se
+    # declara no orientada a produccion por la propia Anthropic).
+    "anthropic": ProviderSpec(
+        "anthropic", "Claude (Anthropic)", "https://api.anthropic.com/v1", "claude-haiku-5-5"
+    ),
     "groq": ProviderSpec(
         "groq", "Groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b"
     ),

@@ -639,6 +639,22 @@
       "unevaluatedTitle": "Considered but not scored",
       "version": "Method {version}",
       "link": "Read the full policy in Methodology"
+    },
+    "ranking": {
+      "title": "Moat ranking",
+      "intro": "Ranks only companies with an evaluated moat. Companies without evaluable categories are listed separately with no score: a 0 without evidence would be missing data dressed as a verdict.",
+      "method": "Method: {method}",
+      "evaluatedTitle": "Evaluated moat",
+      "notEvaluableTitle": "No evaluable categories",
+      "notEvaluableCell": "not evaluable",
+      "colCompany": "Company",
+      "colAggregate": "Aggregate",
+      "colCategories": "Evaluated categories",
+      "colStructure": "Market structure",
+      "colPolicy": "Policy",
+      "stalePolicy": "old policy",
+      "empty": "No persisted moat runs yet.",
+      "csv": "Download CSV"
     }
   },
   "shareCapital": {
@@ -2773,5 +2789,8 @@
     "label": "Transcript (PDF)",
     "none": "This ticker has no official transcript yet.",
     "error": "Could not download the transcript. Try again."
-  }
+  },
+  "fichaDoctrineTitle": "What the doctrine says about {{ticker}}",
+  "fichaDoctrineEmpty": "No approved principles about {{ticker}} in the library.",
+  "fichaAskLibraryTicker": "Ask the library about {{ticker}}"
 }

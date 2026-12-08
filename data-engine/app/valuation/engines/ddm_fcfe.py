@@ -13,8 +13,9 @@ DDM (``DividendDiscountEngine``):
 
 ===============================  ==============================================
 ``dividend_per_share``           required. D0, last declared annual dividend.
-``cost_of_equity``               strongly preferred; falls back to the tag WACC
-                                 with ``cost_of_equity_source=tag_default``.
+``cost_of_equity``               strongly preferred; else the CAPM Ke of the traceable
+                                 WACC (``capm_traceable``, dated inputs in the trace);
+                                 else the tag WACC (``tag_default``, a blocker).
 ``dividend_growth``              d1 and g2 (a single explicit assumption).
 ``book_value_growth``            alias for the above when no dividend growth.
 ``eps`` / ``eps_diluted``        needed only for the justified-P/E leg.
@@ -94,6 +95,7 @@ from app.valuation.engines.base import (
     is_adr_without_ratio,
     margin_of_safety,
     snapshot_trace,
+    traceable_cost_of_equity,
 )
 from app.valuation.engines.base import (
     insufficient_from_context as _insufficient,
@@ -224,13 +226,25 @@ def _growth_assumption(
     return _GrowthAssumption(fallback, fallback, "tag_default")
 
 
+SOURCED_COST_OF_EQUITY = ("financial_facts", "capm_traceable")
+
+
 def _cost_of_equity(
     context: ValuationContext, rows: dict[str, SourcedFact]
-) -> tuple[float, str]:
+) -> tuple[float, str, dict | None]:
+    """Ke, its source and (for CAPM) the dated inputs behind it.
+
+    Order: a ``cost_of_equity`` fact, then the CAPM Ke of the traceable WACC
+    (``capm_traceable``: rf + beta * ERP + country premium, each dated and
+    sourced), then the tag default, which stays a publication blocker.
+    """
     fact = rows.get("cost_of_equity")
     if fact is not None:
-        return fact.value, "financial_facts"
-    return default_wacc(context.company), "tag_default"
+        return fact.value, "financial_facts", None
+    capm = traceable_cost_of_equity(context.db, context.company, as_of=context.as_of)
+    if capm is not None:
+        return capm[0], "capm_traceable", capm[1]
+    return default_wacc(context.company), "tag_default", None
 
 
 def _stage1_years(rows: dict[str, SourcedFact]) -> tuple[int, str]:
@@ -634,7 +648,7 @@ class DividendDiscountEngine(_EquityMethodEngine):
         assert shares_fact is not None and dividend is not None
         shares = float(shares_fact.value)
         growth = _growth_assumption(context, rows)
-        cost_of_equity, cost_source = _cost_of_equity(context, rows)
+        cost_of_equity, cost_source, ke_inputs = _cost_of_equity(context, rows)
         years, years_source = _stage1_years(rows)
         net_income_fact = rows.get("net_income")
         net_income = float(net_income_fact.value) if net_income_fact else None
@@ -648,7 +662,7 @@ class DividendDiscountEngine(_EquityMethodEngine):
         blockers: list[str] = []
         if growth.source != "financial_facts":
             blockers.append("dividend_growth_source")
-        if cost_source != "financial_facts":
+        if cost_source not in SOURCED_COST_OF_EQUITY:
             blockers.append("cost_of_equity_source")
         if payout_source not in ("financial_facts",):
             blockers.append("payout_ratio_source")
@@ -787,6 +801,7 @@ class DividendDiscountEngine(_EquityMethodEngine):
             "growth_source": growth.source,
             "cost_of_equity": cost_of_equity,
             "cost_of_equity_source": cost_source,
+            **({"cost_of_equity_inputs": ke_inputs} if ke_inputs else {}),
             "payout_ratio": payout,
             "payout_source": payout_source,
             "eps": eps,
@@ -932,7 +947,7 @@ class FreeCashFlowToEquityEngine(_EquityMethodEngine):
         }
 
         growth = _growth_assumption(context, rows)
-        cost_of_equity, cost_source = _cost_of_equity(context, rows)
+        cost_of_equity, cost_source, ke_inputs = _cost_of_equity(context, rows)
         years, years_source = _stage1_years(rows)
 
         retention_fact = rows.get("retention_ratio")
@@ -960,7 +975,7 @@ class FreeCashFlowToEquityEngine(_EquityMethodEngine):
         blockers: list[str] = []
         if growth.source != "financial_facts":
             blockers.append("dividend_growth_source")
-        if cost_source != "financial_facts":
+        if cost_source not in SOURCED_COST_OF_EQUITY:
             blockers.append("cost_of_equity_source")
         if retention_source != "financial_facts":
             blockers.append("payout_ratio_source")
@@ -1095,6 +1110,7 @@ class FreeCashFlowToEquityEngine(_EquityMethodEngine):
             "growth_source": growth.source,
             "cost_of_equity": cost_of_equity,
             "cost_of_equity_source": cost_source,
+            **({"cost_of_equity_inputs": ke_inputs} if ke_inputs else {}),
             "roe": roe,
             "sign_normalisation": sign_normalisation,
             "scenario_notes": scenario_notes,

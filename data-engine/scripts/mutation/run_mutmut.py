@@ -83,6 +83,13 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
             "tests/test_thesis_infer_inputs_http.py",
         ],
     ),
+    "valuation_level_provider": (
+        "app/services/valuation_level_provider.py",
+        [
+            "tests/test_valuation_level_provider.py",
+            "tests/test_valuation_level_service.py",
+        ],
+    ),
     "dca_signal_engine": (
         "app/services/dca_signal_engine.py",
         [

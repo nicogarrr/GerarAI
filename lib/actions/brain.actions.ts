@@ -3,6 +3,7 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { trimBrainHistory, type BrainHistoryTurn } from '@/lib/brain/history';
 import type { BrainPageContext } from '@/lib/brain/page-context';
+import type { ProposedActionTarget } from '@/lib/brain/proposed-actions';
 import { toPortfolioChatCitations } from '@/lib/chat/citations';
 import { expertTeamFromResponse, expertTeamSummaryFromResponse, expertTeamTimeoutsFromResponse } from '@/lib/chat/expert-team';
 import { requestLocale } from '@/lib/research/backend-error-locale';
@@ -13,6 +14,10 @@ type ResearchChatResponse = {
     answer: string;
     blocked: boolean;
     proposed_actions: string[];
+    /** Destinos ejecutables de `proposed_actions` (misma etiqueta). */
+    proposed_action_targets?: ProposedActionTarget[] | null;
+    /** Confianza 0-1 de la respuesta; 0 o ausente = no calculada. */
+    confidence?: number | null;
     model?: string | null;
     llm_trace?: unknown;
     context?: {
@@ -93,6 +98,8 @@ export async function chatWithPortfolio(
                 ? 'La respuesta tarda más de lo normal. Reinténtalo en unos segundos.'
                 : 'El asistente no está disponible ahora. Reinténtalo en unos segundos.'),
             proposedActions: [],
+            proposedActionTargets: [],
+            confidence: null,
             citations: [],
             context: null,
         };
@@ -101,6 +108,12 @@ export async function chatWithPortfolio(
         success: !response.blocked,
         message: response.answer,
         proposedActions: response.proposed_actions,
+        proposedActionTargets: response.proposed_action_targets ?? [],
+        // 0 o ausente = el backend no calculó confianza: el panel no muestra
+        // ningún número en ese caso, en vez de inventar un «0 %».
+        confidence: typeof response.confidence === 'number' && response.confidence > 0
+            ? response.confidence
+            : null,
         citations: toPortfolioChatCitations(response.sources),
         // Equipo de expertos (flag del motor, apagado por defecto): quién respondió.
         experts: expertTeamFromResponse(response),

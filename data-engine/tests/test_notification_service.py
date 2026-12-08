@@ -716,3 +716,55 @@ def test_reconciler_skips_fresh_rows_and_redispatches_stale_unknown(monkeypatch,
     ).scalar_one()
     assert fresh_row.status == "unknown"
     assert fresh_row.attempts == 1
+
+
+def _valuation_alert(metadata: dict | None = None) -> ResearchAlert:
+    val = {
+        "symbol": "UBER",
+        "company_name": "Uber Technologies Inc",
+        "level": 3,
+        "previous_level": 2,
+        "margin": 0.40,
+        "fair_value": 100.0,
+        "fair_value_as_of": "2026-12-01",
+        "fair_value_source": "tesis",
+        "thesis_version": 3,
+        "close": 60.0,
+        "currency": "USD",
+        "status": "confirmed",
+        "signal_date": "2026-12-04",
+        "params_version": "valuation-levels-v1",
+        "sources": ["watchlist"],
+    }
+    return ResearchAlert(
+        alert_type="valuation_level",
+        title="UBER entra en nivel 3 por valoración",
+        message="UBER entra en nivel 3 por valoración",
+        fingerprint="fp-valuation-1",
+        channels=["email"],
+        metadata_=metadata if metadata is not None else {"valuation": val},
+    )
+
+
+def test_email_content_uses_valuation_template_not_generic():
+    content = NotificationService._email_content(_valuation_alert(), {})
+    assert content.subject == "UBER entra en nivel 3 por valoración · Uber Technologies Inc"
+    assert "Margen de seguridad: 40,0 %" in content.text
+    assert "Valor justo: 100,00 USD (tesis v3)" in content.text
+    assert "Apoyo a la decisión, no asesoramiento financiero." in content.text
+    assert content.html is not None and "<h1" in content.html and "UBER entra en nivel 3 por valoración" in content.html
+
+
+def test_email_content_valuation_template_follows_saved_language():
+    alert = _valuation_alert({"valuation": _valuation_alert().metadata_["valuation"], "language": "en"})
+    content = NotificationService._email_content(alert, {})
+    assert content.subject.startswith("UBER entered level 3 on valuation")
+    assert "Decision support, not financial advice." in content.text
+
+
+def test_email_content_valuation_without_payload_falls_back_to_generic():
+    payload = {"title": "UBER entra en nivel 3 por valoración", "message": "UBER entra en nivel 3 por valoración"}
+    content = NotificationService._email_content(_valuation_alert({}), payload)
+    assert content.subject == "[GerarAI] UBER entra en nivel 3 por valoración"
+    assert "UBER entra en nivel 3 por valoración" in content.text
+    assert "Margen de seguridad" not in content.text

@@ -32,6 +32,11 @@ AUTO_FLAG = "thesis"
 COLLECTION_NAME = "Tesis publicadas"
 DOCUMENT_TYPE = "own_thesis"
 
+# Tipo de ProcessingJob con el que se persisten los intentos fallidos de
+# este sync (W-G7): sin el, un fallo solo quedaba en el log y la UI no
+# podia listarlo ni reintentarlo. Los exitos no crean fila.
+THESIS_KNOWLEDGE_SYNC_JOB_TYPE = "thesis_knowledge_sync"
+
 assert DOCUMENT_TYPE in KNOWLEDGE_DOCUMENT_TYPES
 
 
@@ -75,6 +80,55 @@ def _mark(document_id: int, db: Session, thesis: ThesisVersion, ticker: str) -> 
     db.commit()
 
 
+def record_thesis_knowledge_sync_failure(
+    db: Session,
+    *,
+    company: Company,
+    thesis: ThesisVersion,
+    published: bool,
+    result: dict,
+) -> None:
+    """Persiste un intento fallido para el panel de /knowledge. Nunca lanza.
+
+    Sin esta fila, un fallo de sync solo quedaba en el log: la UI no podia
+    listarlo ni reintentarlo. Los exitos no crean fila; un reintento con
+    exito marca esta misma fila como completada (no crea otra).
+    """
+    try:
+        from datetime import UTC, datetime
+
+        from app.models import ProcessingJob
+
+        now = datetime.now(UTC)
+        db.add(
+            ProcessingJob(
+                job_type=THESIS_KNOWLEDGE_SYNC_JOB_TYPE,
+                entity_type="thesis_version",
+                entity_id=thesis.id,
+                status="failed",
+                result={
+                    "ticker": company.ticker,
+                    "thesis_version_id": thesis.id,
+                    "thesis_version": thesis.version,
+                    "published": bool(published),
+                    "document_id": result.get("document_id"),
+                },
+                error=result.get("error") or "sync failed",
+                started_at=now,
+                completed_at=now,
+            )
+        )
+        db.commit()
+    except Exception:
+        # La aprobacion ya esta persistida y el sync ya registro su fallo en
+        # el log: perder la fila del panel no puede romper nada mas.
+        logger.exception(
+            "no se pudo persistir el fallo de knowledge sync de la tesis %s",
+            thesis.id,
+        )
+        db.rollback()
+
+
 def sync_thesis_knowledge(
     db: Session,
     company: Company,
@@ -90,15 +144,17 @@ def sync_thesis_knowledge(
 
     Devuelve el resultado para que la UI pueda contarlo sin inventar:
     ``{"status": "indexed"|"unchanged"|"removed"|"none"|"failed",
-       "document_id": int | None}``.
+       "document_id": int | None, "error": str | None}``. En fallo,
+    ``error`` es solo el nombre del tipo de excepcion (sin internos): es
+    lo que muestra el panel de sincronizaciones fallidas.
     """
     try:
         return _sync(db, company, thesis, published=published)
-    except Exception:
+    except Exception as exc:
         logger.exception(
             "knowledge sync fallo para la tesis %s (%s)", thesis.id, company.ticker
         )
-        return {"status": "failed", "document_id": None}
+        return {"status": "failed", "document_id": None, "error": type(exc).__name__}
 
 
 def _sync(db: Session, company: Company, thesis: ThesisVersion, *, published: bool) -> dict:
@@ -143,6 +199,10 @@ def _sync(db: Session, company: Company, thesis: ThesisVersion, *, published: bo
         publication_date=thesis.updated_at.date() if thesis.updated_at else None,
         language="es",
         content_type="text/markdown",
+        # Columna ticker, no solo metadata: sin ella el documento no aparece
+        # en las lecturas de la ficha ni en el filtro por ticker del chat
+        # de biblioteca (W-G7); la metadata ya lo llevaba, la columna no.
+        ticker=company.ticker,
     )
     document_id = result.get("knowledge_document_id")
     if isinstance(document_id, int):

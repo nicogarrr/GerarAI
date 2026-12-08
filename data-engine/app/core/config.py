@@ -564,6 +564,11 @@ class Settings(BaseSettings):
     # Cierre mas antiguo (dias naturales) con el que aun se emite una senal DCA.
     dca_max_data_age_days: int = Field(default=14, ge=1, le=90)
     dca_alert_channels: str = "in_app"
+    # Avisos de nivel por valoracion (margen de seguridad sobre el valor
+    # justo): misma semantica que DCA_ALERTS_ENABLED, apagados por defecto.
+    # VALUATION_ALERT_CHANNELS: canales base ("in_app" por defecto).
+    valuation_alerts_enabled: bool = False
+    valuation_alert_channels: str = "in_app"
     # Avisos de proximos resultados (earnings) de watchlist + cartera, estilo
     # Investing: ventanas de 7 dias, 1 dia y el propio dia sobre las fechas ya
     # refrescadas en earnings_dates. EARNINGS_ALERT_CHANNELS: canales base;
@@ -583,8 +588,12 @@ class Settings(BaseSettings):
     # X-GerarAI-Language (es/en) fija el idioma de generación de la petición.
     # Env: I18N_GENERATION_ENABLED.
     i18n_generation_enabled: bool = False
-    # Equipo de expertos con coordinador (app/services/expert_team). Apagado:
-    # tesis y chat siguen exactamente igual. Env: EXPERT_TEAM_ENABLED.
+    # Equipo de expertos con coordinador (app/services/expert_team). Apagado por
+    # defecto (piloto con flag): tesis y chat siguen exactamente igual.
+    # Encendido (EXPERT_TEAM_ENABLED=true), el equipo corre (plan → expertos
+    # en paralelo → fusión → juez) y su veredicto se persiste como borrador
+    # de tesis, nunca publicado (la publicación sigue exigiendo aprobación
+    # humana). Env: EXPERT_TEAM_ENABLED.
     expert_team_enabled: bool = False
     # Al terminar «Generar tesis» (job async), el valorador SOTP del equipo de
     # expertos propone el desglose por partes («propuesta de los agentes»).

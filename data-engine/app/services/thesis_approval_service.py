@@ -285,7 +285,10 @@ def apply_approval_decision(
     # rechazarla o publicar otra version retira la anterior. Nunca rompe la
     # aprobacion: el sync captura y loguea sus propios fallos.
     from app.models import Company
-    from app.services.thesis_knowledge_sync import sync_thesis_knowledge
+    from app.services.thesis_knowledge_sync import (
+        record_thesis_knowledge_sync_failure,
+        sync_thesis_knowledge,
+    )
 
     company = db.get(Company, thesis.company_id)
     if company is not None:
@@ -296,6 +299,17 @@ def apply_approval_decision(
         # nunca rompe la aprobacion y un fallo queda como "failed".
         if out is not None:
             out["knowledge_sync"] = knowledge_sync
+        # W-G7: el fallo queda persistido para el panel de sincronizaciones
+        # fallidas de /knowledge (con reintento); sin fila, solo existia en
+        # el log. Nunca rompe la aprobacion: la funcion no lanza.
+        if knowledge_sync.get("status") == "failed":
+            record_thesis_knowledge_sync_failure(
+                db,
+                company=company,
+                thesis=thesis,
+                published=decision == DECISION_APPROVE,
+                result=knowledge_sync,
+            )
     return thesis
 
 

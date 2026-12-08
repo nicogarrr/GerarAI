@@ -5558,6 +5558,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recommendations
+         * @description Recomendaciones por lotes; sin recálculos ni escrituras.
+         */
+        get: operations["recommendations_api_recommendations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recommendations/{ticker}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recommendation
+         * @description Recomendación explicada de un ticker, con sus fuentes y sus huecos.
+         */
+        get: operations["recommendation_api_recommendations__ticker__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/assistant": {
         parameters: {
             query?: never;
@@ -8626,6 +8666,8 @@ export interface components {
             model?: string | null;
             /** Prompt Version */
             prompt_version?: string | null;
+            /** Proposed Action Targets */
+            proposed_action_targets?: components["schemas"]["ProposedActionTarget"][];
             /** Proposed Actions */
             proposed_actions?: string[];
             /** Sections */
@@ -10498,7 +10540,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** EmailStatusOut */
         EmailStatusOut: {
@@ -13997,6 +14039,23 @@ export interface components {
             universe_size: number;
         };
         /**
+         * ProposedActionTarget
+         * @description Destino ejecutable de una acción propuesta por el chat.
+         *
+         *     `label` es la misma cadena de `ChatResponse.proposed_actions`; `href`
+         *     (ruta interna de la app) o `panel_action` (acción local del panel del
+         *     cerebro) dicen qué hace la UI al pulsarla. Sin destino, la acción se
+         *     muestra como texto, nunca como botón muerto.
+         */
+        ProposedActionTarget: {
+            /** Href */
+            href?: string | null;
+            /** Label */
+            label: string;
+            /** Panel Action */
+            panel_action?: "focus-ticker" | null;
+        };
+        /**
          * ProvenanceOut
          * @description Bloque de proveniencia estandar (app/services/provenance.py).
          *
@@ -14129,7 +14188,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** PushStatusOut */
         PushStatusOut: {
@@ -15426,7 +15485,7 @@ export interface components {
              * Event Type
              * @enum {string}
              */
-            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+            event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
         };
         /** TenantTrackRecordOut */
         TenantTrackRecordOut: {
@@ -16927,7 +16986,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };
@@ -17017,7 +17076,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };
@@ -17604,7 +17663,7 @@ export interface operations {
                 "x-cavaai-username-signature"?: string | null;
             };
             path: {
-                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
+                event_type: "thesis_broken" | "new_filing" | "insiders" | "shorts_rising" | "daily_digest" | "dca_levels" | "valuation_levels" | "macro_event" | "earnings" | "price_alert" | "screen_new_matches";
             };
             cookie?: never;
         };
@@ -30700,6 +30759,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnifiedResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recommendations_api_recommendations_get: {
+        parameters: {
+            query: {
+                /** @description CSV de tickers, máximo 60 */
+                tickers: string;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recommendation_api_recommendations__ticker__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

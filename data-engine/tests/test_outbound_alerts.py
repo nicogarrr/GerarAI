@@ -91,6 +91,8 @@ def test_types_and_cross_tenant(db):
     assert event_type(db, alert(db, "price_above")) == "price_alert"
     assert event_type(db, alert(db, "price_below")) == "price_alert"
     assert event_type(db, alert(db, "price_change")) == "price_alert"
+    assert event_type(db, alert(db, "dca_level")) == "dca_levels"
+    assert event_type(db, alert(db, "valuation_level")) == "valuation_levels"
     opt_in(db)
     row = alert(db)
     db.refresh(row)
@@ -207,6 +209,17 @@ def test_telegram_text_earnings_reminder_is_spanish_without_technical_ids():
     text = notification_service.NotificationService._telegram_text(payload)
     assert text == f"{payload['title']}\n{payload['message']}"
     assert "Alert id" not in text and "company id" not in text and "HIGH" not in text
+
+
+def test_dispatch_pending_redispatches_valuation_level_with_opt_in(db, monkeypatch):
+    calls = []
+    monkeypatch.setattr(notification_service, "get_settings", lambda: SimpleNamespace())
+    monkeypatch.setattr(notification_service.NotificationService, "_dispatch_telegram", lambda self, settings, payload: calls.append(payload) or self._result("delivered"))
+    opt_in(db, "valuation_levels")
+    row = alert(db, "valuation_level")
+    stats = dispatch_pending(db)
+    assert stats["redispatched"] == 1 and not stats["errors"]
+    assert calls and calls[0]["alert_id"] == row.id
 
 
 def test_dispatch_pending_redispatches_earnings_with_opt_in(db, monkeypatch):

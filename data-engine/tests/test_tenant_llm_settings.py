@@ -212,9 +212,7 @@ def test_tenant_key_bypasses_eur_caps_and_records_zero_cost() -> None:
         with tenant_llm_config_scope(config):
             assert budget.can_spend(db, 999.0)
             budget.record(db, "gpt-4.1-mini", "test", 12.5, 100)
-        cost = db.scalar(
-            select(BudgetUsage.cost_eur).where(BudgetUsage.tenant_id == tenant.id)
-        )
+        cost = db.scalar(select(BudgetUsage.cost_eur).where(BudgetUsage.tenant_id == tenant.id))
         assert cost == 0
 
 
@@ -281,9 +279,7 @@ def test_probe_connection_uses_five_second_client_and_never_leaks_key(
     monkeypatch, provider, base_url, expected
 ) -> None:
     _FakeClient.calls.clear()
-    monkeypatch.setattr(
-        "app.services.tenant_llm_settings_service.httpx.AsyncClient", _FakeClient
-    )
+    monkeypatch.setattr("app.services.tenant_llm_settings_service.httpx.AsyncClient", _FakeClient)
     import asyncio
 
     result = asyncio.run(
@@ -306,14 +302,10 @@ def _probe_with(monkeypatch, payload, model="gpt-4.1-mini"):
     class _Client(_FakeClient):
         _payload = payload
 
-    monkeypatch.setattr(
-        "app.services.tenant_llm_settings_service.httpx.AsyncClient", _Client
-    )
+    monkeypatch.setattr("app.services.tenant_llm_settings_service.httpx.AsyncClient", _Client)
     import asyncio
 
-    return asyncio.run(
-        probe_connection(provider="openai", base_url=None, api_key=API_KEY, model=model)
-    )
+    return asyncio.run(probe_connection(provider="openai", base_url=None, api_key=API_KEY, model=model))
 
 
 def test_probe_rechaza_modelo_inventado_aunque_la_conexion_responda(monkeypatch) -> None:
@@ -346,7 +338,11 @@ def _client(monkeypatch, *, required: bool = True) -> TestClient:
         "get_settings",
         lambda: auth_settings(strict=True, secret=SECRET, app_env="local", required=required),
     )
-    monkeypatch.setattr(database_module, "settings", database_module.settings.model_copy(update={"research_auth_required": required}))
+    monkeypatch.setattr(
+        database_module,
+        "settings",
+        database_module.settings.model_copy(update={"research_auth_required": required}),
+    )
     return TestClient(main.app)
 
 
@@ -383,9 +379,7 @@ def test_endpoint_put_get_does_not_leak_key(monkeypatch) -> None:
     assert body["api_key_last4"] == "1234"
     assert API_KEY not in response.text
 
-    listed = signed_request(
-        client, SECRET, tenant, "user-llm", "GET", "/api/settings/llm"
-    )
+    listed = signed_request(client, SECRET, tenant, "user-llm", "GET", "/api/settings/llm")
     assert listed.status_code == 200
     assert listed.json()["model"] == "gpt-4.1-mini"
     assert API_KEY not in listed.text
@@ -494,9 +488,7 @@ def test_endpoint_test_returns_probe_result_without_key(monkeypatch) -> None:
             "message": "Conexion correcta.",
         }
 
-    monkeypatch.setattr(
-        "app.api.routes.settings.probe_connection", _fake_probe
-    )
+    monkeypatch.setattr("app.api.routes.settings.probe_connection", _fake_probe)
     response = signed_request(
         client,
         SECRET,
@@ -591,11 +583,37 @@ def test_probe_acota_la_lectura_del_listado_de_modelos(monkeypatch) -> None:
     import asyncio
 
     result = asyncio.run(
-        svc.probe_connection(
-            provider="openai", base_url=None, api_key=API_KEY, model="gpt-4.1-mini"
-        )
+        svc.probe_connection(provider="openai", base_url=None, api_key=API_KEY, model="gpt-4.1-mini")
     )
     assert counter["read"] <= svc._PROBE_MAX_BODY_BYTES + 65536
     # La respuesta queda truncada: la prueba falla honesta, nunca crashea.
     assert result["ok"] is False
     assert API_KEY not in str(result)
+
+
+def test_probe_anthropic_autentica_con_x_api_key_y_version(monkeypatch) -> None:
+    """Anthropic no acepta Bearer: su API pide x-api-key + anthropic-version
+    (docs oficiales; Bearer devuelve 401 con una clave valida)."""
+    _FakeClient.calls.clear()
+
+    class _Client(_FakeClient):
+        _payload = {"data": [{"id": "claude-haiku-5-5"}]}
+
+    monkeypatch.setattr("app.services.tenant_llm_settings_service.httpx.AsyncClient", _Client)
+    import asyncio
+
+    result = asyncio.run(
+        probe_connection(
+            provider="anthropic",
+            base_url=None,
+            api_key=API_KEY,
+            model="claude-haiku-5-5",
+        )
+    )
+    assert result["ok"] is True
+    url, headers = _FakeClient.calls[0]
+    assert url == "https://api.anthropic.com/v1/models"
+    assert headers["x-api-key"] == API_KEY
+    # Version fijada y contrastada con la pagina oficial de versioning.
+    assert headers["anthropic-version"] == "2026-10-21"
+    assert "Authorization" not in headers

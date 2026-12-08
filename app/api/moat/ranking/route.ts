@@ -1,0 +1,55 @@
+import { NextResponse } from 'next/server';
+
+import { researchIdentityHeaders } from '@/lib/auth/research-identity';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { withAuthErrors } from '@/lib/auth/route-auth';
+
+const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
+
+/**
+ * Proxy same-origin del ranking de fosos (JSON o CSV). El navegador no puede
+ * firmar la identidad Research OS: esta route firma en servidor y retransmite
+ * la respuesta del data-engine con su content-type.
+ */
+async function getHandler(request: Request) {
+  await requireAuthenticatedUser();
+  const { searchParams } = new URL(request.url);
+  const format = searchParams.get('format') === 'csv' ? 'csv' : 'json';
+  const upstream = new URL(`${BACKEND_URL}/api/moat/ranking`);
+  upstream.searchParams.set('format', format);
+  const sector = searchParams.get('sector');
+  if (sector) upstream.searchParams.set('sector', sector);
+  const minConfidence = searchParams.get('min_confidence');
+  if (minConfidence) upstream.searchParams.set('min_confidence', minConfidence);
+
+  const path = `/api/moat/ranking?${upstream.searchParams.toString()}`;
+  let response: Response;
+  try {
+    response = await fetch(upstream.toString(), {
+      headers: await researchIdentityHeaders({ method: 'GET', path }),
+      cache: 'no-store',
+    });
+  } catch {
+    return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
+  }
+  if (!response.ok) {
+    return NextResponse.json(
+      { detail: `Moat ranking failed (${response.status})` },
+      { status: response.status },
+    );
+  }
+  const buffer = await response.arrayBuffer();
+  if (format === 'csv') {
+    return new NextResponse(buffer, {
+      headers: {
+        'content-type': 'text/csv',
+        'content-disposition': 'attachment; filename="moat-ranking.csv"',
+      },
+    });
+  }
+  return new NextResponse(buffer, {
+    headers: { 'content-type': response.headers.get('content-type') ?? 'application/json' },
+  });
+}
+
+export const GET = withAuthErrors(getHandler);
