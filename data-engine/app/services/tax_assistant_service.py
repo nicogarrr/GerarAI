@@ -20,6 +20,8 @@ ASSISTANT_DISCLAIMER = (
     "asesor fiscal colegiado."
 )
 
+_DATA_DEPENDENT = ("tipos_de_cambio", "casillas", "revision_manual", "tme_borrador")
+
 OK = "ok"
 ATTENTION = "atencion"
 BLOCKED = "bloqueado"
@@ -31,8 +33,16 @@ def _step(step_id: str, status: str, detail: str, **extra: Any) -> dict:
     return {"id": step_id, "status": status, "detail": detail, **extra}
 
 
-def _has_activity(report: dict) -> bool:
-    return bool(report.get("realized") or report.get("dividends") or report.get("misc"))
+def _activity(report: dict) -> bool | None:
+    """True/False con listas publicadas; None si el informe no las trae.
+
+    Un informe sin ``realized``, ``dividends`` ni ``misc`` no dice «sin
+    operaciones»: dice que no sabemos.
+    """
+    lists = [report.get(k) for k in ("realized", "dividends", "misc")]
+    if all(not isinstance(v, list) for v in lists):
+        return None
+    return any(isinstance(v, list) and bool(v) for v in lists)
 
 
 def _manual_review_count(filing: dict) -> int | None:
@@ -80,10 +90,13 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
     versioning = report.get("versioning") or {}
     steps: list[dict] = []
 
-    if _has_activity(report):
+    activity = _activity(report)
+    if activity is True:
         steps.append(_step("datos", OK, "Hay operaciones, dividendos o intereses del ejercicio."))
-    else:
+    elif activity is False:
         steps.append(_step("datos", PENDING, "No hay operaciones del ejercicio: importa tu extracto de IBKR."))
+    else:
+        steps.append(_step("datos", UNKNOWN, "El informe no indica si hay operaciones del ejercicio."))
 
     if versioning.get("stale"):
         steps.append(_step("informe_actualizado", ATTENTION, "Los datos cambiaron desde que se guardó el informe: regenéralo."))
@@ -124,6 +137,15 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
         steps.append(_step("tme_borrador", OK, "Deducción calculada con el tipo medio indicado (vista previa, no guardada)."))
 
     steps.append(_step_720(thresholds720))
+
+    if activity is not True:
+        # Sin operaciones confirmadas, «en orden» de un paso que depende de los
+        # datos no significa nada: se degrada a pendiente (lo bloqueado y lo
+        # que ya pide atención se conservan).
+        for step in steps:
+            if step["id"] in _DATA_DEPENDENT and step["status"] == OK:
+                step["status"] = PENDING
+                step["detail"] = "Sin operaciones que evaluar todavía."
 
     statuses = {s["status"] for s in steps}
     overall = BLOCKED if BLOCKED in statuses else ATTENTION if ATTENTION in statuses else (
