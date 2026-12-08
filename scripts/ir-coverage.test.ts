@@ -13,6 +13,8 @@ const REG = {
     'IBE.MC': { verifiedOn: '2026-11-30', events: [] },
     CCC: { verifiedOn: 'ayer', events: [] },
     DDD: { verifiedOn: '2027-01-01', events: [] },
+    'XX.L.MC': { verifiedOn: '2026-12-01', events: [] },
+    ZZA: { verifiedOn: '2026-12-01', events: [] },
 };
 
 test('clasifica cubiertos, sin registro, alias BME e invalidos; dedup y mayusculas', () => {
@@ -30,6 +32,20 @@ test('el alias BME no cuenta como cubierto y un ticker con punto no se aliasa', 
     assert.deepEqual(r.posible_alias_bme, ['IBE']);
     assert.equal(r.cubiertos, 1);
     assert.deepEqual(r.sin_registro, ['FOO.L']);
+});
+
+test('un ticker con punto no se aliasa aunque exista <ticker>.MC en el registro', () => {
+    const r = irCoverage(REG, ['XX.L'], '2026-12-08');
+    assert.deepEqual(r.posible_alias_bme, []);
+    assert.deepEqual(r.sin_registro, ['XX.L']);
+});
+
+test('porcentaje con un decimal y empates de antiguedad por ticker', () => {
+    const r = irCoverage(REG, ['ZZA', 'AAA', 'N1', 'N2'], '2026-12-08');
+    assert.equal(r.cobertura_pct, 50);
+    assert.equal(irCoverage(REG, ['AAA', 'N1', 'N2'], '2026-12-08').cobertura_pct, 33.3);
+    assert.deepEqual(r.antiguedad.map((a: { ticker: string }) => a.ticker), ['AAA', 'ZZA']);
+    assert.deepEqual(irCoverage(REG, ['ZZA', 'AAA'], '2026-12-08').antiguedad.map((a: { ticker: string }) => a.ticker), ['AAA', 'ZZA']);
 });
 
 test('sin tickers: N/D, nunca 0 %', () => {
