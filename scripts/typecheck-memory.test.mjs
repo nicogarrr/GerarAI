@@ -9,12 +9,12 @@ test('complete typecheck gets a bounded heap, rather than the small automatic V8
   const command = read('package.json').scripts.typecheck;
   assert.equal(command, 'node scripts/typecheck.mjs');
   const runner = readFileSync('scripts/typecheck.mjs', 'utf8');
-  assert.match(runner, /'--max-old-space-size=1408'/);
+  assert.match(runner, /'--max-old-space-size=4096'/);
   assert.match(runner, /'--noEmit', '--project', config/);
-  const limit = spawnSync(process.execPath, ['--max-old-space-size=1408', '-e', 'console.log(require("node:v8").getHeapStatistics().heap_size_limit)'], { encoding: 'utf8' });
+  const limit = spawnSync(process.execPath, ['--max-old-space-size=4096', '-e', 'console.log(require("node:v8").getHeapStatistics().heap_size_limit)'], { encoding: 'utf8' });
   assert.equal(limit.status, 0, limit.stderr);
   const bytes = Number(limit.stdout.trim());
-  assert.ok(bytes > 1408 * 1024 * 1024 && bytes < 1536 * 1024 * 1024, String(bytes));
+  assert.ok(bytes > 4096 * 1024 * 1024 && bytes < 4352 * 1024 * 1024, String(bytes));
 });
 
 test('the original complete root universe and strict diagnostics stay enabled', () => {
