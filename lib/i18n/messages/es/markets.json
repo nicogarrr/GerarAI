@@ -43,5 +43,13 @@
     "lastRegular": "Último precio regular",
     "overnight": "Negociación nocturna",
     "delayed": "Retrasado"
+  },
+  "cripto": {
+    "metaTitle": "Cripto",
+    "metaDescription": "Sentimiento de criptomonedas, cuando una fuente con licencia clara lo permita.",
+    "title": "Cripto",
+    "intro": "Sentimiento de criptomonedas. Cada cifra llevará su fuente y su fecha; si una fuente no permite mostrar sus datos, no se muestran.",
+    "unavailableTitle": "Sin datos de cripto todavía",
+    "unavailableBody": "Estamos conectando una fuente de sentimiento cripto con licencia clara. Hasta que una fuente permita mostrar sus datos, no se muestra ninguna cifra."
   }
 }
