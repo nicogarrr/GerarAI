@@ -608,6 +608,13 @@ def retry_failed_thesis_sync(job_id: int, db: Session = Depends(get_db)) -> dict
     job = db.get(ProcessingJob, job_id)
     if job is None or job.job_type != THESIS_KNOWLEDGE_SYNC_JOB_TYPE:
         raise HTTPException(status_code=404, detail="Thesis sync job not found")
+    if job.status != "failed":
+        # Solo se reintenta lo fallido: re-ejecutar un trabajo completado
+        # re-indexaria una tesis ya sincronizada sin necesidad.
+        raise HTTPException(
+            status_code=409,
+            detail="Only failed thesis sync jobs can be retried",
+        )
     result = job.result or {}
     ticker = result.get("ticker")
     thesis_version_id = result.get("thesis_version_id")
