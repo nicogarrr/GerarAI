@@ -127,7 +127,8 @@ def answer_propicks_track_question(db: Session, question: str) -> ChatResponse |
     spy_ok = bool(track["spy"]["available"])
     active = sum(1 for p in picks if p["status"] == "activo")
     left = len(picks) - active
-    windows = [_pick_window(p) for p in picks if not (p["status"] == "activo" and p["current_stale"])]
+    # Un activo con cierre viejo ya viene con retorno None desde el servicio.
+    windows = [_pick_window(p) for p in picks]
     with_return = [w for w in windows if w[0] is not None]
     comparable = [w for w in with_return if spy_ok and w[1] is not None]
     beat = sum(1 for w in comparable if w[0] > w[1])

@@ -151,12 +151,13 @@ def test_menos_de_12_meses_no_es_muestra(db):
     assert "no hay muestra suficiente para concluir" in _ask(db).answer
 
 
-def test_doce_meses_ya_no_lo_dice(db):
+@pytest.mark.parametrize(("meses", "dice"), [(11, True), (12, False)])
+def test_borde_de_12_meses(db, meses, dice):
     today = date.today()
     c = _company("ABC")
     db.add(c)
     db.flush()
-    for i in range(12):
+    for i in range(meses):
         d = date(2025, 1, 1) + timedelta(days=31 * i)
         _snap(
             db,
@@ -167,8 +168,28 @@ def test_doce_meses_ya_no_lo_dice(db):
     _px(db, c, today, "11")
     db.commit()
     r = _ask(db)
-    assert "no hay muestra suficiente" not in r.answer
-    assert "12 meses de historial" in r.answer
+    assert ("no hay muestra suficiente" in r.answer) is dice
+    assert f"{meses} meses de historial" in r.answer
+
+
+def test_empate_con_spy_no_cuenta_como_superar(db):
+    today = date.today()
+    d0 = today - timedelta(days=30)
+    c = _company("TIE")
+    db.add(c)
+    db.flush()
+    _snap(
+        db,
+        d0.strftime("%Y-%m"),
+        datetime.combine(d0, datetime.min.time(), UTC),
+        [_pick("TIE", 100.0, d0.isoformat())],
+    )
+    _px(db, c, today, "102")
+    _spy(db, d0, "500")
+    _spy(db, today, "510")
+    db.commit()
+    r = _ask(db)
+    assert "0 de 1 picks con dato superan a SPY" in r.answer
 
 
 def test_ingles(db, monkeypatch):
