@@ -342,6 +342,12 @@
     "blsSource": "Fuente: U.S. Bureau of Labor Statistics (BLS)",
     "blsPeriod": "Dato de {period}",
     "blsUnavailable": "Sin datos del BLS ahora mismo. No se muestra ninguna cifra.",
-    "blsNoValue": "El BLS no publica este dato ahora mismo. No se muestra ninguna cifra."
+    "blsNoValue": "El BLS no publica este dato ahora mismo. No se muestra ninguna cifra.",
+    "fngTitle": "Cripto: miedo y codicia del mercado",
+    "fngNote": "Índice diario de 0 a 100 publicado por Alternative.me; solo la etiqueta (miedo, codicia) está traducida al español. Si falta la cifra o el dato está desfasado, se avisa y no se rellena.",
+    "fngSource": "Fuente: Alternative.me",
+    "fngPeriod": "Dato del {period}",
+    "fngUnavailable": "Sin datos de Alternative.me ahora mismo. No se muestra ninguna cifra.",
+    "fngNoValue": "Alternative.me no publica este dato ahora mismo. No se muestra ninguna cifra."
   }
 }

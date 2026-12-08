@@ -342,6 +342,12 @@
     "blsSource": "Source: U.S. Bureau of Labor Statistics (BLS)",
     "blsPeriod": "Data for {period}",
     "blsUnavailable": "No BLS data right now. No figure is shown.",
-    "blsNoValue": "The BLS does not publish this figure right now. No figure is shown."
+    "blsNoValue": "The BLS does not publish this figure right now. No figure is shown.",
+    "fngTitle": "Crypto: market fear and greed",
+    "fngNote": "Daily 0 to 100 index published by Alternative.me; only the label (fear, greed) is translated to Spanish. If the figure is missing or out of date, we say so and do not fill it in.",
+    "fngSource": "Source: Alternative.me",
+    "fngPeriod": "Data for {period}",
+    "fngUnavailable": "No Alternative.me data right now. No figure is shown.",
+    "fngNoValue": "Alternative.me does not publish this figure right now. No figure is shown."
   }
 }

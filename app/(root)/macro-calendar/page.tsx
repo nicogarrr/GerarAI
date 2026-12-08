@@ -7,6 +7,7 @@ import { OecdSection } from '@/components/calendar/OecdIndicators';
 import { SofrSection } from '@/components/calendar/SofrIndicators';
 import { TreasurySection } from '@/components/calendar/TreasuryIndicators';
 import { BlsSection } from '@/components/calendar/BlsIndicators';
+import { FngSection } from '@/components/calendar/FngIndicators';
 import { WorldBankSection } from '@/components/calendar/WorldBankIndicators';
 import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
@@ -19,6 +20,7 @@ import {
     getTreasuryIndicators,
     getOecdIndicators,
     getBlsIndicators,
+    getFngIndicators,
     getWorldBankIndicators,
     getCotIndicators,
     getEcbIndicators,
@@ -30,6 +32,7 @@ import {
     type SofrIndicatorsResult,
     type OecdIndicatorsResult,
     type BlsIndicatorsResult,
+    type FngIndicatorsResult,
     type WorldBankIndicatorsResult,
     type TreasuryIndicatorsResult,
     type CotIndicatorsResult,
@@ -96,10 +99,11 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let sofr: SofrIndicatorsResult | null = null;
     let worldbank: WorldBankIndicatorsResult | null = null;
     let oecd: OecdIndicatorsResult | null = null;
+    let fng: FngIndicatorsResult | null = null;
     let bls: BlsIndicatorsResult | null = null;
     try {
         // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr, worldbank, oecd, bls] = await Promise.all([
+        [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr, worldbank, oecd, bls, fng] = await Promise.all([
             getMacroEvents(macroPage),
             getEightKDigest(k8Page),
             getEurostatIndicators().catch(() => null),
@@ -112,6 +116,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             getWorldBankIndicators().catch(() => null),
             getOecdIndicators().catch(() => null),
             getBlsIndicators().catch(() => null),
+            getFngIndicators().catch(() => null),
         ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
@@ -215,6 +220,12 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     group === 'wb_pib' || group === 'wb_poblacion'
                         ? f.formatNumber(value, { maximumFractionDigits: 0 })
                         : f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            />
+
+            <FngSection
+                data={fng}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
             />
 
             <OecdSection

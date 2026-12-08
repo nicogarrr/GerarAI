@@ -22,6 +22,7 @@ const getSofrIndicators = vi.fn();
 const getWorldBankIndicators = vi.fn();
 const getOecdIndicators = vi.fn();
 const getBlsIndicators = vi.fn();
+const getFngIndicators = vi.fn();
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
@@ -35,6 +36,7 @@ vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getWorldBankIndicators: (...a: unknown[]) => getWorldBankIndicators(...a),
     getOecdIndicators: (...a: unknown[]) => getOecdIndicators(...a),
     getBlsIndicators: (...a: unknown[]) => getBlsIndicators(...a),
+    getFngIndicators: (...a: unknown[]) => getFngIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -74,6 +76,8 @@ beforeEach(() => {
     getSofrIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', aviso_dtcc: '', indicators: [] });
     getWorldBankIndicators.mockReset();
     getWorldBankIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
+    getFngIndicators.mockReset();
+    getFngIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
     getBlsIndicators.mockReset();
     getBlsIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
     getOecdIndicators.mockReset();
@@ -234,5 +238,28 @@ describe('página de calendario macro y 8-K', () => {
         getBlsIndicators.mockRejectedValue(new Error('boom'));
         render(await MacroCalendarPage({ searchParams: params() }));
         expect(screen.getByText(t('calendar.macro.blsUnavailable'))).toBeInTheDocument();
+    });
+
+    it('FNG: cifra sin decimales, dia del dato y atribucion visibles', async () => {
+        getFngIndicators.mockResolvedValue({
+            status: 'ok', atribucion: 'Fuente: Alternative.me',
+            indicators: [{
+                id: 'fng_cripto', nombre: 'x', unidad: 'u', fuente: 'Alternative.me', fuente_url: 'https://alternative.me/x', territorio: null,
+                actualizado: '2026-12-08', valor: 7, periodo: '2026-12-08', periodo_texto: '8 de diciembre de 2026',
+                clasificacion: 'Miedo extremo', clasificacion_original: 'Extreme Fear', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('Miedo extremo');
+        expect(container.textContent).not.toContain('7,00');
+        expect(container.textContent).toMatch(/7\s*Miedo extremo/);
+        expect(container.textContent).toContain('Dato del 8 de diciembre de 2026');
+        expect(container.textContent).toContain('Fuente: Alternative.me');
+    });
+
+    it('FNG caido no tumba la pagina', async () => {
+        getFngIndicators.mockRejectedValue(new Error('boom'));
+        render(await MacroCalendarPage({ searchParams: params() }));
+        expect(screen.getByText('Sin datos de Alternative.me ahora mismo. No se muestra ninguna cifra.')).toBeInTheDocument();
     });
 });

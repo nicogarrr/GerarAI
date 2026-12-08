@@ -366,3 +366,33 @@ export async function getBlsIndicators(): Promise<BlsIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<BlsIndicatorsResult>('/api/macro-calendar/bls');
 }
+
+export type FngIndicator = {
+    id: string;
+    nombre: string;
+    unidad: string;
+    fuente: string;
+    fuente_url: string;
+    territorio: string | null;
+    actualizado: string | null;
+    valor: number | null;
+    periodo: string | null;
+    periodo_texto: string | null;
+    clasificacion: string | null;
+    clasificacion_original: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type FngIndicatorsResult = {
+    status: 'ok' | 'desfasado' | 'unavailable';
+    /** Atribución exigida por Alternative.me, junto al dato. */
+    atribucion: string;
+    indicators: FngIndicator[];
+};
+
+/** GET /api/macro-calendar/fng: índice de miedo y codicia del mercado cripto (Alternative.me). */
+export async function getFngIndicators(): Promise<FngIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<FngIndicatorsResult>('/api/macro-calendar/fng');
+}
