@@ -178,7 +178,9 @@ class CompanyEnrichmentService:
                 if data and data.get("name"):
                     return data
         except httpx.HTTPError as exc:
-            logger.warning("Finnhub profile2 fallo para %s: %s", ticker, exc)
+            # Nunca el exc crudo: str(exc) de un HTTPStatusError lleva la URL
+            # completa, token de Finnhub incluido (mismo patron que ibkr.py).
+            logger.warning("Finnhub profile2 fallo para %s: %s", ticker, type(exc).__name__)
         # Fallback: /search devuelve el nombre incluso para simbolos que
         # profile2 no cubre (p.ej. ADUR = Aduro Clean Technologies Inc).
         return self._finnhub_search(ticker)
@@ -203,7 +205,8 @@ class CompanyEnrichmentService:
                         return {"name": description}
             return None
         except httpx.HTTPError as exc:
-            logger.warning("Finnhub search fallo para %s: %s", ticker, exc)
+            # Nunca el exc crudo: llevaria la URL con ?token=... a los logs.
+            logger.warning("Finnhub search fallo para %s: %s", ticker, type(exc).__name__)
         return None
 
     # -- criterio de enriquecimiento --------------------------------------
