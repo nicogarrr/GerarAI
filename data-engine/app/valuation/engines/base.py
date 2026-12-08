@@ -34,9 +34,9 @@ def _cutoff_end_of_day(as_of: date) -> datetime:
     return datetime.combine(as_of, time.max, tzinfo=UTC)
 
 
-def traceable_wacc(
+def _traceable_wacc_metric(
     db: Session, company: Company, *, as_of: date | None = None
-) -> float | None:
+) -> CalculatedMetric | None:
     """Return the persisted, traceable WACC for this company, if any.
 
     ``metric_calculation_service`` / ``WaccInputService`` already compute a
@@ -93,7 +93,43 @@ def traceable_wacc(
     value = float(metric.value)
     if not math.isfinite(value) or not 0.0 < value < 1.0:
         return None
-    return value
+    return metric
+
+
+def traceable_wacc(db: Session, company: Company, *, as_of: date | None = None) -> float | None:
+    """Return the persisted, traceable WACC for this company, if any."""
+    metric = _traceable_wacc_metric(db, company, as_of=as_of)
+    return None if metric is None else float(metric.value)
+
+
+_KE_TRACE_KEYS = ("risk_free_rate", "beta", "equity_risk_premium", "country_risk_premium")
+
+
+def traceable_cost_of_equity(
+    db: Session, company: Company, *, as_of: date | None = None
+) -> tuple[float, dict[str, Any]] | None:
+    """CAPM cost of equity of the traceable WACC, with its inputs, or ``None``.
+
+    Reads the ``cost_of_equity`` the standard WACC already computed from dated,
+    sourced inputs (rf + beta * ERP + country premium). It only exists when
+    that WACC passed every honesty gate (``_traceable_wacc_metric``), so a Ke
+    never comes from a WACC the engines would refuse. An unparseable,
+    non-finite or out-of-range value is treated as absent: nothing is clamped
+    or substituted.
+    """
+    metric = _traceable_wacc_metric(db, company, as_of=as_of)
+    if metric is None:
+        return None
+    trace = metric.calculation_trace or {}
+    try:
+        ke = float(trace.get("cost_of_equity"))
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(ke) or not 0.0 < ke < 1.0:
+        return None
+    inputs = {key: trace.get(key) for key in _KE_TRACE_KEYS}
+    inputs.update(metric_id=metric.id, fiscal_year=metric.fiscal_year, wacc=float(metric.value))
+    return ke, inputs
 
 
 def clamp_fcf_margin(margin: float, *, ceiling: float) -> tuple[float, bool]:
@@ -128,7 +164,7 @@ def adr_ratio(company: Company) -> float | None:
         text = str(tag).strip().lower()
         if text.startswith(ADR_TAG_PREFIX):
             try:
-                ratio = float(text[len(ADR_TAG_PREFIX):])
+                ratio = float(text[len(ADR_TAG_PREFIX) :])
             except ValueError:
                 return None
             if not math.isfinite(ratio) or ratio <= 0:
@@ -151,9 +187,7 @@ def is_adr_without_ratio(company: Company) -> bool:
     return is_adr and adr_ratio(company) is None
 
 
-def adr_comparable_price(
-    company: Company, current_price: float | None
-) -> tuple[float | None, float | None]:
+def adr_comparable_price(company: Company, current_price: float | None) -> tuple[float | None, float | None]:
     """Return ``(comparable_price, ratio)`` for ADR-aware price comparison.
 
     ``comparable_price`` is the price per ordinary share (``current_price / ratio``)
@@ -216,13 +250,17 @@ def insufficient_result(
         "fact_ids": snapshot.fact_ids() if snapshot else {},
         "periods": snapshot.periods() if snapshot else {},
         "snapshot": {
-            **(snapshot_trace(snapshot) if snapshot else {
-                "as_of": None,
-                "income_statement": None,
-                "balance_sheet": None,
-                "shares": None,
-                "warnings": [],
-            }),
+            **(
+                snapshot_trace(snapshot)
+                if snapshot
+                else {
+                    "as_of": None,
+                    "income_statement": None,
+                    "balance_sheet": None,
+                    "shares": None,
+                    "warnings": [],
+                }
+            ),
             "excluded_inputs": list(snapshot.excluded_present) if snapshot else [],
         },
     }
@@ -255,8 +293,7 @@ def insufficient_result(
 
 
 NET_DEBT_REQUIRED_REASON = (
-    "net_debt is required for the equity bridge (EV - net debt) and "
-    "must not be assumed to be zero."
+    "net_debt is required for the equity bridge (EV - net debt) and must not be assumed to be zero."
 )
 
 
@@ -329,10 +366,7 @@ def wacc_terminal_growth_reason(wacc: float | None, terminal: float | None) -> s
     if wacc is None or terminal is None:
         detail = "El WACC no supera el crecimiento terminal"
     else:
-        detail = (
-            f"El WACC ({wacc * 100:.2f} %) no supera el crecimiento terminal "
-            f"({terminal * 100:.2f} %)"
-        )
+        detail = f"El WACC ({wacc * 100:.2f} %) no supera el crecimiento terminal ({terminal * 100:.2f} %)"
     return (
         f"{detail}: el valor terminal (Gordon) no está definido y el DCF no es "
         "válido con estos datos. No se recortan el WACC ni la g; la valoración "
@@ -405,11 +439,7 @@ def snapshot_trace(snapshot: FinancialSnapshot) -> dict:
         ),
         # Recuento de acciones declarado en miles/millones y corregido, con
         # la referencia del contraste. Solo si lo hay.
-        **(
-            {"share_scale": dict(snapshot.share_scale)}
-            if getattr(snapshot, "share_scale", None)
-            else {}
-        ),
+        **({"share_scale": dict(snapshot.share_scale)} if getattr(snapshot, "share_scale", None) else {}),
     }
 
 
@@ -453,9 +483,7 @@ class ValuationEngine(ABC):
         # El corte viaja al snapshot: solo hechos publicados (filed) hasta
         # as_of entran en la valoracion (V1). Sin as_of, comportamiento actual.
         # price_as_of: fecha del precio, para poner las acciones en su base.
-        snapshot = FinancialSnapshotBuilder().build(
-            db, company, as_of=as_of, price_as_of=price_as_of
-        )
+        snapshot = FinancialSnapshotBuilder().build(db, company, as_of=as_of, price_as_of=price_as_of)
         return ValuationContext(
             db=db,
             company=company,
@@ -628,9 +656,7 @@ def normalize_scenario_display(
     display: dict[str, float | None] = {}
     notes: dict[str, str] = {}
     for name, raw in scenario_values.items():
-        display[name], note = scenario_value_or_nd(
-            name, raw, cause=(causes or {}).get(name)
-        )
+        display[name], note = scenario_value_or_nd(name, raw, cause=(causes or {}).get(name))
         if note is None:
             continue
         notes[name] = note
@@ -653,11 +679,7 @@ def apply_publication_blockers(result: dict[str, Any]) -> dict[str, Any]:
     than a refusal; what changes is the label, which is the part every consumer
     (thesis, red team, snapshot, persistence) treats as "this is final".
     """
-    blockers = [
-        str(item).strip()
-        for item in (result.get("publication_blockers") or [])
-        if str(item).strip()
-    ]
+    blockers = [str(item).strip() for item in (result.get("publication_blockers") or []) if str(item).strip()]
     if not blockers:
         return result
     result["publication_blockers"] = blockers
@@ -693,9 +715,9 @@ def _declared_rate(db, company_id: int, input_key: str, *, as_of: date | None = 
         from app.services.declared_input_service import DeclaredInputService
 
         service = DeclaredInputService()
-        row = service.current(
-            db, company_id=company_id, tenant_id=tenant_id, keys=[input_key]
-        ).get((input_key, ""))
+        row = service.current(db, company_id=company_id, tenant_id=tenant_id, keys=[input_key]).get(
+            (input_key, "")
+        )
         if row is None or row.method != "analyst" or not service.row_is_valid(row):
             return None
         if as_of is not None and row.as_of is not None and row.as_of > as_of:
@@ -704,7 +726,9 @@ def _declared_rate(db, company_id: int, input_key: str, *, as_of: date | None = 
     except Exception as exc:  # noqa: BLE001 - un input opcional nunca rompe las tasas
         logger.warning(
             "input declarado %s ilegible para company_id=%s (%s); se usa el supuesto por defecto",
-            input_key, company_id, type(exc).__name__,
+            input_key,
+            company_id,
+            type(exc).__name__,
         )
         return None
     unit = str(getattr(row, "unit", "") or "").lower()
@@ -735,9 +759,7 @@ def resolve_rates(db, company, *, as_of: date | None = None) -> tuple[float, str
         else None
     )
     declared_g = (
-        _declared_rate(db, company.id, "terminal_growth", as_of=as_of)
-        if inferred_g is None
-        else None
+        _declared_rate(db, company.id, "terminal_growth", as_of=as_of) if inferred_g is None else None
     )
     if traceable is not None:
         wacc, wacc_source = traceable, "calculated_metric"
