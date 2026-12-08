@@ -208,3 +208,46 @@ def test_actor_sin_tenant_no_resuelve_clave(monkeypatch) -> None:
     monkeypatch.setattr(provider_svc, "resolve_provider_key", boom)
     worker.backfill_finnhub_profiles(tenant_id=None, user_id=None)
     assert creados[0].api_key is None
+
+
+def test_actor_resuelve_por_tenant_no_fijo(monkeypatch) -> None:
+    """M10: dos tenants distintos reciben claves distintas (nada fijo)."""
+    monkeypatch.setattr(worker, "_retry_jitter_ms", lambda *a, **k: 0)
+    monkeypatch.setattr(finnhub_connector, "finnhub_blocked_for", lambda: 0.0)
+    monkeypatch.setattr(rate_limit_retry, "retries_exhausted", lambda: False)
+    monkeypatch.setattr(worker, "_session", lambda tenant_id, user_id: Mock(name="db"))
+    monkeypatch.setattr(
+        provider_svc,
+        "resolve_provider_key",
+        lambda db, tenant_id, provider, settings: (f"clave-del-tenant-{tenant_id}", f"t{tenant_id}"),
+    )
+    creados: list[object] = []
+
+    class _FakeService:
+        def __init__(self, api_key=None):
+            self.api_key = api_key
+            creados.append(self)
+
+        def backfill(self, db, *, max_companies=300):
+            return {"status": "ok"}
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(backfill_module, "FinnhubProfileBackfill", _FakeService)
+    worker.backfill_finnhub_profiles(tenant_id=7, user_id=None)
+    worker.backfill_finnhub_profiles(tenant_id=9, user_id=None)
+    assert [c.api_key for c in creados] == ["clave-del-tenant-7", "clave-del-tenant-9"]
+
+
+def test_override_solo_espacios_cae_a_la_global(monkeypatch) -> None:
+    """M14: una clave override de solo espacios no cuenta (conector y backfill)."""
+    monkeypatch.setenv("FINNHUB_API_KEY", PLATFORM_KEY)
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    assert FinnhubClient(api_key="   ")._api_key_override is None
+    assert FinnhubClient(api_key="   ")._api_key() == PLATFORM_KEY
+    assert FinnhubClient(api_key=f"  {TENANT_KEY}  ")._api_key() == TENANT_KEY
+    service = backfill_module.FinnhubProfileBackfill(api_key="   ")
+    assert service._api_key_override is None
