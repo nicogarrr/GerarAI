@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.core.ui_errors import ui_error
-from app.services import bea_macro_service, census_macro_service, cot_macro_service, ecb_macro_service, eurostat_macro_service, macro_calendar_service
+from app.services import (
+    bea_macro_service,
+    census_macro_service,
+    cot_macro_service,
+    ecb_macro_service,
+    eurostat_macro_service,
+    macro_calendar_service,
+)
 from app.services.eight_k_digest import eight_k_digest
 
 router = APIRouter()
