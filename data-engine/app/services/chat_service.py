@@ -2224,6 +2224,19 @@ class ChatService:
         if live_answer is not None:
             live_answer.context = context_echo
             return live_answer
+        # Lectura técnica del gráfico (medias, RSI, MACD, rango, volumen) con
+        # los cierres diarios guardados: determinista, sin APIs nuevas,
+        # fail-closed (sin empresa o sin serie sigue la ruta normal).
+        from app.services.brain_technical_tools import answer_technical_question
+
+        technical_answer = answer_technical_question(
+            db,
+            question or "",
+            page_context.company if page_context is not None else None,
+        )
+        if technical_answer is not None:
+            technical_answer.context = context_echo
+            return technical_answer
         # Contexto macro europeo en vivo (fuentes oficiales registradas):
         # respuesta determinista con fuente y periodo; fail-closed a la ruta
         # guardada si todas las fuentes invocadas fallan.
