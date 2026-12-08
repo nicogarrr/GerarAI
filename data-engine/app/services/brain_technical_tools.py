@@ -166,10 +166,11 @@ def _series(db: Session, company: Company) -> list[MarketPrice]:
 _VERDICT_SIGNALS = 6
 
 
-def _technical_score(snapshot: TechnicalSnapshot) -> tuple[int, int]:
+def _technical_score(snapshot: TechnicalSnapshot) -> tuple[int, int, int]:
     """Puntos (-1/0/+1 por señal) y cuántas señales tenían datos."""
     points = 0
     available = 0
+    nonzero = 0
     for period in SMA_PERIODS:
         value = snapshot.sma.get(period)
         if value is None or value <= 0:
@@ -177,31 +178,39 @@ def _technical_score(snapshot: TechnicalSnapshot) -> tuple[int, int]:
         available += 1
         if snapshot.last_series_value > value:
             points += 1
+            nonzero += 1
         elif snapshot.last_series_value < value:
             points -= 1
+            nonzero += 1
         # En empate exacto la media no dice nada: vota 0.
     if snapshot.rsi is not None:
         available += 1
         if snapshot.rsi >= 60:
             points += 1
+            nonzero += 1
         elif snapshot.rsi <= 40:
             points -= 1
+            nonzero += 1
     if snapshot.macd is not None and snapshot.macd.histogram is not None:
         available += 1
         # Ruido de coma flotante (~1e-16) no es un signo: vota 0.
         if snapshot.macd.histogram > 1e-9:
             points += 1
+            nonzero += 1
         elif snapshot.macd.histogram < -1e-9:
             points -= 1
+            nonzero += 1
     result = snapshot.range_52w
     if result is not None and result.high > result.low:
         available += 1
         position = (snapshot.last_series_value - result.low) / (result.high - result.low)
         if position >= 0.9:
             points += 1
+            nonzero += 1
         elif position <= 0.1:
             points -= 1
-    return points, available
+            nonzero += 1
+    return points, available, nonzero
 
 
 def _technical_grade(points: int, available: int) -> float:
@@ -218,7 +227,7 @@ def _technical_grade(points: int, available: int) -> float:
 
 def _verdict_line(snapshot: TechnicalSnapshot, english: bool) -> str:
     """Veredicto con nota y confianza: la respuesta directa a la pregunta."""
-    points, available = _technical_score(snapshot)
+    points, available, nonzero = _technical_score(snapshot)
     grade = _technical_grade(points, available)
     if points >= 2:
         label = "bullish" if english else "alcista"
@@ -226,7 +235,11 @@ def _verdict_line(snapshot: TechnicalSnapshot, english: bool) -> str:
         label = "bearish" if english else "bajista"
     else:
         label = "neutral"
-    if available >= 5:
+    if nonzero == 0:
+        # Todo lo medido empató a 0 (serie plana o sin señales): no hay
+        # información de dirección; la confianza es baja en cualquier caso.
+        confidence = "low" if english else "baja"
+    elif available >= 5:
         confidence = "high" if english else "alta"
     elif available >= 3:
         confidence = "medium" if english else "media"
