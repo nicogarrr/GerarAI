@@ -176,6 +176,26 @@ def _extension(filename: str, content_type: str | None = None) -> str:
     return ".txt"
 
 
+def content_type_document_extension(content_type: str | None) -> str | None:
+    """Extension soportada segun el Content-Type real, o None si no es documento.
+
+    A diferencia de ``_extension``, aqui no hay defecto ``.txt``: un XML,
+    JSON o binario sin tipo documental claro no es un documento de texto.
+    """
+    content_type = (content_type or "").lower()
+    if "pdf" in content_type:
+        return ".pdf"
+    if "spreadsheet" in content_type or "excel" in content_type:
+        return ".xlsx"
+    if "word" in content_type:
+        return ".docx"
+    if "html" in content_type:
+        return ".html"
+    if content_type.startswith("text/plain"):
+        return ".txt"
+    return None
+
+
 def _is_metadata_stub(db: Session, document: Document) -> bool:
     """Ficha sin bytes guardados ni texto troceado."""
     if document.storage_uri or document.checksum:

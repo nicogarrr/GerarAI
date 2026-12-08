@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass, replace
@@ -14,9 +15,15 @@ from app.services.connectors import (
     RSSConnector,
     SECClient,
 )
-from app.services.document_ingestion_service import MAX_DOCUMENT_BYTES
+from app.services.document_ingestion_service import (
+    MAX_DOCUMENT_BYTES,
+    SUPPORTED_EXTENSIONS,
+    content_type_document_extension,
+)
 from app.services.macro_news import MACRO_NEWS_LANE
 from app.services.public_fetch import fetch_public_url_async
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -421,6 +428,30 @@ class FeedIngestionService:
         ):
             return {"status": "skipped", "reason": "ir_soft_404", "ticker": ticker}
         filename = PurePosixPath(parsed_url.path).name or f"{parsed_url.hostname}.html"
+        # EV-5014: el sufijo de la URL no dice el formato del contenido. Un
+        # .aspx que sirve HTML (o un PDF) se ingiere por su Content-Type real
+        # (no se pierde el documento); lo que de verdad no es soportado
+        # (.xml de XBRL, feeds) se salta con motivo registrado en vez de
+        # reventar con ValueError en ingest_bytes y reintentarlo en vano.
+        suffix = PurePosixPath(parsed_url.path).suffix.lower()
+        if suffix and suffix not in SUPPORTED_EXTENSIONS:
+            mapped = content_type_document_extension(content_type)
+            if mapped is not None:
+                filename = f"{PurePosixPath(parsed_url.path).stem or parsed_url.hostname}{mapped}"
+            else:
+                logger.info(
+                    "documento saltado: extension %s no soportada (content-type %s): %s",
+                    suffix,
+                    content_type,
+                    url,
+                )
+                return {
+                    "status": "skipped",
+                    "reason": "skipped_unsupported",
+                    "extension": suffix,
+                    "content_type": content_type,
+                    "ticker": ticker,
+                }
         result = DocumentIngestionService().ingest_bytes(
             db,
             ticker=ticker,
