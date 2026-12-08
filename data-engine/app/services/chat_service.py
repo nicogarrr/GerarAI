@@ -2450,6 +2450,23 @@ class ChatService:
         if notes_answer is not None:
             notes_answer.context = context_echo
             return notes_answer
+        # Presentaciones FCC guardadas (ECFS; solicitud != aprobación):
+        # determinista sobre la tabla, sin LLM.
+        from app.services.brain_fcc_filings_tool import answer_fcc_filings_question
+
+        try:
+            fcc_answer = answer_fcc_filings_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain fcc filings tool failed", exc_info=True)
+            db.rollback()
+            fcc_answer = None
+        if fcc_answer is not None:
+            fcc_answer.context = context_echo
+            return fcc_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
