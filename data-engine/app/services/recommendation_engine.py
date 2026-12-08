@@ -49,11 +49,12 @@ Regla de puntuación (máx. 100, documentada en ``docs/recomendaciones-motor.md`
 -------------------------------------------------------------------------------
 * valoración (upside frente al valor justo): 0–35
 * tesis publicada vigente: 0–10
-* consenso de analistas: 0–10
+* consenso de analistas: 0–10 (un objetivo por debajo del precio o una
+  recomendación de venta/reducción no puntúan)
 * screener (screens guardados que casa): 0–10
 * catalizadores próximos: 0–10
-* noticias / análisis de alertas: 0–5
-* insider (compras netas de insiders): 0–5
+* noticias / análisis de alertas: 0–5 (solo noticias negativas: 0)
+* insider (compras netas de insiders): 0–5 (compras == ventas: 0)
 * institucional 13F (cuando viene resuelto): 0–5
 * nivel DCA: 0–5
 * cartera (en cartera sin sobrepeso): 0–5
@@ -61,11 +62,14 @@ Regla de puntuación (máx. 100, documentada en ``docs/recomendaciones-motor.md`
 Confianza (0–1): fracción de los 10 bloques de datos presentes, con tope
 0,6 si el valor justo está desactualizado (``stale``) y 0,5 si no es
 publicable. Sin valor justo no hay recomendación: el veredicto es
-``sin_base`` y la puntuación es ``None``.
+``sin_base`` y la puntuación es ``None``. El bloque «tesis publicada» solo
+cuenta si la tesis está publicada (un borrador no es una tesis publicada).
 
 Veredictos (acciones de investigación, nunca órdenes):
 
-* ``estudiar``: puntuación >= 65, confianza >= 0,5 y upside >= 15 %.
+* ``estudiar``: puntuación >= 65, confianza >= 0,5 y upside >= 15 %, con un
+  valor justo vigente y publicable. Si el valor justo está desactualizado
+  o no es publicable, el tope es ``vigilar`` y la recomendación lo avisa.
 * ``vigilar``: puntuación >= 40.
 * ``no_prioritaria``: resto.
 * ``sin_base``: sin valor justo (``SIN_DATOS``).
@@ -278,36 +282,53 @@ def _valuation_points(upside: float | None) -> int:
     return 0
 
 
+#: Recomendaciones de analistas que no son una señal positiva (es/en).
+NEGATIVE_ANALYST_TERMS = (
+    "vender",
+    "venta",
+    "reducir",
+    "infraponderar",
+    "sell",
+    "reduce",
+    "underperform",
+    "underweight",
+)
+POSITIVE_IMPACTS = ("positive", "positiva", "positivo")
+NEGATIVE_IMPACTS = ("negative", "negativa", "negativo")
+
+
+def _is_negative_recommendation(text: str | None) -> bool:
+    low = str(text or "").lower()
+    return any(term in low for term in NEGATIVE_ANALYST_TERMS)
+
+
 def _score_components(inp: RecommendationInputs) -> dict[str, int]:
     """Puntos por bloque. Un bloque ausente suma 0 y queda en SIN_DATOS."""
     comps: dict[str, int] = {}
     comps["valoracion"] = _valuation_points(inp.upside_pct)
     comps["tesis"] = 10 if inp.thesis_version is not None and inp.thesis_status == "published" else 0
-    if inp.analyst_target_mean is not None and inp.price:
+    if inp.analyst_target_mean is not None and inp.price is not None and inp.price > 0:
         analyst_upside = (inp.analyst_target_mean - inp.price) / inp.price
-        comps["analistas"] = 10 if analyst_upside >= 0.15 else 6 if analyst_upside >= 0.05 else 2
+        if analyst_upside < 0:  # objetivo por debajo del precio: no es una señal positiva
+            comps["analistas"] = 0
+        else:
+            comps["analistas"] = 10 if analyst_upside >= 0.15 else 6 if analyst_upside >= 0.05 else 2
     elif inp.analyst_recommendation:
-        comps["analistas"] = 5
+        comps["analistas"] = 0 if _is_negative_recommendation(inp.analyst_recommendation) else 5
     else:
         comps["analistas"] = 0
     comps["screener"] = min(10, 5 * len(inp.screener_matches))
     comps["catalizadores"] = min(10, 5 * len(inp.catalysts))
-    positive_news = sum(
-        1 for n in inp.news if str(n.get("impact_direction", "")).lower() in ("positive", "positiva", "positivo")
-    )
-    comps["noticias"] = 5 if positive_news else (2 if inp.news else 0)
-    if inp.insider_buys is not None or inp.insider_sells is not None:
-        buys = inp.insider_buys or 0
-        sells = inp.insider_sells or 0
-        comps["insider"] = 5 if buys > sells else 2 if buys == sells and buys > 0 else 0
+    directions = [str(n.get("impact_direction", "")).lower() for n in inp.news]
+    if any(d in POSITIVE_IMPACTS for d in directions):
+        comps["noticias"] = 5
+    elif any(d not in NEGATIVE_IMPACTS for d in directions):
+        comps["noticias"] = 2  # noticias sin signo negativo (neutras o sin dirección)
     else:
-        comps["insider"] = 0
-    if inp.institutional_buying is True:
-        comps["institucional"] = 5
-    elif inp.institutional_buying is False:
-        comps["institucional"] = 0
-    else:
-        comps["institucional"] = 0
+        comps["noticias"] = 0  # sin noticias, o todas negativas: no suman
+    # Ausentes cuentan como 0; compras == ventas es neutro y no puntúa.
+    comps["insider"] = 5 if (inp.insider_buys or 0) > (inp.insider_sells or 0) else 0
+    comps["institucional"] = 5 if inp.institutional_buying is True else 0
     if inp.dca_level is None:
         comps["dca"] = 0
     elif inp.dca_level >= 3:
@@ -332,7 +353,7 @@ def _present_blocks(inp: RecommendationInputs) -> set[str]:
         present.add("fair_value")
     if inp.price is not None:
         present.add("price")
-    if inp.thesis_version is not None:
+    if inp.thesis_version is not None and inp.thesis_status == "published":
         present.add("thesis")
     if inp.analyst_target_mean is not None or inp.analyst_recommendation:
         present.add("analysts")
@@ -358,6 +379,21 @@ def _present_blocks(inp: RecommendationInputs) -> set[str]:
 def _missing_data(inp: RecommendationInputs, *, english: bool) -> list[str]:
     tag = NOT_DATA_EN if english else NOT_DATA_ES
     return [f"{tag}: {BLOCK_LABELS_ES[b]}" for b in DATA_BLOCKS if b not in _present_blocks(inp)]
+
+
+def _thesis_label(inp: RecommendationInputs, *, english: bool) -> str:
+    """«Tesis (estado) vN»: un borrador u otro estado no se cita como publicada."""
+    when = ""
+    if inp.thesis_as_of:
+        when = f", updated {inp.thesis_as_of}" if english else f", actualizada {inp.thesis_as_of}"
+    if inp.thesis_status == "published":
+        head = "Published thesis" if english else "Tesis publicada"
+    else:
+        status = inp.thesis_status or (NOT_DATA_EN if english else NOT_DATA_ES)
+        if not english:
+            status = {"draft": "borrador", "archived": "archivada"}.get(status, status)
+        head = f"Thesis (status: {status})" if english else f"Tesis (estado: {status})"
+    return f"{head} v{inp.thesis_version}{when}"
 
 
 def _fmt_pct(value: float | None) -> str:
@@ -446,13 +482,7 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             )
 
     if inp.thesis_version is not None:
-        thesis_label = (
-            f"Tesis publicada v{inp.thesis_version}"
-            f"{', actualizada ' + str(inp.thesis_as_of) if inp.thesis_as_of else ''}"
-            if not english
-            else f"Published thesis v{inp.thesis_version}"
-            f"{', updated ' + str(inp.thesis_as_of) if inp.thesis_as_of else ''}"
-        )
+        thesis_label = _thesis_label(inp, english=english)
         sources.append(SourceCitation(kind="tesis", label="ThesisVersion", detail=thesis_label))
         why.append(thesis_label)
 
@@ -491,6 +521,19 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             )
         )
         why.append(f"Noticia: {title}." if not english else f"News: {title}.")
+    negative_news = [n for n in inp.news if str(n.get("impact_direction", "")).lower() in NEGATIVE_IMPACTS]
+    if negative_news:
+        risks.append(
+            f"Hay {len(negative_news)} noticia(s) de impacto negativo en los datos consultados."
+            if not english
+            else f"There are {len(negative_news)} negative-impact news item(s) in the consulted data."
+        )
+    if _is_negative_recommendation(inp.analyst_recommendation):
+        risks.append(
+            "La recomendación de los analistas es de venta o reducción."
+            if not english
+            else "The analyst recommendation is to sell or reduce."
+        )
     for entry in inp.entry_alerts:
         sources.append(SourceCitation(kind="alerta", label="entry_level_alerts / ResearchAlert", detail=entry))
         why.append(f"Alerta: {entry}." if not english else f"Alert: {entry}.")
@@ -592,13 +635,12 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
 
     missing = _missing_data(inp, english=english)
     present = _present_blocks(inp)
-    confidence = round(len(present) / len(DATA_BLOCKS), 2)
+    confidence = len(present) / len(DATA_BLOCKS)
     if fair_value is not None:
         if fair_value["stale"]:
             confidence = min(confidence, 0.6)
         if not fair_value["publishable"]:
             confidence = min(confidence, 0.5)
-    confidence = max(0.0, min(1.0, confidence))
 
     # Sin valor justo no hay recomendación: fail-closed.
     if fair_value is None:
@@ -632,8 +674,16 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     score = int(sum(components.values()))
     score = max(0, min(100, score))
 
+    # Un valor justo desactualizado o no publicable nunca permite «estudiar»:
+    # el tope es «vigilar», con aviso.
+    fair_value_capped = bool(fair_value["stale"] or not fair_value["publishable"])
+    capped_from_study = False
     if score >= 65 and confidence >= 0.5 and (upside is not None and upside >= 0.15):
-        verdict = "estudiar"
+        if fair_value_capped:
+            verdict = "vigilar"
+            capped_from_study = True
+        else:
+            verdict = "estudiar"
     elif score >= 40:
         verdict = "vigilar"
     else:
@@ -658,6 +708,13 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             f"{ticker} no es prioritaria ahora: puntuación {score}/100 y confianza {confidence:.0%}."
             if not english
             else f"{ticker} is not a priority now: score {score}/100, confidence {confidence:.0%}."
+        )
+
+    if capped_from_study:
+        what += (
+            " Aviso: el valor justo está desactualizado o no es publicable, así que el veredicto se limita a vigilar."
+            if not english
+            else " Notice: the fair value is stale or not publishable, so the verdict is capped at watch."
         )
 
     return Recommendation(

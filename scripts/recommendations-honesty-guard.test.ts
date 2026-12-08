@@ -50,11 +50,11 @@ void test('la vista mínima muestra las fuentes apagadas o no cableadas', () => 
   assert.ok(es.sections.disabled.includes('apagadas'), 'ES conserva el literal');
 });
 
-void test('la API no escribe ni ordena: solo GET de lectura', () => {
+void test('la API solo lee: la comprobación de conducta está en pytest', () => {
+  // test_the_recommendations_api_only_reads inspecciona los métodos reales del router
+  // (no el texto del fichero, que se rompía con palabras como «border»).
   const route = source('data-engine/app/api/routes/recommendations.py');
   assert.ok(route.includes('@router.get'), 'solo rutas GET');
-  assert.ok(!route.includes('@router.post') && !route.includes('@router.put') && !route.includes('@router.delete'), 'sin escrituras');
-  assert.ok(!route.toLowerCase().includes('order'), 'la ruta no menciona órdenes');
   const engine = source('data-engine/app/services/recommendation_engine.py');
   assert.ok(engine.includes('no persiste nada'), 'el motor declara que no persiste');
 });

@@ -14,7 +14,7 @@ sostiene cada afirmación, con su fuente.
 | Motor (puro, determinista, sin LLM) | `data-engine/app/services/recommendation_engine.py` |
 | API (solo lectura) | `data-engine/app/api/routes/recommendations.py` (`GET /api/recommendations/{ticker}`, `GET /api/recommendations?tickers=A,B`) |
 | Vista mínima | `app/(root)/recomendaciones/page.tsx` |
-| Tests | `data-engine/tests/test_recommendation_engine.py` |
+| Tests | `data-engine/tests/test_recommendation_engine.py`, `data-engine/tests/test_recommendation_engine_bordes.py` (bordes de cada umbral) |
 | Guard de honestidad | `scripts/recommendations-honesty-guard.test.ts` |
 | Textos | `lib/i18n/messages/{es,en}/recommendations.json` |
 
@@ -55,12 +55,12 @@ determinista y la explicación sale de plantillas.
 | Bloque | Puntos | Regla |
 |---|---|---|
 | Valoración | 0–35 | upside ≥ 30% → 35; ≥ 15% → 28; ≥ 5% → 18; ≥ −5% → 8; ≥ −15% → 3; menos → 0 |
-| Tesis publicada vigente | 0–10 | 10 si hay tesis publicada |
-| Consenso de analistas | 0–10 | según su objetivo medio frente al precio (o 5 si solo hay recomendación) |
+| Tesis publicada vigente | 0–10 | 10 solo si `thesis_status` es `published`. Un borrador o una tesis archivada no puntúa y se cita como «Tesis (estado: borrador) vN», nunca como «publicada» |
+| Consenso de analistas | 0–10 | según su objetivo medio frente al precio; un objetivo por debajo del precio o una recomendación de venta/reducción (vender, reducir, sell, reduce, underperform, underweight) no puntúa. 5 si solo hay recomendación no negativa |
 | Screener | 0–10 | 5 por cada screen guardado que casa, tope 10 |
 | Catalizadores próximos | 0–10 | 5 por catalizador en 90 días, tope 10 |
-| Noticias / análisis | 0–5 | 5 si hay noticia positiva, 2 si hay noticias |
-| Insider | 0–5 | 5 si las compras superan a las ventas |
+| Noticias / análisis | 0–5 | 5 si hay noticia positiva, 2 si hay noticias no negativas; solo noticias negativas (o ninguna) = 0 y se citan como riesgo |
+| Insider | 0–5 | 5 solo si las compras superan a las ventas; compras == ventas = 0 |
 | Institucional 13F | 0–5 | 5 si viene resuelto como compra neta |
 | Nivel DCA | 0–5 | nivel ≥ 3 → 5; 2 → 3; 1 → 1; recorte → 0 |
 | Cartera | 0–5 | 5 si está en cartera sin sobrepeso (> 10% → 2) |
@@ -71,7 +71,7 @@ publicable.
 
 **Veredictos** (acciones de investigación, nunca órdenes):
 
-- `estudiar`: puntuación ≥ 65, confianza ≥ 0,5 y upside ≥ 15%.
+- `estudiar`: puntuación ≥ 65, confianza ≥ 0,5 y upside ≥ 15%. Si el valor justo está desactualizado o no es publicable, el tope es `vigilar` y la respuesta lleva un aviso.
 - `vigilar`: puntuación ≥ 40.
 - `no_prioritaria`: resto.
 - `sin_base`: sin valor justo.
