@@ -110,7 +110,7 @@ def test_asian_and_barrier_together_are_refused():
     [
         f"valora call con barrera up knock-out, barrera 90, {BASE}, 52 pasos",  # ya rota al inicio
         f"valora call con barrera down knock-out, barrera 110, {BASE}, 52 pasos",
-        f"valora call asiatica {BASE}, 400 pasos",  # > MAX_STEPS
+        f"valora call asiatica {BASE}, 251 pasos",  # > MAX_CELLS // paths
         f"valora call asiatica {BASE}, 0 pasos",
         "valora call asiatica spot 100, strike 100, plazo 0 años, tipo 3%, dividendo 0%, volatilidad 20%, 12 pasos",
     ],
@@ -138,3 +138,52 @@ def test_chat_routes_to_the_tool(db):
     resp = asyncio.run(ChatService().answer(db, ASIAN, "portfolio", None))
     assert resp.llm_trace["path"] == "options_mc"
     assert es(mc_asian(X, steps=12, paths=20_000, seed=12345).price) in resp.answer
+
+
+def test_step_cap_is_derived_from_cells_and_paths():
+    from app.services.options_chat import MC_MAX_STEPS
+    from app.services.options_mc import MAX_CELLS
+
+    assert MC_MAX_STEPS == MAX_CELLS // 20_000 == 250
+    ok = options_answer(f"valora call asiatica {BASE}, 250 pasos")
+    assert ok.llm_trace["path"] == "options_mc"
+    bad = options_answer(f"valora call asiatica {BASE}, 251 pasos")
+    assert bad.llm_trace["path"] == "options_mc_invalid"
+    assert "entre 1 y 250 pasos" in bad.answer and "366" not in bad.answer
+
+
+def test_up_and_down_together_ask_for_the_direction():
+    r = options_answer(f"valora call con barrera up down knock-out, barrera 130, {BASE}, 52 pasos")
+    assert r.llm_trace["path"] == "options_mc_inputs_needed" and "direccion" in r.answer
+
+
+def test_call_and_put_together_ask_for_the_kind():
+    r = options_answer(f"valora call put asiatica {BASE}, 12 pasos")
+    assert r.llm_trace["path"] == "options_mc_inputs_needed" and "tipo de opcion" in r.answer
+
+
+@pytest.mark.parametrize(
+    ("question", "asked"),
+    [
+        (f"valora call asiatica spot 100, strike 100, plazo 1 año, tipo 3%, dividendo 0%, dividendo 2%, volatilidad 20%, 12 pasos", "dividendo"),
+        (f"valora call asiatica spot 100, strike 100, plazo 1 año, tipo 3%, dividendo 0%, volatilidad 20%, volatilidad 25%, 12 pasos", "volatilidad"),
+    ],
+)
+def test_ambiguous_dividend_or_volatility_are_asked(question, asked):
+    r = options_answer(question)
+    assert r.llm_trace["path"] == "options_mc_inputs_needed" and asked in r.answer
+    assert "Valor Monte Carlo" not in r.answer
+
+
+def test_nonzero_dividend_is_a_percentage_in_the_engine():
+    q = "valora call asiatica spot 100, strike 100, plazo 1 año, tipo 3%, dividendo 2%, volatilidad 20%, 12 pasos"
+    r = options_answer(q)
+    x = Inputs(100, 100, 1, 0.03, 0.02, 0.20, "call")
+    assert es(mc_asian(x, steps=12, paths=20_000, seed=12345).price) in r.answer
+    assert "dividendo 2,00 %" in r.answer
+    assert es(mc_asian(X, steps=12, paths=20_000, seed=12345).price) not in r.answer
+
+
+def test_repeated_equal_steps_are_one_value():
+    r = options_answer(f"valora call asiatica {BASE}, 12 pasos, 12 pasos")
+    assert r.answer == options_answer(ASIAN).answer

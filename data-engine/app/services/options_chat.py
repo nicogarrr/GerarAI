@@ -12,7 +12,7 @@ import re
 from app.schemas import ChatResponse
 from app.services.options_education import Inputs as OptionInputs
 from app.services.options_education import european_greeks, european_price
-from app.services.options_mc import MAX_STEPS, MCResult, mc_asian, mc_barrier
+from app.services.options_mc import MAX_CELLS, MAX_STEPS, MCResult, mc_asian, mc_barrier
 
 _ORDER_RE = re.compile(r"(?i)\b(?:compra|comprar|vende|vender|ejecuta|abre|abrir|buy|sell)\b")
 _OPTION_RE = re.compile(r"(?i)\b(?:opci[oó]n(?:es)?|calls?|puts?|griegas|greeks|black[\s-]?scholes)\b")
@@ -29,6 +29,7 @@ _KNOCK_OUT_RE = re.compile(r"(?i)knock[\s-]?out\b|and[\s-]out\b|\bdesactivante\b
 _STEPS_RE = re.compile(rf"(?i)\b(?:pasos|steps|observaciones|fixings)\s*(?:de|en|a|=|:)?\s*(\d+)\b(?!\s*[.,]\d)|\b(\d+)\s*(?:pasos|steps|observaciones|fixings)\b")
 MC_PATHS = 20_000
 MC_SEED = 12345
+MC_MAX_STEPS = min(MAX_STEPS, MAX_CELLS // MC_PATHS)  # tope real con los caminos fijos
 # Numero sin separador de miles: «1.250,5» no casa y se pide de nuevo (ambiguo).
 MIN_LABELLED_INPUTS = 2
 MAX_VOL_PCT = 300.0
@@ -136,7 +137,7 @@ def _mc_answer(question, style, kinds, spot, strike, years, rate, div, vol) -> C
     except ValueError:
         return _response(
             [f"Los datos indicados no son validos para esta valoracion (precios positivos, plazo mayor que 0, "
-             f"hasta {MAX_STEPS} pasos, la barrera up por encima del spot y la down por debajo).", _MC_WARNING],
+             f"entre 1 y {MC_MAX_STEPS} pasos, la barrera up por encima del spot y la down por debajo).", _MC_WARNING],
             "options_mc_invalid",
         )
     lines = [
