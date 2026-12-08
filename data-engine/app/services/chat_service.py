@@ -2416,6 +2416,23 @@ class ChatService:
         if dg144_answer is not None:
             dg144_answer.context = context_echo
             return dg144_answer
+        # Catalizadores abiertos guardados (fuentes oficiales: resultados,
+        # fechas regulatorias, IR): determinista sobre la tabla, sin LLM.
+        from app.services.brain_catalysts_tool import answer_catalysts_question
+
+        try:
+            catalysts_answer = answer_catalysts_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain catalysts tool failed", exc_info=True)
+            db.rollback()
+            catalysts_answer = None
+        if catalysts_answer is not None:
+            catalysts_answer.context = context_echo
+            return catalysts_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
