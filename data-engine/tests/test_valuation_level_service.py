@@ -174,3 +174,74 @@ def test_untracked_symbol_state_is_removed(db):
     db.commit()
     _run(db, {})
     assert db.scalar(select(ValuationLevelState)) is None
+
+
+def test_two_tenants_same_ticker_both_alert(db):
+    """Aislamiento: dos tenants siguen el MISMO ticker y cada uno recibe su aviso.
+
+    La deduplicacion por huella y el estado cargado son por tenant: sin ese
+    filtro, la corrida del tenant 2 veria la alerta o el estado del tenant 1
+    y se callaria su aviso (mutante: quitar tenant_filters del exists o del
+    cargador de estados -> este test se pone rojo).
+    """
+    # Siembra multi-tenant SIN contexto de sesion: el guard de escritura
+    # (database.py) rechaza filas tenant-owned con tenant distinto al de la
+    # sesion; sin contexto y sin auth obligatoria las acepta con su tenant_id.
+    db.info.pop("tenant_id")
+    db.add(Tenant(id=2, external_id="t-val-2", name="t2"))
+    company = _company(db, "UBER")
+    db.add(WatchItem(tenant_id=1, symbol="UBER"))
+    db.add(WatchItem(tenant_id=2, symbol="UBER"))
+    db.commit()
+    assert company.id is not None
+
+    db.info["tenant_id"] = 1
+    first = _run(db, {"UBER": _snap()})
+    assert len(first["alerted"]) == 1
+
+    db.info["tenant_id"] = 2
+    second = _run(db, {"UBER": _snap()})
+    assert len(second["alerted"]) == 1, "el tenant 2 debe avisar aunque el tenant 1 ya aviso del mismo ticker"
+
+    # Las SELECT van auto-scopeadas al tenant de la sesion: para contar las
+    # filas de AMBOS tenants se quita el contexto (sin auth obligatoria, las
+    # consultas sin scope ven todo: comportamiento legacy de tenant_filters).
+    db.info.pop("tenant_id")
+    alerts = _alerts(db)
+    assert len(alerts) == 2
+    assert sorted(a.tenant_id for a in alerts) == [1, 2]
+    states = list(db.scalars(select(ValuationLevelState).order_by(ValuationLevelState.tenant_id)))
+    assert [(s.tenant_id, s.symbol, s.level) for s in states] == [(1, "UBER", 3), (2, "UBER", 3)]
+
+
+def test_enabling_alerts_notifies_the_first_existing_level(db, monkeypatch):
+    """Transicion avisos off->on: al encender, el primer nivel existente SI avisa.
+
+    Con los avisos apagados se evalua y se guarda el estado en silencio
+    (decision ya pineada en test_alerts_disabled_still_evaluates_and_persists_state).
+    Si al encenderlos el nivel guardado nunca se aviso, el primer nivel
+    existente sale como aviso una unica vez (decision de producto 2026-12-08:
+    encender los avisos no debe tragar el nivel vigente). La repeticion el
+    mismo mes sigue siendo idempotente, y un nivel que ya se aviso antes de
+    apagar no se reavisa (last_alerted_level no es NULL).
+    """
+    monkeypatch.setenv("VALUATION_ALERTS_ENABLED", "false")
+    get_settings.cache_clear()
+    _company(db, "UBER")
+    _watch(db, "UBER")
+    silent = _run(db, {"UBER": _snap()})  # nivel 3 guardado, avisos apagados
+    assert silent["alerted"] == [] and _alerts(db) == []
+    assert _state(db, "UBER").level == 3
+
+    monkeypatch.setenv("VALUATION_ALERTS_ENABLED", "true")
+    get_settings.cache_clear()
+    enabled = _run(db, {"UBER": _snap()})
+    assert len(enabled["alerted"]) == 1, "al encender, el nivel 3 vigente nunca avisado debe salir"
+    alerts = _alerts(db)
+    assert len(alerts) == 1 and alerts[0].title == "UBER entra en nivel 3 por valoración"
+    assert alerts[0].metadata_["valuation"]["previous_level"] is None  # nunca hubo aviso previo
+    state = _state(db, "UBER")
+    assert (state.last_alerted_level, state.last_alerted_period) == (3, "2026-12")
+
+    repeat = _run(db, {"UBER": _snap()})
+    assert repeat["alerted"] == [] and len(_alerts(db)) == 1  # idempotente el mismo mes

@@ -279,7 +279,6 @@ def evaluate_valuation_levels(
             continue
         item = tracked.get(symbol)
         state = states.get(symbol)
-        previous_level = state.level if state is not None else None
         if state is None:
             state = ValuationLevelState(tenant_id=tenant_id, symbol=symbol)
             db.add(state)
@@ -304,6 +303,24 @@ def evaluate_valuation_levels(
         db.flush()
         summary["evaluated"] += 1
         event = events_by_ticker.get(symbol)
+        if (
+            event is None
+            and settings.valuation_alerts_enabled
+            and state.last_alerted_level is None
+            and reading.level >= ela.DEFAULT_MIN_LEVEL
+        ):
+            # Transicion avisos off->on: con los avisos apagados el nivel se
+            # guarda en silencio, y sin este evento sintetico encenderlos se
+            # tragaría el nivel vigente (la lectura ya no «sube» respecto al
+            # estado). Al encender, el primer nivel existente SI avisa, una
+            # vez (decision de producto 2026-12-08). Solo si NUNCA se aviso
+            # del ticker (last_alerted_level NULL): una subida silenciada
+            # despues de un aviso previo sigue la semantica del esqueleto.
+            event = ela.EntryEvent(
+                reading=reading,
+                previous_level=None,
+                fingerprint=ela.fingerprint(tenant_int, reading),
+            )
         if event is None:
             continue
         if not settings.valuation_alerts_enabled:
@@ -313,7 +330,7 @@ def evaluate_valuation_levels(
             reading,
             snapshot,
             company_name=item.company.name if item is not None and item.company is not None else None,
-            previous_level=previous_level,
+            previous_level=event.previous_level,
             sources=list(item.sources) if item is not None else [],
         )
         # Estado y alerta en UNA transaccion: un fallo entre ambos deja el nivel
