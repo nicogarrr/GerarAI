@@ -163,7 +163,7 @@ def answer_13dg144_question(
                 )
         else:
             lines.append(
-                f"I have no 13D/G saved for {company.ticker} (gap declared; the ingestion is the SEC/CNMV feed, not the chat)."
+                f"I have no 13D/G saved for {company.ticker} (gap declared; the saved data is fed by the SEC/CNMV feed, not the chat)."
                 if en
                 else f"No tengo ningún 13D/G guardado de {company.ticker} (hueco declarado; la ingesta es el feed SEC/CNMV, no el chat)."
             )
@@ -195,7 +195,7 @@ def answer_13dg144_question(
                 )
         else:
             lines.append(
-                f"I have no Form 144 saved for {company.ticker} (gap declared; no planned insider sale notice ingested)."
+                f"I have no Form 144 saved for {company.ticker} (gap declared; no planned insider sale notice has been loaded)."
                 if en
                 else f"No tengo ningún Form 144 guardado de {company.ticker} (hueco declarado; no hay aviso de venta planificada ingerido)."
             )
