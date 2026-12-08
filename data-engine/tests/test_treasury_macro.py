@@ -264,19 +264,13 @@ def test_source_row_lista_para_el_registro_unico():
     assert "licencia" in fila and fila["licencia"]
 
 
-def test_conector_3xx_con_cuerpo_csv_valido_es_error():
-    # A3 T2: un no-200 que NO es 4xx/5xx (p. ej. 302) tampoco es un dato,
-    # aunque el cuerpo sea un CSV valido. El estado se mira antes de parsear.
+def test_conector_2xx_distinto_de_200_con_cuerpo_csv_valido_es_error():
+    # A3 T2 (v2, criterio A2): un 2xx que NO es 200 (p. ej. 203) tampoco es un
+    # dato, aunque el cuerpo sea un CSV valido. raise_for_status NO lanza en
+    # 2xx, asi que este test mata los mutantes `if False` y `>= 400` del
+    # chequeo de estado: solo el `!= 200` explicito lo detecta.
     with pytest.raises(TreasuryError):
-        asyncio.run(
-            _client(
-                lambda r: httpx.Response(
-                    302,
-                    text=CSV_REAL,
-                    headers={"location": "https://home.treasury.gov/login"},
-                )
-            ).latest_curve(2026, svc.TENORS)
-        )
+        asyncio.run(_client(lambda r: httpx.Response(203, text=CSV_REAL)).latest_curve(2026, svc.TENORS))
 
 
 def test_conector_fallo_de_red_se_registra_en_salud():
