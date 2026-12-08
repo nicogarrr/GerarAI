@@ -16,6 +16,50 @@ def test_baseline_confidence_is_zero_without_sources_not_an_invented_20_percent(
     assert ChatSynthesisService._baseline_confidence(_resp([])) == 0.0
 
 
+def test_fallback_degradado_sin_fuentes_confianza_cero():
+    """El degradado sin datos de la app no inventa un 20% de confianza (#7214)."""
+    res = ChatSynthesisService._general_fallback(
+        ChatResponse(answer="", sources=[]), reason="provider_down"
+    )
+    assert res.model == "fallback"
+    assert res.sources == []
+    assert res.confidence == 0.0
+
+
+def test_abstain_ambito_financiero_sin_fuentes_confianza_cero():
+    """La abstencion de ambito financiero (ordenes/cartera) va sin fuentes: 0.0."""
+    import asyncio
+
+    from tests.test_chat_general_es import StubProvider
+
+    res = asyncio.run(
+        ChatSynthesisService(StubProvider("texto")).synthesize_general(
+            question="vendo mis acciones de ASTS",
+            baseline=ChatResponse(answer="", sources=[]),
+        )
+    )
+    assert res.model == "abstain"
+    assert res.sources == []
+    assert res.confidence == 0.0
+
+
+def test_general_sin_fuentes_ni_doctrina_confianza_cero():
+    """La ruta general con respuesta del modelo pero sin fuentes ni doctrina: 0.0."""
+    import asyncio
+
+    from tests.test_chat_general_es import StubProvider
+
+    res = asyncio.run(
+        ChatSynthesisService(StubProvider("Sin datos no afirmo cifras.")).synthesize_general(
+            question="¿cómo va el mercado hoy?",
+            baseline=ChatResponse(answer="", sources=[]),
+        )
+    )
+    assert res.model == "stub-model", res.llm_trace
+    assert res.sources == []
+    assert res.confidence == 0.0
+
+
 def test_baseline_confidence_with_sources_keeps_its_formula():
     assert ChatSynthesisService._baseline_confidence(_resp([{"type": "otra"}])) == pytest.approx(0.20)
     assert ChatSynthesisService._baseline_confidence(

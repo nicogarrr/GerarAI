@@ -1791,7 +1791,9 @@ class ChatSynthesisService:
             "Dime una empresa o ticker y te respondo con sus datos con fuente."
         )
         # Sin fuentes adjuntas: el degradado no usó ninguna y enseñarlas
-        # sugeriría un respaldo que no existe.
+        # sugeriría un respaldo que no existe. Confianza 0: sin fuentes no
+        # hay nada que respalde la respuesta (como el resto de caminos sin
+        # fuentes, #7194).
         return ChatResponse(
             answer=answer,
             sources=[],
@@ -1799,7 +1801,7 @@ class ChatSynthesisService:
             proposed_action_targets=baseline.proposed_action_targets,
             model="fallback",
             prompt_version=GENERAL_PROMPT_VERSION,
-            confidence=0.2,
+            confidence=0.0,
             llm_trace=trace,
         )
 
