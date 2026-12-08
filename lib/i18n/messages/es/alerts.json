@@ -158,6 +158,7 @@
       "macroEvent": "Eventos macro (IPC, empleo, FOMC): 24 h y 1 h antes",
       "earnings": "Próximos resultados de cartera y watchlist: 7 días, 1 día y el mismo día",
       "dcaLevels": "Niveles DCA de tu watchlist",
+      "valuationLevels": "Niveles por valoración de tu watchlist",
       "newFiling": "Nuevos documentos de la SEC",
       "thesisBroken": "Tesis en riesgo",
       "insiders": "Movimientos de directivos",

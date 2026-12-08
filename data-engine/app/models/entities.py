@@ -201,6 +201,41 @@ class DcaEvaluationRun(TenantOwnedMixin, Base, TimestampMixin):
     params_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 
+class ValuationLevelState(TenantOwnedMixin, Base, TimestampMixin):
+    """Ultimo nivel por valoracion (margen de seguridad) por ticker seguido.
+
+    Una fila por (tenant, simbolo). Es el estado que alimenta al esqueleto
+    ``entry_level_alerts``: sin ella cada pasada avisaria del mismo nivel.
+    ``level`` 1..4 es el del proveedor de valoracion (nunca el DCA: son dos
+    proveedores distintos sobre la misma costura). ``margin`` es (V - P) / V
+    en tanto por uno; ``fair_value`` el valor justo canonico que lo produjo.
+    """
+
+    __tablename__ = "valuation_level_states"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "symbol", name="uq_valuation_level_state_tenant_symbol"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(20), index=True)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id"), nullable=True, index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    previous_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(20))  # provisional | confirmed
+    period: Mapped[str] = mapped_column(String(7))  # YYYY-MM de la senal
+    signal_date: Mapped[_DateT] = mapped_column(Date)
+    # SIEMPRE el ultimo cierre asentado usado para el margen.
+    close: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    fair_value: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    margin: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    fair_value_source: Mapped[str | None] = mapped_column(String(20), nullable=True)  # tesis | motor | ...
+    params_version: Mapped[str] = mapped_column(String(40))
+    last_alerted_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_alerted_period: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    data_source: Mapped[str] = mapped_column(String(40))
+
+
 class DcaAlertOverride(TenantOwnedMixin, Base, TimestampMixin):
     """Nivel minimo de aviso DCA por ticker (watchlist o cartera).
 

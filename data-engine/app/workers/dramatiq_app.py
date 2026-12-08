@@ -3315,6 +3315,18 @@ def _run_dca_evaluation(
     try:
         # Pasada diaria: no evalua tickers cuya bolsa no abrio el dia del cierre.
         summary = evaluate_watchlist(db, skip_closed_markets=True)
+        # Mismo recorrido, segundo proveedor sobre la misma costura
+        # (entry_level_alerts): niveles por valoracion (margen de seguridad
+        # sobre el valor justo). Best-effort: un fallo aqui no tumba la
+        # pasada DCA ni su resumen.
+        try:
+            from app.services.valuation_level_service import evaluate_valuation_levels
+
+            summary["valuation_levels"] = evaluate_valuation_levels(db)
+        except Exception:  # noqa: BLE001 - la pasada DCA ya esta guardada
+            logger.warning("valuation levels evaluation failed; DCA summary kept", exc_info=True)
+            _rollback(db)
+            summary["valuation_levels"] = {"status": "error"}
         if review_savings:
             from app.services.plan_proactivity import review_savings_plan
 

@@ -561,6 +561,11 @@ class Settings(BaseSettings):
     # Cierre mas antiguo (dias naturales) con el que aun se emite una senal DCA.
     dca_max_data_age_days: int = Field(default=14, ge=1, le=90)
     dca_alert_channels: str = "in_app"
+    # Avisos de nivel por valoracion (margen de seguridad sobre el valor
+    # justo): misma semantica que DCA_ALERTS_ENABLED, apagados por defecto.
+    # VALUATION_ALERT_CHANNELS: canales base ("in_app" por defecto).
+    valuation_alerts_enabled: bool = False
+    valuation_alert_channels: str = "in_app"
     # Avisos de proximos resultados (earnings) de watchlist + cartera, estilo
     # Investing: ventanas de 7 dias, 1 dia y el propio dia sobre las fechas ya
     # refrescadas en earnings_dates. EARNINGS_ALERT_CHANNELS: canales base;
