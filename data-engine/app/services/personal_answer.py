@@ -1003,6 +1003,12 @@ def _dca_word(level: int | None) -> str:
 # Son puntos porcentuales sobre el margen, siempre visibles junto al margen
 # sin ajustar: el ajuste nunca esconde el dato ni cambia qué es barato
 # (margen positivo), solo ordena entre los baratos.
+# Pesos del ajuste de «qué está barato»: HEURISTICA DE PRODUCTO, no medida.
+# No salen de backtest ni de ninguna fuente estadística: son la decisión de
+# producto (2026-12) de que una compra de insiders reciente o un aviso abierto
+# muevan el margen lo bastante para desempatar candidatos cercanos sin reordenar
+# los extremos. Si se cambian, que sea con medición y actualizando los tests de
+# test_user_context_bloques.py, que pinean los 5,0 pp en las aserciones.
 _INSIDE_BOOST = 0.05
 _ALERT_DRAG = 0.05
 

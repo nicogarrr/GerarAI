@@ -8,12 +8,25 @@ Las cifras esperadas están calculadas a mano en cada aserción.
 
 from __future__ import annotations
 
+from datetime import date
+from decimal import Decimal
+
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Base, Company, ResearchAlert, TaxReport, Tenant
+from app.models.entities import (
+    Base,
+    Company,
+    FundamentalModelVersion,
+    MarketPrice,
+    TaxReport,
+    Tenant,
+    ThesisVersion,
+    WatchItem,
+)
 from app.services.personal_answer import detect_personal_intent, deterministic_lines
+from app.services.review_alert_service import ReviewAlertService
 from app.services.user_context import build_user_context
 from tests.cerebro_seed import (
     NOW,
@@ -160,20 +173,69 @@ def test_barato_ordena_por_margen_ajustado_y_cubre_screener_y_propicks(db):
 
 def test_barato_penaliza_aviso_abierto(db):
     kkr = db.scalar(select(Company).where(Company.ticker == "KKR"))
-    db.add(ResearchAlert(
-        tenant_id=1, company_id=kkr.id, severity="high", status="open", alert_type="price",
-        title="KKR cae un 8 % en una sesión", message="m", fingerprint="f-kkr",
-        created_at=NOW, last_triggered_at=NOW,
-    ))
+    # El aviso se emite por el camino REAL (ReviewAlertService.emit_alert, el
+    # mismo que usan reglas de precio, DCA, insiders y resultados), no con una
+    # fila ResearchAlert montada a mano: la asociacion aviso -> ticker es la
+    # company_id valida que escriben los productores de verdad.
+    alert = ReviewAlertService().emit_alert(
+        db,
+        company_id=kkr.id,
+        alert_type="price",
+        severity="high",
+        title="KKR cae un 8 % en una sesión",
+        message="m",
+        fingerprint_parts=["price", "KKR", "test-wg1"],
+        channels=["in_app"],
+    )
+    assert alert.status == "open" and alert.company_id == kkr.id
     db.commit()
     intent = detect_personal_intent("¿qué está barato?")
     assert intent is not None and intent.kind == "barato"
     lines = deterministic_lines(intent, _ctx(db, sections=intent.sections), db)
-    kkr_line = next(line for line in lines if line.startswith("- KKR:"))
+    # El bloque «avisos» tambien pinta una linea "- KKR: ..." (la del aviso);
+    # la del ranking de baratos es la que lleva el margen ("- KKR: +...").
+    kkr_line = next(line for line in lines if line.startswith("- KKR: +"))
     assert "KKR: +25,0 % (ajustado +20,0 %: aviso abierto −5,0 pp)" in kkr_line
     pool = next(i for i, line in enumerate(lines) if line.startswith("- POOL:"))
-    kkr_i = next(i for i, line in enumerate(lines) if line.startswith("- KKR:"))
+    kkr_i = next(i for i, line in enumerate(lines) if line.startswith("- KKR: +"))
     assert pool < kkr_i
+
+
+def test_barato_mos_cero_queda_fuera(db):
+    """Frontera mos == 0: NO es «barato» (el margen tiene que ser > 0).
+
+    ZERO cotiza exactamente a su valor justo (precio 100 = valor 100):
+    (V - P) / V == 0.0. Un mutante `< 0` en el filtro la colaria en la
+    lista de baratos; aqui debe quedar fuera y aparecer solo en el grupo
+    de «por encima de su valor justo» (mos <= 0).
+    """
+    zero = Company(
+        ticker="ZERO", name="Zero Margin Co", exchange="NYSE", currency="USD", sector="X",
+        industry="x", company_type="standard", valuation_model="standard_dcf",
+        special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(zero)
+    db.flush()
+    db.add(MarketPrice(company_id=zero.id, date=date(2026, 10, 24), close=Decimal("100")))
+    db.add(ThesisVersion(
+        tenant_id=1, company_id=zero.id, version=2, status="published",
+        thesis_markdown="#", executive_summary="Resumen", rating="hold",
+        expected_value=Decimal("100"), hypothesis="Tesis de ZERO",
+        invalidation_criteria=[], created_at=NOW, updated_at=NOW,
+    ))
+    db.add(FundamentalModelVersion(
+        tenant_id=1, company_id=zero.id, version=1, engine_version="test",
+        algorithm_version="test", framework_key="dcf", horizon_years=10, status="ok",
+        publishable=True, input_fingerprint="cerebro-ZERO", forecast_fingerprint="forecast",
+        market_snapshot_fingerprint="market", valuation_snapshot_fingerprint="valuation",
+    ))
+    db.add(WatchItem(tenant_id=1, symbol="ZERO", company="Zero Margin Co"))
+    db.commit()
+    intent = detect_personal_intent("¿qué está barato?")
+    lines = deterministic_lines(intent, _ctx(db, sections=intent.sections), db)
+    assert not any(line.startswith("- ZERO:") for line in lines), "mos == 0 no es margen positivo"
+    pricey = next(line for line in lines if line.startswith("Por encima de su valor justo:"))
+    assert "ZERO" in pricey
 
 
 def test_bloques_nuevos_no_fugan_otro_tenant(db):
