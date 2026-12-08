@@ -16,6 +16,7 @@ Expected Behavior:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import math
@@ -184,10 +185,14 @@ class AlphaVantageDailyBudget:
         *,
         date_fn: Any = None,
         redis_client_fn: Any = None,
+        key_suffix: str = "",
     ) -> None:
         if int(limit) <= 0:
             raise ValueError(f"limit debe ser > 0, recibido {limit}")
         self.limit = int(limit)
+        # Sufijo del contador: la cuota diaria (25 req/dia free) es por API
+        # key, asi que cada clave lleva su propio contador ("k<sha12>:").
+        self._key_suffix = key_suffix
         self._date_fn: Any = date_fn or (lambda: datetime.now(UTC).date())
         # Inyectable en tests; por defecto el cliente compartido de app.core.cache
         # (fail-open: devuelve None sin REDIS_URL o durante el backoff).
@@ -200,7 +205,7 @@ class AlphaVantageDailyBudget:
 
     def _today(self) -> tuple[str, str]:
         day = self._date_fn().isoformat()
-        return day, f"{_BUDGET_KEY_PREFIX}{day}"
+        return day, f"{_BUDGET_KEY_PREFIX}{self._key_suffix}{day}"
 
     def _redis(self) -> Any:
         if self._redis_client_fn is not None:
@@ -300,8 +305,15 @@ class AlphaVantageClient:
         daily_limit: int | None = None,
         rate_limiter: AlphaVantageRateLimiter | None = None,
         budget: AlphaVantageDailyBudget | None = None,
+        cache_namespace: str | None = None,
     ) -> None:
         self.api_key = api_key or os.getenv("ALPHA_VANTAGE_API_KEY", "")
+        # Namespace de cache (tenant BYOK): los datos pagados por la cuota
+        # de un tenant no se sirven a otro. Sin namespace, la cache global
+        # de siempre.
+        self._cache_prefix = (
+            f"{_CACHE_KEY_PREFIX}{cache_namespace}:" if cache_namespace else _CACHE_KEY_PREFIX
+        )
         if budget is not None:
             self.budget = budget
         else:
@@ -339,7 +351,7 @@ class AlphaVantageClient:
         client = self._redis_cache_client()
         if client is not None:
             try:
-                raw = client.get(_CACHE_KEY_PREFIX + key)
+                raw = client.get(self._cache_prefix + key)
                 if raw is not None:
                     envelope = json.loads(raw)
                     if isinstance(envelope, dict) and "payload" in envelope:
@@ -354,7 +366,7 @@ class AlphaVantageClient:
         client = self._redis_cache_client()
         if client is not None:
             try:
-                client.set(_CACHE_KEY_PREFIX + key, json.dumps(envelope, default=str), ex=ttl)
+                client.set(self._cache_prefix + key, json.dumps(envelope, default=str), ex=ttl)
             except Exception as exc:  # noqa: BLE001 — la caché nunca rompe la llamada
                 logger.debug("Alpha Vantage cache: escritura Redis falló: %s", type(exc).__name__)
 
@@ -587,3 +599,58 @@ def get_alpha_vantage_client() -> AlphaVantageClient:
         if _default_client is None:
             _default_client = AlphaVantageClient()
         return _default_client
+
+
+# --- BYOK pieza 6f: resolucion de clave por tenant ---------------------
+
+_AV_LIMITERS_LOCK = threading.Lock()
+_AV_LIMITERS_BY_KEY: dict[str, AlphaVantageRateLimiter] = {}
+
+
+def _av_key_hash(api_key: str) -> str:
+    """Hash irreversible de la clave: cuota por API key, clave nunca en indices."""
+    return "k" + hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+
+def _av_limiter_for_key(api_key: str) -> AlphaVantageRateLimiter:
+    """Un limiter (5 req/min) por clave: la misma clave comparte el suyo."""
+    index = _av_key_hash(api_key)
+    with _AV_LIMITERS_LOCK:
+        limiter = _AV_LIMITERS_BY_KEY.get(index)
+        if limiter is None:
+            limiter = AlphaVantageRateLimiter()
+            _AV_LIMITERS_BY_KEY[index] = limiter
+        return limiter
+
+
+def client_for_tenant(db: Any, tenant_id: int, *, settings: Any = None) -> AlphaVantageClient:
+    """AlphaVantageClient resuelto para un tenant (BYOK pieza 6f).
+
+    CONTRATO DECLARATIVO: hoy ningun consumidor con contexto de tenant llama
+    a esta factoria (el unico consumidor en app/ es el health check, sin
+    tenant); los consumidores futuros deben usarla para que la clave del
+    tenant tenga efecto. Sin uso, el comportamiento no cambia.
+
+    Con clave de tenant guardada en tenant_provider_settings: las peticiones
+    llevan ESA clave, el presupuesto diario (25 req/dia) se cuenta por hash
+    de CLAVE (la cuota es por API key: la misma clave en dos tenants
+    comparte presupuesto; dos claves distintas jamas se mezclan), el rate
+    limiter (5 req/min) es por clave y la cache va por namespace de TENANT
+    (los datos pagados por la cuota de un tenant no se sirven a otro). Sin
+    clave de tenant: cliente global identico al de siempre (singleton
+    limiter, presupuesto y cache compartidos).
+    """
+    from app.services.tenant_provider_settings_service import (
+        resolve_provider_key,
+        tenant_key_namespace,
+    )
+
+    key, namespace = resolve_provider_key(db, tenant_id, "alpha_vantage", settings)
+    if key is None:
+        return AlphaVantageClient()
+    return AlphaVantageClient(
+        api_key=key,
+        rate_limiter=_av_limiter_for_key(key),
+        budget=AlphaVantageDailyBudget(key_suffix=f"{_av_key_hash(key)}:"),
+        cache_namespace=namespace or tenant_key_namespace(tenant_id, key),
+    )
