@@ -293,6 +293,8 @@ class WaccInputService:
                         unit=unit,
                     )
                 )
+        if not market or "beta" not in market:
+            self._add_regression_beta(db, company, as_of, facts, sources)
         db.commit()
         return {
             "status": "refreshed",
@@ -319,6 +321,45 @@ class WaccInputService:
                 is None
             ],
         }
+
+    def _add_regression_beta(
+        self, db: Session, company: Company, as_of: str, facts: list, sources: list
+    ) -> None:
+        """Beta propia (252d vs SPY) cuando Yahoo no dio beta; etiquetada como tal."""
+        from app.services.beta_regression import BETA_REGRESSION_SOURCE_TYPE, regression_beta
+
+        result = regression_beta(db, company, date.fromisoformat(as_of))
+        if result is None:
+            return
+        document = self._source_document(
+            db,
+            company,
+            source_type=BETA_REGRESSION_SOURCE_TYPE,
+            title=f"Beta por regresion propia vs {result['benchmark']} {result['to']}",
+            metadata={
+                "source": "regresion propia (no es la beta de Yahoo)",
+                "date": as_of,
+                "window_from": result["from"],
+                "window_to": result["to"],
+                "sessions": result["sessions"],
+                "benchmark": result["benchmark"],
+                "method": result["method"],
+            },
+        )
+        sources.append(document.id)
+        facts.append(
+            self._upsert_fact(
+                db,
+                company,
+                metric="beta",
+                value=result["beta"],
+                period=as_of,
+                source=document,
+                source_type=BETA_REGRESSION_SOURCE_TYPE,
+                confidence=Decimal("0.6"),
+                unit="decimal",
+            )
+        )
 
     async def _damodaran_implied_erp(self, as_of: str) -> ImpliedErp | None:
         """ERP implicito de Damodaran del ultimo mes publicado (``None`` si no hay).
