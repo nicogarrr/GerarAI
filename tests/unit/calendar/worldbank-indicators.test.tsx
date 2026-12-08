@@ -8,7 +8,7 @@ import type { WorldBankIndicator, WorldBankIndicatorsResult } from '@/lib/action
 import { t } from '@/lib/i18n/t';
 
 // Atribucion exigida por CC BY 4.0 (backend, worldbank_macro_service.ATRIBUCION).
-const ATRIBUCION = 'Fuente: Banco Mundial, World Development Indicators (data.worldbank.org), licencia CC BY 4.0 (creativecommons.org/licenses/by/4.0/). Datos sin modificar.';
+const ATRIBUCION = 'Fuente: Banco Mundial, World Development Indicators (data.worldbank.org), licencia CC BY 4.0 (creativecommons.org/licenses/by/4.0/). Datos redondeados para su visualización.';
 const base = {
     fuente: 'Banco Mundial (World Development Indicators)',
     fuente_url: 'https://data.worldbank.org/indicator/NY.GDP.MKTP.CD',

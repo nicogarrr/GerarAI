@@ -1,9 +1,10 @@
 """Indicadores macro por pais del Banco Mundial (World Development Indicators).
 
-Regla de veracidad: cada indicador lleva su fuente (Banco Mundial, WDI), el
-año del dato publicado y se muestra sin modificar (la licencia CC BY 4.0
-exige indicar cualquier cambio; no hacemos ninguno). Un value null del API es
-dato ausente (None, nunca 0) y se salta al año anterior disponible; si no hay
+Regla de veracidad: cada indicador lleva su fuente (Banco Mundial, WDI) y
+el año del dato publicado. La API sirve los valores tal como los publica el
+Banco Mundial; la UI los redondea para su visualizacion (CC BY 4.0 exige
+indicar los cambios: la atribucion lo declara). Un value null del API es dato
+ausente (None, nunca 0) y se salta al año anterior disponible; si no hay
 ningun año con dato, el indicador queda sin_datos sin cifra. Si el Banco
 Mundial no responde, se avisa y no se muestra ninguna cifra.
 
@@ -29,14 +30,16 @@ FUENTE_URL = "https://data.worldbank.org/"
 LICENCIA = (
     "CC BY 4.0 (datacatalog.worldbank.org/public-licenses): cualquier uso, "
     "también comercial, con atribución, enlace a la licencia e indicación de "
-    "cambios; los datos se muestran sin modificar."
+    "cambios; la API sirve los valores publicados y la UI los redondea para "
+    "su visualización (indicado en la atribución)."
 )
 # Atribucion exigida por CC BY 4.0: credito, enlace a la licencia y aviso de
 # cambios (los datos van sin modificar).
 ATRIBUCION = (
     "Fuente: Banco Mundial, World Development Indicators "
     "(data.worldbank.org), licencia CC BY 4.0 "
-    "(creativecommons.org/licenses/by/4.0/). Datos sin modificar."
+    "(creativecommons.org/licenses/by/4.0/). "
+    "Datos redondeados para su visualización."
 )
 REGISTRY_ID = "worldbank"
 

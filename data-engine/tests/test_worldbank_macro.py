@@ -135,7 +135,11 @@ def test_conector_no_json_es_error():
 def test_servicio_ok_con_fuente_periodo_y_atribucion_cc_by():
     out = asyncio.run(svc.get_worldbank_indicators(client=_client_all(), today=TODAY))
     assert out["status"] == "ok"
-    assert "CC BY 4.0" in out["atribucion"] and "sin modificar" in out["atribucion"]
+    # R1 (A3): la UI redondea para su visualizacion y la atribucion lo declara
+    # (CC BY 4.0 exige indicar los cambios). Texto fijado.
+    assert out["atribucion"].endswith("Datos redondeados para su visualización.")
+    # B20 (A3): la atribucion lleva el enlace a la licencia.
+    assert "creativecommons.org/licenses/by/4.0/" in out["atribucion"]
     assert len(out["indicators"]) == 24  # 4 indicadores x 6 paises
     por_id = {i["id"]: i for i in out["indicators"]}
     assert por_id["wb_pib_esp"]["valor"] == 1906453309985.88
@@ -239,3 +243,19 @@ def test_status_desfasado_cuando_todo_esta_desfasado():
     out = asyncio.run(svc.get_worldbank_indicators(client=_client_all(), today=date(2030, 12, 8)))
     assert all(i["estado"] == "desfasado" for i in out["indicators"])
     assert out["status"] == "desfasado"
+
+
+def test_todos_sin_datos_es_unavailable():
+    # B22 (A3): si ningun pais tiene dato en ningun indicador, el estado
+    # global es unavailable (no "ok" ni "partial").
+    payload = json.loads(PIB)
+    for r in payload[1]:
+        r["value"] = None
+    vacio = json.dumps(payload)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=vacio)
+
+    out = asyncio.run(svc.get_worldbank_indicators(client=_client(handler), today=TODAY))
+    assert all(i["estado"] == "sin_datos" for i in out["indicators"])
+    assert out["status"] == "unavailable"
