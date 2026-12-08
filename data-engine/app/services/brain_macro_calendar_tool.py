@@ -91,6 +91,10 @@ _CORPORATE_RE = re.compile(
 _UNCOVERED_TOPIC_RE = re.compile(
     r"(?i)\bbalance\b|\bactas\b|\bminutes\b|\bbeige\s+book\b|\bh\.4\.1\b|\bdot\s*plot\b"
 )
+_EFFECT_RE = re.compile(
+    r"(?i)\befectos?\b|\bimpactos?\b|\bafecta(?:r[íi]a|n)?\b|\bconsecuencias?\b"
+    r"|\bimplicaciones\b|\beffects?\b|\bimpacts?\b|\baffects?\b"
+)
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -151,11 +155,65 @@ def _source_for_kind(sources: list[dict], kind: str | None) -> dict | None:
     return None
 
 
-def _kind_for(text: str) -> str | None:
+def _kinds_for(text: str) -> list[str]:
+    """Todos los tipos pedidos en la pregunta, en orden de solape.
+
+    Una pregunta con dos temas («el informe de empleo y la reunión de la
+    Fed») se responde por ambos; omitir uno sin decirlo sería mentir.
+    Cada tipo CONSUME su texto al casar: «JOLTS de ofertas de empleo» es
+    un solo tema (JOLTS), no JOLTS + empleo, porque «ofertas de empleo»
+    es su propio nombre y se retira antes de probar el tipo general.
+    """
+    kinds: list[str] = []
+    consumed: list[tuple[int, int]] = []
     for kind, pattern in _KIND_RES:
-        if pattern.search(text):
-            return kind
-    return None
+        matches = [
+            match
+            for match in pattern.finditer(text)
+            if not any(start < match.end() and match.start() < end for start, end in consumed)
+        ]
+        if matches:
+            kinds.append(kind)
+            consumed.extend(match.span() for match in matches)
+    return kinds
+
+
+def _kind_block(
+    kind: str, kind_source: dict | None, events: list[dict], payload: dict, en: bool
+) -> list[str]:
+    """Sección de un tipo: sus próximas fechas o la ausencia honesta."""
+    if events:
+        if en:
+            header = f"Next official {_RELEASE_EN[kind]} dates:"
+        else:
+            header = f"Próximas fechas oficiales de {_RELEASE_ES[kind]}:"
+        return [header, *(_event_line(event, en) for event in events)]
+    partial = kind_source is not None and kind_source.get("status") == "partial"
+    covered = kind_source.get("covered_until") if kind_source is not None else None
+    if partial and covered and en:
+        return [
+            f"No {_RELEASE_EN[kind]} appears in the covered stretch of the official "
+            f"calendar, which only goes as far as {readable_date(covered, 'en')}; "
+            "beyond that date it cannot be ruled out that one exists."
+        ]
+    if partial and covered:
+        return [
+            f"No consta ninguna publicación de {_RELEASE_ES[kind]} en el tramo "
+            f"cubierto del calendario oficial, que llega hasta el "
+            f"{readable_date(covered)}; más allá de esa fecha "
+            "no se puede descartar que haya una."
+        ]
+    if en:
+        return [
+            f"There are no scheduled releases for {_RELEASE_EN[kind]} between "
+            f"{readable_date(payload.get('from'), 'en')} and "
+            f"{readable_date(payload.get('to'), 'en')} in the official calendar."
+        ]
+    return [
+        f"No hay publicaciones programadas de {_RELEASE_ES[kind]} "
+        f"entre el {readable_date(payload.get('from'))} y el "
+        f"{readable_date(payload.get('to'))} en el calendario oficial."
+    ]
 
 
 def _event_line(event: dict, en: bool) -> str:
@@ -207,11 +265,12 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or _EARNINGS_RE.search(text)
         or _CORPORATE_RE.search(text)
         or _UNCOVERED_TOPIC_RE.search(text)
+        or _EFFECT_RE.search(text)
     ):
         return None
 
     en = _english()
-    kind = _kind_for(text)
+    kinds = _kinds_for(text)
     today = datetime.now(UTC).date()
     end = date.fromordinal(today.toordinal() + _WINDOW_DAYS)
     payload = await _fetch_window(today, end)
@@ -227,64 +286,35 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
 
     sources = payload.get("sources") or []
     all_events = payload.get("events") or []
-    kind_source = _source_for_kind(sources, kind)
-    if kind_source is not None and kind_source.get("status") == "unavailable":
-        # La fuente oficial del tipo pedido no respondió: fail-closed, la
-        # ruta normal contesta con el aviso de fallo en vivo. Responder con
-        # el calendario a medias aparentaría cobertura que no hay.
-        sink = LIVE_FAILURES.get()
-        if sink is not None:
-            sink.append(
-                f"the official {kind_source['name']} calendar"
-                if en
-                else f"el calendario oficial de {kind_source['name']}"
-            )
-        return None
-    events = [e for e in all_events if kind is None or e.get("kind") == kind]
-    events = events[: _MAX_EVENTS_KIND if kind else _MAX_EVENTS_GENERIC]
+    kind_sources = {kind: _source_for_kind(sources, kind) for kind in kinds}
+    for kind in kinds:
+        source = kind_sources[kind]
+        if source is not None and source.get("status") == "unavailable":
+            # La fuente oficial de uno de los tipos pedidos no respondió:
+            # fail-closed. Responder a medias omitiría ese tema sin decirlo.
+            sink = LIVE_FAILURES.get()
+            if sink is not None:
+                sink.append(
+                    f"the official {source['name']} calendar"
+                    if en
+                    else f"el calendario oficial de {source['name']}"
+                )
+            return None
 
     parts: list[str] = []
-    if events:
-        if kind:
-            if en:
-                parts.append(f"Next official {_RELEASE_EN[kind]} dates:")
-            else:
-                parts.append(f"Próximas fechas oficiales de {_RELEASE_ES[kind]}:")
-        else:
+    if kinds:
+        for kind in kinds:
+            events = [e for e in all_events if e.get("kind") == kind][:_MAX_EVENTS_KIND]
+            parts.extend(_kind_block(kind, kind_sources[kind], events, payload, en))
+    else:
+        events = all_events[:_MAX_EVENTS_GENERIC]
+        if events:
             parts.append(
                 "Next official US macro calendar dates (FOMC and BLS):"
                 if en
                 else "Próximas fechas oficiales del calendario macro de EE. UU. (FOMC y BLS):"
             )
-        parts.extend(_event_line(event, en) for event in events)
-    else:
-        kind_partial = kind_source is not None and kind_source.get("status") == "partial"
-        if kind and kind_partial and kind_source.get("covered_until") and en:
-            parts.append(
-                f"No {_RELEASE_EN[kind]} appears in the covered stretch of the official "
-                f"calendar, which only goes as far as "
-                f"{readable_date(kind_source['covered_until'], 'en')}; beyond that date "
-                "it cannot be ruled out that one exists."
-            )
-        elif kind and kind_partial and kind_source.get("covered_until"):
-            parts.append(
-                f"No consta ninguna publicación de {_RELEASE_ES[kind]} en el tramo "
-                f"cubierto del calendario oficial, que llega hasta el "
-                f"{readable_date(kind_source['covered_until'])}; más allá de esa fecha "
-                "no se puede descartar que haya una."
-            )
-        elif kind and en:
-            parts.append(
-                f"There are no scheduled releases for {_RELEASE_EN[kind]} between "
-                f"{readable_date(payload.get('from'), 'en')} and "
-                f"{readable_date(payload.get('to'), 'en')} in the official calendar."
-            )
-        elif kind:
-            parts.append(
-                f"No hay publicaciones programadas de {_RELEASE_ES[kind]} "
-                f"entre el {readable_date(payload.get('from'))} y el "
-                f"{readable_date(payload.get('to'))} en el calendario oficial."
-            )
+            parts.extend(_event_line(event, en) for event in events)
         elif en:
             parts.append(
                 f"There are no scheduled releases between "

@@ -210,10 +210,78 @@ def test_kind_question_shows_at_most_three_events(fake_calendar):
     assert response.answer.count("\n- ") == 3
 
 
-def test_first_matching_kind_wins(fake_calendar):
-    response = asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo FOMC y el CPI?"))
-    assert "FOMC" in response.answer
+def test_multi_topic_question_answers_every_topic(fake_calendar):
+    """«El informe de empleo y la reunión de la Fed»: responde AMBOS, en el
+    orden de solape de tipos; omitir uno sin decirlo sería mentir."""
+    response = asyncio.run(
+        answer_macro_calendar_question("¿cuándo sale el informe de empleo y la reunión de la Fed?")
+    )
+    assert response.answer == (
+        "Próximas fechas oficiales de reuniones del FOMC:\n"
+        "- Reunión del FOMC (decisión de tipos): 27 ene 2027 (fuente oficial: Reserva Federal).\n"
+        "Próximas fechas oficiales de informe de empleo de EE. UU.:\n"
+        "- Informe de empleo de EE. UU.: 18 dic 2026, 8:30 ET (fuente oficial: BLS).\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
     assert "IPC" not in response.answer
+
+
+def test_multi_topic_question_answers_every_topic_english(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_english", lambda: True)
+    response = asyncio.run(
+        answer_macro_calendar_question("when is the next CPI release and the FOMC meeting?")
+    )
+    assert response.answer == (
+        "Next official FOMC meeting dates:\n"
+        "- FOMC meeting (rate decision): Jan 27, 2027 (official source: Reserva Federal).\n"
+        "Next official US CPI dates:\n"
+        "- US CPI (inflation): Dec 10, 2026, 8:30 ET (official source: BLS).\n"
+        "Official calendars queried right now; always confirm the time zone (ET)."
+    )
+
+
+def test_multi_topic_declares_absence_of_the_missing_one(fake_calendar):
+    fake_calendar["payload"] = _payload(events=[_FOMC])
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo sale el IPC y el FOMC?"))
+    assert response.answer == (
+        "Próximas fechas oficiales de reuniones del FOMC:\n"
+        "- Reunión del FOMC (decisión de tipos): 27 ene 2027 (fuente oficial: Reserva Federal).\n"
+        "No hay publicaciones programadas de IPC de EE. UU. (inflación) entre el 8 dic 2026 "
+        "y el 8 feb 2027 en el calendario oficial.\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+
+
+def test_multi_topic_fails_closed_if_one_requested_source_is_down(fake_calendar):
+    fake_calendar["payload"] = _payload(
+        status="partial",
+        events=[_FOMC],
+        sources=[
+            _source("Reserva Federal (FOMC)", _FOMC_URL),
+            _source("BLS", _BLS_URL, status="unavailable", covered=None),
+        ],
+    )
+    sink = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo sale el IPC y el FOMC?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial de BLS"]
+
+
+def test_effect_impact_question_is_none(fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("qué efecto tiene el CPI cuando sale al alza")) is None
+    assert (
+        asyncio.run(answer_macro_calendar_question("what impact does the CPI release have on markets?"))
+        is None
+    )
+    assert (
+        asyncio.run(
+            answer_macro_calendar_question("¿cómo afecta el informe de empleo al mercado cuando se publica?")
+        )
+        is None
+    )
 
 
 def test_concept_question_is_none(fake_calendar):
@@ -705,3 +773,46 @@ def test_kind_partial_without_events_says_not_in_covered_stretch_english(monkeyp
         "date it cannot be ruled out that more releases exist.\n"
         "Official calendars queried right now; always confirm the time zone (ET)."
     )
+
+
+def test_jolts_and_employment_together_answer_both(fake_calendar):
+    fake_calendar["payload"] = _payload(events=[_JOLTS, _EMPLOYMENT])
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo sale el JOLTS y el informe de empleo?"))
+    assert response.answer == (
+        "Próximas fechas oficiales de JOLTS (ofertas de empleo):\n"
+        "- JOLTS: ofertas de empleo: 9 dic 2026, 10:00 ET (fuente oficial: BLS).\n"
+        "Próximas fechas oficiales de informe de empleo de EE. UU.:\n"
+        "- Informe de empleo de EE. UU.: 18 dic 2026, 8:30 ET (fuente oficial: BLS).\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+
+
+def test_kind_source_absent_from_payload_still_answers_honestly(fake_calendar):
+    """La fuente del tipo pedido no viene en la respuesta del servicio (ni
+    siquiera como unavailable): no es fail-closed, es ausencia declarada."""
+    fake_calendar["payload"] = _payload(events=[], sources=[_source("Reserva Federal (FOMC)", _FOMC_URL)])
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo sale el próximo CPI?"))
+    assert response.answer == (
+        "No hay publicaciones programadas de IPC de EE. UU. (inflación) entre el 8 dic 2026 "
+        "y el 8 feb 2027 en el calendario oficial.\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+
+
+def test_kinds_for_adjacent_spans_do_not_consume(monkeypatch):
+    """Borde del solape: un tramo que termina justo donde empieza otro NO lo
+    consume (son dos temas). Patrones sintéticos para fijar el borde exacto."""
+    import re as _re
+
+    monkeypatch.setattr(
+        brain_macro_calendar_tool,
+        "_KIND_RES",
+        (("alfa", _re.compile("ab")), ("beta", _re.compile("cd"))),
+    )
+    assert brain_macro_calendar_tool._kinds_for("abcd") == ["alfa", "beta"]
+    monkeypatch.setattr(
+        brain_macro_calendar_tool,
+        "_KIND_RES",
+        (("alfa", _re.compile("cd")), ("beta", _re.compile("ab"))),
+    )
+    assert brain_macro_calendar_tool._kinds_for("abcd") == ["alfa", "beta"]
