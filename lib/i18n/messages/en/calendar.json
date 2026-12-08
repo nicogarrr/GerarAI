@@ -273,6 +273,20 @@
     "beaPibVar": "US GDP (quarterly change, annual rate)",
     "beaPibVarUnit": "% (real GDP, annualized rate)",
     "beaPibNivel": "US GDP (quarterly level)",
-    "beaPibNivelUnit": "millions of current dollars, adjusted annual rate"
+    "beaPibNivelUnit": "millions of current dollars, adjusted annual rate",
+    "censusTitle": "US population, income and housing (Census)",
+    "censusNote": "1-year ACS estimates from the US Census Bureau. Missing or stale figures are flagged, never filled in.",
+    "censusSource": "Source: US Census Bureau (ACS 1-year)",
+    "censusPeriod": "{period} estimate",
+    "censusUnavailable": "No Census data right now. No figure is shown.",
+    "censusNoValue": "The Census Bureau publishes no value for this variable. No figure is shown.",
+    "censusStale": "Stale data: the latest published estimate is from {period}.",
+    "censusUpdated": "Dataset updated: {date}",
+    "censusPoblacion": "US population",
+    "censusPoblacionUnit": "people (1-year ACS estimate)",
+    "censusIngreso": "US median household income",
+    "censusIngresoUnit": "dollars per year (household median)",
+    "censusVivienda": "US median home value",
+    "censusViviendaUnit": "dollars (median, owner-occupied)"
   }
 }

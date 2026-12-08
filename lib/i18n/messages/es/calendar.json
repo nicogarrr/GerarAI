@@ -273,6 +273,20 @@
     "beaPibVar": "PIB de EE. UU. (variación trimestral, tasa anual)",
     "beaPibVarUnit": "% (PIB real, tasa anualizada)",
     "beaPibNivel": "PIB de EE. UU. (nivel trimestral)",
-    "beaPibNivelUnit": "millones de dólares corrientes, tasa anual ajustada"
+    "beaPibNivelUnit": "millones de dólares corrientes, tasa anual ajustada",
+    "censusTitle": "Población, ingresos y vivienda de EE. UU. (Census)",
+    "censusNote": "Estimaciones ACS de 1 año del Census Bureau de EE. UU. Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "censusSource": "Fuente: US Census Bureau (ACS 1-year)",
+    "censusPeriod": "Estimación de {period}",
+    "censusUnavailable": "Sin datos del Census ahora mismo. No se muestra ninguna cifra.",
+    "censusNoValue": "El Census no publica valor para esta variable. No se muestra ninguna cifra.",
+    "censusStale": "Dato desfasado: la última estimación publicada es la de {period}.",
+    "censusUpdated": "Dataset actualizado: {date}",
+    "censusPoblacion": "Población de EE. UU.",
+    "censusPoblacionUnit": "personas (estimación ACS 1 año)",
+    "censusIngreso": "Ingreso mediano por hogar en EE. UU.",
+    "censusIngresoUnit": "dólares al año (mediana de hogares)",
+    "censusVivienda": "Valor mediano de la vivienda en EE. UU.",
+    "censusViviendaUnit": "dólares (mediana, vivienda en propiedad)"
   }
 }
