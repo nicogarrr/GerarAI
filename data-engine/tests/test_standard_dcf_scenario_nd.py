@@ -110,6 +110,8 @@ def test_negative_expected_value_is_explained_nd():
         assert result["expected_value"] is None
         assert "expected" in result["scenario_notes"]
         assert "N/D" in result["scenario_notes"]["expected"]
+        # esperado <= 0 ya era N/D: conserva su propia nota, no la del base negativo
+        assert "equity negativo en escenario base" not in result["scenario_notes"]["expected"]
         assert result["trace"]["expected_value_raw"] is not None
         assert result["margin_of_safety"] is None
     finally:
@@ -153,7 +155,8 @@ def test_negative_base_makes_expected_and_margin_nd_even_if_bull_keeps_it_positi
         assert result["status"] == result["trace"]["status"] == "partial"
         assert result["publishable"] is False
         note = result["scenario_notes"]["expected"]
-        assert "equity negativo en escenario base" in note and "alcista" in note
+        assert "equity negativo en escenario base" in note
+        assert "lo sostendría el escenario alcista" in note
         assert "N/D" in note
     finally:
         _cleanup(db, ["NDE"])
@@ -173,4 +176,17 @@ def test_positive_base_with_negative_bear_keeps_the_weighted_expected():
         assert "equity negativo en escenario base" not in result["scenario_notes"].get("expected", "")
     finally:
         _cleanup(db, ["NDF"])
+        db.close()
+
+
+def test_small_positive_base_keeps_the_expected():
+    """Base 0,38 > 0 (frontera): el esperado se mantiene."""
+    init_db()
+    db = SessionLocal()
+    try:
+        result = _value(db, "NDG", facts=_fcf100(2000))
+        assert 0 < result["base_value"] < 1
+        assert result["expected_value"] is not None and result["publishable"] is True
+    finally:
+        _cleanup(db, ["NDG"])
         db.close()
