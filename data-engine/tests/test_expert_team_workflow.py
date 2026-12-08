@@ -2,7 +2,8 @@
 
 Flag apagado (defecto): el catálogo, el detalle y /run se comportan como antes
 (la entrada no aparece y /run no ejecuta ni registra nada). Encendido: /run
-ejecuta el equipo con un LLM FALSO (sin red) y guarda el resultado en el run.
+ejecuta el equipo con un LLM FALSO (sin red), guarda el resultado en el run
+y persiste el veredicto como borrador de tesis.
 """
 
 from __future__ import annotations
@@ -64,21 +65,30 @@ def flag_on(monkeypatch):
     get_settings.cache_clear()
 
 
+@pytest.fixture()
+def flag_off(monkeypatch):
+    monkeypatch.setenv("EXPERT_TEAM_ENABLED", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 def test_entry_is_honest_and_flagged():
     entry = find_workflow(NAME)
     assert entry is not None and entry["feature_flag"] == "EXPERT_TEAM_ENABLED"
     assert entry["steps"] == ["plan_experts", "run_expert_team"]
     assert "EXPERT_TEAM_ENABLED" in entry["truth"] and "ThesisVersion" in entry["truth"]
+    assert "draft" in entry["truth"] and "never published" in entry["truth"]
 
 
-def test_flag_off_listing_is_the_old_catalog():
+def test_flag_off_listing_is_the_old_catalog(flag_off):
     body = client.get("/api/workflows").json()
     names = [w["name"] for w in body["workflows"]]
     assert NAME not in names
     assert names == [w["name"] for w in WORKFLOW_CATALOG if not w.get("feature_flag")]
 
 
-def test_flag_off_detail_and_run_execute_nothing():
+def test_flag_off_detail_and_run_execute_nothing(flag_off):
     init_db()
     _seed("XTEAM")
     before = _runs()

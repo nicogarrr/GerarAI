@@ -580,8 +580,12 @@ class Settings(BaseSettings):
     # X-GerarAI-Language (es/en) fija el idioma de generación de la petición.
     # Env: I18N_GENERATION_ENABLED.
     i18n_generation_enabled: bool = False
-    # Equipo de expertos con coordinador (app/services/expert_team). Apagado:
-    # tesis y chat siguen exactamente igual. Env: EXPERT_TEAM_ENABLED.
+    # Equipo de expertos con coordinador (app/services/expert_team). Apagado por
+    # defecto (piloto con flag): tesis y chat siguen exactamente igual.
+    # Encendido (EXPERT_TEAM_ENABLED=true), el equipo corre (plan → expertos
+    # en paralelo → fusión → juez) y su veredicto se persiste como borrador
+    # de tesis, nunca publicado (la publicación sigue exigiendo aprobación
+    # humana). Env: EXPERT_TEAM_ENABLED.
     expert_team_enabled: bool = False
     # Al terminar «Generar tesis» (job async), el valorador SOTP del equipo de
     # expertos propone el desglose por partes («propuesta de los agentes»).

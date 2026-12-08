@@ -74,6 +74,14 @@ def flag_on(monkeypatch):
     get_settings.cache_clear()
 
 
+@pytest.fixture()
+def flag_off(monkeypatch):
+    monkeypatch.setenv("EXPERT_TEAM_ENABLED", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture(autouse=True)
 def _clear_settings():
     get_settings.cache_clear()
@@ -81,7 +89,7 @@ def _clear_settings():
     get_settings.cache_clear()
 
 
-def test_flag_off_is_404(db):
+def test_flag_off_is_404(db, flag_off):
     with pytest.raises(HTTPException) as exc:
         latest_expert_thesis("MSFT", db)
     assert exc.value.status_code == 404
