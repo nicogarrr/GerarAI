@@ -20,6 +20,7 @@ import dramatiq
 import pytest
 
 from app.services import finnhub_profile_backfill as backfill_module
+from app.services import tenant_provider_settings_service as provider_svc
 from app.services.connectors import finnhub as finnhub_connector
 from app.workers import dramatiq_app as worker
 from app.workers import rate_limit_retry
@@ -33,7 +34,8 @@ def env(monkeypatch):
     result_holder = {"result": {"status": "ok", "procesadas": 7}}
 
     class _FakeService:
-        def __init__(self):
+        def __init__(self, api_key=None):
+            self.api_key = api_key
             self.closed = False
 
         def backfill(self, db, *, max_companies=300):
@@ -43,6 +45,8 @@ def env(monkeypatch):
             self.closed = True
 
     monkeypatch.setattr(backfill_module, "FinnhubProfileBackfill", _FakeService)
+    # Sin clave BYOK en estos tests: la resolucion de clave de tenant cae a la global.
+    monkeypatch.setattr(provider_svc, "resolve_provider_key", lambda *a, **k: (None, "platform"))
     monkeypatch.setattr(finnhub_connector, "finnhub_blocked_for", lambda: 0.0)
     monkeypatch.setattr(rate_limit_retry, "retries_exhausted", lambda: False)
     return {"db": db, "result": result_holder}
