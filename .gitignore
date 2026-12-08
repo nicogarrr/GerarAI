@@ -129,3 +129,6 @@ data-engine/mutants/
 
 # artefactos de scripts/typecheck.mjs
 .typecheck-*/
+
+# backups de deploy en la VM
+pre-deploy-*/

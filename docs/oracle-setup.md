@@ -127,7 +127,7 @@ antes de subir su limite: el presupuesto global no debe pasar de 10 GiB.
    Si se usa la via de respaldo en Vercel, esas mismas variables van en el
    proyecto de Vercel, con `BETTER_AUTH_URL=https://<tu-app>.vercel.app` y
    `FMP_BACKEND_URL=https://<BACKEND_DOMAIN>` (el hostname publico del
-   backend; en la instalacion actual, `https://51.170.37.134.sslip.io`).
+   backend; en la instalacion actual, `https://tu-ip-o-dominio.sslip.io`).
 8. **Backups**: `crontab -e` y anade (horas UTC, sin solapar con el deploy):
    ```
    17 4 * * * cd /home/ubuntu/GerarAI && RCLONE_REMOTE=r2:<tu-bucket-de-backups> ./scripts/backup.sh --stop-storage >> /var/log/cavaai-backup.log 2>&1
