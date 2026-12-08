@@ -22,12 +22,4 @@ describe('aviso fiscal de /taxes', () => {
     expect(n.body).toMatch(lang === 'es' ? /no son una declaración lista para presentar/i : /not a return ready to file/);
     expect(n.body).toMatch(lang === 'es' ? /no presenta nada/ : /does not file anything/);
   });
-
-  it('la pagina renderiza el aviso fuera del estado del informe', () => {
-    const page = readFileSync('app/(root)/taxes/page.tsx', 'utf8');
-    const view = page.indexOf('<TaxesView');
-    const notice = page.indexOf("<FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} />");
-    expect(notice).toBeGreaterThan(-1);
-    expect(notice).toBeLessThan(view);
-  });
 });

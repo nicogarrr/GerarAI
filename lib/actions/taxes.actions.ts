@@ -124,3 +124,26 @@ export async function saveTaxDeclarant(input: TaxDeclarantInput): Promise<TaxDec
         body: JSON.stringify(input),
     });
 }
+
+export type TaxAssistantStep = {
+    id: string;
+    status: 'ok' | 'atencion' | 'bloqueado' | 'desconocido' | 'pendiente';
+    detail: string;
+    count?: number;
+    categories?: string[];
+};
+
+export type TaxAssistant = {
+    fiscal_year: number;
+    overall: TaxAssistantStep['status'];
+    steps: TaxAssistantStep[];
+    disclaimer: string;
+};
+
+/** GET /api/taxes/assistant/{fiscal_year} — pasos de la renta (solo lectura) */
+export async function getTaxAssistant(fiscalYear: number): Promise<TaxAssistant> {
+    await requireAuthenticatedUser();
+    return researchRequest<TaxAssistant>(`/api/taxes/assistant/${assertYear(fiscalYear, 'fiscalYear')}`, {
+        cache: 'no-store',
+    });
+}

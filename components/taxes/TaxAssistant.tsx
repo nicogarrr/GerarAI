@@ -1,0 +1,72 @@
+import type { TaxAssistant as TaxAssistantData } from '@/lib/actions/taxes.actions';
+
+type T = (key: string, params?: Record<string, string | number>) => string;
+
+const STATUSES = ['ok', 'atencion', 'bloqueado', 'desconocido', 'pendiente'] as const;
+const STEP_IDS = [
+    'datos', 'informe_actualizado', 'tipos_de_cambio', 'casillas',
+    'revision_manual', 'tme_borrador', 'modelo_720',
+] as const;
+
+const TONE: Record<(typeof STATUSES)[number], string> = {
+    ok: 'border-emerald-500/40 text-emerald-300',
+    atencion: 'border-amber-500/40 text-amber-300',
+    bloqueado: 'border-red-500/40 text-red-300',
+    desconocido: 'border-gray-600 text-gray-300',
+    pendiente: 'border-sky-500/40 text-sky-300',
+};
+
+const isStatus = (value: unknown): value is (typeof STATUSES)[number] =>
+    typeof value === 'string' && (STATUSES as readonly string[]).includes(value);
+
+/**
+ * Pasos del asistente de la renta. Presentacional: no calcula nada. Un estado
+ * o paso desconocido para esta versión se muestra como «sin datos», nunca
+ * como correcto. `assistant = null` es «no disponible», no «todo en orden».
+ */
+export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistantData | null; t: T }) {
+    const header = (
+        <>
+            <h2 className="text-lg font-semibold tracking-tight text-gray-100">{t('taxes.assistant.title')}</h2>
+            <p className="mt-1 text-sm text-gray-400">{t('taxes.assistant.description')}</p>
+        </>
+    );
+    if (!assistant || !Array.isArray(assistant.steps)) {
+        return (
+            <section data-testid="tax-assistant" className="rounded-lg border border-gray-800 bg-surface-1 p-4">
+                {header}
+                <p role="status" className="mt-3 text-sm text-gray-300">{t('taxes.assistant.unavailable')}</p>
+            </section>
+        );
+    }
+    const overall = isStatus(assistant.overall) ? assistant.overall : 'desconocido';
+    return (
+        <section data-testid="tax-assistant" className="rounded-lg border border-gray-800 bg-surface-1 p-4">
+            {header}
+            <p className={`mt-3 inline-block rounded-full border px-3 py-1 text-xs font-semibold ${TONE[overall]}`}>
+                {t(`taxes.assistant.overall.${overall}`)}
+            </p>
+            <ol className="mt-3 flex flex-col gap-2">
+                {assistant.steps.map((step) => {
+                    const known = (STEP_IDS as readonly string[]).includes(step.id);
+                    const status = isStatus(step.status) ? step.status : 'desconocido';
+                    return (
+                        <li key={step.id} data-step={step.id} data-status={status}
+                            className="flex flex-col gap-1 rounded-md border border-gray-800 px-3 py-2 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <p className="text-sm font-medium text-gray-100">
+                                    {known ? t(`taxes.assistant.steps.${step.id}`) : step.id}
+                                    {typeof step.count === 'number' ? ` (${step.count})` : ''}
+                                </p>
+                                <p className="text-xs text-gray-400">{step.detail}</p>
+                            </div>
+                            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${TONE[status]}`}>
+                                {t(`taxes.assistant.status.${status}`)}
+                            </span>
+                        </li>
+                    );
+                })}
+            </ol>
+        </section>
+    );
+}

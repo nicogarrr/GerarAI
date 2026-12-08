@@ -302,5 +302,33 @@
   "notice": {
     "title": "Indicative only, not tax advice",
     "body": "The amounts are a working draft computed from your imported data. They are not a return ready to file and not tax advice. Check them against the AEAT draft and, if in doubt, with a registered tax adviser. GerarAI does not file anything with the AEAT or act on your behalf."
+  },
+  "assistant": {
+    "title": "Tax return assistant",
+    "description": "Steps to prepare your return from the imported IBKR data. Read-only: it computes nothing new.",
+    "unavailable": "The assistant is not available right now. The report below is still valid.",
+    "overall": {
+      "ok": "All in order",
+      "atencion": "Some points need review",
+      "bloqueado": "Some steps are blocked",
+      "desconocido": "Not enough data to decide",
+      "pendiente": "Actions pending"
+    },
+    "status": {
+      "ok": "In order",
+      "atencion": "Review",
+      "bloqueado": "Blocked",
+      "desconocido": "No data",
+      "pendiente": "Pending"
+    },
+    "steps": {
+      "datos": "Imported data",
+      "informe_actualizado": "Report up to date",
+      "tipos_de_cambio": "Exchange rates",
+      "casillas": "Modelo 100 boxes",
+      "revision_manual": "Manual review",
+      "tme_borrador": "Average rate from the draft",
+      "modelo_720": "Modelo 720"
+    }
   }
 }
