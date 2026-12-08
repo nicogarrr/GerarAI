@@ -49,4 +49,9 @@ describe('TaxAssistant', () => {
     expect(item.getAttribute('data-status')).toBe('desconocido');
     expect(within(item).getByText('nuevo')).toBeTruthy();
   });
+
+  it('steps que no es lista cuenta como no disponible', () => {
+    render(<TaxAssistant assistant={{ ...DATA, steps: undefined } as unknown as Data} t={t} />);
+    expect(screen.getByRole('status').textContent).toBe('taxes.assistant.unavailable');
+  });
 });
