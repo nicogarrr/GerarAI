@@ -15,6 +15,7 @@ from app.models import BenchmarkPrice, Company, Document, FinancialFact, MarketP
 from app.models.entities import Base
 from app.services import wacc_input_service
 from app.services.beta_regression import (
+    _LOOKBACK_DAYS,
     BETA_REGRESSION_SOURCE_TYPE,
     regression_beta,
 )
@@ -191,6 +192,41 @@ def test_only_the_spy_series_counts(db):
     assert regression_beta(db, company, AS_OF) is None
 
 
+@pytest.mark.parametrize("bad", [None, Decimal("0"), Decimal("-1")])
+@pytest.mark.parametrize("table", ["asset", "benchmark"])
+def test_a_bad_last_close_in_either_series_breaks_the_252_pairs(db, table, bad):
+    # 253 cierres = exactamente 252 retornos; perder cualquiera deja 251: ausente.
+    company = _company(db)
+    days = _load(db, company, END, n=253)
+    model = MarketPrice if table == "asset" else BenchmarkPrice
+    where = (
+        (MarketPrice.company_id == company.id, MarketPrice.date == days[-1])
+        if table == "asset"
+        else (BenchmarkPrice.symbol == "SPY", BenchmarkPrice.date == days[-1])
+    )
+    row = db.scalar(select(model).where(*where))
+    row.adj_close = bad
+    db.commit()
+    assert regression_beta(db, company, AS_OF) is None
+
+
+def test_the_lookback_covers_252_sessions_with_us_market_holidays(db):
+    # 10 festivos NYSE al ano (ausentes en ambas series): 253 cierres abarcan
+    # mas dias naturales que 253 dias laborables y deben caber en _LOOKBACK_DAYS.
+    company = _company(db)
+    weekdays = _weekdays(END, 275)
+    holidays = set(weekdays[10::25][:10])
+    days = [d for d in weekdays if d not in holidays][-253:]
+    assert _LOOKBACK_DAYS - (END - days[0]).days >= 30  # margen para huecos de datos
+    market, asset = _series(days, 1.5)
+    for d, m, a in zip(days, market, asset, strict=True):
+        db.add(BenchmarkPrice(symbol="SPY", date=d, close=m, adj_close=m, source="yfinance"))
+        db.add(MarketPrice(company_id=company.id, date=d, close=a, adj_close=a, source="yfinance"))
+    db.commit()
+    out = regression_beta(db, company, AS_OF)
+    assert out is not None and out["sessions"] == 252
+
+
 # ---- integracion con WaccInputService.refresh ---------------------------------
 
 
@@ -234,6 +270,8 @@ def test_refresh_stores_a_labelled_regression_beta_when_yahoo_has_none(db, monke
     assert doc.source_type == BETA_REGRESSION_SOURCE_TYPE
     assert "no es la beta de Yahoo" in doc.metadata_["source"]
     assert doc.metadata_["sessions"] == 252 and doc.metadata_["benchmark"] == "SPY"
+    assert doc.metadata_["window_to"] == _recent_end().isoformat()
+    assert date.fromisoformat(doc.metadata_["window_from"]) < _recent_end()
     assert doc.id in result["source_document_ids"]
     assert "beta" not in result["missing"]
 
