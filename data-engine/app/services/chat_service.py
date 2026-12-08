@@ -2480,6 +2480,19 @@ class ChatService:
         if lab_answer is not None:
             lab_answer.context = context_echo
             return lab_answer
+        # Informe de renta guardado (/taxes): determinista sobre la tabla,
+        # sin LLM y sin recalcular cifras en el chat.
+        from app.services.brain_taxes_tool import answer_taxes_question
+
+        try:
+            taxes_answer = answer_taxes_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain taxes tool failed", exc_info=True)
+            db.rollback()
+            taxes_answer = None
+        if taxes_answer is not None:
+            taxes_answer.context = context_echo
+            return taxes_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
