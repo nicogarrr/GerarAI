@@ -2229,11 +2229,16 @@ class ChatService:
         # fail-closed (sin empresa o sin serie sigue la ruta normal).
         from app.services.brain_technical_tools import answer_technical_question
 
-        technical_answer = answer_technical_question(
-            db,
-            question or "",
-            page_context.company if page_context is not None else None,
-        )
+        try:
+            technical_answer = answer_technical_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain technical tool failed", exc_info=True)
+            db.rollback()
+            technical_answer = None
         if technical_answer is not None:
             technical_answer.context = context_echo
             return technical_answer

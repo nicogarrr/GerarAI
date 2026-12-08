@@ -97,3 +97,21 @@ def test_pregunta_tecnica_usa_la_empresa_de_la_pagina(db):
     assert response.llm_trace["path"] == "technical"
     assert "ASTS" in response.answer
     assert response.context["ticker"] == "ASTS"
+
+
+def test_herramienta_tecnica_rota_no_rompe_el_chat(db, monkeypatch):
+    from app.services import brain_technical_tools
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("herramienta rota")
+
+    monkeypatch.setattr(brain_technical_tools, "answer_technical_question", _boom)
+    rollbacks = []
+    monkeypatch.setattr(db, "rollback", lambda: rollbacks.append(1))
+    response = asyncio.run(
+        ChatService(_LLMCaido()).answer(db, NICO_QUESTION, "portfolio", None, use_jev=False)
+    )
+    assert response is not None
+    assert response.llm_trace.get("path") != "technical"
+    assert "lectura técnica al cierre del" not in response.answer
+    assert rollbacks == [1]  # la sesión queda limpia tras el fallo
