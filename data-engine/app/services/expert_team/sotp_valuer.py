@@ -593,7 +593,8 @@ def _capm_cost_of_equity(db: Session, company: Company, *, today: date | None = 
     """Ke CAPM de hechos propios, con los mismos gates que el WACC estándar.
 
     Cada insumo: del tenant de la sesión, con fecha en su periodo, no posterior a ``today`` (sin lookahead) ni
-    de más de ``CAPM_INPUT_MAX_AGE_DAYS``. La beta pasa por el rango plausible del WACC (0,2-3,0): fuera de él
+    de más de ``CAPM_INPUT_MAX_AGE_DAYS``. Si existen filas de prima país pero ninguna vigente, no hay Ke
+    (el 0 declarado solo aplica cuando no existe NINGUN hecho de prima país). La beta pasa por el rango plausible del WACC (0,2-3,0): fuera de él
     no se recorta, el Ke queda ausente. La banda 3-40 % del resultado se mantiene tal cual.
     """
     from decimal import Decimal
@@ -615,12 +616,15 @@ def _capm_cost_of_equity(db: Session, company: Company, *, today: date | None = 
         ).all()
         for row in rows:
             when = _capm_period_date(row.period)
-            if row.value is None or when is None or when > today:
-                continue
-            if (today - when).days > CAPM_INPUT_MAX_AGE_DAYS:
-                break
-            values[metric], dates[metric] = float(row.value), when
+            if when is None or when > today:
+                continue  # sin fecha o posterior a today (lookahead): no es el dato vigente
+            # La fila datada mas reciente decide, como antes: valor None o vieja = insumo ausente.
+            if row.value is not None and (today - when).days <= CAPM_INPUT_MAX_AGE_DAYS:
+                values[metric], dates[metric] = float(row.value), when
             break
+        if metric == "country_risk_premium" and rows and metric not in values:
+            # Hay prima pais pero ninguna vigente: ausente (N/D), nunca 0 en silencio, que bajaria el Ke.
+            return None
     if not all(k in values for k in ("risk_free_rate", "beta", "equity_risk_premium")):
         return None
     if not _beta_is_plausible(Decimal(str(values["beta"]))):

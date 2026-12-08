@@ -134,3 +134,34 @@ def test_a_ke_outside_the_sanity_band_gives_none(db, rf, erp):
     company = _company(db)
     _inputs(db, company, rf=rf, erp=erp, crp=0.0)
     assert svc._capm_cost_of_equity(db, company, today=TODAY) is None
+
+
+@pytest.mark.parametrize("period", ["2025-07-01:Q3", "2027-01-01:Q1", "FY"])
+def test_a_country_premium_that_is_stale_future_or_undated_gives_no_ke_not_zero(db, period):
+    # main daria Ke = 4% + 1.5*5% + 10% = 21.5%; poner 0 en silencio lo bajaria a 11.5%.
+    company = _company(db)
+    _inputs(db, company, crp=None)
+    _fact(db, company, "country_risk_premium", 0.10, period)
+    assert svc._capm_cost_of_equity(db, company, today=TODAY) is None
+
+
+def test_a_current_country_premium_is_used_even_with_an_older_stale_one(db):
+    company = _company(db)
+    _inputs(db, company, crp=None)
+    _fact(db, company, "country_risk_premium", 0.10, "2025-01-01:Q1")
+    _fact(db, company, "country_risk_premium", 0.02, "2026-11-01:Q4")
+    rate, _ = svc._capm_cost_of_equity(db, company, today=TODAY)
+    assert rate == pytest.approx(0.04 + 1.5 * 0.05 + 0.02)
+
+
+def test_the_most_recent_dated_row_decides_and_an_older_one_is_not_used_as_fallback(db):
+    # La fila datada mas reciente manda: si es vieja (>400 d) el insumo falta, aunque haya
+    # una anterior; no se salta hacia atras buscando otra.
+    company = _company(db)
+    _inputs(db, company)
+    for metric, value in (("beta", 1.5),):
+        _fact(db, company, metric, value, "2025-06-01:Q2")
+    # fila reciente valida + fila vieja distinta: manda la reciente
+    _fact(db, company, "beta", 3.0, "2024-01-01:Q1")
+    rate, _ = svc._capm_cost_of_equity(db, company, today=TODAY)
+    assert rate == pytest.approx(0.125)
