@@ -6,9 +6,12 @@ Movers y la watchlist) y los indicadores de ``technical_indicators``.
 
 Veracidad:
 
-- Tono descriptivo con evidencia y zonas: se enumeran los datos (precio
-  frente a medias, RSI con su zona, MACD, rango, retornos, volumen) y la
-  etiqueta la pone quien pregunta. Nunca una recomendación de inversión.
+- Veredicto medido, no relleno: alcista/bajista/neutral con nota técnica
+  0-10 sobre las señales con datos (contraída hacia 5 cuando faltan) y
+  confianza por cobertura. La evidencia se cita con cifras (precio frente
+  a medias, RSI con su zona, MACD, rango, retornos, volumen). La nota de
+  resultados y la nota de inversión a precio actual no salen del gráfico:
+  se declara que piden fundamentales y valoración en vez de inventarlas.
 - Cada hueco se declara: si no llegan las sesiones para la SMA200, la
   respuesta lo dice con el número que hay y el que hace falta; si la fuente
   no da volumen, lo dice. Nada de valores de relleno.
@@ -172,7 +175,11 @@ def _technical_score(snapshot: TechnicalSnapshot) -> tuple[int, int]:
         if value is None or value <= 0:
             continue
         available += 1
-        points += 1 if snapshot.last_series_value >= value else -1
+        if snapshot.last_series_value > value:
+            points += 1
+        elif snapshot.last_series_value < value:
+            points -= 1
+        # En empate exacto la media no dice nada: vota 0.
     if snapshot.rsi is not None:
         available += 1
         if snapshot.rsi >= 60:
