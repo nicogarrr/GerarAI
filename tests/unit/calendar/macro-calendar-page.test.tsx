@@ -19,6 +19,7 @@ const getCensusIndicators = vi.fn();
 const getTreasuryIndicators = vi.fn();
 const getSofrIndicators = vi.fn();
 const getWorldBankIndicators = vi.fn();
+const getOecdIndicators = vi.fn();
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
@@ -30,6 +31,7 @@ vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getTreasuryIndicators: (...a: unknown[]) => getTreasuryIndicators(...a),
     getSofrIndicators: (...a: unknown[]) => getSofrIndicators(...a),
     getWorldBankIndicators: (...a: unknown[]) => getWorldBankIndicators(...a),
+    getOecdIndicators: (...a: unknown[]) => getOecdIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -69,6 +71,8 @@ beforeEach(() => {
     getSofrIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', aviso_dtcc: '', indicators: [] });
     getWorldBankIndicators.mockReset();
     getWorldBankIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
+    getOecdIndicators.mockReset();
+    getOecdIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
     getEightKDigest.mockResolvedValue(digestOk());
 });

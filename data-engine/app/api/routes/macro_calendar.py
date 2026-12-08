@@ -17,6 +17,7 @@ from app.services import (
     ecb_macro_service,
     eurostat_macro_service,
     macro_calendar_service,
+    oecd_macro_service,
     sofr_macro_service,
     treasury_macro_service,
     worldbank_macro_service,
@@ -79,6 +80,12 @@ async def census_indicators() -> dict:
 async def sofr_indicators() -> dict:
     """SOFR y medias SOFR (30/90/180 días) del NY Fed con fuente, fecha y atribución; N/D con aviso."""
     return await sofr_macro_service.get_sofr_indicators()
+
+
+@router.get("/oecd")
+async def oecd_indicators() -> dict:
+    """Tasa de paro armonizada de la OCDE con fuente, mes y cita exigida; N/D con aviso."""
+    return await oecd_macro_service.get_oecd_indicators()
 
 
 @router.get("/worldbank")

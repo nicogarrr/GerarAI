@@ -328,6 +328,14 @@
     "wbUnitUsd": "USD corrientes",
     "wbUnitPctPib": "% del PIB",
     "wbUnitPct": "% anual",
-    "wbUnitHab": "habitantes"
+    "wbUnitHab": "habitantes",
+    "oecdTitle": "OCDE: tasa de paro armonizada",
+    "oecdNote": "Tasa de paro mensual desestacionalizada (15+ años, ambos sexos) publicada por la OCDE, comparable entre países. Cada país publica a su ritmo; si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "oecdSource": "Fuente: OCDE (SDMX)",
+    "oecdPeriod": "Dato de {period}",
+    "oecdUnit": "% de la población activa",
+    "oecdUnavailable": "Sin datos de la OCDE ahora mismo. No se muestra ninguna cifra.",
+    "oecdNoValue": "La OCDE no publica este dato ahora mismo. No se muestra ninguna cifra.",
+    "oecdStale": "Dato desfasado: el último dato publicado es de {period}."
   }
 }

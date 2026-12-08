@@ -223,6 +223,11 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "oecd": DataSourceStatus(
+                name="Tasa de paro armonizada (OCDE)",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "ecb_data": DataSourceStatus(
                 name="BCE (Data Portal)",
                 is_primary=True,

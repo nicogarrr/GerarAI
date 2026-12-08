@@ -1,0 +1,62 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
+
+import { OecdSection } from '@/components/calendar/OecdIndicators';
+import type { OecdIndicator, OecdIndicatorsResult } from '@/lib/actions/macro-calendar.actions';
+import { t } from '@/lib/i18n/t';
+
+// Cita exigida por los términos de la OCDE (backend, oecd_macro_service.cita).
+const CITA = 'OECD (2026), Monthly unemployment rates (OECD.SDD.TPS, DSD_LFS@DF_IALFS_UNE_M), https://sdmx.oecd.org/public/rest/v1/data/OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M (consultado el 2026-12-08).';
+const base = {
+    fuente: 'OCDE (SDMX)',
+    fuente_url: 'https://data-explorer.oecd.org/',
+    territorio: 'España',
+    actualizado: '2026-10',
+    unidad: '% de la población activa',
+    aviso: null,
+};
+const paro = (id: string, over: Partial<OecdIndicator> = {}): OecdIndicator => ({
+    ...base, id, nombre: 'x', valor: 10.3, periodo: '2026-10', periodo_texto: 'x', estado: 'ok', ...over,
+});
+const data = (...indicators: OecdIndicator[]): OecdIndicatorsResult => ({ status: 'ok', atribucion: CITA, indicators });
+const view = (d: OecdIndicatorsResult | null) =>
+    render(<OecdSection data={d}
+        formatValue={(v) => v.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 6 })} />);
+
+describe('OecdSection', () => {
+    it('país, cifra con decimales publicados, mes y unidad', () => {
+        const { container } = view(data(paro('oecd_paro_esp'), paro('oecd_paro_mex', { territorio: 'México', valor: 2.894772 })));
+        expect(screen.getByText('España')).toBeInTheDocument();
+        expect(screen.getByText('10,3 %')).toBeInTheDocument();
+        // Los decimales publicados no se redondean de más: 2,894772 entero.
+        expect(screen.getByText('2,894772 %')).toBeInTheDocument();
+        expect(container.textContent).toContain('Dato de 2026-10');
+        expect(container.textContent).toContain('% de la población activa');
+    });
+    it('muestra la cita exigida por la OCDE y la fuente', () => {
+        view(data(paro('oecd_paro_esp')));
+        expect(screen.getByText(CITA)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Fuente: OCDE (SDMX)' })).toHaveAttribute('href', base.fuente_url);
+    });
+    it('sin valor: avisa y no inventa cifra', () => {
+        view(data(paro('oecd_paro_esp', { valor: null, periodo: null, estado: 'sin_datos', aviso: 'x' })));
+        expect(screen.queryByText('10,3 %')).toBeNull();
+        expect(screen.getByText(t('calendar.macro.oecdNoValue'))).toBeInTheDocument();
+    });
+    it('payload incoherente (cifra con estado sin_datos): nunca se muestra la cifra', () => {
+        view(data(paro('oecd_paro_esp', { valor: 9, estado: 'sin_datos', aviso: 'x' })));
+        expect(screen.queryByText('9 %')).toBeNull();
+        expect(screen.getByText(t('calendar.macro.oecdNoValue'))).toBeInTheDocument();
+    });
+    it('desfasado: muestra la cifra con aviso ámbar', () => {
+        view(data(paro('oecd_paro_esp', { estado: 'desfasado', periodo: '2026-05', aviso: 'x' })));
+        expect(screen.getByText('10,3 %')).toBeInTheDocument();
+        expect(screen.getByRole('status').textContent).toContain('desfasado');
+    });
+    it('backend caído (data null): bloque en no_disponible sin romper la página', () => {
+        view(null);
+        expect(screen.getByText(t('calendar.macro.oecdUnavailable'))).toBeInTheDocument();
+    });
+});
