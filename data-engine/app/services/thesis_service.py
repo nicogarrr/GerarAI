@@ -1533,18 +1533,12 @@ class ThesisService:
         thesis_markdown += self._expert_inputs_markdown(expert_inputs)
         # Contexto macro oficial (fuentes registradas): sección determinista
         # y de solo lectura, con fuente y periodo por cifra; ningún número
-        # del modelo la lee. Fail-closed: sin fuentes disponibles la sección
-        # lo declara en una línea, no se omite en silencio.
-        try:
-            from app.services.async_bridge import run_from_any_context
-            from app.services.macro_evidence import build_macro_evidence_pack, macro_markdown
+        # del modelo la lee. Fail-closed (macro_section_markdown_safe): sin
+        # fuentes disponibles la sección lo declara en una línea, no se omite
+        # en silencio, y una excepción nunca rompe la tesis.
+        from app.services.macro_evidence import macro_section_markdown_safe
 
-            thesis_markdown += macro_markdown(run_from_any_context(build_macro_evidence_pack()))
-        except Exception:  # noqa: BLE001 - el contexto nunca rompe la tesis
-            logger.warning("macro evidence section failed", exc_info=True)
-            from app.services.macro_evidence import NO_DATA_NOTE_ES
-
-            thesis_markdown += f"\n\n## Contexto macro oficial\n\n{NO_DATA_NOTE_ES}\n"
+        thesis_markdown += macro_section_markdown_safe()
         thesis_markdown += salvedad_tail
 
         def _dec(value) -> Decimal | None:

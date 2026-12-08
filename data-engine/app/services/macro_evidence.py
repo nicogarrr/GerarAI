@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any
 
 from app.services.macro_source_registry import (
@@ -44,12 +45,21 @@ NO_DATA_NOTE_ES = "Contexto macro oficial no disponible ahora mismo: ninguna fue
 NO_LIVE_NOTE_ES = "Las fuentes macro en vivo no se consultan en este entorno (APP_ENV=test)."
 
 
-async def _fetch(spec: MacroSourceSpec) -> dict | None:
+async def _call_fetcher(fetcher) -> dict | None:
     try:
-        return await asyncio.wait_for(resolve_fetcher(spec)(), timeout=_MACRO_TIMEOUT_SECONDS)
+        return await asyncio.wait_for(fetcher(), timeout=_MACRO_TIMEOUT_SECONDS)
     except Exception:  # noqa: BLE001 - una fuente caída no rompe el pack
-        logger.warning("macro evidence: fuente %s fallo", spec.id, exc_info=True)
+        logger.warning("macro evidence: una fuente fallo", exc_info=True)
         return None
+
+
+#: Caché negativa corta del camino en vivo: con las fuentes caídas, cada
+#: lector (GET /market/regime, memo de tesis) esperaría el timeout de 8 s.
+#: Se cachea solo el pack agregado ``unavailable`` durante un minuto y solo
+#: mientras los fetchers sean los mismos objetos (en prod son funciones de
+#: módulo estables; en tests, dobles nuevos por test -> nunca hay contagio).
+_NEGATIVE_CACHE_TTL_SECONDS = 60.0
+_negative_cache: tuple[float, tuple, dict[str, Any]] | None = None
 
 
 async def build_macro_evidence_pack(
@@ -61,12 +71,18 @@ async def build_macro_evidence_pack(
     misma guarda que brain_live_tools): el pack se declara unavailable con
     el motivo, y los tests inyectan las fuentes por ``sources``.
     """
+    global _negative_cache
     from app.services.brain_live_tools import _live_calls_allowed
 
     specs = sources if sources is not None else MACRO_SOURCES
     if sources is None and not _live_calls_allowed():
         return {"status": "unavailable", "sources": [], "aviso": NO_LIVE_NOTE_ES, "disclaimer": DISCLAIMER}
-    payloads = await asyncio.gather(*(_fetch(s) for s in specs))
+    fetchers = tuple(resolve_fetcher(s) for s in specs)
+    if sources is None and _negative_cache is not None:
+        expires_at, cached_fetchers, cached_pack = _negative_cache
+        if time.monotonic() < expires_at and cached_fetchers == fetchers:
+            return cached_pack
+    payloads = await asyncio.gather(*(_call_fetcher(f) for f in fetchers))
     blocks = []
     for spec, payload in zip(specs, payloads):
         if payload is None:
@@ -94,7 +110,30 @@ async def build_macro_evidence_pack(
         status = "partial"
     else:
         status = "ok"
-    return {"status": status, "sources": blocks, "disclaimer": DISCLAIMER}
+    pack = {"status": status, "sources": blocks, "disclaimer": DISCLAIMER}
+    if sources is None:
+        _negative_cache = (
+            (time.monotonic() + _NEGATIVE_CACHE_TTL_SECONDS, fetchers, pack)
+            if status == "unavailable"
+            else None
+        )
+    return pack
+
+
+def macro_section_markdown_safe() -> str:
+    """Sección de contexto macro para el memo de tesis, fail-closed.
+
+    Nunca propaga una excepción: si las fuentes o el propio pack fallan,
+    la sección lo declara en una línea (avisar en vez de ocultar) y la
+    tesis se genera igual.
+    """
+    try:
+        from app.services.async_bridge import run_from_any_context
+
+        return macro_markdown(run_from_any_context(build_macro_evidence_pack()))
+    except Exception:  # noqa: BLE001 - el contexto nunca rompe la tesis
+        logger.warning("macro evidence section failed", exc_info=True)
+        return f"\n\n## Contexto macro oficial\n\n{NO_DATA_NOTE_ES}\n"
 
 
 def macro_context_block(pack: dict[str, Any]) -> dict[str, Any]:
