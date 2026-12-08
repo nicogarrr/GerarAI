@@ -124,3 +124,14 @@ def test_other_tenant_never_sees_personal_tenant_snapshot(db):
 def test_no_snapshot_says_provider_not_checked(db):
     _co(db)
     assert "No he consultado el proveedor en directo" in ask(db).answer
+
+
+def test_routing_notas_vs_consenso(db):
+    """«Qué dicen los analistas» (notas de firma) va al tool de notas; «consenso
+    de analistas» (recuentos guardados) va al tool de consenso. Sin mezclas."""
+    _co(db)
+    r_notes = ask(db, "¿qué dicen los analistas de ASTS?")
+    assert r_notes.llm_trace["path"] == "analyst_notes"
+    r_consensus = ask(db)
+    assert r_consensus.llm_trace["path"] == "company_consensus"
+    assert "nota de analista" not in r_consensus.answer
