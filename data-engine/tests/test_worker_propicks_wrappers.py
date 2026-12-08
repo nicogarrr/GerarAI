@@ -109,3 +109,15 @@ def test_spy_daily_ok_y_error(env, monkeypatch):
 
     assert out["status"] == "error"
     assert env.rolled == [env.db]
+
+
+def test_benchmark_etfs_ok_y_error(env, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.benchmark_etf_ingest.ingest_benchmark_series",
+        lambda db, tenant_id: {"status": "ok", "series": [], "errors": []},
+    )
+
+    out = worker.ingest_benchmark_etfs.fn(tenant_id=1, user_id="u")
+
+    assert out == {"actor": "ingest_benchmark_etfs", "status": "ok", "series": [], "errors": []}
+    env.db.close.assert_called_once_with()

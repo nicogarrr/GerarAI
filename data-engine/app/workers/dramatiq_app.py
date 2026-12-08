@@ -3183,6 +3183,31 @@ def ingest_spy_daily(
         db.close()
 
 
+@dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name=COMPUTED_QUEUE_NAME)
+def ingest_benchmark_etfs(
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """ETFs del Strategy Lab (Tiingo BYOK) y T-bill DTB3 (FRED) en benchmark_prices.
+
+    Sin cron ni flag: solo corre si alguien lo encola. Uso personal.
+    """
+    from app.services.benchmark_etf_ingest import ingest_benchmark_series
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("ingest_benchmark_etfs", exc, tenant_id=tenant_id)
+    try:
+        assert tenant_id is not None
+        return {"actor": "ingest_benchmark_etfs", **ingest_benchmark_series(db, tenant_id)}
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("ingest_benchmark_etfs", exc, tenant_id=tenant_id)
+    finally:
+        db.close()
+
+
 def _official_close_session_key() -> str:
     """Last completed US session, never today's still-open session."""
     from datetime import UTC, datetime

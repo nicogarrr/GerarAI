@@ -86,6 +86,18 @@ DATA_PROVIDER_CATALOG: dict[str, DataProviderSpec] = {
             " a otros usuarios."
         ),
     ),
+    "tiingo": DataProviderSpec(
+        "tiingo",
+        "Tiingo (precios EOD ajustados)",
+        "https://api.tiingo.com",
+        "token",
+        "query",
+        license_note=(
+            "El plan Starter gratis de Tiingo es solo para uso personal o"
+            " interno: los datos que traiga tu clave se usan solo en tu"
+            " espacio y nunca se sirven a otros usuarios."
+        ),
+    ),
     "alpha_vantage": DataProviderSpec(
         "alpha_vantage",
         "Alpha Vantage",
