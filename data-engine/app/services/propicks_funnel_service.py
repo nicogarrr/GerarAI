@@ -732,4 +732,9 @@ def execute_run(db: Session, *, top_n: int = 20) -> ProPickRun:
         )
     db.commit()
     db.refresh(run)
+    # PR-I: resumen narrativo del run al RAG de conocimiento. El hook nunca
+    # rompe el funnel: cualquier fallo de exportación queda en su log.
+    from app.services.propicks_rag_export import export_hook
+
+    export_hook(db, run)
     return run
