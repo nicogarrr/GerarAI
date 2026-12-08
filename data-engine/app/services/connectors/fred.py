@@ -149,6 +149,12 @@ MACRO_SERIES: dict[str, str] = {
     "industrial_production": "INDPRO",
     "retail_sales": "RSAFS",
     "housing_starts": "HOUST",
+    # NFCI: indice semanal de condiciones financieras US (Chicago Fed),
+    # series NFCI en FRED [medido 2026-12-08 via fredgraph.csv: semanal en
+    # viernes, historico desde 1971-01-08]. Valores negativos frecuentes y
+    # validos: 0 = media historica; <0 = condiciones mas laxas que la media.
+    "nfci": "NFCI",
+    "financial_conditions": "NFCI",
 }
 
 

@@ -298,3 +298,32 @@ def test_free_data_snapshot_collects_both_sources(monkeypatch):
     assert snapshot["status"] == "ok"
     assert snapshot["recent_filings"][0]["form"] == "10-K"
     assert snapshot["macro"]["series_id"] == "CPIAUCSL"
+
+
+def test_fred_nfci_alias_resuelve_a_serie_chicago_fed():
+    # El alias nfci (y financial_conditions) debe resolver a la serie NFCI de
+    # FRED, no pasar como ID crudo ni dar ValueError.
+    assert fred_connector.resolve_series_id("nfci") == "NFCI"
+    assert fred_connector.resolve_series_id("financial_conditions") == "NFCI"
+
+
+def test_fred_nfci_valor_negativo_es_dato_real(monkeypatch):
+    # NFCI toma valores negativos validos (condiciones laxas): un negativo NO
+    # es "sin dato" y debe parsear como float con su signo.
+    monkeypatch.setenv("FRED_API_KEY", "test-key")
+    payload = {
+        "observations": [
+            {"date": "2026-11-27", "value": "-0.407"},
+            {"date": "2026-11-20", "value": "."},
+        ]
+    }
+
+    async def probe():
+        async def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=payload, request=request)
+
+        async with _client(handler) as client:
+            return await fred_connector.latest_observation("nfci", client=client)
+
+    latest = run_async(probe())
+    assert latest == {"series_id": "NFCI", "date": "2026-11-27", "value": -0.407}
