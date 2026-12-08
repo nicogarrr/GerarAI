@@ -12,6 +12,7 @@ import re
 from app.schemas import ChatResponse
 from app.services.options_education import Inputs as OptionInputs
 from app.services.options_education import european_greeks, european_price
+from app.services.options_mc import MAX_STEPS, MCResult, mc_asian, mc_barrier
 
 _ORDER_RE = re.compile(r"(?i)\b(?:compra|comprar|vende|vender|ejecuta|abre|abrir|buy|sell)\b")
 _OPTION_RE = re.compile(r"(?i)\b(?:opci[oó]n(?:es)?|calls?|puts?|griegas|greeks|black[\s-]?scholes)\b")
@@ -19,6 +20,15 @@ _CALC_RE = re.compile(
     r"(?i)\b(?:precio\s+te[oó]rico|valor\s+te[oó]rico|griegas|greeks|delta|gamma|theta|vega|"
     r"black[\s-]?scholes|calcula\w*|valora\w*|cu[aá]nto\s+vale)\b"
 )
+_ASIAN_RE = re.compile(r"(?i)\basi[aá]tic\w*|\basian\b")
+_BARRIER_RE = re.compile(r"(?i)\bbarrer\w*|\bbarrier\b|\bknock[\s-]?(?:in|out)\b|\b(?:up|down)[\s-]and[\s-](?:in|out)\b")
+_UP_RE = re.compile(r"(?i)\bup\b|barrera\s+(?:superior|alta)|\bpor\s+encima\b")
+_DOWN_RE = re.compile(r"(?i)\bdown\b|barrera\s+(?:inferior|baja)|\bpor\s+debajo\b")
+_KNOCK_IN_RE = re.compile(r"(?i)knock[\s-]?in\b|and[\s-]in\b|\bactivante\b|\bse\s+activa\b")
+_KNOCK_OUT_RE = re.compile(r"(?i)knock[\s-]?out\b|and[\s-]out\b|\bdesactivante\b|\bse\s+anula\b|\bse\s+desactiva\b")
+_STEPS_RE = re.compile(rf"(?i)\b(?:pasos|steps|observaciones|fixings)\s*(?:de|en|a|=|:)?\s*(\d+)\b(?!\s*[.,]\d)|\b(\d+)\s*(?:pasos|steps|observaciones|fixings)\b")
+MC_PATHS = 20_000
+MC_SEED = 12345
 # Numero sin separador de miles: «1.250,5» no casa y se pide de nuevo (ambiguo).
 MIN_LABELLED_INPUTS = 2
 MAX_VOL_PCT = 300.0
@@ -67,6 +77,82 @@ _FIELDS = (
 )
 
 
+_MC_WARNING = (
+    "Aviso: valoracion Monte Carlo educativa, no es un precio de mercado ni una recomendacion. Modelo GBM "
+    "neutral al riesgo con dividendo continuo; la monitorizacion es discreta, solo en los pasos indicados."
+)
+
+
+def _steps(question: str) -> list[int]:
+    return sorted({int(a or b) for a, b in _STEPS_RE.findall(question)})
+
+
+def _mc_answer(question, style, kinds, spot, strike, years, rate, div, vol) -> ChatResponse:
+    steps = _steps(question)
+    level: list[float] = []
+    direction = knock = None
+    barrier_checks: list[tuple[bool, str]] = []
+    if style == "barrier":
+        level = _find(question, r"barrera|barrier|nivel\s+de\s+barrera")
+        up, down = bool(_UP_RE.search(question)), bool(_DOWN_RE.search(question))
+        kin, kout = bool(_KNOCK_IN_RE.search(question)), bool(_KNOCK_OUT_RE.search(question))
+        direction = "up" if up and not down else "down" if down and not up else None
+        knock = "in" if kin and not kout else "out" if kout and not kin else None
+        barrier_checks = [
+            (len(level) == 1, "nivel de la barrera (precio)"),
+            (direction is not None, "direccion de la barrera (up o down)"),
+            (knock is not None, "tipo de barrera (knock-in o knock-out)"),
+        ]
+    checks = [
+        (len(kinds) == 1, "tipo de opcion (call o put)"),
+        (len(spot) == 1, _FIELDS[0]),
+        (len(strike) == 1, _FIELDS[1]),
+        (len(years) == 1, _FIELDS[2]),
+        (len(rate) == 1, _FIELDS[3]),
+        (len(div) == 1, _FIELDS[4]),
+        (len(vol) == 1, _FIELDS[5]),
+        *barrier_checks,
+        (len(steps) == 1, "numero de pasos de monitorizacion (por ejemplo 12 pasos)"),
+    ]
+    missing = [name for ok, name in checks if not ok]
+    if missing:
+        return _response(
+            ["Para la valoracion Monte Carlo necesito datos explicitos y no voy a suponer ninguno. Faltan o son "
+             "ambiguos:\n- " + "\n- ".join(missing), _MC_WARNING],
+            "options_mc_inputs_needed",
+        )
+    kind = next(iter(kinds))
+    try:
+        if years[0] <= 0:
+            raise ValueError("years")
+        inputs = OptionInputs(spot[0], strike[0], years[0], rate[0] / 100, div[0] / 100, vol[0] / 100, kind)
+        if style == "asian":
+            res: MCResult = mc_asian(inputs, steps=steps[0], paths=MC_PATHS, seed=MC_SEED)
+            name = "asiatica aritmetica (promedio discreto)"
+        else:
+            res = mc_barrier(inputs, barrier=level[0], barrier_type=direction, knock=knock,
+                             steps=steps[0], paths=MC_PATHS, seed=MC_SEED)
+            name = f"con barrera {direction} knock-{knock} a {_es(level[0], 2)}"
+    except ValueError:
+        return _response(
+            [f"Los datos indicados no son validos para esta valoracion (precios positivos, plazo mayor que 0, "
+             f"hasta {MAX_STEPS} pasos, la barrera up por encima del spot y la down por debajo).", _MC_WARNING],
+            "options_mc_invalid",
+        )
+    lines = [
+        f"{kind.capitalize()} {name}, spot {_es(inputs.spot, 2)}, strike {_es(inputs.strike, 2)}, plazo "
+        f"{_es(inputs.years)} años, tipo {_es(rate[0], 2)} %, dividendo {_es(div[0], 2)} %, volatilidad "
+        f"{_es(vol[0], 2)} %, {steps[0]} pasos.",
+        f"Valor Monte Carlo por accion: {_es(res.price)} (error estandar {_es(res.std_error)}; intervalo de "
+        f"confianza al 95 %: {_es(res.ci_low)} a {_es(res.ci_high)}).",
+        f"Simulacion: {res.paths:,} caminos con variables antiteticas y semilla {res.seed} (reproducible)."
+        .replace(",", "."),
+        res.notice,
+        _MC_WARNING,
+    ]
+    return _response(lines, "options_mc")
+
+
 def options_answer(question: str) -> ChatResponse | None:
     """None si no es una peticion de precio teorico/griegas de una opcion."""
     if _ORDER_RE.search(question) or not _OPTION_RE.search(question) or not _CALC_RE.search(question):
@@ -109,6 +195,16 @@ def options_answer(question: str) -> ChatResponse | None:
             ],
             "options_invalid",
         )
+    asian = bool(_ASIAN_RE.search(question))
+    barrier_q = bool(_BARRIER_RE.search(question))
+    if asian and barrier_q:
+        return _response(
+            ["Pides una opcion asiatica y con barrera a la vez: no valoro esa combinacion. Dime cual de las dos "
+             "quieres valorar.", _MC_WARNING],
+            "options_mc_ambiguous",
+        )
+    if asian or barrier_q:
+        return _mc_answer(question, "asian" if asian else "barrier", kinds, spot, strike, years, rate, div, vol)
     values = [
         (len(kinds) == 1, "tipo de opcion (call o put)"),
         (len(spot) == 1, _FIELDS[0]),
