@@ -49,7 +49,22 @@
     "metaDescription": "Crypto sentiment, once a clearly licensed source allows it.",
     "title": "Crypto",
     "intro": "Crypto sentiment. Every figure will carry its source and date; if a source does not allow its data to be shown, it is not shown.",
-    "unavailableTitle": "No crypto data yet",
-    "unavailableBody": "We are connecting a clearly licensed crypto sentiment source. Until a source allows its data to be shown, no figure is displayed."
+    "unavailableTitle": "No crypto market data yet",
+    "unavailableBody": "We do not show crypto prices or market caps for now.",
+    "fngTitle": "Crypto sentiment (Fear & Greed)",
+    "fngNote": "Daily index from alternative.me: 0 is extreme fear, 100 extreme greed. Missing or stale figures are flagged, never filled in.",
+    "fngName": "Fear & Greed Index (crypto)",
+    "fngUnit": "index from 0 (extreme fear) to 100 (extreme greed)",
+    "fngPeriod": "As of {date}",
+    "fngSource": "Source: alternative.me (Fear & Greed Index)",
+    "fngUnavailable": "No alternative.me data right now. No figure is shown.",
+    "fngNoValue": "alternative.me returns no index values. No figure is shown.",
+    "fngStale": "Stale data: the latest published value is from {date}.",
+    "fngClassExtremeFear": "Extreme fear",
+    "fngClassFear": "Fear",
+    "fngClassNeutral": "Neutral",
+    "fngClassGreed": "Greed",
+    "fngClassExtremeGreed": "Extreme greed",
+    "marketTitle": "Crypto market"
   }
 }

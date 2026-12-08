@@ -2,26 +2,58 @@
 // la cookie de locale vía next/headers; sin cookie el locale es «es».
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const getCriptoSentiment = vi.fn();
+vi.mock('@/lib/actions/cripto.actions', () => ({
+    getCriptoSentiment: (...a: unknown[]) => getCriptoSentiment(...a),
+}));
 
 import CriptoPage from '@/app/(root)/cripto/page';
 import { t } from '@/lib/i18n/t';
 
-describe('/cripto (pagina vacia, estado no_disponible)', () => {
-    it('muestra titulo, intro y el aviso de no disponible en español', async () => {
+const fngOk = (over: object = {}) => ({
+    status: 'ok',
+    indicators: [{
+        id: 'fng_cripto', nombre: 'x', unidad: 'x', fuente: 'alternative.me',
+        fuente_url: 'https://alternative.me/crypto/fear-and-greed-index/',
+        territorio: 'Global', actualizado: '2026-12-08', valor: 7,
+        periodo: '2026-12-08', periodo_texto: 'x', clasificacion: 'Extreme Fear',
+        estado: 'ok', aviso: null, ...over,
+    }],
+});
+
+beforeEach(() => {
+    getCriptoSentiment.mockReset();
+    getCriptoSentiment.mockResolvedValue({ status: 'unavailable', indicators: [] });
+});
+
+describe('/cripto con Fear & Greed', () => {
+    it('con dato: valor, clasificacion en español, fuente y fecha visibles', async () => {
+        getCriptoSentiment.mockResolvedValue(fngOk());
         const { container } = render(await CriptoPage());
         expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Cripto');
-        expect(screen.getByRole('status').textContent).toBe(t('markets.cripto.unavailableBody'));
-        expect(container.textContent).toContain(t('markets.cripto.unavailableTitle'));
-        expect(container.textContent).toContain(t('markets.cripto.intro'));
+        expect(screen.getByText('7')).toBeInTheDocument();
+        expect(screen.getByText('Miedo extremo')).toBeInTheDocument();
+        expect(container.textContent).toContain('índice de 0 (miedo extremo) a 100 (codicia extrema)');
+        const link = screen.getByRole('link', { name: 'Fuente: alternative.me (Fear & Greed Index)' });
+        expect(link).toHaveAttribute('href', 'https://alternative.me/crypto/fear-and-greed-index/');
     });
-    it('no muestra ninguna cifra ni precio inventado', async () => {
+    it('sin dato de sentimiento: avisa y no inventa cifra', async () => {
+        render(await CriptoPage());
+        expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
+        expect(screen.queryByRole('link', { name: /alternative.me/ })).toBeNull();
+    });
+    it('la accion falla (backend caido): seccion no_disponible, sin cifra', async () => {
+        getCriptoSentiment.mockRejectedValue(new Error('down'));
+        render(await CriptoPage());
+        expect(screen.getByText(t('markets.cripto.fngUnavailable'))).toBeInTheDocument();
+    });
+    it('el bloque de mercado sigue sin datos y sin cifras de mercado', async () => {
+        getCriptoSentiment.mockResolvedValue(fngOk());
         const { container } = render(await CriptoPage());
-        // Ni precios en $/€, ni porcentajes, ni capitalizaciones: la página
-        // vacía no lleva ningún número de mercado.
+        expect(screen.getByText(t('markets.cripto.unavailableTitle'))).toBeInTheDocument();
+        expect(screen.getByText(t('markets.cripto.unavailableBody'))).toBeInTheDocument();
         expect(container.textContent).not.toMatch(/[$€]\s?\d/);
-        expect(container.textContent).not.toMatch(/\d\s?%/);
-        expect(container.querySelector('table')).toBeNull();
-        expect(screen.queryByRole('list')).toBeNull();
     });
 });
