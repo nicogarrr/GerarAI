@@ -826,6 +826,40 @@ def _apply_thesis_consensus(valuation: dict, pipeline: dict | None) -> None:
     apply_consensus_sanity(valuation, sanity, enabled=True, block_publication=False)
 
 
+CONSENSUS_UNEXPLAINED_WARNING_SHARE = 0.75
+CONSENSUS_WARNING_CODE = "consenso_fuera_de_rango_sin_conciliar"
+
+
+def _apply_consensus_warning(valuation: dict, check: dict) -> None:
+    """Aviso visible (no bloqueo) si el valor cae fuera del rango de objetivos del
+    consenso y la conciliacion deja sin explicar mas del 75 % de la diferencia.
+
+    Criterio de Nico: avisar, no esconder. Cifras y elegibilidad del motor intactas."""
+    if check.get("status") != "revisar" or check.get("outside_target_range") is not True:
+        return
+    share = check.get("residual_share")
+    if isinstance(share, bool) or not isinstance(share, int | float):
+        return
+    if share <= CONSENSUS_UNEXPLAINED_WARNING_SHARE:
+        return
+    consensus = check.get("consensus") or {}
+    mean = consensus.get("mean") if consensus.get("mean") is not None else consensus.get("median")
+    check["warning"] = {
+        "code": CONSENSUS_WARNING_CODE,
+        "our_value": check.get("our_value"),
+        "consensus": mean,
+        "gap_pct": check.get("gap_pct"),
+        "target_low": check.get("target_low"),
+        "target_high": check.get("target_high"),
+        "residual_share": share,
+        "blocks_publication": False,
+    }
+    warnings = list(valuation.get("publication_warnings") or [])
+    if CONSENSUS_WARNING_CODE not in warnings:
+        warnings.append(CONSENSUS_WARNING_CODE)
+    valuation["publication_warnings"] = warnings
+
+
 def _apply_value_driver_warning(valuation: dict, check: dict) -> None:
     """Keep inventory diagnostics without changing the engine publication decision."""
     check["block_publication"] = False
@@ -1291,6 +1325,7 @@ class ThesisService:
             consensus_check = apply_consensus_control(
                 db, company, valuation, block_publication=False,
             )
+            _apply_consensus_warning(valuation, consensus_check)
         except Exception as exc:  # noqa: BLE001 - el control no rompe la tesis
             logger.warning(
                 "control de consenso omitido para %s: %s",
@@ -3681,6 +3716,20 @@ Fingerprint: el hash del conjunto de evidencia gobierna el versionado.
                         else ""
                     )
                 )
+        warning = data.get("warning")
+        if isinstance(warning, dict):
+            lines.insert(
+                3,
+                "**Aviso (no bloquea la publicación):** el valor de GerarAI "
+                f"({number_es(warning.get('our_value')) if warning.get('our_value') is not None else 'N/D'}) "
+                "está fuera del rango de objetivos de los analistas "
+                f"({number_es(warning.get('target_low')) if warning.get('target_low') is not None else 'N/D'} – "
+                f"{number_es(warning.get('target_high')) if warning.get('target_high') is not None else 'N/D'}) "
+                f"y el consenso (media {number_es(warning.get('consensus')) if warning.get('consensus') is not None else 'N/D'}) "
+                f"difiere {percent_es(warning.get('gap_pct')) if warning.get('gap_pct') is not None else 'N/D'}; "
+                f"la conciliación deja sin explicar el {percent_es(warning.get('residual_share'), 0)} de la diferencia.",
+            )
+            lines.insert(4, "")
         if data.get("status") == "revisar":
             lines.append(
                 "Aviso: revisar la diferencia dato a dato; "
