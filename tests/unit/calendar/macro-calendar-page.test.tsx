@@ -166,4 +166,18 @@ describe('página de calendario macro y 8-K', () => {
         const { container } = render(await MacroCalendarPage({ searchParams: params() }));
         expect(container.textContent).toContain('3,265 %');
     });
+
+    it('BCE: tope de 4 decimales y nota que lo dice (no promete cifra literal)', async () => {
+        getEcbIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'bono_aaa_10a', nombre: 'x', unidad: '%', fuente: 'BCE', fuente_url: 'https://data.ecb.europa.eu/x',
+                tipo: 'diaria', valor: 2.6346818, periodo: '2026-12-04', estado: 'ok', aviso: null,
+            }],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('2,6347 %');
+        expect(container.textContent).toContain('mostrados con hasta 4 decimales');
+        expect(container.textContent).not.toContain('tal como los publica el BCE');
+    });
 });
