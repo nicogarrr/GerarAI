@@ -232,7 +232,7 @@
     "eurostatPibUnit": "% sobre el trimestre anterior",
     "eurostatQuarter": "{quarter}.º trimestre de {year}",
     "ecbTitle": "Tipos y curva del euro",
-    "ecbNote": "Datos del Banco Central Europeo, tal como los publica. Si el BCE no publica una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "ecbNote": "Valores del Banco Central Europeo, mostrados con hasta 4 decimales. Si el BCE no publica una cifra o el dato está desfasado, se avisa y no se rellena.",
     "ecbSource": "Fuente: Banco Central Europeo",
     "ecbPeriodDay": "Dato del {date}",
     "ecbPeriodMonth": "Media de {period}",

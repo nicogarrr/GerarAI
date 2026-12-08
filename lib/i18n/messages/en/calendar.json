@@ -232,7 +232,7 @@
     "eurostatPibUnit": "% on the previous quarter",
     "eurostatQuarter": "Q{quarter} {year}",
     "ecbTitle": "Euro rates and yield curve",
-    "ecbNote": "European Central Bank data, as published. If the ECB does not publish a figure or the data is out of date, we say so and do not fill it in.",
+    "ecbNote": "European Central Bank values, shown with up to 4 decimals. If the ECB does not publish a figure or the data is out of date, we say so and do not fill it in.",
     "ecbSource": "Source: European Central Bank",
     "ecbPeriodDay": "Data for {date}",
     "ecbPeriodMonth": "Average for {period}",
