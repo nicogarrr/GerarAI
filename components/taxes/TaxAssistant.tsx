@@ -16,6 +16,35 @@ const TONE: Record<(typeof STATUSES)[number], string> = {
     pendiente: 'border-sky-500/40 text-sky-300',
 };
 
+/** Etiquetas con claves literales: así check-i18n ve que se usan. */
+function labels(t: T) {
+    return {
+        overall: {
+            ok: t('taxes.assistant.overall.ok'),
+            atencion: t('taxes.assistant.overall.atencion'),
+            bloqueado: t('taxes.assistant.overall.bloqueado'),
+            desconocido: t('taxes.assistant.overall.desconocido'),
+            pendiente: t('taxes.assistant.overall.pendiente'),
+        },
+        status: {
+            ok: t('taxes.assistant.status.ok'),
+            atencion: t('taxes.assistant.status.atencion'),
+            bloqueado: t('taxes.assistant.status.bloqueado'),
+            desconocido: t('taxes.assistant.status.desconocido'),
+            pendiente: t('taxes.assistant.status.pendiente'),
+        },
+        steps: {
+            datos: t('taxes.assistant.steps.datos'),
+            informe_actualizado: t('taxes.assistant.steps.informe_actualizado'),
+            tipos_de_cambio: t('taxes.assistant.steps.tipos_de_cambio'),
+            casillas: t('taxes.assistant.steps.casillas'),
+            revision_manual: t('taxes.assistant.steps.revision_manual'),
+            tme_borrador: t('taxes.assistant.steps.tme_borrador'),
+            modelo_720: t('taxes.assistant.steps.modelo_720'),
+        } as Record<(typeof STEP_IDS)[number], string>,
+    };
+}
+
 const isStatus = (value: unknown): value is (typeof STATUSES)[number] =>
     typeof value === 'string' && (STATUSES as readonly string[]).includes(value);
 
@@ -25,6 +54,7 @@ const isStatus = (value: unknown): value is (typeof STATUSES)[number] =>
  * como correcto. `assistant = null` es «no disponible», no «todo en orden».
  */
 export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistantData | null; t: T }) {
+    const L = labels(t);
     const header = (
         <>
             <h2 className="text-lg font-semibold tracking-tight text-gray-100">{t('taxes.assistant.title')}</h2>
@@ -44,7 +74,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
         <section data-testid="tax-assistant" className="rounded-lg border border-gray-800 bg-surface-1 p-4">
             {header}
             <p className={`mt-3 inline-block rounded-full border px-3 py-1 text-xs font-semibold ${TONE[overall]}`}>
-                {t(`taxes.assistant.overall.${overall}`)}
+                {L.overall[overall]}
             </p>
             <ol className="mt-3 flex flex-col gap-2">
                 {assistant.steps.map((step) => {
@@ -55,13 +85,13 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                             className="flex flex-col gap-1 rounded-md border border-gray-800 px-3 py-2 sm:flex-row sm:items-start sm:justify-between">
                             <div>
                                 <p className="text-sm font-medium text-gray-100">
-                                    {known ? t(`taxes.assistant.steps.${step.id}`) : step.id}
+                                    {known ? L.steps[step.id as (typeof STEP_IDS)[number]] : step.id}
                                     {typeof step.count === 'number' ? ` (${step.count})` : ''}
                                 </p>
                                 <p className="text-xs text-gray-400">{step.detail}</p>
                             </div>
                             <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${TONE[status]}`}>
-                                {t(`taxes.assistant.status.${status}`)}
+                                {L.status[status]}
                             </span>
                         </li>
                     );
