@@ -107,7 +107,7 @@ def test_cache_hit_relee_las_escaneadas_pendientes(monkeypatch):
     leida = {"company_number": "X2", "scanned": {"status": "ok"}}
     cacheado = {"status": "ok", "reason": "ok", "members": [pendiente, leida],
                 "requests_used": 3, "unverified": []}
-    clave = (ev.normalize_name("Cache Pendiente Ltd"), (), ())
+    clave = ("platform", ev.normalize_name("Cache Pendiente Ltd"), (), ())
     monkeypatch.setitem(ev._CACHE, clave, (time.monotonic(), cacheado))
     llamadas = []
     monkeypatch.setattr(ev, "attach_scanned_figures", llamadas.append)

@@ -265,7 +265,7 @@ def test_la_tesis_encola_la_consolidada_de_la_filial_con_su_nombre(monkeypatch):
     result = asyncio.run(ev.group_accounts(client, holding_name="Fairfax Financial Holdings Limited",
                                            hints=["Brit", "Allied World"], people=FFH_PEOPLE))
     sent = []
-    monkeypatch.setattr(ThesisEvidenceService, "_fetch_uk_group", lambda self, company, hints, people=None: result)
+    monkeypatch.setattr(ThesisEvidenceService, "_fetch_uk_group", lambda self, company, hints, people=None, db=None: result)
     monkeypatch.setattr(ev, "subsidiary_hints", lambda db, company, tenant: ["Brit"])
     monkeypatch.setattr("app.services.thesis_evidence_service.annual_report_has_text", lambda db, cid, url: False)
     import app.workers.dramatiq_app as actors

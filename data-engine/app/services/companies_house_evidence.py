@@ -488,11 +488,26 @@ _CACHE_LOCK = threading.Lock()
 
 def collect_group_accounts(holding_name: str, hints: list[str] | tuple[str, ...] = (), *,
                            client: CompaniesHouseClient | None = None,
-                           people: list[str] | tuple[str, ...] = ()) -> dict[str, Any] | None:
-    """Version sincrona (herramientas del SOTP). None si la funcion esta apagada (sin clave)."""
-    from app.services.connectors.companies_house import client_from_settings
+                           people: list[str] | tuple[str, ...] = (),
+                           db: Any = None, tenant: int | None = None) -> dict[str, Any] | None:
+    """Version sincrona (herramientas del SOTP). None si la funcion esta apagada (sin clave).
 
-    key = (normalize_name(holding_name), tuple(sorted({normalize_name(h) for h in hints if h})),
+    Con ``db``+``tenant`` resuelve la clave BYOK del tenant (pieza 6b): la
+    cache lleva el namespace de la clave usada para que los datos pagados
+    por la cuota de un tenant jamas se sirvan a otro. Sin ``db``,
+    comportamiento identico al anterior (clave global, namespace platform).
+    """
+    from app.services.connectors.companies_house import client_for_tenant, client_from_settings
+
+    namespace = "platform"
+    tenant_client: CompaniesHouseClient | None = None
+    if db is not None and client is None:
+        from app.services.tenant_provider_settings_service import resolve_provider_key
+
+        resolved_key, namespace = resolve_provider_key(db, tenant, "companies_house", None)
+        if resolved_key:
+            tenant_client = client_for_tenant(db, tenant)
+    key = (namespace, normalize_name(holding_name), tuple(sorted({normalize_name(h) for h in hints if h})),
            tuple(sorted({normalize_name(p) for p in people if p})))
     now = time.monotonic()
     with _CACHE_LOCK:
@@ -502,7 +517,7 @@ def collect_group_accounts(holding_name: str, hints: list[str] | tuple[str, ...]
             if (row.get("scanned") or {}).get("status") == "pending":
                 attach_scanned_figures(row)  # el worker pudo terminar la lectura OCR despues
         return hit[1]
-    ch = client or client_from_settings()
+    ch = client or tenant_client or client_from_settings()
     if ch is None:
         return None
 
@@ -511,6 +526,7 @@ def collect_group_accounts(holding_name: str, hints: list[str] | tuple[str, ...]
             return await group_accounts(ch, holding_name=holding_name, hints=list(hints), people=list(people))
         finally:
             if client is None:
+                # Cliente creado aqui (de plataforma o de tenant): se cierra.
                 await ch.aclose()
 
     result = _run_sync(run)

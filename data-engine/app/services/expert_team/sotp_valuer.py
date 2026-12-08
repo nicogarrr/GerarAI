@@ -1133,7 +1133,7 @@ def companies_house_tool(db: Session) -> ToolSpec:
             return []
         tenant = ctx.tenant_id if type(ctx.tenant_id) is int else None
         result = collect_group_accounts(company.name, subsidiary_hints(db, company, tenant),
-                                        people=holding_people(db, company))
+                                        people=holding_people(db, company), db=db, tenant=tenant)
         queue_scanned_reads(result, company.ticker)
         return companies_house_outputs(result)
 
