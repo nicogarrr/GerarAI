@@ -298,5 +298,9 @@
     "fiscalUnavailable": "Tax scenario unavailable",
     "methodTitle": "Method and sources",
     "backToTaxes": "Back to Taxes"
+  },
+  "notice": {
+    "title": "Indicative only, not tax advice",
+    "body": "The amounts are a working draft computed from your imported data. They are not a return ready to file and not tax advice. Check them against the AEAT draft and, if in doubt, with a registered tax adviser. GerarAI does not file anything with the AEAT or act on your behalf."
   }
 }

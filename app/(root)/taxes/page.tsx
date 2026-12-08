@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Receipt } from 'lucide-react';
+import FiscalNotice from '@/components/taxes/FiscalNotice';
 import TaxesView from '@/components/taxes/TaxesView';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getModelo720File, getModelo720Thresholds, getTaxHoldings, getTaxReport, type TaxRecord } from '@/lib/actions/taxes.actions';
@@ -123,6 +124,8 @@ export default async function TaxesPage({ searchParams }: PageProps) {
                     {t('taxes.header.yearBadge', { year: fiscalYear })}
                 </div>
             </header>
+
+            <FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} />
 
             <TaxesView initialHoldings={holdings} initialReport={report} initialThresholds720={thresholds720} initialFile720={file720} initialThresholds720Unavailable={thresholds720Unavailable} year={fiscalYear} userId={userId} />
         </main>
