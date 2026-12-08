@@ -1,0 +1,121 @@
+"""Validacion fuera de muestra del Laboratorio: walk-forward y holdout. Puro (sin BD ni red).
+
+* ``walk_forward_windows``: ventanas train/test sin solape; cada test empieza
+  justo donde acaba su train y los tests no se pisan entre si.
+* ``split_holdout``: reserva los ultimos ``HOLDOUT_SESSIONS`` para destaparlos UNA vez.
+* ``HoldoutLedger``: registro de destapados (en memoria; la persistencia en
+  servidor, no editable por el usuario, llega con la API).
+* ``walk_forward``: elige parametros SOLO con el tramo de entrenamiento, evalua
+  en el de prueba y une los tramos de prueba. Cuenta cada evaluacion hecha
+  (``pruebas``), que alimentara el contador de overfitting.
+
+Los umbrales son constantes declaradas, no calibradas con datos.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping, Sequence
+from statistics import pstdev
+
+from app.services.strategy_lab_engine import TRADING_DAYS
+
+HOLDOUT_SESSIONS = 504  # ~2 anos
+DEFAULT_TRAIN = 1260  # ~5 anos
+DEFAULT_TEST = 252  # ~1 ano
+GAP_WARN = 0.5  # brecha de Sharpe (anual) IS - OOS que dispara el aviso; sin calibrar
+MIN_SESSIONS = 20  # por debajo, el Sharpe de un tramo no se calcula
+
+Window = tuple[int, int, int, int]  # train_ini, train_fin (excl.) = test_ini, test_fin (excl.)
+Evaluate = Callable[[Mapping[str, object], int, int], Sequence[float]]
+
+
+class HoldoutAlreadyRevealed(Exception):
+    """El holdout de esa estrategia ya se destapo; no se vuelve a usar."""
+
+
+def annual_sharpe(returns: Sequence[float]) -> float | None:
+    """Sharpe anualizado (tipo 0). ``None`` con muestra corta o varianza nula; nunca 0."""
+    if len(returns) < MIN_SESSIONS:
+        return None
+    sd = pstdev(returns)
+    if sd <= 1e-12:
+        return None
+    return sum(returns) / len(returns) / sd * math.sqrt(TRADING_DAYS)
+
+
+def walk_forward_windows(n: int, *, train: int = DEFAULT_TRAIN, test: int = DEFAULT_TEST) -> list[Window]:
+    """Ventanas deslizantes de ``test`` sesiones: train=[a,b) y test=[b,b+test); avanza ``test``."""
+    if train < 1 or test < 1:
+        raise ValueError("train y test deben ser >= 1")
+    windows: list[Window] = []
+    start = 0
+    while start + train + test <= n:
+        windows.append((start, start + train, start + train, start + train + test))
+        start += test
+    return windows
+
+
+def split_holdout(n: int, holdout: int = HOLDOUT_SESSIONS) -> tuple[int, int]:
+    """(fin de exploracion, n): la exploracion usa [0, fin) y el holdout [fin, n)."""
+    if holdout < 1 or holdout >= n:
+        raise ValueError("El holdout debe tener al menos 1 sesion y dejar sesiones para explorar")
+    return n - holdout, n
+
+
+class HoldoutLedger:
+    """Un destapado por estrategia (clave estable: plantilla + parametros + version de datos)."""
+
+    def __init__(self) -> None:
+        self._revealed: set[str] = set()
+
+    def is_revealed(self, key: str) -> bool:
+        return key in self._revealed
+
+    def reveal(self, key: str) -> None:
+        if key in self._revealed:
+            raise HoldoutAlreadyRevealed(key)
+        self._revealed.add(key)
+
+
+def walk_forward(grid: Sequence[Mapping[str, object]], evaluate: Evaluate, n: int, *, train: int = DEFAULT_TRAIN,
+                 test: int = DEFAULT_TEST) -> dict:
+    """Optimiza en cada train, evalua en su test y une los tramos de prueba.
+
+    ``evaluate(params, ini, fin)`` devuelve los retornos diarios de [ini, fin).
+    """
+    if not grid:
+        raise ValueError("La rejilla de parametros no puede estar vacia")
+    windows = walk_forward_windows(n, train=train, test=test)
+    records: list[dict] = []
+    oos: list[float] = []
+    in_sample: list[float] = []
+    trials = 0
+    for t0, t1, s0, s1 in windows:
+        scored = []
+        for params in grid:
+            trials += 1
+            sharpe = annual_sharpe(evaluate(params, t0, t1))
+            if sharpe is not None:
+                scored.append((sharpe, params))
+        if not scored:
+            records.append({"train": [t0, t1], "test": [s0, s1], "parametros": None, "sharpe_train": None,
+                            "sharpe_test": None, "motivo": "ningun parametro con Sharpe calculable en el train"})
+            continue
+        best_sharpe, best = max(scored, key=lambda item: item[0])  # empate: el primero de la rejilla
+        trials += 1
+        returns = list(evaluate(best, s0, s1))
+        oos.extend(returns)
+        in_sample.append(best_sharpe)
+        records.append({"train": [t0, t1], "test": [s0, s1], "parametros": dict(best), "sharpe_train": best_sharpe,
+                        "sharpe_test": annual_sharpe(returns), "motivo": None})
+    sharpe_is = sum(in_sample) / len(in_sample) if in_sample else None
+    sharpe_oos = annual_sharpe(oos)
+    gap = sharpe_is - sharpe_oos if sharpe_is is not None and sharpe_oos is not None else None
+    avisos = ["Los umbrales de brecha son constantes sin calibrar con datos."]
+    if not windows:
+        avisos.append("Historia insuficiente para una ventana train + test.")
+    if gap is not None and gap > GAP_WARN:
+        avisos.append(f"Brecha grande entre Sharpe dentro y fuera de muestra ({gap:.2f}): posible sobreajuste.")
+    return {"ventanas": records, "n_ventanas": len(windows), "pruebas": trials, "sharpe_is": sharpe_is,
+            "sharpe_oos": sharpe_oos, "brecha": gap, "sesiones_oos": len(oos), "oos_retornos": oos,
+            "avisos": avisos}
