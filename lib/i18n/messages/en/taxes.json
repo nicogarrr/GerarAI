@@ -372,6 +372,22 @@
       "modelo_720_desconocido": "Not enough data to decide whether a category exceeds the Modelo 720 threshold.",
       "modelo_720_ok": "No evaluated category exceeds the Modelo 720 threshold.",
       "sin_operaciones": "No trades to evaluate yet."
+    },
+    "guide720": {
+      "title": "Modelo 720: what you should know",
+      "unknown": "Not enough data to tell whether you must file. \"Unknown\" does not mean \"no\".",
+      "over": "A category exceeds EUR 50,000: you may have to file.",
+      "window": "Filing window: {from} to {to}.",
+      "categories": "Affected categories: {list}.",
+      "sources": "Sources (AEAT)",
+      "p_threshold_per_category": "The EUR 50,000 threshold applies per category (securities, accounts, real estate), not to the account total.",
+      "p_custody_declared_by_user": "Only assets held abroad count. GerarAI does not assume your broker holds them outside Spain: you declare the custody.",
+      "p_deadline": "It is filed from 1 January to 31 March of the following year.",
+      "p_repeat_20k": "If you already filed, you only file again when a category rises by more than EUR 20,000 over your last filing.",
+      "p_modelo_721_not_evaluated": "If you hold crypto on platforms abroad, Modelo 721 may apply (joint EUR 50,000 threshold). GerarAI does not evaluate it.",
+      "c_valores": "securities",
+      "c_cuentas": "accounts",
+      "c_inmuebles": "real estate"
     }
   }
 }

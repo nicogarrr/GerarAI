@@ -111,4 +111,58 @@ describe('TaxAssistant', () => {
     const item = within(screen.getByTestId('review-queue')).getByRole('listitem');
     expect(item.textContent).toBe('taxes.assistant.queue.sources.ventasr');
   });
+
+  describe('aviso guiado 720', () => {
+    const tp = (key: string, vars?: Record<string, string | number>) => (vars ? `${key}${JSON.stringify(vars)}` : key);
+    const POINTS = ['threshold_per_category', 'custody_declared_by_user', 'deadline', 'repeat_20k', 'modelo_721_not_evaluated'];
+    const guide = (over = {}) => ({
+      status: 'atencion', threshold_eur: 50000, categories: ['valores'],
+      filing_window: { from: '2026-01-01', to: '2026-03-31' }, points: POINTS,
+      modelo_721: { evaluated: false, applies: null },
+      sources: ['https://sede.agenciatributaria.gob.es/a', 'https://sede.agenciatributaria.gob.es/b'], ...over,
+    });
+    const view = (g: unknown) => render(<TaxAssistant assistant={{ ...DATA, guide_720: g } as unknown as Data} t={tp} />);
+
+    it('atencion: pinta aviso, categorias, plazo, puntos y fuentes AEAT', () => {
+      view(guide());
+      const box = screen.getByTestId('guide-720');
+      expect(box.getAttribute('data-status')).toBe('atencion');
+      expect(within(box).getByText('taxes.assistant.guide720.over')).toBeTruthy();
+      expect(box.textContent).toContain('taxes.assistant.guide720.categories{"list":"taxes.assistant.guide720.c_valores"}');
+      expect(box.textContent).toContain('taxes.assistant.guide720.window{"from":"2026-01-01","to":"2026-03-31"}');
+      expect(Array.from(box.querySelectorAll('li')).map((li) => li.getAttribute('data-point'))).toEqual(POINTS);
+      const links = Array.from(box.querySelectorAll('a'));
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://sede.agenciatributaria.gob.es/a', 'https://sede.agenciatributaria.gob.es/b']);
+      expect(links.every((a) => a.getAttribute('rel') === 'noopener noreferrer' && a.getAttribute('target') === '_blank')).toBe(true);
+    });
+
+    it('desconocido: dice que no es un "no" y no afirma obligacion', () => {
+      view(guide({ status: 'desconocido', categories: [] }));
+      const box = screen.getByTestId('guide-720');
+      expect(within(box).getByText('taxes.assistant.guide720.unknown')).toBeTruthy();
+      expect(within(box).queryByText('taxes.assistant.guide720.over')).toBeNull();
+      expect(box.textContent).not.toContain('guide720.categories');
+    });
+
+    it.each([['null', null], ['ok', guide({ status: 'ok' })], ['estado raro', guide({ status: 'x' })], ['no objeto', 'texto']])(
+      '%s: no se pinta el aviso', (_n, g) => {
+        view(g);
+        expect(screen.queryByTestId('guide-720')).toBeNull();
+      },
+    );
+
+    it('tolera campos ausentes o mal formados sin romper ni inventar', () => {
+      view({ status: 'atencion', categories: 'x', points: ['desconocido', 3, 'deadline'], sources: ['http://evil.example/x', 'https://evil.example', 7], filing_window: { from: 1 } });
+      const box = screen.getByTestId('guide-720');
+      expect(Array.from(box.querySelectorAll('li')).map((li) => li.getAttribute('data-point'))).toEqual(['deadline']);
+      expect(box.querySelectorAll('a')).toHaveLength(0);
+      expect(box.textContent).not.toContain('guide720.window');
+      expect(box.textContent).not.toContain('guide720.categories');
+    });
+
+    it('categoria desconocida se muestra tal cual', () => {
+      view(guide({ categories: ['valores', 'raro'] }));
+      expect(screen.getByTestId('guide-720').textContent).toContain('c_valores, raro');
+    });
+  });
 });

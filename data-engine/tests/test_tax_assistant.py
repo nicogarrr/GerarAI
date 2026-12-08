@@ -364,3 +364,39 @@ def test_every_step_has_stable_code_and_degraded_steps_change_it():
     for step_id in ("tipos_de_cambio", "casillas", "revision_manual", "tme_borrador"):
         assert by[step_id]["code"] == "sin_operaciones"
     assert by["modelo_720"]["code"] == "modelo_720.ok"
+
+
+def test_guide_720_absent_when_ok():
+    r = build_assistant(2025, _good_report(), GOOD_720)
+    assert r["guide_720"] is None
+
+
+@pytest.mark.parametrize("thresholds,status", [
+    ({"categories": {"valores": {"exceeds": True}, "cuentas": {"exceeds": False}}}, "atencion"),
+    ({"categories": {"valores": {"exceeds": None}}}, "desconocido"),
+    (None, "desconocido"),
+    ({"categories": {}}, "desconocido"),
+])
+def test_guide_720_present_when_attention_or_unknown(thresholds, status):
+    g = build_assistant(2025, _good_report(), thresholds)["guide_720"]
+    assert g["status"] == status
+    assert g["threshold_eur"] == 50000
+    assert g["filing_window"] == {"from": "2026-01-01", "to": "2026-03-31"}
+    assert g["points"] == [
+        "threshold_per_category", "custody_declared_by_user", "deadline", "repeat_20k", "modelo_721_not_evaluated",
+    ]
+    assert g["modelo_721"] == {"evaluated": False, "applies": None}
+    assert len(g["sources"]) == 3 and all(u.startswith("https://sede.agenciatributaria.gob.es/") for u in g["sources"])
+
+
+def test_guide_720_lists_only_categories_of_the_step():
+    over = {"categories": {"valores": {"exceeds": True}, "cuentas": {"exceeds": False}}}
+    assert build_assistant(2025, _good_report(), over)["guide_720"]["categories"] == ["valores"]
+    unk = {"categories": {"cuentas": {"exceeds": None}, "valores": {"exceeds": False}}}
+    assert build_assistant(2025, _good_report(), unk)["guide_720"]["categories"] == ["cuentas"]
+    assert build_assistant(2025, _good_report(), None)["guide_720"]["categories"] == []
+
+
+def test_guide_720_window_follows_fiscal_year():
+    g = build_assistant(2023, _good_report(), None)["guide_720"]
+    assert g["filing_window"] == {"from": "2024-01-01", "to": "2024-03-31"}

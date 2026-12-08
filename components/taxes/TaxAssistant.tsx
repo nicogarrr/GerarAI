@@ -75,6 +75,22 @@ function labels(t: T) {
         } as Record<string, string>,
         queueTitle: t('taxes.assistant.queue.title'),
         queueEmpty: t('taxes.assistant.queue.empty'),
+        guideTitle: t('taxes.assistant.guide720.title'),
+        guideUnknown: t('taxes.assistant.guide720.unknown'),
+        guideOver: t('taxes.assistant.guide720.over'),
+        guideSources: t('taxes.assistant.guide720.sources'),
+        guidePoints: {
+            threshold_per_category: t('taxes.assistant.guide720.p_threshold_per_category'),
+            custody_declared_by_user: t('taxes.assistant.guide720.p_custody_declared_by_user'),
+            deadline: t('taxes.assistant.guide720.p_deadline'),
+            repeat_20k: t('taxes.assistant.guide720.p_repeat_20k'),
+            modelo_721_not_evaluated: t('taxes.assistant.guide720.p_modelo_721_not_evaluated'),
+        } as Record<string, string>,
+        guideCategories: {
+            valores: t('taxes.assistant.guide720.c_valores'),
+            cuentas: t('taxes.assistant.guide720.c_cuentas'),
+            inmuebles: t('taxes.assistant.guide720.c_inmuebles'),
+        } as Record<string, string>,
         queueNotEvaluated: t('taxes.assistant.queue.notEvaluated'),
         steps: {
             datos: t('taxes.assistant.steps.datos'),
@@ -115,6 +131,16 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
     const queueIsList = Array.isArray(assistant.review_queue);
     const queue = queueIsList ? assistant.review_queue ?? [] : [];
     const reviewOk = (assistant.steps ?? []).some((s) => s.id === 'revision_manual' && s.status === 'ok');
+    const guide = assistant.guide_720 && typeof assistant.guide_720 === 'object'
+        && (assistant.guide_720.status === 'atencion' || assistant.guide_720.status === 'desconocido')
+        ? assistant.guide_720 : null;
+    const guideCategories = Array.isArray(guide?.categories) ? guide.categories.filter((c) => typeof c === 'string') : [];
+    const guidePoints = (Array.isArray(guide?.points) ? guide.points : []).filter((c) => typeof c === 'string' && c in L.guidePoints);
+    const guideSources = (Array.isArray(guide?.sources) ? guide.sources : []).filter(
+        (u) => typeof u === 'string' && u.startsWith('https://sede.agenciatributaria.gob.es/'),
+    );
+    const win = guide?.filing_window;
+    const guideWindow = win && typeof win.from === 'string' && typeof win.to === 'string' ? { from: win.from, to: win.to } : null;
     const overall = isStatus(assistant.overall) ? assistant.overall : 'desconocido';
     return (
         <section data-testid="tax-assistant" className="rounded-lg border border-gray-800 bg-surface-1 p-4">
@@ -143,6 +169,33 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                     );
                 })}
             </ol>
+            {guide ? (
+                <div data-testid="guide-720" data-status={guide.status} className="mt-4 rounded-md border border-gray-800 px-3 py-2">
+                    <h3 className="text-sm font-semibold text-gray-100">{L.guideTitle}</h3>
+                    <p className="mt-1 text-xs text-gray-300">{guide.status === 'atencion' ? L.guideOver : L.guideUnknown}</p>
+                    {guideCategories.length > 0 ? (
+                        <p className="mt-1 text-xs text-gray-400">
+                            {t('taxes.assistant.guide720.categories', { list: guideCategories.map((c) => L.guideCategories[c] ?? c).join(', ') })}
+                        </p>
+                    ) : null}
+                    {guideWindow ? (
+                        <p className="mt-1 text-xs text-gray-400">{t('taxes.assistant.guide720.window', guideWindow)}</p>
+                    ) : null}
+                    <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs text-gray-400">
+                        {guidePoints.map((code) => (
+                            <li key={code} data-point={code}>{L.guidePoints[code]}</li>
+                        ))}
+                    </ul>
+                    {guideSources.length > 0 ? (
+                        <p className="mt-2 text-xs text-gray-500">
+                            {L.guideSources}:{' '}
+                            {guideSources.map((url, index) => (
+                                <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="underline">{index + 1}</a>
+                            ))}
+                        </p>
+                    ) : null}
+                </div>
+            ) : null}
             <h3 className="mt-4 text-sm font-semibold text-gray-100">{L.queueTitle}</h3>
             {queue.length === 0 ? (
                 <p className="mt-1 text-xs text-gray-400">{queueIsList && reviewOk ? L.queueEmpty : L.queueNotEvaluated}</p>

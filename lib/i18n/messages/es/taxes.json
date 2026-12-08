@@ -372,6 +372,22 @@
       "modelo_720_desconocido": "Faltan datos para decidir si alguna categoría supera el umbral del Modelo 720.",
       "modelo_720_ok": "Ninguna categoría evaluada supera el umbral del Modelo 720.",
       "sin_operaciones": "Sin operaciones que evaluar todavía."
+    },
+    "guide720": {
+      "title": "Modelo 720: qué debes saber",
+      "unknown": "No hay datos suficientes para saber si debes presentarlo. Un \"desconocido\" no es un \"no\".",
+      "over": "Alguna categoría supera 50.000 EUR: puede haber obligación de presentarlo.",
+      "window": "Plazo: del {from} al {to}.",
+      "categories": "Categorías afectadas: {list}.",
+      "sources": "Fuentes (AEAT)",
+      "p_threshold_per_category": "El umbral de 50.000 EUR se evalúa por categoría (valores, cuentas, inmuebles), no por el total de la cuenta.",
+      "p_custody_declared_by_user": "Solo cuenta lo depositado en el extranjero. GerarAI no da por hecho que tu bróker custodie fuera de España: la custodia la declaras tú.",
+      "p_deadline": "Se presenta del 1 de enero al 31 de marzo del año siguiente.",
+      "p_repeat_20k": "Si ya presentaste, solo repites cuando una categoría sube más de 20.000 EUR respecto a la última declaración.",
+      "p_modelo_721_not_evaluated": "Si tienes criptomonedas en plataformas del extranjero, puede aplicar el Modelo 721 (umbral conjunto de 50.000 EUR). GerarAI no lo evalúa.",
+      "c_valores": "valores",
+      "c_cuentas": "cuentas",
+      "c_inmuebles": "inmuebles"
     }
   }
 }

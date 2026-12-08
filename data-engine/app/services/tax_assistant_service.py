@@ -140,6 +140,42 @@ def _step_720(thresholds: dict | None) -> dict:
     return _step("modelo_720", OK, "Ninguna categoría evaluada supera el umbral del Modelo 720.")
 
 
+_GUIDE_720_SOURCES = (
+    "https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/modelo-720-decla_____sobre-bienes-derechos-extranjero_/plazos-presentacion.html",
+    "https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/modelo-720-decla_____sobre-bienes-derechos-extranjero_/preguntas-frecuentes/frecuencia-presentacion-declaracion.html",
+    "https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/modelo-721-decla-sobre-monedas-extranjero/preguntas-frecuentes-sobre-modelo-721/plazo-presentacion-modelo-721.html",
+)
+_GUIDE_720_POINTS = (
+    "threshold_per_category",
+    "custody_declared_by_user",
+    "deadline",
+    "repeat_20k",
+    "modelo_721_not_evaluated",
+)
+
+
+def _guide_720(fiscal_year: int, step: dict) -> dict | None:
+    """Aviso guiado del Modelo 720 (texto fijo, sin importes del usuario).
+
+    Solo si el chequeo pide atención o no puede decidir: con ``ok`` no hay nada
+    que guiar y sin chequeo no se inventa. Los puntos son códigos estables que
+    la UI traduce; los plazos y el límite de 20.000 EUR son los de la AEAT
+    (fuentes en ``sources``). El 721 (monedas virtuales en el extranjero) NO se
+    evalúa: GerarAI no tiene datos de cripto, solo se avisa de que existe.
+    """
+    if step.get("status") not in (ATTENTION, UNKNOWN):
+        return None
+    return {
+        "status": step["status"],
+        "threshold_eur": 50000,
+        "categories": list(step.get("categories") or []),
+        "filing_window": {"from": f"{fiscal_year + 1}-01-01", "to": f"{fiscal_year + 1}-03-31"},
+        "points": list(_GUIDE_720_POINTS),
+        "modelo_721": {"evaluated": False, "applies": None},
+        "sources": list(_GUIDE_720_SOURCES),
+    }
+
+
 def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) -> dict:
     """Pasos del asistente para ``fiscal_year`` a partir de datos ya calculados."""
     summary = report.get("summary") or {}
@@ -194,7 +230,8 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
     elif filing.get("available") is True and dt.get("status") == "calculada_con_tme_manual":
         steps.append(_step("tme_borrador", OK, "Deducción calculada con el tipo medio indicado (vista previa, no guardada)."))
 
-    steps.append(_step_720(thresholds720))
+    step_720 = _step_720(thresholds720)
+    steps.append(step_720)
 
     if activity is not True:
         # Sin operaciones confirmadas, «en orden» de un paso que depende de los
@@ -215,5 +252,6 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
         "overall": overall,
         "steps": steps,
         "review_queue": queue,
+        "guide_720": _guide_720(fiscal_year, step_720),
         "disclaimer": ASSISTANT_DISCLAIMER,
     }

@@ -144,11 +144,22 @@ export type TaxAssistantQueueItem = {
     currency?: string;
 };
 
+export type TaxAssistantGuide720 = {
+    status: TaxAssistantStep['status'];
+    threshold_eur: number;
+    categories?: string[];
+    filing_window?: { from: string; to: string };
+    points?: string[];
+    modelo_721?: { evaluated: boolean; applies: boolean | null };
+    sources?: string[];
+};
+
 export type TaxAssistant = {
     fiscal_year: number;
     overall: TaxAssistantStep['status'];
     steps: TaxAssistantStep[];
     review_queue?: TaxAssistantQueueItem[];
+    guide_720?: TaxAssistantGuide720 | null;
     disclaimer: string;
 };
 
