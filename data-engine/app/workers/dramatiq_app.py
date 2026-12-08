@@ -2262,7 +2262,14 @@ def backfill_finnhub_profiles(
     except Exception as exc:  # noqa: BLE001
         return _handle_actor_error("backfill_finnhub_profiles", exc, tenant_id=tenant_id)
     try:
-        service = FinnhubProfileBackfill()
+        # BYOK pieza 6e: la pasada del tenant paga con SU clave de Finnhub
+        # si la tiene guardada; si no, con la global del despliegue.
+        tenant_api_key = None
+        if tenant_id is not None:
+            from app.services.tenant_provider_settings_service import resolve_provider_key
+
+            tenant_api_key, _ns = resolve_provider_key(db, tenant_id, "finnhub", None)
+        service = FinnhubProfileBackfill(api_key=tenant_api_key)
         try:
             result = service.backfill(db, max_companies=max_companies)
         finally:

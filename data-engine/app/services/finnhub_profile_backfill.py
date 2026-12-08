@@ -71,8 +71,10 @@ def _quote_session_date(payload: dict[str, Any], today: date) -> date | None:
 
 
 class FinnhubProfileBackfill:
-    def __init__(self, settings=None, client: httpx.Client | None = None, pacer=None) -> None:
+    def __init__(self, settings=None, client: httpx.Client | None = None, pacer=None,
+                 api_key: str | None = None) -> None:
         self.settings = settings or get_settings()
+        self._api_key_override = (api_key or "").strip() or None
         self._client = client or httpx.Client(timeout=15)
         # Pacer GLOBAL compartido (precios, valoracion, IR y este backfill
         # reservan el mismo hueco ~50/min). Inyectable en tests; el real
@@ -83,7 +85,8 @@ class FinnhubProfileBackfill:
         self._client.close()
 
     def _get(self, url: str, ticker: str) -> dict[str, Any] | None:
-        key = getattr(self.settings, "finnhub_api_key", None)
+        # Clave BYOK del tenant (pieza 6e) o la global de ajustes.
+        key = self._api_key_override or getattr(self.settings, "finnhub_api_key", None)
         if not key:
             return None
         # Hueco global ANTES de cada llamada: con su propio sleep(1.05) el

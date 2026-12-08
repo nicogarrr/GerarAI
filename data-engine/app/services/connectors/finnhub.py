@@ -87,17 +87,22 @@ class FinnhubClient:
 
     base_url = "https://finnhub.io/api/v1"
 
-    def __init__(self) -> None:
+    def __init__(self, api_key: str | None = None) -> None:
         self.settings = get_settings()
+        self._api_key_override = (api_key or "").strip() or None
+
+    def _api_key(self) -> str:
+        """Clave efectiva: la explicita (tenant) o la global de ajustes."""
+        return self._api_key_override or self.settings.finnhub_api_key
 
     def configured(self) -> bool:
-        return bool(self.settings.finnhub_api_key)
+        return bool(self._api_key())
 
     async def _get(self, path: str, params: dict[str, Any], *, max_retries: int | None = None) -> Any:
         if not self.configured():
             raise RuntimeError("FINNHUB_API_KEY is not configured")
         url = f"{self.base_url}{path}"
-        query = {**params, "token": self.settings.finnhub_api_key}
+        query = {**params, "token": self._api_key()}
         retry_kwargs = {} if max_retries is None else {"max_retries": max_retries}
         registry = get_data_source_registry()
         # Pacing global en CADA intento HTTP: los reintentos inline tambien
@@ -201,3 +206,21 @@ class FinnhubClient:
             raise RuntimeError("Finnhub returned invalid recommendations")
         get_data_source_registry().record_success(REGISTRY_KEY)
         return [row for row in payload if isinstance(row, dict)]
+
+
+def client_for_tenant(db: object, tenant_id: int, *, settings: object = None) -> FinnhubClient:
+    """FinnhubClient con la clave del tenant (BYOK pieza 6e) o la global.
+
+    Con clave de tenant guardada en tenant_provider_settings, las peticiones
+    llevan ESA clave en ``?token=``. Sin clave de tenant, el cliente global
+    de siempre: comportamiento identico al anterior. El pacer global
+    compartido se mantiene para TODOS los carriles (conservador: nunca
+    excede la cuota de ninguna clave); la cuota por clave la enforcea
+    Finnhub con 429 + Retry-After, ya gestionado con cooldown compartido.
+    """
+    from app.services.tenant_provider_settings_service import resolve_provider_key
+
+    key, _namespace = resolve_provider_key(db, tenant_id, "finnhub", settings)
+    if key is None:
+        return FinnhubClient()
+    return FinnhubClient(api_key=key)
