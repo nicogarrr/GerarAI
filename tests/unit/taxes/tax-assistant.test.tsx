@@ -144,6 +144,18 @@ describe('TaxAssistant', () => {
       expect(box.textContent).not.toContain('guide720.categories');
     });
 
+    it('desconocido con categorias: "sin datos", no "afectadas"; atencion: "afectadas"', () => {
+      const { unmount } = view(guide({ status: 'desconocido', categories: ['cuentas'] }));
+      const unknown = screen.getByTestId('guide-720').textContent ?? '';
+      expect(unknown).toContain('taxes.assistant.guide720.categories_unknown{"list":"taxes.assistant.guide720.c_cuentas"}');
+      expect(unknown).not.toContain('guide720.categories{');
+      unmount();
+      view(guide());
+      const over = screen.getByTestId('guide-720').textContent ?? '';
+      expect(over).toContain('taxes.assistant.guide720.categories{"list":');
+      expect(over).not.toContain('categories_unknown');
+    });
+
     it.each([['null', null], ['ok', guide({ status: 'ok' })], ['estado raro', guide({ status: 'x' })], ['no objeto', 'texto']])(
       '%s: no se pinta el aviso', (_n, g) => {
         view(g);
@@ -152,7 +164,7 @@ describe('TaxAssistant', () => {
     );
 
     it('tolera campos ausentes o mal formados sin romper ni inventar', () => {
-      view({ status: 'atencion', categories: 'x', points: ['desconocido', 3, 'deadline'], sources: ['http://evil.example/x', 'https://evil.example', 7], filing_window: { from: 1 } });
+      view({ status: 'atencion', categories: 'x', points: ['desconocido', 3, 'deadline'], sources: ['http://evil.example/x', 'https://evil.example', 'https://sede.agenciatributaria.gob.es.otro.com/x', 'https://sede.agenciatributaria.gob.es', 7], filing_window: { from: 1 } });
       const box = screen.getByTestId('guide-720');
       expect(Array.from(box.querySelectorAll('li')).map((li) => li.getAttribute('data-point'))).toEqual(['deadline']);
       expect(box.querySelectorAll('a')).toHaveLength(0);

@@ -135,6 +135,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
         && (assistant.guide_720.status === 'atencion' || assistant.guide_720.status === 'desconocido')
         ? assistant.guide_720 : null;
     const guideCategories = Array.isArray(guide?.categories) ? guide.categories.filter((c) => typeof c === 'string') : [];
+    const guideList = guideCategories.map((c) => L.guideCategories[c] ?? c).join(', ');
     const guidePoints = (Array.isArray(guide?.points) ? guide.points : []).filter((c) => typeof c === 'string' && c in L.guidePoints);
     const guideSources = (Array.isArray(guide?.sources) ? guide.sources : []).filter(
         (u) => typeof u === 'string' && u.startsWith('https://sede.agenciatributaria.gob.es/'),
@@ -175,7 +176,9 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                     <p className="mt-1 text-xs text-gray-300">{guide.status === 'atencion' ? L.guideOver : L.guideUnknown}</p>
                     {guideCategories.length > 0 ? (
                         <p className="mt-1 text-xs text-gray-400">
-                            {t('taxes.assistant.guide720.categories', { list: guideCategories.map((c) => L.guideCategories[c] ?? c).join(', ') })}
+                            {guide.status === 'atencion'
+                                ? t('taxes.assistant.guide720.categories', { list: guideList })
+                                : t('taxes.assistant.guide720.categories_unknown', { list: guideList })}
                         </p>
                     ) : null}
                     {guideWindow ? (

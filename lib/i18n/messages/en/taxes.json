@@ -379,6 +379,7 @@
       "over": "A category exceeds EUR 50,000: you may have to file.",
       "window": "Filing window: {from} to {to}.",
       "categories": "Affected categories: {list}.",
+      "categories_unknown": "Categories without data: {list}.",
       "sources": "Sources (AEAT)",
       "p_threshold_per_category": "The EUR 50,000 threshold applies per category (securities, accounts, real estate), not to the account total.",
       "p_custody_declared_by_user": "Only assets held abroad count. GerarAI does not assume your broker holds them outside Spain: you declare the custody.",
