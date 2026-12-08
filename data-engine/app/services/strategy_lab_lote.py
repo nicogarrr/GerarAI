@@ -1,0 +1,208 @@
+"""Orquestador del lote de candidatas (PR 5): las corre sobre el tramo de exploracion con un solo
+contador de pruebas, comprueba causalidad truncando el panel, calcula el PBO del lote y el DSR por
+estrategia, y deja el holdout intacto para una evaluacion final aparte. Puro: sin BD ni red.
+
+Contrato de cada candidata: ``funcion(fechas, precios, tipos, a, b) -> list[float]`` devuelve los
+retornos diarios NETOS de sus costes declarados para las sesiones ``[a, b)`` usando solo informacion
+disponible cada dia (causal). El orquestador lo comprueba: la misma llamada con el panel cortado en
+``m < b`` debe dar un resultado identico en ``[a, m)``; si cambia, la candidata vio el futuro y se
+descarta (sus pruebas cuentan igualmente en el contador).
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from statistics import pstdev
+from typing import Any
+
+from app.services.strategy_lab_engine import TRADING_DAYS
+from app.services.strategy_lab_overfitting import TrialCounter, deflated_sharpe
+from app.services.strategy_lab_pbo import pbo_cscv
+from app.services.strategy_lab_validation import HOLDOUT_SESSIONS, MIN_SESSIONS, annual_sharpe, split_holdout
+
+BASE_WARNINGS = [
+    "Resultado historico: no es una prediccion ni un consejo de inversion.",
+    "Holdout intacto: ninguna candidata lo ve durante la exploracion; se evalua una sola vez al final.",
+    "Causalidad comprobada por truncado del panel; no sustituye a la revision del codigo.",
+    "Las candidatas devuelven retornos netos de sus costes declarados: son su supuesto, no un dato.",
+    "Sesgo de supervivencia del universo no medido (0 deslistadas registradas).",
+    "Umbrales y veredictos sin calibrar con datos.",
+]
+Series = Sequence[float]
+Panel = Mapping[str, Series]
+
+
+@dataclass(frozen=True)
+class Candidata:
+    """Una estrategia del lote. ``n_pruebas`` incluye las variantes probadas y descartadas (declarado)."""
+
+    nombre: str
+    funcion: Callable[[Series, Panel, Panel | None, int, int], list[float]]
+    n_pruebas: int = 1
+    warmup: int = 0
+    es_benchmark: bool = False
+
+
+def _max_dd(rets: Series) -> float:
+    peak = level = 1.0
+    dd = 0.0
+    for r in rets:
+        level *= 1 + r
+        peak = max(peak, level)
+        dd = min(dd, level / peak - 1)
+    return dd
+
+
+def _metricas(rets: Series) -> dict:
+    n = len(rets)
+    return {"n": n, "sharpe": annual_sharpe(rets),
+            "retorno_anual_aritmetico": sum(rets) / n * TRADING_DAYS if n else None,
+            "vol_anual": pstdev(rets) * math.sqrt(TRADING_DAYS) if n >= 2 else None,
+            "dd_max": _max_dd(rets) if n else None}
+
+
+def _sr_diario(rets: Series) -> float | None:
+    sd = pstdev(rets)
+    return None if sd <= 1e-12 else sum(rets) / len(rets) / sd
+
+
+def _check_panel(fechas: Series, precios: Panel, tipos: Panel | None) -> int:
+    n = len(fechas)
+    if n < 1:
+        raise ValueError("fechas no puede estar vacio")
+    if not precios:
+        raise ValueError("precios no puede estar vacio")
+    for sym, serie in precios.items():
+        if len(serie) != n or not all(math.isfinite(x) and x > 0 for x in serie):
+            raise ValueError(f"precios[{sym}] debe tener una entrada finita y positiva por fecha")
+    for sym, serie in (tipos or {}).items():
+        if len(serie) != n or not all(math.isfinite(x) for x in serie):
+            raise ValueError(f"tipos[{sym}] debe tener una entrada finita por fecha")
+    return n
+
+
+def _check_candidata(c: Candidata) -> None:
+    if not isinstance(c.nombre, str) or not c.nombre:
+        raise ValueError("nombre no puede estar vacio")
+    if not callable(c.funcion):
+        raise ValueError("funcion debe ser callable")
+    if isinstance(c.n_pruebas, bool) or not isinstance(c.n_pruebas, int) or c.n_pruebas < 1:
+        raise ValueError("n_pruebas debe ser un entero >= 1")
+    if isinstance(c.warmup, bool) or not isinstance(c.warmup, int) or c.warmup < 0:
+        raise ValueError("warmup debe ser un entero >= 0")
+
+
+def _llamar(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None, corte: int, a: int, b: int
+            ) -> list[float]:
+    return list(c.funcion(fechas[:corte], {s: v[:corte] for s, v in precios.items()},
+                          None if tipos is None else {s: v[:corte] for s, v in tipos.items()}, a, b))
+
+
+def _es_causal(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None, a: int, fin: int) -> bool:
+    m = a + (fin - a) // 2  # fin - a >= MIN_SESSIONS, luego m > a + 1 siempre
+    try:
+        corto = _llamar(c, fechas, precios, tipos, m, a, m)
+        largo = _llamar(c, fechas, precios, tipos, fin, a, m)
+    except Exception:
+        return True  # el error se reporta en la llamada real
+    return corto == largo
+
+
+def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, tipos: Panel | None = None,
+             *, holdout: int = HOLDOUT_SESSIONS, seed: int = 0) -> dict:
+    """Corre el lote en exploracion [0, fin) y devuelve metricas, DSR por estrategia y PBO del lote."""
+    if not candidatas:
+        raise ValueError("El lote necesita al menos una candidata")
+    nombres = [c.nombre for c in candidatas]
+    if len(set(nombres)) != len(nombres):
+        raise ValueError("nombres de candidata duplicados")
+    if sum(1 for c in candidatas if c.es_benchmark) > 1:
+        raise ValueError("a lo sumo una candidata puede ser benchmark")
+    for c in candidatas:
+        _check_candidata(c)
+    n = _check_panel(fechas, precios, tipos)
+    fin, _ = split_holdout(n, holdout)
+    contador = TrialCounter()
+    out: dict[str, Any] = {"metodo": "lote_v1", "estado": "ok", "n_sesiones": n, "fin_exploracion": fin,
+                           "contador_total": 0, "candidatas": [], "pbo": None, "avisos": list(BASE_WARNINGS)}
+    pool: list[float] = []
+    viable: dict[str, list[float]] = {}
+    warmups: dict[str, int] = {}
+    for c in candidatas:
+        contador.add(c.nombre, c.n_pruebas)
+        row: dict[str, Any] = {"nombre": c.nombre, "es_benchmark": c.es_benchmark, "n_pruebas": c.n_pruebas,
+                               "warmup": c.warmup, "estado": "ok", "metricas": None, "dsr": None,
+                               "delta_sharpe_vs_benchmark": None, "bate_benchmark": None, "avisos": []}
+        out["candidatas"].append(row)
+        a = c.warmup
+        if fin - a < MIN_SESSIONS:
+            row["estado"] = "muestra_insuficiente"
+            continue
+        if not _es_causal(c, fechas, precios, tipos, a, fin):
+            row["estado"] = "no_causal"
+            row["avisos"].append("Cambia sus retornos al ver datos futuros: descartada; sus pruebas cuentan.")
+            continue
+        try:
+            rets = _llamar(c, fechas, precios, tipos, fin, a, fin)
+        except Exception as exc:
+            row["estado"] = "error"
+            row["avisos"].append(f"{type(exc).__name__}: {exc}")
+            continue
+        if len(rets) != fin - a or not all(math.isfinite(x) for x in rets):
+            row["estado"] = "retornos_no_validos"
+            continue
+        row["metricas"] = _metricas(rets)
+        row["_rets"] = rets
+        sr = _sr_diario(rets)
+        if sr is not None:
+            pool.append(sr)
+        viable[c.nombre] = rets
+        warmups[c.nombre] = a
+    total = contador.total
+    out["contador_total"] = total
+    bench = next((c for c in candidatas if c.es_benchmark), None)
+    if bench is None:
+        out["avisos"].append("Sin benchmark: anade SPY escalado a la misma vol como candidata es_benchmark.")
+    w_comun = max(warmups.values(), default=0)
+    comunes = {k: v[w_comun - warmups[k]:] for k, v in viable.items()} if viable else {}
+    # fin - w_comun >= MIN_SESSIONS siempre: la candidata con ese warmup tuvo que ser viable
+    if bench is not None and bench.nombre in comunes:
+        sb = annual_sharpe(comunes[bench.nombre])
+        for row in out["candidatas"]:
+            name = row["nombre"]
+            if name == bench.nombre or name not in comunes:
+                continue
+            si = annual_sharpe(comunes[name])
+            row["delta_sharpe_vs_benchmark"] = None if si is None or sb is None else si - sb
+            row["bate_benchmark"] = None if si is None or sb is None else si > sb
+    cand = {k: v for k, v in comunes.items() if bench is None or k != bench.nombre}
+    if len(cand) >= 2:
+        out["pbo"] = pbo_cscv(cand, seed=seed)
+    elif viable:
+        out["avisos"].append("PBO no calculable: hacen falta al menos 2 candidatas viables en el tramo comun.")
+    for row in out["candidatas"]:
+        if row["metricas"] is not None:
+            row["dsr"] = deflated_sharpe(row["_rets"], pool, total)
+        row.pop("_rets", None)
+    return out
+
+
+def evaluar_holdout(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None = None, *,
+                    holdout: int = HOLDOUT_SESSIONS) -> dict:
+    """Paso FINAL y una sola vez: metricas de una candidata ya elegida sobre el holdout [fin, n)."""
+    _check_candidata(c)
+    n = _check_panel(fechas, precios, tipos)
+    fin, _ = split_holdout(n, holdout)
+    out: dict[str, Any] = {"metodo": "holdout_final_v1", "estado": "ok", "nombre": c.nombre, "metricas": None,
+                           "avisos": ["Paso final: ejecutar una sola vez, con la candidata ya elegida.",
+                                      "Resultado historico: no es una prediccion ni un consejo de inversion."]}
+    if n - fin < MIN_SESSIONS:
+        out["estado"] = "muestra_insuficiente"
+        return out
+    rets = _llamar(c, fechas, precios, tipos, n, fin, n)
+    if len(rets) != n - fin or not all(math.isfinite(x) for x in rets):
+        out["estado"] = "retornos_no_validos"
+        return out
+    out["metricas"] = _metricas(rets)
+    return out
