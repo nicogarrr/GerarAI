@@ -12806,6 +12806,58 @@ export interface components {
              */
             updated_at: string;
         };
+        /** MoatRankingEntryOut */
+        MoatRankingEntryOut: {
+            /** Aggregate */
+            aggregate?: number | null;
+            /** Assessed Categories */
+            assessed_categories: number;
+            /** Country */
+            country?: string | null;
+            /** Current Policy Only */
+            current_policy_only: boolean;
+            /** Evaluated Categories */
+            evaluated_categories?: number | null;
+            market_structure: components["schemas"]["MoatRankingMarketStructureOut"];
+            /** Name */
+            name: string;
+            /** Reason */
+            reason?: string | null;
+            /** Score Versions */
+            score_versions: string[];
+            /** Sector */
+            sector: string;
+            /** Ticker */
+            ticker: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** MoatRankingFiltersOut */
+        MoatRankingFiltersOut: {
+            /** Min Confidence */
+            min_confidence?: number | null;
+            /** Sector */
+            sector?: string | null;
+        };
+        /** MoatRankingMarketStructureOut */
+        MoatRankingMarketStructureOut: {
+            /** Label */
+            label: string;
+            /** Structure */
+            structure: string;
+        };
+        /** MoatRankingOut */
+        MoatRankingOut: {
+            /** Basis */
+            basis: string;
+            /** Evaluated */
+            evaluated: components["schemas"]["MoatRankingEntryOut"][];
+            filters: components["schemas"]["MoatRankingFiltersOut"];
+            /** Method */
+            method: string;
+            /** Not Evaluable */
+            not_evaluable: components["schemas"]["MoatRankingEntryOut"][];
+        };
         /** ModerateIn */
         ModerateIn: {
             /** Action */
@@ -27789,7 +27841,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MoatRankingOut"];
                 };
             };
             /** @description Validation Error */

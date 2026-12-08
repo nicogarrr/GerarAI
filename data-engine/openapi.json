@@ -13627,6 +13627,180 @@
         "title": "MemoryItemOut",
         "type": "object"
       },
+      "MoatRankingEntryOut": {
+        "additionalProperties": true,
+        "properties": {
+          "aggregate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aggregate"
+          },
+          "assessed_categories": {
+            "title": "Assessed Categories",
+            "type": "integer"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "current_policy_only": {
+            "title": "Current Policy Only",
+            "type": "boolean"
+          },
+          "evaluated_categories": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluated Categories"
+          },
+          "market_structure": {
+            "$ref": "#/components/schemas/MoatRankingMarketStructureOut"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "score_versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Score Versions",
+            "type": "array"
+          },
+          "sector": {
+            "title": "Sector",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "name",
+          "sector",
+          "market_structure",
+          "assessed_categories",
+          "score_versions",
+          "current_policy_only"
+        ],
+        "title": "MoatRankingEntryOut",
+        "type": "object"
+      },
+      "MoatRankingFiltersOut": {
+        "properties": {
+          "min_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Confidence"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector"
+          }
+        },
+        "title": "MoatRankingFiltersOut",
+        "type": "object"
+      },
+      "MoatRankingMarketStructureOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "structure": {
+            "title": "Structure",
+            "type": "string"
+          }
+        },
+        "required": [
+          "structure",
+          "label"
+        ],
+        "title": "MoatRankingMarketStructureOut",
+        "type": "object"
+      },
+      "MoatRankingOut": {
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "evaluated": {
+            "items": {
+              "$ref": "#/components/schemas/MoatRankingEntryOut"
+            },
+            "title": "Evaluated",
+            "type": "array"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/MoatRankingFiltersOut"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "not_evaluable": {
+            "items": {
+              "$ref": "#/components/schemas/MoatRankingEntryOut"
+            },
+            "title": "Not Evaluable",
+            "type": "array"
+          }
+        },
+        "required": [
+          "method",
+          "basis",
+          "filters",
+          "evaluated",
+          "not_evaluable"
+        ],
+        "title": "MoatRankingOut",
+        "type": "object"
+      },
       "ModerateIn": {
         "properties": {
           "action": {
@@ -82500,7 +82674,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MoatRankingOut"
+                }
               }
             },
             "description": "Successful Response"
