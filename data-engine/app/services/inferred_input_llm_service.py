@@ -219,6 +219,12 @@ def validate_output(raw: Any, sources: list[dict], input_key: InputKey = "fcf_ma
 
 
 MIN_QUOTE_CHARS = 20
+_CAP_RATE_TERM = re.compile(
+    r"cap(?:italization|italisation)?[\s-]+rates?|tasas?\s+de\s+capitalizaci[oó]n"
+)
+_ANY_PERCENT = re.compile(
+    r"(?<![\d.,])\d+(?:[.,]\d+)?\s*(?:%|per\s?cent|por\s+ciento)"
+)
 
 
 def _normalize(text: str) -> str:
@@ -259,6 +265,10 @@ def _cited_cap_rate_base(quote: Any, number: Decimal, cited: list[dict], base: s
         raise InferenceRejected("cap_rate_fuente_sin_fecha")
     if not any(re.search(r"(?<![\d.,])" + re.escape(form), wanted) for form in figure_variants(number)):
         raise InferenceRejected("cap_rate_cita_sin_la_cifra")
+    if not _CAP_RATE_TERM.search(wanted):
+        raise InferenceRejected("cap_rate_cita_sin_termino_cap_rate")
+    if len({re.sub(r"[\s%]|per\s?cent|por\s+ciento", "", m).replace(",", ".") for m in _ANY_PERCENT.findall(wanted)}) > 1:
+        raise InferenceRejected("cap_rate_cita_con_varias_cifras")
     return f'{base} Cita literal: "{quote.strip()}" ({holder["url"]}, {holder["published_at"]}).'
 
 _locks_guard = threading.Lock()

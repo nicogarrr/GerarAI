@@ -134,3 +134,60 @@ def test_non_breaking_spaces_in_the_source_are_tolerated():
     src = [{**SOURCES[0], "excerpts": [text]}]
     quote = "weighted average cap rate of 6.5% on properties sold in 2025"
     assert svc.validate_output(out(quote=quote), src, "cap_rate")[0] == Decimal("0.065")
+
+
+def test_a_quote_found_only_in_a_source_the_model_did_not_cite_is_rejected():
+    cited_unrelated = {**SOURCES[0], "excerpts": ["texto sin relacion con ninguna frase citada aqui"]}
+    other = {**SOURCES[0], "id": "src:3", "url": "https://example.com/c"}
+    with pytest.raises(svc.InferenceRejected) as err:
+        svc.validate_output(out(source_ids=["src:1"]), [cited_unrelated, SOURCES[1], other], "cap_rate")
+    assert err.value.reason == "cap_rate_cita_no_esta_en_la_fuente"
+
+
+def _one(quote):
+    src = [{**SOURCES[0], "excerpts": [f"antes {quote} despues"]}]
+    return svc.validate_output(out(quote=quote), src, "cap_rate")
+
+
+@pytest.mark.parametrize("quote", [
+    "total revenue grew 6.5% during the fiscal year",
+    "occupancy was 6.5% higher than the prior year",
+])
+def test_a_quote_without_a_cap_rate_term_is_rejected(quote):
+    with pytest.raises(svc.InferenceRejected) as err:
+        _one(quote)
+    assert err.value.reason == "cap_rate_cita_sin_termino_cap_rate"
+
+
+@pytest.mark.parametrize("quote", [
+    "cap rates between 5.0% and 6.5% on the dispositions",
+    "cap rate of 6.5% compared with 6.0% last year",
+])
+def test_a_quote_with_several_different_figures_is_rejected(quote):
+    with pytest.raises(svc.InferenceRejected) as err:
+        _one(quote)
+    assert err.value.reason == "cap_rate_cita_con_varias_cifras"
+
+
+@pytest.mark.parametrize("quote", [
+    "capitalization rate of 6.5% on the sale",
+    "tasa de capitalizacion del 6,5 por ciento en la venta",
+    "tasa de capitalización de 6.5% en la venta",
+    "weighted cap-rate 6.5 percent on the sale of assets",
+    "cap rate 6.5% and again a cap rate of 6.5% overall",
+])
+def test_cap_rate_term_variants_and_a_repeated_same_figure_are_accepted(quote):
+    value, _, _ = _one(quote)
+    assert value == Decimal("0.065")
+
+
+@pytest.mark.parametrize("n,ok", [(19, False), (20, True), (21, True)])
+def test_min_quote_chars_boundary(n, ok):
+    quote = "cap rate 6.5%" + "x" * (n - len("cap rate 6.5%"))
+    assert len(quote) == n
+    if ok:
+        assert _one(quote)[0] == Decimal("0.065")
+    else:
+        with pytest.raises(svc.InferenceRejected) as err:
+            _one(quote)
+        assert err.value.reason == "cap_rate_sin_cita_literal"
