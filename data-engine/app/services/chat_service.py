@@ -2493,6 +2493,25 @@ class ChatService:
         if taxes_answer is not None:
             taxes_answer.context = context_echo
             return taxes_answer
+        # Por qué salió (o no) una compañía en ProPicks: determinista sobre
+        # propick_runs/candidates guardados, cruzado con catalizadores,
+        # consenso, notas y revisión IA. Sin compañía nombrada devuelve None
+        # y sigue la respuesta general de ProPicks.
+        from app.services.brain_pro_picks_tool import answer_propicks_why_question
+
+        try:
+            propicks_why_answer = answer_propicks_why_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain pro picks tool failed", exc_info=True)
+            db.rollback()
+            propicks_why_answer = None
+        if propicks_why_answer is not None:
+            propicks_why_answer.context = context_echo
+            return propicks_why_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
