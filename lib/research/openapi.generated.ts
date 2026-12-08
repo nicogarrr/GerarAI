@@ -4411,6 +4411,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/options/monte-carlo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Monte Carlo */
+        post: operations["monte_carlo_api_options_monte_carlo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ownership/funds/{ticker}": {
         parameters: {
             query?: never;
@@ -12882,6 +12899,85 @@ export interface components {
         ModerateIn: {
             /** Action */
             action: string;
+        };
+        /** MonteCarloRequest */
+        MonteCarloRequest: {
+            /**
+             * Antithetic
+             * @default true
+             */
+            antithetic: boolean;
+            /** Barrier */
+            barrier?: number | null;
+            /** Barrier Type */
+            barrier_type?: ("up" | "down") | null;
+            /**
+             * Dividend Yield
+             * @default 0
+             */
+            dividend_yield: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "call" | "put";
+            /** Knock */
+            knock?: ("in" | "out") | null;
+            /**
+             * Paths
+             * @default 20000
+             */
+            paths: number;
+            /** Rate */
+            rate: number;
+            /**
+             * Seed
+             * @default 12345
+             */
+            seed: number;
+            /** Spot */
+            spot: number;
+            /**
+             * Steps
+             * @default 52
+             */
+            steps: number;
+            /** Strike */
+            strike: number;
+            /**
+             * Style
+             * @enum {string}
+             */
+            style: "european" | "asian" | "barrier";
+            /** Volatility */
+            volatility: number;
+            /** Years */
+            years: number;
+        };
+        /** MonteCarloResponse */
+        MonteCarloResponse: {
+            /** Bs Inside Ci */
+            bs_inside_ci: boolean | null;
+            /** Bs Price */
+            bs_price: number | null;
+            /** Ci High */
+            ci_high: number;
+            /** Ci Low */
+            ci_low: number;
+            /** Disclaimer */
+            disclaimer: string;
+            /** Notice */
+            notice: string;
+            /** Paths */
+            paths: number;
+            /** Price */
+            price: number;
+            /** Seed */
+            seed: number;
+            /** Std Error */
+            std_error: number;
+            /** Style */
+            style: string;
         };
         /** MostBoughtBuyerOut */
         MostBoughtBuyerOut: {
@@ -28278,6 +28374,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    monte_carlo_api_options_monte_carlo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonteCarloRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonteCarloResponse"];
                 };
             };
             /** @description Validation Error */
