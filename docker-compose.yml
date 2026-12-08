@@ -175,7 +175,6 @@ services:
       # Sin =1 no hay ingesta/busqueda/chat vectorial (degradacion a SQL).
       - CAVAAI_ENABLE_VECTOR_INGEST=${CAVAAI_ENABLE_VECTOR_INGEST:-0}
       - CAVAAI_ENABLE_VECTOR_SEARCH=${CAVAAI_ENABLE_VECTOR_SEARCH:-0}
-      - CAVAAI_ENABLE_VECTOR_CHAT=${CAVAAI_ENABLE_VECTOR_CHAT:-0}
       - SEC_USER_AGENT=${SEC_USER_AGENT:-GerarAI/0.1 contact@example.com}
       - OPENCODE_GO_API_KEY=${OPENCODE_GO_API_KEY}
       - OPENCODE_GO_BASE_URL=${OPENCODE_GO_BASE_URL:-https://opencode.ai/inference/go/openai/v1}
@@ -263,7 +262,6 @@ services:
       # Ingesta vectorial (document_ingestion_service): sin =1 no indexa Qdrant.
       - CAVAAI_ENABLE_VECTOR_INGEST=${CAVAAI_ENABLE_VECTOR_INGEST:-0}
       - CAVAAI_ENABLE_VECTOR_SEARCH=${CAVAAI_ENABLE_VECTOR_SEARCH:-0}
-      - CAVAAI_ENABLE_VECTOR_CHAT=${CAVAAI_ENABLE_VECTOR_CHAT:-0}
       - OPENCODE_GO_API_KEY=${OPENCODE_GO_API_KEY}
       - OPENCODE_GO_BASE_URL=${OPENCODE_GO_BASE_URL:-https://opencode.ai/inference/go/openai/v1}
       - OPENCODE_GO_MODEL=${OPENCODE_GO_MODEL:-deepseek-v4.1-flash}

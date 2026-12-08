@@ -121,7 +121,15 @@ Company chat keeps the deterministic context contract, then performs source-awar
 
 Langfuse records workflow, provider, model, prompt version, retrieval set, tools, tokens and cache tokens, estimated cost, latency, citations, JSON validity, fallback, escalation and evaluation score. Native Microsoft Agent Framework runs only EarningsWorkflow and RedTeamWorkflow (`MAF_WORKFLOWS` in `app/workflows/maf_runtime.py`); Deep Research and Thesis Review are retired from the executable catalog (`RETIRED_WORKFLOWS`), and the thesis lifecycle is governed by the LangGraph control plane with `ThesisService` as the only LLM/write executor. Ingestion, SQL, metrics and DCF remain deterministic services.
 
-Vector-backed chat retrieval is opt-in through `CAVAAI_ENABLE_VECTOR_CHAT=1`. The default company chat uses the canonical SQL store first so local development and tests do not depend on Qdrant or embedding downloads.
+Vector-backed chat retrieval is always attempted through the unified frontier
+(`data-engine/app/services/unified_retrieval.py`: verified knowledge v2 first,
+legacy vector second, lexical SQL fallback). It degrades on its own when the
+index is down or empty, so local development and tests do not depend on Qdrant
+or embedding downloads. `KNOWLEDGE_RAG_ENABLED` is OFF by default (the
+2026-12-07 pilot did not pass citation precision or abstention; the v2 leg
+turns on only after an approved pilot) and acts as kill-switch for the
+knowledge leg; `CAVAAI_ENABLE_VECTOR_CHAT` still gates the legacy retrieval
+path, unchanged.
 
 ## External OSS Integration Map
 

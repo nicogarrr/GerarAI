@@ -293,8 +293,14 @@ class Settings(BaseSettings):
     # en el piloto de conocimiento).
     rag_reranker_candidates: int = Field(default=100, ge=10, le=500)
     # RAG de conocimiento profesional (app/services/knowledge_rag/). Coleccion
-    # PROPIA, separada de portfolio_research_documents. Apagado por defecto:
-    # sin el flag la API responde 503 y el actor rechaza el trabajo.
+    # PROPIA, separada de portfolio_research_documents. APAGADO por defecto:
+    # el piloto de 2026-12-07 (evals/rag/knowledge_pilot/) NO pasa
+    # citation_precision (0,228 >= 0,60) ni abstencion (0,0 >= 0,85), asi que
+    # la pata v2 solo se enciende tras un piloto aprobado. Mientras tanto es
+    # solo kill-switch de la pata v2 (API y frontera, con nota) y su estado
+    # NO cambia el comportamiento del camino legacy, que siguen gobernando
+    # CAVAAI_ENABLE_VECTOR_CHAT / CAVAAI_ENABLE_VECTOR_SEARCH. Ver
+    # app/services/unified_retrieval.py y docs/knowledge-rag.md.
     knowledge_rag_enabled: bool = False
     # La coleccion por defecto va con el denso por defecto: v2 es 1024 dims
     # (e5-large); knowledge_rag_v1 era la del piloto a 384 (MiniLM).

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import unicodedata
 
@@ -163,17 +162,21 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
     # Esta operación es de solo lectura: cerrar ANTES del embedder/Qdrant.
     db.rollback()
     ids = []
-    if os.getenv("CAVAAI_ENABLE_VECTOR_SEARCH") == "1":
-        from app.services.rag import RAGIndex
-        try:
-            hits = RAGIndex().search(
-                question, tenant_id=tenant, entity_type="knowledge_chunk", limit=40,
-                include_public=include_public,
-            )
-        except Exception as exc:
-            logger.warning("Knowledge retrieval unavailable: %s", type(exc).__name__)
-            hits = []
-        ids = [h.get("entity_id") for h in hits if isinstance(h.get("entity_id"), int)]
+    # Sin puerta por flag: la busqueda vectorial legacy siempre se intenta y
+    # RAGIndex.search devuelve [] si el indice no responde; el respaldo
+    # lexico SQL de abajo cubre. Ver unified_retrieval (la frontera unificada
+    # con el v2 verificado vive en el chat general; aqui el contrato de filas
+    # SQL de la biblioteca no admite pasajes v2 sin documento equivalente).
+    from app.services.rag import RAGIndex
+    try:
+        hits = RAGIndex().search(
+            question, tenant_id=tenant, entity_type="knowledge_chunk", limit=40,
+            include_public=include_public,
+        )
+    except Exception as exc:
+        logger.warning("Knowledge retrieval unavailable: %s", type(exc).__name__)
+        hits = []
+    ids = [h.get("entity_id") for h in hits if isinstance(h.get("entity_id"), int)]
     # Solo tras terminar todo el I/O vectorial se abre la lectura SQL.
     terms = _terms(question)
     lexical = []

@@ -337,7 +337,7 @@ Scheduler / petición de usuario
 Usuario → better-auth (Next.js API route /api/auth/[...all])
   → MongoDB Atlas M0 (sesiones y usuarios)
   → JWT / cookie de sesión → cliente
-  
+
 Petición autenticada al backend:
   → Header Authorization: Bearer <token>
   → FastAPI middleware: get_research_principal()

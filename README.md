@@ -376,8 +376,8 @@ With only these set, the app runs with local data sources (SEC EDGAR, Yahoo, Sto
 | `REDIS_URL` | Job queues and cache | Production |
 | `WORKERS_ENABLED` | Enables background workers | Optional |
 | `SEC_USER_AGENT` | Contact string sent to SEC EDGAR, as SEC's fair-access policy requires | Recommended |
-| `QDRANT_URL`, `VECTOR_STORE`, `CAVAAI_ENABLE_VECTOR_INGEST`, `CAVAAI_ENABLE_VECTOR_SEARCH`, `CAVAAI_ENABLE_VECTOR_CHAT` | Vector RAG | Optional |
-| `KNOWLEDGE_RAG_ENABLED` | Knowledge RAG service; off by default (`false`, API returns 503) | Optional |
+| `QDRANT_URL`, `VECTOR_STORE`, `CAVAAI_ENABLE_VECTOR_INGEST`, `CAVAAI_ENABLE_VECTOR_SEARCH`, `CAVAAI_ENABLE_VECTOR_CHAT` | Vector RAG | Optional (ingest opt-in; search no longer gates chat retrieval; `KNOWLEDGE_RAG_ENABLED=false` is the knowledge kill-switch) |
+| `KNOWLEDGE_RAG_ENABLED` | Knowledge RAG service; on by default (`true`; set `false` to disable, API returns 503) | Optional |
 | `EXPERT_TEAM_ENABLED` | Multi-expert review in Cerebro; off by default (`false`) | Optional |
 | `LLM_ENABLED`, `LLM_PROVIDER` | Enable and select the LLM provider (`disabled` turns it off) | Optional |
 | `OPENCODE_GO_API_KEY`, `OPENCODE_GO_MODEL`, `OPENCODE_GO_REASONING_EFFORT` | Default LLM provider | Optional |

@@ -1,7 +1,63 @@
 # RAG de conocimiento profesional (cartas, libros, memos)
 
-Estado: **pipeline listo y cableado en prod (worker-knowledge en compose), apagado por defecto,
-sin corpus real ingerido ni piloto ejecutado.**
+Estado: **encendido por defecto y cableado en el chat** (frontera unificada,
+`app/services/unified_retrieval.py`). `KNOWLEDGE_RAG_ENABLED` ya no es la
+puerta: es solo el kill-switch (a `false` la API responde 503 y la frontera
+salta la pata v2 con nota). Piloto v1 ejecutado 2026-12-07 sobre corpus real
+del repo (46 preguntas): ver `evals/rag/knowledge_pilot/pilot-2026-12-07.md`.
+Pendiente: piloto sobre el corpus de doctrina en produccion (las cartas y
+libros no estan en este checkout).
+
+## Contradiccion resuelta: v2 en produccion vs `knowledge_rag` apagado
+
+Verificado en codigo (2026-12-07, `main` en 26820ba): **no habia dos RAGs
+de conocimiento, habia un indice y dos caminos que no se hablaban.**
+
+| Camino | Indice que responde | Estado antes de esta PR |
+|---|---|---|
+| Biblioteca `/api/knowledge/chat` (`knowledge_chat.retrieve`) | `portfolio_research_documents`, MiniLM 384 (los 8.733 chunks de `KnowledgeChunk` en Postgres) + respaldo lexico SQL | Vectorial tras `CAVAAI_ENABLE_VECTOR_SEARCH=1` |
+| Chat general, doctrina (`library_context.retrieve_library_context`) | El mismo legacy 384 (+ lexico) | Vectorial tras `CAVAAI_ENABLE_VECTOR_CHAT=1` |
+| `/api/knowledge-rag/query` (`search_knowledge`) | `knowledge_rag_v2`, e5-large 1024 + BM25 + reranker opcional (coleccion propia, corpus por tenant en `knowledge_rag_sources`) | Apagado (`KNOWLEDGE_RAG_ENABLED=false`, 503) y **sin ningun llamante en prod**: solo tipos generados en `lib/research/openapi.generated.ts` |
+
+Los "3.020 puntos e5-large + BM25 + reranker" de `docs/value/metrics-2026-12-03.json`
+son `knowledge_rag_v2`: el reindex (`scripts/reindex_knowledge_library.py`)
+los genero desde `knowledge_rag_sources`, pero ningun camino de usuario los
+consultaba — el chat de biblioteca seguia en el legacy 384. La coleccion por
+defecto ya era `knowledge_rag_v2` en `app/core/config.py` (v1 era el piloto a
+384); lo que faltaba era encenderlo y cablearlo.
+
+## Frontera unificada (`app/services/unified_retrieval.py`)
+
+Una sola funcion, `retrieve_unified(question, tenant_id, db, limit=6)`:
+
+1. **v2 verificado** (`search_knowledge`): citas con verificacion por hash,
+   relleno hasta `top_k`, abstencion sin citas. Fail-fast sin tocar el
+   embedder cuando Qdrant esta caido o la coleccion vacia (cargar e5-large
+   para devolver vacio es un coste absurdo).
+2. **Legacy vectorial** (`RAGIndex`, MiniLM 384 + BM25, RRF k=60): ordena
+   candidatos; el texto de evidencia se rehidrata desde Postgres y el punto
+   debe coincidir con el chunk (la verificacion sigue en
+   `library_context._vector_library_context`).
+3. **Lexico SQL** (`lexical_library_context`): respaldo sin vectores.
+
+Deduplica por texto normalizado (v2 primero), capa en `limit` y nunca
+devuelve `[]` en silencio: cada pata que falla o se salta queda en `notes`
+y `abstain` solo es True sin ningun pasaje. Cada pata es inyectable (los
+tests usan dobles; ver `tests/test_unified_retrieval.py`).
+
+Cableado: chat general y tesis (`library_context`, `thesis_context` y
+`chat_service._deterministic_answer`, que recupera la doctrina con
+`retrieve_library_context`) usan la frontera; `chat_service._rag_chunks`
+NO es doctrina: sirve los documentos de la empresa (`document_chunk`) con
+el indice legacy, sin puerta por flag pero sin pata v2 (ese corpus no vive
+en `knowledge_rag_v2`);
+`/api/knowledge/chat` mantiene su contrato de filas SQL (sus citas exigen
+`chunk_id`/`document_id` de `KnowledgeDocument`, que un pasaje v2 no tiene:
+ver "Limites declarados") y su pata legacy ya no tiene puerta por flag;
+`/api/knowledge-rag/query` sigue siendo el acceso directo al v2, con
+traduccion ES->EN de la consulta (la frontera unificada no la aplica: es
+asincrona y depende del LLM).
+
 Flag: `KNOWLEDGE_RAG_ENABLED=false`. API y actor responden 503 / rechazan el trabajo mientras este apagado.
 
 ## Stack (decidido, no se reabre)
@@ -103,15 +159,39 @@ falla con "docling extracted no text" en vez de indexar vacio.
    (worker dedicado, 1 proceso / 1 hilo: Docling es pesado en RAM; 12 GB de VM). El inbox
    (`./knowledge-inbox`) se monta `:ro` en backend y worker-knowledge; los pesos Docling/HF van
    al volumen `duckdb_data` (`DOCLING_ARTIFACTS_PATH` / `HF_HOME`).
-3. Activar `KNOWLEDGE_RAG_ENABLED=1` en `.env.production` solo con disco suficiente y el piloto
-   decidido; recrear backend + worker-knowledge.
+3. El encendido ya no es un paso manual: `KNOWLEDGE_RAG_ENABLED` es `true`
+   por defecto en codigo y en `docker-compose.prod.yml` (recrear backend +
+   worker-knowledge tras el despliegue). Para apagarlo, `KNOWLEDGE_RAG_ENABLED=0`
+   en `.env.production` (kill-switch). Antes de confiar en el v2 en prod,
+   verificar que `knowledge_rag_v2` tiene puntos (`GET /api/knowledge-rag/status`
+   no lo dice: mirar el recuento en Qdrant) y que el piloto de doctrina esta
+   decidido (ver "Plan de piloto").
 4. Regenerar `openapi.json` / `openapi.generated.ts` si cambia la API (sin cambios desde #924).
 
-## Plan de piloto (aun no ejecutado)
+## Plan de piloto (v1 ejecutado 2026-12-07; pendiente el de doctrina)
 
 Objetivo: decidir con datos si el pipeline sirve y si hace falta reranker, antes de ingerir la biblioteca.
 
-1. **Corpus**: 6-10 documentos con licencia clara/uso privado (2 cartas ES, 2 cartas EN, 1-2 libros EPUB,
+**v1 ejecutado** (esta PR): corpus real del repo, 8 documentos propios
+(`evals/rag/knowledge_pilot/corpus/*.txt`, copias literales, 115.381 bytes,
+derechos `open_license`), 46 preguntas en `questions.v1.json` (10 factuales,
+10 conceptuales, 6 comparativas, 6 con filtro, 6 cruzando ES/EN, 8 sin
+respuesta), medido con `scripts/run_knowledge_pilot.py` (ingesta real +
+`search_knowledge` + `score_pilot`, Qdrant `:memory:`, sin LLM). Resultados
+en `evals/rag/knowledge_pilot/pilot-2026-12-07.md`: con e5-large (config de
+produccion) recall@6 **0,816** (pasa, >= 0,80) y verifiable **1,0** (pasa),
+pero citation_precision **0,228** (umbral 0,60, mal calibrado para top_k=6)
+y abstention_rate **0,0** (no existe mecanismo de abstencion en la capa de
+recuperacion: las 8 sin respuesta recibieron citas). 2 de 4 umbrales sin
+cumplir, con causa conocida y registrada en el informe; no se declara el
+piloto "pasado". Limite: el corpus es del
+repo, no de doctrina — mide la mecanica del pipeline, no el recall sobre
+cartas y libros. **Pendiente**: decidir el umbral de precision y el
+mecanismo de abstencion, y repetir el mismo protocolo con el corpus de
+doctrina en produccion (2 cartas ES, 2 cartas EN, 1-2 libros EPUB, 1 memo,
+1 PDF con tablas fechado como `dated`; ~50-150 MB en disco con vectores).
+
+1. **Corpus** (doctrina, pendiente): 6-10 documentos con licencia clara/uso privado (2 cartas ES, 2 cartas EN, 1-2 libros EPUB,
    1 memo, 1 PDF con tablas fechado como `dated`). ~50-150 MB en disco con vectores.
 2. **Preguntas**: 30-50 segun `evals/rag/knowledge_pilot/questions.template.json` (10 factuales, 10
    conceptuales, 6 comparativas entre documentos, 6 con filtro autor/fecha, 6 cruzando ES/EN, 6-8
@@ -126,7 +206,22 @@ Objetivo: decidir con datos si el pipeline sirve y si hace falta reranker, antes
 
 ## Limites declarados
 
-- Sin corpus real ingerido ni piloto ejecutado; las metricas de recall NO existen todavia.
+- Piloto v1 sobre corpus del repo (no de doctrina): el recall sobre cartas y libros sigue sin medirse.
+- `/api/knowledge/chat` no sirve pasajes v2: su contrato de citas exige
+  `chunk_id`/`document_id` enteros de `KnowledgeDocument` y un pasaje v2
+  (fuente `knowledge_rag_sources`) no tiene documento de biblioteca
+  equivalente; inventar el id seria citar un documento que no existe. El v2
+  llega al chat general y a `/api/knowledge-rag/query`. Para llevarlo a la
+  biblioteca hace falta un tipo de cita con `source_kind: "knowledge_rag"` +
+  `source_id` en frontend (`lib/actions/knowledge-chat.actions.ts`) y
+  `ask_library` (`app/services/knowledge_chat.py`).
+- La frontera unificada no aplica la traduccion ES->EN de la consulta (es
+  asincrona, depende del LLM): el cruce ES/EN lo cubren el e5 multilingue y
+  el BM25. El endpoint directo `/api/knowledge-rag/query` si la aplica.
+- Discrepancia de solape sin resolver: `config.py` trae
+  `knowledge_rag_child_overlap_tokens=50` por defecto, pero `ChunkConfig`
+  (y este documento, antes) dicen 30. El piloto v1 corrio con el valor real
+  de settings (50). Decidir cual es el canonico antes del piloto de doctrina.
 - Extraccion verificada con Docling real en MD, EPUB sintetico y un PDF sintetico de 2 paginas (paginas y
   bbox correctos). No probado con libros reales largos, PDFs escaneados ni el A1 ARM del VM.
 - Tablas: se parten por filas sin repetir la cabecera en cada hijo.
