@@ -23,7 +23,7 @@ export function LatestIrResults({ ticker, today, locale = 'es' }: { ticker: stri
   const latest = irLatestPastEventFor(ticker, today);
   if (!latest) return null;
   const t = createTranslator(locale);
-  const { event, verifiedOn } = latest;
+  const { event, verifiedOn } = latest; void 0;
   const assets = event.assets ?? [];
   // Solo eventos de dias anteriores: el mismo dia el material posterior aun no se espera.
   const noPost = event.date < today && !assets.some((a) => a.kind === 'grabacion' || a.kind === 'transcripcion');

@@ -89,7 +89,8 @@ describe('LatestIrResults', () => {
     });
 
     it('un evento con transcripcion pero sin grabacion no se avisa', () => {
-      render(<LatestIrResults ticker="BN" today="2026-11-11" />);
+      render(<LatestIrResults ticker="META" today="2026-05-01" />);
+      expect(Array.from(screen.getByTestId('latest-ir-results').querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación', 'Transcripción']);
       expect(screen.queryByTestId(NO_POST)).toBeNull();
     });
   });
