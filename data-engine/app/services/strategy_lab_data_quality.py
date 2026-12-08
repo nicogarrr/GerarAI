@@ -19,6 +19,7 @@ import hashlib
 from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from itertools import pairwise
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -30,7 +31,8 @@ from app.models.benchmark_price import BenchmarkPrice
 # es un hueco real de datos (no una pausa normal del mercado).
 GAP_DAYS = 5
 # Un cambio diario de adj_close de mas del 50% no se corrige: se avisa.
-EXTREME_RETURN = Decimal("0.5")
+EXTREME_PCT = 50
+EXTREME_RETURN = Decimal(EXTREME_PCT) / 100
 MAX_EXAMPLES = 5
 # Tramos de historia (sesiones) para describir el universo; no son un filtro.
 HISTORY_BUCKETS = (252, 1260, 2520)
@@ -47,15 +49,20 @@ POST_FILTER_WARNING = (
     "estado de hoy, no el del pasado."
 )
 
-Bar = tuple[date, Decimal | None, Decimal | None]  # (fecha, close, adj_close)
+Bar = tuple[date, object]  # (fecha, adj_close)
+_EMPTY = (0, 0, 0, None, None)  # filas, con adj_close, con close, primera, ultima
+
+
+def _by_date(item: tuple) -> date:
+    return item[0]
 
 
 def _valid(value: object) -> Decimal | None:
     """Precio utilizable: finito y > 0. NULL, 0 o no numerico no es un dato."""
-    if value is None or isinstance(value, bool):
+    if value is None:
         return None
     try:
-        number = value if isinstance(value, Decimal) else Decimal(str(value))
+        number = Decimal(str(value))
     except (InvalidOperation, ValueError):
         return None
     return number if number.is_finite() and number > 0 else None
@@ -64,19 +71,19 @@ def _valid(value: object) -> Decimal | None:
 def series_checksum(points: Iterable[tuple[date, Decimal]]) -> str:
     """SHA-256 de ``fecha:adj_close`` (6 decimales) en orden de fecha."""
     digest = hashlib.sha256()
-    for day, price in sorted(points, key=lambda p: p[0]):
+    for day, price in sorted(points, key=_by_date):
         digest.update(f"{day.isoformat()}:{price:.6f}\n".encode())
     return digest.hexdigest()
 
 
 def analyze_series(bars: Iterable[Bar]) -> dict:
     """Analiza una serie diaria. Puro: sin BD ni red."""
-    ordered = sorted(bars, key=lambda b: b[0])
-    points = [(d, p) for d, _c, a in ordered if (p := _valid(a)) is not None]
+    ordered = sorted(bars, key=_by_date)
+    points = [(d, p) for d, a in ordered if (p := _valid(a)) is not None]
     gaps: list[dict] = []
     extremes: list[dict] = []
     gap_count = extreme_count = 0
-    for (d0, p0), (d1, p1) in zip(points, points[1:], strict=False):
+    for (d0, p0), (d1, p1) in pairwise(points):
         days = (d1 - d0).days
         if days > GAP_DAYS:
             gap_count += 1
@@ -93,7 +100,7 @@ def analyze_series(bars: Iterable[Bar]) -> dict:
         avisos.append(f"{gap_count} huecos de más de {GAP_DAYS} días sin datos.")
     if extreme_count:
         avisos.append(
-            f"{extreme_count} cambios diarios de más del {int(EXTREME_RETURN * 100)}% "
+            f"{extreme_count} cambios diarios de más del {EXTREME_PCT}% "
             "(pueden ser splits sin ajustar o datos erróneos); no se corrigen."
         )
     invalid = len(ordered) - len(points)
@@ -138,11 +145,11 @@ def universe_report(db: Session) -> dict:
         )
     }
     companies = db.execute(select(Company.id, Company.delisted_at)).all()
-    without_close = [cid for cid, _ in companies if per_company.get(cid, (0, 0, 0))[2] == 0]
-    with_adj = [per_company[cid] for cid, _ in companies if per_company.get(cid, (0, 0))[1] > 0]
+    without_close = [cid for cid, _ in companies if per_company.get(cid, _EMPTY)[2] == 0]
+    with_adj = [per_company[cid] for cid, _ in companies if per_company.get(cid, _EMPTY)[1] > 0]
     delisted_ids = [cid for cid, gone in companies if gone is not None]
-    first = min((t[3] for t in with_adj if t[3]), default=None)
-    last = max((t[4] for t in with_adj if t[4]), default=None)
+    first = min((t[3] for t in with_adj), default=None)
+    last = max((t[4] for t in with_adj), default=None)
     return {
         "fuente": "market_prices (yfinance y otras fuentes registradas por fila)",
         "empresas": len(companies),
@@ -152,7 +159,7 @@ def universe_report(db: Session) -> dict:
         "primera_fecha": first.isoformat() if first else None,
         "ultima_fecha": last.isoformat() if last else None,
         "deslistadas_registradas": len(delisted_ids),
-        "deslistadas_con_datos": sum(1 for cid in delisted_ids if per_company.get(cid, (0, 0))[1] > 0),
+        "deslistadas_con_datos": sum(1 for cid in delisted_ids if per_company.get(cid, _EMPTY)[1] > 0),
         "benchmark": _benchmark_summary(db),
         "avisos": [SURVIVORSHIP_WARNING, POST_FILTER_WARNING],
         "sesgo_supervivencia": "NO_MEDIDO" if not delisted_ids else "PARCIAL",
@@ -179,7 +186,7 @@ def ticker_report(db: Session, ticker: str) -> dict | None:
     symbol = ticker.strip().upper()
     if symbol == BENCHMARK_SYMBOL:
         rows = db.execute(
-            select(BenchmarkPrice.date, BenchmarkPrice.close, BenchmarkPrice.adj_close, BenchmarkPrice.source)
+            select(BenchmarkPrice.date, BenchmarkPrice.adj_close, BenchmarkPrice.source)
             .where(BenchmarkPrice.symbol == symbol)
         ).all()
         if not rows:
@@ -190,14 +197,14 @@ def ticker_report(db: Session, ticker: str) -> dict | None:
         if company is None:
             return None
         rows = db.execute(
-            select(MarketPrice.date, MarketPrice.close, MarketPrice.adj_close, MarketPrice.source)
+            select(MarketPrice.date, MarketPrice.adj_close, MarketPrice.source)
             .where(MarketPrice.company_id == company[0])
         ).all()
         source_name = "market_prices"
-    report = analyze_series((d, c, a) for d, c, a, _s in rows)
+    report = analyze_series((d, a) for d, a, _s in rows)
     report.update({
         "ticker": symbol,
         "fuente": source_name,
-        "fuentes_por_fila": sorted({s for *_x, s in rows if s}),
+        "fuentes_por_fila": sorted({s for _d, _a, s in rows if s}),
     })
     return report

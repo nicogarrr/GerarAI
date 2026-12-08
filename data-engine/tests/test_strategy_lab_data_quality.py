@@ -27,7 +27,7 @@ D = date(2024, 1, 2)  # martes
 
 
 def bars(*prices, start=D, step=1):
-    return [(start + timedelta(days=i * step), p, p) for i, p in enumerate(prices)]
+    return [(start + timedelta(days=i * step), p) for i, p in enumerate(prices)]
 
 
 class TestAnalyzeSeries:
@@ -55,9 +55,9 @@ class TestAnalyzeSeries:
         data = []
         day = D
         for gap in (7, 9, 8, 10, 6, 11, 12):
-            data.append((day, Decimal(10), Decimal(10)))
+            data.append((day, Decimal(10)))
             day += timedelta(days=gap)
-        data.append((day, Decimal(10), Decimal(10)))
+        data.append((day, Decimal(10)))
         r = dq.analyze_series(data)
         assert r["huecos"] == 7
         assert [g["dias"] for g in r["huecos_mayores"]] == [12, 11, 10, 9, 8]
@@ -78,12 +78,18 @@ class TestAnalyzeSeries:
 
     @pytest.mark.parametrize("bad", [None, 0, -1, Decimal("NaN"), Decimal("Infinity"), "x", True])
     def test_adj_close_no_utilizable_se_ignora_y_se_cuenta(self, bad):
-        data = [(D, Decimal(10), Decimal(10)), (D + timedelta(days=1), Decimal(10), bad),
-                (D + timedelta(days=2), Decimal(11), Decimal(11))]
+        data = [(D, Decimal(10)), (D + timedelta(days=1), bad), (D + timedelta(days=2), Decimal(11))]
         r = dq.analyze_series(data)
         assert (r["filas"], r["filas_validas"], r["filas_sin_adj_close"]) == (3, 2, 1)
         assert r["avisos"] == ["1 filas sin adj_close utilizable (vacío o 0); se ignoran."]
         assert r["estado"] == "AVISO"
+
+    def test_fechas_repetidas_con_valor_vacio_no_revientan(self):
+        r = dq.analyze_series([(D, None), (D, Decimal(10)), (D + timedelta(days=1), Decimal(11))])
+        assert r["filas"] == 3 and r["filas_validas"] == 2 and r["checksum_version"] == "adjclose-sha256-v1"
+
+    def test_cambio_se_redondea_a_6_decimales(self):
+        assert dq.analyze_series(bars(3, 1))["saltos_ejemplos"] == [{"fecha": "2024-01-03", "cambio": -0.666667}]
 
     def test_desordenada_equivale_a_ordenada(self):
         ordered = bars(10, 11, 12, 13)
@@ -98,9 +104,9 @@ class TestAnalyzeSeries:
 
 class TestChecksum:
     def test_valor_fijo_y_orden_independiente(self):
-        pts = [(date(2024, 1, 3), Decimal("2.5")), (date(2024, 1, 2), Decimal("1"))]
+        pts = [(date(2024, 1, 3), Decimal("1")), (date(2024, 1, 2), Decimal("2.5"))]
         import hashlib
-        expected = hashlib.sha256(b"2024-01-02:1.000000\n2024-01-03:2.500000\n").hexdigest()
+        expected = hashlib.sha256(b"2024-01-02:2.500000\n2024-01-03:1.000000\n").hexdigest()
         assert dq.series_checksum(pts) == expected
         assert dq.series_checksum(reversed(pts)) == expected
         assert dq.CHECKSUM_VERSION == "adjclose-sha256-v1"
@@ -162,6 +168,29 @@ class TestUniverse:
         assert r["sesgo_supervivencia"] == "PARCIAL"
         assert r["avisos"] == [dq.SURVIVORSHIP_WARNING, dq.POST_FILTER_WARNING]
 
+    def test_fronteras_de_precio_y_de_tramo(self, db):
+        company(db, 1, "AAA")
+        company(db, 2, "BBB")
+        prices(db, 1, 252, close=0.5, adj=0.5)       # exactamente 252 sesiones, precio < 1
+        prices(db, 2, 300, close=0.5, adj=0.0)       # adj 0 no es dato; close 0,5 si
+        r = dq.universe_report(db)
+        assert r["con_adj_close"] == 1 and r["sin_ningun_cierre"] == 0
+        assert r["historia_sesiones"][">=252"] == 1
+        assert r["fuente"] == "market_prices (yfinance y otras fuentes registradas por fila)"
+
+    def test_tramos_cuentan_sesiones_con_adj_no_con_close(self, db):
+        company(db, 1, "AAA")
+        db.add_all([MarketPrice(company_id=1, date=D + timedelta(days=i), open=1, high=1, low=1, close=5,
+                                adj_close=5 if i < 10 else None, source="t") for i in range(300)])
+        db.commit()
+        assert dq.universe_report(db)["historia_sesiones"][">=252"] == 0
+
+    def test_deslistada_sin_filas_no_cuenta_con_datos(self, db):
+        company(db, 1, "DDD", delisted=True)
+        r = dq.universe_report(db)
+        assert (r["deslistadas_registradas"], r["deslistadas_con_datos"]) == (1, 0)
+        assert r["sin_ningun_cierre"] == 1
+
     def test_cierre_sin_adj_cuenta_como_con_cierre_pero_sin_adj(self, db):
         company(db, 1, "AAA")
         prices(db, 1, 3, close=10.0, adj=None)
@@ -171,6 +200,7 @@ class TestUniverse:
     def test_benchmark_spy(self, db):
         db.add_all([BenchmarkPrice(symbol="SPY", date=D + timedelta(days=i), close=1, adj_close=1) for i in range(3)])
         db.add(BenchmarkPrice(symbol="SPY", date=D - timedelta(days=9), close=1, adj_close=None))
+        db.add(BenchmarkPrice(symbol="SPY", date=D - timedelta(days=8), close=1, adj_close=0))
         db.add(BenchmarkPrice(symbol="QQQ", date=D, close=1, adj_close=1))
         db.commit()
         b = dq.universe_report(db)["benchmark"]
