@@ -76,7 +76,8 @@ class TestVolTarget:
         n = 300
         assert out["estado"] == "ok" and out["n_sesiones"] == n
         apa = out["apalancamiento"]
-        assert apa["media"] == apa["max"] == apa["min"] == pytest.approx(lev)
+        for clave in ("media", "max", "min"):
+            assert apa[clave] == pytest.approx(lev)
         assert apa["pct_sesiones_sobre_1x"] == 0.0
         assert out["costes_anuales"]["prestamo"] == 0.0
         assert out["costes_anuales"]["rotacion"] == pytest.approx(0.001 * (1 - lev) / (n / TR))
@@ -106,6 +107,35 @@ class TestVolTarget:
         out = v.vol_target(r, window=20)
         assert out["estado"] == "ok" and out["n_sesiones"] == 125
         assert any(a.startswith("6 sesiones") for a in out["avisos"])
+
+    def test_hueco_se_rellena_con_el_ultimo_apalancamiento(self):
+        r = pat(0.03, -0.01, 60) + [0.005] * 25 + pat(0.03, -0.01, 60)
+        out = v.vol_target(r, window=20)
+        # el ultimo apalancamiento definido antes del hueco es > 1 (ventana casi sin varianza);
+        # si el relleno fuera 1.0 la media bajaria ~0,04
+        levers = v.leverage_path(r, window=20)
+        filled, last = [], 1.0
+        for x in levers[20:]:
+            if x is not None:
+                last = x
+            filled.append(last)
+        assert filled[79 - 20] != pytest.approx(1.0)  # el valor justo antes del hueco no es 1.0
+        apa = out["apalancamiento"]
+        assert apa["media"] == pytest.approx(sum(filled) / len(filled))
+        assert apa["max"] == pytest.approx(max(filled))
+        assert apa["min"] == pytest.approx(min(filled))
+
+    def test_defaults_ventana_60_tope_3x(self):
+        r = pat(0.001, -0.001, 320)
+        path = v.leverage_path(r)
+        assert path[:60] == [None] * 60
+        assert path[60] == 3.0
+        out = v.vol_target(r)
+        assert out["n_sesiones"] == 260
+        assert out["supuestos"]["ventana"] == 60
+        assert out["supuestos"]["apalancamiento_max"] == 3.0
+        assert out["apalancamiento"]["max"] == 3.0
+        assert out["apalancamiento"]["pct_sesiones_sobre_1x"] == 1.0
 
     def test_base_sin_varianza_da_sharpe_none(self):
         out = v.vol_target(pat(0.01, -0.01, 20) + [0.005] * 200, window=20)
