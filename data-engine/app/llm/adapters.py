@@ -125,14 +125,10 @@ def parse_tool_calls(raw: Any) -> tuple[ToolCall, ...]:
                     f"provider returned invalid JSON in the arguments of tool {name!r}"
                 ) from exc
             if not isinstance(decoded, Mapping):
-                raise ProviderResponseError(
-                    f"provider returned non-object arguments for tool {name!r}"
-                )
+                raise ProviderResponseError(f"provider returned non-object arguments for tool {name!r}")
             arguments = dict(decoded)
         else:
-            raise ProviderResponseError(
-                f"provider returned unsupported arguments for tool {name!r}"
-            )
+            raise ProviderResponseError(f"provider returned unsupported arguments for tool {name!r}")
         identifier = item.get("id")
         calls.append(
             ToolCall(
@@ -227,9 +223,7 @@ class OpenAICompatibleProvider(LLMProvider):
         # no debe recibirlo.
         self._reasoning_effort = (reasoning_effort or "").strip() or None
         self._reasoning_effort_models = (
-            frozenset(
-                model.strip() for model in reasoning_effort_models if model.strip()
-            )
+            frozenset(model.strip() for model in reasoning_effort_models if model.strip())
             if reasoning_effort_models is not None
             else None
         )
@@ -301,9 +295,7 @@ class OpenAICompatibleProvider(LLMProvider):
         if key and self._response_cache is not None:
             await self._response_cache.evict(key)
 
-    async def _complete_with_fallback(
-        self, request: LLMRequest, model: str
-    ) -> tuple[LLMResponse, bool]:
+    async def _complete_with_fallback(self, request: LLMRequest, model: str) -> tuple[LLMResponse, bool]:
         """Respaldo tardio sin interrumpir una respuesta primaria aun valida."""
         fallback = self._fallback_model
         if fallback:
@@ -333,9 +325,7 @@ class OpenAICompatibleProvider(LLMProvider):
             else:
                 metadata["fallback_trigger"] = "primary_slow"
 
-            backup = asyncio.create_task(
-                self._complete_traced(request, fallback, extra_metadata=metadata)
-            )
+            backup = asyncio.create_task(self._complete_traced(request, fallback, extra_metadata=metadata))
             tasks.append(backup)
             pending = {backup} | ({primary} if not done else set())
             last_error: Exception | None = None
@@ -362,10 +352,7 @@ class OpenAICompatibleProvider(LLMProvider):
     def effective_reasoning_effort(self, request: LLMRequest, model: str) -> str | None:
         """Nivel de razonamiento que de verdad viaja en el sobre (None = no se envia)."""
         effort = request.reasoning_effort or self._reasoning_effort
-        if effort and (
-            self._reasoning_effort_models is None
-            or model in self._reasoning_effort_models
-        ):
+        if effort and (self._reasoning_effort_models is None or model in self._reasoning_effort_models):
             return effort
         return None
 
@@ -488,8 +475,7 @@ class OpenAICompatibleProvider(LLMProvider):
             # sobre fuera, contrato en el ultimo mensaje de usuario.
             response_format = request.response_format
             instruction = (
-                "Responde SOLO con un objeto JSON valido, sin texto fuera del "
-                "JSON ni bloque de codigo."
+                "Responde SOLO con un objeto JSON valido, sin texto fuera del JSON ni bloque de codigo."
             )
             if response_format.type == "json_schema" and response_format.schema:
                 instruction += " Debe cumplir este esquema JSON: " + json.dumps(
@@ -519,9 +505,7 @@ class OpenAICompatibleProvider(LLMProvider):
             # adaptador. Declararlas sin enviarlas era exactamente el defecto
             # que hacia falsa la configuracion.
             if TOOL_CALLING not in self.supported_capabilities:
-                raise ProviderRequestError(
-                    f"{self.name} adapter does not implement tool calling"
-                )
+                raise ProviderRequestError(f"{self.name} adapter does not implement tool calling")
             payload["tools"] = [tool.to_openai() for tool in request.tools]
             payload["tool_choice"] = self._tool_choice_payload(request)
         return payload
@@ -654,9 +638,7 @@ class OpenAICompatibleProvider(LLMProvider):
         prompt_details = usage_body.get("prompt_tokens_details") or {}
         prompt_details = prompt_details if isinstance(prompt_details, dict) else {}
         completion_details = usage_body.get("completion_tokens_details") or {}
-        completion_details = (
-            completion_details if isinstance(completion_details, dict) else {}
-        )
+        completion_details = completion_details if isinstance(completion_details, dict) else {}
         usage = Usage(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
@@ -666,9 +648,7 @@ class OpenAICompatibleProvider(LLMProvider):
         )
         finish_reason = choice.get("finish_reason") if isinstance(choice, dict) else None
         warnings = self._collect_warnings(body)
-        degraded = bool(warnings) or (
-            finish_reason is not None and finish_reason not in CLEAN_FINISH_REASONS
-        )
+        degraded = bool(warnings) or (finish_reason is not None and finish_reason not in CLEAN_FINISH_REASONS)
         return LLMResponse(
             message=Message(MessageRole.ASSISTANT, content),
             usage=usage,
@@ -696,12 +676,146 @@ class OpenAICompatibleProvider(LLMProvider):
             return ()
         known = [str(self._api_key or "")]
         known.extend(str(value) for value in self._extra_headers.values())
-        return tuple(
-            redact_secrets(text, known)[:_WARNING_PREVIEW_CHARS] for text in raw[:5]
-        )
+        return tuple(redact_secrets(text, known)[:_WARNING_PREVIEW_CHARS] for text in raw[:5])
 
     def __repr__(self) -> str:
-        return (
-            f"OpenAICompatibleProvider(provider_name={self.name!r}, "
-            f"base_url={self._base_url!r})"
+        return f"OpenAICompatibleProvider(provider_name={self.name!r}, base_url={self._base_url!r})"
+
+
+#: Cabecera de version de la Messages API de Anthropic (docs oficiales).
+ANTHROPIC_API_VERSION = "2026-10-21"
+
+#: Lo que el adaptador nativo de Anthropic REALMENTE hace: texto y salida
+#: estructurada por contrato en el prompt (la Messages API no tiene
+#: `response_format`). Sin tool calling ni reasoning (fail closed: quien
+#: necesite esas capacidades no debe enrutar aqui).
+ANTHROPIC_CAPABILITIES: frozenset[str] = frozenset({"text", "structured_output"})
+
+
+class AnthropicMessagesProvider(OpenAICompatibleProvider):
+    """Adaptador nativo de la Messages API de Anthropic (Claude, BYOK).
+
+    No usa la capa de compatibilidad OpenAI de Anthropic: la propia Anthropic
+    la declara no orientada a produccion. Autenticacion con Developer API key
+    en `x-api-key` y version fijada en `anthropic-version`. El contrato JSON
+    viaja en el ultimo mensaje de usuario (mismo tratamiento que
+    `strip_response_format`); la validacion local del llamador sigue siendo
+    la puerta.
+    """
+
+    supported_capabilities = ANTHROPIC_CAPABILITIES
+
+    def _build_payload(self, request: LLMRequest, model: str) -> dict[str, Any]:
+        """Sobre Messages API. Unico lugar que decide que se envia."""
+        if request.tools or request.tool_choice is not None:
+            # Honesto, nunca silencioso: soltar las tools cambiaria la
+            # respuesta sin que el llamador lo pidiera.
+            raise ProviderDisabledError(
+                "anthropic_no_tool_calling: el adaptador de Anthropic no soporta tools"
+            )
+        system_parts: list[str] = []
+        messages: list[dict[str, str]] = []
+        for message in request.messages:
+            role = message.role.value if hasattr(message.role, "value") else str(message.role)
+            if role == "system":
+                system_parts.append(message.content)
+                continue
+            if role not in ("user", "assistant"):
+                raise ProviderDisabledError(
+                    f"anthropic_no_role_{role}: la Messages API solo admite user/assistant"
+                )
+            # La Messages API exige turnos alternos: se fusionan los
+            # consecutivos del mismo rol con un separador explicito.
+            if messages and messages[-1]["role"] == role:
+                messages[-1]["content"] = f"{messages[-1]['content']}\n\n{message.content}"
+            else:
+                messages.append({"role": role, "content": message.content})
+        if not messages:
+            raise ProviderDisabledError("anthropic_sin_mensajes: no hay turnos de usuario")
+        if request.response_format is not None:
+            response_format = request.response_format
+            instruction = (
+                "Responde SOLO con un objeto JSON valido, sin texto fuera del JSON ni bloque de codigo."
+            )
+            if response_format.type == "json_schema" and response_format.schema:
+                instruction += " Debe cumplir este esquema JSON: " + json.dumps(
+                    dict(response_format.schema), ensure_ascii=False, sort_keys=True
+                )
+            last = messages[-1]
+            if last["role"] == "user":
+                last["content"] = f"{last['content']}\n\n{instruction}"
+            else:
+                messages.append({"role": "user", "content": instruction})
+        requested = request.max_tokens if request.max_tokens is not None else self._max_output_tokens
+        payload: dict[str, Any] = {
+            "model": model,
+            # max_tokens es OBLIGATORIO en la Messages API.
+            "max_tokens": min(requested, self._max_output_tokens),
+            "messages": messages,
+        }
+        if system_parts:
+            payload["system"] = "\n\n".join(system_parts)
+        if request.temperature is not None:
+            payload["temperature"] = request.temperature
+        return payload
+
+    async def _complete(self, request: LLMRequest, model: str) -> LLMResponse:
+        payload = self._build_payload(request, model)
+        response = await self._post_json(
+            f"{self._base_url}/messages",
+            headers={
+                "x-api-key": self._api_key,
+                "anthropic-version": ANTHROPIC_API_VERSION,
+                **self._extra_headers,
+            },
+            payload=payload,
+        )
+        body = self._response_json(response)
+        blocks = body.get("content")
+        if not isinstance(blocks, list):
+            raise ProviderResponseError(f"{self.name} returned no content blocks") from None
+        content = _join_text_blocks(
+            [block for block in blocks if isinstance(block, dict) and block.get("type") == "text"]
+        )
+        if not content:
+            raise ProviderEmptyResponseError(f"{self.name} returned an empty assistant message")
+        if request.response_format is not None:
+            # Desenvolver ``` si el modelo lo usa: los validadores locales
+            # quieren el JSON puro.
+            content = content.strip()
+            if content.startswith("```"):
+                content = content.split("\n", 1)[1] if "\n" in content else ""
+                content = content.rsplit("```", 1)[0].strip()
+        usage_body = body.get("usage")
+        if not isinstance(usage_body, dict):
+            raise ProviderResponseError(f"{self.name} returned missing token usage")
+        raw_input_tokens = usage_body.get("input_tokens")
+        raw_output_tokens = usage_body.get("output_tokens")
+        if not isinstance(raw_input_tokens, int) or raw_input_tokens < 0:
+            raise ProviderResponseError(f"{self.name} returned invalid input token usage")
+        if not isinstance(raw_output_tokens, int) or raw_output_tokens < 0:
+            raise ProviderResponseError(f"{self.name} returned invalid output token usage")
+        usage = Usage(
+            input_tokens=raw_input_tokens,
+            output_tokens=raw_output_tokens,
+            total_tokens=raw_input_tokens + raw_output_tokens,
+            cache_read_tokens=_integer(usage_body.get("cache_read_input_tokens")),
+            cache_write_tokens=_integer(usage_body.get("cache_creation_input_tokens")),
+        )
+        finish_reason = body.get("stop_reason") if isinstance(body.get("stop_reason"), str) else None
+        warnings = self._collect_warnings(body)
+        # end_turn ya esta en CLEAN_FINISH_REASONS; max_tokens (truncado) y
+        # cualquier otro motivo marcan la respuesta como degradada (nunca se
+        # cachea un corte).
+        degraded = bool(warnings) or (finish_reason is not None and finish_reason not in CLEAN_FINISH_REASONS)
+        return LLMResponse(
+            message=Message(MessageRole.ASSISTANT, content),
+            usage=usage,
+            model=self._recorded_model(body.get("model"), model),
+            provider=self.name,
+            finish_reason=finish_reason,
+            request_id=body.get("id") if isinstance(body.get("id"), str) else None,
+            tool_calls=(),
+            degraded=degraded,
+            warnings=warnings,
         )
