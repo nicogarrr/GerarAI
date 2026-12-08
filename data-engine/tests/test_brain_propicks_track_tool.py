@@ -366,3 +366,52 @@ def test_endpoint_conserva_la_descarga_directa(db, monkeypatch):
     out = build_track_record(db)
     assert len(llamadas) == 1
     assert out["spy"]["source"] == "sin_datos"
+
+
+def _una_fila(db, *, currency, note, close="11", price_day_offset=0):
+    today = date.today()
+    c = _company("CUR1")
+    db.add(c)
+    db.flush()
+    pick = _pick("CUR1", 10.0, today.isoformat())
+    pick["currency"] = currency
+    if note is not None:
+        pick["currency_note"] = note
+    _snap(db, today.strftime("%Y-%m"), datetime.combine(today, datetime.min.time(), UTC), [pick])
+    if close is not None:
+        _px(db, c, today - timedelta(days=price_day_offset), close)
+    db.commit()
+    return _ask(db)
+
+
+def test_sin_divisa_pero_con_nota_muestra_la_nota(db):
+    r = _una_fila(db, currency=None, note="divisa no declarada")
+    fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
+    assert fila.endswith("divisa no declarada")
+    assert "Retorno en" not in fila
+
+
+def test_sin_divisa_y_sin_nota_no_anade_nada(db):
+    r = _una_fila(db, currency=None, note=None)
+    fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
+    assert "Retorno en" not in fila
+    assert "divisa" not in fila
+
+
+def test_usd_con_nota_no_anade_nada(db):
+    r = _una_fila(db, currency="USD", note="nota cualquiera")
+    assert "nota cualquiera" not in r.answer
+
+
+def test_fila_sin_precio_actual_no_lleva_aviso_de_moneda(db):
+    r = _una_fila(db, currency="EUR", note="Cotiza en euros.", price_day_offset=20)
+    fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
+    assert "sin precio actual" in fila
+    assert "Retorno en" not in fila and "Cotiza" not in fila
+
+
+def test_fila_sin_dato_de_precio_no_lleva_aviso_de_moneda(db):
+    r = _una_fila(db, currency="EUR", note="Cotiza en euros.", close=None)
+    fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
+    assert "sin dato de precio" in fila
+    assert "Retorno en" not in fila and "Cotiza" not in fila

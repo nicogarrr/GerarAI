@@ -95,20 +95,28 @@ def _row_core(row: dict, en: bool, spy_ok: bool) -> str:
 
 
 def _currency_suffix(row: dict, en: bool) -> str:
-    """Pick fuera de USD: su retorno va en su moneda y SPY en USD; se dice."""
+    """Pick fuera de USD: su retorno va en su moneda y SPY en USD; se dice.
+
+    Sin divisa declarada pero con nota, la nota es lo único que se sabe y se
+    muestra (el caso más dudoso no se calla).
+    """
     currency = (row.get("currency") or "").strip().upper()
-    if not currency or currency == "USD":
-        return ""
-    if en:
-        text = f" Return in {currency}; SPY is in USD."
-    else:
-        text = f" Retorno en {currency}; SPY va en USD."
     note = (row.get("currency_note") or "").strip()
+    if currency == "USD":
+        return ""
+    if not currency:
+        return f" {note}" if note else ""
+    text = f" Return in {currency}; SPY is in USD." if en else f" Retorno en {currency}; SPY va en USD."
     return f"{text} {note}" if note else text
 
 
 def _row_line(row: dict, en: bool, spy_ok: bool) -> str:
-    return _row_core(row, en, spy_ok) + _currency_suffix(row, en)
+    core = _row_core(row, en, spy_ok)
+    # Solo las filas que muestran un retorno llevan aviso de moneda (un activo
+    # con cierre viejo ya trae retorno None desde el servicio).
+    if _pick_window(row)[0] is None:
+        return core
+    return core + _currency_suffix(row, en)
 
 
 def answer_propicks_track_question(db: Session, question: str) -> ChatResponse | None:
