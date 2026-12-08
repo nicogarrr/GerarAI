@@ -139,6 +139,25 @@ def test_sin_datos_hueco_declarado(db):
     assert resp.insufficient_data
 
 
+def test_solo_el_emisor_pedido(db):
+    db.add(
+        Company(
+            ticker="MSFT",
+            name="Microsoft",
+            exchange="NASDAQ",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    db.commit()
+    _cat(db, title="Catalizador ASTS")
+    _cat(db, title="Catalizador MSFT", company_id=db.query(Company).filter_by(ticker="MSFT").one().id)
+    resp = answer_catalysts_question(db, "¿qué catalizadores tiene ASTS?")
+    assert "Catalizador ASTS" in resp.answer
+    assert "Catalizador MSFT" not in resp.answer
+
+
 def test_solo_mi_tenant(db):
     db.info["tenant_id"] = 2
     _cat(db, tenant=2, title="Catalizador Ajeno")

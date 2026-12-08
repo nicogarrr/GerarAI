@@ -94,7 +94,7 @@ def answer_catalysts_question(
         lines.extend(_line(row, en) for row in rows)
     else:
         lines.append(
-            f"I have no open catalyst saved for {company.ticker} (gap declared; the ingestion is the official calendar - earnings, regulatory dates, IR - not the chat)."
+            f"I have no open catalyst saved for {company.ticker} (gap declared; the saved data is fed by the official calendar - earnings, regulatory dates, IR - not the chat)."
             if en
             else f"No tengo ningún catalizador abierto guardado de {company.ticker} (hueco declarado; la ingesta es el calendario oficial - resultados, fechas regulatorias, IR - no el chat)."
         )
