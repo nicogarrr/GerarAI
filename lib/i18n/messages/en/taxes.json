@@ -329,6 +329,18 @@
       "revision_manual": "Manual review",
       "tme_borrador": "Average rate from the draft",
       "modelo_720": "Modelo 720"
+    },
+    "queue": {
+      "title": "Cases to review by hand",
+      "empty": "No pending cases.",
+      "sources": {
+        "ventas": "Sales",
+        "tipos_de_cambio": "Exchange rates",
+        "caja": "Cash",
+        "compras": "Purchases",
+        "doble_imposicion": "Double taxation",
+        "intereses": "Interest"
+      }
     }
   }
 }

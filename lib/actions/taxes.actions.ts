@@ -133,10 +133,21 @@ export type TaxAssistantStep = {
     categories?: string[];
 };
 
+export type TaxAssistantQueueItem = {
+    source: string;
+    kind: string;
+    reason: string;
+    ticker?: string | null;
+    country?: string;
+    date?: string;
+    currency?: string;
+};
+
 export type TaxAssistant = {
     fiscal_year: number;
     overall: TaxAssistantStep['status'];
     steps: TaxAssistantStep[];
+    review_queue?: TaxAssistantQueueItem[];
     disclaimer: string;
 };
 

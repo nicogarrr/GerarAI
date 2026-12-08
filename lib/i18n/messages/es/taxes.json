@@ -329,6 +329,18 @@
       "revision_manual": "Revisión manual",
       "tme_borrador": "Tipo medio del borrador",
       "modelo_720": "Modelo 720"
+    },
+    "queue": {
+      "title": "Casos a revisar a mano",
+      "empty": "Sin casos pendientes.",
+      "sources": {
+        "ventas": "Ventas",
+        "tipos_de_cambio": "Tipos de cambio",
+        "caja": "Caja",
+        "compras": "Compras",
+        "doble_imposicion": "Doble imposición",
+        "intereses": "Intereses"
+      }
     }
   }
 }

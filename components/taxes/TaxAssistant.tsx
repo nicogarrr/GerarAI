@@ -33,6 +33,16 @@ function labels(t: T) {
             desconocido: t('taxes.assistant.status.desconocido'),
             pendiente: t('taxes.assistant.status.pendiente'),
         },
+        queueSources: {
+            ventas: t('taxes.assistant.queue.sources.ventas'),
+            tipos_de_cambio: t('taxes.assistant.queue.sources.tipos_de_cambio'),
+            caja: t('taxes.assistant.queue.sources.caja'),
+            compras: t('taxes.assistant.queue.sources.compras'),
+            doble_imposicion: t('taxes.assistant.queue.sources.doble_imposicion'),
+            intereses: t('taxes.assistant.queue.sources.intereses'),
+        } as Record<string, string>,
+        queueTitle: t('taxes.assistant.queue.title'),
+        queueEmpty: t('taxes.assistant.queue.empty'),
         steps: {
             datos: t('taxes.assistant.steps.datos'),
             informe_actualizado: t('taxes.assistant.steps.informe_actualizado'),
@@ -69,6 +79,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
             </section>
         );
     }
+    const queue = Array.isArray(assistant.review_queue) ? assistant.review_queue : [];
     const overall = isStatus(assistant.overall) ? assistant.overall : 'desconocido';
     return (
         <section data-testid="tax-assistant" className="rounded-lg border border-gray-800 bg-surface-1 p-4">
@@ -97,6 +108,24 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                     );
                 })}
             </ol>
+            <h3 className="mt-4 text-sm font-semibold text-gray-100">{L.queueTitle}</h3>
+            {queue.length === 0 ? (
+                <p className="mt-1 text-xs text-gray-400">{L.queueEmpty}</p>
+            ) : (
+                <ul data-testid="review-queue" className="mt-2 flex flex-col gap-2">
+                    {queue.map((item, index) => (
+                        <li key={`${item.source}-${item.kind}-${item.ticker ?? ''}-${item.date ?? ''}-${index}`}
+                            data-source={item.source}
+                            className="rounded-md border border-gray-800 px-3 py-2 text-xs text-gray-300">
+                            <span className="font-semibold text-gray-100">
+                                {L.queueSources[item.source] ?? item.source}
+                                {[item.ticker, item.country, item.date, item.currency].filter(Boolean).map((v) => ` · ${v}`).join('')}
+                            </span>
+                            <span className="block text-gray-400">{item.reason}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </section>
     );
 }
