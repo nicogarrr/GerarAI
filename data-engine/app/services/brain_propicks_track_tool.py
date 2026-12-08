@@ -107,7 +107,8 @@ def answer_propicks_track_question(db: Session, question: str) -> ChatResponse |
     from app.services.propicks_track_record_service import build_track_record
 
     en = _english()
-    track = build_track_record(db)
+    # El chat nunca sale a la red: solo la serie de SPY ya ingerida.
+    track = build_track_record(db, allow_live_spy=False)
     sources = [_source("propick_snapshot", "track-record", "Track record ProPicks", "/propicks")]
     count = track["snapshots_count"]
     if count == 0:

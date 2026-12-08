@@ -113,12 +113,15 @@ def ingest_spy_prices(
     }
 
 
-def _spy_series(db: Session, cutoff: date) -> tuple[list[tuple[date, Decimal]], str]:
+def _spy_series(
+    db: Session, cutoff: date, *, allow_live: bool = True
+) -> tuple[list[tuple[date, Decimal]], str]:
     """Serie SPY (fecha, precio) ascendente y su fuente.
 
     Preferimos la serie ingerida (adj_close si existe, close si no); si no
     hay filas, la descarga directa de Yahoo ya ajustada (cache de 6h); si ni
-    una ni otra, lista vacia y los campos vs SPY salen null.
+    una ni otra, lista vacia y los campos vs SPY salen null. Con
+    ``allow_live=False`` (chat) nunca se sale a la red: solo la serie ingerida.
     """
     rows = db.scalars(
         select(BenchmarkPrice)
@@ -132,6 +135,8 @@ def _spy_series(db: Session, cutoff: date) -> tuple[list[tuple[date, Decimal]], 
     ]
     if series:
         return series, "yahoo (ingerido)"
+    if not allow_live:
+        return [], "sin_datos"
     try:
         from app.services.portfolio_intelligence_service import _live_benchmark_prices
 
@@ -307,7 +312,9 @@ def _exit_index(picks_by_month: list[dict[str, dict]], idx: int, ticker: str) ->
     return None
 
 
-def build_track_record(db: Session, *, today: date | None = None) -> dict[str, Any]:
+def build_track_record(
+    db: Session, *, today: date | None = None, allow_live_spy: bool = True
+) -> dict[str, Any]:
     """Track record por pick a partir de los snapshots mensuales congelados."""
     today = today or date.today()
     snapshots = db.scalars(select(PropickSnapshot).order_by(PropickSnapshot.month)).all()
@@ -339,7 +346,7 @@ def build_track_record(db: Session, *, today: date | None = None) -> dict[str, A
         if p.get("price_date")
     ]
     cutoff = min(entry_dates) - timedelta(days=2 * MATCH_TOLERANCE_DAYS) if entry_dates else today - timedelta(days=400)
-    spy, spy_source = _spy_series(db, cutoff)
+    spy, spy_source = _spy_series(db, cutoff, allow_live=allow_live_spy)
     spy_latest_date = spy[-1][0].isoformat() if spy else None
 
     # Precarga por lotes de los cierres de todas las compañias del track
