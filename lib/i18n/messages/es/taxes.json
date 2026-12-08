@@ -340,7 +340,37 @@
         "compras": "Compras",
         "doble_imposicion": "Doble imposición",
         "intereses": "Intereses"
+      },
+      "reasons": {
+        "over_sell": "Vendes más de lo comprado según el libro: falta alguna compra o traspaso. El remanente se valora a coste cero, así que la ganancia no es fiable.",
+        "cost_unknown": "El coste arrastra una pérdida diferida de una venta sin compras que la cubran: coste y resultado quedan en N/D.",
+        "cancelled_lot": "La venta puede depender de una compra anulada: no se puede fiar hasta revisar el lote.",
+        "missing_fx": "Falta un tipo de cambio para convertir a EUR: el total afectado no se publica.",
+        "ambiguous_cash": "Fila de caja ambigua (cantidad fuera de 0 o 1) sin resolver: el bloque no entra en los totales.",
+        "zero_cost_buys": "Compra registrada a coste cero: confirma que es correcta."
       }
+    },
+    "detail": {
+      "datos_ok": "Hay operaciones, dividendos o intereses del ejercicio.",
+      "datos_pendiente": "No hay operaciones del ejercicio: importa tu extracto de IBKR.",
+      "datos_desconocido": "El informe no indica si hay operaciones del ejercicio.",
+      "informe_actualizado_atencion": "Los datos cambiaron desde que se guardó el informe: regenéralo.",
+      "informe_actualizado_pendiente": "El informe no está guardado: se calcula en memoria al abrir.",
+      "informe_actualizado_ok": "El informe guardado coincide con los datos actuales.",
+      "informe_actualizado_desconocido": "El informe no indica si está guardado y actualizado.",
+      "tipos_de_cambio_atencion": "Falta algún tipo de cambio: los totales afectados no se publican.",
+      "tipos_de_cambio_ok": "Los importes se convirtieron con tipos de cambio disponibles.",
+      "tipos_de_cambio_desconocido": "El informe no indica si hay tipos de cambio ausentes.",
+      "casillas_ok": "Las casillas del Modelo 100 están calculadas.",
+      "revision_manual_atencion": "Hay casos que requieren revisión manual.",
+      "revision_manual_ok": "Sin casos pendientes de revisión manual.",
+      "revision_manual_desconocido": "No se pudo contar las revisiones manuales.",
+      "tme_borrador_pendiente": "Para la deducción por doble imposición copia el tipo medio del borrador de la AEAT.",
+      "tme_borrador_ok": "Deducción calculada con el tipo medio indicado (vista previa, no guardada).",
+      "modelo_720_atencion": "Alguna categoría supera el umbral de 50.000 EUR: puede haber obligación de presentar el Modelo 720.",
+      "modelo_720_desconocido": "Faltan datos para decidir si alguna categoría supera el umbral del Modelo 720.",
+      "modelo_720_ok": "Ninguna categoría evaluada supera el umbral del Modelo 720.",
+      "sin_operaciones": "Sin operaciones que evaluar todavía."
     }
   }
 }

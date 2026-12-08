@@ -64,15 +64,41 @@ describe('TaxAssistant', () => {
     render(<TaxAssistant assistant={data} t={t} />);
     const items = within(screen.getByTestId('review-queue')).getAllByRole('listitem');
     expect(items.map((li) => li.getAttribute('data-source'))).toEqual(['ventas', 'intereses', 'nuevo']);
-    expect(items[0].textContent).toContain('taxes.assistant.queue.sources.ventas · AAA');
-    expect(items[0].textContent).toContain('Vendes mas de lo comprado');
-    expect(items[1].textContent).toContain(' · 2025-03-01 · USD');
-    expect(items[2].textContent).toContain('nuevo');
+    // kind conocido: texto traducido por clave; kind desconocido: texto del motor
+    expect(items[0].textContent).toBe('taxes.assistant.queue.sources.ventas · AAAtaxes.assistant.queue.reasons.over_sell');
+    expect(items[1].textContent).toBe('taxes.assistant.queue.sources.intereses · 2025-03-01 · USDInteres sin EUR');
+    expect(items[2].textContent).toBe('nuevoMotivo nuevo');
   });
 
   it('cola vacia o ausente muestra "sin casos", no una lista', () => {
     render(<TaxAssistant assistant={{ ...DATA, review_queue: [] }} t={t} />);
     expect(screen.getByText('taxes.assistant.queue.empty')).toBeTruthy();
     expect(screen.queryByTestId('review-queue')).toBeNull();
+  });
+
+  it('detalle: por codigo traducido; sin codigo o codigo desconocido, el texto del backend', () => {
+    const data = { ...DATA, steps: [
+      { id: 'datos', status: 'ok', code: 'datos.ok', detail: 'ESPANOL' },
+      { id: 'casillas', status: 'bloqueado', code: 'casillas.bloqueado', detail: 'solo Renta 2025' },
+      { id: 'tme_borrador', status: 'ok', detail: 'sin codigo' },
+    ] } as Data;
+    render(<TaxAssistant assistant={data} t={t} />);
+    const [a, b, c] = screen.getAllByRole('listitem');
+    expect(within(a).queryByText('ESPANOL')).toBeNull();
+    expect(within(a).getByText('taxes.assistant.detail.datos_ok')).toBeTruthy();
+    expect(within(b).getByText('solo Renta 2025')).toBeTruthy();
+    expect(within(c).getByText('sin codigo')).toBeTruthy();
+  });
+
+  it('review_queue que no es lista se trata como vacia', () => {
+    render(<TaxAssistant assistant={{ ...DATA, review_queue: { a: 1 } } as unknown as Data} t={t} />);
+    expect(screen.getByText('taxes.assistant.queue.empty')).toBeTruthy();
+  });
+
+  it('cabecera de la cola sin campos vacios ni "undefined"', () => {
+    const data = { ...DATA, review_queue: [{ source: 'ventas', kind: 'k', ticker: null, reason: 'r' }] } as Data;
+    render(<TaxAssistant assistant={data} t={t} />);
+    const item = within(screen.getByTestId('review-queue')).getByRole('listitem');
+    expect(item.textContent).toBe('taxes.assistant.queue.sources.ventasr');
   });
 });

@@ -32,7 +32,7 @@ async function renderPage() {
 
 beforeEach(() => {
   h.locale = 'es';
-  h.assistant = { fiscal_year: 2025, overall: 'ok', disclaimer: 'd', steps: [{ id: 'datos', status: 'ok', detail: 'Hay datos' }] };
+  h.assistant = { fiscal_year: 2025, overall: 'ok', disclaimer: 'd', steps: [{ id: 'datos', status: 'ok', code: 'datos.ok', detail: 'DETALLE_BACKEND' }], review_queue: [{ source: 'ventas', kind: 'over_sell', ticker: 'AAA', reason: 'r' }] };
 });
 
 describe('pagina /taxes', () => {
@@ -44,6 +44,11 @@ describe('pagina /taxes', () => {
     expect(notice.compareDocumentPosition(assistant) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(assistant.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(assistant.textContent).toContain('Asistente de la renta');
+    // los datos del asistente llegan a la pagina (paso, detalle traducido y cola)
+    expect(assistant.querySelector('[data-step="datos"]')).not.toBeNull();
+    expect(assistant.textContent).toContain('Hay operaciones, dividendos o intereses del ejercicio.');
+    expect(assistant.textContent).not.toContain('DETALLE_BACKEND');
+    expect(assistant.querySelector('[data-source="ventas"]')?.textContent).toContain('AAA');
     expect(notice.textContent).toContain('no es asesoramiento fiscal');
   });
 
@@ -51,7 +56,11 @@ describe('pagina /taxes', () => {
     h.locale = 'en';
     await renderPage();
     expect(screen.getByTestId('fiscal-notice').textContent).toMatch(/not tax advice/);
-    expect(screen.getByTestId('tax-assistant').textContent).toContain('Tax return assistant');
+    const text = screen.getByTestId('tax-assistant').textContent ?? '';
+    expect(text).toContain('Tax return assistant');
+    expect(text).toContain('The year has trades, dividends or interest.');
+    expect(text).toContain('You sell more than you bought');
+    expect(text).not.toContain('Hay operaciones');
   });
 
   it('si el asistente falla, la pagina sigue con aviso y estado no disponible', async () => {

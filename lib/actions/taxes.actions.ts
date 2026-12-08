@@ -128,6 +128,7 @@ export async function saveTaxDeclarant(input: TaxDeclarantInput): Promise<TaxDec
 export type TaxAssistantStep = {
     id: string;
     status: 'ok' | 'atencion' | 'bloqueado' | 'desconocido' | 'pendiente';
+    code?: string;
     detail: string;
     count?: number;
     categories?: string[];

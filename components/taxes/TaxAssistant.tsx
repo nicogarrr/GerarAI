@@ -41,6 +41,36 @@ function labels(t: T) {
             doble_imposicion: t('taxes.assistant.queue.sources.doble_imposicion'),
             intereses: t('taxes.assistant.queue.sources.intereses'),
         } as Record<string, string>,
+        details: {
+            datos_ok: t('taxes.assistant.detail.datos_ok'),
+            datos_pendiente: t('taxes.assistant.detail.datos_pendiente'),
+            datos_desconocido: t('taxes.assistant.detail.datos_desconocido'),
+            informe_actualizado_atencion: t('taxes.assistant.detail.informe_actualizado_atencion'),
+            informe_actualizado_pendiente: t('taxes.assistant.detail.informe_actualizado_pendiente'),
+            informe_actualizado_ok: t('taxes.assistant.detail.informe_actualizado_ok'),
+            informe_actualizado_desconocido: t('taxes.assistant.detail.informe_actualizado_desconocido'),
+            tipos_de_cambio_atencion: t('taxes.assistant.detail.tipos_de_cambio_atencion'),
+            tipos_de_cambio_ok: t('taxes.assistant.detail.tipos_de_cambio_ok'),
+            tipos_de_cambio_desconocido: t('taxes.assistant.detail.tipos_de_cambio_desconocido'),
+            casillas_ok: t('taxes.assistant.detail.casillas_ok'),
+            revision_manual_atencion: t('taxes.assistant.detail.revision_manual_atencion'),
+            revision_manual_ok: t('taxes.assistant.detail.revision_manual_ok'),
+            revision_manual_desconocido: t('taxes.assistant.detail.revision_manual_desconocido'),
+            tme_borrador_pendiente: t('taxes.assistant.detail.tme_borrador_pendiente'),
+            tme_borrador_ok: t('taxes.assistant.detail.tme_borrador_ok'),
+            modelo_720_atencion: t('taxes.assistant.detail.modelo_720_atencion'),
+            modelo_720_desconocido: t('taxes.assistant.detail.modelo_720_desconocido'),
+            modelo_720_ok: t('taxes.assistant.detail.modelo_720_ok'),
+            sin_operaciones: t('taxes.assistant.detail.sin_operaciones'),
+        } as Record<string, string>,
+        queueReasons: {
+            over_sell: t('taxes.assistant.queue.reasons.over_sell'),
+            cost_unknown: t('taxes.assistant.queue.reasons.cost_unknown'),
+            cancelled_lot: t('taxes.assistant.queue.reasons.cancelled_lot'),
+            missing_fx: t('taxes.assistant.queue.reasons.missing_fx'),
+            ambiguous_cash: t('taxes.assistant.queue.reasons.ambiguous_cash'),
+            zero_cost_buys: t('taxes.assistant.queue.reasons.zero_cost_buys'),
+        } as Record<string, string>,
         queueTitle: t('taxes.assistant.queue.title'),
         queueEmpty: t('taxes.assistant.queue.empty'),
         steps: {
@@ -99,7 +129,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                                     {known ? L.steps[step.id as (typeof STEP_IDS)[number]] : step.id}
                                     {typeof step.count === 'number' ? ` (${step.count})` : ''}
                                 </p>
-                                <p className="text-xs text-gray-400">{step.detail}</p>
+                                <p className="text-xs text-gray-400">{L.details[(step.code ?? '').replace('.', '_')] ?? step.detail}</p>
                             </div>
                             <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${TONE[status]}`}>
                                 {L.status[status]}
@@ -121,7 +151,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                                 {L.queueSources[item.source] ?? item.source}
                                 {[item.ticker, item.country, item.date, item.currency].filter(Boolean).map((v) => ` · ${v}`).join('')}
                             </span>
-                            <span className="block text-gray-400">{item.reason}</span>
+                            <span className="block text-gray-400">{L.queueReasons[item.kind] ?? item.reason}</span>
                         </li>
                     ))}
                 </ul>

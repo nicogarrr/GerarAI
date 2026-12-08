@@ -340,7 +340,37 @@
         "compras": "Purchases",
         "doble_imposicion": "Double taxation",
         "intereses": "Interest"
+      },
+      "reasons": {
+        "over_sell": "You sell more than you bought per the ledger: a purchase or transfer is missing. The remainder is valued at zero cost, so the gain is not reliable.",
+        "cost_unknown": "The cost carries a deferred loss from a sale with no covering purchases: cost and result are N/A.",
+        "cancelled_lot": "The sale may depend on a cancelled purchase: do not rely on it until the lot is reviewed.",
+        "missing_fx": "An exchange rate to convert to EUR is missing: the affected total is not published.",
+        "ambiguous_cash": "Ambiguous cash row (quantity other than 0 or 1) unresolved: the block is left out of the totals.",
+        "zero_cost_buys": "Purchase recorded at zero cost: confirm it is correct."
       }
+    },
+    "detail": {
+      "datos_ok": "The year has trades, dividends or interest.",
+      "datos_pendiente": "No trades for the year: import your IBKR statement.",
+      "datos_desconocido": "The report does not say whether the year has trades.",
+      "informe_actualizado_atencion": "Data changed since the report was saved: regenerate it.",
+      "informe_actualizado_pendiente": "The report is not saved: it is computed in memory on open.",
+      "informe_actualizado_ok": "The saved report matches the current data.",
+      "informe_actualizado_desconocido": "The report does not say whether it is saved and current.",
+      "tipos_de_cambio_atencion": "An exchange rate is missing: affected totals are not published.",
+      "tipos_de_cambio_ok": "Amounts were converted with available exchange rates.",
+      "tipos_de_cambio_desconocido": "The report does not say whether exchange rates are missing.",
+      "casillas_ok": "The Modelo 100 boxes are computed.",
+      "revision_manual_atencion": "Some cases need manual review.",
+      "revision_manual_ok": "No cases pending manual review.",
+      "revision_manual_desconocido": "Manual reviews could not be counted.",
+      "tme_borrador_pendiente": "For the double-taxation deduction, copy the average rate from the AEAT draft.",
+      "tme_borrador_ok": "Deduction computed with the given average rate (preview, not saved).",
+      "modelo_720_atencion": "A category exceeds the EUR 50,000 threshold: you may have to file Modelo 720.",
+      "modelo_720_desconocido": "Not enough data to decide whether a category exceeds the Modelo 720 threshold.",
+      "modelo_720_ok": "No evaluated category exceeds the Modelo 720 threshold.",
+      "sin_operaciones": "No trades to evaluate yet."
     }
   }
 }
