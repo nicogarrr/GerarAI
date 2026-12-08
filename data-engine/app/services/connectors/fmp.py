@@ -37,18 +37,23 @@ class FMPClient:
 
     base_url = "https://financialmodelingprep.com/stable"
 
-    def __init__(self) -> None:
+    def __init__(self, api_key: str | None = None) -> None:
         self.settings = get_settings()
+        self._api_key_override = (api_key or "").strip() or None
+
+    def _api_key(self) -> str:
+        """Clave efectiva: la explicita (tenant) o la global de ajustes."""
+        return self._api_key_override or self.settings.fmp_api_key
 
     def configured(self) -> bool:
-        return bool(self.settings.fmp_api_key)
+        return bool(self._api_key())
 
     async def _get(
         self, path: str, params: dict | None = None, *, max_retries: int | None = None
     ) -> list | dict:
         if not self.configured():
             raise RuntimeError("FMP no está configurado en este despliegue (FMP_API_KEY vacía)")
-        merged = {**(params or {}), "apikey": self.settings.fmp_api_key}
+        merged = {**(params or {}), "apikey": self._api_key()}
         url = f"{self.base_url}{path}"
         registry = get_data_source_registry()
         started = time.perf_counter()
@@ -113,3 +118,21 @@ class FMPClient:
         invented headlines.
         """
         return await self._get("/news/stock", {"symbols": ticker.upper(), "limit": limit})
+
+
+def client_for_tenant(db: object, tenant_id: int, *, settings: object = None) -> FMPClient:
+    """FMPClient con la clave del tenant (BYOK pieza 6d) o la global.
+
+    Con clave de tenant guardada en tenant_provider_settings, las peticiones
+    llevan ESA clave en ``?apikey=``. Sin clave de tenant, el cliente global
+    de siempre: comportamiento identico al anterior. FMP no lleva rate
+    limiter ni cache en cliente (su cuota FREE es diaria y se enforcea en
+    servidor con 429, que ya se gestiona con retry/backoff), asi que no hay
+    buckets que namespacer. La clave nunca se loguea (ver #7208).
+    """
+    from app.services.tenant_provider_settings_service import resolve_provider_key
+
+    key, _namespace = resolve_provider_key(db, tenant_id, "fmp", settings)
+    if key is None:
+        return FMPClient()
+    return FMPClient(api_key=key)

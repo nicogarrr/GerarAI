@@ -61,6 +61,7 @@ from app.services.company_novelties_service import DEFAULT_DAYS, MAX_DAYS, novel
 from app.services.company_resolver import resolve_companies, resolve_company
 from app.services.company_snapshot_service import CompanySnapshotService
 from app.services.connectors.fmp import FMPClient
+from app.services.connectors.fmp import client_for_tenant as fmp_client_for_tenant
 from app.services.decision_learning_service import (
     DECISION_ERROR_TAXONOMY,
     DecisionLearningService,
@@ -1952,11 +1953,20 @@ async def refresh_fmp_financials(ticker: str, db: Session = Depends(get_db)) -> 
             raise HTTPException(status_code=404, detail="Company not found")
 
         try:
+            # BYOK pieza 6d: si la request lleva tenant y ese tenant tiene
+            # clave propia de FMP, la ingesta se paga con su cuota; si no,
+            # cliente global de siempre.
+            tenant_id = db.info.get("tenant_id")
+            client = (
+                fmp_client_for_tenant(db, tenant_id)
+                if isinstance(tenant_id, int)
+                else FMPClient()
+            )
             return run_from_any_context(
                 FinancialIngestionService().refresh_from_fmp(
                     db=db,
                     company=company,
-                    client=FMPClient(),
+                    client=client,
                 )
             )
         except RuntimeError as exc:
