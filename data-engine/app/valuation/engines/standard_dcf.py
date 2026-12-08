@@ -595,8 +595,10 @@ class StandardDCFEngine(ValuationEngine):
                 }
 
         # No se inventa un cero ni se reponderan los caminos restantes cuando
-        # Gordon no es valido. Los valores negativos por deuda SI conservan
-        # su peso: su FCF terminal es positivo y el puente equity es valido.
+        # Gordon no es valido. Los valores negativos por deuda del bear o del
+        # bull conservan su peso (su FCF terminal es positivo y el puente
+        # equity es valido); si el que es <= 0 es el BASE, el esperado pasa a
+        # N/D mas abajo: no lo sostiene solo el alcista.
         incomplete = any(data["value_per_share"] is None for data in scenario_results.values())
         weighted = (
             {"expected_value": None, "trace": {"reason": "positive_terminal_fcf", "complete": False}}
