@@ -272,6 +272,26 @@ class TestAuditoriaA6:
                              test=50)
         assert out["ventanas"][0]["sharpe_test"] is None and out["sesiones_oos"] == 0
 
+    def test_evaluador_que_devuelve_mas_retornos_en_train_es_invalido(self):
+        good = [0.001 * (1 + (i % 5) / 5) for i in range(200)]
+        out = v.walk_forward([{"k": 1}], lambda p, lo, hi: good[lo:hi + 10], 100, train=50, test=50)
+        rec = out["ventanas"][0]
+        assert rec["parametros"] is None and rec["sharpe_train"] is None
+        assert v.BAD_RETURNS in rec["motivo"]
+        assert out["oos_retornos"] == []
+
+    def test_evaluador_que_devuelve_mas_retornos_en_test_se_excluye(self):
+        good = [0.001 * (1 + (i % 5) / 5) for i in range(200)]
+
+        def ev(params, lo, hi):
+            return good[lo:hi] if lo < 50 else good[lo:hi + 10]
+
+        out = v.walk_forward([{"k": 1}], ev, 100, train=50, test=50)
+        rec = out["ventanas"][0]
+        assert rec["sharpe_train"] is not None and rec["sharpe_test"] is None
+        assert rec["motivo"] == f"test excluido del OOS: {v.BAD_RETURNS}"
+        assert out["oos_retornos"] == [] and out["sesiones_oos"] == 0
+
 
 class TestRegistroTestInvalido:
     def test_registro_exacto_y_las_ventanas_siguientes_continuan(self):
