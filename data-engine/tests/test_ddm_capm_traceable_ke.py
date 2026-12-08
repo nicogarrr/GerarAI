@@ -224,3 +224,16 @@ def test_a_wacc_value_out_of_range_gives_no_ke(db, value):
     company = _ddm(db, "KEWVAL")
     _wacc(db, company, value=value)
     assert traceable_cost_of_equity(db, company) is None
+
+
+def test_the_engine_does_not_use_a_wacc_computed_after_its_as_of(db):
+    from datetime import date
+
+    company = _ddm(db, "KEENGASOF")
+    _wacc(db, company, created=datetime.now(UTC) + timedelta(days=2))
+    engine = DividendDiscountEngine()
+    result = engine.value(engine.build_context(db, company, 30.0, as_of=date.today()))
+    assumptions = result["trace"]["assumptions"]
+    assert assumptions["cost_of_equity_source"] == "tag_default"
+    assert "cost_of_equity_inputs" not in assumptions
+    assert "cost_of_equity_source" in result["publication_blockers"]
