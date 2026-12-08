@@ -95,8 +95,9 @@ def test_fichas_no_mostrablas_por_licencia() -> None:
 
 
 def test_el_catalogo_visible_excluye_lo_no_licito() -> None:
-    """La via de lectura para app/cola es visible_keyless_sources(): si una
-    ficha no mostrable se expusiera, este test falla."""
+    """Contrato para consumidores futuros: la lectura para app/cola sera
+    visible_keyless_sources(); si una ficha no mostrable entrara ahi, este
+    test falla."""
     visibles = {f.id for f in visible_keyless_sources()}
     assert "stooq" not in visibles
     assert "yahoo" not in visibles
