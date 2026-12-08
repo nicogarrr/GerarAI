@@ -64,12 +64,12 @@ test('registro IR: BN T2 enlaza grabacion y transcripcion solo con fecha exacta'
     assert.deepEqual(hit?.eventPage?.assets.map((a) => a.kind), ['grabacion', 'transcripcion']);
     for (const a of hit?.eventPage?.assets ?? []) assert.ok(a.url.startsWith('https://bn.brookfield.com/') && a.source.startsWith('https://bn.brookfield.com/events/'));
     assert.equal(irLinksFor('BN', '2026-08-14')?.eventPage, null);
-    assert.deepEqual(irLinksFor('BN', '2026-11-12')?.eventPage?.assets.map((a) => a.kind), ['presentacion', 'webcast']);
+    assert.deepEqual(irLinksFor('BN', '2026-11-12')?.eventPage?.assets.map((a) => a.kind), ['presentacion', 'webcast', 'grabacion']);
 });
 
-test('registro IR: META T1 enlaza presentacion y transcripcion (fecha exacta); T3 aun sin archivos', () => {
+test('registro IR: META T1 enlaza presentacion y transcripcion (fecha exacta); T3 con presentacion, webcast y 2 transcripciones', () => {
     assert.deepEqual(irLinksFor('META', '2026-04-29')?.eventPage?.assets.map((a) => a.kind), ['presentacion', 'transcripcion']);
-    assert.deepEqual(irLinksFor('META', '2026-10-21')?.eventPage?.assets.map((a) => a.kind), ['webcast', 'presentacion']);
+    assert.deepEqual(irLinksFor('META', '2026-10-21')?.eventPage?.assets.map((a) => a.kind), ['webcast', 'presentacion', 'transcripcion', 'transcripcion']);
 });
 
 test('registro IR: el tooltip no atribuye extraccion de una pagina fuente no leida', () => {
