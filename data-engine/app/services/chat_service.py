@@ -1558,6 +1558,11 @@ def _asks_performance(question: str) -> bool:
     )
 
 
+# Tope de la descarga Form 4 SEC bajo demanda (segundos). Vencido, se
+# responde con el hueco declarado y la marca de intento aplica el cooldown.
+_INSIDER_SYNC_TIMEOUT_S = 22
+
+
 class ChatService:
     def __init__(self, provider: LLMProvider | None = None) -> None:
         self.memory = MemoryService()
@@ -2187,6 +2192,7 @@ class ChatService:
             answer_data_question,
             dividend_ticker_without_records,
             insider_ticker_without_records,
+            record_insider_sync_attempt,
         )
 
         missing_dividends = dividend_ticker_without_records(db, question)
@@ -2210,17 +2216,51 @@ class ChatService:
             insider_company = db.scalars(
                 select(Company).where(Company.ticker == missing_insider).order_by(Company.id)
             ).first()
+            # Tope duro: la descarga SEC corre en un hilo y no se puede matar,
+            # pero pasado el limite se responde con el hueco declarado y la
+            # marca de intento frena reintentos inmediatos (cooldown).
+            outcome, detail = "error", None
             try:
-                await asyncio.to_thread(
-                    get_signals_for_ticker,
-                    missing_insider,
-                    entity_name=str(insider_company.name) if insider_company and insider_company.name else None,
-                    exchange=str(insider_company.exchange) if insider_company and insider_company.exchange else None,
-                    db=db,
-                    tenant_id=db.info.get("tenant_id"),
+                result = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        get_signals_for_ticker,
+                        missing_insider,
+                        entity_name=str(insider_company.name)
+                        if insider_company and insider_company.name
+                        else None,
+                        exchange=str(insider_company.exchange)
+                        if insider_company and insider_company.exchange
+                        else None,
+                        db=db,
+                        tenant_id=db.info.get("tenant_id"),
+                    ),
+                    timeout=_INSIDER_SYNC_TIMEOUT_S,
                 )
-            except Exception:  # noqa: BLE001 - sin red se responde con lo guardado
+                status = str((result or {}).get("status") or "")
+                reason = str((result or {}).get("reason") or "")
+                if status == "ok":
+                    outcome = "ok"
+                elif "not a US SEC filer" in reason:
+                    outcome = "no_cik"
+                else:
+                    outcome, detail = "error", (reason or status or "sin detalle")
+            except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041 - 3.10 compatible
+                outcome, detail = "timeout", f">{_INSIDER_SYNC_TIMEOUT_S} s"
                 db.rollback()
+            except Exception as exc:  # noqa: BLE001 - sin red se responde con lo guardado
+                outcome, detail = "error", str(exc)[:200]
+                db.rollback()
+            if insider_company is not None and type(db.info.get("tenant_id")) is int:
+                try:
+                    record_insider_sync_attempt(
+                        db,
+                        tenant=db.info["tenant_id"],
+                        company=insider_company,
+                        outcome=outcome,
+                        detail=detail,
+                    )
+                except Exception:  # noqa: BLE001 - la marca es cortesia, no bloquea la respuesta
+                    db.rollback()
         # «¿Cuándo se invalidan mis tesis?»: la lista de tesis de
         # answer_data_question no lleva los criterios de invalidación; el
         # contexto personal sí.
