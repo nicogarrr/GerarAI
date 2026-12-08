@@ -18,8 +18,8 @@ import esResearch from '@/lib/i18n/messages/es/research.json';
 
 const warning = { code: CONSENSUS_WARNING_CODE, our_value: 238.55, consensus: 41.59, gap_pct: 4.7355, target_low: 29, target_high: 64 };
 const basis = (w: object) => ({ consensus_check: { warning: w } });
-const show = async (valuationBasis: unknown) =>
-    render(await ConsensusWarningNotice({ valuationBasis, currency: 'USD' }));
+const show = async (valuationBasis: unknown, currency = 'USD') =>
+    render(await ConsensusWarningNotice({ valuationBasis, currency }));
 
 describe('ConsensusWarningNotice', () => {
     it('muestra la cifra del consenso, el gap y el rango en español claro', async () => {
@@ -50,6 +50,19 @@ describe('ConsensusWarningNotice', () => {
             expect(container).toBeEmptyDOMElement();
         },
     );
+
+    it('usa la unidad del valor guardado (GBP) aunque la ficha esté en GBp', async () => {
+        await show({ value_currency: 'GBP', ...basis({ ...warning, our_value: 2.39, consensus: 0.42, target_low: 0.3, target_high: 0.64 }) }, 'GBp');
+        expect(screen.getByText(/2.39 GBP/)).toBeInTheDocument();
+        expect(screen.getByText(/0.42 GBP/)).toBeInTheDocument();
+        expect(screen.getByText(/de 0.3 GBP a 0.64 GBP/)).toBeInTheDocument();
+        expect(screen.queryByText(/GBp/)).toBeNull();
+    });
+
+    it('sin value_currency cae a la divisa de la ficha', async () => {
+        await show({ value_currency: '  ', ...basis(warning) }, 'EUR');
+        expect(screen.getByText(/238.55 EUR/)).toBeInTheDocument();
+    });
 
     it('las claves existen en es y en', () => {
         for (const messages of [esResearch, enResearch]) {

@@ -50,3 +50,17 @@ export function extractConsensusWarning(valuationBasis: unknown): ConsensusWarni
         above: gap > 0,
     };
 }
+
+/**
+ * Unidad en la que el motor guardó `our_value` y `consensus` (el consenso ya va
+ * escalado a la unidad del valor). Es `valuation_basis.value_currency`; solo si
+ * falta se usa la divisa de la ficha. Con una ficha en GBp y un valor en GBP,
+ * pintar la divisa de la ficha mostraría 2,39 como "2,39 p".
+ */
+export function consensusWarningCurrency(valuationBasis: unknown, fallback: string): string {
+    if (valuationBasis && typeof valuationBasis === 'object') {
+        const unit = (valuationBasis as Record<string, unknown>).value_currency;
+        if (typeof unit === 'string' && unit.trim()) return unit.trim();
+    }
+    return fallback;
+}

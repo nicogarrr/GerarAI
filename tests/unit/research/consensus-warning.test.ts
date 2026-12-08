@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CONSENSUS_WARNING_CODE, extractConsensusWarning } from '@/lib/research/consensus-warning';
+import { CONSENSUS_WARNING_CODE, consensusWarningCurrency, extractConsensusWarning } from '@/lib/research/consensus-warning';
 
 const warning = {
     code: CONSENSUS_WARNING_CODE,
@@ -65,4 +65,16 @@ describe('extractConsensusWarning', () => {
     it('gap 0 no es "por encima"', () => {
         expect(extractConsensusWarning(basis({ ...warning, gap_pct: 0 }))?.above).toBe(false);
     });
+});
+
+describe('consensusWarningCurrency', () => {
+    it('prefiere value_currency del motor', () => {
+        expect(consensusWarningCurrency({ value_currency: ' GBP ' }, 'GBp')).toBe('GBP');
+    });
+    it.each([null, undefined, 'x', {}, { value_currency: '' }, { value_currency: '   ' }, { value_currency: 5 }])(
+        'sin unidad válida (%j) usa la de la ficha',
+        (input) => {
+            expect(consensusWarningCurrency(input, 'EUR')).toBe('EUR');
+        },
+    );
 });
