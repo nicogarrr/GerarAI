@@ -49,9 +49,9 @@ _ASKS_144_RE = re.compile(
 )
 # Pregunta de concepto: «qué es un 13D / un Form 144» pide explicación.
 _CONCEPT_RE = re.compile(
-    r"(?i)\bqu[eé]\s+es\s+(?:un[ao]?\s+)?(?:13\s*-?\s*[dg]|form(?:ulario)?\s+144|"
+    r"(?i)\bqu[eé]\s+(?:es|significa)\s+(?:el|la|lo|un[ao]?)?\s*(?:13\s*-?\s*[dg]|form(?:ulario)?\s+144|"
     r"schedule\s+13|rule\s+144|participaci[oó]n\s+significativa)\b"
-    r"|\bwhat\s+is\s+(?:a\s+)?(?:13[dg]|form\s+144|rule\s+144)\b"
+    r"|\bwhat(?:'s|\s+is)\s+(?:a\s+)?(?:13\s*-?\s*[dg]|form\s+144|rule\s+144)\b"
 )
 
 
@@ -96,7 +96,7 @@ def _144_line(row: Form144Notice, en: bool) -> str:
     approx = row.approx_sale_date or "N/D"
     amend = ""
     if row.is_amendment:
-        amend = " (144/A)" if en else " (144/A)"
+        amend = " (144/A)"
     if en:
         return (
             f"- {seller} ({rel}): notice to sell {_fmt_num(row.shares_to_sell, en)} shares "
@@ -140,7 +140,7 @@ def answer_13dg144_question(
             .where(
                 *tenant_filters(db, Schedule13DGFiling), Schedule13DGFiling.issuer_ticker == company.ticker
             )
-            .order_by(Schedule13DGFiling.filing_date.desc())
+            .order_by(Schedule13DGFiling.filing_date.desc().nulls_last())
             .limit(_MAX_ROWS)
         ).all()
         if rows:
@@ -172,7 +172,7 @@ def answer_13dg144_question(
         rows = db.scalars(
             select(Form144Notice)
             .where(*tenant_filters(db, Form144Notice), Form144Notice.issuer_ticker == company.ticker)
-            .order_by(Form144Notice.filing_date.desc())
+            .order_by(Form144Notice.filing_date.desc().nulls_last())
             .limit(_MAX_ROWS)
         ).all()
         if rows:

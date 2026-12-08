@@ -45,14 +45,22 @@ def db():
         yield session
 
 
+_SEQ = [0]
+
+
+def _next():
+    _SEQ[0] += 1
+    return f"acc-{_SEQ[0]}"
+
+
 def _dg(db, tenant=1, **over):
     row = Schedule13DGFiling(
         tenant_id=tenant,
-        accession_number=over.get("accession_number", "0001"),
+        accession_number=over.get("accession_number", _next()),
         form=over.get("form", "SC 13D"),
         is_amendment=over.get("is_amendment", False),
         issuer_cik="1000",
-        issuer_ticker="ASTS",
+        issuer_ticker=over.get("issuer_ticker", "ASTS"),
         holder_name=over.get("holder_name", "Fondo Uno"),
         aggregate_shares=over.get("aggregate_shares", 5_000_000.0),
         percent_of_class=over.get("percent_of_class", 7.25),
@@ -69,11 +77,11 @@ def _dg(db, tenant=1, **over):
 def _144(db, tenant=1, **over):
     row = Form144Notice(
         tenant_id=tenant,
-        accession_number=over.get("accession_number", "0002"),
+        accession_number=over.get("accession_number", _next()),
         form=over.get("form", "144"),
         is_amendment=over.get("is_amendment", False),
         issuer_cik="1000",
-        issuer_ticker="ASTS",
+        issuer_ticker=over.get("issuer_ticker", "ASTS"),
         seller_name=over.get("seller_name", "Abel Avellan"),
         relationships=over.get("relationships", ["Officer", "Director"]),
         shares_to_sell=over.get("shares_to_sell", 100_000.0),
@@ -87,6 +95,20 @@ def _144(db, tenant=1, **over):
     db.add(row)
     db.commit()
     return row
+
+
+def _ko(db):
+    db.add(
+        Company(
+            ticker="KO",
+            name="Coca-Cola",
+            exchange="NYSE",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    db.commit()
 
 
 # --- routing ---------------------------------------------------------------
@@ -122,6 +144,14 @@ def test_routing_negativos():
 def test_concepto_no_enruta(db):
     assert answer_13dg144_question(db, "¿qué es un 13D en ASTS?") is None
     assert answer_13dg144_question(db, "¿qué es un Form 144?") is None
+    assert answer_13dg144_question(db, "¿qué es el Form 144 de ASTS?") is None
+    assert answer_13dg144_question(db, "¿qué significa un 13D de ASTS?") is None
+    assert answer_13dg144_question(db, "what's a 13D for ASTS?") is None
+    assert answer_13dg144_question(db, "what is a 13D ASTS?") is None
+
+
+def test_13dg_sin_separador_no_enruta(db):
+    assert answer_13dg144_question(db, "¿qué dice el 13DG de ASTS?") is None
 
 
 def test_dos_companias_no_enruta(db):
@@ -185,6 +215,15 @@ def test_13dg_sin_fecha_sale_nd(db):
     assert "N/D" in resp.answer
 
 
+def test_13dg_solo_el_emisor_pedido(db):
+    _ko(db)
+    _dg(db, holder_name="Fondo ASTS")
+    _dg(db, holder_name="Fondo KO", issuer_ticker="KO")
+    resp = answer_13dg144_question(db, "¿quién ha cruzado el 5% en ASTS?")
+    assert "Fondo ASTS" in resp.answer
+    assert "Fondo KO" not in resp.answer
+
+
 def test_13dg_solo_mi_tenant(db):
     db.info["tenant_id"] = 2
     _dg(db, tenant=2, holder_name="Fondo Ajeno")
@@ -219,6 +258,32 @@ def test_144_sin_datos_hueco_declarado(db):
     resp = answer_13dg144_question(db, "¿qué Form 144 hay de ASTS?")
     assert "No tengo ningún Form 144 guardado de ASTS" in resp.answer
     assert resp.confidence == 0.2
+
+
+def test_144_solo_el_emisor_pedido(db):
+    _ko(db)
+    _144(db, seller_name="Vendedor ASTS")
+    _144(db, seller_name="Vendedor KO", issuer_ticker="KO")
+    resp = answer_13dg144_question(db, "¿qué Form 144 hay de ASTS?")
+    assert "Vendedor ASTS" in resp.answer
+    assert "Vendedor KO" not in resp.answer
+
+
+def test_144_orden_fecha_descendente(db):
+    _144(db, seller_name="Antiguo", filing_date="2026-01-01", accession_number="a1")
+    _144(db, seller_name="Reciente", filing_date="2026-11-01", accession_number="a2")
+    resp = answer_13dg144_question(db, "¿qué Form 144 hay de ASTS?")
+    cuerpo = [line for line in resp.answer.splitlines() if line.startswith("- ")]
+    assert cuerpo[0].startswith("- Reciente")
+    assert cuerpo[1].startswith("- Antiguo")
+
+
+def test_144_sin_fecha_presentacion_sale_nd(db):
+    _144(db, filing_date=None, approx_sale_date="2026-12-15")
+    resp = answer_13dg144_question(db, "¿qué Form 144 hay de ASTS?")
+    assert "Presentado el N/D" in resp.answer
+    assert "fecha declarada por el filer: 2026-12-15" in resp.answer
+    assert "Presentado el 2026-12-15" not in resp.answer
 
 
 def test_144_solo_mi_tenant(db):
@@ -289,6 +354,28 @@ def test_wiring_excepcion_hace_rollback_con_sesion_sucia(db, monkeypatch):
     assert response is not None
     assert rollbacks, "el wiring no hizo rollback"
     assert db.query(Company).filter_by(ticker="DIRTY").count() == 0
+
+
+def test_144_null_fecha_no_va_primero(db):
+    _144(db, seller_name="Sin fecha", filing_date=None, accession_number="n1")
+    _144(db, seller_name="Con fecha", filing_date="2026-01-01", accession_number="n2")
+    resp = answer_13dg144_question(db, "¿qué Form 144 hay de ASTS?")
+    cuerpo = [line for line in resp.answer.splitlines() if line.startswith("- ")]
+    assert cuerpo[0].startswith("- Con fecha")
+
+
+def test_13dg_null_fecha_no_va_primero(db):
+    _dg(db, holder_name="Sin fecha", filing_date=None, accession_number="n3")
+    _dg(db, holder_name="Con fecha", filing_date="2026-01-01", accession_number="n4")
+    resp = answer_13dg144_question(db, "¿quién ha cruzado el 5% en ASTS?")
+    cuerpo = [line for line in resp.answer.splitlines() if line.startswith("- ")]
+    assert cuerpo[0].startswith("- Con fecha")
+
+
+def test_144_enmienda_etiquetada(db):
+    _144(db, is_amendment=True)
+    resp = answer_13dg144_question(db, "¿qué Form 144 hay de ASTS?")
+    assert "(144/A)" in resp.answer
 
 
 def test_maximo_5_filas(db):
