@@ -275,3 +275,65 @@ def test_source_row_periodo_mas_reciente():
     r = asyncio.run(svc.get_bls_indicators(_client(_ok), TODAY))
     row = svc.source_row(r)
     assert row["id"] == "bls" and row["periodo"] == "2026-11" and row["estado"] == "ok"
+
+
+@pytest.mark.parametrize("raw", ["nan", "NaN", "inf", "-inf", "Infinity"])
+def test_nan_e_infinito_son_dato_ausente_nunca_cifra(raw):
+    payload = {
+        "status": "REQUEST_SUCCEEDED",
+        "Results": {
+            "series": [
+                {
+                    "seriesID": "X",
+                    "data": [{"year": "2025", "period": "M10", "value": raw, "footnotes": [{}]}],
+                }
+            ]
+        },
+    }
+    assert parse_series(payload)["X"] == [BlsPoint("2025-10", None, False)]
+
+
+def test_cache_expira_exactamente_a_las_12_horas():
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return _ok(request)
+
+    now = [1000.0]
+    clock = lambda: now[0]  # noqa: E731
+    client = _client(handler)
+    asyncio.run(svc.get_bls_indicators(client, TODAY, clock))
+    now[0] += 43200  # justo el limite: ya no vale
+    asyncio.run(svc.get_bls_indicators(client, TODAY, clock))
+    assert len(calls) == 2
+
+
+def test_un_solo_indicador_mostrable_es_partial_con_los_otros_sin_cifra():
+    partial = json.loads(json.dumps(REAL))
+    for s in partial["Results"]["series"]:
+        if s["seriesID"] != "LNS14000000":
+            s["data"] = []
+    r = asyncio.run(svc.get_bls_indicators(_client(lambda req: httpx.Response(200, json=partial)), TODAY))
+    by = {i["id"]: i for i in r["indicators"]}
+    assert r["status"] == "partial"
+    assert by["bls_paro"]["estado"] == "ok" and by["bls_paro"]["valor"] == 4.0
+    assert by["bls_cpi"]["estado"] == "sin_datos" and by["bls_cpi"]["valor"] is None
+    assert by["bls_empleo"]["estado"] == "sin_datos" and by["bls_empleo"]["valor"] is None
+
+
+def test_429_agotado_en_el_servicio_es_unavailable_sin_cifra_y_no_se_cachea():
+    from app.services.connectors.base import UpstreamRateLimited
+
+    class Limited:
+        calls = 0
+
+        async def series(self, *a, **k):
+            Limited.calls += 1
+            raise UpstreamRateLimited("429")
+
+    r = asyncio.run(svc.get_bls_indicators(Limited(), TODAY))
+    assert r["status"] == "unavailable" and r["atribucion"] == ""
+    assert all(i["valor"] is None and i["estado"] == "no_disponible" for i in r["indicators"])
+    asyncio.run(svc.get_bls_indicators(Limited(), TODAY))
+    assert Limited.calls == 2
