@@ -2251,6 +2251,25 @@ class ChatService:
         if macro_answer is not None:
             macro_answer.context = context_echo
             return macro_answer
+        # Promesas de la directiva guardadas (claims de calls reconciliadas
+        # con los hechos presentados): determinista, con fecha y estado por
+        # promesa; fail-closed (sin promesas lo declara, no las inventa, y
+        # sin una compañía resuelta sigue la ruta normal).
+        from app.services.brain_promises_tools import answer_promises_question
+
+        try:
+            promises_answer = answer_promises_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain promises tool failed", exc_info=True)
+            db.rollback()
+            promises_answer = None
+        if promises_answer is not None:
+            promises_answer.context = context_echo
+            return promises_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
