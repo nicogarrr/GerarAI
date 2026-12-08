@@ -386,6 +386,17 @@ _GENERAL_ACTION_TARGETS: dict[str, ProposedActionTarget] = {
 }
 
 
+def _dedupe_targets_by_label(targets: list[ProposedActionTarget]) -> list[ProposedActionTarget]:
+    """Una etiqueta, un destino: gana el primero, igual que `dict.fromkeys` en las acciones."""
+    seen: set[str] = set()
+    result: list[ProposedActionTarget] = []
+    for target in targets:
+        if target.label not in seen:
+            seen.add(target.label)
+            result.append(target)
+    return result
+
+
 def _general_action_targets(labels: list[str]) -> list[ProposedActionTarget]:
     """Destinos de las acciones generales conocidas; las demás, sin destino."""
     return [
@@ -4867,7 +4878,7 @@ class ChatService:
             # Los destinos se deduplican por etiqueta en el mismo orden que las
             # acciones: una etiqueta, un destino.
             deduped_actions = list(dict.fromkeys(proposed_actions))
-            deduped_targets = list({target.label: target for target in proposed_action_targets}.values())
+            deduped_targets = _dedupe_targets_by_label(proposed_action_targets)
             response = ChatResponse(
                 answer=answer,
                 sections=sections,

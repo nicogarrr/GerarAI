@@ -50,6 +50,8 @@ describe('resolveProposedActions', () => {
         expect(isInternalHref('https://example.com')).toBe(false);
         expect(isInternalHref('//example.com')).toBe(false);
         expect(isInternalHref('/research/AAPL tesis')).toBe(false);
+        expect(isInternalHref('/\\evil.com')).toBe(false);
+        expect(isInternalHref('/\\\\evil.com')).toBe(false);
         expect(isInternalHref(null)).toBe(false);
         expect(isInternalHref(undefined)).toBe(false);
     });
