@@ -204,3 +204,92 @@ class TestSalidaExacta:
         with pytest.raises(v.HoldoutAlreadyRevealed) as exc:
             led.reveal("estrategia-x")
         assert exc.value.args == ("estrategia-x",)
+
+
+class TestAuditoriaA6:
+    def test_sharpe_is_es_la_media_de_los_mejores_train_por_ventana(self):
+        n = 300
+        scales = {0: 1.0, 100: 3.0, 200: 2.0}          # el train de cada ventana tiene otro Sharpe
+
+        def ev(params, lo, hi):
+            return [0.001 * scales.get(lo - lo % 100, 1.0) * (1 + (i % 5)) / 3 + 0.0001 * (i % 2) * (lo // 100 + 1)
+                    for i in range(lo, hi)]
+
+        out = v.walk_forward([{"k": 1}], ev, n, train=100, test=50)
+        trains = [r["sharpe_train"] for r in out["ventanas"]]
+        assert len(trains) >= 2 and len({round(t, 6) for t in trains}) >= 2
+        assert out["sharpe_is"] == pytest.approx(sum(trains) / len(trains))
+        assert out["sharpe_is"] < max(trains)
+
+    def test_sharpe_oos_es_el_de_los_tramos_concatenados_no_la_media_de_sharpes(self):
+        n = 200
+        data = [0.01 * ((i % 4) - 1.5) + (0.02 if i >= 150 else 0.0) for i in range(n)]
+        out = v.walk_forward([{"k": 1}], lambda p, lo, hi: data[lo:hi], n, train=100, test=50)
+        assert out["sharpe_oos"] == pytest.approx(v.annual_sharpe(data[100:200]))
+        per_test = [r["sharpe_test"] for r in out["ventanas"]]
+        assert out["sharpe_oos"] != pytest.approx(sum(per_test) / len(per_test))
+
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+    def test_annual_sharpe_con_no_finitos_es_none(self, bad):
+        assert v.annual_sharpe([0.01, 0.02] * 15 + [bad]) is None
+
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+    def test_no_finitos_en_train_se_declaran_y_no_revientan(self, bad):
+        good = [0.001 * (1 + (i % 5) / 5) for i in range(100)]
+
+        def ev(params, lo, hi):
+            if params["k"] == "malo":
+                return [bad] * (hi - lo)
+            return good[lo:hi]
+
+        out = v.walk_forward([{"k": "malo"}, {"k": "bueno"}], ev, 100, train=50, test=50)
+        assert out["ventanas"][0]["parametros"] == {"k": "bueno"}
+        only_bad = v.walk_forward([{"k": "malo"}], ev, 100, train=50, test=50)
+        rec = only_bad["ventanas"][0]
+        assert rec["parametros"] is None and rec["sharpe_train"] is None
+        assert rec["motivo"] == f"ningun parametro con Sharpe calculable en el train; 1 con {v.BAD_RETURNS}"
+
+    def test_longitud_distinta_en_train_es_invalida(self):
+        out = v.walk_forward([{"k": 1}], lambda p, lo, hi: [0.01, 0.02] * 20, 100, train=50, test=50)
+        assert out["ventanas"][0]["parametros"] is None and v.BAD_RETURNS in out["ventanas"][0]["motivo"]
+
+    def test_test_invalido_se_excluye_del_oos_y_se_declara(self):
+        good = [0.001 * (1 + (i % 5) / 5) for i in range(100)]
+
+        def ev(params, lo, hi):
+            return [float("nan")] * (hi - lo) if lo >= 50 else good[lo:hi]
+
+        out = v.walk_forward([{"k": 1}], ev, 100, train=50, test=50)
+        rec = out["ventanas"][0]
+        assert rec["sharpe_train"] is not None and rec["sharpe_test"] is None
+        assert rec["motivo"] == f"test excluido del OOS: {v.BAD_RETURNS}"
+        assert out["oos_retornos"] == [] and out["sharpe_oos"] is None and out["sharpe_is"] is not None
+        assert out["brecha"] is None
+
+    def test_longitud_distinta_en_test_se_excluye(self):
+        good = [0.001 * (1 + (i % 5) / 5) for i in range(100)]
+        out = v.walk_forward([{"k": 1}], lambda p, lo, hi: good[lo:hi] if lo < 50 else good[:10], 100, train=50,
+                             test=50)
+        assert out["ventanas"][0]["sharpe_test"] is None and out["sesiones_oos"] == 0
+
+
+class TestRegistroTestInvalido:
+    def test_registro_exacto_y_las_ventanas_siguientes_continuan(self):
+        good = [0.001 * (1 + (i % 5) / 5) for i in range(100)]
+
+        def ev(params, lo, hi):
+            return [float("nan")] * (hi - lo) if (lo, hi) == (50, 75) else good[lo:hi]
+
+        out = v.walk_forward([{"k": 1}], ev, 100, train=50, test=25)
+        assert out["n_ventanas"] == 2
+        first, second = out["ventanas"]
+        assert first == {"train": [0, 50], "test": [50, 75], "parametros": {"k": 1},
+                         "sharpe_train": pytest.approx(v.annual_sharpe(good[:50])), "sharpe_test": None,
+                         "motivo": f"test excluido del OOS: {v.BAD_RETURNS}"}
+        assert second["motivo"] is None and second["parametros"] == {"k": 1}
+        assert out["oos_retornos"] == good[75:100]
+
+    def test_cuenta_de_invalidos_en_el_motivo(self):
+        grid = [{"k": i} for i in range(3)]
+        out = v.walk_forward(grid, lambda p, lo, hi: [float("nan")] * (hi - lo), 50, train=25, test=25)
+        assert out["ventanas"][0]["motivo"].endswith(f"; 3 con {v.BAD_RETURNS}")

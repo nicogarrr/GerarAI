@@ -10,6 +10,13 @@
   (``pruebas``), que alimentara el contador de overfitting.
 
 Los umbrales son constantes declaradas, no calibradas con datos.
+
+Lectura de la salida de ``walk_forward``: ``sharpe_is`` es la MEDIA de los
+mejores Sharpe de train de cada ventana (optimista por construccion: es el
+maximo de la rejilla); ``sharpe_oos`` es el Sharpe de los tramos de prueba
+CONCATENADOS. No son la misma cantidad: ``brecha`` es un indicador, no una
+estimacion del sobreajuste. ``evaluate`` debe devolver exactamente ``fin - ini``
+retornos finitos; si no, esa evaluacion es ``None`` con motivo declarado.
 """
 from __future__ import annotations
 
@@ -26,6 +33,7 @@ GAP_WARN = 0.5  # brecha de Sharpe (anual) IS - OOS que dispara el aviso; sin ca
 MIN_SESSIONS = 20  # por debajo, el Sharpe de un tramo no se calcula
 
 Window = tuple[int, int, int, int]  # train_ini, train_fin (excl.) = test_ini, test_fin (excl.)
+BAD_RETURNS = "retornos no válidos del evaluador (NaN, inf o longitud distinta de la ventana)"
 Evaluate = Callable[[Mapping[str, object], int, int], Sequence[float]]
 
 
@@ -35,7 +43,7 @@ class HoldoutAlreadyRevealed(Exception):
 
 def annual_sharpe(returns: Sequence[float]) -> float | None:
     """Sharpe anualizado (tipo 0). ``None`` con muestra corta o varianza nula; nunca 0."""
-    if len(returns) < MIN_SESSIONS:
+    if len(returns) < MIN_SESSIONS or not all(math.isfinite(x) for x in returns):
         return None
     sd = pstdev(returns)
     if sd <= 1e-12:
@@ -77,6 +85,14 @@ class HoldoutLedger:
         self._revealed.add(key)
 
 
+def _returns(evaluate: Evaluate, params: Mapping[str, object], lo: int, hi: int) -> list[float] | None:
+    """Retornos de [lo, hi) o ``None`` si la longitud no es ``hi - lo`` o hay valores no finitos."""
+    values = list(evaluate(params, lo, hi))
+    if len(values) != hi - lo or not all(math.isfinite(x) for x in values):
+        return None
+    return values
+
+
 def walk_forward(grid: Sequence[Mapping[str, object]], evaluate: Evaluate, n: int, *, train: int = DEFAULT_TRAIN,
                  test: int = DEFAULT_TEST) -> dict:
     """Optimiza en cada train, evalua en su test y une los tramos de prueba.
@@ -92,20 +108,33 @@ def walk_forward(grid: Sequence[Mapping[str, object]], evaluate: Evaluate, n: in
     trials = 0
     for t0, t1, s0, s1 in windows:
         scored = []
+        invalid = 0
         for params in grid:
             trials += 1
-            sharpe = annual_sharpe(evaluate(params, t0, t1))
+            values = _returns(evaluate, params, t0, t1)
+            if values is None:
+                invalid += 1
+                continue
+            sharpe = annual_sharpe(values)
             if sharpe is not None:
                 scored.append((sharpe, params))
         if not scored:
+            reason = "ningun parametro con Sharpe calculable en el train"
+            if invalid:
+                reason += f"; {invalid} con {BAD_RETURNS}"
             records.append({"train": [t0, t1], "test": [s0, s1], "parametros": None, "sharpe_train": None,
-                            "sharpe_test": None, "motivo": "ningun parametro con Sharpe calculable en el train"})
+                            "sharpe_test": None, "motivo": reason})
             continue
         best_sharpe, best = max(scored, key=lambda item: item[0])  # empate: el primero de la rejilla
         trials += 1
-        returns = list(evaluate(best, s0, s1))
-        oos.extend(returns)
+        returns = _returns(evaluate, best, s0, s1)
         in_sample.append(best_sharpe)
+        if returns is None:
+            records.append({"train": [t0, t1], "test": [s0, s1], "parametros": dict(best),
+                            "sharpe_train": best_sharpe, "sharpe_test": None,
+                            "motivo": f"test excluido del OOS: {BAD_RETURNS}"})
+            continue
+        oos.extend(returns)
         records.append({"train": [t0, t1], "test": [s0, s1], "parametros": dict(best), "sharpe_train": best_sharpe,
                         "sharpe_test": annual_sharpe(returns), "motivo": None})
     sharpe_is = sum(in_sample) / len(in_sample) if in_sample else None
