@@ -97,6 +97,131 @@ _MACRO_EXCLUDE_RE = re.compile(
 )
 
 
+@dataclass(frozen=True)
+class KeylessSourceSpec:
+    """Ficha DECLARATIVA de una fuente sin clave (fase de migracion 1).
+
+    No enruta preguntas del cerebro ni cablea conectores: es la ficha del
+    catalogo (licencia/atribucion/etiqueta exigida) que la UI y la auditoria
+    consultan. ``admite_clave_usuario`` es SIEMPRE False: una fuente sin
+    clave oficial nunca acepta BYOK (Yahoo/stooq: solo ficha, nunca clave).
+    """
+
+    id: str
+    nombre: str
+    base_url: str | None
+    #: "user_agent" = la fuente exige etiqueta de contacto (SEC bloquea sin
+    #: ella); "none" = abierta.
+    auth_mode: str
+    license_note: str
+    admite_clave_usuario: bool = False
+
+
+KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
+    KeylessSourceSpec(
+        id="gdelt",
+        nombre="GDELT Project",
+        base_url="https://api.gdeltproject.org/api/v2",
+        auth_mode="none",
+        license_note="Datos abiertos del GDELT Project, con atribucion.",
+    ),
+    KeylessSourceSpec(
+        id="sec_edgar",
+        nombre="SEC EDGAR",
+        base_url="https://data.sec.gov",
+        auth_mode="user_agent",
+        license_note=(
+            "Datos publicos de la SEC. Exige User-Agent con contacto:"
+            " bloquea con 403 los User-Agent de producto sin el."
+        ),
+    ),
+    KeylessSourceSpec(
+        id="cnmv",
+        nombre="CNMV",
+        base_url="https://www.cnmv.es",
+        auth_mode="user_agent",
+        license_note="Datos publicos de la CNMV.",
+    ),
+    KeylessSourceSpec(
+        id="esef",
+        nombre="ESEF (filings.xbrl.org)",
+        base_url="https://filings.xbrl.org",
+        auth_mode="none",
+        license_note="Paquetes ESEF publicos (ESMA).",
+    ),
+    KeylessSourceSpec(
+        id="amf_vad",
+        nombre="AMF (ventas en corto, Francia)",
+        base_url="https://www.data.gouv.fr",
+        auth_mode="none",
+        license_note="Datos abiertos de la AMF via data.gouv.fr.",
+    ),
+    KeylessSourceSpec(
+        id="fca_nsm",
+        nombre="FCA National Storage Mechanism",
+        base_url="https://data.fca.org.uk",
+        auth_mode="none",
+        license_note="Datos publicos de la FCA.",
+    ),
+    KeylessSourceSpec(
+        id="stooq",
+        nombre="stooq",
+        base_url="https://stooq.com",
+        auth_mode="none",
+        license_note="CSV publicos de stooq. Sin clave oficial: nunca BYOK.",
+    ),
+    KeylessSourceSpec(
+        id="yahoo",
+        nombre="Yahoo Finance",
+        base_url="https://query1.finance.yahoo.com",
+        auth_mode="user_agent",
+        license_note=("Sin API oficial: solo ficha declarativa, nunca BYOK ni clave."),
+    ),
+    KeylessSourceSpec(
+        id="damodaran",
+        nombre="Damodaran (NYU Stern)",
+        base_url="https://pages.stern.nyu.edu",
+        auth_mode="none",
+        license_note="Datos publicos de Aswath Damodaran, con atribucion.",
+    ),
+    KeylessSourceSpec(
+        id="house_ptr",
+        nombre="US House PTR (disclosures-clerk)",
+        base_url="https://disclosures-clerk.house.gov",
+        auth_mode="none",
+        license_note="Declaraciones publicas de la Camara de EE.UU.",
+    ),
+    KeylessSourceSpec(
+        id="subtel",
+        nombre="Subtel (Chile)",
+        base_url=None,
+        auth_mode="none",
+        license_note="Datos publicos de Subtel.",
+    ),
+    KeylessSourceSpec(
+        id="ir_rss",
+        nombre="Paginas IR y feeds RSS de emisores",
+        base_url=None,
+        auth_mode="user_agent",
+        license_note="Contenido publico de cada emisor; URL por compania.",
+    ),
+    KeylessSourceSpec(
+        id="official_fx",
+        nombre="Tipos de cambio oficiales (bancos centrales)",
+        base_url=None,
+        auth_mode="none",
+        license_note="Series publicas de los bancos centrales de cada divisa.",
+    ),
+    KeylessSourceSpec(
+        id="macro_calendar",
+        nombre="Calendario macro oficial (BLS y analogos)",
+        base_url="https://www.bls.gov",
+        auth_mode="user_agent",
+        license_note="Calendarios publicos de los organismos estadisticos.",
+    ),
+)
+
+
 def resolve_fetcher(spec: MacroSourceSpec) -> Callable[[], Awaitable[dict[str, Any]]]:
     """Importa perezosamente el fetcher declarado (facilita el monkeypatch en tests)."""
     module_name, func_name = spec.fetcher.split(":")
