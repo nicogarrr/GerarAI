@@ -117,10 +117,13 @@ class KeylessSourceSpec:
     #: URL de los terminos comprobados; None solo con atribucion
     #: "desconocido" y la nota explicando por que no hay fuente primaria.
     terms_url: str | None = None
-    #: "si" | "no" | "desconocido", segun los terminos citados.
+    #: "si" | "no" | "condicional" | "desconocido", segun los terminos
+    #: citados; "condicional" va con las condiciones en ``license_note``.
     atribucion_obligatoria: str = "desconocido"
-    #: False = la licencia no permite redistribuir/mostrar los datos: la cola
-    #: de fuentes la trata como excluida (no mostrable a usuarios).
+    #: False = la licencia no permite redistribuir/mostrar los datos. El
+    #: consumidor del catalogo es ``visible_keyless_sources()``: cualquier
+    #: listado para la app o la cola de fuentes pasa por ahi, y las fichas
+    #: con False no salen.
     visible_en_app: bool = True
     admite_clave_usuario: bool = False
 
@@ -163,9 +166,11 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
             " informacion se vende o cede de forma no gratuita, hay que"
             " informar de que puede obtenerse gratis en la web de la CNMV;"
             " los calculos propios se pueden difundir (nota legal CNMV)."
+            " Condiciones: distribucion fiel sin manipular y, solo si se"
+            " vende o cede de pago, informacion previa al comprador."
         ),
         terms_url="https://www.cnmv.es/portal/utilidades/notalegal?lang=es",
-        atribucion_obligatoria="si",
+        atribucion_obligatoria="condicional",
     ),
     KeylessSourceSpec(
         id="esef",
@@ -189,10 +194,12 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
             "Mentions legales de la AMF: reutilizacion solo para fines"
             " personales, educativos, asociativos o profesionales; excluido"
             " todo uso comercial o publicitario salvo consulta previa."
-            " La atribucion no se menciona en los terminos."
+            " Atribucion obligatoria: la reproduccion electronica debe"
+            " citar fuente, fecha y copyright de la AMF; en papel, citar"
+            " el sitio."
         ),
         terms_url="https://www.amf-france.org/fr/mentions-legales-et-editoriales",
-        atribucion_obligatoria="desconocido",
+        atribucion_obligatoria="si",
     ),
     KeylessSourceSpec(
         id="fca_nsm",
@@ -316,6 +323,19 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
         atribucion_obligatoria="no",
     ),
 )
+
+
+def visible_keyless_sources() -> tuple[KeylessSourceSpec, ...]:
+    """Fichas sin clave MOSTRABLES en la app.
+
+    Unica via de lectura del catalogo para listados de fuentes y para la
+    cola de ingestion: las fichas cuya licencia prohibe redistribuir o
+    automatizar sin permiso (stooq, Yahoo) quedan fuera. Las rutas que
+    sirven cotizaciones con conectores vivos de Yahoo/stooq son infra de
+    mercado anterior a este catalogo y se migran en su propia fase; aqui se
+    excluye lo que este catalogo alimenta.
+    """
+    return tuple(ficha for ficha in KEYLESS_DATA_SOURCES if ficha.visible_en_app)
 
 
 def resolve_fetcher(spec: MacroSourceSpec) -> Callable[[], Awaitable[dict[str, Any]]]:

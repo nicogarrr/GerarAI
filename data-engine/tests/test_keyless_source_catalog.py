@@ -9,6 +9,7 @@ from app.services.macro_source_registry import (
     KEYLESS_DATA_SOURCES,
     MACRO_SOURCES,
     sources_for_question,
+    visible_keyless_sources,
 )
 
 EXPECTED_IDS = {
@@ -72,7 +73,7 @@ def test_cada_ficha_lleva_terminos_y_atribucion() -> None:
     """A5: fidelidad de licencias — cada ficha cita su fuente primaria y
     declara si la atribucion es obligatoria."""
     for ficha in KEYLESS_DATA_SOURCES:
-        assert ficha.atribucion_obligatoria in {"si", "no", "desconocido"}, ficha.id
+        assert ficha.atribucion_obligatoria in {"si", "no", "condicional", "desconocido"}, ficha.id
         if ficha.terms_url is None:
             # Solo sin URL cuando no hay fuente primaria unica, y la nota lo explica.
             assert ficha.atribucion_obligatoria == "desconocido", ficha.id
@@ -80,6 +81,8 @@ def test_cada_ficha_lleva_terminos_y_atribucion() -> None:
         else:
             assert ficha.terms_url.startswith("https://"), ficha.id
         assert isinstance(ficha.visible_en_app, bool), ficha.id
+        if ficha.atribucion_obligatoria == "condicional":
+            assert "condicion" in ficha.license_note.lower(), ficha.id
 
 
 def test_fichas_no_mostrablas_por_licencia() -> None:
@@ -89,3 +92,23 @@ def test_fichas_no_mostrablas_por_licencia() -> None:
     assert por_id["stooq"].visible_en_app is False
     assert por_id["yahoo"].visible_en_app is False
     assert por_id["stooq"].terms_url == "https://stooq.com/terms.html"
+
+
+def test_el_catalogo_visible_excluye_lo_no_licito() -> None:
+    """La via de lectura para app/cola es visible_keyless_sources(): si una
+    ficha no mostrable se expusiera, este test falla."""
+    visibles = {f.id for f in visible_keyless_sources()}
+    assert "stooq" not in visibles
+    assert "yahoo" not in visibles
+    assert visibles == {f.id for f in KEYLESS_DATA_SOURCES if f.visible_en_app}
+    for ficha in visible_keyless_sources():
+        assert ficha.visible_en_app is True
+
+
+def test_atribuciones_condicionadas_pineadas() -> None:
+    """CNMV: condiciones de su nota legal (distribucion fiel; si se vende,
+    informar de que es gratis). AMF: cita obligatoria por soporte."""
+    por_id = {f.id: f for f in KEYLESS_DATA_SOURCES}
+    assert por_id["cnmv"].atribucion_obligatoria == "condicional"
+    assert por_id["amf_vad"].atribucion_obligatoria == "si"
+    assert "copyright" in por_id["amf_vad"].license_note
