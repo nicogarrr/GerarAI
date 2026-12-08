@@ -43,6 +43,31 @@ def test_abstain_ambito_financiero_sin_fuentes_confianza_cero():
     assert res.confidence == 0.0
 
 
+def test_autor_pedido_sin_fragmento_propio_09_y_sin_fuentes():
+    """Pedir "según Buffett" con doctrina de OTRO autor: no se atribuye
+    (author_source_missing, 0.9, sin fuentes). Este guard es el que hace
+    inalcanzable la rama mixed_portfolio sin doctrina eliminada en #7214."""
+    import asyncio
+
+    from tests.test_chat_general_es import StubProvider
+
+    baseline = ChatResponse(answer="", sources=[{
+        "type": "knowledge_chunk", "id": 7, "title": "Carta 2020",
+        "author": "Numantia Patrimonio", "year": 2020, "page_number": 2,
+        "text": "Fragmento de otro autor, no de Buffett.",
+    }])
+    res = asyncio.run(
+        ChatSynthesisService(StubProvider("texto")).synthesize_general(
+            question="¿qué dice Buffett del margen de seguridad?",
+            baseline=baseline,
+        )
+    )
+    assert res.model == "deterministic"
+    assert res.prompt_version == "author-source-missing-v1"
+    assert res.confidence == 0.9
+    assert res.sources == []
+
+
 def test_general_sin_fuentes_ni_doctrina_confianza_cero():
     """La ruta general con respuesta del modelo pero sin fuentes ni doctrina: 0.0."""
     import asyncio
