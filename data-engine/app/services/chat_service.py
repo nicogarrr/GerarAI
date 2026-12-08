@@ -2224,6 +2224,15 @@ class ChatService:
         if live_answer is not None:
             live_answer.context = context_echo
             return live_answer
+        # Contexto macro europeo en vivo (fuentes oficiales registradas):
+        # respuesta determinista con fuente y periodo; fail-closed a la ruta
+        # guardada si todas las fuentes invocadas fallan.
+        from app.services.brain_macro_tools import answer_macro_question
+
+        macro_answer = await answer_macro_question(question or "")
+        if macro_answer is not None:
+            macro_answer.context = context_echo
+            return macro_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
