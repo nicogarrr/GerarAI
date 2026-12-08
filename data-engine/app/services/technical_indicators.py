@@ -10,9 +10,13 @@ Veracidad (regla de la casa: avisar en vez de ocultar):
   públicas. Por debajo devuelve ``None``: el llamador (el cerebro) nombra
   el hueco en la respuesta en vez de dar un cálculo sobre tres puntos.
 - La serie de cierres la elige ``build_snapshot``: ``adj_close`` cuando la
-  fuente lo da (serie ajustada por splits/dividendos) y ``close`` en su
-  defecto, por punto; ``price_field`` declara lo usado. Nunca se mezcla un
-  ajuste supuesto: un ``adj_close`` ausente es NULL en origen, no un 0.
+  fuente lo da en TODA la ventana (serie ajustada por splits/dividendos) y
+  ``close`` en cualquier otro caso. Nunca se mezclan escalas dentro de la
+  serie: un tramo ajustado seguido de uno sin ajustar introduce un salto de
+  escala artificial que contaminaría RSI, retornos, MACD y rango.
+- ``last_close`` es siempre el cierre REAL de la última sesión (lo que
+  cotizó); el último valor de la serie usada viaja aparte en
+  ``last_series_value`` para las comparaciones con medias y rangos.
 - El volumen ausente es NULL en origen: las medias de volumen se calculan
   solo con sesiones que lo traen y exigen un mínimo; nunca se trata un NULL
   como 0 (un 0 fabricado coronaría un volumen inexistente).
@@ -22,10 +26,17 @@ es lo que la serie puede prometer. El rango de 52 semanas se calcula sobre
 las últimas ``RANGE_52W_SESSIONS`` disponibles y el resultado declara
 cuántas entraron; con un historial de 30 sesiones no es un rango anual y
 quien lo muestra lo dice.
+
+Contrato del consumidor (no se revalida aquí): la serie llega ordenada por
+fecha ascendente, sin fechas duplicadas, y su frescura la declara quien la
+muestra (el cerebro fecha el último cierre en la respuesta). Valores no
+finitos (NaN/inf) o un último cierre no positivo: ``None`` en bloque, no un
+cálculo contaminado.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -96,13 +107,17 @@ class RangeResult:
 class TechnicalSnapshot:
     """Foto técnica de una serie: números o None, con su procedencia.
 
-    ``price_field`` declara la serie usada ("adj_close", "close" o "mixto"
-    cuando la fuente da el ajustado solo en parte de la ventana).
+    ``price_field`` declara la serie usada ("adj_close" o "close").
     """
 
     sessions: int
     last_date: date
+    # Cierre REAL de la última sesión (lo que cotizó, no el ajustado).
     last_close: float
+    # Último valor de la serie usada en los indicadores: igual que
+    # ``last_close`` salvo con price_field="adj_close", donde es el ajustado.
+    # Las comparaciones con medias y rangos usan ESTE valor (misma escala).
+    last_series_value: float
     price_field: str
     sma: dict[int, float | None]
     rsi: float | None
@@ -266,22 +281,16 @@ def volume_average(volumes: Sequence[int | None], sessions: int = VOLUME_AVG_SES
 def _closes_of(points: Sequence[PricePoint]) -> tuple[list[float], str]:
     """Serie de cierres para indicadores + declaración de lo usado.
 
-    ``adj_close`` por punto cuando la fuente lo da; si no, el cierre sin
-    ajustar de ESE punto (nunca un ajuste supuesto). "mixto" declara la
-    ventana partida.
+    ``adj_close`` solo cuando la fuente lo da en TODOS los puntos de la
+    ventana; con ajuste parcial, ``close`` para toda la serie: mezclar
+    escalas dentro de la serie introduce un salto artificial que contamina
+    RSI, retornos, MACD y rango. Nunca se supone un ajuste: un ``adj_close``
+    ausente es NULL en origen, no un 0.
     """
-    closes = [
-        _to_float(point.adj_close) if point.adj_close is not None else _to_float(point.close)
-        for point in points
-    ]
     adjusted = sum(1 for point in points if point.adj_close is not None)
     if adjusted == len(points):
-        field = "adj_close"
-    elif adjusted == 0:
-        field = "close"
-    else:
-        field = "mixto"
-    return closes, field
+        return [_to_float(point.adj_close) for point in points], "adj_close"
+    return [_to_float(point.close) for point in points], "close"
 
 
 def build_snapshot(points: Sequence[PricePoint]) -> TechnicalSnapshot | None:
@@ -296,12 +305,21 @@ def build_snapshot(points: Sequence[PricePoint]) -> TechnicalSnapshot | None:
         return None
     closes, field = _closes_of(points)
     last = closes[-1]
-    if last <= 0:
+    last_close = _to_float(points[-1].close)
+    # Un valor no finito en cualquier punto contamina medias y suavizados en
+    # cadena; un último cierre no positivo no es un precio. None en bloque.
+    if (
+        not all(math.isfinite(value) for value in closes)
+        or not math.isfinite(last_close)
+        or last <= 0
+        or last_close <= 0
+    ):
         return None
     return TechnicalSnapshot(
         sessions=len(points),
         last_date=points[-1].day,
-        last_close=last,
+        last_close=last_close,
+        last_series_value=last,
         price_field=field,
         sma={period: sma(closes, period) for period in SMA_PERIODS},
         rsi=rsi(closes),

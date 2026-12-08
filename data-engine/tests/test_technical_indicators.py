@@ -211,6 +211,12 @@ def test_snapshot_serie_vacia_o_cierre_no_positivo():
     assert build_snapshot([]) is None
     assert build_snapshot(_series([10.0, 0.0])) is None
     assert build_snapshot(_series([10.0, -3.0])) is None
+    # Serie ajustada con último ajustado <= 0 aunque el close real sea
+    # positivo: la escala de los indicadores está rota, None en bloque.
+    base = date(2026, 12, 8)
+    adj_zero = [PricePoint(day=base - timedelta(days=2 - i), close=10.0, adj_close=9.5) for i in range(2)]
+    adj_zero.append(PricePoint(day=base, close=10.0, adj_close=0.0))
+    assert build_snapshot(adj_zero) is None
 
 
 def test_snapshot_corta_declara_piezas_y_huecos():
@@ -241,9 +247,45 @@ def test_snapshot_price_field_declarado():
     snap = build_snapshot(adjusted)
     assert snap is not None
     assert snap.price_field == "adj_close"
-    assert snap.last_close == 9.5  # el ajustado manda cuando existe
-    mixed = adjusted + [PricePoint(day=base + timedelta(days=1), close=11.0)]
-    assert build_snapshot(mixed).price_field == "mixto"
+    # last_close es el cierre REAL (lo que cotizó); el valor de la serie va aparte.
+    assert snap.last_close == 10.0
+    assert snap.last_series_value == 9.5
+
+
+def test_snapshot_ajuste_parcial_usa_close_en_toda_la_serie():
+    # Mitad de la ventana con adj_close y mitad sin: mezclar escalas dentro
+    # de la serie contaminaría RSI/retornos/MACD; se usa close para TODA.
+    base = date(2026, 12, 8)
+    points = [PricePoint(day=base - timedelta(days=3 - i), close=10.0, adj_close=9.5) for i in range(2)]
+    points += [PricePoint(day=base - timedelta(days=1 - i), close=11.0) for i in range(2)]
+    snap = build_snapshot(points)
+    assert snap is not None
+    assert snap.price_field == "close"
+    assert snap.last_close == 11.0
+    assert snap.last_series_value == 11.0
+    # La serie usa closes reales: el salto artificial de escala (11 vs 9.5
+    # ajustados) no existe. 30 puntos (15 a 10 con ajuste + 15 a 11 sin) para
+    # que el retorno de 21 sesiones cruce la frontera ajustada/sin ajustar.
+    base2 = date(2026, 12, 8)
+    grown_points = [
+        PricePoint(day=base2 - timedelta(days=29 - i), close=10.0, adj_close=9.5) for i in range(15)
+    ] + [PricePoint(day=base2 - timedelta(days=14 - i), close=11.0) for i in range(15)]
+    grown = build_snapshot(grown_points)
+    assert grown is not None
+    assert grown.price_field == "close"
+    # 11/10 - 1 con closes; con la mezcla prohibida sería 11/9.5 - 1 = 0.158.
+    assert grown.returns[21] == pytest.approx(11.0 / 10.0 - 1.0)
+
+
+def test_snapshot_valores_no_finitos_dan_none():
+    # NaN/inf contaminaría medias y suavizados en cadena: None en bloque.
+    assert build_snapshot(_series([10.0, float("nan"), 11.0])) is None
+    assert build_snapshot(_series([10.0, float("inf"), 11.0])) is None
+    base = date(2026, 12, 8)
+    adj_nan = [
+        PricePoint(day=base - timedelta(days=1 - i), close=10.0, adj_close=float("nan")) for i in range(2)
+    ]
+    assert build_snapshot(adj_nan) is None
 
 
 def test_snapshot_serie_plana_sin_rsi_pero_con_resto():
