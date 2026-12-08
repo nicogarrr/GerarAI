@@ -398,3 +398,26 @@ def test_preguntas_puramente_tecnicas_siguen_enrutadas(db):
     # Ambiguo sin métrica fundamental: el gráfico del precio es lo habitual.
     assert answer_technical_question(db, "¿cómo ves el gráfico de ASTS?") is not None
     assert answer_technical_question(db, "tendencia de ASTS") is not None
+
+
+def test_direccion_con_metrica_fundamental_no_es_tecnica(db):
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 60)
+    # «Alcista»/«bajista» con métrica fundamental: la ruta de datos guardados.
+    assert answer_technical_question(db, "tendencia alcista de los ingresos de ASTS") is None
+    assert answer_technical_question(db, "ASTS tiene un margen bajista?") is None
+    # Resto de fundamentales como exclusión con término ambiguo.
+    assert answer_technical_question(db, "momentum del eps de ASTS") is None
+    assert answer_technical_question(db, "tendencia del bpa de ASTS") is None
+    assert answer_technical_question(db, "gráfico del fcf de ASTS") is None
+    assert answer_technical_question(db, "impulso del ebitda de ASTS") is None
+    assert answer_technical_question(db, "tendencia de resultados de ASTS") is None
+
+
+def test_direccion_y_momentum_puros_siguen_enrutados(db):
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 60)
+    assert answer_technical_question(db, "ASTS alcista") is not None
+    assert answer_technical_question(db, "¿está ASTS bajista?") is not None
+    assert answer_technical_question(db, "ASTS momentum") is not None
+    assert answer_technical_question(db, "impulso de ASTS") is not None

@@ -49,18 +49,21 @@ _SERIES_LIMIT = 400
 
 # Términos inequívocos: basta con que aparezcan para enrutar aquí.
 _TECHNICAL_CLEAR_RE = re.compile(
-    r"(?i)\b(?:bullish|bearish|alcista|bajista|t[eé]cnic\w*|"
+    r"(?i)\b(?:bullish|bearish|t[eé]cnic\w*|"
     r"rsi|macd|sma|ema|"
     r"medi[ae]s?\s+m[oó]vil(?:es)?|moving\s+averages?|"
     r"soportes?|resistencias?|support|resistance|"
     r"sobrecompr\w*|sobrevend\w*|overbought|oversold|"
     r"cruce\s+(?:dorado|de\s+oro|de\s+la\s+muerte)|golden\s+cross|death\s+cross)\b"
 )
-# Términos ambiguos: «tendencia», «gráfico», «momentum» o «impulso» también
-# se usan para fundamentales («tendencia de los ingresos», «gráfico de
-# ventas»). Solo enrutan aquí si la pregunta NO menciona una métrica
-# fundamental; con métrica la responde la ruta de datos guardados.
-_TECHNICAL_AMBIGUOUS_RE = re.compile(r"(?i)\b(?:tendencia|gr[aá]fic\w*|chart\w*|momentum|impulso)\b")
+# Términos ambiguos: «tendencia», «gráfico», «momentum», «impulso» y las
+# direcciones en español («alcista», «bajista») también se usan para
+# fundamentales («tendencia de los ingresos», «margen bajista»). Solo
+# enrutan aquí si la pregunta NO menciona una métrica fundamental; con
+# métrica la responde la ruta de datos guardados.
+_TECHNICAL_AMBIGUOUS_RE = re.compile(
+    r"(?i)\b(?:tendencia|gr[aá]fic\w*|chart\w*|momentum|impulso|alcista|bajista)\b"
+)
 _FUNDAMENTAL_RE = re.compile(
     r"(?i)\b(?:ingresos?|ventas|beneficios?|m[aá]rgen(?:es)?|deuda|dividendos?|"
     r"eps|bpa|fcf|ebitda|flujo\s+de\s+caja|resultados?|"
