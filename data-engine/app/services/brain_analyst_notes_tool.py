@@ -34,6 +34,15 @@ from app.services.brain_candles_tool import _companies_for_technical, _english
 _MAX_ROWS = 5
 
 _ASKS_NOTES_RE = re.compile(r"(?i)\banalistas?\b|\banalysts?\b|\bprecio\s+objetivo\b|\bprice\s+target\b")
+# Las preguntas de CONSENSO son del tool de consenso (snapshot guardado de
+# recomendaciones, en brain_data_tools): el tool de notas nunca debe
+# contestarlas, ni siquiera con su hueco. «Consenso» y «recomendaciones de
+# analistas» nombran los recuentos buy/hold/sell, no una nota de firma.
+_CONSENSUS_GUARD_RE = re.compile(
+    r"(?i)\bconsens[ou]\w*\b"
+    r"|\brecomendaciones?\s+de\s+(?:los\s+)?analistas\b"
+    r"|\banalyst\s+(?:consensus|recommendations?)\b"
+)
 # Pregunta de concepto: «qué es una nota de analista / un price target».
 _CONCEPT_RE = re.compile(
     r"(?i)\bqu[eé]\s+(?:es|significa)\s+(?:el|la|un[ao]?)?\s*(?:nota\s+de\s+analista|precio\s+objetivo|price\s+target|analyst\s+note|rating)\b"
@@ -142,6 +151,8 @@ def answer_analyst_notes_question(
     if not _ASKS_NOTES_RE.search(text):
         return None
     if _CONCEPT_RE.search(text):
+        return None
+    if _CONSENSUS_GUARD_RE.search(text):
         return None
     companies = _companies_for_technical(db, text, page_company)
     if len(companies) != 1:

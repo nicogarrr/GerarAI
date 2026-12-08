@@ -79,6 +79,15 @@ def _note(db, tenant=1, **over):
 # --- routing ---------------------------------------------------------------
 
 
+def test_consenso_es_del_tool_de_consenso_no_de_notas(db):
+    # El consenso (recuentos buy/hold/sell guardados) lo responde el tool de
+    # consenso; el de notas no debe contestarlo, ni siquiera con su hueco.
+    assert answer_analyst_notes_question(db, "¿cuál es el consenso de analistas de ASTS?") is None
+    assert answer_analyst_notes_question(db, "recomendaciones de los analistas de ASTS") is None
+    assert answer_analyst_notes_question(db, "analyst consensus for ASTS") is None
+    assert answer_analyst_notes_question(db, "analyst recommendations on ASTS") is None
+
+
 def test_routing_positivos():
     for q in (
         "¿qué dicen los analistas de ASTS?",
