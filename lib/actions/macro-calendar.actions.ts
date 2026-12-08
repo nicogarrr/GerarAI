@@ -282,3 +282,31 @@ export async function getSofrIndicators(): Promise<SofrIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<SofrIndicatorsResult>('/api/macro-calendar/sofr');
 }
+
+export type WorldBankIndicator = {
+    id: string;
+    nombre: string;
+    unidad: string;
+    fuente: string;
+    fuente_url: string;
+    territorio: string | null;
+    actualizado: string | null;
+    valor: number | null;
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type WorldBankIndicatorsResult = {
+    status: 'ok' | 'partial' | 'desfasado' | 'unavailable';
+    /** Atribución exigida por CC BY 4.0 (crédito, licencia, aviso de cambios). */
+    atribucion: string;
+    indicators: WorldBankIndicator[];
+};
+
+/** GET /api/macro-calendar/worldbank: indicadores macro por país del Banco Mundial (WDI). */
+export async function getWorldBankIndicators(): Promise<WorldBankIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<WorldBankIndicatorsResult>('/api/macro-calendar/worldbank');
+}

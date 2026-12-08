@@ -313,6 +313,21 @@
     "sofrAvg30": "SOFR, media a 30 días",
     "sofrAvg90": "SOFR, media a 90 días",
     "sofrAvg180": "SOFR, media a 180 días",
-    "sofrUnit": "% anual"
+    "sofrUnit": "% anual",
+    "wbTitle": "Banco Mundial: macro por país",
+    "wbNote": "PIB, comercio exterior, inflación y población publicados por el Banco Mundial (World Development Indicators) para seis países. Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "wbSource": "Fuente: Banco Mundial (WDI)",
+    "wbPeriod": "Dato de {period}",
+    "wbUnavailable": "Sin datos del Banco Mundial ahora mismo. No se muestra ninguna cifra.",
+    "wbNoValue": "El Banco Mundial no publica este dato ahora mismo. No se muestra ninguna cifra.",
+    "wbStale": "Dato desfasado: el último dato publicado es de {period}.",
+    "wbPib": "PIB (US$ corrientes)",
+    "wbComercio": "Comercio exterior",
+    "wbPrecios": "Inflación, precios al consumo",
+    "wbPoblacion": "Población total",
+    "wbUnitUsd": "USD corrientes",
+    "wbUnitPctPib": "% del PIB",
+    "wbUnitPct": "% anual",
+    "wbUnitHab": "habitantes"
   }
 }

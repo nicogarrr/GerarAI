@@ -19,6 +19,7 @@ from app.services import (
     macro_calendar_service,
     sofr_macro_service,
     treasury_macro_service,
+    worldbank_macro_service,
 )
 from app.services.eight_k_digest import eight_k_digest
 
@@ -78,6 +79,12 @@ async def census_indicators() -> dict:
 async def sofr_indicators() -> dict:
     """SOFR y medias SOFR (30/90/180 días) del NY Fed con fuente, fecha y atribución; N/D con aviso."""
     return await sofr_macro_service.get_sofr_indicators()
+
+
+@router.get("/worldbank")
+async def worldbank_indicators() -> dict:
+    """Indicadores macro por país del Banco Mundial (WDI) con fuente, año y atribución CC BY 4.0; N/D con aviso."""
+    return await worldbank_macro_service.get_worldbank_indicators()
 
 
 @router.get("/treasury")
