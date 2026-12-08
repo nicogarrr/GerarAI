@@ -68,6 +68,18 @@ def test_fecha_ilegible_es_error():
         parse_records([{"cftc_contract_market_code": "x", "report_date_as_yyyy_mm_dd": "ayer"}])
 
 
+def test_parse_clave_numerica_ausente_es_none_nunca_cero():
+    fila = {
+        "report_date_as_yyyy_mm_dd": "2026-12-01T00:00:00.000",
+        "cftc_contract_market_code": SP500,
+        "market_and_exchange_names": "S&P 500 Consolidated - CHICAGO MERCANTILE EXCHANGE",
+        "open_interest_all": "100",
+        "noncomm_positions_long_all": "5",
+    }
+    r = parse_records([fila])[0]
+    assert r.nc_short is None and r.nc_long == 5
+
+
 def test_numero_no_entero_es_error_no_se_traga():
     with pytest.raises(CotCftcError):
         parse_records(
