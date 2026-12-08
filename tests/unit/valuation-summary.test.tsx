@@ -1,9 +1,18 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import ValuationSummaryGrid, { ValuationSummaryCard } from '@/components/research/ValuationSummaryGrid';
 import { baseRateReach, baseRateText, healthMissingLabel, safetyMargin, type ValuationSummary } from '@/lib/research/valuation-summary';
-import { getValuationSummaries } from '@/lib/actions/valuation-summary.actions';
-vi.mock('@/lib/actions/valuation-summary.actions', () => ({ getValuationSummaries: vi.fn() }));
+
+// El grid pide su route handler GET con window.fetch (antes server action
+// EN SERIE, medido en prod 8-dic-2026); aquí se mockea fetch con el
+// contrato {data, error} de la ruta. La tarjeta se prueba sin red.
+const fetchMock = vi.fn();
+const okBody = (data: unknown) => ({ ok: true, json: async () => ({ data, error: null }) });
+beforeEach(() => {
+  fetchMock.mockReset();
+  fetchMock.mockResolvedValue(okBody({}));
+  vi.stubGlobal('fetch', fetchMock);
+});
 
 export const item: ValuationSummary = {
   ticker: 'DEMO', fair_value: { value: 100, currency: 'USD', label: 'Motor de valoración', as_of: '2026-10-29', publishable: true, stale: false },
@@ -134,20 +143,27 @@ describe('shared valuation', () => {
     expect(screen.getByText(/no dio cifra/)).toBeInTheDocument();
   });
   it('loads a batch and does not show old symbols after a change', async () => {
-    vi.mocked(getValuationSummaries).mockResolvedValue({ DEMO: item });
+    fetchMock.mockResolvedValue(okBody({ DEMO: item }));
     const view = render(<ValuationSummaryGrid quotes={[quote]} />);
     await waitFor(() => expect(screen.getByRole('link', { name: 'DEMO' })).toBeInTheDocument());
-    vi.mocked(getValuationSummaries).mockResolvedValue({});
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/valuation-summaries?symbols=DEMO');
+    fetchMock.mockResolvedValue(okBody({}));
     view.rerender(<ValuationSummaryGrid quotes={[{ ...quote, symbol: 'OTHER' }]} />);
     await waitFor(() => expect(screen.getByText(/Sin empresas/)).toBeInTheDocument());
     expect(screen.queryByRole('link', { name: 'DEMO' })).not.toBeInTheDocument();
   });
   it('handles network failure and empty lists', async () => {
-    vi.mocked(getValuationSummaries).mockRejectedValue(new Error('down'));
+    fetchMock.mockRejectedValue(new Error('down'));
     const view = render(<ValuationSummaryGrid quotes={[quote]} />);
     await waitFor(() => expect(screen.getByText(/no está disponible ahora/)).toBeInTheDocument());
     view.rerender(<ValuationSummaryGrid quotes={[]} />);
     expect(view.container).toBeEmptyDOMElement();
+  });
+  it('a degraded 200 {data:{}, error} asks for retry, never shows an empty list', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: {}, error: 'upstream_failed' }) });
+    render(<ValuationSummaryGrid quotes={[quote]} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument());
+    expect(screen.queryByText(/Sin empresas/)).not.toBeInTheDocument();
   });
   it('names missing inputs and evidence in Spanish, not backend keys', () => {
     const copy = structuredClone(item);
@@ -160,9 +176,12 @@ describe('shared valuation', () => {
   });
   it('explains the safety-margin formula once per section, not per card', async () => {
     const other: ValuationSummary = { ...item, ticker: 'OTRO' };
-    vi.mocked(getValuationSummaries).mockResolvedValue({ DEMO: item, OTRO: other });
+    fetchMock.mockResolvedValue(okBody({ DEMO: item, OTRO: other }));
     render(<ValuationSummaryGrid quotes={[quote, { ...quote, symbol: 'OTRO' }]} />);
     await waitFor(() => expect(screen.getByRole('link', { name: 'OTRO' })).toBeInTheDocument());
+    // La lista va codificada en un solo parámetro (sin encodeURIComponent el
+    // mutante pediría '?symbols=DEMO,OTRO' en crudo).
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/valuation-summaries?symbols=DEMO%2COTRO');
     // Con 2+ tarjetas la ayuda se pintaba 2+ veces (6+ en cartera y watchlist).
     expect(screen.getAllByText(/Solo misma divisa y valor publicable/)).toHaveLength(1);
   });
@@ -197,9 +216,8 @@ describe('valuation summary tap targets (mobile ≥44 px)', () => {
 describe('ValuationSummaryGrid: carga y error visibles con reintento', () => {
   it('mientras carga pinta spinner con role=status; un fallo ofrece Reintentar y vuelve a pedir', async () => {
     const { fireEvent } = await import('@testing-library/react');
-    const mocked = vi.mocked(getValuationSummaries);
-    mocked.mockReset();
-    mocked.mockRejectedValueOnce(new Error('boom')).mockImplementationOnce(() => new Promise(() => {}));
+    fetchMock.mockReset();
+    fetchMock.mockRejectedValueOnce(new Error('boom')).mockImplementationOnce(() => new Promise(() => {}));
     const { container } = render(<ValuationSummaryGrid quotes={[quote]} />);
     expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
     expect(container.querySelector('svg.animate-spin')).not.toBeNull();
@@ -208,16 +226,15 @@ describe('ValuationSummaryGrid: carga y error visibles con reintento', () => {
     fireEvent.click(retry);
     expect(screen.getByRole('status')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
-    expect(mocked).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('una petición que no responde pasa a error tras el tiempo máximo, no se queda cargando', async () => {
     vi.useFakeTimers();
     try {
       const { act } = await import('@testing-library/react');
-      const mocked = vi.mocked(getValuationSummaries);
-      mocked.mockReset();
-      mocked.mockImplementation(() => new Promise(() => {}));
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(() => new Promise(() => {}));
       render(<ValuationSummaryGrid quotes={[quote]} />);
       expect(screen.getByRole('status')).toBeVisible();
       await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });

@@ -5,7 +5,6 @@ import { CanonicalFairValueInline } from '@/components/research/CanonicalFairVal
 import { isUnofficialSource } from '@/lib/research/source-quality';
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { getValuationSummaries } from '@/lib/actions/valuation-summary.actions';
 import { baseRateReach, baseRateText, reverseBaseRateMissing, healthMissingLabel, piotroskiSignalText, safetyMargin, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
@@ -124,7 +123,17 @@ export default function ValuationSummaryGrid({ quotes }: { quotes: SummaryQuote[
     if (!key) return;
     let active = true;
     const timer = setTimeout(() => { if (active) setLoaded({ key, attempt, items: {}, failed: true }); }, VALUATION_SUMMARY_TIMEOUT_MS);
-    getValuationSummaries(key.split(',')).then(items => { if (active) { clearTimeout(timer); setLoaded({ key, attempt, items, failed: false }); } })
+    // Ruta GET propia: las server actions de un cliente van EN SERIE (medido
+    // en prod 8-dic-2026) y esta lectura convive con extended-quotes y
+    // analyst-targets; con fetch corre en paralelo a ellas.
+    fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(key)}`, { cache: 'no-store' })
+      .then(response => (response.ok ? response.json() as Promise<{ data?: Record<string, ValuationSummary> | null; error?: string | null }> : Promise.reject(new Error('valuation summaries unavailable'))))
+      .then(body => {
+        // sectionResponse degrada a 200 {data:{}, error:clave} cuando el motor
+        // falla: eso es un fallo (Reintentar), nunca una lista vacía.
+        if (body.error || !body.data) throw new Error('valuation summaries unavailable');
+        if (active) { clearTimeout(timer); setLoaded({ key, attempt, items: body.data, failed: false }); }
+      })
       .catch(() => { if (active) { clearTimeout(timer); setLoaded({ key, attempt, items: {}, failed: true }); } });
     return () => { active = false; clearTimeout(timer); };
   }, [key, attempt]);
