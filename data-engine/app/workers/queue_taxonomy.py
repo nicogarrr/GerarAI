@@ -74,6 +74,7 @@ ACTOR_CLASS: dict[str, str] = {
     "ingest_letters_corpus": INGESTA,
     "ingest_sec_bottleneck_filings": INGESTA,
     "ingest_spy_daily": INGESTA,
+    "ingest_twelvedata_fx": INGESTA,  # EUR/USD 1min + XAU/USD 1h Twelve Data BYOK, sin cron
     "ingest_benchmark_etfs": INGESTA,  # ETFs Tiingo BYOK + DTB3 FRED, sin cron
     "ingest_cnmv_nod_daily": INGESTA,  # NOD CNMV: cabeceras diarias, 0 EUR
     "ingest_cnmv_ps_daily": INGESTA,  # participaciones significativas CNMV, 0 EUR

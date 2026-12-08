@@ -98,6 +98,19 @@ DATA_PROVIDER_CATALOG: dict[str, DataProviderSpec] = {
             " espacio y nunca se sirven a otros usuarios."
         ),
     ),
+    "twelvedata": DataProviderSpec(
+        "twelvedata",
+        "Twelve Data (forex y metales intradia)",
+        "https://api.twelvedata.com",
+        "Authorization",  # "Authorization: apikey <clave>" (twelvedata.com/auth.md): fuera de la URL
+        "header",
+        license_note=(
+            "El plan Basic gratis de Twelve Data es solo para uso personal o"
+            " interno (8 creditos/min, 800/dia): los datos se usan solo en tu"
+            " espacio, no se sirven a otros usuarios y hay que borrarlos tras"
+            " cancelar la cuenta."
+        ),
+    ),
     "alpha_vantage": DataProviderSpec(
         "alpha_vantage",
         "Alpha Vantage",

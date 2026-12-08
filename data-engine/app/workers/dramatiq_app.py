@@ -3208,6 +3208,31 @@ def ingest_benchmark_etfs(
         db.close()
 
 
+@dramatiq.actor(max_retries=1, min_backoff=60_000, time_limit=3_600_000, queue_name=COMPUTED_QUEUE_NAME)
+def ingest_twelvedata_fx(
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """EUR/USD 1min y XAU/USD 1h (Twelve Data Basic, clave BYOK del tenant) en market_bars.
+
+    Sin cron ni flag: solo corre si alguien lo encola. Uso personal.
+    """
+    from app.services.twelvedata_fx_ingest import ingest_twelvedata_fx as _ingest
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("ingest_twelvedata_fx", exc, tenant_id=tenant_id)
+    try:
+        assert tenant_id is not None
+        return {"actor": "ingest_twelvedata_fx", **_ingest(db, tenant_id)}
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("ingest_twelvedata_fx", exc, tenant_id=tenant_id)
+    finally:
+        db.close()
+
+
 def _official_close_session_key() -> str:
     """Last completed US session, never today's still-open session."""
     from datetime import UTC, datetime

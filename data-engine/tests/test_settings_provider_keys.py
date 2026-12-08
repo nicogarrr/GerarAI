@@ -130,7 +130,7 @@ def test_owner_guarda_y_la_clave_nunca_sale(client: TestClient) -> None:
     listing = signed_request(client, SECRET, tenant, "owner-user", "GET", "/api/settings/providers")
     assert listing.status_code == 200
     providers = listing.json()["providers"]
-    assert len(providers) == 7  # catalogo cerrado completo
+    assert len(providers) == 9  # catalogo cerrado completo (+tiingo, +twelvedata)
     fmp = next(p for p in providers if p["provider_id"] == "fmp")
     assert set(fmp) == {
         "provider_id",

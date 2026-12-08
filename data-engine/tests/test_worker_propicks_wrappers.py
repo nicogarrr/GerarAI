@@ -121,3 +121,15 @@ def test_benchmark_etfs_ok_y_error(env, monkeypatch):
 
     assert out == {"actor": "ingest_benchmark_etfs", "status": "ok", "series": [], "errors": []}
     env.db.close.assert_called_once_with()
+
+
+def test_twelvedata_fx_ok(env, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.twelvedata_fx_ingest.ingest_twelvedata_fx",
+        lambda db, tenant_id: {"status": "ok", "series": [], "errors": []},
+    )
+
+    out = worker.ingest_twelvedata_fx.fn(tenant_id=1, user_id="u")
+
+    assert out == {"actor": "ingest_twelvedata_fx", "status": "ok", "series": [], "errors": []}
+    env.db.close.assert_called_once_with()
