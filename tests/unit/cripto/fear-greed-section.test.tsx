@@ -57,3 +57,18 @@ describe('FearGreedSection', () => {
         expect(screen.getByRole('status').textContent).toBe(t('markets.cripto.fngUnavailable'));
     });
 });
+
+describe('atribucion obligatoria (licencia alternative.me)', () => {
+    it('enlace en el mismo contenedor que la cifra, text-sm y contraste normal', () => {
+        view(data(fng()));
+        const link = screen.getByRole('link', { name: 'Fuente: alternative.me (Fear & Greed Index)' });
+        const block = link.closest('li');
+        expect(block).not.toBeNull();
+        // La atribucion va pegada al dato: mismo bloque <li> que el valor.
+        expect(block).toContainElement(screen.getByText('7'));
+        const attr = link.closest('p');
+        expect(attr?.className).toContain('text-sm');
+        expect(attr?.className).not.toContain('text-xs');
+        expect(attr?.className).not.toContain('text-gray-400');
+    });
+});

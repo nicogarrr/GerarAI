@@ -20,8 +20,10 @@ from app.services.connectors.fng_alternative import FngClient, FngError, FngPoin
 FUENTE = "alternative.me"
 FUENTE_URL = "https://alternative.me/crypto/fear-and-greed-index/"
 LICENCIA = (
-    "API pública reutilizable también con fines comerciales según sus términos "
-    "(alternative.me/crypto/api/); agradecen atribución, que la UI incluye."
+    "Uso comercial permitido con atribución obligatoria, destacada y pegada al "
+    "dato mostrado; prohibido suplantar al proveedor "
+    "(alternative.me/crypto/fear-and-greed-index/). La UI cumple: enlace "
+    "visible en el mismo bloque que la cifra."
 )
 REGISTRY_ID = "fng_alternative"
 # Umbral DECLARADO (no medido): el indice es diario; 3 dias cubren un fin de
@@ -118,7 +120,12 @@ async def get_fng_indicator(
             return {"status": "unavailable", "indicators": [ind]}
         _cache["fng"] = (monotonic(), points)
     ind = build_indicator(points, today)
-    return {"status": "ok" if ind["estado"] == "ok" else ("partial" if ind["estado"] == "desfasado" else "unavailable"), "indicators": [ind]}
+    return {
+        "status": "ok"
+        if ind["estado"] == "ok"
+        else ("partial" if ind["estado"] == "desfasado" else "unavailable"),
+        "indicators": [ind],
+    }
 
 
 def source_row(result: dict[str, Any]) -> dict[str, Any]:

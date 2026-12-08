@@ -1,9 +1,13 @@
 """Fear & Greed Index cripto (alternative.me, API publica sin clave).
 
-Licencia [leida 2026-12-08, https://alternative.me/crypto/api/]: "You are free
-to use our API and data from our API in any way you like, this includes
-commercial projects of any kind"; agradecen (no exigen) un enlace o nota
-"Data from alternative.me". La UI cita la fuente con enlace. Limites [leidos]:
+Licencia [leida 2026-12-08, pagina oficial del indice
+https://alternative.me/crypto/fear-and-greed-index/]: uso comercial PERMITIDO
+siempre que la atribucion aparezca justo junto al dato mostrado ("Commercial
+use is allowed as long as the attribution is given right next to the display
+of the data"); hay que reconocer la fuente y referenciarla de forma destacada,
+y esta prohibido suplantarles o crear un servicio confundible con el suyo. La
+regla aplica a TODOS sus datos de fear & greed, no solo a la API. La UI lleva
+la atribucion visible en el mismo bloque que la cifra. Limites [leidos]:
 60 peticiones/minuto en ventana de 10 minutos y los endpoints se actualizan
 cada 5 minutos; el servicio cachea 1 hora, muy por debajo.
 
@@ -77,7 +81,9 @@ class FngClient:
         started = time.perf_counter()
         try:
             if self.client is not None:
-                response = await get_with_retry(lambda: self.client.get(BASE_URL, params=params, headers=_HEADERS))
+                response = await get_with_retry(
+                    lambda: self.client.get(BASE_URL, params=params, headers=_HEADERS)
+                )
             else:
                 async with httpx.AsyncClient(timeout=30, headers=_HEADERS) as client:
                     response = await get_with_retry(lambda: client.get(BASE_URL, params=params))
