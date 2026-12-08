@@ -26,6 +26,7 @@ from app.api.routes import (
     knowledge_graph,
     knowledge_rag,
     language,
+    cripto,
     macro_calendar,
     margin_trend,
     market,
@@ -148,6 +149,7 @@ api_router.include_router(money_flows.router, prefix="/market/flows", tags=["mar
 api_router.include_router(
     macro_calendar.router, prefix="/macro-calendar", tags=["macro-calendar"]
 )
+api_router.include_router(cripto.router, prefix="/cripto", tags=["cripto"])
 api_router.include_router(workflows.router, prefix="/workflows", tags=["workflows"])
 
 api_router.include_router(paper_trading.router, prefix="/paper-trading", tags=["paper-trading"])

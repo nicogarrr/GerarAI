@@ -203,6 +203,11 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "fng_alternative": DataSourceStatus(
+                name="Fear & Greed Index cripto (alternative.me)",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "ecb_data": DataSourceStatus(
                 name="BCE (Data Portal)",
                 is_primary=True,
