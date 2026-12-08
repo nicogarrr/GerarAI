@@ -217,7 +217,7 @@ def test_the_lookback_covers_252_sessions_with_us_market_holidays(db):
     weekdays = _weekdays(END, 275)
     holidays = set(weekdays[10::25][:10])
     days = [d for d in weekdays if d not in holidays][-253:]
-    assert (END - days[0]).days < _LOOKBACK_DAYS
+    assert _LOOKBACK_DAYS - (END - days[0]).days >= 30  # margen para huecos de datos
     market, asset = _series(days, 1.5)
     for d, m, a in zip(days, market, asset, strict=True):
         db.add(BenchmarkPrice(symbol="SPY", date=d, close=m, adj_close=m, source="yfinance"))
