@@ -149,6 +149,12 @@ def _require_settings_owner(db: Session, tenant_id: int) -> str:
     tenant = db.get(Tenant, tenant_id)
     metadata = dict((tenant.metadata_ if tenant is not None else None) or {})
     owner = metadata.get("created_by")
+    # Un created_by vacio o de otro tipo (metadata legacy corrupta) cuenta
+    # como "sin owner": nunca puede casar con un user_id, asi que tratarlo
+    # como owner valido cerraria el tenant para siempre. Entra en la via de
+    # adopcion auditada como cualquier tenant legacy.
+    if not isinstance(owner, str) or not owner.strip():
+        owner = None
     if tenant is not None and owner is None and actor:
         metadata["created_by"] = actor
         tenant.metadata_ = metadata

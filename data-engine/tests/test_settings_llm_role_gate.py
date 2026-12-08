@@ -175,3 +175,81 @@ def test_legacy_tenant_bootstrap_adopts_first_writer(client: TestClient) -> None
     row = _tenant_row(external_id)
     assert (row.metadata_ or {}).get("created_by") == "first-writer"
     assert len(_audit_rows(row.id, "settings.llm.owner_bootstrap")) == 1
+
+
+def test_actor_sin_user_id_es_403_y_queda_auditado(monkeypatch) -> None:
+    # Mutante `not actor`: sin identidad de usuario no hay escritura posible.
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.api.routes import settings as mod
+    from app.models.entities import Base
+
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    with sessionmaker(engine)() as db:
+        db.info["tenant_id"] = 1
+        db.add(Tenant(external_id="t1", name="T1", metadata_={"created_by": "owner-user"}))
+        db.commit()
+        from fastapi import HTTPException
+
+        with pytest.raises(HTTPException) as exc:
+            mod._require_settings_owner(db, 1)
+        assert exc.value.status_code == 403
+        from sqlalchemy import select as _select
+
+        from app.models.entities import AuditLog
+
+        denied = list(
+            db.execute(_select(AuditLog).where(AuditLog.action == "settings.llm.update_denied")).scalars()
+        )
+        assert len(denied) == 1
+        assert denied[0].user_id is None
+
+    # Y sin owner conocido (tenant legacy) tampoco: no hay adopcion anonima.
+    with sessionmaker(engine)() as db:
+        db.info["tenant_id"] = 2
+        db.add(Tenant(id=2, external_id="t2", name="T2", metadata_={}))
+        db.commit()
+        with pytest.raises(HTTPException) as exc2:
+            mod._require_settings_owner(db, 2)
+        assert exc2.value.status_code == 403
+        row = db.get(Tenant, 2)
+        assert (row.metadata_ or {}).get("created_by") is None
+
+
+def test_estado_de_auditoria_es_lista_blanca() -> None:
+    # Mutante lista blanca: un campo fuera de la lista (una clave, un debug
+    # interno) jamas entra en el estado auditado aunque la vista lo traiga.
+    from app.api.routes.settings import _LLM_AUDIT_FIELDS, _llm_audit_state
+
+    view = dict.fromkeys(_LLM_AUDIT_FIELDS, "x")
+    view["api_key"] = "sk-no-debe-aparecer"
+    view["debug_internal"] = {"trace": "secreto"}
+    state = _llm_audit_state(view)
+    assert set(state.keys()) == set(_LLM_AUDIT_FIELDS)
+    assert "sk-no-debe-aparecer" not in json.dumps(state)
+    assert "secreto" not in json.dumps(state)
+
+
+def test_created_by_vacio_o_no_str_se_adopta_auditado(client: TestClient) -> None:
+    # created_by corrupto (vacio o no-str) no cierra el tenant para siempre:
+    # lo adopta el primer escritor y queda auditado.
+    for corrupto in ("", 123, None):
+        external_id = f"rg-corrupt-{uuid4().hex[:8]}"
+        with SessionLocal() as db:
+            db.add(Tenant(external_id=external_id, name="legacy", metadata_={"created_by": corrupto}))
+            db.commit()
+        response = signed_request(
+            client,
+            SECRET,
+            external_id,
+            "adoptante",
+            "PUT",
+            "/api/settings/llm",
+            json_body=_payload(),
+        )
+        assert response.status_code == 200, (corrupto, response.text)
+        row = _tenant_row(external_id)
+        assert (row.metadata_ or {}).get("created_by") == "adoptante"
+        assert len(_audit_rows(row.id, "settings.llm.owner_bootstrap")) == 1
