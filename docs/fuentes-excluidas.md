@@ -46,7 +46,9 @@ Criterio del proyecto: 0 EUR, datos verificables, nada inventado, fuente y perio
 
 ### Economic Policy Uncertainty (#60)
 
-- **Motivo:** licencia **[sin verificar]** (se espera cita académica). URL probada el 2026-12-08: https://www.policyuncertainty.com/terms.html, devuelve 404. No evaluada a fondo por estar fuera de la cola de trabajo.
+- **Motivo:** no hay licencia de reutilización, solo una petición de cita. "Una cita no es un permiso" (decisión de main, 2026-12-08).
+- **Cita** [leído 2026-12-08, https://www.policyuncertainty.com/all_country_data.html]: "If you use the EPU indices in this data file, please cite the appropriate sources" (Baker, Bloom and Davis 2016). Ni esa página ni https://www.policyuncertainty.com/us_monthly.html hablan de uso comercial ni de redistribución. La ficha de FRED (https://fred.stlouisfed.org/series/USEPUINDXM) solo trae una cita sugerida, sin aviso de copyright. (https://www.policyuncertainty.com/terms.html devuelve 404.)
+- **Reactivable** si Nico decide que la cita basta, o si los autores conceden un permiso por escrito.
 
 ### Cboe VIX history (#5)
 
