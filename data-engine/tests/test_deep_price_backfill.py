@@ -276,3 +276,12 @@ def test_scheduler_registers_the_daily_cron_outside_the_official_closes_window(m
     trigger, kw, func = seen["deep_price_backfill_daily"]
     assert trigger == "cron" and (kw["hour"], kw["minute"]) == (3, 10)
     assert func is sched.enqueue_deep_price_backfills_once
+
+
+def test_a_close_one_day_past_the_window_does_not_count(db):
+    c = _co(db, "WIN")
+    _prices(db, c, 251, start=TODAY - timedelta(days=1))
+    db.add(MarketPrice(company_id=c.id, date=TODAY - timedelta(days=401), open=1, high=1, low=1,
+                       close=1, adj_close=1, source="yfinance"))
+    db.flush()
+    assert mcs.companies_lacking_deep_history(db, today=TODAY) == [c.id]
