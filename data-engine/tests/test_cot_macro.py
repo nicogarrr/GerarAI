@@ -122,6 +122,15 @@ def test_indicador_sp500_ok_con_neta_variacion_fuente_y_periodo():
     assert (ind["largos"], ind["cortos"], ind["interes_abierto"]) == (282034, 305196, 2130421)
 
 
+def test_semana_previa_sin_cortos_no_hay_variacion_pero_la_actual_si():
+    recs = [
+        CotRecord(SP500, "S&P 500 Consolidated - CME", date(2026, 12, 1), 100, 282034, 305196),
+        CotRecord(SP500, "S&P 500 Consolidated - CME", date(2026, 11, 24), 100, 291171, None),
+    ]
+    ind = svc.build_indicator(svc.SPECS[0], recs, TODAY)
+    assert ind["estado"] == "ok" and ind["valor"] == -23162 and ind["variacion_semanal"] is None
+
+
 def test_sin_informe_anterior_no_hay_variacion():
     ind = svc.build_indicator(svc.SPECS[0], de(SP500)[:1], TODAY)
     assert ind["estado"] == "ok" and ind["variacion_semanal"] is None
@@ -175,6 +184,14 @@ def test_conector_http_400_es_error_y_registra_fallo():
         asyncio.run(_client(handler).latest((SP500,)))
     assert reg.get_status(conn.REGISTRY_KEY).consecutive_failures == before + 1
     reg.get_status(conn.REGISTRY_KEY).record_success(1.0)
+
+
+def test_conector_ok_registra_exito_en_el_registro():
+    reg = get_data_source_registry()
+    reg.get_status(conn.REGISTRY_KEY).record_failure("fallo previo de prueba")
+    assert reg.get_status(conn.REGISTRY_KEY).consecutive_failures >= 1
+    asyncio.run(_client(lambda r: httpx.Response(200, json=load())).latest((SP500,)))
+    assert reg.get_status(conn.REGISTRY_KEY).consecutive_failures == 0
 
 
 def test_conector_no_json_es_error():
