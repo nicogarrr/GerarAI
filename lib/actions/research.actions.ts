@@ -966,6 +966,32 @@ export async function getResearchMoatWorkspace(ticker: string) {
   );
 }
 
+export type ResearchMoatRankingEntry = {
+  ticker: string;
+  name: string;
+  sector: string;
+  country: string | null;
+  market_structure: { structure: string; label: string };
+  assessed_categories: number;
+  score_versions: string[];
+  current_policy_only: boolean;
+  evaluated_categories?: number;
+  aggregate?: number;
+  reason?: string;
+};
+
+export type ResearchMoatRanking = {
+  method: string;
+  basis: string;
+  filters: { sector: string | null; min_confidence: number | null };
+  evaluated: ResearchMoatRankingEntry[];
+  not_evaluable: ResearchMoatRankingEntry[];
+};
+
+export async function getResearchMoatRanking() {
+  return getJson<ResearchMoatRanking | null>(`/api/moat/ranking`, null);
+}
+
 export async function getResearchPeersWorkspace(ticker: string) {
   const encoded = encodeURIComponent(ticker.toUpperCase());
   const [comparison, analysis] = await Promise.all([
