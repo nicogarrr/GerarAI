@@ -16,6 +16,7 @@ Trampas medidas el 2026-12-08 que este conector NO esconde:
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -43,10 +44,12 @@ class BlsPoint:
 
 
 def _num(raw: Any) -> float | None:
+    """Numero publicado o None. nan/inf NO son datos: se tratan como ausentes."""
     try:
-        return float(str(raw).strip().replace(",", ""))
+        value = float(str(raw).strip().replace(",", ""))
     except ValueError:
         return None
+    return value if math.isfinite(value) else None
 
 
 def parse_series(payload: Any) -> dict[str, list[BlsPoint]]:
