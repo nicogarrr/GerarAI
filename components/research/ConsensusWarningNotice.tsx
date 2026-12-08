@@ -1,5 +1,5 @@
 import { getFormat, getT } from '@/lib/i18n/server';
-import { extractConsensusWarning } from '@/lib/research/consensus-warning';
+import { consensusWarningCurrency, extractConsensusWarning } from '@/lib/research/consensus-warning';
 
 /**
  * Aviso visible cuando nuestro valor y el de los analistas no cuadran y el motor
@@ -15,10 +15,12 @@ export async function ConsensusWarningNotice({
     const warning = extractConsensusWarning(valuationBasis);
     if (!warning) return null;
     const [t, f] = await Promise.all([getT(), getFormat()]);
+    // Unidad del valor guardado por el motor, no la de la ficha (GBp vs GBP).
+    const unit = consensusWarningCurrency(valuationBasis, currency);
     const gap = f.formatPercent(Math.abs(warning.gap));
     const params = {
-        ours: f.formatPrice(warning.ourValue, currency),
-        consensus: f.formatPrice(warning.consensus, currency),
+        ours: f.formatPrice(warning.ourValue, unit),
+        consensus: f.formatPrice(warning.consensus, unit),
         gap,
     };
     return (
@@ -37,8 +39,8 @@ export async function ConsensusWarningNotice({
             {warning.targetLow !== null && warning.targetHigh !== null ? (
                 <p className="mt-1 text-sm">
                     {t('research.consensusWarning.range', {
-                        low: f.formatPrice(warning.targetLow, currency),
-                        high: f.formatPrice(warning.targetHigh, currency),
+                        low: f.formatPrice(warning.targetLow, unit),
+                        high: f.formatPrice(warning.targetHigh, unit),
                     })}
                 </p>
             ) : null}
