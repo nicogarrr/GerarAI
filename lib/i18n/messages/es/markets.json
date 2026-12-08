@@ -50,7 +50,7 @@
     "title": "Cripto",
     "intro": "Sentimiento de criptomonedas. Cada cifra llevará su fuente y su fecha; si una fuente no permite mostrar sus datos, no se muestran.",
     "unavailableTitle": "Sin datos de mercado cripto todavía",
-    "unavailableBody": "Las fuentes de precios y capitalización revisadas no permiten mostrar sus datos en esta página, así que no se muestra ninguna cifra de mercado.",
+    "unavailableBody": "Por ahora no mostramos precios ni capitalización de cripto.",
     "fngTitle": "Sentimiento cripto (Fear & Greed)",
     "fngNote": "Índice diario de alternative.me: 0 es miedo extremo y 100 codicia extrema. Si falta el dato o está desfasado, se avisa y no se rellena.",
     "fngName": "Índice Fear & Greed (cripto)",

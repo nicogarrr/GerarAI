@@ -50,7 +50,7 @@
     "title": "Crypto",
     "intro": "Crypto sentiment. Every figure will carry its source and date; if a source does not allow its data to be shown, it is not shown.",
     "unavailableTitle": "No crypto market data yet",
-    "unavailableBody": "The price and market-cap sources reviewed do not allow their data to be shown on this page, so no market figure is shown.",
+    "unavailableBody": "We do not show crypto prices or market caps for now.",
     "fngTitle": "Crypto sentiment (Fear & Greed)",
     "fngNote": "Daily index from alternative.me: 0 is extreme fear, 100 extreme greed. Missing or stale figures are flagged, never filled in.",
     "fngName": "Fear & Greed Index (crypto)",
