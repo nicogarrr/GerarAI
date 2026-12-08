@@ -254,12 +254,20 @@ def test_paso_el_funnel(db):
     assert {s["kind"] for s in resp.sources} >= {"propick_run", "propick_candidate"}
 
 
-def test_score_ausente_nd(db):
+def test_pasado_sin_rank_no_entro_en_el_top_n(db):
+    # passed=True con rank=None (fuera del top N o sin score) NO «salió».
     run = _run(db)
     _candidate(db, run, _company(db), score=None, rank=None)
     resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
-    assert "score N/D" in resp.answer
-    assert "puesto #N/D" in resp.answer
+    assert "pasó el funnel pero no entró en el top N (top_n=20)" in resp.answer
+    assert "pasó todos los gates" not in resp.answer
+
+
+def test_score_ausente_nd_con_rank(db):
+    run = _run(db)
+    _candidate(db, run, _company(db), score=None, rank=3)
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "puesto #3, score N/D" in resp.answer
 
 
 def test_no_paso_gates_traducidos(db):
@@ -296,6 +304,14 @@ def test_no_paso_gates_traducidos(db):
     assert "clase duplicada: se quedó la clase GOOG" in resp.answer
 
 
+def test_no_paso_sin_gates_registrados(db):
+    run = _run(db)
+    _candidate(db, run, _company(db), passed=False, score=None, rank=None, gates=[])
+    resp = answer_propicks_why_question(db, "¿por qué no salió ASTS en ProPicks?")
+    assert "NO pasó el funnel; sin gates registrados" in resp.answer
+    assert "Gates fallados:" not in resp.answer
+
+
 def test_gate_desconocido_se_muestra_crudo(db):
     run = _run(db)
     _candidate(db, run, _company(db), passed=False, score=None, rank=None, gates=["gate_futuro:xyz"])
@@ -328,6 +344,8 @@ def test_cruce_ausencias_declaradas(db):
     assert "Sin consenso de analistas guardado" in resp.answer
     assert "Sin notas de analista guardadas" in resp.answer
     assert "Sin revisión IA guardada" in resp.answer
+    assert "estado guardado a fecha de hoy" in resp.answer
+    assert "no el de la fecha del run" in resp.answer
 
 
 def test_revision_veto(db):
@@ -369,8 +387,17 @@ def test_ingles(db, monkeypatch):
     resp = answer_propicks_why_question(db, "why did ASTS make ProPicks?")
     assert "passed every gate" in resp.answer
     assert "rank #1" in resp.answer
+    assert "score 87.3" in resp.answer  # EN: punto decimal
     assert "ROIC 15.6%" in resp.answer
     assert "not a buy recommendation" in resp.answer
+
+
+def test_ingles_pasado_sin_rank_top_n(db, monkeypatch):
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    run = _run(db)
+    _candidate(db, run, _company(db), score=None, rank=None)
+    resp = answer_propicks_why_question(db, "why did ASTS make ProPicks?")
+    assert "did not make the top N (top_n=20)" in resp.answer
 
 
 # --- wiring en el chat -----------------------------------------------------
@@ -429,3 +456,238 @@ def test_wiring_excepcion_hace_rollback(db, monkeypatch):
     monkeypatch.undo()  # devolver el tool real antes de la segunda pregunta
     resp2 = _chat(db, "¿por qué salió ASTS en ProPicks?")
     assert "pasó todos los gates" in resp2.answer
+
+
+# --- filtros (mutantes A5) ---------------------------------------------------
+
+
+def test_candidato_de_otro_run_no_se_lee(db):
+    # Run completado viejo con candidato; run completado NUEVO sin ella.
+    viejo = _run(db, as_of=datetime(2026, 10, 1, 8, 0, tzinfo=UTC))
+    _candidate(db, viejo, _company(db))
+    _run(db, as_of=datetime(2026, 12, 1, 8, 0, tzinfo=UTC))
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "no aparece evaluada" in resp.answer
+    assert "pasó todos los gates" not in resp.answer
+
+
+def test_candidato_de_otra_compania_no_se_lee(db):
+    run = _run(db)
+    _candidate(db, run, _company(db, "MSFT"))
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "no aparece evaluada" in resp.answer
+
+
+def test_cruce_otro_tenant_invisible(db):
+    # Las queries llevan tenant_filters (tenant de sesión): todo lo del
+    # tenant 2 queda fuera y cada bloque declara su ausencia.
+    company = _company(db)
+    run = _run(db)
+    _candidate(db, run, company)
+    db.info["tenant_id"] = 2
+    db.add(
+        Catalyst(
+            tenant_id=2,
+            company_id=company.id,
+            title="Cat ajeno",
+            catalyst_type="earnings",
+            status="open",
+            materiality_score=5,
+        )
+    )
+    db.add(AnalystConsensusSnapshot(tenant_id=2, company_id=company.id, period=date(2026, 12, 1), buy=9))
+    db.add(
+        AnalystNote(
+            tenant_id=2,
+            company_id=company.id,
+            ticker=company.ticker,
+            firm="Ajena",
+            firm_key="ajena",
+            note_date=date(2026, 11, 1),
+            action="reiterate",
+            key_arguments=[],
+            source_type="press",
+            verification="verificado",
+            dedupe_key="k-ajena",
+        )
+    )
+    db.add(
+        PropickReview(
+            tenant_id=2,
+            reviewed_at=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
+            ticker=company.ticker,
+            decision="keep",
+            confidence=0.9,
+            base_score=80.0,
+            verdict={},
+        )
+    )
+    db.commit()
+    db.info["tenant_id"] = 1
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "Cat ajeno" not in resp.answer
+    assert "Sin catalizadores abiertos guardados" in resp.answer
+    assert "Sin consenso de analistas guardado" in resp.answer
+    assert "Sin notas de analista guardadas" in resp.answer
+    assert "Sin revisión IA guardada" in resp.answer
+
+
+def test_catalizador_cerrado_no_se_lista(db):
+    company = _company(db)
+    run = _run(db)
+    _candidate(db, run, company)
+    db.add(
+        Catalyst(
+            tenant_id=1,
+            company_id=company.id,
+            title="Cat cerrado",
+            catalyst_type="earnings",
+            status="closed",
+            materiality_score=5,
+        )
+    )
+    db.commit()
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "Cat cerrado" not in resp.answer
+    assert "Sin catalizadores abiertos guardados" in resp.answer
+
+
+def test_consenso_y_nota_de_otra_compania_no_se_leen(db):
+    company = _company(db)
+    msft = _company(db, "MSFT")
+    run = _run(db)
+    _candidate(db, run, company)
+    db.add(AnalystConsensusSnapshot(tenant_id=1, company_id=msft.id, period=date(2026, 12, 1), strong_buy=9))
+    db.add(
+        AnalystNote(
+            tenant_id=1,
+            company_id=msft.id,
+            ticker="MSFT",
+            firm="Firma MSFT",
+            firm_key="firma-msft",
+            note_date=date(2026, 11, 1),
+            action="upgrade",
+            key_arguments=[],
+            source_type="press",
+            verification="verificado",
+            dedupe_key="k-msft",
+        )
+    )
+    db.commit()
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "Firma MSFT" not in resp.answer
+    assert "9 compra fuerte" not in resp.answer
+    assert "Sin consenso de analistas guardado" in resp.answer
+    assert "Sin notas de analista guardadas" in resp.answer
+
+
+def test_revision_de_otro_ticker_no_se_lee(db):
+    company = _company(db)
+    run = _run(db)
+    _candidate(db, run, company)
+    db.add(
+        PropickReview(
+            tenant_id=1,
+            reviewed_at=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
+            ticker="MSFT",
+            decision="keep",
+            confidence=0.9,
+            base_score=80.0,
+            verdict={},
+        )
+    )
+    db.commit()
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "Sin revisión IA guardada" in resp.answer
+
+
+def test_rank_no_entra_en_metricas(db):
+    run = _run(db)
+    _candidate(db, run, _company(db), metrics={"rank": 1.0, "roic": 0.15})
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    metricas = next(l for l in resp.answer.splitlines() if l.startswith("Métricas guardadas"))
+    assert "rank" not in metricas
+    assert "ROIC" in metricas
+
+
+def test_maximo_seis_metricas(db):
+    run = _run(db)
+    _candidate(
+        db,
+        run,
+        _company(db),
+        metrics={
+            "roic": 0.1,
+            "cfroi_approx": 0.1,
+            "wacc": 0.08,
+            "roe_5y": 0.12,
+            "fcf_margin_5y": 0.2,
+            "revenue_cagr": 0.05,
+            "momentum_12m": 0.3,
+            "quality_moat_score_v2": 70.0,
+        },
+    )
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    metricas = next(l for l in resp.answer.splitlines() if l.startswith("Métricas guardadas"))
+    assert metricas.count("%") + metricas.count("moat") == 6  # 8 métricas -> 6
+
+
+def test_maximo_tres_catalizadores(db):
+    company = _company(db)
+    run = _run(db)
+    _candidate(db, run, company)
+    for i in range(4):
+        db.add(
+            Catalyst(
+                tenant_id=1,
+                company_id=company.id,
+                title=f"Cat {i}",
+                catalyst_type="earnings",
+                status="open",
+                due_date=date(2027, 1, 10 + i),
+                materiality_score=5,
+            )
+        )
+    db.commit()
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "Cat 0" in resp.answer and "Cat 2" in resp.answer
+    assert "Cat 3" not in resp.answer
+    assert "…" in resp.answer
+
+
+def test_revision_decision_desconocida_cruda(db):
+    company = _company(db)
+    run = _run(db)
+    _candidate(db, run, company)
+    db.add(
+        PropickReview(
+            tenant_id=1,
+            reviewed_at=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
+            ticker=company.ticker,
+            decision="revisar_manual",
+            confidence=0.5,
+            base_score=60.0,
+            verdict={},
+        )
+    )
+    db.commit()
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "revisar_manual" in resp.answer
+    assert "la mantiene" not in resp.answer and "la veta" not in resp.answer
+
+
+def test_confidence_segun_haya_run(db):
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert resp.confidence == 0.2 and resp.insufficient_data is True
+    run = _run(db)
+    _candidate(db, run, _company(db))
+    resp2 = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert resp2.confidence == 0.85 and resp2.insufficient_data is False
+
+
+def test_factor_pct_como_percentil(db):
+    run = _run(db)
+    _candidate(db, run, _company(db), metrics={"factor_quality_pct": 0.8, "factor_value_pct": 0.2})
+    resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
+    assert "percentil de calidad (observacional, no puntúa) 80" in resp.answer
+    assert "percentil de valor (observacional, no puntúa) 20" in resp.answer

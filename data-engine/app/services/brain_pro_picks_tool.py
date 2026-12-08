@@ -62,6 +62,7 @@ _RATIO_METRICS = {
     "momentum_12_1",
 }
 _MULTIPLE_METRICS = {"net_debt_to_ebitda"}
+_PERCENTILE_METRICS = {"factor_quality_pct", "factor_momentum_pct", "factor_value_pct"}
 _METRIC_NAMES = {
     "roic": ("ROIC", "ROIC"),
     "cfroi_approx": ("CFROI aprox.", "approx. CFROI"),
@@ -76,6 +77,19 @@ _METRIC_NAMES = {
     ),
     "net_debt_to_ebitda": ("deuda neta/EBITDA", "net debt/EBITDA"),
     "quality_moat_score_v2": ("moat v2", "moat v2"),
+    # Percentiles [0, 1] del universo (factors-v0): observacionales, no puntúan.
+    "factor_quality_pct": (
+        "percentil de calidad (observacional, no puntúa)",
+        "quality percentile (observational, not scored)",
+    ),
+    "factor_momentum_pct": (
+        "percentil de momentum (observacional, no puntúa)",
+        "momentum percentile (observational, not scored)",
+    ),
+    "factor_value_pct": (
+        "percentil de valor (observacional, no puntúa)",
+        "value percentile (observational, not scored)",
+    ),
 }
 
 
@@ -95,6 +109,8 @@ def _fmt_metric(key: str, value, en: bool) -> str:
 
     if key in _RATIO_METRICS:
         return f"{name} {num(f'{float(value) * 100:.1f}')}%"
+    if key in _PERCENTILE_METRICS:
+        return f"{name} {float(value) * 100:.0f}"
     if key in _MULTIPLE_METRICS:
         return f"{name} {num(f'{float(value):.2f}')}x"
     if isinstance(value, float):
@@ -235,13 +251,25 @@ def answer_propicks_why_question(
                 }
             )
             if cand.passed:
-                score = f"{float(cand.score):.1f}".replace(".", ",") if cand.score is not None else "N/D"
-                rank = cand.rank if cand.rank is not None else "N/D"
-                lines.append(
-                    f"In the {when} run it passed every gate: rank #{rank}, score {score}."
-                    if en
-                    else f"En el run del {when} pasó todos los gates: puesto #{rank}, score {score}."
+                score = (
+                    (f"{float(cand.score):.1f}" if en else f"{float(cand.score):.1f}".replace(".", ","))
+                    if cand.score is not None
+                    else "N/D"
                 )
+                if cand.rank is None:
+                    # Pasó los gates pero no entró en el top N del run (o sin
+                    # score): decir que «salió» sería falso.
+                    lines.append(
+                        f"In the {when} run it passed the funnel but did not make the top N (top_n={run.top_n})."
+                        if en
+                        else f"En el run del {when} pasó el funnel pero no entró en el top N (top_n={run.top_n}) de ese run."
+                    )
+                else:
+                    lines.append(
+                        f"In the {when} run it passed every gate: rank #{cand.rank}, score {score}."
+                        if en
+                        else f"En el run del {when} pasó todos los gates: puesto #{cand.rank}, score {score}."
+                    )
                 metrics = [
                     _fmt_metric(k, v, en)
                     for k, v in (cand.metrics or {}).items()
@@ -255,12 +283,19 @@ def answer_propicks_why_question(
                     )
             else:
                 gates = cand.failed_gates or []
-                lines.append(
-                    f"In the {when} run it did NOT pass the funnel. Failed gates:"
-                    if en
-                    else f"En el run del {when} NO pasó el funnel. Gates fallados:"
-                )
-                lines.extend(f"- {_gate_line(g, en)}." for g in gates)
+                if gates:
+                    lines.append(
+                        f"In the {when} run it did NOT pass the funnel. Failed gates:"
+                        if en
+                        else f"En el run del {when} NO pasó el funnel. Gates fallados:"
+                    )
+                    lines.extend(f"- {_gate_line(g, en)}." for g in gates)
+                else:
+                    lines.append(
+                        f"In the {when} run it did NOT pass the funnel, but no failed gates are recorded; I won't invent the reason."
+                        if en
+                        else f"En el run del {when} NO pasó el funnel; sin gates registrados (no invento el motivo)."
+                    )
 
     # --- cruce con lo demás guardado -------------------------------------
     catalysts = db.scalars(
@@ -380,6 +415,15 @@ def answer_propicks_why_question(
             else "Sin revisión IA guardada de este valor (en el shortlist sale «sin revision IA»)."
         )
 
+    from datetime import date as _date
+
+    hoy = _date.today()
+    hoy_txt = hoy.isoformat() if en else hoy.strftime("%d/%m/%Y")
+    lines.append(
+        f"The cross above (catalysts, consensus, notes, AI review) is the saved state as of today ({hoy_txt}), not at the run's date."
+        if en
+        else f"El cruce anterior (catalizadores, consenso, notas y revisión IA) es el estado guardado a fecha de hoy ({hoy_txt}), no el de la fecha del run."
+    )
     if in_progress_note:
         lines.append(in_progress_note)
     lines.append(
