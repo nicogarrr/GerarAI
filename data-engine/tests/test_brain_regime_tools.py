@@ -1,0 +1,219 @@
+"""Herramienta de régimen del Cerebro: lectura determinista del snapshot.
+
+La pregunta es la real del probing en prod: «¿en qué régimen de mercado
+estamos?» caía al LLM y se quedaba en un timeout. Con esta herramienta la
+respuesta es el snapshot guardado (FRED + HMM + concentración), con fecha y
+cobertura declaradas; sin snapshot, el hueco se declara y no se inventa.
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.models.entities import Base, MarketRegimeSnapshot
+from app.services import brain_regime_tools
+from app.services.brain_regime_tools import answer_regime_question
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = "tenant-test"
+        yield session
+
+
+def _metric(value, day, unit="porcentaje", key="DGS10"):
+    return {
+        "value": value,
+        "date": day.isoformat(),
+        "unit": unit,
+        "source": "FRED",
+        "source_url": f"https://fred.stlouisfed.org/series/{key}",
+        "fetched_at": datetime(2026, 12, 8, 6, 0, tzinfo=UTC).isoformat(),
+        "evidence_id": 42,
+    }
+
+
+def _snapshot(db, *, days_old=0, coverage="ok", metrics=None, probabilities=None):
+    today = datetime.now(UTC).date()
+    metrics = (
+        metrics
+        if metrics is not None
+        else {
+            "treasury_10y_us": _metric(4.25, today, key="DGS10"),
+            "treasury_2y_us": _metric(3.85, today, key="DGS2"),
+            "yield_curve_10y_2y_us": {
+                "value": 0.4,
+                "date": today.isoformat(),
+                "unit": "puntos porcentuales",
+                "input_evidence_ids": [42, 43],
+                "method": "DGS10 menos DGS2 en la misma fecha",
+            },
+            "vix_us": _metric(16.5, today, unit="índice", key="VIXCLS"),
+            "high_yield_spread_us": _metric(3.1, today, unit="puntos porcentuales", key="BAMLH0A0HYM2"),
+            "hmm": {
+                "status": "disponible",
+                "date": today.isoformat(),
+                "trained_through": (today - timedelta(days=1)).isoformat(),
+                "training_sessions": 400,
+                "method": "HMM gaussiano de 2 estados",
+            },
+            "top_ten_sp500": {
+                "status": "disponible",
+                "weight_top_ten_pct": 34.7,
+                "date": today.isoformat(),
+                "source_url": "https://www.spglobal.com/spdji/factsheet.pdf",
+            },
+        }
+    )
+    snap = MarketRegimeSnapshot(
+        snapshot_date=today - timedelta(days=days_old),
+        model_version="macro-context-hmm-v2",
+        input_hash="abc123",
+        metrics=metrics,
+        probabilities=probabilities if probabilities is not None else {"state_0": 0.833, "state_1": 0.167},
+        evidence_ids=[42],
+        coverage=coverage,
+        generated_at=datetime.now(UTC),
+    )
+    db.add(snap)
+    db.commit()
+    return snap
+
+
+def test_pregunta_regimen_responde_con_el_snapshot(db):
+    _snapshot(db)
+    response = answer_regime_question(db, "¿En qué régimen de mercado estamos?")
+    assert response is not None
+    assert response.model == "deterministic"
+    assert response.prompt_version == "brain-regime-v1"
+    assert response.llm_trace == {"path": "regime", "provider_calls": 0, "generated": False}
+    assert "Régimen de mercado" in response.answer
+    assert "cobertura completa" in response.answer
+    assert "Bono EE. UU. 10 años: 4,25%" in response.answer
+    assert "Curva 10 años − 2 años: 0,40 pp" in response.answer
+    assert "VIX: 16,50" in response.answer
+    assert "Diferencial high yield: 3,10 pp" in response.answer
+    assert "estado 0 83,3%, estado 1 16,7%" in response.answer
+    assert "34,7%" in response.answer
+    assert "no es una recomendación de inversión" in response.answer
+    assert len(response.sources) == 6  # 5 métricas FRED con URL + factsheet
+    assert all(source["type"] in {"market_observation", "sp500_factsheet"} for source in response.sources)
+
+
+def test_risk_on_off_enruta_aqui(db):
+    _snapshot(db)
+    response = answer_regime_question(db, "¿Estamos risk-on o risk-off?")
+    assert response is not None
+    assert response.llm_trace["path"] == "regime"
+
+
+def test_mercado_en_general_enruta_aqui(db):
+    _snapshot(db)
+    response = answer_regime_question(db, "¿Cómo está el mercado en general?")
+    assert response is not None
+    assert response.llm_trace["path"] == "regime"
+
+
+def test_pregunta_ajena_devuelve_none(db):
+    assert answer_regime_question(db, "¿qué dividendos paga en diciembre?") is None
+    assert answer_regime_question(db, "¿a cuánto está el VIX?") is None
+
+
+def test_concepto_no_lo_coge(db):
+    assert answer_regime_question(db, "¿Qué es un régimen de mercado?") is None
+
+
+def test_otro_mercado_no_lo_coge(db):
+    assert answer_regime_question(db, "¿Cómo está el mercado inmobiliario en Madrid?") is None
+    assert answer_regime_question(db, "¿Cuál es la situación del mercado laboral?") is None
+
+
+def test_con_compania_nombrada_no_lo_coge(db):
+    from app.models import Company
+
+    db.add(
+        Company(
+            ticker="ASTS",
+            name="AST SpaceMobile",
+            exchange="NASDAQ",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    db.commit()
+    assert answer_regime_question(db, "¿Cómo está el mercado para ASTS?") is None
+
+
+def test_sin_snapshot_declara_el_hueco(db):
+    response = answer_regime_question(db, "¿En qué régimen estamos?")
+    assert response is not None
+    assert response.insufficient_data is True
+    assert "todavía no hay ningún snapshot de régimen guardado" in response.answer
+    assert "No voy a inventar el régimen" in response.answer
+    assert response.sources == []
+
+
+def test_snapshot_obsoleto_declara_cobertura(db):
+    _snapshot(db, days_old=10)
+    response = answer_regime_question(db, "¿en qué régimen estamos?")
+    assert response is not None
+    assert "obsoleta" in response.answer
+
+
+def test_cobertura_parcial_declara_las_metricas_que_faltan(db):
+    today = datetime.now(UTC).date()
+    _snapshot(
+        db,
+        coverage="partial",
+        metrics={
+            "vix_us": _metric(16.5, today, unit="índice", key="VIXCLS"),
+            "hmm": {"status": "sin datos", "reason": "observaciones recientes ausentes"},
+            "top_ten_sp500": {"status": "sin datos", "reason": "no_snapshot_in_disk"},
+        },
+        probabilities={},
+    )
+    response = answer_regime_question(db, "¿en qué régimen estamos?")
+    assert response is not None
+    assert "cobertura parcial" in response.answer
+    assert response.answer.count("sin datos recientes en el snapshot") == 6
+    assert "Modelo de estados (HMM)**: sin datos (observaciones recientes ausentes)" in response.answer
+    assert "Concentración top 10 del S&P 500**: sin datos (no_snapshot_in_disk)" in response.answer
+
+
+def test_respuesta_en_ingles(db, monkeypatch):
+    monkeypatch.setattr(brain_regime_tools, "_english", lambda: True)
+    _snapshot(db)
+    response = answer_regime_question(db, "Are we risk-on or risk-off right now?")
+    assert response is not None
+    assert "Market regime" in response.answer
+    assert "coverage: complete" in response.answer
+    assert "US 10-year Treasury: 4.25%" in response.answer
+    assert "state 0 83.3%, state 1 16.7%" in response.answer
+    assert "not investment advice" in response.answer
+
+
+def test_sin_snapshot_en_ingles(db, monkeypatch):
+    monkeypatch.setattr(brain_regime_tools, "_english", lambda: True)
+    response = answer_regime_question(db, "what regime are we in?")
+    assert response is not None
+    assert response.insufficient_data is True
+    assert "no regime snapshot stored yet" in response.answer
+    assert "won't invent a regime" in response.answer
+
+
+def test_pregunta_vacia_devuelve_none(db):
+    assert answer_regime_question(db, "") is None
+    assert answer_regime_question(db, None) is None
+
+
+def test_como_esta_el_mercado_enruta_aqui(db):
+    _snapshot(db)
+    response = answer_regime_question(db, "¿Cómo está el mercado?")
+    assert response is not None
+    assert response.llm_trace["path"] == "regime"
