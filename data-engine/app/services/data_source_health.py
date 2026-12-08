@@ -213,6 +213,11 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "nyfed": DataSourceStatus(
+                name="SOFR y medias SOFR (Reserva Federal de Nueva York)",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "ecb_data": DataSourceStatus(
                 name="BCE (Data Portal)",
                 is_primary=True,
