@@ -300,6 +300,19 @@
     "treasury2y": "Bono del Tesoro de EE. UU. a 2 años",
     "treasury10y": "Bono del Tesoro de EE. UU. a 10 años",
     "treasury30y": "Bono del Tesoro de EE. UU. a 30 años",
-    "treasuryUnit": "% anual (tipo nominal)"
+    "treasuryUnit": "% anual (tipo nominal)",
+    "sofrTitle": "SOFR y medias SOFR (NY Fed)",
+    "sofrNote": "Tipo overnight garantizado y medias a 30, 90 y 180 días publicados por la Reserva Federal de Nueva York. Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "sofrSource": "Fuente: Federal Reserve Bank of New York (SOFR)",
+    "sofrPeriod": "Dato del {period}",
+    "sofrUnavailable": "Sin datos del NY Fed ahora mismo. No se muestra ninguna cifra.",
+    "sofrNoValue": "El NY Fed no publica este dato ahora mismo. No se muestra ninguna cifra.",
+    "sofrStale": "Dato desfasado: el último dato publicado es del {period}.",
+    "sofrUpdated": "Dato del {date}",
+    "sofrRate": "SOFR (tipo overnight garantizado)",
+    "sofrAvg30": "SOFR, media a 30 días",
+    "sofrAvg90": "SOFR, media a 90 días",
+    "sofrAvg180": "SOFR, media a 180 días",
+    "sofrUnit": "% anual"
   }
 }

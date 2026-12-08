@@ -252,3 +252,31 @@ export async function getTreasuryIndicators(): Promise<TreasuryIndicatorsResult>
     await requireAuthenticatedUser();
     return researchRequest<TreasuryIndicatorsResult>('/api/macro-calendar/treasury');
 }
+
+export type SofrIndicator = {
+    id: 'sofr' | 'sofr_media_30' | 'sofr_media_90' | 'sofr_media_180';
+    nombre: string;
+    unidad: string;
+    fuente: 'Federal Reserve Bank of New York';
+    fuente_url: string;
+    territorio: string | null;
+    actualizado: string | null;
+    valor: number | null;
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type SofrIndicatorsResult = {
+    status: 'ok' | 'partial' | 'unavailable';
+    /** Atribución verbatim exigida por los términos del NY Fed (siempre en inglés). */
+    atribucion: string;
+    indicators: SofrIndicator[];
+};
+
+/** GET /api/macro-calendar/sofr: SOFR y medias SOFR (30/90/180 días) del NY Fed. */
+export async function getSofrIndicators(): Promise<SofrIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<SofrIndicatorsResult>('/api/macro-calendar/sofr');
+}

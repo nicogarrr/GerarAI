@@ -17,6 +17,7 @@ const getCotIndicators = vi.fn();
 const getBeaIndicators = vi.fn();
 const getCensusIndicators = vi.fn();
 const getTreasuryIndicators = vi.fn();
+const getSofrIndicators = vi.fn();
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
@@ -26,6 +27,7 @@ vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getBeaIndicators: (...a: unknown[]) => getBeaIndicators(...a),
     getCensusIndicators: (...a: unknown[]) => getCensusIndicators(...a),
     getTreasuryIndicators: (...a: unknown[]) => getTreasuryIndicators(...a),
+    getSofrIndicators: (...a: unknown[]) => getSofrIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -61,6 +63,8 @@ beforeEach(() => {
     getCensusIndicators.mockResolvedValue({ status: 'unavailable', disclaimer: '', indicators: [] });
     getTreasuryIndicators.mockReset();
     getTreasuryIndicators.mockResolvedValue({ status: 'unavailable', indicators: [] });
+    getSofrIndicators.mockReset();
+    getSofrIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
     getEightKDigest.mockResolvedValue(digestOk());
 });

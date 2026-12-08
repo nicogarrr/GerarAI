@@ -3,6 +3,7 @@ import Link from 'next/link';
 import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CensusSection } from '@/components/calendar/CensusIndicators';
+import { SofrSection } from '@/components/calendar/SofrIndicators';
 import { TreasurySection } from '@/components/calendar/TreasuryIndicators';
 import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
@@ -11,6 +12,7 @@ import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow'
 import {
     getBeaIndicators,
     getCensusIndicators,
+    getSofrIndicators,
     getTreasuryIndicators,
     getCotIndicators,
     getEcbIndicators,
@@ -19,6 +21,7 @@ import {
     getMacroEvents,
     type BeaIndicatorsResult,
     type CensusIndicatorsResult,
+    type SofrIndicatorsResult,
     type TreasuryIndicatorsResult,
     type CotIndicatorsResult,
     type EcbIndicatorsResult,
@@ -81,9 +84,10 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let bea: BeaIndicatorsResult | null = null;
     let census: CensusIndicatorsResult | null = null;
     let treasury: TreasuryIndicatorsResult | null = null;
+    let sofr: SofrIndicatorsResult | null = null;
     try {
         // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat, ecb, cot, bea, census, treasury] = await Promise.all([
+        [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr] = await Promise.all([
             getMacroEvents(macroPage),
             getEightKDigest(k8Page),
             getEurostatIndicators().catch(() => null),
@@ -92,6 +96,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             getBeaIndicators().catch(() => null),
             getCensusIndicators().catch(() => null),
             getTreasuryIndicators().catch(() => null),
+            getSofrIndicators().catch(() => null),
         ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
@@ -177,6 +182,13 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 data={treasury}
                 ti={ti}
                 formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
+
+            <SofrSection
+                data={sofr}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 5, maximumFractionDigits: 5 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />
 
