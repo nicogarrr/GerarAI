@@ -184,9 +184,34 @@ def test_wiring_chat_sin_llm(db):
 
 
 def test_wiring_excepcion_hace_rollback(db, monkeypatch):
+    """Convención hermana: sesión sucia + conteo de rollbacks + la fila sucia
+    no se cuela + la sesión sigue sirviendo otra pregunta."""
+    from app.models import Company
+
+    _verdict(db)
+    rollbacks = []
+    original_rollback = db.rollback
+    monkeypatch.setattr(db, "rollback", lambda: (rollbacks.append(1), original_rollback()))
+
     def boom(db_, q):
+        db_.add(
+            Company(
+                ticker="DIRTY",
+                name="DIRTY",
+                exchange="X",
+                currency="USD",
+                company_type="operating",
+                valuation_model="unassigned",
+            )
+        )
         raise RuntimeError("tabla rota")
 
     monkeypatch.setattr(tool, "answer_strategy_lab_question", boom)
     resp = _chat(db, "¿hay overfitting en mi estrategia?")
     assert resp is not None and resp.answer
+    assert rollbacks, "el wiring debe hacer rollback cuando el tool rompe la sesión"
+    assert db.query(Company).filter(Company.ticker == "DIRTY").count() == 0
+
+    monkeypatch.undo()  # devolver el tool real antes de la segunda pregunta
+    resp2 = _chat(db, "¿hay overfitting en mi estrategia?")
+    assert resp2 is not None and resp2.answer
