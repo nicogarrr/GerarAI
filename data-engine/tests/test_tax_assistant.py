@@ -1,0 +1,186 @@
+"""Asistente de la renta: pasos derivados de datos ya calculados (solo lectura)."""
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.api.routes import taxes
+from app.core.database import Base, get_db
+from app.models import TaxReport, Tenant
+from app.services.tax_assistant_service import (
+    ASSISTANT_DISCLAIMER,
+    ATTENTION,
+    BLOCKED,
+    OK,
+    PENDING,
+    UNKNOWN,
+    build_assistant,
+)
+
+
+def _good_report(**over):
+    report = {
+        "realized": [{"ticker": "X"}],
+        "dividends": [],
+        "misc": [],
+        "summary": {"incomplete_fx": False},
+        "versioning": {"persisted": True, "stale": False},
+        "filing": {
+            "available": True,
+            "casillas": {"available": True},
+            "double_taxation": {"status": "calculada_con_tme_manual", "manual_review": []},
+            "loss_compensation": {"manual_review": []},
+        },
+    }
+    report.update(over)
+    return report
+
+
+GOOD_720 = {"categories": {"valores": {"exceeds": False}, "cuentas": {"exceeds": False}}}
+
+
+def _by_id(result):
+    return {s["id"]: s for s in result["steps"]}
+
+
+def test_all_green_is_ok_with_disclaimer():
+    r = build_assistant(2025, _good_report(), GOOD_720)
+    assert r["overall"] == OK and r["fiscal_year"] == 2025
+    assert r["disclaimer"] == ASSISTANT_DISCLAIMER
+    assert {s["status"] for s in r["steps"]} == {OK}
+    assert [s["id"] for s in r["steps"]] == [
+        "datos", "informe_actualizado", "tipos_de_cambio", "casillas",
+        "revision_manual", "tme_borrador", "modelo_720",
+    ]
+
+
+def test_no_activity_is_pending_not_ok():
+    r = build_assistant(2025, _good_report(realized=[], dividends=[], misc=[]), GOOD_720)
+    assert _by_id(r)["datos"]["status"] == PENDING
+
+
+def test_stale_and_unsaved_report():
+    stale = build_assistant(2025, _good_report(versioning={"persisted": True, "stale": True}), GOOD_720)
+    assert _by_id(stale)["informe_actualizado"]["status"] == ATTENTION
+    unsaved = build_assistant(2025, _good_report(versioning={"persisted": False, "stale": False}), GOOD_720)
+    assert _by_id(unsaved)["informe_actualizado"]["status"] == PENDING
+
+
+@pytest.mark.parametrize("value,status", [(True, ATTENTION), (False, OK), (None, UNKNOWN)])
+def test_fx_step(value, status):
+    summary = {} if value is None else {"incomplete_fx": value}
+    r = build_assistant(2025, _good_report(summary=summary), GOOD_720)
+    assert _by_id(r)["tipos_de_cambio"]["status"] == status
+
+
+def test_casillas_blocked_keeps_reason_and_overall_blocked():
+    filing = {"available": True, "casillas": {"available": False, "unavailable_reason": "solo Renta 2025"},
+              "double_taxation": {"manual_review": []}, "loss_compensation": {"manual_review": []}}
+    r = build_assistant(2024, _good_report(filing=filing), GOOD_720)
+    step = _by_id(r)["casillas"]
+    assert step["status"] == BLOCKED and step["detail"] == "solo Renta 2025"
+    assert r["overall"] == BLOCKED
+    off = build_assistant(2025, _good_report(filing={"available": False, "reason": "divisa no EUR"}), GOOD_720)
+    assert _by_id(off)["casillas"] == {"id": "casillas", "status": BLOCKED, "detail": "divisa no EUR"}
+    assert _by_id(off)["revision_manual"]["status"] == UNKNOWN
+    assert "tme_borrador" not in _by_id(off)
+
+
+def test_manual_review_counts_both_blocks():
+    filing = _good_report()["filing"]
+    filing["double_taxation"]["manual_review"] = [{"a": 1}, {"a": 2}]
+    filing["loss_compensation"]["manual_review"] = [{"b": 1}]
+    r = build_assistant(2025, _good_report(filing=filing), GOOD_720)
+    step = _by_id(r)["revision_manual"]
+    assert step["status"] == ATTENTION and step["count"] == 3
+    assert r["overall"] == ATTENTION
+
+
+def test_manual_review_missing_lists_is_unknown_not_zero():
+    filing = {"available": True, "casillas": {"available": True}, "double_taxation": {}, "loss_compensation": {}}
+    r = build_assistant(2025, _good_report(filing=filing), GOOD_720)
+    step = _by_id(r)["revision_manual"]
+    assert step["status"] == UNKNOWN and "count" not in step
+
+
+def test_tme_pending_step():
+    filing = _good_report()["filing"]
+    filing["double_taxation"]["status"] = "pendiente_tme"
+    r = build_assistant(2025, _good_report(filing=filing), GOOD_720)
+    assert _by_id(r)["tme_borrador"]["status"] == PENDING
+    assert r["overall"] == PENDING
+
+
+def test_modelo_720_states():
+    over = build_assistant(2025, _good_report(), {"categories": {"valores": {"exceeds": True}, "cuentas": {"exceeds": False}}})
+    s = _by_id(over)["modelo_720"]
+    assert s["status"] == ATTENTION and s["categories"] == ["valores"]
+    unk = build_assistant(2025, _good_report(), {"categories": {"valores": {"exceeds": None}, "cuentas": {"exceeds": False}}})
+    s = _by_id(unk)["modelo_720"]
+    assert s["status"] == UNKNOWN and s["categories"] == ["valores"]
+    for bad in (None, {}, {"categories": {}}, {"categories": "x"}):
+        assert _by_id(build_assistant(2025, _good_report(), bad))["modelo_720"]["status"] == UNKNOWN
+
+
+def test_overall_precedence():
+    # desconocido gana a pendiente; atencion gana a desconocido
+    unk = build_assistant(2025, _good_report(realized=[], dividends=[], misc=[]), None)
+    assert unk["overall"] == UNKNOWN
+    att = build_assistant(2025, _good_report(summary={"incomplete_fx": True}), None)
+    assert att["overall"] == ATTENTION
+
+
+@pytest.fixture()
+def env():
+    engine = create_engine("sqlite:///:memory:", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    with factory() as s:
+        t = Tenant(external_id="tax-assistant", name="t", metadata_={})
+        s.add(t)
+        s.commit()
+        tenant_id = t.id
+
+    def _db():
+        with factory() as session:
+            session.info["tenant_id"] = tenant_id
+            yield session
+
+    app = FastAPI()
+    app.include_router(taxes.router, prefix="/taxes")
+    app.dependency_overrides[get_db] = _db
+    return TestClient(app, raise_server_exceptions=False), factory
+
+
+def test_route_year_validation(env):
+    client, _ = env
+    for year in (1999, 2201):
+        assert client.get(f"/taxes/assistant/{year}").status_code == 400
+
+
+def test_route_maps_value_error_to_400(env, monkeypatch):
+    client, _ = env
+
+    class Boom:
+        def get_report(self, *a, **k):
+            raise ValueError("sin datos")
+
+    monkeypatch.setattr(taxes, "TaxReportService", Boom)
+    r = client.get("/taxes/assistant/2025")
+    assert r.status_code == 400 and r.json()["detail"] == "sin datos"
+
+
+def test_route_empty_tenant_is_read_only_and_not_green(env):
+    client, factory = env
+    r = client.get("/taxes/assistant/2025")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    steps = {s["id"]: s for s in body["steps"]}
+    assert steps["datos"]["status"] == PENDING
+    assert body["overall"] != OK
+    assert body["disclaimer"] == ASSISTANT_DISCLAIMER
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(TaxReport)) == 0
