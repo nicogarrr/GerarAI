@@ -84,6 +84,7 @@ describe('TaxAssistant', () => {
     ['revision_manual desconocido', { steps: [{ id: 'revision_manual', status: 'desconocido', detail: 'd' }], review_queue: [] }],
     ['revision_manual pendiente', { steps: [{ id: 'revision_manual', status: 'pendiente', detail: 'd' }], review_queue: [] }],
     ['sin paso revision_manual', { steps: [], review_queue: [] }],
+    ['otro paso ok pero no revision_manual', { steps: [{ id: 'datos', status: 'ok', detail: 'd' }], review_queue: [] }],
   ])('%s: "no evaluada", nunca "sin casos"', (_n, over) => {
     render(<TaxAssistant assistant={{ ...DATA, ...over } as unknown as Data} t={t} />);
     expect(screen.queryByText('taxes.assistant.queue.empty')).toBeNull();
