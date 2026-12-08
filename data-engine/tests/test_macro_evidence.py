@@ -158,7 +158,7 @@ def test_regime_route_attaches_macro_context_without_touching_snapshot(monkeypat
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         db.info["tenant_id"] = 1
-        payload = asyncio.run(market_context.regime(db))
+        payload = market_context.regime(db)
     assert payload["status"] == "sin datos"  # sin snapshots persistidos, igual que antes
     macro = payload["macro_context"]
     assert macro["status"] == "partial"
@@ -180,6 +180,283 @@ def test_regime_route_macro_failure_is_declared_not_raised(monkeypatch):
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         db.info["tenant_id"] = 1
-        payload = asyncio.run(market_context.regime(db))
+        payload = market_context.regime(db)
     assert payload["macro_context"]["status"] == "unavailable"
     assert payload["macro_context"]["aviso"] == NO_DATA_NOTE_ES
+
+
+def test_indicator_line_estado_sin_datos_nunca_muestra_cifra():
+    # Mutante: ensenar la cifra aunque el estado no la respalde. Un valor
+    # presente con estado sin_datos/no_disponible NO se pinta: se declara.
+    from app.services.macro_source_registry import indicator_line
+
+    indicador = {
+        "id": "x",
+        "nombre": "Indicador X",
+        "unidad": "%",
+        "fuente": "Eurostat",
+        "valor": 6.4,
+        "periodo": "2026-08",
+        "estado": "sin_datos",
+        "aviso": "Sin lectura publicada para el periodo.",
+    }
+    line = indicator_line(indicador, english=False)
+    assert "6.4" not in line
+    assert "sin cifra" in line
+    assert "Sin lectura publicada" in line
+
+    desfasado = {**indicador, "estado": "desfasado", "aviso": "Dato desfasado."}
+    line = indicator_line(desfasado, english=False)
+    assert "6.4" in line
+    assert "Dato desfasado." in line
+
+
+def test_macro_context_block_preserva_estado_y_aviso_por_indicador(fake_fetchers):
+    # Mutante: perder el estado de cada indicador en el bloque del régimen.
+    pack = asyncio.run(build_macro_evidence_pack((ECB, EUROSTAT)))
+    block = macro_context_block(pack)
+    por_id = {i["id"]: i for i in block["indicators"]}
+    assert por_id["tipo_bce_mro"]["estado"] == "ok"
+    assert por_id["paro_area_euro"]["estado"] == "desfasado"
+    assert por_id["paro_area_euro"]["aviso"] == (
+        "Dato desfasado: el último periodo publicado es agosto de 2026."
+    )
+
+
+def test_regime_route_no_altera_ni_un_valor_del_snapshot(monkeypatch, fake_fetchers):
+    # Mutante: tocar el snapshot al componer la respuesta. Con un snapshot
+    # persistido, la respuesta menos macro_context tiene que ser identica a
+    # latest_snapshot a pelo, incluido el checksum.
+    from datetime import UTC, date, datetime
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.api.routes import market_context
+    from app.models.entities import Base
+    from app.services.market_snapshot_service import build_snapshot, latest_snapshot
+
+    monkeypatch.setattr(
+        market_context, "build_macro_evidence_pack", lambda: build_macro_evidence_pack((ECB, EUROSTAT))
+    )
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.info["tenant_id"] = 1
+        build_snapshot(db, date(2026, 9, 25), datetime(2026, 9, 25, tzinfo=UTC))
+        direct = latest_snapshot(db)
+        payload = market_context.regime(db)
+    assert "macro_context" in payload
+    resto = {k: v for k, v in payload.items() if k != "macro_context"}
+    assert resto == direct
+    assert payload.get("checksum") == direct.get("checksum")
+
+
+def test_negative_cache_evita_esperar_con_fuentes_caidas(monkeypatch):
+    # Con todas las fuentes caídas, una segunda construcción del pack en vivo
+    # se sirve de la caché negativa sin volver a llamar a las fuentes.
+    from app.services import brain_live_tools
+
+    calls = {"n": 0}
+
+    async def failing():
+        calls["n"] += 1
+        raise RuntimeError("caída")
+
+    monkeypatch.setattr(brain_live_tools, "_live_calls_allowed", lambda: True)
+    monkeypatch.setattr(macro_evidence, "resolve_fetcher", lambda spec: failing)
+    monkeypatch.setattr(macro_evidence, "_negative_cache", None)
+
+    first = asyncio.run(build_macro_evidence_pack())
+    assert first["status"] == "unavailable"
+    assert calls["n"] == 2  # ECB + Eurostat, una vez cada una
+
+    second = asyncio.run(build_macro_evidence_pack())
+    assert second == first
+    assert calls["n"] == 2  # caché negativa: no se reintenta dentro del TTL
+
+    # Fetchers distintos (otro despliegue/dobles nuevos) no leen esa caché.
+    async def failing2():
+        calls["n"] += 1
+        raise RuntimeError("caída")
+
+    monkeypatch.setattr(macro_evidence, "resolve_fetcher", lambda spec: failing2)
+    third = asyncio.run(build_macro_evidence_pack())
+    assert third["status"] == "unavailable"
+    assert calls["n"] == 4
+    monkeypatch.setattr(macro_evidence, "_negative_cache", None)
+
+
+def test_negative_cache_no_guarda_pack_sano(monkeypatch):
+    from app.services import brain_live_tools
+
+    calls = {"n": 0}
+
+    async def ok_ecb():
+        calls["n"] += 1
+        return ECB_OK
+
+    async def ok_euro():
+        return EUROSTAT_PARTIAL
+
+    fetchers = {"ecb": ok_ecb, "eurostat": ok_euro}
+    monkeypatch.setattr(brain_live_tools, "_live_calls_allowed", lambda: True)
+    monkeypatch.setattr(macro_evidence, "resolve_fetcher", lambda spec: fetchers[spec.id])
+    monkeypatch.setattr(macro_evidence, "_negative_cache", None)
+
+    pack = asyncio.run(build_macro_evidence_pack())
+    assert pack["status"] == "partial"
+    assert macro_evidence._negative_cache is None
+    again = asyncio.run(build_macro_evidence_pack())
+    assert again["status"] == "partial"
+    assert calls["n"] == 2  # sin caché en packs sanos: cada lectura refresca
+
+
+def test_macro_section_markdown_safe_nunca_propaga(monkeypatch):
+    async def boom():
+        raise RuntimeError("pack roto")
+
+    monkeypatch.setattr(macro_evidence, "build_macro_evidence_pack", boom)
+    seccion = macro_evidence.macro_section_markdown_safe()
+    assert "## Contexto macro oficial" in seccion
+    assert NO_DATA_NOTE_ES in seccion
+
+
+def test_macro_section_markdown_safe_compone_con_pack(monkeypatch):
+    async def fake_pack():
+        return {
+            "status": "ok",
+            "sources": [
+                {"source_id": "ecb", "fuente": "BCE", "status": "ok", "indicators": ECB_OK["indicators"]}
+            ],
+            "disclaimer": DISCLAIMER,
+        }
+
+    monkeypatch.setattr(macro_evidence, "build_macro_evidence_pack", fake_pack)
+    seccion = macro_evidence.macro_section_markdown_safe()
+    assert "## Contexto macro oficial" in seccion
+    assert "2.15" in seccion
+    assert "BCE" in seccion
+
+
+def _thesis_service_con_dobles(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import thesis_service as module
+    from app.services.red_team_service import RedTeamService
+    from app.services.thesis_evidence_service import ThesisEvidenceService
+    from app.services.thesis_graph_service import ThesisGraphService
+
+    service = module.ThesisService()
+    monkeypatch.setattr(ThesisEvidenceService, "collect_stored", lambda *a: {})
+    monkeypatch.setattr(module, "_prepare_thesis_experts", lambda *a, **k: None)
+    monkeypatch.setattr(module.LongTermModelService, "build", lambda *a, **k: {})
+    monkeypatch.setattr(
+        service.valuation_service,
+        "value_company",
+        lambda *a: {
+            "status": "ok",
+            "publishable": False,
+            "current_price": 80,
+            "base_value": 100,
+            "expected_value": 110,
+            "margin_of_safety": 0.2,
+            "trace": {},
+        },
+    )
+    monkeypatch.setattr(service.valuation_service, "persist_output", lambda *a, **k: None)
+    monkeypatch.setattr(
+        module.FinancialSnapshotBuilder,
+        "build",
+        lambda *a: SimpleNamespace(facts={}, excluded_present=[]),
+    )
+    audit = SimpleNamespace(
+        passed=True,
+        source_coverage_score=100,
+        unsupported_claims=[],
+        weak_claims=[],
+        data_conflicts=[],
+        required_fixes=[],
+        as_dict=lambda: {},
+    )
+    monkeypatch.setattr(service.auditor, "audit", lambda **k: audit)
+    monkeypatch.setattr(service, "_build_claims", lambda *a: [])
+    salvedad = "\n\n" + module.SALVEDAD_MEMO_ES + "\n"
+    monkeypatch.setattr(service, "_render_markdown", lambda *a, **k: "# Fixture" + salvedad)
+    monkeypatch.setattr(module, "retrieve_thesis_context", lambda *a: [])
+    monkeypatch.setattr(module, "maybe_deep_narrative", lambda *a, **k: None)
+    monkeypatch.setattr(ThesisGraphService, "build", lambda *a, **k: None)
+    monkeypatch.setattr(RedTeamService, "run", lambda *a, **k: None)
+    return service
+
+
+def _company(db, ticker="POOL"):
+    from app.models.entities import Company
+
+    company = Company(
+        ticker=ticker,
+        name=ticker,
+        exchange="NASDAQ",
+        currency="USD",
+        sector="Industrials",
+        industry="Distribution",
+        company_type="holding",
+        valuation_model="unassigned",
+        special_sources=[],
+        special_risks=[],
+        factor_tags=[],
+    )
+    db.add(company)
+    db.commit()
+    return company
+
+
+def _thesis_db():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models.entities import Base
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = Session(engine)
+    session.info["tenant_id"] = 1
+    return session
+
+
+def test_thesis_memo_lleva_seccion_macro_oficial(monkeypatch):
+    # Mutante: quitar la sección del memo en thesis_service.
+    async def fake_pack():
+        return {
+            "status": "ok",
+            "sources": [
+                {"source_id": "ecb", "fuente": "BCE", "status": "ok", "indicators": ECB_OK["indicators"]}
+            ],
+            "disclaimer": DISCLAIMER,
+        }
+
+    monkeypatch.setattr(macro_evidence, "build_macro_evidence_pack", fake_pack)
+    service = _thesis_service_con_dobles(monkeypatch)
+    with _thesis_db() as db:
+        _company(db)
+        version = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+        memo = version.thesis_markdown
+    assert "## Contexto macro oficial" in memo
+    assert "2.15" in memo
+    assert "BCE" in memo
+    assert "No es asesoramiento financiero" in memo
+
+
+def test_thesis_memo_macro_roto_se_declara_y_no_rompe_la_tesis(monkeypatch):
+    # Mutante: propagar la excepción del pack (rompería la generación).
+    async def boom():
+        raise RuntimeError("fuentes caídas")
+
+    monkeypatch.setattr(macro_evidence, "build_macro_evidence_pack", boom)
+    service = _thesis_service_con_dobles(monkeypatch)
+    with _thesis_db() as db:
+        _company(db)
+        version = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+        memo = version.thesis_markdown
+    assert "## Contexto macro oficial" in memo
+    assert NO_DATA_NOTE_ES in memo

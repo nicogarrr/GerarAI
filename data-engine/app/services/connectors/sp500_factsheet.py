@@ -12,9 +12,11 @@ permanentemente no disponible sin introducir look-ahead.
 
 Mismo patron que ``SEC_SNAPSHOT_DIR``: el documento se descarga una vez donde
 hay red (``scripts/build_sp500_factsheet_snapshots.py``) y en produccion se
-lee de disco. La IP de la VM de Oracle Cloud esta baneada por la SEC, pero aqui
-no hay trafico a proveedor: ni en el build del snapshot de mercado ni en el
-GET de ``/api/market/regime`` (que solo lee el snapshot ya persistido).
+lee de disco. La IP de la VM de Oracle Cloud esta baneada por la SEC, pero este
+conector no mete trafico a proveedor: ni en el build del snapshot de mercado
+ni en el GET de ``/api/market/regime``. Ese GET lee el snapshot persistido y
+ademas compone ``macro_context`` desde las fuentes oficiales en vivo
+(cacheadas) en la lectura: ver api/routes/market_context.py.
 
 Solo se persisten caracteristicas AGREGADAS del indice y su cita. El listado
 de pesos por constituyente que publica el proveedor no se copia ni se sirve:
