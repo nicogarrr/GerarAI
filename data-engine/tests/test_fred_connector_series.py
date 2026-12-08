@@ -225,3 +225,30 @@ def test_latest_observation_indicador_invalido_propaga_value_error(monkeypatch):
     _fred_key(monkeypatch)
     with pytest.raises(ValueError, match="no es un alias"):
         run_async(fred_connector.latest_observation("esto no es un indicador valido para fred"))
+
+
+def test_series_csv_nfci_semanal_con_negativos():
+    # Contrato fredgraph para NFCI [medido 2026-12-08]: cabecera
+    # "observation_date,NFCI", frecuencia semanal (viernes), valores con 3
+    # decimales frecuentemente negativos. El parseo no debe tratar "-0.407"
+    # como ausente ni recortar el signo.
+    csv_text = (
+        "observation_date,NFCI\n"
+        "2026-11-06,-0.446\n"
+        "2026-11-13,-0.434\n"
+        "2026-11-20,-0.420\n"
+        "2026-11-27,-0.407\n"
+    )
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=csv_text, request=request)
+
+    async def probe():
+        async with _client(handler) as client:
+            return await FREDClient(client=client).series_csv("NFCI", limit=4)
+
+    payload = run_async(probe())
+    observations = payload["observations"]
+    assert observations[0] == {"date": "2026-11-27", "value": "-0.407"}
+    assert len(observations) == 4
+    assert all(float(o["value"]) < 0 for o in observations)
