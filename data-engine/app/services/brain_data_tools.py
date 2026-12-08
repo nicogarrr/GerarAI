@@ -593,6 +593,42 @@ def dividend_ticker_without_records(db: Session, question: str) -> str | None:
     return None if has_records is not None else company.ticker
 
 
+def insider_ticker_without_records(db: Session, question: str) -> str | None:
+    """Ticker nombrado en una pregunta insider sin ninguna operacion Form 4 del tenant.
+
+    El chat lo sincroniza bajo demanda (SEC EDGAR, gratuito) antes de responder,
+    en vez de decir «no tengo» de una empresa cuyos Form 4 nunca se ingirieron.
+    La misma puerta que la ruta guardada: solo insider a secas, sin otra
+    intencion (noticias/tesis/comparacion/valoracion/dividendos), sin verbos de
+    operar y sin «mi cartera» (la sincronizacion es por ticker, no por cartera).
+    """
+    tenant = db.info.get("tenant_id")
+    if type(tenant) is not int or tenant <= 0:
+        return None
+    if not re.search(r"(?i)\binsiders?\b", question):
+        return None
+    if re.search(r"(?i)\bmi\s+cartera\b|\bmis\s+(?:posiciones|acciones|empresas)\b", question):
+        return None
+    if re.search(r"(?i)\b(?:compra|comprar|vende|vender|ejecuta|buy|sell)\b", question):
+        return None
+    # La ruta guardada solo responde insider cuando no hay otra intencion en
+    # la pregunta; con otra intencion no se dispara la sincronizacion tampoco.
+    if re.search(r"(?i)\bnoticias?\b|\btesis\b|\bcompara\w*\b|\bdividend\w*|\bcobrar\w*", question):
+        return None
+    if re.search(r"(?i)\b(?:precio|PER|cotiza\w*)\b|\ba\s+cu[aá]nto\s+est[aá]n?\b", question):
+        return None
+    company = _company_in_question(db, question)
+    if company is None:
+        return None
+    has_records = db.scalar(select(InsiderTransaction.id).where(
+        InsiderTransaction.tenant_id == tenant,
+        InsiderTransaction.issuer_ticker == company.ticker,
+        InsiderTransaction.code.in_(["P", "S"]),
+        InsiderTransaction.form.in_(("4", "4/A", "5", "5/A")),
+    ).limit(1))
+    return None if has_records is not None else company.ticker
+
+
 _EARN_ASK_RE = re.compile(
     r"(?i)\bcu[aá]ndo\s+(?:\w+\s+){0,3}?(?:present\w*|public\w*|anunci\w*|dan|da|sal\w*)\s+(?:\w+\s+){0,2}?resultados\b"
     r"|\b(?:fecha|pr[oó]xim[oa]s?\s+(?:fecha|presentaci\w+))\s+(?:de\s+)?(?:los\s+)?resultados\b"

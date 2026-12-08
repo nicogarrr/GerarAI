@@ -2186,6 +2186,7 @@ class ChatService:
         from app.services.brain_data_tools import (
             answer_data_question,
             dividend_ticker_without_records,
+            insider_ticker_without_records,
         )
 
         missing_dividends = dividend_ticker_without_records(db, question)
@@ -2195,6 +2196,30 @@ class ChatService:
             try:
                 await DividendIngestionService().sync_company(db, ticker=missing_dividends)
             except Exception:  # noqa: BLE001 - sin proveedor se responde con lo guardado
+                db.rollback()
+        # Insiders bajo demanda: si la pregunta nombra un valor sin ninguna
+        # operacion Form 4 persistida, se pide a SEC EDGAR (gratuito) y se
+        # persiste ANTES de responder, como los dividendos. El pipeline es
+        # síncrono (descargas sec.gov): va a un hilo para no congelar el
+        # loop; la sesion no se toca desde el loop mientras tanto. Fail
+        # closed: sin red se responde con lo guardado (o el hueco declarado).
+        missing_insider = insider_ticker_without_records(db, question)
+        if missing_insider is not None:
+            from app.services.insider_service import get_signals_for_ticker
+
+            insider_company = db.scalars(
+                select(Company).where(Company.ticker == missing_insider).order_by(Company.id)
+            ).first()
+            try:
+                await asyncio.to_thread(
+                    get_signals_for_ticker,
+                    missing_insider,
+                    entity_name=str(insider_company.name) if insider_company and insider_company.name else None,
+                    exchange=str(insider_company.exchange) if insider_company and insider_company.exchange else None,
+                    db=db,
+                    tenant_id=db.info.get("tenant_id"),
+                )
+            except Exception:  # noqa: BLE001 - sin red se responde con lo guardado
                 db.rollback()
         # «¿Cuándo se invalidan mis tesis?»: la lista de tesis de
         # answer_data_question no lleva los criterios de invalidación; el
