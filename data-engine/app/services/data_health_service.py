@@ -72,6 +72,9 @@ SEC_BACKFILL_CONNECTOR = "sec-fundamentals-backfill"
 # refresh_rss_feeds guarda una ConnectorState por feed (cursor de #3029): se
 # agregan en una linea, igual que el backfill SEC.
 RSS_FEED_CONNECTOR = "rss"
+# Literal duplicado a proposito (mismo patron que SEC_BACKFILL_CONNECTOR):
+# canonico en brain_data_tools._INSIDER_SYNC_CONNECTOR.
+CHAT_FORM4_CONNECTOR = "sec_form4_chat"
 # Caché del sector no oficial (unofficial_sector.CONNECTOR): una fila por empresa, no es una fuente de ingesta.
 UNOFFICIAL_SECTOR_CONNECTOR = "sector-no-oficial"
 
@@ -242,7 +245,8 @@ def inventory(
                        "last_attempt": utc(state.last_started_at).isoformat() if state.last_started_at else None,
                        "status": "degraded" if state.consecutive_errors else "observed" if state.last_success_at else "empty",
                        "errors": state.consecutive_errors} for state in states
-                      if state.connector not in (SEC_BACKFILL_CONNECTOR, RSS_FEED_CONNECTOR, UNOFFICIAL_SECTOR_CONNECTOR)]
+                      if state.connector not in (SEC_BACKFILL_CONNECTOR, RSS_FEED_CONNECTOR,
+                                                 UNOFFICIAL_SECTOR_CONNECTOR, CHAT_FORM4_CONNECTOR)]
         rss = [state for state in states if state.connector == RSS_FEED_CONNECTOR]
         if rss:
             ok = sum(1 for s in rss if s.last_success_at and not s.consecutive_errors)
@@ -290,6 +294,38 @@ def inventory(
                 "last_attempt": last_attempt.isoformat() if last_attempt else None,
                 "status": status,
                 "errors": counts["error"]})
+        chat_form4 = [state for state in states if state.connector == CHAT_FORM4_CONNECTOR]
+        if chat_form4:
+            # Mismo motivo que el backfill SEC: una marca por valor pedido en
+            # el chat (potencialmente todo el universo); una fila por marca
+            # llenaria el panel. Se agrega en una linea con contadores por
+            # desenlace (metadata.outcome: ok / no_cik / error / timeout).
+            counts = {"ok": 0, "no_cik": 0, "error": 0}
+            for state in chat_form4:
+                meta = (state.metadata_ or {}).get("outcome")
+                if meta in ("ok", "no_cik"):
+                    counts[meta] += 1
+                else:
+                    counts["error"] += 1
+            attempts = [stamp for s in chat_form4 if (stamp := utc(s.last_started_at)) is not None]
+            successes = [stamp for s in chat_form4 if (stamp := utc(s.last_success_at)) is not None]
+            last_attempt = max(attempts, default=None)
+            last_success = max(successes, default=None)
+            status = (
+                "degraded" if counts["error"] else "observed" if counts["ok"] or counts["no_cik"] else "empty"
+            )
+            connectors.append(
+                {
+                    "source": (
+                        f"{CHAT_FORM4_CONNECTOR} · {len(chat_form4)} valores "
+                        f"(ok {counts['ok']} · no SEC {counts['no_cik']} · error {counts['error']})"
+                    ),
+                    "last_success": last_success.isoformat() if last_success else None,
+                    "last_attempt": last_attempt.isoformat() if last_attempt else None,
+                    "status": status,
+                    "errors": counts["error"],
+                }
+            )
     except Exception:  # noqa: BLE001
         db.rollback()
         if timed:

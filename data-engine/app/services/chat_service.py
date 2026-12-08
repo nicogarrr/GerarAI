@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import quote
 
 from sqlalchemy import desc, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.core.i18n import current_language_is_english as _english
@@ -1558,6 +1558,11 @@ def _asks_performance(question: str) -> bool:
     )
 
 
+# Tope de la descarga Form 4 SEC bajo demanda (segundos). Vencido, se
+# responde con el hueco declarado y la marca de intento aplica el cooldown.
+_INSIDER_SYNC_TIMEOUT_S = 22
+
+
 class ChatService:
     def __init__(self, provider: LLMProvider | None = None) -> None:
         self.memory = MemoryService()
@@ -2186,6 +2191,8 @@ class ChatService:
         from app.services.brain_data_tools import (
             answer_data_question,
             dividend_ticker_without_records,
+            insider_ticker_without_records,
+            record_insider_sync_attempt,
         )
 
         missing_dividends = dividend_ticker_without_records(db, question)
@@ -2196,6 +2203,73 @@ class ChatService:
                 await DividendIngestionService().sync_company(db, ticker=missing_dividends)
             except Exception:  # noqa: BLE001 - sin proveedor se responde con lo guardado
                 db.rollback()
+        # Insiders bajo demanda: si la pregunta nombra un valor sin ninguna
+        # operacion Form 4 persistida, se pide a SEC EDGAR (gratuito) y se
+        # persiste ANTES de responder, como los dividendos. El pipeline es
+        # síncrono (descargas sec.gov): va a un hilo para no congelar el
+        # loop; la sesion no se toca desde el loop mientras tanto. Fail
+        # closed: sin red se responde con lo guardado (o el hueco declarado).
+        missing_insider = insider_ticker_without_records(db, question)
+        if missing_insider is not None:
+            from app.services.insider_service import get_signals_for_ticker
+
+            insider_company = db.scalars(
+                select(Company).where(Company.ticker == missing_insider).order_by(Company.id)
+            ).first()
+            # Tope duro: la descarga SEC corre en un hilo y no se puede matar,
+            # pero pasado el limite se responde con el hueco declarado y la
+            # marca de intento frena reintentos inmediatos (cooldown).
+            tenant_id = db.info.get("tenant_id")
+            entity_name = str(insider_company.name) if insider_company and insider_company.name else None
+            exchange = str(insider_company.exchange) if insider_company and insider_company.exchange else None
+
+            def _descarga_form4() -> dict:
+                # Sesion PROPIA del hilo: la del chat no es thread-safe y el
+                # hilo puede sobrevivir al timeout (wait_for no lo mata).
+                sesion_hilo = sessionmaker(bind=db.get_bind())()
+                sesion_hilo.info["tenant_id"] = tenant_id
+                try:
+                    return get_signals_for_ticker(
+                        missing_insider,
+                        entity_name=entity_name,
+                        exchange=exchange,
+                        db=sesion_hilo,
+                        tenant_id=tenant_id,
+                    )
+                finally:
+                    sesion_hilo.close()
+
+            outcome, detail = "error", None
+            try:
+                result = await asyncio.wait_for(
+                    asyncio.to_thread(_descarga_form4),
+                    timeout=_INSIDER_SYNC_TIMEOUT_S,
+                )
+                status = str((result or {}).get("status") or "")
+                reason = str((result or {}).get("reason") or "")
+                if status == "ok":
+                    outcome = "ok"
+                elif "not a US SEC filer" in reason:
+                    outcome = "no_cik"
+                else:
+                    outcome, detail = "error", (reason or status or "sin detalle")
+            except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041 - 3.10 compatible
+                outcome, detail = "timeout", f">{_INSIDER_SYNC_TIMEOUT_S} s"
+                db.rollback()
+            except Exception as exc:  # noqa: BLE001 - sin red se responde con lo guardado
+                outcome, detail = "error", str(exc)[:200]
+                db.rollback()
+            if insider_company is not None and type(db.info.get("tenant_id")) is int:
+                try:
+                    record_insider_sync_attempt(
+                        db,
+                        tenant=db.info["tenant_id"],
+                        company=insider_company,
+                        outcome=outcome,
+                        detail=detail,
+                    )
+                except Exception:  # noqa: BLE001 - la marca es cortesia, no bloquea la respuesta
+                    db.rollback()
         # «¿Cuándo se invalidan mis tesis?»: la lista de tesis de
         # answer_data_question no lleva los criterios de invalidación; el
         # contexto personal sí.

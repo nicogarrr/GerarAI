@@ -6,17 +6,18 @@ is always dated. Ratios reuse the screener's audited annual EPS/currency rules.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from urllib.parse import quote
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.i18n import current_language_is_english as _english
 from app.core.local_date import local_today
 from app.models import (
     Company,
+    ConnectorState,
     DividendRecord,
     EarningsDate,
     InsiderTransaction,
@@ -534,13 +535,11 @@ def _insider_source(tx: InsiderTransaction, ticker: str) -> dict:
 def _insider_answer(db: Session, question: str, tenant: int) -> ChatResponse | None:
     """Operaciones insider GUARDADAS (Form 4 SEC): compras/ventas P/S con fecha y fuente; nada en directo."""
     portfolio = bool(re.search(r"(?i)\bmi\s+cartera\b|\bmis\s+(?:posiciones|acciones|empresas)\b", question))
-    company = None if portfolio else _company_in_question(db, question)
+    company = None if portfolio else _insider_company_in_question(db, question)
     if company is not None:
         txs = _recent_insider_txs(db, tenant, company.ticker, 5)
         if not txs:
-            return _response(
-                [f"No tengo operaciones insider guardadas de {company.ticker}. No he consultado la SEC en directo."],
-                [], "company_insider")
+            return _response([_insider_no_records_line(db, tenant, company)], [], "company_insider")
         lines = [f"**Operaciones insider guardadas de {company.ticker} · {company.name}** "
                  "(compras/ventas código P/S del Form 4; no es el historial completo):"]
         lines.extend(_insider_tx_line(tx, company.ticker) for tx in txs)
@@ -591,6 +590,155 @@ def dividend_ticker_without_records(db: Session, question: str) -> str | None:
         DividendRecord.company_id == company.id, DividendRecord.tenant_id == tenant,
     ).limit(1))
     return None if has_records is not None else company.ticker
+
+
+_INSIDER_SYNC_CONNECTOR = "sec_form4_chat"
+# Cortesia con sec.gov: tras un intento (exito, no-SEC o fallo) no se vuelve a
+# llamar para el mismo valor en 12 h, aunque no quede ninguna fila P/S.
+_INSIDER_SYNC_COOLDOWN = timedelta(hours=12)
+
+
+def _insider_company_in_question(db: Session, question: str) -> Company | None:
+    """Empresa de una pregunta insider; admite el ticker en minuscula («insiders de asts»)."""
+    company = _company_in_question(db, question)
+    if company is not None:
+        return company
+    from app.services.brain_technical_tools import _companies_for_technical
+
+    found = _companies_for_technical(db, question, None)
+    return found[0] if len(found) == 1 else None
+
+
+def _insider_sync_mark(db: Session, tenant: int, company: Company) -> ConnectorState | None:
+    return db.scalars(
+        select(ConnectorState)
+        .where(
+            ConnectorState.tenant_id == tenant,
+            ConnectorState.connector == _INSIDER_SYNC_CONNECTOR,
+            ConnectorState.company_id == company.id,
+        )
+        .limit(1)
+    ).first()
+
+
+def record_insider_sync_attempt(
+    db: Session, *, tenant: int, company: Company, outcome: str, detail: str | None = None
+) -> None:
+    """Marca el intento de sync Form 4 (ok/no_cik/error/timeout) para cooldown y veracidad."""
+    now = datetime.now(UTC)
+    mark = _insider_sync_mark(db, tenant, company)
+    if mark is None:
+        mark = ConnectorState(tenant_id=tenant, connector=_INSIDER_SYNC_CONNECTOR, company_id=company.id)
+        db.add(mark)
+    mark.last_started_at = now
+    metadata = dict(mark.metadata_ or {})
+    metadata["outcome"] = outcome
+    mark.metadata_ = metadata
+    if outcome in ("ok", "no_cik"):
+        mark.last_success_at = now
+        mark.consecutive_errors = 0
+        mark.last_error = None
+    else:
+        mark.consecutive_errors = (mark.consecutive_errors or 0) + 1
+        mark.last_error = (detail or outcome)[:500]
+    db.commit()
+
+
+def _insider_no_records_line(db: Session, tenant: int, company: Company) -> str:
+    """La verdad del hueco: nunca consultado / consultado y vacio / consulta fallida."""
+    otros = (
+        db.scalar(
+            select(func.count(InsiderTransaction.id)).where(
+                InsiderTransaction.tenant_id == tenant,
+                InsiderTransaction.issuer_ticker == company.ticker,
+                InsiderTransaction.form.in_(("4", "4/A", "5", "5/A")),
+                InsiderTransaction.code.notin_(["P", "S"]),
+            )
+        )
+        or 0
+    )
+    extra = (
+        f"; hay {otros} con otros codigos (A/M/F: adjudicaciones, ejercicios de opciones "
+        "o retenciones fiscales) que no se muestran"
+        if otros
+        else ""
+    )
+    mark = _insider_sync_mark(db, tenant, company)
+    if mark is None or mark.last_started_at is None:
+        return (
+            f"No tengo operaciones insider guardadas de {company.ticker}{extra}. "
+            "No he consultado la SEC en directo."
+        )
+    fecha = _fecha_es(mark.last_started_at)
+    outcome = (mark.metadata_ or {}).get("outcome")
+    if outcome in ("ok", "no_cik"):
+        return (
+            f"Consulte la SEC EDGAR en directo ({fecha}) y no hay compras/ventas (codigos P/S) "
+            f"registradas en los Form 4 de {company.ticker}{extra}."
+        )
+    motivo = (
+        "la descarga supero el tiempo limite"
+        if outcome == "timeout"
+        else (mark.last_error or "fallo de red o de la SEC")
+    )
+    return (
+        f"Intenté consultar la SEC EDGAR en directo ({fecha}) y no pude ({motivo}); "
+        f"cuando haya compras/ventas P/S guardadas de {company.ticker} aparecerán aquí{extra}."
+    )
+
+
+def insider_ticker_without_records(db: Session, question: str) -> str | None:
+    """Ticker nombrado en una pregunta insider sin ninguna operacion Form 4 del tenant.
+
+    El chat lo sincroniza bajo demanda (SEC EDGAR, gratuito) antes de responder,
+    en vez de decir «no tengo» de una empresa cuyos Form 4 nunca se ingirieron.
+    La misma puerta que la ruta guardada: solo insider a secas, sin otra
+    intencion (noticias/tesis/comparacion/valoracion/dividendos), sin verbos de
+    operar y sin «mi cartera» (la sincronizacion es por ticker, no por cartera).
+    """
+    tenant = db.info.get("tenant_id")
+    if type(tenant) is not int or tenant <= 0:
+        return None
+    if not re.search(r"(?i)\binsiders?\b", question):
+        return None
+    if re.search(r"(?i)\bmi\s+cartera\b|\bmis\s+(?:posiciones|acciones|empresas)\b", question):
+        return None
+    # «compra/venta de insiders» es pregunta insider legitima, no verbo de operar.
+    if re.search(
+        r"(?i)\b(?:comprar|vender|ejecuta|buy|sell|vende)\b|\b(?:compra|venta)\b(?!\s+de\s+insiders?)",
+        question,
+    ):
+        return None
+    # La ruta guardada solo responde insider cuando no hay otra intencion en
+    # la pregunta; con otra intencion no se dispara la sincronizacion tampoco.
+    if re.search(r"(?i)\bnoticias?\b|\btesis\b|\bcompara\w*\b|\bdividend\w*|\bcobrar\w*", question):
+        return None
+    if re.search(r"(?i)\b(?:precio|PER|cotiza\w*)\b|\ba\s+cu[aá]nto\s+est[aá]n?\b", question):
+        return None
+    company = _insider_company_in_question(db, question)
+    if company is None:
+        return None
+    has_records = db.scalar(
+        select(InsiderTransaction.id)
+        .where(
+            InsiderTransaction.tenant_id == tenant,
+            InsiderTransaction.issuer_ticker == company.ticker,
+            InsiderTransaction.code.in_(["P", "S"]),
+            InsiderTransaction.form.in_(("4", "4/A", "5", "5/A")),
+        )
+        .limit(1)
+    )
+    if has_records is not None:
+        return None
+    mark = _insider_sync_mark(db, tenant, company)
+    if mark is not None and mark.last_started_at is not None:
+        started = mark.last_started_at
+        if started.tzinfo is not None:
+            # sqlite pierde el tzinfo al releer; se compara en UTC naive.
+            started = started.astimezone(UTC).replace(tzinfo=None)
+        if datetime.now(UTC).replace(tzinfo=None) - started < _INSIDER_SYNC_COOLDOWN:
+            return None
+    return company.ticker
 
 
 _EARN_ASK_RE = re.compile(
@@ -764,7 +912,10 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
     insider = bool(re.search(r"(?i)\binsiders?\b", question))
     if not (news or theses or comparison or valuation or dividends or insider):
         return None
-    if re.search(r"(?i)\b(?:compra|comprar|vende|vender|ejecuta|buy|sell)\b", question):
+    if re.search(
+        r"(?i)\b(?:comprar|vender|ejecuta|buy|sell|vende)\b|\b(?:compra|venta)\b(?!\s+de\s+insiders?)",
+        question,
+    ):
         return None
     if insider and not (news or theses or comparison or valuation or dividends):
         return _insider_answer(db, question, tenant)
