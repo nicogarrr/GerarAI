@@ -107,3 +107,10 @@ test('sobre el registro real: cada clave del registro solicitada queda cubierta'
     assert.equal(r.cobertura_pct, 100);
     assert.deepEqual(r.sin_registro, []);
 });
+
+test('forma del ticker: 12 caracteres validos, 13 no; "." y "-" si, "_" y espacios no; empieza por letra o digito', () => {
+    const r = irCoverage(REG, ['ABCDEFGHIJKL', 'ABCDEFGHIJKLM', 'BRK-B', 'BRK.B', 'A_B', 'A B', '-AB', '.AB', 'A$B'], '2026-12-08');
+    assert.deepEqual(r.sin_registro, ['ABCDEFGHIJKL', 'BRK-B', 'BRK.B']);
+    assert.deepEqual(r.invalidos, ['ABCDEFGHIJKLM', 'A_B', 'A B', '-AB', '.AB', 'A$B']);
+    assert.equal(r.solicitados, 3);
+});
