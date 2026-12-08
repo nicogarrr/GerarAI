@@ -19,8 +19,8 @@ class MoatRankingEntryOut(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     ticker: str
-    name: str | None = None
-    sector: str | None = None
+    name: str
+    sector: str
     country: str | None = None
     market_structure: MoatRankingMarketStructureOut
     assessed_categories: int

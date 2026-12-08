@@ -13675,15 +13675,8 @@
             "$ref": "#/components/schemas/MoatRankingMarketStructureOut"
           },
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
+            "title": "Name",
+            "type": "string"
           },
           "reason": {
             "anyOf": [
@@ -13704,15 +13697,8 @@
             "type": "array"
           },
           "sector": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sector"
+            "title": "Sector",
+            "type": "string"
           },
           "ticker": {
             "title": "Ticker",
@@ -13721,6 +13707,8 @@
         },
         "required": [
           "ticker",
+          "name",
+          "sector",
           "market_structure",
           "assessed_categories",
           "score_versions",

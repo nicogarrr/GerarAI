@@ -12820,13 +12820,13 @@ export interface components {
             evaluated_categories?: number | null;
             market_structure: components["schemas"]["MoatRankingMarketStructureOut"];
             /** Name */
-            name?: string | null;
+            name: string;
             /** Reason */
             reason?: string | null;
             /** Score Versions */
             score_versions: string[];
             /** Sector */
-            sector?: string | null;
+            sector: string;
             /** Ticker */
             ticker: string;
         } & {
