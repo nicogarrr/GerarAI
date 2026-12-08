@@ -328,6 +328,14 @@
     "wbUnitUsd": "current US$",
     "wbUnitPctPib": "% of GDP",
     "wbUnitPct": "% per year",
-    "wbUnitHab": "people"
+    "wbUnitHab": "people",
+    "oecdTitle": "OECD: harmonised unemployment rate",
+    "oecdNote": "Monthly seasonally adjusted unemployment rate (ages 15+, both sexes) published by the OECD, comparable across countries. Each country publishes at its own pace; if a figure is missing or stale, it is flagged and never filled in.",
+    "oecdSource": "Source: OECD (SDMX)",
+    "oecdPeriod": "Data for {period}",
+    "oecdUnit": "% of the labour force",
+    "oecdUnavailable": "No OECD data right now. No figure is shown.",
+    "oecdNoValue": "The OECD does not publish this data right now. No figure is shown.",
+    "oecdStale": "Stale data: the latest published data is for {period}."
   }
 }

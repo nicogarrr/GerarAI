@@ -310,3 +310,31 @@ export async function getWorldBankIndicators(): Promise<WorldBankIndicatorsResul
     await requireAuthenticatedUser();
     return researchRequest<WorldBankIndicatorsResult>('/api/macro-calendar/worldbank');
 }
+
+export type OecdIndicator = {
+    id: string;
+    nombre: string;
+    unidad: string;
+    fuente: string;
+    fuente_url: string;
+    territorio: string | null;
+    actualizado: string | null;
+    valor: number | null;
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type OecdIndicatorsResult = {
+    status: 'ok' | 'partial' | 'desfasado' | 'unavailable';
+    /** Cita exigida por los términos de la OCDE: OECD (año), dataset, fuente, fecha de consulta. */
+    atribucion: string;
+    indicators: OecdIndicator[];
+};
+
+/** GET /api/macro-calendar/oecd: tasa de paro armonizada de la OCDE. */
+export async function getOecdIndicators(): Promise<OecdIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<OecdIndicatorsResult>('/api/macro-calendar/oecd');
+}
