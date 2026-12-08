@@ -67,6 +67,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/knowledge/collections/defaults",
         "/api/knowledge/corpus/ingest-async",
         "/api/knowledge/principles/{principle_id}/action",
+        "/api/knowledge/thesis-sync/{job_id}/retry",  # revisada: reintenta un job failed; con CAVAAI_ENABLE_VECTOR_INGEST=1 llega a RAGIndex.ingest_knowledge_document, pero el embedding es SentenceTransformer LOCAL (MiniLM/e5-large en la VM), y Qdrant y el object store (Garage) son contenedores propios: 0 EUR, sin API externa
         "/api/market/quotes/batch",
         "/api/memory/claims",
         "/api/memory/claims/{claim_id}/evidence",
