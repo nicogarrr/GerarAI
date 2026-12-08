@@ -2285,6 +2285,27 @@ class ChatService:
         if promises_answer is not None:
             promises_answer.context = context_echo
             return promises_answer
+        # Nota del marco de calidad (resultados e inversión a precio actual,
+        # por separado): determinista sobre las métricas calculadas y los
+        # hechos guardados; cada criterio sin datos se declara en huecos y
+        # si no hay nada medible lo dice en vez de inventar la nota.
+        from app.services.brain_fundamental_verdict_tool import (
+            answer_fundamental_verdict_question,
+        )
+
+        try:
+            verdict_answer = answer_fundamental_verdict_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain fundamental verdict tool failed", exc_info=True)
+            db.rollback()
+            verdict_answer = None
+        if verdict_answer is not None:
+            verdict_answer.context = context_echo
+            return verdict_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
