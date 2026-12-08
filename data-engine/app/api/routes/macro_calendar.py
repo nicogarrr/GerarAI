@@ -17,6 +17,7 @@ from app.services import (
     cot_macro_service,
     ecb_macro_service,
     eurostat_macro_service,
+    fng_macro_service,
     macro_calendar_service,
     oecd_macro_service,
     sofr_macro_service,
@@ -93,6 +94,12 @@ async def oecd_indicators() -> dict:
 async def bls_indicators() -> dict:
     """Paro, empleo no agrícola e índice CPI de EE. UU. (BLS) con fuente, mes y fecha de consulta; N/D con aviso."""
     return await bls_macro_service.get_bls_indicators()
+
+
+@router.get("/fng")
+async def fng_indicators() -> dict:
+    """Índice de miedo y codicia cripto (Alternative.me) con fuente, día y atribución; N/D con aviso."""
+    return await fng_macro_service.get_fng_indicators()
 
 
 @router.get("/worldbank")
