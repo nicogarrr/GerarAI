@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services import tax_declarant_service
 from app.services.tax_advisor_export import build_advisor_pack
+from app.services.tax_assistant_service import build_assistant
 from app.services.tax_harvest_service import TaxHarvestService
 from app.services.tax_modelo720_file import Modelo720FileService
 from app.services.tax_modelo720_service import Modelo720Service
@@ -58,6 +59,25 @@ def tax_report(
         return TaxReportService().get_report(db, fiscal_year)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/assistant/{fiscal_year}")
+def tax_assistant(
+    fiscal_year: int,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Pasos del asistente de la renta. Solo lectura, sin importes nuevos.
+
+    Resume el informe y el chequeo del Modelo 720 que ya sirve la API. Un
+    cálculo que falla con ValueError devuelve 400, como las demás rutas.
+    """
+    _validate_year(fiscal_year)
+    try:
+        report = TaxReportService().get_report(db, fiscal_year)
+        thresholds = Modelo720Service().check_thresholds(db, fiscal_year)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return build_assistant(fiscal_year, report, thresholds)
 
 
 @router.get("/report/{fiscal_year}/advisor-pack")
