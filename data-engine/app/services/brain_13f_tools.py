@@ -145,7 +145,9 @@ def answer_13f_question(db: Session, question: str) -> ChatResponse | None:
     en = _english()
     body = investor_portfolio(db, inv.slug)
     source = {"type": "investor_13f", "id": inv.slug, "title": f"13F {inv.firm}", "url": f"/investors/{inv.slug}"}
-    if not body or body.get("status") != "ok":
+    if body is not None and body.get("status") == "sin_datos":
+        # Solo el hueco conocido encola; body None u otro estado anómalo
+        # sale como N/D conservador sin tocar la cola.
         queued = _queue_holdings_sync(db)
         if queued:
             line = (
@@ -161,6 +163,13 @@ def answer_13f_question(db: Session, question: str) -> ChatResponse | None:
                 if en
                 else f"N/D: falta el 13F de {inv.firm} en la app (motivo: todavía no hay ningún 13F ingerido de este gestor)."
             )
+        return _response([line], [], investor=inv.slug, status="sin_datos")
+    if not body or body.get("status") != "ok":
+        line = (
+            f"N/D: missing {inv.firm}'s 13F in the app (reason: no 13F has been ingested for this manager yet)."
+            if en
+            else f"N/D: falta el 13F de {inv.firm} en la app (motivo: todavía no hay ningún 13F ingerido de este gestor)."
+        )
         return _response([line], [], investor=inv.slug, status="sin_datos")
     as_of = str(body.get("as_of") or "")
     positions = body.get("positions") or []

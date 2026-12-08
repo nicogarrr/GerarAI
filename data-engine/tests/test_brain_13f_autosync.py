@@ -87,3 +87,26 @@ def test_con_datos_no_se_encola(monkeypatch):
     assert answer is not None
     sync.assert_not_called()
     assert "100 acciones" in answer.answer
+
+
+def test_body_none_no_encola(monkeypatch):
+    monkeypatch.setattr(portfolios, "investor_portfolio", Mock(return_value=None))
+    sync = Mock(return_value=True)
+    monkeypatch.setattr(investor_autosync, "maybe_autosync_holdings", sync)
+    answer = brain.answer_13f_question(Mock(spec=Session), "¿Qué dice el 13F de Buffett este trimestre?")
+    assert answer is not None
+    sync.assert_not_called()
+    assert "N/D: falta el 13F" in answer.answer
+    assert "Acabo de pedir" not in answer.answer
+
+
+def test_estado_anomalo_no_ok_no_encola(monkeypatch):
+    # Un estado distinto de "sin_datos" y de "ok" (p. ej. "partial") es
+    # conservador: N/D de siempre, sin tocar la cola.
+    monkeypatch.setattr(portfolios, "investor_portfolio", Mock(return_value={"status": "partial"}))
+    sync = Mock(return_value=True)
+    monkeypatch.setattr(investor_autosync, "maybe_autosync_holdings", sync)
+    answer = brain.answer_13f_question(Mock(spec=Session), "¿Qué dice el 13F de Buffett este trimestre?")
+    assert answer is not None
+    sync.assert_not_called()
+    assert "N/D: falta el 13F" in answer.answer
