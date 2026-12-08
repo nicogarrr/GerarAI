@@ -59,6 +59,7 @@ def save_key(
     row = read_row(db, tenant_id, provider_id)
     if row is None:
         row = TenantProviderSettings(tenant_id=tenant_id, provider_id=provider_id)
+        row.key_version = 0  # el +1 de abajo deja la primera version en 1
         db.add(row)
         try:
             db.flush()

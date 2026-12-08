@@ -55,6 +55,10 @@ def _require_settings_owner(db: Session, tenant_id: int) -> str:
             user_id=actor,
             after_state={"owner": actor},
         )
+        # La adopcion se confirma ya: el rollback del upsert por IntegrityError
+        # (doble PUT concurrente) no debe descartarla, o la clave quedaria
+        # guardada por alguien que el sistema no recuerda como owner.
+        db.commit()
     if not actor or actor != owner:
         record_audit_event(
             db,

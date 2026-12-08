@@ -20,7 +20,8 @@ from app.core import auth as auth_module
 from app.core import database as database_module
 from app.core.config import Settings, get_settings
 from app.core.database import SessionLocal, init_db
-from app.models.entities import AuditLog, Tenant
+from app.core.llm_settings_crypto import encrypt_api_key
+from app.models.entities import AuditLog, Tenant, TenantProviderSettings
 from app.services import tenant_provider_settings_service as provider_svc
 from app.services.tenant_provider_settings_service import tenant_key_namespace
 from tests.auth_helpers import auth_settings, signed_request
@@ -366,3 +367,117 @@ def test_save_key_concurrente_actualiza_la_fila_ganadora(monkeypatch) -> None:
         db.commit()
     with SessionLocal() as db:
         assert provider_svc.stored_api_key(db, tenant_id, "fmp", _crypto_settings()) == API_KEY
+
+
+def test_dos_fuentes_mismo_tenant_no_se_cruzan() -> None:
+    """A3 v3 (1): FMP y Finnhub del mismo tenant guardan y leen claves
+    distintas. Mata el mutante read_row sin filtro por provider_id."""
+    init_db()
+    with SessionLocal() as db:
+        tenant = Tenant(external_id=f"duo-{uuid4()}", name="duo", status="active")
+        db.add(tenant)
+        db.flush()
+        tid = tenant.id
+        provider_svc.save_key(db, tid, "fmp", "clave-fmp-1111", _crypto_settings())
+        provider_svc.save_key(db, tid, "finnhub", "clave-finnhub-2222", _crypto_settings())
+        db.commit()
+    with SessionLocal() as db:
+        assert provider_svc.stored_api_key(db, tid, "fmp", _crypto_settings()) == "clave-fmp-1111"
+        assert provider_svc.stored_api_key(db, tid, "finnhub", _crypto_settings()) == "clave-finnhub-2222"
+        assert provider_svc.read_row(db, tid, "fmp").api_key_last4 == "1111"
+        assert provider_svc.read_row(db, tid, "finnhub").api_key_last4 == "2222"
+
+
+def test_created_by_corrupto_no_es_owner_y_se_adopta_auditado() -> None:
+    """A3 v3 (2): un created_by de otro tipo (metadata legacy corrupta) no
+    cuenta como owner: el primer escritor adopta el tenant y queda auditado."""
+    from sqlalchemy import select as sa_select
+
+    from app.api.routes.settings_providers import _require_settings_owner
+
+    init_db()
+    with SessionLocal() as db:
+        tenant = Tenant(external_id=f"corrupt-{uuid4()}", name="c", status="active")
+        tenant.metadata_ = {"created_by": 12345}
+        db.add(tenant)
+        db.flush()
+        tid = tenant.id
+        db.commit()
+    with SessionLocal() as db:
+        db.info["user_id"] = "nuevo-owner"
+        actor = _require_settings_owner(db, tid)
+        assert actor == "nuevo-owner"
+        row = db.get(Tenant, tid)
+        assert row.metadata_["created_by"] == "nuevo-owner"
+        events = db.scalars(
+            sa_select(AuditLog).where(AuditLog.action == "settings.provider.owner_bootstrap")
+        ).all()
+        assert len(events) == 1
+
+
+def test_recifrado_no_sube_key_version_y_guardar_si() -> None:
+    """A3 v3 (3): guardar incrementa key_version; el re-cifrado en caliente
+    por rotacion NO (misma clave, mismo significado)."""
+    from app.core.llm_settings_crypto import encrypt_api_key
+
+    init_db()
+    old_settings = _crypto_settings(llm_settings_encryption_key=OLD_ENC_KEY)
+    rotated = _crypto_settings(llm_settings_encryption_key_previous=OLD_ENC_KEY)
+    with SessionLocal() as db:
+        tenant = Tenant(external_id=f"kv-{uuid4()}", name="kv", status="active")
+        db.add(tenant)
+        db.flush()
+        tid = tenant.id
+        row = provider_svc.save_key(db, tid, "fmp", API_KEY, rotated)
+        assert row.key_version == 1
+        row.api_key_ciphertext = encrypt_api_key(API_KEY, old_settings)
+        db.flush()
+        provider_svc.stored_api_key(db, tid, "fmp", rotated)
+        db.flush()
+        assert row.key_version == 1  # re-cifrado: misma clave, sin bump
+        row = provider_svc.save_key(db, tid, "fmp", "clave-nueva-9999", rotated)
+        assert row.key_version == 2  # clave nueva: bump
+        db.commit()
+
+
+def test_adopcion_sobrevive_al_rollback_del_upsert(monkeypatch) -> None:
+    """A3 v3: si el upsert por IntegrityError hace rollback, la adopcion de
+    owner (confirmada antes) NO se descarta: nadie guarda una clave sin que
+    el sistema recuerde quien es el owner."""
+    from app.api.routes.settings_providers import _require_settings_owner
+
+    init_db()
+    with SessionLocal() as db:
+        tenant = Tenant(external_id=f"race-{uuid4()}", name="race", status="active")
+        db.add(tenant)
+        db.flush()
+        tid = tenant.id
+        db.commit()
+    with SessionLocal() as db:
+        db.info["user_id"] = "owner-race"
+        _require_settings_owner(db, tid)  # adopta y confirma
+    # El otro PUT gana la insercion (fila ya confirmada en su sesion).
+    with SessionLocal() as db2:
+        other = TenantProviderSettings(tenant_id=tid, provider_id="fmp")
+        other.api_key_ciphertext = encrypt_api_key("clave-ganadora-7777", _crypto_settings())
+        other.api_key_last4 = "7777"
+        other.key_version = 1
+        db2.add(other)
+        db2.commit()
+    with SessionLocal() as db:
+        real_read_row = provider_svc.read_row
+        calls = {"n": 0}
+
+        def stale_read_row(db2, t, p):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return None
+            return real_read_row(db2, t, p)
+
+        monkeypatch.setattr(provider_svc, "read_row", stale_read_row)
+        row = provider_svc.save_key(db, tid, "fmp", API_KEY, _crypto_settings())
+        assert row.api_key_last4 == API_KEY[-4:]
+        db.commit()
+    with SessionLocal() as db:
+        assert db.get(Tenant, tid).metadata_["created_by"] == "owner-race"
+        assert provider_svc.stored_api_key(db, tid, "fmp", _crypto_settings()) == API_KEY
