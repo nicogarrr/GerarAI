@@ -125,10 +125,14 @@ def parse_tool_calls(raw: Any) -> tuple[ToolCall, ...]:
                     f"provider returned invalid JSON in the arguments of tool {name!r}"
                 ) from exc
             if not isinstance(decoded, Mapping):
-                raise ProviderResponseError(f"provider returned non-object arguments for tool {name!r}")
+                raise ProviderResponseError(
+                    f"provider returned non-object arguments for tool {name!r}"
+                )
             arguments = dict(decoded)
         else:
-            raise ProviderResponseError(f"provider returned unsupported arguments for tool {name!r}")
+            raise ProviderResponseError(
+                f"provider returned unsupported arguments for tool {name!r}"
+            )
         identifier = item.get("id")
         calls.append(
             ToolCall(
@@ -223,7 +227,9 @@ class OpenAICompatibleProvider(LLMProvider):
         # no debe recibirlo.
         self._reasoning_effort = (reasoning_effort or "").strip() or None
         self._reasoning_effort_models = (
-            frozenset(model.strip() for model in reasoning_effort_models if model.strip())
+            frozenset(
+                model.strip() for model in reasoning_effort_models if model.strip()
+            )
             if reasoning_effort_models is not None
             else None
         )
@@ -295,7 +301,9 @@ class OpenAICompatibleProvider(LLMProvider):
         if key and self._response_cache is not None:
             await self._response_cache.evict(key)
 
-    async def _complete_with_fallback(self, request: LLMRequest, model: str) -> tuple[LLMResponse, bool]:
+    async def _complete_with_fallback(
+        self, request: LLMRequest, model: str
+    ) -> tuple[LLMResponse, bool]:
         """Respaldo tardio sin interrumpir una respuesta primaria aun valida."""
         fallback = self._fallback_model
         if fallback:
@@ -325,7 +333,9 @@ class OpenAICompatibleProvider(LLMProvider):
             else:
                 metadata["fallback_trigger"] = "primary_slow"
 
-            backup = asyncio.create_task(self._complete_traced(request, fallback, extra_metadata=metadata))
+            backup = asyncio.create_task(
+                self._complete_traced(request, fallback, extra_metadata=metadata)
+            )
             tasks.append(backup)
             pending = {backup} | ({primary} if not done else set())
             last_error: Exception | None = None
@@ -352,7 +362,10 @@ class OpenAICompatibleProvider(LLMProvider):
     def effective_reasoning_effort(self, request: LLMRequest, model: str) -> str | None:
         """Nivel de razonamiento que de verdad viaja en el sobre (None = no se envia)."""
         effort = request.reasoning_effort or self._reasoning_effort
-        if effort and (self._reasoning_effort_models is None or model in self._reasoning_effort_models):
+        if effort and (
+            self._reasoning_effort_models is None
+            or model in self._reasoning_effort_models
+        ):
             return effort
         return None
 
@@ -475,7 +488,8 @@ class OpenAICompatibleProvider(LLMProvider):
             # sobre fuera, contrato en el ultimo mensaje de usuario.
             response_format = request.response_format
             instruction = (
-                "Responde SOLO con un objeto JSON valido, sin texto fuera del JSON ni bloque de codigo."
+                "Responde SOLO con un objeto JSON valido, sin texto fuera del "
+                "JSON ni bloque de codigo."
             )
             if response_format.type == "json_schema" and response_format.schema:
                 instruction += " Debe cumplir este esquema JSON: " + json.dumps(
@@ -505,7 +519,9 @@ class OpenAICompatibleProvider(LLMProvider):
             # adaptador. Declararlas sin enviarlas era exactamente el defecto
             # que hacia falsa la configuracion.
             if TOOL_CALLING not in self.supported_capabilities:
-                raise ProviderRequestError(f"{self.name} adapter does not implement tool calling")
+                raise ProviderRequestError(
+                    f"{self.name} adapter does not implement tool calling"
+                )
             payload["tools"] = [tool.to_openai() for tool in request.tools]
             payload["tool_choice"] = self._tool_choice_payload(request)
         return payload
@@ -638,7 +654,9 @@ class OpenAICompatibleProvider(LLMProvider):
         prompt_details = usage_body.get("prompt_tokens_details") or {}
         prompt_details = prompt_details if isinstance(prompt_details, dict) else {}
         completion_details = usage_body.get("completion_tokens_details") or {}
-        completion_details = completion_details if isinstance(completion_details, dict) else {}
+        completion_details = (
+            completion_details if isinstance(completion_details, dict) else {}
+        )
         usage = Usage(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
@@ -648,7 +666,9 @@ class OpenAICompatibleProvider(LLMProvider):
         )
         finish_reason = choice.get("finish_reason") if isinstance(choice, dict) else None
         warnings = self._collect_warnings(body)
-        degraded = bool(warnings) or (finish_reason is not None and finish_reason not in CLEAN_FINISH_REASONS)
+        degraded = bool(warnings) or (
+            finish_reason is not None and finish_reason not in CLEAN_FINISH_REASONS
+        )
         return LLMResponse(
             message=Message(MessageRole.ASSISTANT, content),
             usage=usage,
@@ -676,13 +696,23 @@ class OpenAICompatibleProvider(LLMProvider):
             return ()
         known = [str(self._api_key or "")]
         known.extend(str(value) for value in self._extra_headers.values())
-        return tuple(redact_secrets(text, known)[:_WARNING_PREVIEW_CHARS] for text in raw[:5])
+        return tuple(
+            redact_secrets(text, known)[:_WARNING_PREVIEW_CHARS] for text in raw[:5]
+        )
 
     def __repr__(self) -> str:
-        return f"OpenAICompatibleProvider(provider_name={self.name!r}, base_url={self._base_url!r})"
+        return (
+            f"OpenAICompatibleProvider(provider_name={self.name!r}, "
+            f"base_url={self._base_url!r})"
+        )
 
 
-#: Cabecera de version de la Messages API de Anthropic (docs oficiales).
+#: Cabecera de version de la Messages API de Anthropic. "2026-10-21" es la
+#: version mas reciente publicada en la pagina oficial de versioning
+#: (platform.claude.com/docs/en/api/versioning, leida 2026-12-08), que la
+#: recomienda, y la que usa el ejemplo oficial de la Messages API
+#: (platform.claude.com/docs/en/api/messages-examples, leida 2026-12-08).
+#: OJO: desde esa version temperature/top_p/top_k devuelven 400 si se envian.
 ANTHROPIC_API_VERSION = "2026-10-21"
 
 #: Lo que el adaptador nativo de Anthropic REALMENTE hace: texto y salida
@@ -755,8 +785,9 @@ class AnthropicMessagesProvider(OpenAICompatibleProvider):
         }
         if system_parts:
             payload["system"] = "\n\n".join(system_parts)
-        if request.temperature is not None:
-            payload["temperature"] = request.temperature
+        # temperature/top_p/top_k NO se envian: desde la version 2026-10-21 la
+        # Messages API devuelve 400 si aparecen (docs oficiales de versioning).
+        # Un 400 silencioso seria peor que ignorar el parametro.
         return payload
 
     async def _complete(self, request: LLMRequest, model: str) -> LLMResponse:
@@ -764,9 +795,10 @@ class AnthropicMessagesProvider(OpenAICompatibleProvider):
         response = await self._post_json(
             f"{self._base_url}/messages",
             headers={
+                # Primero las extra (nunca pueden pisar la auth real).
+                **self._extra_headers,
                 "x-api-key": self._api_key,
                 "anthropic-version": ANTHROPIC_API_VERSION,
-                **self._extra_headers,
             },
             payload=payload,
         )

@@ -23,6 +23,7 @@ from app.core.llm_settings_crypto import (
     last4,
     needs_reencryption,
 )
+from app.llm.adapters import ANTHROPIC_API_VERSION
 from app.llm.egress_guard import (
     PUBLIC_ONLY_MESSAGE,
     NonPublicAddressError,
@@ -413,10 +414,19 @@ async def probe_connection(
     url = validate_base_url(provider, base_url)
     normalize_model(model)
     endpoint = models_endpoint(url)
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "User-Agent": "gerarai/1.0",
-    }
+    if provider == "anthropic":
+        # La API de Anthropic autentica con x-api-key + anthropic-version;
+        # un Bearer contra api.anthropic.com devuelve 401 con clave valida.
+        headers = {
+            "x-api-key": api_key,
+            "anthropic-version": ANTHROPIC_API_VERSION,
+            "User-Agent": "gerarai/1.0",
+        }
+    else:
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": "gerarai/1.0",
+        }
     try:
         async with _probe_client(provider) as client:
             response = await _bounded_get(client, endpoint, headers)

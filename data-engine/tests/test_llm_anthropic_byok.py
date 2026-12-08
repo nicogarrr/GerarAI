@@ -244,3 +244,116 @@ def test_factory_construye_adaptador_anthropic_para_tenant():
         provider = create_llm_provider(settings)
     assert isinstance(provider, AnthropicMessagesProvider)
     assert provider.billing_scope == "tenant"
+
+
+def test_max_tokens_del_sobre_se_topa_con_el_tope_del_proveedor():
+    client = _FakeClient(OK_BODY)
+    provider = _provider(client, max_output_tokens=100)
+    _complete(provider, _request([Message("user", "Hola")], max_tokens=999999))
+    assert client.calls[0]["payload"]["max_tokens"] == 100
+
+
+def test_temperatura_nunca_viaja_en_el_sobre():
+    # Desde anthropic-version 2026-10-21 la Messages API devuelve 400 si
+    # aparecen temperature/top_p/top_k (docs oficiales de versioning): el
+    # adaptador nunca los envia, aunque el llamador los pida.
+    client = _FakeClient(OK_BODY)
+    provider = _provider(client)
+    _complete(provider, _request([Message("user", "Hola")], temperature=0.3))
+    payload = client.calls[0]["payload"]
+    assert "temperature" not in payload
+    assert "top_p" not in payload
+    assert "top_k" not in payload
+
+
+def test_extra_headers_nunca_pisan_la_auth_real():
+    client = _FakeClient(OK_BODY)
+    provider = _provider(
+        client,
+        extra_headers={"x-api-key": "sk-ant-falsa", "anthropic-version": "1999-01-01"},
+    )
+    _complete(provider, _request([Message("user", "Hola")]))
+    headers = client.calls[0]["headers"]
+    assert headers["x-api-key"] == "sk-ant-tenant-key"
+    assert headers["anthropic-version"] == ANTHROPIC_API_VERSION
+
+
+def test_usage_recoge_tokens_de_cache_de_anthropic():
+    body = dict(OK_BODY)
+    body["usage"] = {
+        "input_tokens": 10,
+        "output_tokens": 4,
+        "cache_creation_input_tokens": 7,
+        "cache_read_input_tokens": 3,
+    }
+    client = _FakeClient(body)
+    response = _complete(_provider(client), _request([Message("user", "Hola")]))
+    assert response.usage.cache_write_tokens == 7
+    assert response.usage.cache_read_tokens == 3
+
+
+def test_log_de_error_http_incluye_el_modelo_y_nunca_la_clave(caplog):
+    import logging
+
+    class _ErrResponse:
+        status_code = 400
+        text = '{"error": {"message": "bad request"}}'
+
+        def json(self):
+            return {"error": {"message": "bad request"}}
+
+    class _ErrClient:
+        async def post(self, url, *, headers=None, json=None, timeout=None, **kw):  # noqa: A002
+            return _ErrResponse()
+
+    provider = _provider(_ErrClient())
+    with caplog.at_level(logging.WARNING, logger="app.llm.base"):
+        with pytest.raises(Exception):
+            _complete(provider, _request([Message("user", "Hola")]))
+    messages = [record.getMessage() for record in caplog.records]
+    assert any("claude-haiku-5-5" in m and "HTTP 400" in m for m in messages)
+    assert all("sk-ant-tenant-key" not in m for m in messages)
+
+
+def test_factory_construye_adaptador_anthropic_con_cache_de_respuestas():
+    from app.core.config import Settings
+    from app.llm.factory import create_llm_provider
+    from app.llm.tenant_config import TenantLLMConfig, tenant_llm_config_scope
+
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        research_auth_secret="local-fallback-secret-with-at-least-32-bytes",
+    )
+    config = TenantLLMConfig(
+        provider="anthropic",
+        base_url="https://api.anthropic.com/v1",
+        model="claude-haiku-5-5",
+        api_key="sk-ant-tenant-key",
+        api_key_last4="key",
+    )
+    with tenant_llm_config_scope(config):
+        provider = create_llm_provider(settings)
+    assert isinstance(provider, AnthropicMessagesProvider)
+    assert provider._response_cache is not None
+
+
+def test_cache_compartida_aisla_tenants_por_comportamiento():
+    from app.llm.response_cache import LLMResponseCache
+    from tests.test_response_cache import FakeRedis
+
+    redis = FakeRedis()
+    cache = LLMResponseCache(namespace="test-aislamiento", redis_factory=lambda: redis)
+    client_a = _FakeClient(OK_BODY)
+    provider_a = _provider(client_a, api_key="sk-ant-tenant-A", response_cache=cache)
+    _complete(provider_a, _request([Message("user", "Hola")], metadata={"tenant_id": "tenant-A"}))
+    assert len(client_a.calls) == 1
+    # Mismo tenant y mismo sobre: se sirve de la cache, sin segunda llamada.
+    _complete(provider_a, _request([Message("user", "Hola")], metadata={"tenant_id": "tenant-A"}))
+    assert len(client_a.calls) == 1
+    # Otro tenant con la MISMA cache y el MISMO sobre: nunca recibe la
+    # respuesta pagada por el primero; hace su propia llamada.
+    client_b = _FakeClient(OK_BODY)
+    provider_b = _provider(client_b, api_key="sk-ant-tenant-B", response_cache=cache)
+    _complete(provider_b, _request([Message("user", "Hola")], metadata={"tenant_id": "tenant-B"}))
+    assert len(client_b.calls) == 1
