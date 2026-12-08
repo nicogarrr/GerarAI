@@ -156,6 +156,7 @@ describe('TaxAssistant', () => {
       const box = screen.getByTestId('guide-720');
       expect(Array.from(box.querySelectorAll('li')).map((li) => li.getAttribute('data-point'))).toEqual(['deadline']);
       expect(box.querySelectorAll('a')).toHaveLength(0);
+      expect(box.textContent).not.toContain('guide720.sources');
       expect(box.textContent).not.toContain('guide720.window');
       expect(box.textContent).not.toContain('guide720.categories');
     });
