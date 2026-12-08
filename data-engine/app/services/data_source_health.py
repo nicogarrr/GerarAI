@@ -218,6 +218,11 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "bls": DataSourceStatus(
+                name="BLS (Public Data API)",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "worldbank": DataSourceStatus(
                 name="World Development Indicators (Banco Mundial)",
                 is_primary=True,

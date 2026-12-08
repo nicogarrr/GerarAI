@@ -336,6 +336,12 @@
     "oecdUnit": "% of the labour force",
     "oecdUnavailable": "No OECD data right now. No figure is shown.",
     "oecdNoValue": "The OECD does not publish this data right now. No figure is shown.",
-    "oecdStale": "Stale data: the latest published data is for {period}."
+    "oecdStale": "Stale data: the latest published data is for {period}.",
+    "blsTitle": "US: unemployment, jobs and prices (BLS)",
+    "blsNote": "Unemployment rate, nonfarm payrolls and consumer price index published by the US Bureau of Labor Statistics, with the decimals it publishes. If a figure is missing or the data is out of date, we say so and do not fill it in.",
+    "blsSource": "Source: U.S. Bureau of Labor Statistics (BLS)",
+    "blsPeriod": "Data for {period}",
+    "blsUnavailable": "No BLS data right now. No figure is shown.",
+    "blsNoValue": "The BLS does not publish this figure right now. No figure is shown."
   }
 }

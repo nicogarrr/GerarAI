@@ -12,6 +12,7 @@ from app.core.local_date import local_today
 from app.core.ui_errors import ui_error
 from app.services import (
     bea_macro_service,
+    bls_macro_service,
     census_macro_service,
     cot_macro_service,
     ecb_macro_service,
@@ -86,6 +87,12 @@ async def sofr_indicators() -> dict:
 async def oecd_indicators() -> dict:
     """Tasa de paro armonizada de la OCDE con fuente, mes y cita exigida; N/D con aviso."""
     return await oecd_macro_service.get_oecd_indicators()
+
+
+@router.get("/bls")
+async def bls_indicators() -> dict:
+    """Paro, empleo no agrícola e índice CPI de EE. UU. (BLS) con fuente, mes y fecha de consulta; N/D con aviso."""
+    return await bls_macro_service.get_bls_indicators()
 
 
 @router.get("/worldbank")
