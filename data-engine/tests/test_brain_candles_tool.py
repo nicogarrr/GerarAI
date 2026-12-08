@@ -472,3 +472,41 @@ def test_snapshot_recorta_a_las_ultimas_60_barras(db, monkeypatch):
     assert len(mark.metadata_["bars"]) == 60
     assert mark.metadata_["bars"][0] == many[10]  # las ÚLTIMAS 60, no las primeras
     assert mark.metadata_["bars"][-1] == many[-1]
+
+
+def test_fmt_bar_etiquetas_en_ingles():
+    line = candles._fmt_bar(BARS[0], True)
+    assert " O " in line and " H " in line and " L " in line and " C " in line
+    assert "Máx" not in line and "Mín" not in line and " A " not in line
+    es = candles._fmt_bar(BARS[0], False)
+    assert "Máx" in es and "Mín" in es
+
+
+def test_wiring_excepcion_hace_rollback_con_sesion_sucia(db, monkeypatch):
+    """A4: la sesión llega sucia; el except del wiring debe llamar a
+    db.rollback() (pin) y el chat sigue sin arrastrar lo pendiente."""
+
+    def roto(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(candles, "answer_candles_question", roto)
+    rollbacks = []
+    original_rollback = db.rollback
+    monkeypatch.setattr(db, "rollback", lambda: (rollbacks.append(1), original_rollback()))
+    db.add(
+        Company(
+            ticker="DIRTY",
+            name="Dirty Co",
+            exchange="NASDAQ",
+            currency="USD",
+            company_type="operating",
+            valuation_model="unassigned",
+        )
+    )
+    response = asyncio.run(
+        ChatService(_LLMCaido()).answer(db, "¿cómo son las velas de ASTS?", "portfolio", None, use_jev=False)
+    )
+    assert response is not None
+    assert rollbacks, "el wiring no hizo rollback"
+    assert db.query(Company).filter_by(ticker="DIRTY").count() == 0
+    assert db.query(Company).filter_by(ticker="ASTS").count() == 1

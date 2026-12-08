@@ -496,7 +496,7 @@ def test_serie_plana_da_neutral_y_no_alcista(db):
     response = answer_technical_question(db, NICO_QUESTION)
     assert response is not None
     assert (
-        "Veredicto técnico: **neutral**, nota 5,0/10 (4 de 6 señales medidas). Confianza: media."
+        "Veredicto técnico: **neutral**, nota 5,0/10 (4 de 6 señales medidas). Confianza: baja."
         in response.answer
     )
     assert "**alcista**" not in response.answer
@@ -516,7 +516,10 @@ def test_bordes_del_veredicto():
     snap_alto = _snapshot_para_veredicto(rango=(110.0, 10.0))
     assert _technical_score(snap_alto)[0] == 1  # 100 sobre 10..110 = 0.9
     snap_bajo = _snapshot_para_veredicto(rango=(1000.0, 90.9090909090909))
-    assert _technical_score(snap_bajo)[0] == -1  # 100 sobre 90.909... = 0.1
+    assert _technical_score(snap_bajo)[0] == -1  # 100 sobre 90.909... = 0.01
+    # Borde inferior EXACTO: posición == 0.1 resta (<=); un "<" mutado la dejaría en 0.
+    snap_borde = _snapshot_para_veredicto(rango=(1000.0, 0.0))
+    assert _technical_score(snap_borde)[0] == -1  # 100 sobre 0..1000 = 0.1 exacto
     snap_medio = _snapshot_para_veredicto(rango=(150.0, 50.0))
     assert _technical_score(snap_medio)[0] == 0
     # Rango plano (high == low) no cuenta como señal medida.
@@ -537,3 +540,18 @@ def test_bordes_del_veredicto():
     # MACD con histograma None no cuenta como medida.
     snap_sin_macd = _snapshot_para_veredicto(macd_hist=None)
     assert _technical_score(snap_sin_macd)[1] == 0
+    # Neutral por votos mezclados (no todos a 0): la confianza sigue la cobertura.
+    snap_mix = _snapshot_para_veredicto(
+        sma={20: 99.0, 50: 101.0}, rsi=60.0, macd_hist=-1.0, rango=(150.0, 50.0)
+    )
+    puntos, medidas, votos = _technical_score(snap_mix)
+    assert puntos == 0 and medidas == 5 and votos == 4
+    assert "Confianza: alta" in _verdict_line(snap_mix, False)
+    # Cada señal no nula se cuenta también sola (MACD positivo, RSI bajo).
+    assert _technical_score(_snapshot_para_veredicto(macd_hist=1.0))[2] == 1
+    assert _technical_score(_snapshot_para_veredicto(rsi=40.0))[2] == 1
+    # Todo lo medido a 0 (serie plana): confianza baja aunque haya 5 señales.
+    snap_ceros = _snapshot_para_veredicto(sma={20: 100.0, 50: 100.0, 200: 100.0}, rsi=50.0, macd_hist=0.0)
+    puntos, medidas, votos = _technical_score(snap_ceros)
+    assert puntos == 0 and medidas == 5 and votos == 0
+    assert "Confianza: baja" in _verdict_line(snap_ceros, False)

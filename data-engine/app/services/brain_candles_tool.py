@@ -147,6 +147,8 @@ def _patterns(bars: list[dict]) -> list[tuple[str, str]]:
 def _fmt_bar(bar: dict, english: bool) -> str:
     o, h, l, c = (Decimal(bar[k]) for k in ("o", "h", "l", "c"))
     direction = "▲" if c > o else "▼" if c < o else "="
+    if english:
+        return f"{bar['d']} {direction} O {_number(o)} · H {_number(h)} · L {_number(l)} · C {_number(c)}"
     return f"{bar['d']} {direction} A {_number(o)} · Máx {_number(h)} · Mín {_number(l)} · C {_number(c)}"
 
 

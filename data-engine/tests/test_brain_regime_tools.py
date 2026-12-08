@@ -325,3 +325,41 @@ def test_ticker_en_minuscula_no_lo_coge(db):
     )
     db.commit()
     assert answer_regime_question(db, "¿cómo está el mercado para asts?") is None
+
+
+def test_palabra_fiscal_hacienda_no_la_coge(db):
+    for frase in (
+        "mi régimen de cara a hacienda",
+        "¿cómo tributa el mercado en hacienda?",
+        "régimen de retenciones de hacienda",
+        # «hacienda» es la única guardia: mercado + palabra de estado.
+        "¿cómo está el mercado de cara a hacienda?",
+    ):
+        assert answer_regime_question(db, frase) is None, frase
+
+
+def test_otros_mercados_oro_petroleo_sectores_no_los_coge(db):
+    for frase in (
+        "¿Cómo está el mercado del oro?",
+        "¿Cómo está el mercado del petróleo?",
+        "¿Cómo está el mercado del crudo?",
+        "¿Cómo está el mercado por sectores?",
+        "how is the gold market doing?",
+        "how is the oil market doing?",
+    ):
+        assert answer_regime_question(db, frase) is None, frase
+
+
+def test_siglas_de_zona_no_son_tickers_en_ruta_ambigua(db):
+    # US/EU/UK son stopwords de zona, no tickers: la ruta ambigua enruta.
+    assert answer_regime_question(db, "¿cómo está el mercado US en general?") is not None
+    assert answer_regime_question(db, "¿cómo va el mercado EU?") is not None
+
+
+def test_riesgo_a_secas_no_enruta(db):
+    # «Riesgo» sin apetito/aversión ni risk-on/off no es pregunta de régimen.
+    assert answer_regime_question(db, "¿cuánto riesgo tiene el mercado?") is None
+
+
+def test_apetito_aversion_riesgo_enruta(db):
+    assert answer_regime_question(db, "¿hay apetito por el riesgo o aversión al riesgo?") is not None

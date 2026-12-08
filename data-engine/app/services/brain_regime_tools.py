@@ -20,7 +20,8 @@ Veracidad:
   concepto («¿qué es un régimen?»), es fiscal («mi régimen fiscal»,
   «régimen de retenciones», «tax regime for dividends» — «régimen» a
   secas nunca basta: exige contexto de mercado), es de otro mercado
-  (inmobiliario, laboral, cripto, bonos, europeo...), nombra una
+  (inmobiliario, laboral, cripto, bonos, europeo, oro, petróleo,
+  sectores...), nombra una
   compañía del catálogo o trae un token tipo ticker en la ruta ambigua
   («mercado de ASTS cómo va»), devuelve ``None`` y la pregunta sigue su
   ruta normal.
@@ -73,6 +74,7 @@ _OTHER_MARKET_RE = re.compile(
     r"(?i)\b(?:inmobiliari\w*|laboral|cripto\w*|crypt\w*|bonos?|bonds?|renta\s+fija|"
     r"europe[oa]s?|european|espa[ñn]ol\w*|spanish|emergente\w*|emerging|"
     r"forex|divisas?|materias\s+primas|commodit\w+|"
+    r"oro|gold|petr[oó]leo|crudo|brent|wti|oil|sector(?:es)?|sectorial(?:es)?|"
     r"real\s+estate|housing|job\s+market|labor\s+market)\b"
 )
 # Un token tipo ticker en la ruta ambigua («mercado de ASTS cómo va») es
