@@ -10,6 +10,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import { getParticipationFilings } from '@/lib/actions/research.actions';
 import { ParticipationFilingsPanel } from '@/components/research/ParticipationFilingsPanel';
 import { FactTable } from '@/components/research/FactsPanels';
+import { ConsensusWarningNotice } from '@/components/research/ConsensusWarningNotice';
 import { DecisionDefensibilityPanel, type DefensibilityThesis } from '@/components/research/DecisionDefensibilityPanel';
 import { ThesisSummary } from '@/components/research/ThesisSummary';
 import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
@@ -1529,6 +1530,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           ticker={ticker}
           version={data.historyDetail.history.filter((entry) => entry.status === 'published').reduce<number | null>((a, entry) => (a === null ? entry.version : Math.max(a, entry.version)), null)}
         />
+        {data.thesis ? (
+          <ConsensusWarningNotice currency={company.currency} valuationBasis={data.thesis.valuation_basis} />
+        ) : null}
         {data.thesis ? (
           <DecisionDefensibilityPanel
             claimsCount={data.claims.length}

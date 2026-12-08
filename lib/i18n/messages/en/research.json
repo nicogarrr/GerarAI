@@ -2792,5 +2792,12 @@
   },
   "fichaDoctrineTitle": "What the doctrine says about {{ticker}}",
   "fichaDoctrineEmpty": "No approved principles about {{ticker}} in the library.",
-  "fichaAskLibraryTicker": "Ask the library about {{ticker}}"
+  "fichaAskLibraryTicker": "Ask the library about {{ticker}}",
+  "consensusWarning": {
+    "title": "Analysts see a very different value",
+    "above": "Our value per share ({ours}) is {gap} higher than the analyst average ({consensus}).",
+    "below": "Our value per share ({ours}) is {gap} lower than the analyst average ({consensus}).",
+    "range": "It falls outside the analysts' price target range: {low} to {high}.",
+    "caution": "We could not explain that gap with the analysts' data. Read the figure with caution. The thesis stays published and we have not changed the value."
+  }
 }
