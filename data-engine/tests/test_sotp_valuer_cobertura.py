@@ -475,8 +475,8 @@ def test_companies_house_tool_guardas(db, monkeypatch):
     _company(db, "UKHOLD")
     calls = {}
 
-    def fake_collect(name, hints, people=None):
-        calls["collect"] = (name, list(hints), people)
+    def fake_collect(name, hints, people=None, db=None, tenant=None):
+        calls["collect"] = (name, list(hints), people, tenant)
         return {"members": []}
 
     monkeypatch.setattr(ch, "collect_group_accounts", fake_collect)
@@ -485,6 +485,8 @@ def test_companies_house_tool_guardas(db, monkeypatch):
     monkeypatch.setattr(ch, "queue_scanned_reads", lambda result, ticker: calls.setdefault("queued", ticker))
     out = tool.fn(RunContext(tenant_id=T1, ticker="UKHOLD"))
     assert out == [] and calls["collect"][0] == "UKHOLD Inc" and calls["queued"] == "UKHOLD"
+    # BYOK 6b: el tenant llega a collect_group_accounts para resolver su clave.
+    assert calls["collect"][3] == T1
 
 
 # ---------------------------------------------------------------- corrida del valorador

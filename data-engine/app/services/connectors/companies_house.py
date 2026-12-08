@@ -92,6 +92,10 @@ class _RateWindow:
 
 _WINDOW = _RateWindow()
 
+# Ventanas de cuota por namespace de clave de tenant (BYOK). Los namespaces
+# llevan hash irreversible de la clave, nunca la clave.
+_WINDOWS_BY_NAMESPACE: dict[str, _RateWindow] = {}
+
 
 class CompaniesHouseClient:
     """Cliente asincrono. ``client`` es inyectable (los tests pasan un MockTransport)."""
@@ -213,6 +217,29 @@ class CompaniesHouseClient:
         return resp.content
 
 
+def client_for_tenant(db: Any, tenant_id: int | None, **kwargs: Any) -> CompaniesHouseClient | None:
+    """Cliente con la clave del tenant (BYOK pieza 6b) o la global.
+
+    Con clave de tenant guardada en tenant_provider_settings, el cliente usa
+    ESA clave y una ventana de cuota PROPIA (la cuota de 600 peticiones / 5
+    min de la clave del tenant no se mezcla con la de la plataforma ni con
+    la de otros tenants). Sin clave de tenant, el cliente global de siempre
+    con la ventana compartida: comportamiento identico al anterior.
+    """
+    from app.core.config import get_settings
+    from app.services.tenant_provider_settings_service import (
+        resolve_provider_key,
+        tenant_key_namespace,
+    )
+
+    key, namespace = resolve_provider_key(db, tenant_id, "companies_house", get_settings())
+    if key is None:
+        return client_from_settings(**kwargs)
+    # Ventana por namespace: la cuota de una clave nunca se comparte.
+    window = _WINDOWS_BY_NAMESPACE.setdefault(namespace, _RateWindow())
+    return CompaniesHouseClient(key, window=window, **kwargs)
+
+
 def client_from_settings(**kwargs: Any) -> CompaniesHouseClient | None:
     """Cliente con la clave de los ajustes, o None si la funcion esta apagada (clave vacia)."""
     from app.core.config import get_settings
@@ -223,6 +250,7 @@ def client_from_settings(**kwargs: Any) -> CompaniesHouseClient | None:
 
 __all__ = [
     "API_BASE_URL",
+    "client_for_tenant",
     "CompaniesHouseBudgetExceeded",
     "CompaniesHouseClient",
     "CompaniesHouseError",

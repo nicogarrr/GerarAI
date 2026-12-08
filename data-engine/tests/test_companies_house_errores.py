@@ -84,7 +84,7 @@ def test_group_accounts_cuentas_caidas_es_partial_y_conserva_lo_hecho():
 def test_collect_group_accounts_cache_hit_no_llama_al_cliente(monkeypatch):
     """Un resultado fresco en cache se devuelve tal cual, sin tocar la API."""
     nombre = ev.normalize_name("Acme Holdings Ltd")
-    key = (nombre, (), ())
+    key = ("platform", nombre, (), ())
     cacheado = {"status": "ok", "reason": "ok", "members": [],
                 "requests_used": 7, "unverified": []}
     monkeypatch.setitem(ev._CACHE, key, (time.monotonic(), cacheado))
