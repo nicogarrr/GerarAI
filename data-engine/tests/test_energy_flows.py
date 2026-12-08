@@ -68,7 +68,7 @@ def test_outage_no_fabricated_data_or_secret(monkeypatch):
     def fail():
         raise RuntimeError("private secret must never reach payload")
 
-    monkeypatch.setattr(energy_flows, "load_revenue", fail)
+    monkeypatch.setattr(energy_flows, "load_revenue", lambda *a, **k: fail())
     payload = energy_flows.build_energy_flow(FLOW_THEMES["utilities"])
     assert payload["spenders"] == []
     assert payload["suppliers"] == []
@@ -77,7 +77,9 @@ def test_outage_no_fabricated_data_or_secret(monkeypatch):
 
 
 def test_success_no_company_allocation(monkeypatch):
-    monkeypatch.setattr(energy_flows, "load_revenue", lambda: energy_flows.parse_retail_revenue(rows()))
+    monkeypatch.setattr(
+        energy_flows, "load_revenue", lambda *a, **k: energy_flows.parse_retail_revenue(rows())
+    )
     payload = energy_flows.build_energy_flow(FLOW_THEMES["utilities"])
     assert payload["spenders_total"]["amount"] == payload["destinations"][0]["amount"]
     assert payload["suppliers"][0]["ticker"] is None

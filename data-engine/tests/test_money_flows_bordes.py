@@ -289,5 +289,14 @@ def test_build_theme_payload_delega_en_energy_flows(monkeypatch):
 
     tema = next(t for t in money_flows.FLOW_THEMES.values() if t.destinations_live == "eia_retail_revenue")
     centinela = {"ok": True}
-    monkeypatch.setattr(energy_flows, "build_energy_flow", lambda theme: centinela)
-    assert money_flows.build_theme_payload(None, tema, None) is centinela
+    recibidos = []
+
+    def fake_build(theme, db=None, tenant=None):
+        recibidos.append((theme, db, tenant))
+        return centinela
+
+    db_centinela = object()
+    monkeypatch.setattr(energy_flows, "build_energy_flow", fake_build)
+    assert money_flows.build_theme_payload(db_centinela, tema, 7) is centinela
+    # La delegacion pasa db y tenant para que EIA resuelva la clave BYOK.
+    assert recibidos == [(tema, db_centinela, 7)]
