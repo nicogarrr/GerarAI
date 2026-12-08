@@ -51,3 +51,20 @@ def test_log_de_fallo_search_no_filtra_el_token(caplog):
     assert TOKEN not in salida
     assert "finnhub.io" not in salida
     assert "HTTPStatusError" in salida
+
+
+def test_log_de_fallo_backfill_no_filtra_el_token(caplog):
+    """Hermana del anterior: el backfill de perfiles logueaba el exc crudo."""
+    from app.services.finnhub_profile_backfill import FinnhubProfileBackfill
+
+    class _Pacer:
+        def wait_sync(self):
+            return None
+
+    backfill = FinnhubProfileBackfill(settings=_Settings(), client=_ClientQueFalla(), pacer=_Pacer())
+    with caplog.at_level(logging.WARNING, logger="app.services.finnhub_profile_backfill"):
+        assert backfill._get("https://finnhub.io/api/v1/stock/profile2", "AAPL") is None
+    salida = "\n".join(record.getMessage() for record in caplog.records)
+    assert TOKEN not in salida
+    assert "token=" not in salida
+    assert "HTTPStatusError" in salida

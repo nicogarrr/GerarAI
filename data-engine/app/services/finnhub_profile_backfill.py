@@ -109,7 +109,9 @@ class FinnhubProfileBackfill:
             if resp.status_code == 200:
                 return resp.json()
         except httpx.HTTPError as exc:
-            logger.warning("Finnhub %s fallo para %s: %s", url, ticker, exc)
+            # Nunca el exc crudo: str(exc) de un HTTPStatusError lleva la URL
+            # completa, token de Finnhub incluido (mismo patron que ibkr.py).
+            logger.warning("Finnhub %s fallo para %s: %s", url, ticker, type(exc).__name__)
         return None
 
     def _recently_checked(self, db, company_ids: list[int], since: datetime) -> set[int]:
