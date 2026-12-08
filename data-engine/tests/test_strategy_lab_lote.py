@@ -419,6 +419,38 @@ class TestCausalidadDifiereVeredictos:
         assert out["candidatas"][0]["estado"] == "ok"
 
 
+def _lcg(seed_r, n=N):
+    out = []
+    x = seed_r
+    for i in range(n):
+        x = (1103515245 * x + 12345) % (2**31)
+        out.append((x / 2**31 - 0.5) * 0.02)
+    return out
+
+
+def _f_stream(stream):
+    def f(fechas, precios, tipos, a, b):
+        return [stream[t] for t in range(a, b)]
+    return f
+
+
+class TestPboSeedSePropaga:
+    CANDS = [l.Candidata("a", _f_stream(_lcg(13)), warmup=1),
+             l.Candidata("b", _f_stream(_lcg(990)), warmup=100),
+             l.Candidata("c", _f_stream(_lcg(1967)), warmup=200)]
+
+    def test_pbo_del_lote_usa_la_seed_pedida(self):
+        # Si run_lote dejara de pasar seed=seed a pbo_cscv, el valor con seed=5 seria el de seed=0.
+        from app.services.strategy_lab_pbo import pbo_cscv
+        fin = FIN
+        comun = {cd.nombre: cd.funcion(FECHAS, PRECIOS, None, cd.warmup, fin)[200 - cd.warmup:]
+                 for cd in self.CANDS}
+        for seed, esperado in ((0, 0.4093333333333333), (5, 0.4003333333333333)):
+            out = l.run_lote(self.CANDS, FECHAS, PRECIOS, seed=seed)
+            assert out["pbo"]["pbo"] == pytest.approx(esperado)
+            assert out["pbo"]["pbo"] == pbo_cscv(comun, seed=seed)["pbo"]
+
+
 class TestHoldoutParametrico:
     def test_holdout_cambia_fin_exploracion(self):
         c = [l.Candidata("p", f_precio("S0"), warmup=1)]
