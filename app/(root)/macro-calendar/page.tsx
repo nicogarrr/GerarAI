@@ -6,6 +6,7 @@ import { CensusSection } from '@/components/calendar/CensusIndicators';
 import { OecdSection } from '@/components/calendar/OecdIndicators';
 import { SofrSection } from '@/components/calendar/SofrIndicators';
 import { TreasurySection } from '@/components/calendar/TreasuryIndicators';
+import { BlsSection } from '@/components/calendar/BlsIndicators';
 import { WorldBankSection } from '@/components/calendar/WorldBankIndicators';
 import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
@@ -17,6 +18,7 @@ import {
     getSofrIndicators,
     getTreasuryIndicators,
     getOecdIndicators,
+    getBlsIndicators,
     getWorldBankIndicators,
     getCotIndicators,
     getEcbIndicators,
@@ -27,6 +29,7 @@ import {
     type CensusIndicatorsResult,
     type SofrIndicatorsResult,
     type OecdIndicatorsResult,
+    type BlsIndicatorsResult,
     type WorldBankIndicatorsResult,
     type TreasuryIndicatorsResult,
     type CotIndicatorsResult,
@@ -93,9 +96,10 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let sofr: SofrIndicatorsResult | null = null;
     let worldbank: WorldBankIndicatorsResult | null = null;
     let oecd: OecdIndicatorsResult | null = null;
+    let bls: BlsIndicatorsResult | null = null;
     try {
         // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr, worldbank, oecd] = await Promise.all([
+        [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr, worldbank, oecd, bls] = await Promise.all([
             getMacroEvents(macroPage),
             getEightKDigest(k8Page),
             getEurostatIndicators().catch(() => null),
@@ -107,6 +111,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             getSofrIndicators().catch(() => null),
             getWorldBankIndicators().catch(() => null),
             getOecdIndicators().catch(() => null),
+            getBlsIndicators().catch(() => null),
         ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
@@ -216,6 +221,17 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 data={oecd}
                 ti={ti}
                 formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 6 })}
+            />
+
+            <BlsSection
+                data={bls}
+                ti={ti}
+                formatValue={(id, value) =>
+                    f.formatNumber(value, id === 'bls_empleo'
+                        ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
+                        : id === 'bls_cpi'
+                            ? { minimumFractionDigits: 3, maximumFractionDigits: 3 }
+                            : { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
             />
 
             <section aria-labelledby="k8-title">

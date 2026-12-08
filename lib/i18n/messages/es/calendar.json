@@ -336,6 +336,12 @@
     "oecdUnit": "% de la población activa",
     "oecdUnavailable": "Sin datos de la OCDE ahora mismo. No se muestra ninguna cifra.",
     "oecdNoValue": "La OCDE no publica este dato ahora mismo. No se muestra ninguna cifra.",
-    "oecdStale": "Dato desfasado: el último dato publicado es de {period}."
+    "oecdStale": "Dato desfasado: el último dato publicado es de {period}.",
+    "blsTitle": "EE. UU.: paro, empleo y precios (BLS)",
+    "blsNote": "Tasa de paro, empleo no agrícola e índice de precios al consumo publicados por el Bureau of Labor Statistics de EE. UU., con los decimales que publica. Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "blsSource": "Fuente: U.S. Bureau of Labor Statistics (BLS)",
+    "blsPeriod": "Dato de {period}",
+    "blsUnavailable": "Sin datos del BLS ahora mismo. No se muestra ninguna cifra.",
+    "blsNoValue": "El BLS no publica este dato ahora mismo. No se muestra ninguna cifra."
   }
 }

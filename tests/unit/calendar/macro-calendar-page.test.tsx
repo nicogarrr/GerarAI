@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n/t';
 // La página es un server component traducido con getT(): lib/i18n/server lee
 // la cookie de locale vía next/headers; sin cookie el locale es «es».
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
@@ -20,6 +21,7 @@ const getTreasuryIndicators = vi.fn();
 const getSofrIndicators = vi.fn();
 const getWorldBankIndicators = vi.fn();
 const getOecdIndicators = vi.fn();
+const getBlsIndicators = vi.fn();
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
@@ -32,6 +34,7 @@ vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getSofrIndicators: (...a: unknown[]) => getSofrIndicators(...a),
     getWorldBankIndicators: (...a: unknown[]) => getWorldBankIndicators(...a),
     getOecdIndicators: (...a: unknown[]) => getOecdIndicators(...a),
+    getBlsIndicators: (...a: unknown[]) => getBlsIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -71,6 +74,8 @@ beforeEach(() => {
     getSofrIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', aviso_dtcc: '', indicators: [] });
     getWorldBankIndicators.mockReset();
     getWorldBankIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
+    getBlsIndicators.mockReset();
+    getBlsIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
     getOecdIndicators.mockReset();
     getOecdIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
@@ -207,5 +212,27 @@ describe('página de calendario macro y 8-K', () => {
         expect(container.textContent).toContain('2,6347 %');
         expect(container.textContent).toContain('mostrados con hasta 4 decimales');
         expect(container.textContent).not.toContain('tal como los publica el BCE');
+    });
+
+    it('BLS: decimales publicados por serie (paro 1, empleo 0, CPI 3) y fecha de consulta visible', async () => {
+        const mk = (id: string, valor: number) => ({
+            id, nombre: id, unidad: 'u', fuente: 'BLS', fuente_url: 'https://data.bls.gov/x', territorio: 'Estados Unidos',
+            actualizado: '2026-11', valor, periodo: '2026-11', periodo_texto: 'noviembre de 2026', estado: 'ok', aviso: null,
+        });
+        getBlsIndicators.mockResolvedValue({
+            status: 'ok', atribucion: 'consultados el 8 de diciembre de 2026',
+            indicators: [mk('bls_paro', 4), mk('bls_empleo', 159209), mk('bls_cpi', 337.511)],
+        });
+        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        expect(container.textContent).toContain('4,0');
+        expect(container.textContent).toContain('159.209');
+        expect(container.textContent).toContain('337,511');
+        expect(container.textContent).toContain('consultados el 8 de diciembre de 2026');
+    });
+
+    it('BLS caido no tumba la pagina', async () => {
+        getBlsIndicators.mockRejectedValue(new Error('boom'));
+        render(await MacroCalendarPage({ searchParams: params() }));
+        expect(screen.getByText(t('calendar.macro.blsUnavailable'))).toBeInTheDocument();
     });
 });

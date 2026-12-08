@@ -338,3 +338,31 @@ export async function getOecdIndicators(): Promise<OecdIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<OecdIndicatorsResult>('/api/macro-calendar/oecd');
 }
+
+export type BlsIndicator = {
+    id: string;
+    nombre: string;
+    unidad: string;
+    fuente: string;
+    fuente_url: string;
+    territorio: string | null;
+    actualizado: string | null;
+    valor: number | null;
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type BlsIndicatorsResult = {
+    status: 'ok' | 'partial' | 'desfasado' | 'unavailable';
+    /** Fecha de consulta y descargo exigidos por los términos del BLS. */
+    atribucion: string;
+    indicators: BlsIndicator[];
+};
+
+/** GET /api/macro-calendar/bls: paro, empleo no agrícola e índice CPI de EE. UU. (BLS). */
+export async function getBlsIndicators(): Promise<BlsIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<BlsIndicatorsResult>('/api/macro-calendar/bls');
+}
