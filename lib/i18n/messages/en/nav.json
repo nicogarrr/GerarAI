@@ -43,7 +43,8 @@
     "ayuda": "Help",
     "export": "Export",
     "moderacion": "Moderation",
-    "trackRecord": "How we did"
+    "trackRecord": "How we did",
+    "cripto": "Crypto"
   },
   "descriptions": {
     "screener": "Explore companies by sector and see gainers, losers and most active.",
@@ -55,7 +56,8 @@
     "propicks": "Ranking, selection rules and backtest.",
     "temas": "YTD and 1M returns of market themes.",
     "cuellos": "Scarcity detected in sources and inferred candidates.",
-    "calendarioMacro": "FOMC, CPI and jobs, plus summaries of your 8‑Ks."
+    "calendarioMacro": "FOMC, CPI and jobs, plus summaries of your 8‑Ks.",
+    "cripto": "Crypto sentiment and market data, once a licensed source allows it."
   },
   "subroutes": {
     "terminalFinanciero": "Financial terminal",

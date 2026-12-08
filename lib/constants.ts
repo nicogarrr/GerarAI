@@ -7,6 +7,7 @@ import {
   Bell,
   BookOpen,
   Briefcase,
+  Bitcoin,
   Building2,
   CircleHelp,
   Download,
@@ -194,6 +195,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/temas', labelKey: 'nav.items.temas', icon: LineChart, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Gauge, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: CalendarDays, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },
+      { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin, hub: '/discover', descriptionKey: 'nav.descriptions.cripto' },
     ],
   },
   {
