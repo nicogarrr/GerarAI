@@ -261,8 +261,8 @@ class TestFronterasYContrato:
         h = l.evaluar_holdout(l.Candidata("tasa", f_tasa), FECHAS, PRECIOS, tipos)
         assert h["metricas"]["retorno_anual_aritmetico"] == pytest.approx(0.02)
 
-    def test_trampa_puntual_en_el_corte(self):
-        t0 = 1 + (FIN - 1) // 2 - 1  # 747: solo ahi lee el futuro (impar, p[t0+1] > p[t0])
+    def test_trampa_puntual_en_un_corte_de_la_rejilla(self):
+        t0 = 693  # 694 es corte de la rejilla (64 + 63*10) y dia de subida: leer t0+1 se delata ahi
         out = l.run_lote([l.Candidata("trampa", trampa_en(t0), warmup=1)], FECHAS, PRECIOS)
         assert out["candidatas"][0]["estado"] == "no_causal"
 
@@ -325,3 +325,102 @@ class TestFronterasYContrato:
                           l.Candidata("b", f_precio("S1"), warmup=1)], FECHAS, PRECIOS)
         for row in out["candidatas"]:
             assert row["dsr"]["dsr"] is not None and row["dsr"]["n_trials"] == 2
+
+
+def f_trampa_tardia(fechas, precios, tipos, a, b):
+    """Causal hasta el dia 400; despues mira el cierre de t+1 (un solo corte central la dejaba pasar)."""
+    p = precios["S0"]
+    return [p[t] / p[t - 1] - 1 if t < 400 else (0.05 if p[min(t + 1, len(p) - 1)] != p[t] else -0.05)
+            for t in range(a, b)]
+
+
+def f_nan(fechas, precios, tipos, a, b):
+    return [float("nan")] * (b - a)
+
+
+def f_inf(fechas, precios, tipos, a, b):
+    return [float("inf")] * (b - a)
+
+
+class TestCausalidadMulticorte:
+    def test_trampa_que_mira_futuro_solo_al_final_es_no_causal(self):
+        out = l.run_lote([l.Candidata("trampa400", f_trampa_tardia, warmup=1)], FECHAS, PRECIOS)
+        assert out["candidatas"][0]["estado"] == "no_causal"
+
+    def test_cortes_en_rejilla_y_fin_menos_uno(self):
+        cortes = l._cortes_causalidad(1, FIN)
+        assert cortes == sorted(set(range(64, FIN - 1, 63)) | {FIN - 1})
+        assert l._cortes_causalidad(5, 25) == [24]  # tramo corto: solo fin-1
+        assert l._cortes_causalidad(1, 127) == [64, 126]  # fin-1 fuera de la rejilla: se anade aparte
+        assert l._cortes_causalidad(1, 129) == [64, 127, 128]  # fin-2 en la rejilla y fin-1 aparte
+        assert l._cortes_causalidad(5, 7) == []  # tramo de 2: ningun corte comparable (a+1 excluido)
+        assert l._cortes_causalidad(5, 8) == [7]
+
+    def test_nan_es_retornos_no_validos_no_no_causal(self):
+        out = l.run_lote([l.Candidata("nan", f_nan, warmup=1)], FECHAS, PRECIOS)
+        assert out["candidatas"][0]["estado"] == "retornos_no_validos"
+
+    def test_inf_es_retornos_no_validos(self):
+        out = l.run_lote([l.Candidata("inf", f_inf, warmup=1)], FECHAS, PRECIOS)
+        assert out["candidatas"][0]["estado"] == "retornos_no_validos"
+
+
+def f_error_al_principio_trampa_despues(fechas, precios, tipos, a, b):
+    """Falla con paneles de menos de 500 sesiones; con mas, mira t+1 siempre."""
+    p = precios["S0"]
+    if len(p) < 500:
+        raise RuntimeError("panel corto")
+    return [0.05 if p[min(t + 1, len(p) - 1)] != p[t] else -0.05 for t in range(a, b)]
+
+
+def f_corta_al_principio_trampa_despues(fechas, precios, tipos, a, b):
+    """Longitud incorrecta con paneles de menos de 500 sesiones; con mas, mira t+1 siempre."""
+    p = precios["S0"]
+    if len(p) < 500:
+        return [0.0] * (b - a - 1)
+    return [0.05 if p[min(t + 1, len(p) - 1)] != p[t] else -0.05 for t in range(a, b)]
+
+
+def f_nan_al_principio_trampa_despues(fechas, precios, tipos, a, b):
+    """NaN con paneles de menos de 500 sesiones; con mas, mira t+1 siempre."""
+    p = precios["S0"]
+    if len(p) < 500:
+        return [float("nan")] * (b - a)
+    return [0.05 if p[min(t + 1, len(p) - 1)] != p[t] else -0.05 for t in range(a, b)]
+
+
+def f_corta_solo_truncada(fechas, precios, tipos, a, b):
+    """Longitud incorrecta solo en los cortes truncados; en la llamada real (panel completo) es valida:
+    la causalidad difiere el veredicto y el estado final es ok."""
+    if len(precios["S0"]) < FIN:
+        return [0.0] * (b - a - 1)
+    return [0.001] * (b - a)
+
+
+def f_nan_solo_truncada(fechas, precios, tipos, a, b):
+    """NaN solo en los cortes truncados; valida en la llamada real: el estado final es ok."""
+    if len(precios["S0"]) < FIN:
+        return [float("nan")] * (b - a)
+    return [0.001] * (b - a)
+
+
+class TestCausalidadDifiereVeredictos:
+    @pytest.mark.parametrize("f", [f_error_al_principio_trampa_despues, f_corta_al_principio_trampa_despues,
+                                   f_nan_al_principio_trampa_despues])
+    def test_fallo_temprano_no_oculta_trampa_tardia(self, f):
+        # Un fallo (error, longitud o NaN) en los primeros cortes NO detiene la prueba: los cortes
+        # posteriores pillan la trampa y la etiqueta es no_causal.
+        out = l.run_lote([l.Candidata("x", f, warmup=1)], FECHAS, PRECIOS)
+        assert out["candidatas"][0]["estado"] == "no_causal"
+
+    @pytest.mark.parametrize("f", [f_corta_solo_truncada, f_nan_solo_truncada])
+    def test_inutilizable_solo_en_truncados_difiere_a_la_llamada_real(self, f):
+        out = l.run_lote([l.Candidata("x", f, warmup=1)], FECHAS, PRECIOS)
+        assert out["candidatas"][0]["estado"] == "ok"
+
+
+class TestHoldoutParametrico:
+    def test_holdout_cambia_fin_exploracion(self):
+        c = [l.Candidata("p", f_precio("S0"), warmup=1)]
+        assert l.run_lote(c, FECHAS, PRECIOS, holdout=200)["fin_exploracion"] == N - 200
+        assert l.run_lote(c, FECHAS, PRECIOS)["fin_exploracion"] == N - 504

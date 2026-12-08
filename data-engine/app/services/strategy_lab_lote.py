@@ -99,14 +99,34 @@ def _llamar(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None, c
                           None if tipos is None else {s: v[:corte] for s, v in tipos.items()}, a, b))
 
 
+CORTE_STRIDE = 63  # ~un trimestre: rejilla de cortes de la prueba de causalidad
+
+
+def _cortes_causalidad(a: int, fin: int) -> list[int]:
+    """Rejilla de cortes cada CORTE_STRIDE sesiones mas fin-1. Un solo corte central dejaba pasar a
+    una candidata causal al principio que mira datos futuros solo al final; limite declarado: una
+    trampa puntual entre dos cortes de la rejilla puede no detectarse."""
+    cortes = set(range(a + CORTE_STRIDE, fin - 1, CORTE_STRIDE)) | {fin - 1}
+    return sorted(c for c in cortes if c > a + 1)
+
+
 def _es_causal(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None, a: int, fin: int) -> bool:
-    m = a + (fin - a) // 2  # fin - a >= MIN_SESSIONS, luego m > a + 1 siempre
-    try:
-        corto = _llamar(c, fechas, precios, tipos, m, a, m)
-        largo = _llamar(c, fechas, precios, tipos, fin, a, m)
-    except Exception:
-        return True  # el error se reporta en la llamada real
-    return corto == largo
+    """Compara [a, corte) con el panel truncado y completo en varios cortes. Si la candidata devuelve
+    algo inutilizable (longitud incorrecta o NaN/inf), difiere el veredicto a la llamada real, que la
+    etiqueta con honestidad (error o retornos_no_validos) en vez de confundirlo con no_causal."""
+    for corte in _cortes_causalidad(a, fin):
+        try:
+            corto = _llamar(c, fechas, precios, tipos, corte, a, corte)
+            largo = _llamar(c, fechas, precios, tipos, fin, a, corte)
+        except Exception:
+            continue  # el error se reporta en la llamada real
+        if len(corto) != corte - a or len(largo) != corte - a:
+            continue
+        if not all(math.isfinite(x) for x in corto) or not all(math.isfinite(x) for x in largo):
+            continue
+        if corto != largo:
+            return False
+    return True
 
 
 def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, tipos: Panel | None = None,
