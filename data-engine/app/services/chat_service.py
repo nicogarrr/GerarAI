@@ -2325,6 +2325,15 @@ class ChatService:
         if macro_answer is not None:
             macro_answer.context = context_echo
             return macro_answer
+        # Calendario macro oficial de EE. UU. (FOMC + BLS) en vivo: fechas
+        # de las próximas publicaciones oficiales (nunca valores);
+        # fail-closed a la ruta normal si las fuentes no responden.
+        from app.services.brain_macro_calendar_tool import answer_macro_calendar_question
+
+        macro_calendar_answer = await answer_macro_calendar_question(question or "")
+        if macro_calendar_answer is not None:
+            macro_calendar_answer.context = context_echo
+            return macro_calendar_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo

@@ -1,0 +1,501 @@
+"""Cerebro: calendario macro oficial de EE. UU. (FOMC + BLS) en vivo.
+
+Dobles inyectados sobre ``get_macro_events``; nunca red real.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date
+
+import pytest
+
+from app.services import brain_macro_calendar_tool
+from app.services.brain_live_tools import LIVE_FAILURES
+from app.services.brain_macro_calendar_tool import answer_macro_calendar_question
+
+_CPI = {
+    "kind": "cpi",
+    "date": "2026-12-10",
+    "start_date": "2026-12-10",
+    "time_et": "8:30",
+    "title": "IPC de EE. UU. (inflación)",
+    "detail": None,
+    "source": "BLS",
+    "source_url": "https://www.bls.gov/schedule/news_release/",
+    "label": "OFICIAL",
+}
+_EMPLOYMENT = {
+    "kind": "employment",
+    "date": "2026-12-18",
+    "start_date": "2026-12-18",
+    "time_et": "8:30",
+    "title": "Informe de empleo de EE. UU.",
+    "detail": None,
+    "source": "BLS",
+    "source_url": "https://www.bls.gov/schedule/news_release/",
+    "label": "OFICIAL",
+}
+_FOMC = {
+    "kind": "fomc",
+    "date": "2027-01-27",
+    "start_date": "2027-01-26",
+    "time_et": None,
+    "title": "Reunión del FOMC (decisión de tipos)",
+    "detail": "Con proyecciones económicas",
+    "source": "Reserva Federal",
+    "source_url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+    "label": "OFICIAL",
+}
+_EVENTS = [_CPI, _EMPLOYMENT, _FOMC]
+
+_FOMC_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+_BLS_URL = "https://www.bls.gov/schedule/news_release/"
+
+
+def _source(name, url, status="ready", covered="2027-06-30"):
+    return {
+        "name": name,
+        "url": url,
+        "status": status,
+        "fetched_at": "2026-12-08T20:00:00+00:00",
+        "covered_until": covered,
+    }
+
+
+def _payload(status="ready", events=None, sources=None):
+    events = list(_EVENTS if events is None else events)
+    return {
+        "status": status,
+        "from": "2026-12-08",
+        "to": "2027-02-08",
+        "total": len(events),
+        "events": events,
+        "sources": (
+            [
+                _source("Reserva Federal (FOMC)", _FOMC_URL),
+                _source("BLS", _BLS_URL),
+            ]
+            if sources is None
+            else sources
+        ),
+    }
+
+
+@pytest.fixture(autouse=True)
+def _allow_live(monkeypatch):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_live_calls_allowed", lambda: True)
+
+
+@pytest.fixture(autouse=True)
+def _freeze_today(monkeypatch):
+    """Reloj congelado: la zona es obligatoria (UTC explícita, nunca naive)."""
+
+    class FrozenDateTime:
+        @staticmethod
+        def now(tz):
+            assert tz is not None, "la hora debe ser consciente de zona (UTC)"
+            from datetime import datetime as real
+
+            return real(2026, 12, 8, 12, 0, tzinfo=tz)
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "datetime", FrozenDateTime)
+
+
+@pytest.fixture
+def fake_calendar(monkeypatch):
+    """Doble del servicio; registra las llamadas y permite excepciones."""
+    box = {"payload": _payload(), "calls": []}
+
+    async def fetch(start, end):
+        box["calls"].append((start, end))
+        payload = box["payload"]
+        if isinstance(payload, Exception):
+            raise payload
+        return payload
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "get_macro_events", fetch)
+    return box
+
+
+def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
+    assert response is not None
+    assert response.answer == (
+        "Próximas fechas oficiales de IPC de EE. UU. (inflación):\n"
+        "- IPC de EE. UU. (inflación): 10 dic 2026, 8:30 ET (fuente oficial: BLS).\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+    assert response.model == "deterministic"
+    assert response.confidence == 0.9
+    assert response.prompt_version == "brain-macro-calendar-v1"
+    assert response.llm_trace == {"path": "macro_calendar_live", "provider_calls": 0, "generated": False}
+    assert response.sources == [
+        {
+            "type": "macro_calendar",
+            "id": "macro_calendar:Reserva Federal (FOMC)",
+            "title": "Reserva Federal (FOMC) (official calendar)",
+            "url": _FOMC_URL,
+        },
+        {
+            "type": "macro_calendar",
+            "id": "macro_calendar:BLS",
+            "title": "BLS (official calendar)",
+            "url": _BLS_URL,
+        },
+    ]
+    # La ventana pedida: de hoy (congelado) a hoy + 62 días.
+    assert fake_calendar["calls"] == [(date(2026, 12, 8), date(2027, 2, 8))]
+
+
+def test_fetch_timeout_is_hard_capped(monkeypatch, fake_calendar):
+    calls = {}
+    real_wait_for = asyncio.wait_for
+
+    async def spy(coro, timeout):
+        calls["timeout"] = timeout
+        return await real_wait_for(coro, timeout=timeout)
+
+    monkeypatch.setattr(asyncio, "wait_for", spy)
+    asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
+    assert calls["timeout"] == 8.0
+
+
+def test_employment_question_lists_only_employment_releases(fake_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo salen las próximas nóminas no agrícolas?"))
+    assert response.answer == (
+        "Próximas fechas oficiales de informe de empleo de EE. UU.:\n"
+        "- Informe de empleo de EE. UU.: 18 dic 2026, 8:30 ET (fuente oficial: BLS).\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+
+
+def test_english_fomc_question_answers_exact_english(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_english", lambda: True)
+    response = asyncio.run(answer_macro_calendar_question("when is the next FOMC meeting?"))
+    assert response.answer == (
+        "Next official dates for the FOMC meeting:\n"
+        "- FOMC meeting (rate decision): Jan 27, 2027 (official source: Reserva Federal).\n"
+        "Official calendars queried right now; always confirm the time zone (ET)."
+    )
+
+
+def test_generic_us_calendar_question_lists_next_events_across_kinds(fake_calendar):
+    response = asyncio.run(
+        answer_macro_calendar_question("¿cómo viene el calendario macro de EE.UU. las próximas semanas?")
+    )
+    assert response.answer == (
+        "Próximas fechas oficiales del calendario macro de EE. UU. (FOMC y BLS):\n"
+        "- IPC de EE. UU. (inflación): 10 dic 2026, 8:30 ET (fuente oficial: BLS).\n"
+        "- Informe de empleo de EE. UU.: 18 dic 2026, 8:30 ET (fuente oficial: BLS).\n"
+        "- Reunión del FOMC (decisión de tipos): 27 ene 2027 (fuente oficial: Reserva Federal).\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+
+
+def test_generic_question_shows_at_most_five_events(fake_calendar):
+    many = [
+        {**_CPI, "date": f"2026-12-{10 + i:02d}", "title": f"Publicación {i}", "kind": "cpi"}
+        for i in range(7)
+    ]
+    fake_calendar["payload"] = _payload(events=many)
+    response = asyncio.run(answer_macro_calendar_question("¿qué fechas macro de EE.UU. vienen?"))
+    assert response.answer.count("\n- ") == 5
+
+
+def test_kind_question_shows_at_most_three_events(fake_calendar):
+    many = [{**_CPI, "date": f"2026-12-{10 + i:02d}", "title": f"IPC {i}"} for i in range(5)]
+    fake_calendar["payload"] = _payload(events=many)
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo sale el próximo CPI?"))
+    assert response.answer.count("\n- ") == 3
+
+
+def test_first_matching_kind_wins(fake_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo FOMC y el CPI?"))
+    assert "FOMC" in response.answer
+    assert "IPC" not in response.answer
+
+
+def test_concept_question_is_none(fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿qué es el FOMC y cuándo se reúne?")) is None
+    assert asyncio.run(answer_macro_calendar_question("what is the BLS and when does it publish?")) is None
+
+
+def test_value_question_is_none(fake_calendar):
+    assert (
+        asyncio.run(answer_macro_calendar_question("¿a cuánto está el CPI y cuándo sale el próximo?")) is None
+    )
+    assert (
+        asyncio.run(answer_macro_calendar_question("what's the current CPI and when is the next one?"))
+        is None
+    )
+    assert (
+        asyncio.run(
+            answer_macro_calendar_question("¿cuál fue el último dato de inflación y cuándo sale el próximo?")
+        )
+        is None
+    )
+
+
+def test_prediction_question_is_none(fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo bajará la Fed los tipos?")) is None
+    assert asyncio.run(answer_macro_calendar_question("when will the Fed cut rates?")) is None
+
+
+def test_europe_question_is_none(fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y la Fed?")) is None
+    assert asyncio.run(answer_macro_calendar_question("when do the ECB and the Fed meet?")) is None
+
+
+def test_earnings_question_is_none(fake_calendar):
+    assert (
+        asyncio.run(answer_macro_calendar_question("¿cuándo son los resultados de Apple y el próximo FOMC?"))
+        is None
+    )
+    assert asyncio.run(answer_macro_calendar_question("when are Apple's earnings and the next FOMC?")) is None
+
+
+def test_non_macro_question_is_none(fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo cobro el dividendo?")) is None
+    assert asyncio.run(answer_macro_calendar_question("precio de AAPL")) is None
+    # Término macro USA sin marcador de fecha/calendario tampoco es su pregunta.
+    assert asyncio.run(answer_macro_calendar_question("el FOMC decidió mantener tipos")) is None
+
+
+def test_empty_or_missing_question_is_none(fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question(None)) is None
+    assert asyncio.run(answer_macro_calendar_question("")) is None
+    assert asyncio.run(answer_macro_calendar_question("   ")) is None
+
+
+def test_partial_coverage_is_declared(fake_calendar):
+    fake_calendar["payload"] = _payload(
+        status="partial",
+        sources=[
+            _source("Reserva Federal (FOMC)", _FOMC_URL, status="partial", covered="2026-12-31"),
+            _source("BLS", _BLS_URL),
+        ],
+    )
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo FOMC?"))
+    assert response.answer == (
+        "Próximas fechas oficiales de reuniones del FOMC:\n"
+        "- Reunión del FOMC (decisión de tipos): 27 ene 2027 (fuente oficial: Reserva Federal).\n"
+        "El calendario oficial de Reserva Federal (FOMC) solo llega hasta el 31 dic 2026; "
+        "más allá de esa fecha no se puede descartar que haya más publicaciones.\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+
+
+def test_partial_coverage_declared_in_english(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_english", lambda: True)
+    fake_calendar["payload"] = _payload(
+        status="partial",
+        sources=[
+            _source("Reserva Federal (FOMC)", _FOMC_URL),
+            _source("BLS", _BLS_URL, status="partial", covered="2026-12-31"),
+        ],
+    )
+    response = asyncio.run(answer_macro_calendar_question("when is the next CPI release?"))
+    assert response.answer == (
+        "Next official dates for the US CPI:\n"
+        "- US CPI (inflation): Dec 10, 2026, 8:30 ET (official source: BLS).\n"
+        "The official BLS calendar only goes as far as Dec 31, 2026; beyond that date "
+        "it cannot be ruled out that more releases exist.\n"
+        "Official calendars queried right now; always confirm the time zone (ET)."
+    )
+
+
+def test_one_source_down_is_declared_and_the_other_answers(fake_calendar):
+    # BLS caída y PRIMERA en la lista: un «break» en vez de «continue»
+    # perdería la cita del FOMC que viene detrás.
+    fake_calendar["payload"] = _payload(
+        status="partial",
+        events=[_FOMC],
+        sources=[
+            _source("BLS", _BLS_URL, status="unavailable", covered=None),
+            _source("Reserva Federal (FOMC)", _FOMC_URL),
+        ],
+    )
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo FOMC?"))
+    assert response.answer == (
+        "Próximas fechas oficiales de reuniones del FOMC:\n"
+        "- Reunión del FOMC (decisión de tipos): 27 ene 2027 (fuente oficial: Reserva Federal).\n"
+        "BLS no responde ahora mismo; sus fechas no se muestran.\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+    assert [c["url"] for c in response.sources] == [_FOMC_URL]
+
+
+def test_one_source_down_declared_in_english(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_english", lambda: True)
+    fake_calendar["payload"] = _payload(
+        status="partial",
+        events=[_FOMC],
+        sources=[
+            _source("BLS", _BLS_URL, status="unavailable", covered=None),
+            _source("Reserva Federal (FOMC)", _FOMC_URL),
+        ],
+    )
+    response = asyncio.run(answer_macro_calendar_question("when is the next FOMC meeting?"))
+    assert response.answer == (
+        "Next official dates for the FOMC meeting:\n"
+        "- FOMC meeting (rate decision): Jan 27, 2027 (official source: Reserva Federal).\n"
+        "BLS did not answer right now; its dates are not shown.\n"
+        "Official calendars queried right now; always confirm the time zone (ET)."
+    )
+
+
+def test_all_sources_down_fails_closed_with_live_notice(fake_calendar):
+    fake_calendar["payload"] = _payload(
+        status="unavailable",
+        events=[],
+        sources=[
+            _source("BLS", _BLS_URL, status="unavailable", covered=None),
+            _source("Reserva Federal (FOMC)", _FOMC_URL, status="unavailable", covered=None),
+        ],
+    )
+    sink = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo FOMC?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario macro oficial de EE. UU. (FOMC y BLS)"]
+
+
+def test_all_sources_down_fails_closed_with_live_notice_english(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_english", lambda: True)
+    fake_calendar["payload"] = _payload(
+        status="unavailable",
+        events=[],
+        sources=[_source("BLS", _BLS_URL, status="unavailable", covered=None)],
+    )
+    sink = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("when is the next CPI release?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["the official US macro calendar (FOMC and BLS)"]
+
+
+def test_fetch_exception_fails_closed_with_live_notice_and_logs(fake_calendar, monkeypatch):
+    fake_calendar["payload"] = RuntimeError("red caída")
+    warnings = []
+
+    def spy_warning(message, **kwargs):
+        warnings.append((message, kwargs))
+
+    monkeypatch.setattr(brain_macro_calendar_tool.logger, "warning", spy_warning)
+    sink = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo CPI?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario macro oficial de EE. UU. (FOMC y BLS)"]
+    assert warnings == [("macro calendar fetch failed", {"exc_info": True})]
+
+
+def test_no_events_in_window_declares_honest_absence(fake_calendar):
+    fake_calendar["payload"] = _payload(events=[])
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo CPI?"))
+    assert response.answer == (
+        "No hay publicaciones programadas de IPC de EE. UU. (inflación) "
+        "entre el 8 dic 2026 y el 8 feb 2027 en el calendario oficial.\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+
+
+def test_no_events_in_window_declares_honest_absence_english(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_english", lambda: True)
+    fake_calendar["payload"] = _payload(events=[])
+    response = asyncio.run(answer_macro_calendar_question("when is the next CPI release?"))
+    assert response.answer == (
+        "There are no scheduled releases for the US CPI between Dec 8, 2026 and "
+        "Feb 8, 2027 in the official calendar.\n"
+        "Official calendars queried right now; always confirm the time zone (ET)."
+    )
+
+
+def test_no_events_generic_question_honest_absence(fake_calendar):
+    fake_calendar["payload"] = _payload(events=[])
+    response = asyncio.run(answer_macro_calendar_question("¿qué fechas macro de EE.UU. vienen?"))
+    assert response.answer == (
+        "No hay publicaciones programadas entre el 8 dic 2026 y el 8 feb 2027 "
+        "en el calendario oficial.\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+
+
+def test_no_events_generic_question_honest_absence_english(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_english", lambda: True)
+    fake_calendar["payload"] = _payload(events=[])
+    response = asyncio.run(answer_macro_calendar_question("what U.S. macro dates are coming?"))
+    assert response.answer == (
+        "There are no scheduled releases between Dec 8, 2026 and Feb 8, 2027 "
+        "in the official calendar.\n"
+        "Official calendars queried right now; always confirm the time zone (ET)."
+    )
+
+
+def test_event_without_title_or_source_renders_empty_never_invented(fake_calendar):
+    bare = {"kind": "cpi", "date": "2026-12-10", "time_et": None}
+    fake_calendar["payload"] = _payload(events=[bare], sources=[])
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo sale el próximo CPI?"))
+    assert response.answer == (
+        "Próximas fechas oficiales de IPC de EE. UU. (inflación):\n"
+        "- : 10 dic 2026 (fuente oficial: ).\n"
+        "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
+    )
+    assert response.sources == []
+
+
+def test_unknown_kind_keeps_original_title_in_english(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_english", lambda: True)
+    weird = {
+        "kind": "xyz",
+        "date": "2026-12-15",
+        "time_et": None,
+        "title": "Publicación rara",
+        "source": "BLS",
+    }
+    fake_calendar["payload"] = _payload(events=[weird])
+    response = asyncio.run(answer_macro_calendar_question("when is the next BLS release?"))
+    assert response.answer == (
+        "Next official US macro calendar dates (FOMC and BLS):\n"
+        "- Publicación rara: Dec 15, 2026 (official source: BLS).\n"
+        "Official calendars queried right now; always confirm the time zone (ET)."
+    )
+
+
+def test_source_without_url_adds_no_citation(fake_calendar):
+    fake_calendar["payload"] = _payload(
+        events=[_FOMC],
+        sources=[_source("Reserva Federal (FOMC)", None)],
+    )
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo FOMC?"))
+    assert response.sources == []
+
+
+def test_guard_off_is_none(monkeypatch, fake_calendar):
+    monkeypatch.setattr(brain_macro_calendar_tool, "_live_calls_allowed", lambda: False)
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo es el próximo CPI?")) is None
+
+
+def test_chat_service_routes_macro_calendar_questions(monkeypatch, fake_calendar):
+    """Cableado: /api/chat intenta la herramienta tras la macro europea en
+    vivo y antes del resto de rutas."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models.entities import Base
+    from app.services.chat_service import ChatService
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.info["tenant_id"] = 1
+        response = asyncio.run(ChatService().answer(db, "¿Cuándo sale el próximo CPI?", "portfolio", None))
+    assert "IPC de EE. UU. (inflación)" in response.answer
+    assert response.llm_trace["path"] == "macro_calendar_live"
