@@ -120,10 +120,10 @@ class KeylessSourceSpec:
     #: "si" | "no" | "condicional" | "desconocido", segun los terminos
     #: citados; "condicional" va con las condiciones en ``license_note``.
     atribucion_obligatoria: str = "desconocido"
-    #: False = la licencia no permite redistribuir/mostrar los datos. El
-    #: consumidor del catalogo es ``visible_keyless_sources()``: cualquier
-    #: listado para la app o la cola de fuentes pasa por ahi, y las fichas
-    #: con False no salen.
+    #: False = la licencia no permite redistribuir/mostrar los datos. En
+    #: esta pieza el catalogo es DECLARATIVO y ningun listado ni cola lo
+    #: consume todavia: el flag es el CONTRATO obligatorio para los
+    #: consumidores futuros, que deben leer via ``visible_keyless_sources()``.
     visible_en_app: bool = True
     admite_clave_usuario: bool = False
 
@@ -326,14 +326,16 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
 
 
 def visible_keyless_sources() -> tuple[KeylessSourceSpec, ...]:
-    """Fichas sin clave MOSTRABLES en la app.
+    """Interfaz de lectura del catalogo para consumidores FUTUROS.
 
-    Unica via de lectura del catalogo para listados de fuentes y para la
-    cola de ingestion: las fichas cuya licencia prohibe redistribuir o
-    automatizar sin permiso (stooq, Yahoo) quedan fuera. Las rutas que
-    sirven cotizaciones con conectores vivos de Yahoo/stooq son infra de
-    mercado anterior a este catalogo y se migran en su propia fase; aqui se
-    excluye lo que este catalogo alimenta.
+    Pieza 5 es declarativa: hoy ningun listado de la app ni cola de
+    ingestion consume este catalogo, asi que esta funcion no tiene callers
+    fuera de tests. Cuando un consumidor se cablee, DEBE usar esta funcion
+    (contrato pineado por test): las fichas cuya licencia prohibe
+    redistribuir o automatizar sin permiso (stooq, Yahoo) quedan fuera.
+    Las rutas que sirven cotizaciones con conectores vivos de Yahoo/stooq
+    son infra de mercado anterior a este catalogo y se migran en su propia
+    fase; esta pieza no las toca.
     """
     return tuple(ficha for ficha in KEYLESS_DATA_SOURCES if ficha.visible_en_app)
 
