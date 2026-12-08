@@ -222,7 +222,7 @@ MIN_QUOTE_CHARS = 20
 
 
 def _normalize(text: str) -> str:
-    return re.sub(r"\s+", " ", text.replace("\u00a0", " ")).strip().lower()
+    return re.sub(r"\s+", " ", text).strip().lower()
 
 
 def figure_variants(number: Decimal) -> list[str]:

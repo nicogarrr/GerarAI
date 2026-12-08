@@ -120,3 +120,17 @@ def test_cap_rate_prompt_demands_a_literal_quote_and_no_sector_knowledge():
     assert "conocimiento sectorial" in prompt and "no se admite" in prompt
     assert "quote" in svc._SCHEMA["properties"]
     assert "quote" not in svc._SCHEMA["required"]
+
+
+def test_the_quote_itself_is_normalized_too():
+    text = "weighted average cap rate of 6.5% on properties sold in 2025"
+    src = [{**SOURCES[0], "excerpts": [text]}]
+    quote = "Weighted   Average cap rate\nof 6.5% on properties sold in 2025"
+    assert svc.validate_output(out(quote=quote), src, "cap_rate")[0] == Decimal("0.065")
+
+
+def test_non_breaking_spaces_in_the_source_are_tolerated():
+    text = "weighted\u00a0average cap rate of 6.5% on properties sold in 2025"
+    src = [{**SOURCES[0], "excerpts": [text]}]
+    quote = "weighted average cap rate of 6.5% on properties sold in 2025"
+    assert svc.validate_output(out(quote=quote), src, "cap_rate")[0] == Decimal("0.065")
