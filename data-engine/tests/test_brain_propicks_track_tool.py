@@ -113,9 +113,103 @@ def test_cuenta_activos_salidos_y_superan_a_spy(db):
     r = _ask(db)
     assert "3 picks, 2 activos y 1 ya fuera" in r.answer
     # WIN (+20 %) supera a SPY (+2 %); WIN del 2.º mes sin retorno propio comparable aun cuenta si hay dato.
-    assert "superan a SPY en su propia ventana" in r.answer
+    assert "2 de 3 picks con dato superan a SPY en su propia ventana" in r.answer
     assert "+20,0 %" in r.answer
     assert "-20,0 %" in r.answer  # OUT salio a 40 desde 50
+
+
+def test_respuesta_normal_tiene_datos(db):
+    _seed(db)
+    r = _ask(db)
+    assert r.insufficient_data is False
+    assert r.confidence == 0.85
+
+
+def test_pick_por_debajo_de_spy_no_cuenta(db):
+    today = date.today()
+    d0 = today - timedelta(days=30)
+    c = _company("LOW")
+    db.add(c)
+    db.flush()
+    _snap(
+        db,
+        d0.strftime("%Y-%m"),
+        datetime.combine(d0, datetime.min.time(), UTC),
+        [_pick("LOW", 100.0, d0.isoformat())],
+    )
+    _px(db, c, today, "101")
+    _spy(db, d0, "500")
+    _spy(db, today, "510")
+    db.commit()
+    assert "0 de 1 picks con dato superan a SPY" in _ask(db).answer
+
+
+def test_un_snapshot_dice_mes_en_singular(db):
+    today = date.today()
+    c = _company("ONE")
+    db.add(c)
+    db.flush()
+    _snap(
+        db,
+        today.strftime("%Y-%m"),
+        datetime.combine(today, datetime.min.time(), UTC),
+        [_pick("ONE", 10.0, today.isoformat())],
+    )
+    _px(db, c, today, "11")
+    db.commit()
+    r = _ask(db)
+    assert "(1 mes de historial)" in r.answer
+    assert "Con 1 mes de historial no hay muestra" in r.answer
+
+
+def test_mas_de_cinco_picks_salen_las_cinco_mas_recientes(db):
+    today = date.today()
+    old = today - timedelta(days=60)
+    tickers = [f"T{i}" for i in range(7)]
+    cs = [_company(t) for t in tickers]
+    db.add_all(cs)
+    db.flush()
+    _snap(
+        db,
+        old.strftime("%Y-%m"),
+        datetime.combine(old, datetime.min.time(), UTC),
+        [_pick("OLD1", 10.0, old.isoformat())],
+    )
+    _snap(
+        db,
+        today.strftime("%Y-%m"),
+        datetime.combine(today, datetime.min.time(), UTC),
+        [_pick(t, 10.0, today.isoformat()) for t in tickers],
+    )
+    for c in cs:
+        _px(db, c, today, "11")
+    db.commit()
+    r = _ask(db)
+    filas = [ln for ln in r.answer.splitlines() if ln.startswith("- ")]
+    assert len(filas) == 5
+    # Orden: mes de entrada desc y ticker desc (el servicio ordena con reverse=True).
+    assert [ln.split()[1] for ln in filas] == ["T6", "T5", "T4", "T3", "T2"]
+    assert "T1 " not in r.answer and "OLD1" not in r.answer
+
+
+def test_pick_fuera_de_usd_lo_dice_con_su_nota(db):
+    today = date.today()
+    c = _company("EUR1")
+    db.add(c)
+    db.flush()
+    pick = _pick("EUR1", 10.0, today.isoformat())
+    pick["currency"] = "EUR"
+    pick["currency_note"] = "Cotiza en euros."
+    _snap(db, today.strftime("%Y-%m"), datetime.combine(today, datetime.min.time(), UTC), [pick])
+    _px(db, c, today, "11")
+    db.commit()
+    r = _ask(db)
+    assert "Retorno en EUR; SPY va en USD. Cotiza en euros." in r.answer
+
+
+def test_pick_en_usd_no_anade_aviso_de_moneda(db):
+    _seed(db)
+    assert "Retorno en" not in _ask(db).answer
 
 
 def test_sin_spy_no_compara(db):
