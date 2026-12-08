@@ -131,6 +131,8 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/132342320', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q3-2026-Earnings-Call/default.aspx' },
                     { kind: 'presentacion', url: 'https://s21.q4cdn.com/399680738/files/content_files/Earnings-Presentation-Q3-2026.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q3-2026-Earnings-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/content_files/META-Q3-2026-Earnings-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q3-2026-Earnings-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/content_files/META-Q3-2026-Follow-Up-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q3-2026-Earnings-Call/default.aspx' },
                 ],
             },
             { date: '2026-07-29', period: 'T2 2026', url: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
@@ -375,6 +377,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'presentacion', url: 'https://s201.q4cdn.com/141608511/files/doc_financials/2027/Q327/NVDA-F3Q27-Quarterly-Presentation.pdf', source: 'https://investor.nvidia.com/financial-info/quarterly-results/default.aspx' },
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/902213296', source: 'https://investor.nvidia.com/events-and-presentations/events-and-presentations/event-details/2026/NVIDIA-3rd-Quarter-FY27-Financial-Results/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s201.q4cdn.com/141608511/files/content_files/NVDA-3Q27-Earnings-Transcript.pdf', source: 'https://investor.nvidia.com/financial-info/quarterly-results/' },
                 ],
             },
         ],

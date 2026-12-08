@@ -226,9 +226,23 @@ describe('irLinksFor', () => {
     it('NVDA enlaza presentacion y webcast del T3 fiscal 2027 solo ese dia', () => {
         const exact = irLinksFor('NVDA', '2026-11-17');
         expect(exact?.eventPage?.period).toBe('T3 fiscal 2027');
-        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast']);
+        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast', 'transcripcion']);
         expect(irLiveAssetFor('NVDA', '2026-11-17')?.asset.url).toContain('q4inc.com');
         expect(irLinksFor('NVDA', '2026-11-18')?.eventPage).toBeNull();
+    });
+
+    it('META T3 2026 y NVDA T3 FY27 enlazan transcripciones oficiales leidas el 2026-12-08', () => {
+        const meta = IR_REGISTRY.META.events.find((e) => e.date === '2026-10-21');
+        const transcripts = (meta?.assets ?? []).filter((a) => a.kind === 'transcripcion');
+        expect(transcripts.map((a) => a.url)).toEqual([
+            'https://s21.q4cdn.com/399680738/files/content_files/META-Q3-2026-Earnings-Call-Transcript.pdf',
+            'https://s21.q4cdn.com/399680738/files/content_files/META-Q3-2026-Follow-Up-Call-Transcript.pdf',
+        ]);
+        expect(transcripts.every((a) => a.source === meta?.url)).toBe(true);
+        const nvda = IR_REGISTRY.NVDA.events.find((e) => e.date === '2026-11-17');
+        expect((nvda?.assets ?? []).filter((a) => a.kind === 'transcripcion').map((a) => a.url)).toEqual([
+            'https://s201.q4cdn.com/141608511/files/content_files/NVDA-3Q27-Earnings-Transcript.pdf',
+        ]);
     });
 
     it('WOSG.L enlaza el evento oficial del 2026-12-10 solo ese dia', () => {
