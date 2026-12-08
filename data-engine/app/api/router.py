@@ -53,6 +53,7 @@ from app.api.routes import (
     screeners,
     search,
     settings,
+    settings_providers,
     sotp,
     sources,
     taxes,
@@ -141,6 +142,7 @@ api_router.include_router(screeners.router, prefix="/screeners", tags=["screener
 api_router.include_router(memory.router, prefix="/memory", tags=["memory"])
 api_router.include_router(sources.router, prefix="/sources", tags=["sources"])
 api_router.include_router(settings.router, prefix="/settings", tags=["settings"])
+api_router.include_router(settings_providers.router, prefix="/settings", tags=["settings"])
 # /settings/language: preferencia de idioma de generacion del tenant (i18n B).
 api_router.include_router(language.router, prefix="/settings", tags=["settings"])
 api_router.include_router(market.router, prefix="/market", tags=["market"])

@@ -3544,6 +3544,32 @@ class TenantLLMSettings(TenantOwnedMixin, Base, TimestampMixin):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+
+class TenantProviderSettings(TenantOwnedMixin, Base, TimestampMixin):
+    """Clave propia de un tenant para una fuente de DATOS (BYOK de fuentes).
+
+    Una fila por (tenant, provider_id); ``provider_id`` pertenece al catalogo
+    cerrado de ``app.services.provider_catalog``. La clave NUNCA se guarda en
+    claro: solo el sobre cifrado (misma Fernet/MultiFernet que los ajustes
+    LLM) y los ultimos cuatro caracteres para mostrarla en ajustes. La FK
+    borra en cascada con el tenant. El conector sigue usando la clave global
+    hasta que su fase de migracion lo cablee: guardar la clave no la activa.
+    """
+
+    __tablename__ = "tenant_provider_settings"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "provider_id", name="uq_tenant_provider_settings"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    provider_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    api_key_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    api_key_last4: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    key_version: Mapped[int] = mapped_column(Integer, default=1)
+
 class PrivacyAuditEvent(Base):
     """Auditoria de operaciones de privacidad que debe sobrevivir al borrado.
 
