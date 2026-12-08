@@ -17,7 +17,14 @@ description = "FastAPI data engine for CavaAI"
 # en silencio: si se sube el runtime, se sube aqui y se re-loca a proposito.
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "fastapi>=0.139.0,<0.166",
+    # Pin exacto, no rango: fastapi genera data-engine/openapi.json y el
+    # esquema de UploadFile cambia entre parches: 0.165.0 emite solo
+    # contentMediaType (sin "format": "binary"), 0.165.1+ vuelve a emitirlo.
+    # El openapi.json commiteado se genero con 0.165.2 (commit 88ab381) y el
+    # lock fijaba 0.165.0, asi que regenerar con `uv sync` borraba las 3
+    # lineas "format": "binary" y habia que restaurarlas a mano (4 PRs).
+    # Al subirlo, regenerar openapi.json y comprobar que siguen las 3 lineas.
+    "fastapi==0.165.2",
     # opentelemetry-api 1.46.0 rompe fastapi (TypeError en cada peticion: fastapi
     # llama a _logs.get_logger con 3 posicionales). Medido con una app minima:
     # falla con 1.46.0 en fastapi 0.165.0 y 0.165.1, y funciona con 1.45.2 y
