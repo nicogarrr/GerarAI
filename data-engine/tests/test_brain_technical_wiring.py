@@ -74,7 +74,7 @@ def test_pregunta_tecnica_de_nico_llega_a_la_herramienta_tecnica(db):
     assert response.model == "deterministic"
     assert "lectura técnica al cierre del" in response.answer
     assert "ASTS" in response.answer
-    assert "no una recomendación de inversión" in response.answer
+    assert "Veredicto técnico: **alcista**" in response.answer
 
 
 def test_pregunta_de_concepto_no_la_coge_la_herramienta_tecnica(db):

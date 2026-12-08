@@ -44,11 +44,11 @@ def company(db, ticker, name=None):
     return row
 
 
-def seed_series(db, company, sessions=60, *, volume=1_000_000, adj=False, source="yfinance"):
-    """Serie ascendente: cierres 100, 100.5, ... (0.5 por sesión) hasta hoy."""
+def seed_series(db, company, sessions=60, *, volume=1_000_000, adj=False, source="yfinance", ascending=True):
+    """Serie de cierres 100, 100.5, ... (0.5 por sesión) hasta hoy."""
     last = date(2026, 12, 8)
     for index in range(sessions):
-        close = 100.0 + 0.5 * index
+        close = 100.0 + 0.5 * index if ascending else 200.0 - 0.5 * index
         db.add(
             MarketPrice(
                 company_id=company.id,
@@ -94,7 +94,10 @@ def test_pregunta_de_nico_enrutada_y_completa(db):
     assert "Rango de las últimas 210 sesiones guardadas (un año completo son 252)" in answer
     assert "Retornos (sesiones bursátiles):" in answer
     assert "Volumen de la última sesión: 1,0M" in answer
-    assert "no una recomendación de inversión" in answer
+    # Veredicto medido: alcista con nota y confianza; nada de disclaimers.
+    assert "Veredicto técnico: **alcista**, nota 9,2/10 (6 de 6 señales medidas). Confianza: alta." in answer
+    assert "La nota de resultados y la nota de inversión a precio actual no salen del gráfico" in answer
+    assert "no una recomendación de inversión" not in answer
     assert "Sin calcular" not in answer  # serie completa: sin huecos
     assert len(response.sources) == 1
     assert response.sources[0]["type"] == "market_price"
@@ -267,7 +270,11 @@ def test_ingles(db, monkeypatch):
     response = answer_technical_question(db, "How does the ASTS chart look, bullish or bearish?")
     assert response is not None
     assert "technical reading at the close of" in response.answer
-    assert "not investment advice" in response.answer
+    assert (
+        "Technical verdict: **bullish**, grade 8.3/10 (5 of 6 signals measured). Confidence: high."
+        in response.answer
+    )
+    assert "not investment advice" not in response.answer
     assert "RSI(14): 100.0, in overbought territory (70)" in response.answer
 
 
@@ -421,3 +428,28 @@ def test_direccion_y_momentum_puros_siguen_enrutados(db):
     assert answer_technical_question(db, "¿está ASTS bajista?") is not None
     assert answer_technical_question(db, "ASTS momentum") is not None
     assert answer_technical_question(db, "impulso de ASTS") is not None
+
+
+def test_sin_datos_confianza_baja_y_sin_veredicto_firme(db):
+    # Con 5 sesiones solo vota el rango: nada de veredicto firme inventado.
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 5)
+    response = answer_technical_question(db, NICO_QUESTION)
+    assert response is not None
+    assert (
+        "Veredicto técnico: **neutral**, nota 5,8/10 (1 de 6 señales medidas). Confianza: baja."
+        in response.answer
+    )
+    assert "**alcista**" not in response.answer
+    assert "**bajista**" not in response.answer
+
+
+def test_serie_descendente_da_veredicto_bajista(db):
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 60, adj=False, ascending=False)
+    response = answer_technical_question(db, NICO_QUESTION)
+    assert response is not None
+    assert (
+        "Veredicto técnico: **bajista**, nota 1,7/10 (5 de 6 señales medidas). Confianza: alta."
+        in response.answer
+    )
