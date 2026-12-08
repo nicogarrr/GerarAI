@@ -622,7 +622,7 @@ def build_theme_payload(db: Session, theme: FlowTheme, tenant: int | None) -> di
     if theme.destinations_live == "eia_retail_revenue":
         from app.services.energy_flows import build_energy_flow
 
-        return build_energy_flow(theme)
+        return build_energy_flow(theme, db, tenant)
     if theme.suppliers_live == "usaspending_recipients":
         spenders, destinations, suppliers, fy_label, notes, destinations_note, suppliers_note = (
             build_usaspending_theme(theme)

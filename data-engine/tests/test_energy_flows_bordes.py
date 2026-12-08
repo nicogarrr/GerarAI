@@ -85,7 +85,11 @@ def test_load_sin_api_key_falla_cerrado(monkeypatch, cache_limpia):
 
 def test_load_cache_fresca_no_llama_http(monkeypatch, cache_limpia):
     _api_key(monkeypatch, "K")
-    cache_limpia.update(data=("cached", [], 0.0), until=time.monotonic() + 100, failed_until=0)
+    cache_limpia["platform"] = {
+        "data": ("cached", [], 0.0),
+        "until": time.monotonic() + 100,
+        "failed_until": 0,
+    }
 
     def no_http(*args, **kwargs):
         raise AssertionError("no debe llamar a HTTP con cache fresca")
@@ -96,7 +100,7 @@ def test_load_cache_fresca_no_llama_http(monkeypatch, cache_limpia):
 
 def test_load_fallo_reciente_corta_antes_de_http(monkeypatch, cache_limpia):
     _api_key(monkeypatch, "K")
-    cache_limpia.update(failed_until=time.monotonic() + 100)
+    cache_limpia["platform"] = {"failed_until": time.monotonic() + 100}
 
     def no_http(*args, **kwargs):
         raise AssertionError("no debe llamar a HTTP durante el corte")
@@ -116,7 +120,7 @@ def test_load_fallo_http_marca_failed_until(monkeypatch, cache_limpia):
     antes = time.monotonic()
     with pytest.raises(RuntimeError, match="temporarily unavailable"):
         energy_flows.load_revenue()
-    assert cache_limpia["failed_until"] > antes
+    assert cache_limpia["platform"]["failed_until"] > antes
 
 
 def test_load_exito_rellena_cache(monkeypatch, cache_limpia):
@@ -135,6 +139,7 @@ def test_load_exito_rellena_cache(monkeypatch, cache_limpia):
     assert year == valido
     assert len(sectors) == 5
     assert total == 500e6
-    assert cache_limpia["data"] == (year, sectors, total)
-    assert cache_limpia["until"] > time.monotonic()
-    assert cache_limpia["failed_until"] == 0
+    entry = cache_limpia["platform"]
+    assert entry["data"] == (year, sectors, total)
+    assert entry["until"] > time.monotonic()
+    assert entry["failed_until"] == 0

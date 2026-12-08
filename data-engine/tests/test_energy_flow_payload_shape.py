@@ -21,5 +21,5 @@ def test_invalid_payload_is_unavailable_without_a_fake_zero(monkeypatch, payload
     assert out['destinations'] == []
     assert out['suppliers'] == []
     assert out['notes'] and 'N/D' in out['notes'][0]
-    assert energy._cache['failed_until'] > 0
+    assert energy._cache['platform']['failed_until'] > 0
     assert 'fixture-key' not in str(out)

@@ -136,6 +136,28 @@ def stored_api_key(
     return plaintext
 
 
+def resolve_provider_key(
+    db: Session, tenant_id: int | None, provider_id: str, settings: Settings | None = None
+) -> tuple[str | None, str]:
+    """Clave que un CONECTOR de datos debe usar en esta llamada.
+
+    Devuelve (clave, namespace_cache). Con clave de tenant guardada en
+    tenant_provider_settings, el conector usa la clave del tenant y las
+    caches/cuotas van bajo ese namespace: los datos pagados por la cuota de
+    un tenant jamas se sirven a otro. Devuelve (None, "platform") cuando el
+    tenant no tiene clave propia: el llamador cae a la clave global de
+    settings y mantiene EXACTAMENTE el comportamiento anterior a BYOK. Una
+    clave de tenant desactivada (enabled=False) no se devuelve aqui (el
+    tenant se sale de su propia clave) y NO bloquea el fallback de
+    plataforma.
+    """
+    if tenant_id is not None:
+        key = stored_api_key(db, tenant_id, provider_id, settings)
+        if key is not None:
+            return key, tenant_key_namespace(tenant_id, key)
+    return None, "platform"
+
+
 def tenant_key_namespace(tenant_id: int | None, api_key: str | None) -> str:
     """Prefijo de cache/cuota para datos traidos con una clave concreta.
 
@@ -157,6 +179,7 @@ __all__ = [
     "list_view",
     "provider_view",
     "read_row",
+    "resolve_provider_key",
     "save_key",
     "stored_api_key",
     "tenant_key_namespace",
