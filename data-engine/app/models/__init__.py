@@ -356,3 +356,9 @@ __all__.append("FccFiling")
 from app.models.thesis_argument_check import ThesisArgumentCheck as ThesisArgumentCheck  # noqa: E402
 
 __all__.append("ThesisArgumentCheck")
+
+from app.models.market_bar import MarketBar as MarketBar  # noqa: E402
+from app.models.market_bar import MarketGap as MarketGap  # noqa: E402
+
+__all__.append("MarketBar")
+__all__.append("MarketGap")
