@@ -71,6 +71,12 @@ def test_parse_variable_ausente_en_cabecera_es_error():
         parse_acs(load("acs1_2025_us.json"), year="2025", variables=("B99999_999E",))
 
 
+def test_parse_cabecera_sin_fila_de_datos_es_error():
+    payload = load("acs1_2025_us.json")[:1]  # cabecera completa, sin fila
+    with pytest.raises(CensusError):
+        parse_acs(payload, year="2025", variables=VARIABLES)
+
+
 def test_parse_formato_inesperado_es_error():
     with pytest.raises(CensusError):
         parse_acs({"Results": {}}, year="2025", variables=VARIABLES)
@@ -137,9 +143,20 @@ def test_conector_302_sin_clave_es_error_no_un_dato():
     reg.get_status(conn.REGISTRY_KEY).record_success(1.0)
     before = reg.get_status(conn.REGISTRY_KEY).consecutive_failures
     with pytest.raises(CensusError):
-        asyncio.run(_client(lambda r: httpx.Response(302, headers={"location": "https://api.census.gov/data/missing_key.html"})).acs("2025", VARIABLES))
+        # Aun con cuerpo JSON valido, un 302 jamas es un dato: el estado se mira antes de parsear.
+        asyncio.run(_client(lambda r: httpx.Response(
+            302, json=load("acs1_2025_us.json"),
+            headers={"location": "https://api.census.gov/data/missing_key.html"},
+        )).acs("2025", VARIABLES))
     assert reg.get_status(conn.REGISTRY_KEY).consecutive_failures == before + 1
     reg.get_status(conn.REGISTRY_KEY).record_success(1.0)
+
+
+def test_conector_201_con_json_valido_es_error():
+    # El estado se mira ANTES de parsear: un no-200 jamas es un dato, aunque el
+    # cuerpo parsee (un 302 lo convierte raise_for_status; un 201 no).
+    with pytest.raises(CensusError):
+        asyncio.run(_client(lambda r: httpx.Response(201, json=load("acs1_2025_us.json"))).acs("2025", VARIABLES))
 
 
 def test_conector_no_json_es_error():

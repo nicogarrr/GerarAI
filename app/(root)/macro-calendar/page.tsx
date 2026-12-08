@@ -2,18 +2,21 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
+import { CensusSection } from '@/components/calendar/CensusIndicators';
 import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
 import { EurostatSection } from '@/components/calendar/EurostatIndicators';
 import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow';
 import {
     getBeaIndicators,
+    getCensusIndicators,
     getCotIndicators,
     getEcbIndicators,
     getEightKDigest,
     getEurostatIndicators,
     getMacroEvents,
     type BeaIndicatorsResult,
+    type CensusIndicatorsResult,
     type CotIndicatorsResult,
     type EcbIndicatorsResult,
     type EightKDigest,
@@ -73,15 +76,17 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let ecb: EcbIndicatorsResult | null = null;
     let cot: CotIndicatorsResult | null = null;
     let bea: BeaIndicatorsResult | null = null;
+    let census: CensusIndicatorsResult | null = null;
     try {
         // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat, ecb, cot, bea] = await Promise.all([
+        [macro, digest, eurostat, ecb, cot, bea, census] = await Promise.all([
             getMacroEvents(macroPage),
             getEightKDigest(k8Page),
             getEurostatIndicators().catch(() => null),
             getEcbIndicators().catch(() => null),
             getCotIndicators().catch(() => null),
             getBeaIndicators().catch(() => null),
+            getCensusIndicators().catch(() => null),
         ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
@@ -153,6 +158,13 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 ti={ti}
                 formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                 formatLevel={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
+
+            <CensusSection
+                data={census}
+                ti={ti}
+                formatNumber={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />
 

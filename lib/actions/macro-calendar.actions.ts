@@ -194,3 +194,33 @@ export async function getBeaIndicators(): Promise<BeaIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<BeaIndicatorsResult>('/api/macro-calendar/bea');
 }
+
+export type CensusIndicator = {
+    id: 'poblacion_usa' | 'ingreso_mediano_hogar_usa' | 'valor_mediano_vivienda_usa';
+    nombre: string;
+    unidad: string;
+    fuente: 'US Census Bureau';
+    fuente_url: string;
+    territorio: string | null;
+    /** Fecha (YYYY-MM-DD) de modificación del dataset según el catálogo de la API. */
+    actualizado: string | null;
+    valor: number | null;
+    /** Año de la estimación ACS 1-year, p. ej. "2025". */
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type CensusIndicatorsResult = {
+    status: 'ok' | 'partial' | 'unavailable';
+    /** Aviso verbatim exigido por los términos de la API del Census (siempre en inglés). */
+    disclaimer: string;
+    indicators: CensusIndicator[];
+};
+
+/** GET /api/macro-calendar/census: población, ingresos y vivienda de EE. UU. (ACS 1-year). */
+export async function getCensusIndicators(): Promise<CensusIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CensusIndicatorsResult>('/api/macro-calendar/census');
+}
