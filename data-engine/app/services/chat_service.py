@@ -2433,6 +2433,23 @@ class ChatService:
         if catalysts_answer is not None:
             catalysts_answer.context = context_echo
             return catalysts_answer
+        # Notas de analistas guardadas (rating, precio objetivo, cita y
+        # verificación): determinista sobre la tabla, sin LLM.
+        from app.services.brain_analyst_notes_tool import answer_analyst_notes_question
+
+        try:
+            notes_answer = answer_analyst_notes_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain analyst notes tool failed", exc_info=True)
+            db.rollback()
+            notes_answer = None
+        if notes_answer is not None:
+            notes_answer.context = context_echo
+            return notes_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
