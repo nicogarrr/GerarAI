@@ -285,3 +285,13 @@ def test_observaciones_como_lista_vacia_es_error():
     payload["data"]["dataSets"][0]["observations"] = []
     with pytest.raises(OecdError):
         conn.parse_observations(payload)
+
+
+def test_observacion_individual_vacia_es_error():
+    # O31: UNA observacion vacia ({"0:0:...": []}) es formato invalido: OecdError.
+    payload = json.loads(UNE)
+    observations = payload["data"]["dataSets"][0]["observations"]
+    key = next(iter(observations))
+    observations[key] = []
+    with pytest.raises(OecdError):
+        conn.parse_observations(payload)
