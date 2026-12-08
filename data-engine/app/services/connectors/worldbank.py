@@ -3,8 +3,9 @@
 Licencia [leida 2026-12-08, https://datacatalog.worldbank.org/public-licenses]:
 CC BY 4.0 por defecto en los datasets producidos por el Banco Mundial: copia,
 modificacion y distribucion para cualquier fin, tambien comercial, con
-atribucion e indicando si hubo cambios. Los datos se muestran sin modificar y
-la UI lleva la atribucion con enlace a la licencia.
+atribucion e indicando si hubo cambios. La API sirve los valores publicados;
+la UI los redondea para su visualizacion y la atribucion lo declara, con
+enlace a la licencia.
 
 Trampas medidas el 2026-12-08 que este conector NO esconde:
 - El año mas reciente puede venir con value=null (p. ej. IPC de USA 2025):

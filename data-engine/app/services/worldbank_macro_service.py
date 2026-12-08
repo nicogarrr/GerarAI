@@ -34,7 +34,7 @@ LICENCIA = (
     "su visualización (indicado en la atribución)."
 )
 # Atribucion exigida por CC BY 4.0: credito, enlace a la licencia y aviso de
-# cambios (los datos van sin modificar).
+# cambios (la UI redondea para su visualizacion y la atribucion lo declara).
 ATRIBUCION = (
     "Fuente: Banco Mundial, World Development Indicators "
     "(data.worldbank.org), licencia CC BY 4.0 "
