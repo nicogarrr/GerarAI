@@ -2398,6 +2398,24 @@ class ChatService:
         if candles_answer is not None:
             candles_answer.context = context_echo
             return candles_answer
+        # 13D/G (titulares >5 %) y Form 144 (ventas propuestas de insiders):
+        # determinista sobre lo guardado de la SEC/CNMV; un Form 144 se
+        # declara siempre como aviso de venta propuesta, nunca ejecutada.
+        from app.services.brain_13dg144_tool import answer_13dg144_question
+
+        try:
+            dg144_answer = answer_13dg144_question(
+                db,
+                question or "",
+                page_context.company if page_context is not None else None,
+            )
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain 13dg144 tool failed", exc_info=True)
+            db.rollback()
+            dg144_answer = None
+        if dg144_answer is not None:
+            dg144_answer.context = context_echo
+            return dg144_answer
         data_answer = answer_data_question(db, question)
         if data_answer is not None:
             # A quote question may also request a concrete metric. Do not let
