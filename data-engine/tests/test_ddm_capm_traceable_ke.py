@@ -205,13 +205,13 @@ def test_a_malformed_operand_period_gives_no_ke(db, period):
     assert traceable_cost_of_equity(db, company) is None
 
 
-def test_a_recent_interest_wacc_still_gives_the_ke(db):
+def test_a_two_year_interest_gap_is_still_accepted(db):
     company = _ddm(db, "KEFRESH")
     trace = {
         **TRACE,
         "cost_of_debt_source": "interest_expense_over_debt",
         "inputs": {
-            "interest_expense": {"period": "2024-12-31:FY"},
+            "interest_expense": {"period": "2023-12-31:FY"},
             "total_debt": {"period": "2025-12-31:FY"},
         },
     }
