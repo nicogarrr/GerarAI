@@ -353,6 +353,10 @@ from app.models.fcc_filing import FccFiling as FccFiling  # noqa: E402
 
 __all__.append("FccFiling")
 
+from app.models.strategy_lab_verdict import StrategyLabVerdict as StrategyLabVerdict  # noqa: E402
+
+__all__.append("StrategyLabVerdict")
+
 from app.models.thesis_argument_check import ThesisArgumentCheck as ThesisArgumentCheck  # noqa: E402
 
 __all__.append("ThesisArgumentCheck")
