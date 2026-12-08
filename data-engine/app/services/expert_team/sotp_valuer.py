@@ -577,26 +577,60 @@ def _older_than(end: str | None, latest: str | None) -> bool:
     return bool(end and latest and str(end)[:10] < str(latest)[:10])
 
 
-def _capm_cost_of_equity(db: Session, company: Company) -> tuple[float, str] | None:
+# Antigüedad máxima (días) de cada insumo del CAPM. Un tipo sin riesgo, una beta o una prima de más de
+# ~13 meses no describen el mercado de hoy: sin insumo vigente no hay Ke (N/D), nunca el dato viejo.
+CAPM_INPUT_MAX_AGE_DAYS = 400
+
+
+def _capm_period_date(period: str | None) -> date | None:
+    try:
+        return date.fromisoformat(str(period or "")[:10])
+    except ValueError:
+        return None
+
+
+def _capm_cost_of_equity(db: Session, company: Company, *, today: date | None = None) -> tuple[float, str] | None:
+    """Ke CAPM de hechos propios, con los mismos gates que el WACC estándar.
+
+    Cada insumo: del tenant de la sesión, con fecha en su periodo, no posterior a ``today`` (sin lookahead) ni
+    de más de ``CAPM_INPUT_MAX_AGE_DAYS``. La beta pasa por el rango plausible del WACC (0,2-3,0): fuera de él
+    no se recorta, el Ke queda ausente. La banda 3-40 % del resultado se mantiene tal cual.
+    """
+    from decimal import Decimal
+
     from sqlalchemy import desc, select
 
+    from app.core.tenancy import tenant_filters
     from app.models import FinancialFact
+    from app.services.metric_calculation_service import _beta_is_plausible
 
+    today = today or date.today()
     values: dict[str, float] = {}
+    dates: dict[str, date] = {}
     for metric in ("risk_free_rate", "beta", "equity_risk_premium", "country_risk_premium"):
-        row = db.scalars(
-            select(FinancialFact).where(FinancialFact.company_id == company.id, FinancialFact.metric == metric)
+        rows = db.scalars(
+            select(FinancialFact).where(FinancialFact.company_id == company.id, FinancialFact.metric == metric,
+                                        *tenant_filters(db, FinancialFact))
             .order_by(desc(FinancialFact.period), desc(FinancialFact.id))
-        ).first()
-        if row is not None and row.value is not None:
-            values[metric] = float(row.value)
+        ).all()
+        for row in rows:
+            when = _capm_period_date(row.period)
+            if row.value is None or when is None or when > today:
+                continue
+            if (today - when).days > CAPM_INPUT_MAX_AGE_DAYS:
+                break
+            values[metric], dates[metric] = float(row.value), when
+            break
     if not all(k in values for k in ("risk_free_rate", "beta", "equity_risk_premium")):
+        return None
+    if not _beta_is_plausible(Decimal(str(values["beta"]))):
         return None
     rate = values["risk_free_rate"] + values["beta"] * values["equity_risk_premium"] + values.get("country_risk_premium", 0.0)
     if not (0.03 <= rate <= 0.4):
         return None
     return rate, (f"capm_cost_of_equity: {values['risk_free_rate']:.2%} + {values['beta']:.2f} × "
-                  f"{values['equity_risk_premium']:.2%} + {values.get('country_risk_premium', 0.0):.2%}")
+                  f"{values['equity_risk_premium']:.2%} + {values.get('country_risk_premium', 0.0):.2%}"
+                  f" (beta de {dates['beta'].isoformat()})")
 
 
 def _reporting_currency(db: Session, company: Company) -> str | None:
@@ -641,7 +675,7 @@ def sotp_anchors(db: Session, company: Company, *, today: date | None = None) ->
     if rate_source in (None, "tag_default"):
         # Sin WACC trazable: coste del capital por CAPM con los mismos insumos SEC/mercado de GerarAI
         # (tipo sin riesgo + beta × prima de mercado + prima país). Si faltan, la tasa por defecto, avisada.
-        capm = _capm_cost_of_equity(db, company)
+        capm = _capm_cost_of_equity(db, company, today=today)
         if capm is not None:
             rate, rate_source = capm
     annual = (report.get("estimates") or {}).get("annual") or []
