@@ -125,8 +125,11 @@ Vector-backed chat retrieval is always attempted through the unified frontier
 (`data-engine/app/services/unified_retrieval.py`: verified knowledge v2 first,
 legacy vector second, lexical SQL fallback). It degrades on its own when the
 index is down or empty, so local development and tests do not depend on Qdrant
-or embedding downloads. `KNOWLEDGE_RAG_ENABLED=false` is only the kill-switch
-for the knowledge leg; `CAVAAI_ENABLE_VECTOR_CHAT` no longer gates retrieval.
+or embedding downloads. `KNOWLEDGE_RAG_ENABLED` is OFF by default (the
+2026-12-07 pilot did not pass citation precision or abstention; the v2 leg
+turns on only after an approved pilot) and acts as kill-switch for the
+knowledge leg; `CAVAAI_ENABLE_VECTOR_CHAT` still gates the legacy retrieval
+path, unchanged.
 
 ## External OSS Integration Map
 

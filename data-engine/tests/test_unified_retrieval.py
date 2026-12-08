@@ -116,6 +116,36 @@ def test_limite_top_k():
     assert len(result.passages) == 6
 
 
+def test_settings_v2_off_callable_por_defecto_omite_la_pata_v2(monkeypatch):
+    """KNOWLEDGE_RAG_ENABLED=off: el callable POR DEFECTO de busqueda v2 se
+    omite con nota (kill-switch) y las patas legacy/lexica no cambian."""
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("KNOWLEDGE_RAG_ENABLED", "false")
+    get_settings.cache_clear()
+    try:
+        result = retrieve_unified(
+            "margen de seguridad",
+            tenant_id=1,
+            db=object(),
+            legacy_search=lambda q, t, n: [_legacy()],
+            lexical_search=lambda q, n: [_lexical()],
+        )
+    finally:
+        get_settings.cache_clear()
+    assert not result.abstain
+    assert [p.origin for p in result.passages] == ["legacy_vector", "lexical"]
+    assert any("kill-switch" in note for note in result.notes)
+
+
+def test_la_pata_v2_viene_apagada_por_defecto():
+    """El piloto de 2026-12-07 no paso citation_precision ni abstencion:
+    la pata v2 se enciende solo tras un piloto aprobado."""
+    from app.core.config import Settings
+
+    assert Settings.model_fields["knowledge_rag_enabled"].default is False
+
+
 def test_sin_tenant_no_se_recupera_nada():
     result = retrieve_unified(
         "margen de seguridad",

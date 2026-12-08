@@ -305,9 +305,13 @@ def retrieve_library_context(
 def _vector_library_context(db: Session, question: str, limit: int, tenant_id: int) -> list[dict]:
     """Doctrina por la frontera unificada (v2 verificado + legacy + nada mas).
 
-    La recuperacion vectorial ya no depende de ningun flag: siempre se
-    intenta y degrada sola (indice caido o vacio -> sin pasajes de esa pata,
-    con nota). Los pasajes v2 llegan con la cita verificada por hash y se
+    La recuperacion vectorial siempre se intenta cuando el llamante la pide
+    (``vector=True``) y degrada sola (indice caido o vacio -> sin pasajes de
+    esa pata, con nota). La pata v2 se rige por el kill-switch
+    ``KNOWLEDGE_RAG_ENABLED`` (apagado por defecto hasta un piloto
+    aprobado); el camino legacy lo sigue gobernando el llamante via
+    ``CAVAAI_ENABLE_VECTOR_CHAT`` / ``CAVAAI_ENABLE_VECTOR_SEARCH``. Los
+    pasajes v2 llegan con la cita verificada por hash y se
     usan tal cual; los legacy solo ordenan candidatos y el texto de evidencia
     se rehidrata desde Postgres (el texto del payload Qdrant nunca es
     evidencia), como antes.

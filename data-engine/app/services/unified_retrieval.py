@@ -21,14 +21,15 @@ procedencia y su nivel de verificacion. Nunca devuelve ``[]`` en silencio:
 si una pata falla o se salta, queda en ``notes`` y el llamante decide si
 abstenerse (``abstain=True`` solo cuando no hay ningun pasaje).
 
-Kill-switch (no puerta): la unica bandera que condiciona la recuperacion es
-``KNOWLEDGE_RAG_ENABLED=false``, que SOLO apaga la pata de conocimiento
-(``notes`` lo registra). El valor por defecto es ``true``: el RAG no se
-enciende por flag, se apaga por kill-switch explicito. ``CAVAAI_ENABLE_VECTOR_CHAT``
-y ``CAVAAI_ENABLE_VECTOR_SEARCH`` ya no se leen en los caminos de chat: la
-recuperacion vectorial siempre se intenta y degrada a lexico cuando el
-indice no responde. La ingesta vectorial legacy (``CAVAAI_ENABLE_VECTOR_INGEST``)
-sigue siendo opt-in y no es de este modulo.
+Kill-switch (no puerta): ``KNOWLEDGE_RAG_ENABLED`` solo gobierna la pata de
+conocimiento v2, y va APAGADO por defecto: el piloto de 2026-12-07
+(``evals/rag/knowledge_pilot/``) no pasa ``citation_precision`` ni
+``abstencion``, asi que la pata v2 se enciende solo tras un piloto aprobado.
+Apagarla no cambia el comportamiento del camino legacy: los kill-switches
+operativos del legacy siguen siendo ``CAVAAI_ENABLE_VECTOR_CHAT`` (chat) y
+``CAVAAI_ENABLE_VECTOR_SEARCH`` (busqueda), que se leen como antes. La
+ingesta vectorial legacy (``CAVAAI_ENABLE_VECTOR_INGEST``) sigue siendo
+opt-in y no es de este modulo.
 """
 
 from __future__ import annotations

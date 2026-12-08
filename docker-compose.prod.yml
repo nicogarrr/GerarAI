@@ -391,7 +391,7 @@ services:
       DUCKDB_PATH: /data/analytics.duckdb
       # RAG de conocimiento profesional (#924): la API responde 503 mientras
       # el flag este a 0. La ingesta la hace worker-knowledge (cola knowledge).
-      KNOWLEDGE_RAG_ENABLED: ${KNOWLEDGE_RAG_ENABLED:-1}
+      KNOWLEDGE_RAG_ENABLED: ${KNOWLEDGE_RAG_ENABLED:-0}
       # v2 = e5-large (1024 dims), coherente con knowledge_rag_dense_dims.
       KNOWLEDGE_RAG_COLLECTION: ${KNOWLEDGE_RAG_COLLECTION:-knowledge_rag_v2}
       KNOWLEDGE_RAG_INBOX_DIR: /data/knowledge-inbox
@@ -1079,7 +1079,7 @@ services:
       FASTEMBED_CACHE_PATH: /data/fastembed-cache
       HF_HOME: /data/hf-home
       # Con el flag a 0 el actor rechaza el trabajo (apagado por defecto).
-      KNOWLEDGE_RAG_ENABLED: ${KNOWLEDGE_RAG_ENABLED:-1}
+      KNOWLEDGE_RAG_ENABLED: ${KNOWLEDGE_RAG_ENABLED:-0}
       # v2 = e5-large (1024 dims), coherente con knowledge_rag_dense_dims.
       KNOWLEDGE_RAG_COLLECTION: ${KNOWLEDGE_RAG_COLLECTION:-knowledge_rag_v2}
       KNOWLEDGE_RAG_INBOX_DIR: /data/knowledge-inbox
