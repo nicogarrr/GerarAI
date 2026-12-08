@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.core import i18n
@@ -196,12 +196,12 @@ def test_serie_ajustada_declarada(db):
     # ajustado es 129.5 × 0.98 (+3,81 %, igual que sin ajustar: el factor es
     # constante). Con el close real (129.5) en la comparación saldría +5,92 %.
     assert "Cierre: $129.50." in response.answer  # el precio mostrado es el real
-    assert "SMA20 $122.25 (+3,81 % por encima)" in response.answer
+    assert "SMA20 $122.25 (ajustada, +3,81 % por encima)" in response.answer
     # El rango también compara contra el último ajustado (126.91 = 129.5 ×
     # 0.98, el máximo de la serie): distancia 0,00 %. Con el close real
     # saldría un +2,04 % ficticio contra una escala distinta.
     assert (
-        "Rango de las últimas 60 sesiones guardadas (un año completo son 252): $98.00 – $126.91"
+        "Rango de las últimas 60 sesiones guardadas (un año completo son 252): $98.00 – $126.91 ajustados;"
         in response.answer
     )
     assert "el cierre está un +0,00 % respecto al máximo" in response.answer
@@ -301,5 +301,78 @@ def test_volumen_bajo_un_millon_se_escribe_completo(db, monkeypatch):
         response_en = answer_technical_question(db, "Is ASTS bullish or bearish right now?")
         assert response_en is not None
         assert "Volume last session: 750,000" in response_en.answer
+    finally:
+        i18n.reset_language_scope(token)
+
+
+def test_cierre_cero_queda_fuera_de_la_serie(db):
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 60)
+    db.add(
+        MarketPrice(
+            company_id=asts.id,
+            date=date(2026, 12, 9),
+            open=0.0,
+            high=0.0,
+            low=0.0,
+            close=0.0,
+            adj_close=500.0,
+            volume=1_000,
+            source="yfinance",
+            quote_currency="USD",
+        )
+    )
+    db.flush()
+    response = answer_technical_question(db, NICO_QUESTION)
+    assert response is not None
+    assert "60 sesiones guardadas" in response.answer
+    assert "Cierre: $129.50." in response.answer
+
+
+def test_cierre_no_finito_queda_fuera_de_la_serie(db):
+    # En Postgres un close NaN cumple "> 0" en el SQL: la guarda de Python lo filtra.
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 59)
+    db.add(
+        MarketPrice(
+            company_id=asts.id,
+            date=date(2026, 12, 9),
+            open=float("inf"),
+            high=float("inf"),
+            low=float("inf"),
+            close=float("inf"),
+            adj_close=None,
+            volume=1_000,
+            source="yfinance",
+            quote_currency="USD",
+        )
+    )
+    db.flush()
+    response = answer_technical_question(db, NICO_QUESTION)
+    assert response is not None
+    assert "59 sesiones guardadas" in response.answer
+    assert "Cierre: $129.00." in response.answer
+
+
+def test_serie_guardada_invalida_se_declara(db, monkeypatch):
+    # Un ajustado no finito (todos los puntos traen adj_close) invalida la
+    # serie en bloque: se declara, no se cae en silencio a la ruta general.
+    asts = company(db, "ASTS", "AST SpaceMobile")
+    seed_series(db, asts, 60, adj=True)
+    row = db.scalars(select(MarketPrice)).first()
+    row.adj_close = float("inf")
+    db.flush()
+    response = answer_technical_question(db, NICO_QUESTION)
+    assert response is not None
+    assert response.insufficient_data is True
+    assert "no son consistentes" in response.answer
+    assert "No voy a inventarla" in response.answer
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response_en = answer_technical_question(db, "Is ASTS bullish or bearish right now?")
+        assert response_en is not None
+        assert "not consistent" in response_en.answer
+        assert response_en.insufficient_data is True
     finally:
         i18n.reset_language_scope(token)

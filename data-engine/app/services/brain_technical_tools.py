@@ -19,6 +19,7 @@ Veracidad:
 
 from __future__ import annotations
 
+import math
 import re
 
 from sqlalchemy import select
@@ -111,7 +112,6 @@ def _field_label(field: str, english: bool) -> str:
     labels = {
         "adj_close": ("adjusted closes", "cierres ajustados"),
         "close": ("closes", "cierres"),
-        "mixto": ("closes (partly adjusted)", "cierres (parte ajustados)"),
     }
     pair = labels.get(field, labels["close"])
     return pair[0] if english else pair[1]
@@ -128,7 +128,11 @@ def _series(db: Session, company: Company) -> list[MarketPrice]:
         .order_by(MarketPrice.date.desc())
         .limit(_SERIES_LIMIT)
     ).all()
-    return list(reversed(rows))
+    # El SQL filtra close <= 0, pero en Postgres un close NaN cumple "> 0":
+    # se vuelve a filtrar aquí para que ningún cierre no finito llegue a la serie.
+    return [
+        row for row in reversed(rows) if row.close is not None and math.isfinite(row.close) and row.close > 0
+    ]
 
 
 def _gap_line(gaps: list[str], english: bool) -> str | None:
@@ -157,7 +161,12 @@ def _sma_lines(
         position = (
             ("above" if diff >= 0 else "below") if english else ("por encima" if diff >= 0 else "por debajo")
         )
-        parts.append(f"SMA{period} {_money(value, currency)} ({_pct(diff * 100, english)} % {position})")
+        scale_note = ""
+        if snapshot.price_field == "adj_close":
+            scale_note = "adjusted, " if english else "ajustada, "
+        parts.append(
+            f"SMA{period} {_money(value, currency)} ({scale_note}{_pct(diff * 100, english)} % {position})"
+        )
     close_line = ("Close: " if english else "Cierre: ") + _money(snapshot.last_close, currency) + "."
     label = "Price vs moving averages: " if english else "Precio frente a las medias: "
     if not parts:
@@ -228,13 +237,16 @@ def _range_line(snapshot: TechnicalSnapshot, currency: str | None, english: bool
         window += " stored (a full year needs 252)"
     elif result.sessions < RANGE_52W_SESSIONS:
         window += " guardadas (un año completo son 252)"
+    scale_note = ""
+    if snapshot.price_field == "adj_close":
+        scale_note = " adjusted" if english else " ajustados"
     if english:
         return (
-            f"Range over the {window}: {_money(result.low, currency)} – {_money(result.high, currency)}; "
+            f"Range over the {window}: {_money(result.low, currency)} – {_money(result.high, currency)}{scale_note}; "
             f"the close is {_pct(distance_high * 100, english)} % from the high."
         )
     return (
-        f"Rango de las {window}: {_money(result.low, currency)} – {_money(result.high, currency)}; "
+        f"Rango de las {window}: {_money(result.low, currency)} – {_money(result.high, currency)}{scale_note}; "
         f"el cierre está un {_pct(distance_high * 100, english)} % respecto al máximo."
     )
 
@@ -447,7 +459,31 @@ def answer_technical_question(
     ]
     snapshot = build_snapshot(points)
     if snapshot is None:
-        return None
+        # Hay filas guardadas pero no son válidas en bloque (escalas mezcladas,
+        # ajustados a cero o no finitos): se declara en vez de caer en silencio.
+        if english:
+            answer = (
+                f"**{company.ticker} · {company.name}**: I have stored daily prices for this "
+                "ticker, but the saved closes are not consistent (out-of-scale or incomplete "
+                "adjusted values), so I cannot give a reliable chart reading. "
+                "I won't invent one."
+            )
+        else:
+            answer = (
+                f"**{company.ticker} · {company.name}**: tengo precios diarios guardados de "
+                "este valor, pero los cierres guardados no son consistentes (valores fuera de "
+                "escala o ajustados incompletos), así que no puedo dar una lectura fiable de "
+                "su gráfico. No voy a inventarla."
+            )
+        return ChatResponse(
+            answer=answer,
+            sources=[],
+            model="deterministic",
+            prompt_version="brain-technical-v1",
+            confidence=0.85,
+            insufficient_data=True,
+            llm_trace={"path": "technical", "provider_calls": 0, "generated": False},
+        )
     date_label = _date_en(snapshot.last_date) if english else _fecha_es(snapshot.last_date)
     if english:
         header = (
