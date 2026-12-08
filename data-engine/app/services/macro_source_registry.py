@@ -97,6 +97,249 @@ _MACRO_EXCLUDE_RE = re.compile(
 )
 
 
+@dataclass(frozen=True)
+class KeylessSourceSpec:
+    """Ficha DECLARATIVA de una fuente sin clave (fase de migracion 1).
+
+    No enruta preguntas del cerebro ni cablea conectores: es la ficha del
+    catalogo (licencia/atribucion/etiqueta exigida) que la UI y la auditoria
+    consultan. ``admite_clave_usuario`` es SIEMPRE False: una fuente sin
+    clave oficial nunca acepta BYOK (Yahoo/stooq: solo ficha, nunca clave).
+    """
+
+    id: str
+    nombre: str
+    base_url: str | None
+    #: "user_agent" = la fuente pide etiqueta de contacto en su politica
+    #: publicada; "none" = abierta.
+    auth_mode: str
+    license_note: str
+    #: URL de los terminos comprobados; None solo con atribucion
+    #: "desconocido" y la nota explicando por que no hay fuente primaria.
+    terms_url: str | None = None
+    #: "si" | "no" | "condicional" | "desconocido", segun los terminos
+    #: citados; "condicional" va con las condiciones en ``license_note``.
+    atribucion_obligatoria: str = "desconocido"
+    #: False = la licencia no permite redistribuir/mostrar los datos. En
+    #: esta pieza el catalogo es DECLARATIVO y ningun listado ni cola lo
+    #: consume todavia: el flag es el CONTRATO obligatorio para los
+    #: consumidores futuros, que deben leer via ``visible_keyless_sources()``.
+    visible_en_app: bool = True
+    admite_clave_usuario: bool = False
+
+
+KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
+    KeylessSourceSpec(
+        id="gdelt",
+        nombre="GDELT Project",
+        base_url="https://api.gdeltproject.org/api/v2",
+        auth_mode="none",
+        license_note=(
+            "Uso ilimitado y sin fee, incluido uso comercial"
+            " (gdeltproject.org/about.html); la pagina no exige atribucion."
+        ),
+        terms_url="https://gdeltproject.org/about.html",
+        atribucion_obligatoria="no",
+    ),
+    KeylessSourceSpec(
+        id="sec_edgar",
+        nombre="SEC EDGAR",
+        base_url="https://data.sec.gov",
+        auth_mode="user_agent",
+        license_note=(
+            "Politica publicada de la SEC: declarar User-Agent con contacto"
+            " y no superar 10 req/s"
+            " (sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)."
+            " Es politica publicada; no afirmamos comportamiento observado"
+            " de bloqueo."
+        ),
+        terms_url="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data",
+        atribucion_obligatoria="no",
+    ),
+    KeylessSourceSpec(
+        id="cnmv",
+        nombre="CNMV",
+        base_url="https://www.cnmv.es",
+        auth_mode="user_agent",
+        license_note=(
+            "Uso privado libre; la difusion debe ser fiel y, si la"
+            " informacion se vende o cede de forma no gratuita, hay que"
+            " informar de que puede obtenerse gratis en la web de la CNMV;"
+            " los calculos propios se pueden difundir (nota legal CNMV)."
+            " Condiciones: distribucion fiel sin manipular y, solo si se"
+            " vende o cede de pago, informacion previa al comprador."
+        ),
+        terms_url="https://www.cnmv.es/portal/utilidades/notalegal?lang=es",
+        atribucion_obligatoria="condicional",
+    ),
+    KeylessSourceSpec(
+        id="esef",
+        nombre="ESEF (filings.xbrl.org)",
+        base_url="https://filings.xbrl.org",
+        auth_mode="none",
+        license_note=(
+            "Paquetes ESEF publicos via filings.xbrl.org (indice de XBRL"
+            " International); no se han hallado terminos de reuso"
+            " publicados en su pagina de documentacion."
+        ),
+        terms_url="https://filings.xbrl.org/docs/about",
+        atribucion_obligatoria="desconocido",
+    ),
+    KeylessSourceSpec(
+        id="amf_vad",
+        nombre="AMF (ventas en corto, Francia)",
+        base_url="https://www.data.gouv.fr",
+        auth_mode="none",
+        license_note=(
+            "Mentions legales de la AMF: reutilizacion solo para fines"
+            " personales, educativos, asociativos o profesionales; excluido"
+            " todo uso comercial o publicitario salvo consulta previa."
+            " Atribucion obligatoria: la reproduccion electronica debe"
+            " citar fuente, fecha y copyright de la AMF; en papel, citar"
+            " el sitio."
+        ),
+        terms_url="https://www.amf-france.org/fr/mentions-legales-et-editoriales",
+        atribucion_obligatoria="si",
+    ),
+    KeylessSourceSpec(
+        id="fca_nsm",
+        nombre="FCA National Storage Mechanism",
+        base_url="https://data.fca.org.uk",
+        auth_mode="none",
+        license_note=(
+            "NSM Terms of Use: el material puede usarse para cualquier fin"
+            " licito; prohibido usar el nombre o logo de la FCA."
+        ),
+        terms_url="https://data.fca.org.uk/artefacts/NSM_Terms_of_Use.pdf",
+        atribucion_obligatoria="no",
+    ),
+    KeylessSourceSpec(
+        id="stooq",
+        nombre="stooq",
+        base_url="https://stooq.com",
+        auth_mode="none",
+        license_note=(
+            "stooq terms sec. 5.3: redistribuir los datos no esta permitido"
+            " sin el consentimiento de Stooq. Sin ese consentimiento no se"
+            " pueden mostrar a usuarios: ficha excluida/no mostrable."
+            " Sin clave oficial: nunca BYOK."
+        ),
+        terms_url="https://stooq.com/terms.html",
+        atribucion_obligatoria="desconocido",
+        visible_en_app=False,
+    ),
+    KeylessSourceSpec(
+        id="yahoo",
+        nombre="Yahoo Finance",
+        base_url="https://query1.finance.yahoo.com",
+        auth_mode="user_agent",
+        license_note=(
+            "Los terminos de Yahoo prohiben recoger datos por medios"
+            " automatizados sin permiso expreso previo (otos, d.ix) y"
+            " cualquier reuso con fines comerciales (otos, h). Un"
+            " User-Agent no es permiso contractual: sin permiso expreso,"
+            " ficha excluida/no mostrable. Sin API oficial: nunca BYOK ni"
+            " clave."
+        ),
+        terms_url="https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html",
+        atribucion_obligatoria="desconocido",
+        visible_en_app=False,
+    ),
+    KeylessSourceSpec(
+        id="damodaran",
+        nombre="Damodaran (NYU Stern)",
+        base_url="https://pages.stern.nyu.edu",
+        auth_mode="none",
+        license_note=(
+            "Pagina de datos de A. Damodaran: la atribucion es agradecida"
+            " (opcional) y pide no vender los datos."
+        ),
+        terms_url="https://pages.stern.nyu.edu/~adamodar/New_Home_Page/data.html",
+        atribucion_obligatoria="no",
+    ),
+    KeylessSourceSpec(
+        id="house_ptr",
+        nombre="US House PTR (disclosures-clerk)",
+        base_url="https://disclosures-clerk.house.gov",
+        auth_mode="none",
+        license_note=(
+            "Declaraciones publicas de la Camara de EE.UU.; terminos no"
+            " verificados: disclosures.house.gov devolvio HTTP 503 al"
+            " comprobarlo (2026-12-08)."
+        ),
+        terms_url="https://disclosures.house.gov/",
+        atribucion_obligatoria="desconocido",
+    ),
+    KeylessSourceSpec(
+        id="subtel",
+        nombre="Subtel (Chile)",
+        base_url=None,
+        auth_mode="none",
+        license_note=(
+            "Conjuntos de Subtel en datos.gob.cl con licencia por conjunto"
+            " (el grupo de comunicaciones lista licencias CC, incluida"
+            " CC-NC: sin uso comercial); verificar la de cada conjunto."
+        ),
+        terms_url="https://datos.gob.cl/es/group/comunicaciones?organization=subsecretaria_de_telecomunicaciones",
+        atribucion_obligatoria="si",
+    ),
+    KeylessSourceSpec(
+        id="ir_rss",
+        nombre="Paginas IR y feeds RSS de emisores",
+        base_url=None,
+        auth_mode="user_agent",
+        license_note=(
+            "Contenido publico de cada emisor; los terminos son los de cada"
+            " pagina de relaciones con inversores: sin fuente primaria"
+            " unica que citar."
+        ),
+        terms_url=None,
+        atribucion_obligatoria="desconocido",
+    ),
+    KeylessSourceSpec(
+        id="official_fx",
+        nombre="Tipos de cambio oficiales (bancos centrales)",
+        base_url=None,
+        auth_mode="none",
+        license_note=(
+            "Politica de reuso del ESCB (BCE): reutilizacion gratuita con"
+            " la condicion de citar la fuente (p. ej. 'Source: ECB"
+            " statistics') y no modificar las series."
+        ),
+        terms_url="https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
+        atribucion_obligatoria="si",
+    ),
+    KeylessSourceSpec(
+        id="macro_calendar",
+        nombre="Calendario macro oficial (BLS y analogos)",
+        base_url="https://www.bls.gov",
+        auth_mode="user_agent",
+        license_note=(
+            "API publica del BLS abierta (v1 sin registro,"
+            " bls.gov/developers); organismo federal de EE.UU. (dominio"
+            " publico, 17 USC 105)."
+        ),
+        terms_url="https://www.bls.gov/developers/",
+        atribucion_obligatoria="no",
+    ),
+)
+
+
+def visible_keyless_sources() -> tuple[KeylessSourceSpec, ...]:
+    """Interfaz de lectura del catalogo para consumidores FUTUROS.
+
+    Pieza 5 es declarativa: hoy ningun listado de la app ni cola de
+    ingestion consume este catalogo, asi que esta funcion no tiene callers
+    fuera de tests. Cuando un consumidor se cablee, DEBE usar esta funcion
+    (contrato pineado por test): las fichas cuya licencia prohibe
+    redistribuir o automatizar sin permiso (stooq, Yahoo) quedan fuera.
+    Las rutas que sirven cotizaciones con conectores vivos de Yahoo/stooq
+    son infra de mercado anterior a este catalogo y se migran en su propia
+    fase; esta pieza no las toca.
+    """
+    return tuple(ficha for ficha in KEYLESS_DATA_SOURCES if ficha.visible_en_app)
+
+
 def resolve_fetcher(spec: MacroSourceSpec) -> Callable[[], Awaitable[dict[str, Any]]]:
     """Importa perezosamente el fetcher declarado (facilita el monkeypatch en tests)."""
     module_name, func_name = spec.fetcher.split(":")
