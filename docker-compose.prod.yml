@@ -152,7 +152,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     environment:
-      - BACKEND_DOMAIN=${BACKEND_DOMAIN:?Define BACKEND_DOMAIN (p.ej. 51.170.37.134.sslip.io) en .env.production}
+      - BACKEND_DOMAIN=${BACKEND_DOMAIN:?Define BACKEND_DOMAIN (p.ej. tu-ip-o-dominio.sslip.io) en .env.production}
     logging: *default-logging
     healthcheck:
       # Sin endpoint HTTP neutro (TLS/SNI depende del dominio): se verifica el binario.

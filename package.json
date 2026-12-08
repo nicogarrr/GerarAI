@@ -2,6 +2,7 @@
     "name": "gerarai",
     "version": "0.7.0",
     "private": true,
+    "license": "AGPL-3.0-only",
     "imports": {
         "#i18n-es": {
             "browser": "./lib/i18n/messages/es.browser.ts",
