@@ -96,3 +96,35 @@ def test_notice_in_response_and_discrete_barrier_warning():
     assert "discreta" not in post().json()["notice"].lower()
     b = post(style="barrier", barrier=130, barrier_type="up", knock="out", steps=10).json()
     assert "discreta" in b["notice"].lower() and "no precio de mercado" in b["notice"].lower()
+
+
+def test_route_forwards_every_option_to_the_engine(monkeypatch):
+    import app.api.routes.options_mc as route
+    from app.services.options_mc import MCResult
+
+    seen = {}
+
+    def spy(name):
+        def fake(x, **kw):
+            seen[name] = kw
+            return MCResult(1.0, 0.1, 0.8, 1.2, kw["paths"], kw["seed"])
+        return fake
+
+    for name in ("mc_european", "mc_asian", "mc_barrier"):
+        monkeypatch.setattr(route, name, spy(name))
+    common = {"paths": 1234, "seed": 77, "antithetic": False}
+    assert post(style="european", **common).status_code == 200
+    assert seen["mc_european"] == common
+    assert post(style="asian", steps=12, **common).status_code == 200
+    assert seen["mc_asian"] == {**common, "steps": 12}
+    assert post(style="barrier", barrier=130, barrier_type="up", knock="in", steps=9, **common).status_code == 200
+    assert seen["mc_barrier"] == {**common, "steps": 9, "barrier": 130, "barrier_type": "up", "knock": "in"}
+    assert post(style="barrier", barrier=80, barrier_type="down", knock="out", steps=5, **common).status_code == 200
+    assert seen["mc_barrier"]["barrier_type"] == "down" and seen["mc_barrier"]["knock"] == "out"
+    assert post(style="european", paths=1234, seed=77).status_code == 200
+    assert seen["mc_european"]["antithetic"] is True
+
+
+def test_asian_notice_says_the_average_is_discrete():
+    notice = post(style="asian", steps=8).json()["notice"].lower()
+    assert "promedio aritmetico discreto" in notice

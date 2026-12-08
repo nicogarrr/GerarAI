@@ -271,6 +271,7 @@ def test_notice_travels_with_the_result():
     for r in (e, a, b):
         assert "educativo" in r.notice.lower() and "no precio de mercado" in r.notice.lower()
     assert "discreta" not in e.notice.lower() and "discreta" not in a.notice.lower()
+    assert "promedio aritmetico discreto" in a.notice.lower() and "promedio" not in e.notice.lower()
     assert "discreta" in b.notice.lower()
 
 

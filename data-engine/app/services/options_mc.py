@@ -21,6 +21,7 @@ MAX_STEPS = 366
 MAX_CELLS = 5_000_000  # caminos x pasos: acota memoria (~40 MB de float64)
 Z95 = 1.96
 NOTICE = "Educativo, no precio de mercado."
+ASIAN_NOTICE = NOTICE + " Promedio aritmetico discreto: solo los precios de los pasos simulados, no un promedio continuo."
 BARRIER_NOTICE = NOTICE + " Barrera con monitorizacion discreta (solo en los pasos simulados), sin rebate."
 
 
@@ -97,7 +98,7 @@ def mc_asian(x: Inputs, *, steps: int = 52, paths: int = 20_000, seed: int = 123
     """Asiatica aritmetica de promedio (strike fijo) sobre los `steps` precios."""
     p, n, s = _check(paths, steps, seed, antithetic)
     sim = _simulate(x, n, p, s, antithetic)
-    return _result(_vanilla(x.kind, sim.mean(axis=1), x.strike), x, p, s, antithetic)
+    return _result(_vanilla(x.kind, sim.mean(axis=1), x.strike), x, p, s, antithetic, ASIAN_NOTICE)
 
 
 def mc_barrier(x: Inputs, *, barrier: float, barrier_type: Literal["up", "down"],
