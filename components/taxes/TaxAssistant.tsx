@@ -1,6 +1,8 @@
 import type { TaxAssistant as TaxAssistantData } from '@/lib/actions/taxes.actions';
 
-type T = (key: string, params?: Record<string, string | number>) => string;
+import type { TranslateFn } from '@/lib/i18n/translate';
+
+type T = TranslateFn;
 
 const STATUSES = ['ok', 'atencion', 'bloqueado', 'desconocido', 'pendiente'] as const;
 const STEP_IDS = [
