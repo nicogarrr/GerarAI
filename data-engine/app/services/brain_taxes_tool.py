@@ -14,9 +14,12 @@ Reglas:
 - Cifra ausente (p. ej. base neta no calculable por FX incompleto) = N/D;
   nunca un 0 inventado. Si el informe exige revisión manual, se dice.
 - Estimado siempre: no es la declaración presentada.
+- Sin informe guardado (del año pedido o de ninguno) -> ``None``: la
+  pregunta sigue al flujo fiscal previo (cálculo en vivo del ejercicio),
+  que era quien la respondía antes. Este tool no estrena hueco donde ya
+  había respuesta.
 - Routing acotado: «renta/irpf/impuestos/taxes/casilla/modelo 720»; año
-  explícito se honra y su hueco se declara; preguntas de concepto («qué es
-  el IRPF») -> ``None``.
+  explícito se honra; preguntas de concepto («qué es el IRPF») -> ``None``.
 """
 
 from __future__ import annotations
@@ -84,25 +87,9 @@ def answer_taxes_question(db: Session, question: str) -> ChatResponse | None:
         )
 
     if report is None:
-        if named_year is not None:
-            msg = (
-                f"I have no saved tax report for {named_year} (gap declared; the report is generated from /taxes, not from the chat)."
-                if en
-                else f"No tengo informe de renta guardado de {named_year} (hueco declarado; el informe se genera desde /taxes, no desde el chat)."
-            )
-        else:
-            msg = (
-                "I have no saved tax report yet (gap declared; generate it from /taxes first)."
-                if en
-                else "No tengo ningún informe de renta guardado todavía (hueco declarado; genéralo primero desde /taxes)."
-            )
-        return ChatResponse(
-            answer=msg,
-            confidence=0.2,
-            insufficient_data=True,
-            llm_trace={"path": "taxes", "provider_calls": 0, "generated": False},
-            sources=[],
-        )
+        # Sin informe guardado la pregunta es del flujo fiscal previo
+        # (cálculo en vivo del ejercicio): aquí no se estrena hueco.
+        return None
 
     summary = report.summary or {}
     currency = summary.get("base_currency") or report.base_currency

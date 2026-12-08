@@ -245,9 +245,32 @@ def test_wiring_chat_sin_llm(db):
 
 
 def test_wiring_sesion_sucia_no_rompe_chat(db, monkeypatch):
+    """Convención hermana: sesión sucia + conteo de rollbacks + la fila sucia
+    no se cuela + la sesión sigue sirviendo otra pregunta."""
+    _filing(db)
+    rollbacks = []
+    original_rollback = db.rollback
+    monkeypatch.setattr(db, "rollback", lambda: (rollbacks.append(1), original_rollback()))
+
     def boom(db_, q, page_company=None):
+        db_.add(
+            Company(
+                ticker="DIRTY",
+                name="DIRTY",
+                exchange="X",
+                currency="USD",
+                company_type="operating",
+                valuation_model="unassigned",
+            )
+        )
         raise RuntimeError("tabla rota")
 
     monkeypatch.setattr(tool, "answer_fcc_filings_question", boom)
     resp = _chat_answer(db, "filings de la FCC de ASTS")
     assert resp is not None and resp.answer
+    assert rollbacks, "el wiring debe hacer rollback cuando el tool rompe la sesión"
+    assert db.query(Company).filter(Company.ticker == "DIRTY").count() == 0
+
+    monkeypatch.undo()  # devolver el tool real antes de la segunda pregunta
+    resp2 = _chat_answer(db, "filings de la FCC de ASTS")
+    assert "presentación, no aprobación" in resp2.answer
