@@ -84,7 +84,10 @@ def _ask(db, question):
 _EN_2025 = (
     "Your tax data in GerarAI (Taxes):\n"
     "- Tax year 2025: gross dividends 8.28 EUR; withholding at source 0.00 EUR; realized gain/loss 268.88 EUR; "
-    "blocked losses (two-month rule) 0.00 EUR; estimated savings income base 277.16 EUR. Draft, not tax advice."
+    "blocked losses (two-month rule) 0.00 EUR; estimated savings income base 277.16 EUR. Draft, not tax advice.\n"
+    "- Dividends by company: KO 8,28 EUR.\n"
+    "- Realized sales by company: UBER +268,88 EUR.\n"
+    "- Draft calculated just now, not saved in /taxes."
 )
 
 
@@ -118,7 +121,10 @@ def test_spanish_unchanged(es):
         "Tus datos de fiscal en GerarAI:\n"
         "- Ejercicio 2025: dividendos brutos 8,28 EUR; retenciones en origen 0,00 EUR; ganancia/pérdida realizada "
         "268,88 EUR; pérdidas bloqueadas (regla de 2 meses) 0,00 EUR; base del ahorro estimada 277,16 EUR. "
-        "Borrador, no asesoría fiscal."
+        "Borrador, no asesoría fiscal.\n"
+        "- Dividendos por empresa: KO 8,28 EUR.\n"
+        "- Ventas realizadas por empresa: UBER +268,88 EUR.\n"
+        "- Borrador calculado ahora, sin guardar en /taxes."
     )
     assert resp.sources[0]["title"] == "Informe fiscal 2025"
     # La frase en inglés sin el inglés elegido no cambia de ruta.

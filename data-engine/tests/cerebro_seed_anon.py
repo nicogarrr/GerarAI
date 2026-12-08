@@ -59,7 +59,7 @@ def _replace_json(value, table: dict[str, str]):
 
 # Clasificación de TODA columna Numeric/Float del metadata (con o sin datos en la semilla).
 # Un test exige que ninguna quede sin clasificar: una columna nueva obliga a decidir aquí.
-PRICE_COLS = {"open", "high", "low", "close", "adj_close", "current_price", "bear_value", "base_value",
+PRICE_COLS = {"fair_value", "open", "high", "low", "close", "adj_close", "current_price", "bear_value", "base_value",
               "bull_value", "expected_value", "price", "average_cost", "market_price", "live_price",
               "price_usd", "price_at_note", "pt_old", "pt_new", "bull_target", "bear_target",
               "proposed_entry", "stop", "target", "entry_price", "mark_price", "exit_price",
@@ -86,9 +86,9 @@ KEEP_COLS = {"margin_of_safety", "data_confidence_score", "volume", "weight_pct"
              "outcome_return", "probability", "daily_return", "cumulative_twr", "pricing_coverage", "strength",
              "variance_percent", "upside_at_entry", "conviction", "threshold", "input_cost", "output_cost",
              "cost", "cost_eur"}
-KEEP_QUALIFIED = {"knowledge_graph_edges.weight"}
+KEEP_QUALIFIED = {"knowledge_graph_edges.weight", "valuation_level_states.margin"}
 MONEY_COLS = PRICE_COLS | QTY_COLS | VALUE_COLS | PLAN_COLS
-SCALED_JSON_KEYS = {"price": "price", "weight": "weight"}
+SCALED_JSON_KEYS = {"price": "price", "weight": "weight", "value": "price"}  # value: umbral numerico del criterio del screener
 
 
 def _kind(table: str, column: str) -> str | None:

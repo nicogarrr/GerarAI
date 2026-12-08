@@ -21,6 +21,7 @@ ACTORES_EXTERNOS = [
     "refresh_valuation_metrics",      # yfinance + Finnhub (las 1.077)
     "backfill_sec_fundamentals",      # SEC EDGAR
     "backfill_company_price_history",  # proveedor de precios
+    "enqueue_deep_price_backfills",    # Yahoo, lote diario de backfills 2y
 ]
 
 

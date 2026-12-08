@@ -43,7 +43,10 @@ class TestPassthroughs:
         monkeypatch.setattr(
             market_context_routes, "latest_snapshot", lambda db: {"regime": "risk-on"}
         )
-        assert market_context_routes.regime(db=object()) == {"regime": "risk-on"}
+        out = market_context_routes.regime(db=object())
+        assert out["regime"] == "risk-on"
+        # b0d2cb0b: la lectura compone ademas macro_context (fail-closed, nunca ausente).
+        assert "macro_context" in out
 
     def test_risk_dashboard_devuelve_lo_del_servicio(self, monkeypatch):
         servicio = Mock()

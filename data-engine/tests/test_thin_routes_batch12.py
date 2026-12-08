@@ -521,7 +521,7 @@ def test_get_job_feliz():
 def test_lista_principios_con_filtros():
     db = _db()
     db.scalars.return_value.all.return_value = []
-    assert k.list_principles(status="proposed", collection_id=1, limit=10, db=db) == []
+    assert k.list_principles(status="proposed", collection_id=1, ticker=None, limit=10, db=db) == []
 
 
 def _revision_ns():
@@ -719,19 +719,19 @@ def test_principles_page_con_estado():
 def test_lista_principios_sin_filtros():
     db = _db()
     db.scalars.return_value.all.return_value = []
-    assert k.list_principles(status=None, collection_id=None, limit=10, db=db) == []
+    assert k.list_principles(status=None, collection_id=None, ticker=None, limit=10, db=db) == []
 
 
 def test_lista_principios_solo_estado():
     db = _db()
     db.scalars.return_value.all.return_value = []
-    assert k.list_principles(status="proposed", collection_id=None, limit=10, db=db) == []
+    assert k.list_principles(status="proposed", collection_id=None, ticker=None, limit=10, db=db) == []
 
 
 def test_lista_principios_solo_coleccion():
     db = _db()
     db.scalars.return_value.all.return_value = []
-    assert k.list_principles(status=None, collection_id=2, limit=10, db=db) == []
+    assert k.list_principles(status=None, collection_id=2, ticker=None, limit=10, db=db) == []
 
 
 def test_revision_principio_inexistente_es_404():

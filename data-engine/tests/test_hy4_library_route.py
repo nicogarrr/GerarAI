@@ -107,7 +107,7 @@ def test_principles_list_explicit_filters(monkeypatch):
     from types import SimpleNamespace
     sql=[]
     db=SimpleNamespace(scalars=lambda statement: sql.append(str(statement)) or SimpleNamespace(all=lambda: []))
-    assert route.list_principles(status='proposed',collection_id=3,limit=4,db=db)==[]
+    assert route.list_principles(status='proposed',collection_id=3,ticker=None,limit=4,db=db)==[]
     assert 'collection_id' in sql[0] and 'status' in sql[0]
 
 

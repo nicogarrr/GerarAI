@@ -3443,7 +3443,7 @@ def backfill_company_price_history(
         db.close()
 
 
-@dramatiq.actor(max_retries=1, min_backoff=30_000, time_limit=300_000,
+@dramatiq.actor(max_retries=2, min_backoff=30_000, time_limit=300_000,
               queue_name=EXTERNA_QUEUE_NAME)
 def enqueue_deep_price_backfills(
     tenant_id: int | None = None,
