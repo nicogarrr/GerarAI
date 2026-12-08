@@ -2493,6 +2493,20 @@ class ChatService:
         if taxes_answer is not None:
             taxes_answer.context = context_echo
             return taxes_answer
+        # Historial de ProPicks («Ganadores anteriores»): determinista sobre
+        # los snapshots mensuales guardados. Antes que «por qué salió» para que
+        # la compañía de la ficha no tape una pregunta global de historial.
+        from app.services.brain_propicks_track_tool import answer_propicks_track_question
+
+        try:
+            propicks_track_answer = answer_propicks_track_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain propicks track tool failed", exc_info=True)
+            db.rollback()
+            propicks_track_answer = None
+        if propicks_track_answer is not None:
+            propicks_track_answer.context = context_echo
+            return propicks_track_answer
         # Por qué salió (o no) una compañía en ProPicks: determinista sobre
         # propick_runs/candidates guardados, cruzado con catalizadores,
         # consenso, notas y revisión IA. Sin compañía nombrada devuelve None

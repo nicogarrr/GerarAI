@@ -1,0 +1,228 @@
+"""Historial de ProPicks en el chat (Cerebro): solo lo que devuelve build_track_record.
+
+Cifra ausente = N/D; precio viejo = sin precio actual; SPY solo se compara si
+hay serie; menos de 12 snapshots = sin muestra para concluir.
+"""
+
+import asyncio
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from app.models import MarketPrice
+from app.models.benchmark_price import BenchmarkPrice
+from app.models.propick_snapshot import PropickSnapshot
+from app.services import brain_propicks_track_tool as tool
+from app.services.brain_propicks_track_tool import answer_propicks_track_question
+from app.services.chat_service import ChatService
+from tests.test_propicks_funnel import _company, _db
+
+
+class _LLMCaido:
+    name = "caido"
+
+    async def complete(self, request):
+        raise RuntimeError("proveedor caido")
+
+
+@pytest.fixture
+def db():
+    with _db() as session:
+        yield session
+
+
+def _snap(db, month, as_of, picks):
+    db.add(
+        PropickSnapshot(
+            month=month,
+            as_of=as_of,
+            funnel_version="t",
+            universe_size=10,
+            passed_count=len(picks),
+            payload={"params": {}, "picks": picks},
+        )
+    )
+    db.flush()
+
+
+def _px(db, company, day, close):
+    db.add(
+        MarketPrice(
+            company_id=company.id,
+            date=day,
+            open=Decimal(close),
+            high=Decimal(close),
+            low=Decimal(close),
+            close=Decimal(close),
+            adj_close=Decimal(close),
+            volume=1,
+            source="yfinance",
+        )
+    )
+
+
+def _spy(db, day, close):
+    db.add(
+        BenchmarkPrice(
+            symbol="SPY", date=day, close=Decimal(close), adj_close=Decimal(close), source="yfinance"
+        )
+    )
+
+
+def _pick(t, price, day):
+    return {"ticker": t, "name": f"{t} Co", "currency": "USD", "score": 80, "price": price, "price_date": day}
+
+
+def _seed(db, *, spy=True, win_close="120"):
+    today = date.today()
+    d0 = today - timedelta(days=30)
+    win, out = _company("WIN"), _company("OUT")
+    db.add_all([win, out])
+    db.flush()
+    m0, m1 = d0.strftime("%Y-%m"), today.strftime("%Y-%m")
+    _snap(
+        db,
+        m0,
+        datetime.combine(d0, datetime.min.time(), UTC),
+        [_pick("WIN", 100.0, d0.isoformat()), _pick("OUT", 50.0, d0.isoformat())],
+    )
+    _snap(db, m1, datetime.combine(today, datetime.min.time(), UTC), [_pick("WIN", 110.0, today.isoformat())])
+    _px(db, win, today, win_close)
+    _px(db, out, today, "40")
+    if spy:
+        _spy(db, d0, "500")
+        _spy(db, today, "510")
+    db.commit()
+    return d0, today
+
+
+def _ask(db, q="¿cómo le ha ido a ProPicks? track record"):
+    return answer_propicks_track_question(db, q)
+
+
+def test_sin_snapshots_dice_que_no_hay_historial(db):
+    r = _ask(db)
+    assert r.insufficient_data is True
+    assert "no hay historial" in r.answer
+    assert r.llm_trace["path"] == "propicks_track"
+
+
+def test_cuenta_activos_salidos_y_superan_a_spy(db):
+    _seed(db)
+    r = _ask(db)
+    assert "3 picks, 2 activos y 1 ya fuera" in r.answer
+    # WIN (+20 %) supera a SPY (+2 %); WIN del 2.º mes sin retorno propio comparable aun cuenta si hay dato.
+    assert "superan a SPY en su propia ventana" in r.answer
+    assert "+20,0 %" in r.answer
+    assert "-20,0 %" in r.answer  # OUT salio a 40 desde 50
+
+
+def test_sin_spy_no_compara(db):
+    _seed(db, spy=False)
+    r = _ask(db)
+    assert "SPY no tiene serie guardada" in r.answer
+    assert "superan a SPY" not in r.answer
+    assert "en la misma ventana" not in r.answer
+
+
+def test_precio_viejo_no_es_retorno_actual(db):
+    today = date.today()
+    old = today - timedelta(days=40)
+    w = _company("OLD")
+    db.add(w)
+    db.flush()
+    _snap(
+        db,
+        old.strftime("%Y-%m"),
+        datetime.combine(old, datetime.min.time(), UTC),
+        [_pick("OLD", 10.0, old.isoformat())],
+    )
+    _px(db, w, today - timedelta(days=20), "12")
+    db.commit()
+    r = _ask(db)
+    assert "sin precio actual (último cierre" in r.answer
+    assert "1 picks no tienen retorno utilizable" in r.answer
+    assert "+20,0 %" not in r.answer
+
+
+def test_menos_de_12_meses_no_es_muestra(db):
+    _seed(db)
+    assert "no hay muestra suficiente para concluir" in _ask(db).answer
+
+
+def test_doce_meses_ya_no_lo_dice(db):
+    today = date.today()
+    c = _company("ABC")
+    db.add(c)
+    db.flush()
+    for i in range(12):
+        d = date(2025, 1, 1) + timedelta(days=31 * i)
+        _snap(
+            db,
+            d.strftime("%Y-%m"),
+            datetime.combine(d, datetime.min.time(), UTC),
+            [_pick("ABC", 10.0, d.isoformat())],
+        )
+    _px(db, c, today, "11")
+    db.commit()
+    r = _ask(db)
+    assert "no hay muestra suficiente" not in r.answer
+    assert "12 meses de historial" in r.answer
+
+
+def test_ingles(db, monkeypatch):
+    _seed(db)
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    r = _ask(db, "how has ProPicks performed? track record")
+    assert "ProPicks track record" in r.answer
+    assert "not enough sample" in r.answer
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "",
+        "¿qué salió en ProPicks este mes?",
+        "¿qué es ProPicks? historial",
+        "mi historial de operaciones",
+    ],
+)
+def test_routing_no_roba_otras_preguntas(db, q):
+    _seed(db)
+    assert _ask(db, q) is None
+
+
+def test_compania_nombrada_se_deja_pasar(db):
+    _seed(db)
+    assert _ask(db, "historial de ProPicks de WIN") is None
+
+
+def test_wiring_chat_sin_llm(db):
+    _seed(db)
+    resp = asyncio.run(
+        ChatService(_LLMCaido()).answer(db, "track record de ProPicks", "portfolio", None, use_jev=False)
+    )
+    assert resp.llm_trace["path"] == "propicks_track"
+
+
+def test_wiring_general_sigue_siendo_la_general(db):
+    resp = asyncio.run(
+        ChatService(_LLMCaido()).answer(
+            db, "¿qué salió en ProPicks este mes?", "portfolio", None, use_jev=False
+        )
+    )
+    assert resp.llm_trace["path"] == "propicks"
+
+
+def test_wiring_excepcion_hace_rollback(db, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("roto")
+
+    import app.services.propicks_track_record_service as svc
+
+    monkeypatch.setattr(svc, "build_track_record", boom)
+    resp = asyncio.run(
+        ChatService(_LLMCaido()).answer(db, "track record de ProPicks", "portfolio", None, use_jev=False)
+    )
+    assert resp.llm_trace.get("path") != "propicks_track"
