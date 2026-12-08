@@ -302,5 +302,33 @@
   "notice": {
     "title": "Orientativo, no es asesoramiento fiscal",
     "body": "Los importes son un borrador de trabajo calculado a partir de tus datos importados. No son una declaración lista para presentar ni asesoramiento fiscal. Contrástalos con el borrador de la AEAT y, si tienes dudas, con un asesor fiscal colegiado. GerarAI no presenta nada ante la AEAT ni actúa en tu nombre."
+  },
+  "assistant": {
+    "title": "Asistente de la renta",
+    "description": "Pasos para preparar tu declaración con los datos importados de IBKR. Solo lectura: no calcula nada nuevo.",
+    "unavailable": "El asistente no está disponible ahora. El informe de abajo sigue siendo válido.",
+    "overall": {
+      "ok": "Todo en orden",
+      "atencion": "Hay puntos que revisar",
+      "bloqueado": "Hay pasos bloqueados",
+      "desconocido": "Faltan datos para decidir",
+      "pendiente": "Hay acciones pendientes"
+    },
+    "status": {
+      "ok": "En orden",
+      "atencion": "Revisar",
+      "bloqueado": "Bloqueado",
+      "desconocido": "Sin datos",
+      "pendiente": "Pendiente"
+    },
+    "steps": {
+      "datos": "Datos importados",
+      "informe_actualizado": "Informe actualizado",
+      "tipos_de_cambio": "Tipos de cambio",
+      "casillas": "Casillas del Modelo 100",
+      "revision_manual": "Revisión manual",
+      "tme_borrador": "Tipo medio del borrador",
+      "modelo_720": "Modelo 720"
+    }
   }
 }

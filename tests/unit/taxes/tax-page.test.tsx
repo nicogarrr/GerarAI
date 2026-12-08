@@ -1,0 +1,63 @@
+/** Renderiza la página /taxes de verdad (mocks solo en los bordes de datos). */
+import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en', assistant: null as unknown }));
+
+vi.mock('@/lib/i18n/server', async () => {
+  const { createTranslator } = await import('@/lib/i18n/translate');
+  return { getT: async () => createTranslator(h.locale) };
+});
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
+vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: vi.fn() }));
+vi.mock('@/components/taxes/TaxesView', () => ({ default: () => <div data-testid="taxes-view" /> }));
+vi.mock('@/lib/actions/taxes.actions', () => ({
+  getTaxHoldings: async () => [],
+  getTaxReport: async () => ({}),
+  getModelo720Thresholds: async () => ({}),
+  getModelo720File: async () => ({}),
+  getTaxAssistant: async () => {
+    if (h.assistant instanceof Error) throw h.assistant;
+    return h.assistant;
+  },
+}));
+
+import TaxesPage from '@/app/(root)/taxes/page';
+
+async function renderPage() {
+  const ui = await TaxesPage({ searchParams: Promise.resolve({ year: '2025' }) });
+  render(ui as React.ReactElement);
+}
+
+beforeEach(() => {
+  h.locale = 'es';
+  h.assistant = { fiscal_year: 2025, overall: 'ok', disclaimer: 'd', steps: [{ id: 'datos', status: 'ok', detail: 'Hay datos' }] };
+});
+
+describe('pagina /taxes', () => {
+  it('muestra aviso fiscal, asistente y vista, en ese orden', async () => {
+    await renderPage();
+    const notice = screen.getByTestId('fiscal-notice');
+    const assistant = screen.getByTestId('tax-assistant');
+    const view = screen.getByTestId('taxes-view');
+    expect(notice.compareDocumentPosition(assistant) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(assistant.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(assistant.textContent).toContain('Asistente de la renta');
+    expect(notice.textContent).toContain('no es asesoramiento fiscal');
+  });
+
+  it('en ingles el aviso dice "not tax advice" y el asistente esta traducido', async () => {
+    h.locale = 'en';
+    await renderPage();
+    expect(screen.getByTestId('fiscal-notice').textContent).toMatch(/not tax advice/);
+    expect(screen.getByTestId('tax-assistant').textContent).toContain('Tax return assistant');
+  });
+
+  it('si el asistente falla, la pagina sigue con aviso y estado no disponible', async () => {
+    h.assistant = new Error('boom');
+    await renderPage();
+    expect(screen.getByTestId('fiscal-notice')).toBeTruthy();
+    expect(screen.getByTestId('tax-assistant').textContent).toContain('no está disponible');
+    expect(screen.getByTestId('taxes-view')).toBeTruthy();
+  });
+});

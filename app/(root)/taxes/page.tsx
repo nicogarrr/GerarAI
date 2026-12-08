@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import { Receipt } from 'lucide-react';
 import FiscalNotice from '@/components/taxes/FiscalNotice';
+import TaxAssistant from '@/components/taxes/TaxAssistant';
 import TaxesView from '@/components/taxes/TaxesView';
 import BackendOffline from '@/components/system/BackendOffline';
-import { getModelo720File, getModelo720Thresholds, getTaxHoldings, getTaxReport, type TaxRecord } from '@/lib/actions/taxes.actions';
+import { getModelo720File, getTaxAssistant, getModelo720Thresholds, getTaxHoldings, getTaxReport, type TaxAssistant as TaxAssistantData, type TaxRecord } from '@/lib/actions/taxes.actions';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { USER_TZ } from '@/lib/format';
@@ -69,18 +70,19 @@ export default async function TaxesPage({ searchParams }: PageProps) {
         return redirectToSignIn();
     }
     const fiscalYear = asFiscalYear((await searchParams)?.year);
-    const [holdingsRead, reportRead, thresholdsRead, fileRead] = await Promise.all([
+    const [holdingsRead, reportRead, thresholdsRead, fileRead, assistantRead] = await Promise.all([
         read(getTaxHoldings(), [] as TaxRecord[]),
         read(getTaxReport(fiscalYear), null as TaxRecord | null),
         read(getModelo720Thresholds(fiscalYear), null as TaxRecord | null),
         read(getModelo720File(fiscalYear), null as TaxRecord | null),
+        read(getTaxAssistant(fiscalYear), null as TaxAssistantData | null),
     ]);
     const { error: holdingsError } = holdingsRead;
     const { error: reportError } = reportRead;
     // Un 401/403 no es "sin datos para este ejercicio": la sesión caducó o
     // el acceso cambió. Se propaga en vez de pintar el estado vacío de la
     // vista (holdings = [] / report = null) como si no hubiera nada.
-    const authError = [holdingsRead, reportRead, thresholdsRead, fileRead].find(
+    const authError = [holdingsRead, reportRead, thresholdsRead, fileRead, assistantRead].find(
         (r) => r.error && isAuthError(r.error),
     )?.error;
     if (authError) throw authError;
@@ -126,6 +128,8 @@ export default async function TaxesPage({ searchParams }: PageProps) {
             </header>
 
             <FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} />
+
+            <TaxAssistant assistant={assistantRead.error ? null : assistantRead.value} t={t} />
 
             <TaxesView initialHoldings={holdings} initialReport={report} initialThresholds720={thresholds720} initialFile720={file720} initialThresholds720Unavailable={thresholds720Unavailable} year={fiscalYear} userId={userId} />
         </main>
