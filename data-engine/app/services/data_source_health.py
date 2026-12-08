@@ -193,6 +193,11 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "bea": DataSourceStatus(
+                name="BEA NIPA (PIB de EE. UU.)",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "ecb_data": DataSourceStatus(
                 name="BCE (Data Portal)",
                 is_primary=True,

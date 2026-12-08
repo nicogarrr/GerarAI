@@ -260,6 +260,19 @@
     "cotBonoUsa10a": "US 10-year Treasury note (futures)",
     "cotOro": "Gold (futures)",
     "cotPetroleoWti": "WTI crude oil (futures)",
-    "cotEuroDolar": "Euro/dollar (futures)"
+    "cotEuroDolar": "Euro/dollar (futures)",
+    "beaTitle": "US GDP (BEA)",
+    "beaNote": "BEA data (NIPA tables). The change is real GDP at an annual rate; the level is in millions of current dollars. The BEA revises its figures: the latest revision date is shown. Missing or stale figures are flagged, never filled in.",
+    "beaSource": "Source: BEA (NIPA)",
+    "beaPeriod": "Data for {period}",
+    "beaUnavailable": "No BEA data right now. No figures shown.",
+    "beaNoValue": "The BEA does not publish a value for this series. No figure shown.",
+    "beaStale": "Stale data: the latest published period is {period}.",
+    "beaRevised": "Table last revised: {date}",
+    "beaQuarter": "Q{quarter} {year}",
+    "beaPibVar": "US GDP (quarterly change, annual rate)",
+    "beaPibVarUnit": "% (real GDP, annualized rate)",
+    "beaPibNivel": "US GDP (quarterly level)",
+    "beaPibNivelUnit": "millions of current dollars, adjusted annual rate"
   }
 }
