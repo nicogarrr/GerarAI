@@ -17,6 +17,7 @@ from app.services import (
     ecb_macro_service,
     eurostat_macro_service,
     macro_calendar_service,
+    treasury_macro_service,
 )
 from app.services.eight_k_digest import eight_k_digest
 
@@ -46,8 +47,12 @@ async def macro_events(
     except (ValueError, OverflowError) as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "Fecha fuera de rango") from exc
     offset = (page - 1) * page_size
-    return {**result, "page": page, "page_size": page_size,
-            "events": result["events"][offset:offset + page_size]}
+    return {
+        **result,
+        "page": page,
+        "page_size": page_size,
+        "events": result["events"][offset : offset + page_size],
+    }
 
 
 @router.get("/eurostat")
@@ -66,6 +71,12 @@ async def bea_indicators() -> dict:
 async def census_indicators() -> dict:
     """Población, ingresos y vivienda de EE. UU. (Census, ACS 1-year) con fuente y año; N/D con aviso."""
     return await census_macro_service.get_census_indicators()
+
+
+@router.get("/treasury")
+async def treasury_indicators() -> dict:
+    """Curva de tipos del Tesoro de EE. UU. (3M, 2Y, 10Y, 30Y) con fuente y fecha; N/D con aviso."""
+    return await treasury_macro_service.get_treasury_indicators()
 
 
 @router.get("/cot")

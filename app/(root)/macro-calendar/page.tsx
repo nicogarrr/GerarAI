@@ -3,6 +3,7 @@ import Link from 'next/link';
 import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CensusSection } from '@/components/calendar/CensusIndicators';
+import { TreasurySection } from '@/components/calendar/TreasuryIndicators';
 import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
 import { EurostatSection } from '@/components/calendar/EurostatIndicators';
@@ -10,6 +11,7 @@ import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow'
 import {
     getBeaIndicators,
     getCensusIndicators,
+    getTreasuryIndicators,
     getCotIndicators,
     getEcbIndicators,
     getEightKDigest,
@@ -17,6 +19,7 @@ import {
     getMacroEvents,
     type BeaIndicatorsResult,
     type CensusIndicatorsResult,
+    type TreasuryIndicatorsResult,
     type CotIndicatorsResult,
     type EcbIndicatorsResult,
     type EightKDigest,
@@ -77,9 +80,10 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let cot: CotIndicatorsResult | null = null;
     let bea: BeaIndicatorsResult | null = null;
     let census: CensusIndicatorsResult | null = null;
+    let treasury: TreasuryIndicatorsResult | null = null;
     try {
         // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat, ecb, cot, bea, census] = await Promise.all([
+        [macro, digest, eurostat, ecb, cot, bea, census, treasury] = await Promise.all([
             getMacroEvents(macroPage),
             getEightKDigest(k8Page),
             getEurostatIndicators().catch(() => null),
@@ -87,6 +91,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             getCotIndicators().catch(() => null),
             getBeaIndicators().catch(() => null),
             getCensusIndicators().catch(() => null),
+            getTreasuryIndicators().catch(() => null),
         ]);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
@@ -165,6 +170,13 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 data={census}
                 ti={ti}
                 formatNumber={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />
+
+            <TreasurySection
+                data={treasury}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />
 

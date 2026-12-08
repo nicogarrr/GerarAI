@@ -287,6 +287,19 @@
     "censusIngreso": "US median household income",
     "censusIngresoUnit": "dollars per year (household median)",
     "censusVivienda": "US median home value",
-    "censusViviendaUnit": "dollars (median, owner-occupied)"
+    "censusViviendaUnit": "dollars (median, owner-occupied)",
+    "treasuryTitle": "US Treasury yield curve",
+    "treasuryNote": "Daily nominal rates published by the US Treasury (3 months, 2, 10 and 30 years). If a figure is missing or stale, it is flagged and never filled in.",
+    "treasurySource": "Source: US Department of the Treasury (daily curve)",
+    "treasuryPeriod": "Data for {period}",
+    "treasuryUnavailable": "No Treasury data right now. No figure is shown.",
+    "treasuryNoValue": "The Treasury does not publish a rate for this tenor on this date. No figure is shown.",
+    "treasuryStale": "Stale data: the latest published curve is for {period}.",
+    "treasuryUpdated": "Curve for {date}",
+    "treasury3m": "US Treasury 3-month bill",
+    "treasury2y": "US Treasury 2-year note",
+    "treasury10y": "US Treasury 10-year note",
+    "treasury30y": "US Treasury 30-year bond",
+    "treasuryUnit": "% per year (nominal rate)"
   }
 }

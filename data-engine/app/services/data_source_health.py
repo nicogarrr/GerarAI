@@ -208,6 +208,11 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "treasury": DataSourceStatus(
+                name="Curva de tipos del Tesoro de EE. UU. (CSV diario)",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "ecb_data": DataSourceStatus(
                 name="BCE (Data Portal)",
                 is_primary=True,
