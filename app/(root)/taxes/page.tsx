@@ -129,7 +129,7 @@ export default async function TaxesPage({ searchParams }: PageProps) {
 
             <FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} />
 
-            <TaxAssistant assistant={assistantRead.error ? null : assistantRead.value} t={t} />
+            <TaxAssistant assistant={assistantRead.value} t={t} />
 
             <TaxesView initialHoldings={holdings} initialReport={report} initialThresholds720={thresholds720} initialFile720={file720} initialThresholds720Unavailable={thresholds720Unavailable} year={fiscalYear} userId={userId} />
         </main>

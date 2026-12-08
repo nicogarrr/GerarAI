@@ -1,4 +1,5 @@
 /** Renderiza la página /taxes de verdad (mocks solo en los bordes de datos). */
+import { AuthenticationError } from '@/lib/types/errors';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -59,5 +60,10 @@ describe('pagina /taxes', () => {
     expect(screen.getByTestId('fiscal-notice')).toBeTruthy();
     expect(screen.getByTestId('tax-assistant').textContent).toContain('no está disponible');
     expect(screen.getByTestId('taxes-view')).toBeTruthy();
+  });
+
+  it('una sesion caducada en el asistente se propaga, no se pinta como no disponible', async () => {
+    h.assistant = new AuthenticationError();
+    await expect(TaxesPage({ searchParams: Promise.resolve({ year: '2025' }) })).rejects.toBeInstanceOf(AuthenticationError);
   });
 });
