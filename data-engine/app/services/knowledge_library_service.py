@@ -986,7 +986,7 @@ class KnowledgeLibraryService:
 
     @staticmethod
     def _documents_freshness(
-        db: Session, documents: list[KnowledgeDocument]
+        db: Session, documents: list[KnowledgeDocument], *, shared: bool = False
     ) -> dict[int, dict[str, Any]]:
         """chunk_count + chunks indexados en Qdrant + coleccion, en UNA consulta.
 
@@ -999,7 +999,7 @@ class KnowledgeLibraryService:
         ids = [document.id for document in documents]
         counts: dict[int, tuple[int, int]] = {}
         if ids:
-            rows = db.execute(
+            statement = (
                 select(
                     KnowledgeChunk.knowledge_document_id,
                     func.count(KnowledgeChunk.id),
@@ -1007,8 +1007,14 @@ class KnowledgeLibraryService:
                 )
                 .where(KnowledgeChunk.knowledge_document_id.in_(ids))
                 .group_by(KnowledgeChunk.knowledge_document_id)
-                .execution_options(include_all_tenants=True)
-            ).all()
+            )
+            if shared:
+                # Documento publico compartido de otro tenant: sus fragmentos son de ese tenant.
+                statement = statement.execution_options(include_all_tenants=True)
+            else:
+                # Documento propio: solo fragmentos del tenant activo.
+                statement = statement.where(*tenant_filters(db, KnowledgeChunk))
+            rows = db.execute(statement).all()
             counts = {
                 int(row[0]): (int(row[1] or 0), int(row[2] or 0)) for row in rows
             }
@@ -1114,7 +1120,7 @@ class KnowledgeLibraryService:
             db, document_type=document_type, status=status, ticker=ticker
         )
         page = shared[offset : offset + limit]
-        freshness = KnowledgeLibraryService._documents_freshness(db, page)
+        freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return [
             KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
             for document in page
@@ -1126,7 +1132,7 @@ class KnowledgeLibraryService:
         if not shared:
             return {"items": [], "total": 0, "collection_counts": {}}
         page = shared[offset : offset + limit]
-        freshness = KnowledgeLibraryService._documents_freshness(db, page)
+        freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return {
             "items": [
                 KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
@@ -1190,7 +1196,7 @@ class KnowledgeLibraryService:
             return {"items": [], "total": 0, "query": joined_query, "scope": "tenant"}
         shared = KnowledgeLibraryService._shared_public_documents(db, extra_conditions=conditions)
         page = shared[offset : offset + limit]
-        freshness = KnowledgeLibraryService._documents_freshness(db, page)
+        freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return {
             "items": [
                 KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
@@ -1309,7 +1315,7 @@ class KnowledgeLibraryService:
         )
         if shared_doc is None or not is_publicly_shareable_knowledge_doc(shared_doc):
             return None
-        freshness = KnowledgeLibraryService._documents_freshness(db, [shared_doc])
+        freshness = KnowledgeLibraryService._documents_freshness(db, [shared_doc], shared=True)
         return KnowledgeLibraryService.document_dict(shared_doc, shared=True, freshness=freshness)
 
     @staticmethod
