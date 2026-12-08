@@ -300,6 +300,19 @@
     "treasury2y": "US Treasury 2-year note",
     "treasury10y": "US Treasury 10-year note",
     "treasury30y": "US Treasury 30-year bond",
-    "treasuryUnit": "% per year (nominal rate)"
+    "treasuryUnit": "% per year (nominal rate)",
+    "sofrTitle": "SOFR and SOFR averages (NY Fed)",
+    "sofrNote": "Secured overnight financing rate and 30-, 90- and 180-day averages published by the Federal Reserve Bank of New York. If a figure is missing or stale, it is flagged and never filled in.",
+    "sofrSource": "Source: Federal Reserve Bank of New York (SOFR)",
+    "sofrPeriod": "Data for {period}",
+    "sofrUnavailable": "No NY Fed data right now. No figure is shown.",
+    "sofrNoValue": "The NY Fed does not publish this data right now. No figure is shown.",
+    "sofrStale": "Stale data: the latest published data is for {period}.",
+    "sofrUpdated": "Data for {date}",
+    "sofrRate": "SOFR (secured overnight rate)",
+    "sofrAvg30": "SOFR, 30-day average",
+    "sofrAvg90": "SOFR, 90-day average",
+    "sofrAvg180": "SOFR, 180-day average",
+    "sofrUnit": "% per year"
   }
 }
