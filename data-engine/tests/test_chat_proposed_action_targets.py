@@ -66,8 +66,8 @@ def test_empty_company_targets_thesis_and_marks_ingest_without_destination():
     assert ingest not in targets
     # Toda etiqueta con destino está en proposed_actions (invariante del panel).
     assert {t.label for t in response.proposed_action_targets} <= set(response.proposed_actions)
-    # Confianza del baseline: con cero fuentes es el suelo 0.2, no 0.
-    assert response.confidence == pytest.approx(0.2)
+    # Confianza del baseline: con cero fuentes es 0, no un 20% inventado.
+    assert response.confidence == 0.0
 
 
 def test_populated_company_targets_claims_and_news():
@@ -116,7 +116,7 @@ def test_general_path_targets_ticker_picker_and_sources():
     assert targets["Pregunta por un ticker"].panel_action == "focus-ticker"
     assert targets["Pregunta por un ticker"].href is None
     assert targets["Ingiere documentos de cartera"].href == "/research/sources"
-    assert response.confidence == pytest.approx(0.2)
+    assert response.confidence == 0.0
 
 
 def test_general_fallback_carries_targets_from_baseline():

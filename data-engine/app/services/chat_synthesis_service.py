@@ -1471,7 +1471,7 @@ class ChatSynthesisService:
                 sources=[],
                 model="abstain",
                 prompt_version=GENERAL_PROMPT_VERSION,
-                confidence=0.2,
+                confidence=0.0,
                 llm_trace={"path": "general", "abstain": True, "reason": "financial_scope"},
             )
         # Doctrina recuperada por el baseline (cartas de Buffett y compania):
@@ -1537,7 +1537,7 @@ class ChatSynthesisService:
                     "necesitan una fuente y fecha; los futuros no son hechos oficiales. "
                     "Selecciona la empresa o su ticker para consultar sus fuentes."
                 ),
-                sources=[], model="abstain", prompt_version=GENERAL_PROMPT_VERSION, confidence=0.2,
+                sources=[], model="abstain", prompt_version=GENERAL_PROMPT_VERSION, confidence=0.0,
                 llm_trace={"path": "general", "abstain": True, "reason": "financial_scope"},
             )
         portfolio_rows = list(portfolio_context or []) if mixed_portfolio else []
@@ -1717,7 +1717,7 @@ class ChatSynthesisService:
             proposed_actions=[],
             model=guarded.response.model,
             prompt_version=GENERAL_PROMPT_VERSION,
-            confidence=0.5 if doctrine else (0.35 if baseline.sources else 0.2),
+            confidence=0.5 if doctrine else (0.35 if baseline.sources else 0.0),
             llm_trace={
                 "path": "general",
                 "provider": guarded.response.provider,
@@ -1857,6 +1857,9 @@ class ChatSynthesisService:
             source.get("type") in {"document_chunk", "claim_evidence"}
             for source in baseline.sources
         )
+        # Sin fuentes no hay base que medir: confianza 0, no un 20% inventado.
+        if not baseline.sources:
+            return 0.0
         return min(0.75, 0.20 + facts * 0.06 + primary * 0.04)
 
     @staticmethod

@@ -27,6 +27,7 @@ export function isInternalHref(href: unknown): href is string {
         typeof href === 'string' &&
         href.startsWith('/') &&
         !href.startsWith('//') &&
+        !href.includes('\\') &&
         !/\s/.test(href)
     );
 }

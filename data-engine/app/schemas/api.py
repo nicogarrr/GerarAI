@@ -750,7 +750,7 @@ class ProposedActionTarget(BaseModel):
     """
 
     label: str = Field(min_length=1, max_length=500)
-    href: str | None = Field(default=None, max_length=500, pattern=r"^/[^/\s]")
+    href: str | None = Field(default=None, max_length=500, pattern=r"^/[^/\\\s]")
     panel_action: Literal["focus-ticker"] | None = None
 
 

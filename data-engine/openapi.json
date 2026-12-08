@@ -19046,7 +19046,7 @@
             "anyOf": [
               {
                 "maxLength": 500,
-                "pattern": "^/[^/\\s]",
+                "pattern": "^/[^/\\\\\\s]",
                 "type": "string"
               },
               {
