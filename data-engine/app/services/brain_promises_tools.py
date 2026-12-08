@@ -36,17 +36,37 @@ from app.services.brain_data_tools import _date_en, _number, _source
 from app.services.brain_technical_tools import _companies_for_technical
 from app.services.display_es import fecha_es as _fecha_es
 
-_PROMISES_RE = re.compile(
-    r"(?i)\b(?:promesas?|prometi\w+|compromisos?|guidance|"
+# Términos inequívocos de promesas de la directiva.
+_PROMISES_CLEAR_RE = re.compile(
+    r"(?i)\b(?:promesas?|prometi\w+|"
     r"credibilidad\s+de[l]?\s+(?:la\s+)?(?:directiva|ceo|management|equipo)|"
-    r"cumpli\w*(?:\s+\w+){0,3}\s+lo\s+que\s+dijo|"
-    r"promises?|pledges?|management\s+credibility)\b"
+    r"cumpli\w*(?:\s+\w+){0,5}\s+lo\s+que\s+dijo|"
+    r"promises?|management\s+credibility)\b"
 )
-# «¿Qué es la guidance?» es de concepto: la explica la ruta general.
+# «Compromisos», «guidance» y «pledges» solo enrutan con contexto de
+# directiva: los compromisos de deuda o de capex, la guidance suelta y los
+# climate pledges no son promesas de la directiva registradas aquí.
+_PROMISES_CONTEXT_RE = re.compile(r"(?i)\b(?:compromisos?|guidance|pledges?)\b")
+_MANAGEMENT_CONTEXT_RE = re.compile(
+    r"(?i)\b(?:directiva|ceo|cfo|management|consejo|dijo|dio\w*|dieron|prometi\w+|anunci\w+)\b"
+)
+# Dominios que nunca son promesas de la directiva, aunque digan «promesa».
+_NON_MANAGEMENT_RE = re.compile(r"(?i)\b(?:electoral(?:es)?|pol[ií]tic\w+|clima\w*|climate)\b")
+# «¿Qué es la guidance?» es de concepto: la explica la ruta general. La
+# guarda exige el nombre del concepto tras «qué es»: «qué es lo que
+# prometió el CEO» es una pregunta de promesas, no de concepto.
 _CONCEPT_RE = re.compile(
     r"(?i)\b(?:qu[eé]\s+es|qu[eé]\s+significa|what\s+is|what's|"
-    r"what\s+does\s+\w+\s+mean|significa|meaning\s+of|c[oó]mo\s+se\s+calcula)\b"
+    r"what\s+does\s+\w+\s+mean|significa|meaning\s+of|c[oó]mo\s+se\s+calcula)"
+    r"\s+(?:una?\s+|la\s+|el\s+|los\s+|las\s+)?(?:guidance|promesa\w*|compromiso\w*|pledge\w*)\b"
 )
+
+
+def _is_promises_ask(text: str) -> bool:
+    if _PROMISES_CLEAR_RE.search(text):
+        return True
+    return bool(_PROMISES_CONTEXT_RE.search(text)) and bool(_MANAGEMENT_CONTEXT_RE.search(text))
+
 
 _STATUS_LABEL = {
     "met": ("cumplida", "met"),
@@ -97,19 +117,21 @@ def answer_promises_question(
     responde después; nunca se adivina la empresa.
     """
     text = (question or "").strip()
-    if not text or not _PROMISES_RE.search(text) or _CONCEPT_RE.search(text):
+    if not text or not _is_promises_ask(text) or _CONCEPT_RE.search(text) or _NON_MANAGEMENT_RE.search(text):
         return None
     companies = _companies_for_technical(db, text, page_company)
     if len(companies) != 1:
         return None
     company = companies[0]
     english = _english()
+    stmt = select(ManagementPromise).where(ManagementPromise.company_id == company.id)
+    # Predicado explícito además del criteria global de database.py: la
+    # promesa de un tenant nunca se lee con la sesión de otro.
+    tenant = db.info.get("tenant_id")
+    if tenant is not None:
+        stmt = stmt.where(ManagementPromise.tenant_id == tenant)
     rows = list(
-        db.scalars(
-            select(ManagementPromise)
-            .where(ManagementPromise.company_id == company.id)
-            .order_by(ManagementPromise.promise_date.desc(), ManagementPromise.id.desc())
-        ).all()
+        db.scalars(stmt.order_by(ManagementPromise.promise_date.desc(), ManagementPromise.id.desc())).all()
     )
     if not rows:
         if english:

@@ -56,9 +56,10 @@ def _promise(
     target=None,
     actual=None,
     unit=None,
+    tenant="tenant-test",
 ):
     row = ManagementPromise(
-        tenant_id="tenant-test",
+        tenant_id=tenant,
         company_id=company.id,
         promise=promise,
         promise_date=date(2026, 12, 8) - timedelta(days=days_ago),
@@ -236,3 +237,92 @@ def test_estado_desconocido_se_muestra_literal(db):
     response = answer_promises_question(db, "¿qué promesas hay de ASTS?")
     assert response is not None
     assert "— en_revision." in response.answer
+
+
+# --- Correcciones del auditor A3 (NO-FAV #7255) ---------------------------
+
+
+def _ko(db) -> Company:
+    company = Company(
+        ticker="KO",
+        name="Coca-Cola",
+        exchange="NYSE",
+        currency="USD",
+        company_type="operating",
+        valuation_model="unassigned",
+    )
+    db.add(company)
+    db.commit()
+    return company
+
+
+def test_solo_salen_las_promesas_de_la_compania_preguntada(db):
+    asts = _company(db)
+    ko = _ko(db)
+    _promise(db, asts, days_ago=10, status="met", promise="Promesa de ASTS")
+    _promise(db, ko, days_ago=10, status="met", promise="Promesa de KO")
+    response = answer_promises_question(db, "¿Qué promesas ha hecho el CEO de ASTS?")
+    assert response is not None
+    assert "1 promesas de la directiva registradas" in response.answer
+    assert "Promesa de ASTS" in response.answer
+    assert "Promesa de KO" not in response.answer
+
+
+def test_falsos_positivos_de_enrutado_no_los_coge(db):
+    for frase in (
+        "compromisos de deuda de ASTS",
+        "compromisos de capex de ASTS",
+        "guidance de ASTS para 2026",
+        "promesas electorales de ASTS",
+        "climate pledge de ASTS",
+    ):
+        assert answer_promises_question(db, frase) is None, frase
+
+
+def test_compromisos_y_guidance_con_contexto_de_directiva_enrutan(db):
+    assert answer_promises_question(db, "compromisos de la directiva de ASTS") is not None
+    assert answer_promises_question(db, "¿qué guidance dio el CEO de ASTS?") is not None
+
+
+def test_cumplio_con_cuatro_palabras_en_medio_enruta(db):
+    assert answer_promises_question(db, "¿cumplió la directiva de ASTS lo que dijo?") is not None
+
+
+def test_que_es_lo_que_prometio_no_es_concepto(db):
+    response = answer_promises_question(db, "¿qué es lo que prometió el CEO de ASTS?")
+    assert response is not None
+
+
+def test_aislamiento_por_tenant(db):
+    db.info["tenant_id"] = 1
+    asts = _company(db)
+    _promise(db, asts, days_ago=10, status="met", promise="Promesa tenant uno", tenant=1)
+    # La fila de otro tenant se escribe con SU contexto (la guardia de
+    # escritura cruzada de database.py lo exige); la lectura se hace con el 1.
+    db.info["tenant_id"] = 2
+    db.add(
+        ManagementPromise(
+            tenant_id=2,
+            company_id=asts.id,
+            promise="Promesa tenant dos",
+            promise_date=date(2026, 12, 1),
+            expected_period="2025",
+            status="met",
+            evidence=[],
+        )
+    )
+    db.commit()
+    db.info["tenant_id"] = 1
+    response = answer_promises_question(db, "¿Qué promesas ha hecho el CEO de ASTS?")
+    assert response is not None
+    assert "1 promesas de la directiva registradas" in response.answer
+    assert "Promesa tenant uno" in response.answer
+    assert "Promesa tenant dos" not in response.answer
+
+
+def test_confianza_fijada(db):
+    company = _company(db)
+    _promise(db, company, days_ago=10, status="met", promise="Una")
+    response = answer_promises_question(db, "¿qué promesas hay de ASTS?")
+    assert response is not None
+    assert response.confidence == 0.85
