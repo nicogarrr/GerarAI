@@ -184,3 +184,31 @@ def test_route_empty_tenant_is_read_only_and_not_green(env):
     assert body["disclaimer"] == ASSISTANT_DISCLAIMER
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(TaxReport)) == 0
+
+
+def test_missing_versioning_is_unknown_not_ok():
+    r = build_assistant(2025, _good_report(versioning={}), GOOD_720)
+    assert _by_id(r)["informe_actualizado"]["status"] == UNKNOWN
+
+
+def test_blocked_beats_attention_in_overall():
+    filing = {"available": False, "reason": "x"}
+    r = build_assistant(2025, _good_report(filing=filing, summary={"incomplete_fx": True}), GOOD_720)
+    assert r["overall"] == BLOCKED
+
+
+def test_tme_step_only_for_known_statuses():
+    filing = _good_report()["filing"]
+    filing["double_taxation"]["status"] = "otro"
+    assert "tme_borrador" not in _by_id(build_assistant(2025, _good_report(filing=filing), GOOD_720))
+
+
+def test_misc_only_counts_as_activity():
+    r = build_assistant(2025, _good_report(realized=[], dividends=[], misc=[{"k": 1}]), GOOD_720)
+    assert _by_id(r)["datos"]["status"] == OK
+
+
+def test_unavailable_filing_never_counts_reviews():
+    filing = {"available": False, "reason": "x", "double_taxation": {"manual_review": [{"a": 1}]}}
+    r = build_assistant(2025, _good_report(filing=filing), GOOD_720)
+    assert _by_id(r)["revision_manual"]["status"] == UNKNOWN

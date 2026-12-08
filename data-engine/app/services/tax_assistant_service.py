@@ -89,8 +89,10 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
         steps.append(_step("informe_actualizado", ATTENTION, "Los datos cambiaron desde que se guardó el informe: regenéralo."))
     elif versioning.get("persisted") is False:
         steps.append(_step("informe_actualizado", PENDING, "El informe no está guardado: se calcula en memoria al abrir."))
-    else:
+    elif versioning.get("persisted") is True:
         steps.append(_step("informe_actualizado", OK, "El informe guardado coincide con los datos actuales."))
+    else:
+        steps.append(_step("informe_actualizado", UNKNOWN, "El informe no indica si está guardado y actualizado."))
 
     if summary.get("incomplete_fx") is True:
         steps.append(_step("tipos_de_cambio", ATTENTION, "Falta algún tipo de cambio: los totales afectados no se publican."))
