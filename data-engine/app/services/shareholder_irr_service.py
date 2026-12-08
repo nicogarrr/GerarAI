@@ -1098,7 +1098,7 @@ def value_company(db: Session, company: Company, *, today: date | None = None,
     try:
         from app.services.expert_team.sotp_valuer import _capm_cost_of_equity
 
-        capm = _capm_cost_of_equity(db, company)
+        capm = _capm_cost_of_equity(db, company, today=today)
         if capm is not None:
             rate, rate_source = capm
     except Exception:  # noqa: BLE001 - sin tasa no hay «valor a la tasa exigida», la TIR sigue

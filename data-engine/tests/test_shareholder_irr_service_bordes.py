@@ -672,7 +672,11 @@ def test_value_company_ok_y_run_valuation_roto(monkeypatch):
     monkeypatch.setattr(svc, "guidance_growth", lambda db, c, y, rev: (0.05, {"input_key": "g"}))
     from app.services.expert_team import sotp_valuer as sotpv
 
-    monkeypatch.setattr(sotpv, "_capm_cost_of_equity", lambda db, c: (0.09, "CAPM guardado"))
+    def capm(db, c, *, today=None):
+        assert today == TODAY  # el corte de la valoracion llega al Ke
+        return (0.09, "CAPM guardado")
+
+    monkeypatch.setattr(sotpv, "_capm_cost_of_equity", capm)
     monkeypatch.setattr(
         svc, "run_valuation", lambda sp, hist, **kw: {"warnings": ["w2"], "base_irr_10": 0.12}
     )
@@ -698,7 +702,7 @@ def test_value_company_capm_roto_sigue_sin_tasa(monkeypatch):
     monkeypatch.setattr(svc, "guidance_growth", lambda db, c, y, rev: (None, None))
     from app.services.expert_team import sotp_valuer as sotpv
 
-    def roto(db, c):
+    def roto(db, c, **kw):
         raise RuntimeError("sin CAPM")
 
     monkeypatch.setattr(sotpv, "_capm_cost_of_equity", roto)
