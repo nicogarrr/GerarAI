@@ -843,7 +843,10 @@ def _apply_consensus_warning(valuation: dict, check: dict) -> None:
     if share <= CONSENSUS_UNEXPLAINED_WARNING_SHARE:
         return
     consensus = check.get("consensus") or {}
-    mean = consensus.get("mean") if consensus.get("mean") is not None else consensus.get("median")
+    comparison = check.get("comparison") or {}
+    mean = comparison.get("consensus_mean")  # ya en la unidad del valor (GBp -> GBP, etc.)
+    if mean is None and comparison.get("factor") in (None, 1, 1.0):
+        mean = consensus.get("mean") if consensus.get("mean") is not None else consensus.get("median")
     check["warning"] = {
         "code": CONSENSUS_WARNING_CODE,
         "our_value": check.get("our_value"),

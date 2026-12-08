@@ -94,3 +94,27 @@ def test_generation_flow_attaches_the_warning_without_blocking(db, monkeypatch):
     assert v["publication_warnings"] == [ts.CONSENSUS_WARNING_CODE]
     assert v["consensus_check"]["warning"]["consensus"] == 41.59
     assert not v.get("publication_blockers")
+
+
+@pytest.mark.parametrize("unit,factor,raw,scaled", [("GBp", 0.01, 3750.0, 37.5), ("ZAc", 0.01, 2500.0, 25.0), ("ILa", 0.01, 900.0, 9.0)])
+def test_minor_currency_consensus_is_reported_in_the_value_unit(unit, factor, raw, scaled):
+    check = {**CHECK, "target_low": 20.0, "target_high": 28.0, "our_value": 30.0,
+             "consensus": {"mean": raw, "median": raw, "currency": unit},
+             "comparison": {"consensus_mean": scaled, "factor": factor}}
+    ts._apply_consensus_warning({}, check)
+    assert check["warning"]["consensus"] == scaled
+    md = ThesisService()._consensus_markdown(check)
+    assert ts.number_es(scaled) in md.split("Umbral de revisión")[0]
+    assert ts.number_es(raw) not in md.split("Umbral de revisión")[0]
+
+
+def test_unscaled_mean_is_not_used_when_the_factor_is_not_one_and_the_scaled_value_is_missing():
+    check = {**CHECK, "comparison": {"consensus_mean": None, "factor": 0.01}}
+    ts._apply_consensus_warning({}, check)
+    assert check["warning"]["consensus"] is None
+
+
+def test_factor_one_without_scaled_mean_falls_back_to_the_raw_mean():
+    check = {**CHECK, "comparison": {"consensus_mean": None, "factor": 1.0}}
+    ts._apply_consensus_warning({}, check)
+    assert check["warning"]["consensus"] == 41.59
