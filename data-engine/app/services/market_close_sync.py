@@ -157,6 +157,48 @@ def companies_needing_history_backfill(
     ]
 
 
+# Backfill profundo: la regresion de beta necesita >= 252 cierres alineados.
+DEEP_PERIOD = "2y"
+DEEP_MIN_CLOSES = 252
+DEEP_WINDOW_DAYS = 400
+DEEP_BATCH_BUDGET = 25
+
+
+def companies_lacking_deep_history(
+    db: Session,
+    *,
+    today: date | None = None,
+    ids: Iterable[int] | None = None,
+    min_closes: int = DEEP_MIN_CLOSES,
+    window_days: int = DEEP_WINDOW_DAYS,
+) -> list[int]:
+    """Ids vivos, con simbolo Yahoo seguro, con < min_closes cierres en la ventana.
+
+    Sin simbolo seguro no se encola (no hay barras que pedir sin mezclar
+    instrumentos); delisted_at fuera. Orden por id."""
+    today = today or datetime.now(UTC).date()
+    since = today - timedelta(days=window_days)
+    counts = (
+        select(MarketPrice.company_id, func.count(MarketPrice.id).label("n"))
+        .where(MarketPrice.date >= since, MarketPrice.close > 0)
+        .group_by(MarketPrice.company_id)
+        .subquery()
+    )
+    query = (
+        select(Company)
+        .outerjoin(counts, counts.c.company_id == Company.id)
+        .where(Company.delisted_at.is_(None))
+        .where(func.coalesce(counts.c.n, 0) < min_closes)
+        .order_by(Company.id)
+    )
+    if ids is not None:
+        wanted = sorted({int(i) for i in ids})
+        if not wanted:
+            return []
+        query = query.where(Company.id.in_(wanted))
+    return [c.id for c in db.scalars(query).all() if yahoo_symbol(c) is not None]
+
+
 def backfill_company_history(
     db: Session,
     company: Company,
@@ -164,8 +206,12 @@ def backfill_company_history(
     period: str = BACKFILL_PERIOD,
     fetcher: Callable[..., dict[str, list[PriceBar]]] = fetch_history_yfinance,
     today: date | None = None,
+    deep: bool = False,
 ) -> dict[str, Any]:
     """Descarga ~1 ano de historia de UNA compania (una llamada, ritmo amable).
+
+    ``deep=True`` (job de backfill profundo): periodo de 2 anos y suficiencia por
+    NUMERO de cierres (>= DEEP_MIN_CLOSES en la ventana), no por el primero.
 
     Idempotente: upsert por (company_id, date). Sin simbolo Yahoo, con
     historial ya suficiente o con fuente sin barras: skip declarado, sin
@@ -174,9 +220,16 @@ def backfill_company_history(
     symbol = yahoo_symbol(company)
     if symbol is None:
         return {"status": "skipped", "reason": "sin simbolo Yahoo"}
-    if company.id not in companies_needing_history_backfill(
-        db, [company.id], today=today
-    ):
+    if deep:
+        period = DEEP_PERIOD
+        needs = company.id in companies_lacking_deep_history(
+            db, today=today, ids=[company.id]
+        )
+    else:
+        needs = company.id in companies_needing_history_backfill(
+            db, [company.id], today=today
+        )
+    if not needs:
         return {"status": "skipped", "reason": "historico suficiente"}
     history = fetcher([symbol], period=period)
     bars = history.get(symbol) or []
@@ -225,3 +278,42 @@ def enqueue_price_backfills(
         sender(company_id, tenant_id, user_id, enqueued * stagger_ms)
         enqueued += 1
     return enqueued
+
+
+def _send_deep_backfill(
+    company_id: int, tenant_id: int | None, user_id: str | None, delay_ms: int
+) -> None:
+    from app.workers.dramatiq_app import backfill_company_price_history
+
+    backfill_company_price_history.send_with_options(
+        args=(company_id,),
+        kwargs={"tenant_id": tenant_id, "user_id": user_id, "deep": True},
+        delay=delay_ms,
+    )
+
+
+def enqueue_deep_price_backfills(
+    db: Session,
+    *,
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+    budget: int = DEEP_BATCH_BUDGET,
+    stagger_ms: int = BACKFILL_STAGGER_MS,
+    sender: Callable[[int, int | None, str | None, int], None] = _send_deep_backfill,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Encola un lote acotado (``budget``) de backfills de 2 anos, escalonados.
+
+    Los ids se rotan por dia (offset = ordinal * budget) para que los que la
+    fuente no sirve no acaparen todos los lotes. Presupuesto 0 = no hace nada.
+    Devuelve cuantos faltan, cuantos se encolaron y el offset usado."""
+    today = today or datetime.now(UTC).date()
+    pending = companies_lacking_deep_history(db, today=today)
+    if budget <= 0 or not pending:
+        return {"pending": len(pending), "enqueued": 0, "offset": 0}
+    offset = (today.toordinal() * budget) % len(pending)
+    rotated = pending[offset:] + pending[:offset]
+    batch = rotated[:budget]
+    for i, company_id in enumerate(batch):
+        sender(company_id, tenant_id, user_id, i * stagger_ms)
+    return {"pending": len(pending), "enqueued": len(batch), "offset": offset}
