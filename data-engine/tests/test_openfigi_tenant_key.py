@@ -230,3 +230,21 @@ def test_main_sin_tenant_id_pasa_none(monkeypatch) -> None:
     rc = sync_mod.main(["--csv", "dummy.csv"])
     assert rc == 0
     assert capturado["tenant_id"] is None
+
+
+def test_script_enrich_tenant_con_clave_gana_a_la_global(monkeypatch) -> None:
+    """Tenant CON clave propia Y OPENFIGI_API_KEY presentes: gana la del tenant."""
+    import scripts.sync_instruments as sync_mod
+
+    tid = _tenant_with_key(monkeypatch)
+    seen: list[str | None] = []
+
+    def fake_map(self, value, *, id_type="ID_ISIN", exch_code=None):
+        seen.append(self.api_key)
+        return {"status": "error", "identifier": value, "matches": [], "error": "off"}
+
+    monkeypatch.setattr(of.OpenFIGIConnector, "map_identifier", fake_map)
+    rows = [{"isin": "US0378331005", "figi": None}]
+    with SessionLocal() as db:
+        sync_mod.enrich_figi_openfigi(rows, db=db, tenant_id=tid, api_key="openfigi-clave-global-env")
+    assert seen == [TENANT_KEY]
