@@ -8666,6 +8666,8 @@ export interface components {
             model?: string | null;
             /** Prompt Version */
             prompt_version?: string | null;
+            /** Proposed Action Targets */
+            proposed_action_targets?: components["schemas"]["ProposedActionTarget"][];
             /** Proposed Actions */
             proposed_actions?: string[];
             /** Sections */
@@ -14035,6 +14037,23 @@ export interface components {
             top_n: number;
             /** Universe Size */
             universe_size: number;
+        };
+        /**
+         * ProposedActionTarget
+         * @description Destino ejecutable de una acción propuesta por el chat.
+         *
+         *     `label` es la misma cadena de `ChatResponse.proposed_actions`; `href`
+         *     (ruta interna de la app) o `panel_action` (acción local del panel del
+         *     cerebro) dicen qué hace la UI al pulsarla. Sin destino, la acción se
+         *     muestra como texto, nunca como botón muerto.
+         */
+        ProposedActionTarget: {
+            /** Href */
+            href?: string | null;
+            /** Label */
+            label: string;
+            /** Panel Action */
+            panel_action?: "focus-ticker" | null;
         };
         /**
          * ProvenanceOut

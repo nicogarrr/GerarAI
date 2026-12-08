@@ -23,6 +23,28 @@ it('keeps context, histories and blocked replies',async()=>{
  const result=await chatWithPortfolio('Consulta','u1',page,[{role:'user',content:'previa'}]);expect(result.success).toBe(false);expect(result.context?.path).toBe('/portfolio');
  expect(JSON.parse(request.mock.calls[0][1].body).history).toEqual([{role:'user',content:'previa'}]);
 });
+it('passes confidence and proposed-action targets through, and never shows an uncomputed 0',async()=>{
+ request.mockResolvedValue({answer:'ok',blocked:false,proposed_actions:['Crear la primera tesis para AAPL'],proposed_action_targets:[{label:'Crear la primera tesis para AAPL',href:'/research/AAPL/tesis'}],confidence:0.72,sources:[]});
+ const result=await chatWithPortfolio('Consulta','u1');
+ expect(result.confidence).toBe(0.72);
+ expect(result.proposedActionTargets).toEqual([{label:'Crear la primera tesis para AAPL',href:'/research/AAPL/tesis'}]);
+ expect(result.proposedActions).toEqual(['Crear la primera tesis para AAPL']);
+ // Sin confianza calculada el panel no muestra número: 0 o ausente -> null.
+ request.mockResolvedValue({answer:'ok',blocked:false,proposed_actions:[],confidence:0,sources:[]});
+ expect((await chatWithPortfolio('Consulta','u1')).confidence).toBeNull();
+ request.mockResolvedValue({answer:'ok',blocked:false,proposed_actions:[],sources:[]});
+ const noConfidence=await chatWithPortfolio('Consulta','u1');
+ expect(noConfidence.confidence).toBeNull();
+ expect(noConfidence.proposedActionTargets).toEqual([]);
+});
+it('transport failures return empty actions and no confidence',async()=>{
+ request.mockRejectedValueOnce(new AppError('private detail','RESEARCH_API_ERROR',503));
+ const result=await chatWithPortfolio('Consulta','u1');
+ expect(result.success).toBe(false);
+ expect(result.proposedActions).toEqual([]);
+ expect(result.proposedActionTargets).toEqual([]);
+ expect(result.confidence).toBeNull();
+});
 it('maps known transport failures but does not hide auth or validation errors',async()=>{
  for(const code of [429,504,502,503]){request.mockRejectedValueOnce(new AppError('private detail','RESEARCH_API_ERROR',code));const result=await chatWithPortfolio('Consulta','u1');expect(result.success).toBe(false);expect(result.message).not.toContain('private detail');}
  request.mockRejectedValueOnce(new ExternalAPIError('timeout','research',new DOMException('slow','TimeoutError')));expect((await chatWithPortfolio('Consulta','u1')).message).toContain('tarda');
