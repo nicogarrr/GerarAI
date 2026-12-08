@@ -277,3 +277,11 @@ def test_observacion_sin_valor_es_none_nunca_cero():
     assert all(r.value != 0 for r in rows)
     ind = svc.build_indicator(nulas[0].iso3, "X", svc._ultimo_no_nulo(rows, nulas[0].iso3), TODAY)
     assert ind["valor"] is None or ind["valor"] != 0
+
+
+def test_observaciones_como_lista_vacia_es_error():
+    # O31: observations como lista (vacia o no) no es formato valido: OecdError.
+    payload = json.loads(UNE)
+    payload["data"]["dataSets"][0]["observations"] = []
+    with pytest.raises(OecdError):
+        conn.parse_observations(payload)
