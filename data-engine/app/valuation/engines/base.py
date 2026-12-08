@@ -34,9 +34,9 @@ def _cutoff_end_of_day(as_of: date) -> datetime:
     return datetime.combine(as_of, time.max, tzinfo=UTC)
 
 
-def traceable_wacc(
+def _traceable_wacc_metric(
     db: Session, company: Company, *, as_of: date | None = None
-) -> float | None:
+) -> CalculatedMetric | None:
     """Return the persisted, traceable WACC for this company, if any.
 
     ``metric_calculation_service`` / ``WaccInputService`` already compute a
@@ -93,7 +93,43 @@ def traceable_wacc(
     value = float(metric.value)
     if not math.isfinite(value) or not 0.0 < value < 1.0:
         return None
-    return value
+    return metric
+
+
+def traceable_wacc(db: Session, company: Company, *, as_of: date | None = None) -> float | None:
+    """Return the persisted, traceable WACC for this company, if any."""
+    metric = _traceable_wacc_metric(db, company, as_of=as_of)
+    return None if metric is None else float(metric.value)
+
+
+_KE_TRACE_KEYS = ("risk_free_rate", "beta", "equity_risk_premium", "country_risk_premium")
+
+
+def traceable_cost_of_equity(
+    db: Session, company: Company, *, as_of: date | None = None
+) -> tuple[float, dict[str, Any]] | None:
+    """CAPM cost of equity of the traceable WACC, with its inputs, or ``None``.
+
+    Reads the ``cost_of_equity`` the standard WACC already computed from dated,
+    sourced inputs (rf + beta * ERP + country premium). It only exists when
+    that WACC passed every honesty gate (``_traceable_wacc_metric``), so a Ke
+    never comes from a WACC the engines would refuse. An unparseable,
+    non-finite or out-of-range value is treated as absent: nothing is clamped
+    or substituted.
+    """
+    metric = _traceable_wacc_metric(db, company, as_of=as_of)
+    if metric is None:
+        return None
+    trace = metric.calculation_trace or {}
+    try:
+        ke = float(trace.get("cost_of_equity"))
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(ke) or not 0.0 < ke < 1.0:
+        return None
+    inputs = {key: trace.get(key) for key in _KE_TRACE_KEYS}
+    inputs.update(metric_id=metric.id, fiscal_year=metric.fiscal_year, wacc=float(metric.value))
+    return ke, inputs
 
 
 def clamp_fcf_margin(margin: float, *, ceiling: float) -> tuple[float, bool]:
