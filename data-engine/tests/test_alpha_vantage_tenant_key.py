@@ -118,3 +118,70 @@ def test_presupuesto_de_la_clave_es_independiente_del_global(monkeypatch) -> Non
     assert tenant_budget.reserve() is True
     assert tenant_budget.used_today() == 1
     assert global_budget.used_today() == 0
+
+
+# --- seguimiento (V13/V14/V2): Redis con namespace y sufijos iguales ---
+
+
+class _FakeRedis:
+    def __init__(self) -> None:
+        self.store: dict[str, str] = {}
+
+    def get(self, key):
+        return self.store.get(key)
+
+    def set(self, key, value, ex=None):
+        self.store[key] = value
+
+
+def test_cache_redis_escribe_con_namespace_de_tenant(monkeypatch) -> None:
+    """V13: la escritura Redis lleva el prefijo del namespace del tenant."""
+    import json
+
+    tid = _tenant_with_key(monkeypatch)
+    with SessionLocal() as db:
+        client = av.client_for_tenant(db, tid)
+    fake = _FakeRedis()
+    client._redis_cache_client = lambda: fake
+    client._cache_set("clave-peticion", {"payload": {"precio": 1.5}, "fetched_at": "2026-12-08"}, 60)
+    namespace = provider_svc.tenant_key_namespace(tid, TENANT_KEY)
+    expected = f"{av._CACHE_KEY_PREFIX}{namespace}:clave-peticion"
+    assert list(fake.store) == [expected]
+    assert TENANT_KEY not in expected
+    assert json.loads(fake.store[expected])["payload"] == {"precio": 1.5}
+
+
+def test_cache_redis_lee_con_namespace_de_tenant(monkeypatch) -> None:
+    """V14: una instancia nueva (memoria vacia) lee del Redis compartido por namespace."""
+    tid = _tenant_with_key(monkeypatch)
+    with SessionLocal() as db:
+        c1 = av.client_for_tenant(db, tid)
+        c2 = av.client_for_tenant(db, tid)
+    fake = _FakeRedis()
+    c1._redis_cache_client = lambda: fake
+    c2._redis_cache_client = lambda: fake
+    c1._cache_set("clave-peticion", {"payload": {"precio": 2.0}, "fetched_at": "2026-12-08"}, 60)
+    leido = c2._cache_get("clave-peticion")
+    assert leido is not None
+    assert leido["payload"] == {"precio": 2.0}
+    # Otro tenant no ve ese dato: su lectura va a otro prefijo.
+    otro = _tenant_with_key(monkeypatch, "av-clave-de-otro-tenant-9")
+    with SessionLocal() as db:
+        c3 = av.client_for_tenant(db, otro)
+    c3._redis_cache_client = lambda: fake
+    assert c3._cache_get("clave-peticion") is None
+
+
+def test_claves_con_mismo_last4_no_comparten_presupuesto_ni_limiter(monkeypatch) -> None:
+    """V2: dos claves con el mismo last4 dan hashes (y cuotas) distintos."""
+    k1 = "av-clave-aaaa-0000-1234"
+    k2 = "av-clave-bbbb-1111-1234"
+    assert k1[-4:] == k2[-4:]
+    assert av._av_key_hash(k1) != av._av_key_hash(k2)
+    t1 = _tenant_with_key(monkeypatch, k1)
+    t2 = _tenant_with_key(monkeypatch, k2)
+    with SessionLocal() as db1, SessionLocal() as db2:
+        c1 = av.client_for_tenant(db1, t1)
+        c2 = av.client_for_tenant(db2, t2)
+    assert c1.budget._key_suffix != c2.budget._key_suffix
+    assert c1._limiter is not c2._limiter
