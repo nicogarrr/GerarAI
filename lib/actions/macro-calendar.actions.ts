@@ -224,3 +224,31 @@ export async function getCensusIndicators(): Promise<CensusIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<CensusIndicatorsResult>('/api/macro-calendar/census');
 }
+
+export type TreasuryIndicator = {
+    id: 'treasury_3m' | 'treasury_2y' | 'treasury_10y' | 'treasury_30y';
+    nombre: string;
+    unidad: string;
+    fuente: 'US Department of the Treasury';
+    fuente_url: string;
+    territorio: string | null;
+    /** Fecha (YYYY-MM-DD) de la curva publicada. */
+    actualizado: string | null;
+    valor: number | null;
+    /** Fecha (YYYY-MM-DD) de la curva publicada. */
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+};
+
+export type TreasuryIndicatorsResult = {
+    status: 'ok' | 'partial' | 'unavailable';
+    indicators: TreasuryIndicator[];
+};
+
+/** GET /api/macro-calendar/treasury: curva de tipos del Tesoro de EE. UU. (3M, 2Y, 10Y, 30Y). */
+export async function getTreasuryIndicators(): Promise<TreasuryIndicatorsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<TreasuryIndicatorsResult>('/api/macro-calendar/treasury');
+}

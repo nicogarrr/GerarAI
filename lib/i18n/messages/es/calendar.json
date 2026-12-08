@@ -287,6 +287,19 @@
     "censusIngreso": "Ingreso mediano por hogar en EE. UU.",
     "censusIngresoUnit": "dólares al año (mediana de hogares)",
     "censusVivienda": "Valor mediano de la vivienda en EE. UU.",
-    "censusViviendaUnit": "dólares (mediana, vivienda en propiedad)"
+    "censusViviendaUnit": "dólares (mediana, vivienda en propiedad)",
+    "treasuryTitle": "Curva de tipos del Tesoro de EE. UU.",
+    "treasuryNote": "Tipos nominales diarios publicados por el Tesoro de EE. UU. (3 meses, 2, 10 y 30 años). Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "treasurySource": "Fuente: US Department of the Treasury (curva diaria)",
+    "treasuryPeriod": "Dato del {period}",
+    "treasuryUnavailable": "Sin datos del Tesoro ahora mismo. No se muestra ninguna cifra.",
+    "treasuryNoValue": "El Tesoro no publica tipo para este plazo en esta fecha. No se muestra ninguna cifra.",
+    "treasuryStale": "Dato desfasado: la última curva publicada es del {period}.",
+    "treasuryUpdated": "Curva del {date}",
+    "treasury3m": "Letra del Tesoro de EE. UU. a 3 meses",
+    "treasury2y": "Bono del Tesoro de EE. UU. a 2 años",
+    "treasury10y": "Bono del Tesoro de EE. UU. a 10 años",
+    "treasury30y": "Bono del Tesoro de EE. UU. a 30 años",
+    "treasuryUnit": "% anual (tipo nominal)"
   }
 }
