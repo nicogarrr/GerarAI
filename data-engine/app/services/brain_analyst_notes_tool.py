@@ -56,13 +56,32 @@ _ACTION_EN = {
     "maintain": "maintains",
     "other": "updates",
 }
+# Un rumor no es una acción de la firma: se nombra como afirmación.
+_ACTION_NOUN_ES = {
+    "initiate": "iniciación de cobertura",
+    "reiterate": "reiteración",
+    "upgrade": "subida",
+    "downgrade": "bajada",
+    "maintain": "mantenimiento",
+    "other": "actualización",
+}
+_ACTION_NOUN_EN = {
+    "initiate": "coverage initiation",
+    "reiterate": "reiteration",
+    "upgrade": "upgrade",
+    "downgrade": "downgrade",
+    "maintain": "maintain",
+    "other": "update",
+}
 
 
-def _fmt_money(value, currency: str | None) -> str:
+def _fmt_money(value, currency: str | None, en: bool) -> str:
     if value is None:
         return "N/D"
     text = f"{float(value):,.2f}".rstrip("0").rstrip(".")
-    return f"{text} {currency}" if currency else text
+    if not currency:
+        return f"{text} (currency N/D)" if en else f"{text} (divisa N/D)"
+    return f"{text} {currency}"
 
 
 def _fmt_day(value, en: bool) -> str:
@@ -83,11 +102,24 @@ def _line(note: AnalystNote, en: bool) -> str:
     firm = (note.firm or "").strip() or "N/D"
     analyst = (note.analyst or "").strip() or "N/D"
     day = _fmt_day(note.note_date, en)
-    action = (_ACTION_EN if en else _ACTION_ES).get(note.action, note.action)
     rating_old = note.rating_old or "N/D"
     rating_new = note.rating_new or "N/D"
-    pt_old = _fmt_money(note.pt_old, note.currency)
-    pt_new = _fmt_money(note.pt_new, note.currency)
+    pt_old = _fmt_money(note.pt_old, note.currency, en)
+    pt_new = _fmt_money(note.pt_new, note.currency, en)
+    if note.verification == "rumor_no_verificado":
+        noun = (_ACTION_NOUN_EN if en else _ACTION_NOUN_ES).get(note.action, note.action)
+        if en:
+            return (
+                f"- {day}: [unverified rumour] claim attributed to {firm} ({analyst}), "
+                f"unconfirmed: {noun} of rating {rating_old} -> {rating_new}, "
+                f"price target {pt_old} -> {pt_new}."
+            )
+        return (
+            f"- {day}: [rumor no verificado] afirmación atribuida a {firm} ({analyst}), "
+            f"sin confirmar: {noun} de rating {rating_old} -> {rating_new}, "
+            f"precio objetivo {pt_old} -> {pt_new}."
+        )
+    action = (_ACTION_EN if en else _ACTION_ES).get(note.action, note.action)
     tag = _verification_tag(note, en)
     if en:
         return (
@@ -128,11 +160,7 @@ def answer_analyst_notes_question(
     lines = [head]
     sources: list[dict] = []
     if rows:
-        lines.append(
-            "Saved analyst notes (as published by each firm):"
-            if en
-            else "Notas de analistas guardadas (tal como las publicó cada firma):"
-        )
+        lines.append("Recorded analyst notes:" if en else "Notas de analistas registradas:")
         lines.extend(_line(row, en) for row in rows)
         first_url = next((r.source_url for r in rows if r.source_url), None)
         if first_url:
@@ -146,7 +174,7 @@ def answer_analyst_notes_question(
             )
     else:
         lines.append(
-            f"I have no analyst note saved for {company.ticker} (gap declared; ingestion comes from published notes, not the chat)."
+            f"I have no analyst note saved for {company.ticker} (gap declared; notes are loaded from published sources, not the chat)."
             if en
             else f"No tengo ninguna nota de analista guardada de {company.ticker} (hueco declarado; la ingesta viene de las notas publicadas, no del chat)."
         )

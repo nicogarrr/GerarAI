@@ -123,7 +123,7 @@ def test_dos_companias_no_enruta(db):
 def test_con_datos(db):
     _note(db)
     resp = answer_analyst_notes_question(db, "¿qué dicen los analistas de ASTS?")
-    assert "Notas de analistas guardadas" in resp.answer
+    assert "Notas de analistas registradas" in resp.answer
     assert (
         "20/11/2026: ScotiaBank (Andrés Coello) sube: rating Sector Perform -> Sector Outperform"
         in resp.answer
@@ -155,6 +155,24 @@ def test_rumor_etiquetado(db):
     _note(db, verification="rumor_no_verificado")
     resp = answer_analyst_notes_question(db, "¿qué dicen los analistas de ASTS?")
     assert "[rumor no verificado]" in resp.answer
+
+
+def test_rumor_no_es_accion_de_la_firma(db):
+    _note(db, verification="rumor_no_verificado", action="upgrade")
+    resp = answer_analyst_notes_question(db, "¿qué dicen los analistas de ASTS?")
+    linea = [line for line in resp.answer.splitlines() if line.startswith("- ")][0]
+    assert "afirmación atribuida a ScotiaBank" in linea
+    assert "sin confirmar" in linea
+    assert "subida de rating" in linea
+    # El verbo de acción de firma no puede aparecer como hecho:
+    assert ") sube: rating" not in linea
+
+
+def test_pt_sin_divisa_etiquetado(db):
+    _note(db, currency=None)
+    resp = answer_analyst_notes_question(db, "¿qué dicen los analistas de ASTS?")
+    assert "precio objetivo 45 (divisa N/D) -> 60 (divisa N/D)" in resp.answer
+    assert " 45 ->" not in resp.answer
 
 
 def test_fragmento_etiquetado(db):
@@ -208,7 +226,7 @@ def test_respuesta_en_ingles(db, monkeypatch):
     monkeypatch.setattr(tool, "_english", lambda: True)
     _note(db)
     resp = answer_analyst_notes_question(db, "what do analysts say about ASTS?")
-    assert "Saved analyst notes" in resp.answer
+    assert "Recorded analyst notes" in resp.answer
     assert "upgrades: rating Sector Perform -> Sector Outperform" in resp.answer
     assert "price target 45 USD -> 60 USD" in resp.answer
 
@@ -230,7 +248,7 @@ def test_chat_responde_analistas_sin_llm(db):
             db, "¿qué dicen los analistas de ASTS?", "portfolio", None, use_jev=False
         )
     )
-    assert "Notas de analistas guardadas" in response.answer
+    assert "Notas de analistas registradas" in response.answer
     assert response.llm_trace["path"] == "analyst_notes"
     assert response.llm_trace["provider_calls"] == 0
 
