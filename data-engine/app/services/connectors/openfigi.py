@@ -6,6 +6,7 @@ multiple venues. Callers must disambiguate exchange/currency before use.
 
 from __future__ import annotations
 
+import hashlib
 import time
 from collections import deque
 from threading import Lock
@@ -347,3 +348,58 @@ class OpenFIGIConnector:
         self.cache.set(id_type, normalized, result, exchange)
         get_data_source_registry().record_success(REGISTRY_KEY)
         return result
+
+
+_LIMITERS_LOCK = Lock()
+_LIMITERS_BY_KEY: dict[str, OpenFIGIRateLimiter] = {}
+
+
+def _limiter_key(api_key: str) -> str:
+    """Indice de bucket por clave (hash irreversible).
+
+    La cuota de OpenFIGI es por API key: la misma clave guardada en dos
+    tenants DEBE compartir bucket (si no, juntas excederian el limite
+    real) y dos claves distintas jamas se mezclan. La clave nunca aparece
+    en el indice.
+    """
+    return "k" + hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+
+def _limiter_for_key(api_key: str, requests_per_minute: int) -> OpenFIGIRateLimiter:
+    """Un bucket por clave: la cuota de cada API key se cuenta aparte."""
+    index = _limiter_key(api_key)
+    with _LIMITERS_LOCK:
+        limiter = _LIMITERS_BY_KEY.get(index)
+        if limiter is None:
+            limiter = OpenFIGIRateLimiter(requests_per_minute)
+            _LIMITERS_BY_KEY[index] = limiter
+        return limiter
+
+
+def client_for_tenant(
+    db: Any,
+    tenant_id: int,
+    *,
+    settings: Any = None,
+    requests_per_minute: int = 25,
+    **kwargs: Any,
+) -> OpenFIGIConnector:
+    """Conector OpenFIGI resuelto para un tenant (BYOK pieza 6c).
+
+    Con clave de tenant guardada en tenant_provider_settings: la peticion
+    usa ESA clave y el rate limiter es el bucket de ESA clave (la cuota es
+    por API key: la misma clave en dos tenants comparte bucket y dos
+    claves distintas jamas se mezclan). Sin clave: conector anonimo con su
+    propio bucket por instancia, exactamente el comportamiento de
+    construir OpenFIGIConnector() a mano. La cache sigue por instancia:
+    el mapeo ISIN->FIGI es un dato publico e identico para todos, no hay
+    dato pagado que aislar. La clave nunca aparece en el indice del
+    bucket (hash irreversible).
+    """
+    from app.services.tenant_provider_settings_service import resolve_provider_key
+
+    key, _namespace = resolve_provider_key(db, tenant_id, "openfigi", settings)
+    connector = OpenFIGIConnector(api_key=key, requests_per_minute=requests_per_minute, **kwargs)
+    if key is not None:
+        connector.limiter = _limiter_for_key(key, requests_per_minute)
+    return connector

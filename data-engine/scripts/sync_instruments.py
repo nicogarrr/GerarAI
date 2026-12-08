@@ -72,19 +72,32 @@ def normalize_csv_rows(raw_rows: list[dict], *, as_of: date, source: str) -> tup
 
 
 def enrich_figi_openfigi(
-    rows: list[dict], *, api_key: str | None = None, requests_per_minute: int = 25
+    rows: list[dict],
+    *,
+    api_key: str | None = None,
+    requests_per_minute: int = 25,
+    db=None,
+    tenant_id: int | None = None,
 ) -> int:
     """Rellena FIGI via OpenFIGI solo para filas sin FIGI pero con ISIN.
 
     Devuelve cuantas filas se enriquecieron. Respeta 25 req/min sin key y
     cachea por ISIN en memoria. Nunca inventa: si OpenFIGI no devuelve match
     unico, la fila queda como esta (FIGI NULL).
-    """
-    from app.services.connectors.openfigi import OpenFIGIConnector
 
-    connector = OpenFIGIConnector(
-        api_key=api_key, requests_per_minute=requests_per_minute
-    )
+    Con tenant_id (y su sesion db) la clave se resuelve de
+    tenant_provider_settings (BYOK pieza 6c): si el tenant tiene clave de
+    OpenFIGI guardada se usa ESA con su propio bucket de cuota; si no,
+    mismo comportamiento anonimo de siempre.
+    """
+    from app.services.connectors.openfigi import OpenFIGIConnector, client_for_tenant
+
+    if tenant_id is not None:
+        if db is None:
+            raise ValueError("tenant_id requiere una sesion db abierta")
+        connector = client_for_tenant(db, tenant_id, requests_per_minute=requests_per_minute)
+    else:
+        connector = OpenFIGIConnector(api_key=api_key, requests_per_minute=requests_per_minute)
     enriched = 0
     for row in rows:
         if row.get("figi") or not row.get("isin"):
@@ -117,6 +130,7 @@ def sync(
     dry_run: bool = False,
     enrich_openfigi: bool = False,
     api_key: str | None = None,
+    tenant_id: int | None = None,
 ) -> dict:
     """Descarga (o lee) + normaliza + upsert. Retorna estadisticas."""
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -138,7 +152,14 @@ def sync(
     if limit is not None:
         raw_rows = raw_rows[:limit]
     valid, skipped_invalid = normalize_csv_rows(raw_rows, as_of=as_of, source="financedatabase")
-    enriched = enrich_figi_openfigi(valid, api_key=api_key) if enrich_openfigi else 0
+    if enrich_openfigi and tenant_id is not None:
+        init_db()
+        with SessionLocal() as tenant_db:
+            enriched = enrich_figi_openfigi(valid, db=tenant_db, tenant_id=tenant_id)
+    elif enrich_openfigi:
+        enriched = enrich_figi_openfigi(valid, api_key=api_key)
+    else:
+        enriched = 0
     if dry_run:
         return {
             "source_base_url": FINANCEDATABASE_EQUITIES_BASE_URL,
@@ -195,6 +216,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--enrich-openfigi", action="store_true")
+    parser.add_argument(
+        "--tenant-id",
+        type=int,
+        default=None,
+        help="Tenant BYOK cuya clave de OpenFIGI (tenant_provider_settings) paga el enriquecido",
+    )
     args = parser.parse_args(argv)
 
     data_dir = Path(args.data_dir)
@@ -213,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
         enrich_openfigi=args.enrich_openfigi,
         api_key=os.environ.get("OPENFIGI_API_KEY"),
+        tenant_id=args.tenant_id,
     )
     print(
         f"[sync_instruments] fuente={stats['source_base_url']} as_of={stats['as_of']} "
