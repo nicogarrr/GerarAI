@@ -40,7 +40,7 @@ def load(name: str):
 def handler_ok(request: httpx.Request) -> httpx.Response:
     if request.url.host == "api.kraken.com":
         return httpx.Response(200, json=load("kraken_ticker.json"))
-    product = request.url.path.split("/")[3].removesuffix("-USD")
+    product = request.url.path.split("/")[2].removesuffix("-USD")
     return httpx.Response(200, json=load("coinbase_stats.json")[product])
 
 
