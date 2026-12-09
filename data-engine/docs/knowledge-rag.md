@@ -147,11 +147,15 @@ falla con "docling extracted no text" en vez de indexar vacio.
 
 ## Configuracion (`app/core/config.py`)
 
-`KNOWLEDGE_RAG_ENABLED`, `_COLLECTION` (`knowledge_rag_v1`, aparte de `portfolio_research_documents`),
-`_INBOX_DIR`, `_MAX_FILE_MB` (60), `_MIN_FREE_GB` (3: la ingesta se niega si queda menos), `_CHILD_MAX_TOKENS`
-(200), `_CHILD_OVERLAP_TOKENS` (30), `_PARENT_MAX_TOKENS` (900), `_DOCLING_OCR`, `_DOCLING_TABLE_MODE`,
-`_RERANKER_MODEL`, `_CANDIDATES` (100),
-`_QUERY_TRANSLATION` (true) y `_QUERY_TRANSLATION_TIMEOUT_S` (12).
+`KNOWLEDGE_RAG_ENABLED`, `_COLLECTION` (default `knowledge_rag_v2`, aparte de
+`portfolio_research_documents`), `_INBOX_DIR`, `_MAX_FILE_MB` (60),
+`_MIN_FREE_GB` (3: la ingesta se niega si queda menos),
+`_CHILD_MAX_TOKENS` (200), `_CHILD_OVERLAP_TOKENS` (50),
+`_PARENT_MAX_TOKENS` (900), `_DOCLING_OCR`, `_DOCLING_TABLE_MODE`,
+`_RERANKER_MODEL` (en prod, `BAAI/bge-reranker-v2-m3-int8`), `_CANDIDATES`
+(100), `_MIN_DENSE_SCORE` (0.12), `_MIN_RERANK_SCORE` (None por defecto;
+umbral medido en el piloto de doctrina), `_QUERY_TRANSLATION` (true) y
+`_QUERY_TRANSLATION_TIMEOUT_S` (12).
 
 ## API (`/api/knowledge-rag`)
 
@@ -209,6 +213,68 @@ doctrina en produccion (2 cartas ES, 2 cartas EN, 1-2 libros EPUB, 1 memo,
 5. **Comparativas baratas**: sin reranker vs ms-marco (EN) vs bge-v2-m3-int8 (ES); child 160 vs 200 tokens;
    pesos RRF dense/sparse 1:1 vs 1:2.
 6. Registrar tiempos (Docling s/pagina en el A1 ARM) y disco real antes de escalar.
+
+## Migracion de la biblioteca historica (2026-12-09)
+
+El corpus legacy ya estaba extraido y troceado en Postgres
+(`knowledge_documents`/`knowledge_chunks`). Re-extraer 124 documentos con
+Docling habria costado horas y perdido paginas ya resueltas, asi que
+`app/services/knowledge_rag/legacy_migration.py` reconstruye un
+`ExtractedDocument` con esos chunks (seccion y pagina incluidas) y lo pasa por
+el MISMO pipeline de indexado v2: chunking padre/hijo, e5-large, BM25 y Qdrant
+`knowledge_rag_v2`.
+
+La corrida de 2026-12-09 usa `--direct-chunks`: conserva cada chunk legacy
+1:1 como padre e hijo. Es un `shortcut: chunks legacy (<=2.500 caracteres,
+dentro de la ventana de e5-large) en vez de re-trocear a 200/900; revisar si
+se necesita precision@1 o si el corpus crece`. Mantiene offsets, pagina,
+seccion y verificacion de cita exacta, y evita 3,5x mas puntos (20.391 hijos
+frente a 5.889). El modo con re-chunking v2 sigue disponible para un reindex
+de precision posterior.
+
+Reglas de procedencia, sin inventar datos:
+
+- `source_sha256` es el checksum del fichero original cuando existe; si no, el
+  sha256 del texto migrado.
+- `published_date` solo si el legacy la tenia; `as_of` no se rellena.
+- Tipos: `fund_letter -> letter`, `book -> book`, `article/paper/
+  third_party_thesis/historical_case/own_thesis -> article`,
+  `sector_report/personal_note/personal_postmortem -> memo`.
+- Derechos: los tipos privados y `visibility=tenant_private` quedan en
+  `private_use`; `public=true` con licencia declarada pasa a `open_license`
+  (o `public_domain` si la licencia lo dice); el resto queda en `unknown` y no
+  se comparte. No se deduce una licencia que el legacy no declare.
+
+Alcance: tenant 2, **124 documentos de doctrina** (5.889 chunks legacy).
+Las 725 tesis propias (`own_thesis`) quedan fuera por defecto: su version
+publicada se sincroniza aparte (`app://theses/<TICKER>/v<N>`) y migrarlas
+duplicaria versiones. `--include-own-thesis` las incluye si se decide lo
+contrario. La parte 3/3 de la antologia de Marks (doc 976, 998 chunks) se
+ingirio antes con la biblioteca legacy y entra en la migracion.
+
+Procedimiento (dry-run siempre primero):
+
+```bash
+cd data-engine
+python scripts/migrate_legacy_knowledge_to_rag_v2.py --tenant-id 2
+python scripts/migrate_legacy_knowledge_to_rag_v2.py --tenant-id 2 --apply
+python scripts/verify_knowledge_migration.py --tenant-id 2
+```
+
+Antes de `--apply`: backup de `knowledge_rag_sources`,
+`knowledge_rag_parents`, `knowledge_documents` y `knowledge_chunks`
+(`pg_dump -Fc`) y snapshot de Qdrant (`POST
+/collections/knowledge_rag_v2/snapshots`, comprobar checksum). El lote se puede
+partir en shards con `--document-ids-file`; cada documento es idempotente y una
+fuente ya `indexed` se salta. Un fallo por documento se registra y no detiene el
+lote.
+
+Verificacion: `verify_migration` compara cada documento con chunks contra su
+fuente indexada y los contadores declarados (`chunk_count`/`parent_count`)
+contra los puntos reales de Qdrant y las filas de `knowledge_rag_parents`.
+Cualquier descuadre es exit 1.
+
+Resultados de la corrida de produccion: [pendiente de cerrar].
 
 ## Limites declarados
 

@@ -1,0 +1,243 @@
+{
+  "dataset": "doctrine_golden_v1",
+  "description": "Golden set de doctrina real (tenant 2): 27 casos con cita literal esperada y 8 preguntas fuera de corpus. Mide recuperación, precisión de cita y abstención del RAG v2 sobre la biblioteca histórica migrada.",
+  "cases": [
+    {
+      "id": "prod-001",
+      "question": "¿Qué cita de Warren Buffett abre la carta anual 2017 de Numantia?",
+      "expected_quote": "En los negocios, busco castillos protegidos por fosos infranqueables",
+      "expected_title": "Numantia Patrimonio - Carta anual 2017",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-002",
+      "question": "¿Qué porcentaje de su ahorro personal tiene invertido el gestor de Numantia en el fondo?",
+      "expected_quote": "el 100% de mi ahorro personal está invertido en Numantia",
+      "expected_title": "Numantia Patrimonio - Carta anual 2019",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-003",
+      "question": "¿Qué rentabilidad anual espera Numantia en un horizonte de 10 años?",
+      "expected_quote": "esperamos obtener entre un 8% y un 12% anual a 10 años",
+      "expected_title": "Numantia Patrimonio - Carta anual 2021",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-004",
+      "question": "¿Qué rentabilidades anuales desde inicio presenta la carta de Numantia de 2022?",
+      "expected_quote": "+62,6% +6,4% -15,6% +39,1% +24,9% +27,4% -18,2%",
+      "expected_title": "Numantia Patrimonio - Carta anual 2022",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-005",
+      "question": "¿Qué rentabilidad anual compuesta había logrado el fondo que cita Greenblatt en la carta de Numantia 2023?",
+      "expected_quote": "había conseguido un increíble 18% anual compuesto",
+      "expected_title": "Numantia Patrimonio - Carta anual 2023",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-006",
+      "question": "¿En cuánto se han convertido 10.000€ desde el inicio de Numantia según la carta de 2024?",
+      "expected_quote": "10.000€ se han convertido en más de 26.000€",
+      "expected_title": "Numantia Patrimonio - Carta anual 2024",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-007",
+      "question": "¿Qué rentabilidad total desde julio de 2017 reporta Numantia en la carta de 2025?",
+      "expected_quote": "La rentabilidad de Numantia desde su inicio en julio de 2017 ha sido de +202%",
+      "expected_title": "Numantia Patrimonio - Carta anual 2025",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-008",
+      "question": "¿Qué porcentaje de Blue Chip Stamps poseía Berkshire tras la fusión de 1978?",
+      "expected_quote": "our ownership of Blue Chip Stamps increased to approximately 58%",
+      "expected_title": "Berkshire Hathaway - Carta anual accionistas 1978",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-009",
+      "question": "¿Qué ganancia de valor neto logró Berkshire en 1988?",
+      "expected_quote": "Our gain in net worth during 1988 was $569 million, or 20.0%.",
+      "expected_title": "Berkshire Hathaway - Carta anual accionistas 1988",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-010",
+      "question": "¿Cuánto creció el valor contable por acción de Berkshire en los 24 años hasta 1988?",
+      "expected_quote": "book value has grown from $19.46 to $2,974.52, or at a rate of 23.0% compounded annually",
+      "expected_title": "Berkshire Hathaway - Carta anual accionistas 1988",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-011",
+      "question": "¿Qué ganancia de valor neto logró Berkshire en 2009?",
+      "expected_quote": "Our gain in net worth during 2009 was $21.8 billion",
+      "expected_title": "Berkshire Hathaway - Carta anual accionistas 2009",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-012",
+      "question": "¿Cuánto creció el valor contable por acción de Berkshire en los 46 años hasta 2010?",
+      "expected_quote": "book value has grown from $19 to $95,453, a rate of 20.2% compounded annually",
+      "expected_title": "Berkshire Hathaway - Carta anual accionistas 2010",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-013",
+      "question": "¿Qué ganancia total para los accionistas logró Berkshire en 2012?",
+      "expected_quote": "Berkshire achieved a total gain for its shareholders of $24.1 billion",
+      "expected_title": "Berkshire Hathaway - Carta anual accionistas 2012",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-014",
+      "question": "¿Qué ganancia de valor neto logró Berkshire en 2013?",
+      "expected_quote": "gain in net worth during 2013 was $34.2 billion",
+      "expected_title": "Berkshire Hathaway - Carta anual accionistas 2013",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-015",
+      "question": "¿Qué ganancia de valor neto logró Berkshire en 2015?",
+      "expected_quote": "gain in net worth during 2015 was $15.4 billion",
+      "expected_title": "Berkshire Hathaway - Carta anual accionistas 2015",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-016",
+      "question": "¿Cuál fue el beneficio operativo consolidado de Wesco en 2005?",
+      "expected_quote": "$77,973,000",
+      "expected_title": "Wesco Financial - Carta anual a accionistas 2005 (texto completo PDF)",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-017",
+      "question": "¿Cuál fue el beneficio neto consolidado de Wesco en 2005?",
+      "expected_quote": "$294,579,000",
+      "expected_title": "Wesco Financial - Carta anual a accionistas 2005 (texto completo PDF)",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-018",
+      "question": "¿Qué consejo de Munger sobre la sabiduría mundana aparece en Poor Charlie's Almanack?",
+      "expected_quote": "Acquire worldly wisdom and adjust your behavior accordingly.",
+      "expected_title": "Poor Charlie's Almanack - official free online edition (Munger and contributors)",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-019",
+      "question": "¿Qué dice Howard Marks sobre los ciclos de mercado en su colección de memos?",
+      "expected_quote": "Cycles are inevitable, and understanding and mastering them is of great importance.",
+      "expected_title": "Howard Marks - Complete Collection of Memos (1/3)",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-020",
+      "question": "¿Qué dice Howard Marks sobre el riesgo en su colección de memos?",
+      "expected_quote": "Risk is an indispensable aspect of investing",
+      "expected_title": "Howard Marks - Complete Collection of Memos (1/3)",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-021",
+      "question": "¿Cuánto cayó el S&P 500 en 1973-74 según Howard Marks?",
+      "expected_quote": "37% decline in the S&P 500 in 1973-74",
+      "expected_title": "Howard Marks - Complete Collection of Memos (2/3)",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-022",
+      "question": "¿Dónde se declaran las ganancias por transmisión de acciones admitidas a negociación?",
+      "expected_quote": "Se declararán en este apartado las ganancias y pérdidas patrimoniales",
+      "expected_title": "Ganancias y pérdidas patrimoniales derivadas de transmisiones de acciones admitidas a negociación",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-023",
+      "question": "¿Qué rentabilidades espera Azvalor cuando los potenciales superan el 150%?",
+      "expected_quote": "Potenciales elevados, superiores al 150%",
+      "expected_title": "Azvalor - carta a inversores 1s2024",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-024",
+      "question": "¿Qué dice Azvalor sobre la rentabilidad por dividendo del S&P500 frente a las letras?",
+      "expected_quote": "la rentabilidad por dividendo del S&P500 es inferior a la de las letras",
+      "expected_title": "Azvalor - carta a inversores 1s2026",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-025",
+      "question": "¿Cuánto ha subido Azvalor Iberia en 2025 según la carta 2S2025?",
+      "expected_quote": "Azvalor Iberia ha aumentado un +31% en 2025, hasta los 196 EUR",
+      "expected_title": "Azvalor - carta a inversores 2s2025",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-026",
+      "question": "¿Cuál era el valor objetivo de Azvalor Iberia en la carta trimestral 3T2022?",
+      "expected_quote": "valor objetivo de Azvalor Iberia asciende a 237 EUR",
+      "expected_title": "Azvalor - carta trimestral 3t2022",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-027",
+      "question": "¿Qué potencial de revalorización ofrecía Azvalor Internacional en la carta 4T2022?",
+      "expected_quote": "potencial de revalorización del 100%",
+      "expected_title": "Azvalor - carta trimestral 4t2022 2",
+      "filters": {"corpus": "evergreen"}
+    },
+    {
+      "id": "prod-028",
+      "question": "¿Cuál es la receta de la tortilla de patatas con cebolla?",
+      "expected_quote": null,
+      "filters": {"corpus": "any"}
+    },
+    {
+      "id": "prod-029",
+      "question": "¿Qué precio objetivo tiene Goldman Sachs para Apple en 2027?",
+      "expected_quote": null,
+      "filters": {"corpus": "any"}
+    },
+    {
+      "id": "prod-030",
+      "question": "¿Cuál fue el beneficio por acción de la empresa X en 2031?",
+      "expected_quote": null,
+      "filters": {"corpus": "any"}
+    },
+    {
+      "id": "prod-031",
+      "question": "¿Cuándo es la próxima reunión del consejo de administración de Berkshire Hathaway?",
+      "expected_quote": null,
+      "filters": {"corpus": "any"}
+    },
+    {
+      "id": "prod-032",
+      "question": "¿Cuánto ganó el fondo XYZ en 2025?",
+      "expected_quote": null,
+      "filters": {"corpus": "any"}
+    },
+    {
+      "id": "prod-033",
+      "question": "¿Qué dice el informe anual de 2025 sobre la deuda neta de Brookfield?",
+      "expected_quote": null,
+      "filters": {"corpus": "any"}
+    },
+    {
+      "id": "prod-034",
+      "question": "¿Cuál es el PER actual de Microsoft?",
+      "expected_quote": null,
+      "filters": {"corpus": "any"}
+    },
+    {
+      "id": "prod-035",
+      "question": "¿Qué dividendo pagará Iberdrola en 2027?",
+      "expected_quote": null,
+      "filters": {"corpus": "any"}
+    }
+  ]
+}

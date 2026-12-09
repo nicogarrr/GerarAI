@@ -31,13 +31,23 @@ def db():
     session.close()
 
 
-def _client(db, monkeypatch, tmp_path: Path, candidates: int) -> tuple[TestClient, dict]:
+def _client(
+    db,
+    monkeypatch,
+    tmp_path: Path,
+    candidates: int,
+    *,
+    min_dense_score: float = 0.12,
+    min_rerank_score: float | None = None,
+) -> tuple[TestClient, dict]:
     settings = Settings(
         _env_file=None,
         knowledge_rag_enabled=True,
         knowledge_rag_inbox_dir=tmp_path,
         knowledge_rag_min_free_gb=0.0,
         knowledge_rag_candidates=candidates,
+        knowledge_rag_min_dense_score=min_dense_score,
+        knowledge_rag_min_rerank_score=min_rerank_score,
     )
     monkeypatch.setattr(route_module, "get_settings", lambda: settings)
     monkeypatch.setattr("app.services.knowledge_rag.runtime.get_settings", lambda: settings)
@@ -68,3 +78,24 @@ def test_route_passes_configured_candidates(db, monkeypatch, tmp_path) -> None:
 
 def test_default_candidates_is_100() -> None:
     assert Settings(_env_file=None).knowledge_rag_candidates == 100
+
+
+def test_route_passes_configured_abstention_thresholds(db, monkeypatch, tmp_path) -> None:
+    client, captured = _client(
+        db,
+        monkeypatch,
+        tmp_path,
+        candidates=100,
+        min_dense_score=0.55,
+        min_rerank_score=0.25,
+    )
+    res = client.post("/api/knowledge-rag/query", json={"query": "margen de seguridad"})
+    assert res.status_code == 200
+    assert captured["min_dense_score"] == 0.55
+    assert captured["min_rerank_score"] == 0.25
+
+
+def test_default_rerank_threshold_is_disabled() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.knowledge_rag_min_dense_score == 0.12
+    assert settings.knowledge_rag_min_rerank_score is None

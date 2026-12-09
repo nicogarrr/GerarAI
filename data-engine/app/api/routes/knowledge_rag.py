@@ -225,6 +225,10 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
                 dense_weight=settings.rag_dense_weight,
                 sparse_weight=settings.rag_sparse_weight,
                 query_variants=query_variants,
+                min_dense_score=float(
+                    getattr(settings, "knowledge_rag_min_dense_score", 0.12)
+                ),
+                min_rerank_score=getattr(settings, "knowledge_rag_min_rerank_score", None),
             )
 
     try:

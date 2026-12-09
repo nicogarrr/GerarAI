@@ -326,6 +326,11 @@ class Settings(BaseSettings):
     # 40 -> 21/38; 100 -> 26/38. Por encima de 100 no entran mas aciertos
     # cross-lingual con este reranker (limite conocido: ver docs/knowledge-rag.md).
     knowledge_rag_candidates: int = Field(default=100, ge=10, le=500)
+    # Puertas de abstencion. El denso de e5 vive en 0,7-0,9 incluso para ruido;
+    # el discriminador real es el reranker (logits). 0.12 es el default
+    # historico de retrieval; el umbral de reranker se fija con el piloto.
+    knowledge_rag_min_dense_score: float = Field(default=0.12, ge=0.0, le=1.0)
+    knowledge_rag_min_rerank_score: float | None = None
     # Traduccion de consulta ES->EN (F372): si la pregunta parece espanol se
     # busca TAMBIEN con su traduccion al ingles (la biblioteca mezcla doctrina
     # EN y ES y BM25 no cruza idiomas). Solo el modelo gratuito verificado;
