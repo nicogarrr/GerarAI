@@ -95,18 +95,35 @@ def register_source(
     meta: SourceMetadata,
     tenant_id: int | None,
 ) -> RegisterResult:
+    return register_source_record(
+        db,
+        sha256=file_sha256(path),
+        relative_path=relative_path,
+        meta=meta,
+        tenant_id=tenant_id,
+    )
+
+
+def register_source_record(
+    db: Session,
+    *,
+    sha256: str,
+    relative_path: str,
+    meta: SourceMetadata,
+    tenant_id: int | None,
+) -> RegisterResult:
+    """Registra una fuente ya hasheada (migraciones o ingesta sin fichero)."""
     meta.validate()
-    sha = file_sha256(path)
     existing = db.scalar(
         select(KnowledgeRagSource).where(
-            KnowledgeRagSource.sha256 == sha, KnowledgeRagSource.tenant_id == tenant_id
+            KnowledgeRagSource.sha256 == sha256, KnowledgeRagSource.tenant_id == tenant_id
         )
     )
     if existing is not None:
         return RegisterResult(existing, False)
     source = KnowledgeRagSource(
         tenant_id=tenant_id,
-        sha256=sha,
+        sha256=sha256,
         title=meta.title,
         author=meta.author,
         source_uri=meta.source_uri,
@@ -129,7 +146,7 @@ def register_source(
         db.rollback()
         winner = db.scalar(
             select(KnowledgeRagSource).where(
-                KnowledgeRagSource.sha256 == sha, KnowledgeRagSource.tenant_id == tenant_id
+                KnowledgeRagSource.sha256 == sha256, KnowledgeRagSource.tenant_id == tenant_id
             )
         )
         if winner is None:
@@ -240,78 +257,19 @@ def index_source(
         if file_sha256(path) != sha256:
             raise ValueError("file content no longer matches the registered sha256")
         extracted = extractor(path)
-        parents, children = chunk_document(
-            extracted,
-            title=meta.title,
+        return index_extracted_source(
+            db,
+            source_id,
+            extracted=extracted,
+            tenant_id=tenant_id,
             source_sha256=sha256,
-            count=counter,
+            meta=meta,
+            store=store,
+            embedder=embedder,
+            counter=counter,
             config=config,
-            id_namespace=f"{tenant_id if tenant_id is not None else 'none'}:{source_id}:{sha256}",
+            superseded_source_ids=superseded_source_ids,
         )
-        if not children:
-            raise ValueError("no chunks produced from the document")
-        store.ensure_collection()
-        store.delete_source(tenant_id, source_id)
-        by_id = {p.id: p for p in parents}
-        for i in range(0, len(children), EMBED_BATCH):
-            batch = children[i : i + EMBED_BATCH]
-            texts = [c.embed_text for c in batch]
-            store.upsert(
-                [c.id for c in batch],
-                embedder.dense_docs(texts),
-                embedder.sparse_docs(texts),
-                [
-                    payload_for_child(
-                        c,
-                        by_id[c.parent_id],
-                        meta,
-                        tenant_id=tenant_id,
-                        source_id=source_id,
-                        source_sha256=sha256,
-                        extractor=extracted.extractor,
-                    )
-                    for c in batch
-                ],
-            )
-        if superseded_source_ids:
-            store.mark_not_latest(tenant_id, superseded_source_ids)
-        # --- Fase C: transaccion corta ---
-        source = db.get(KnowledgeRagSource, source_id)
-        if source is None:
-            raise LookupError(f"knowledge source {source_id} disappeared")
-        db.execute(delete(KnowledgeRagParent).where(KnowledgeRagParent.source_id == source_id))
-        for p in parents:
-            db.add(
-                KnowledgeRagParent(
-                    id=p.id,
-                    tenant_id=tenant_id,
-                    source_id=source_id,
-                    ordinal=p.ordinal,
-                    text=p.text,
-                    text_sha256=p.text_sha256,
-                    section_path=list(p.section_path),
-                    page_start=p.page_start,
-                    page_end=p.page_end,
-                )
-            )
-        source.status = SOURCE_STATUS_INDEXED
-        source.extractor = extracted.extractor
-        source.parent_count = len(parents)
-        source.chunk_count = len(children)
-        source.warnings = list(extracted.warnings)
-        source.error = None
-        source.indexed_at = datetime.now(UTC)
-        db.commit()
-        result = {
-            "status": "ok",
-            "source_id": source_id,
-            "parents": len(parents),
-            "chunks": len(children),
-            "max_chunk_tokens": max(c.token_count for c in children),
-            "warnings": list(extracted.warnings),
-        }
-        db.rollback()
-        return result
     except (Exception, TimeLimitExceeded) as exc:
         # TimeLimitExceeded es BaseException: sin listarlo la fuente quedaba en
         # ``processing`` sin error ni salida (ni la API ni el actor la
@@ -320,11 +278,110 @@ def index_source(
         raise
 
 
+def index_extracted_source(
+    db: Session,
+    source_id: int,
+    *,
+    extracted: ExtractedDocument,
+    tenant_id: int | None,
+    source_sha256: str,
+    meta: SourceMetadata,
+    store: KnowledgeStore,
+    embedder: Embedder,
+    counter: TokenCounter,
+    config: ChunkConfig,
+    superseded_source_ids: Sequence[int] = (),
+) -> dict[str, Any]:
+    """Trocea, embebe y guarda un documento YA extraido (fases B y C).
+
+    ``index_source`` lo usa tras extraer el fichero; la migracion legacy lo usa
+    con un ``ExtractedDocument`` construido desde ``knowledge_chunks``. El
+    llamador deja la fuente en ``processing`` y marca ``failed`` si esto lanza.
+    """
+    db.rollback()  # sin transaccion abierta durante embeddings ni Qdrant
+    parents, children = chunk_document(
+        extracted,
+        title=meta.title,
+        source_sha256=source_sha256,
+        count=counter,
+        config=config,
+        id_namespace=f"{tenant_id if tenant_id is not None else 'none'}:{source_id}:{source_sha256}",
+    )
+    if not children:
+        raise ValueError("no chunks produced from the document")
+    store.ensure_collection()
+    store.delete_source(tenant_id, source_id)
+    by_id = {p.id: p for p in parents}
+    for i in range(0, len(children), EMBED_BATCH):
+        batch = children[i : i + EMBED_BATCH]
+        texts = [c.embed_text for c in batch]
+        store.upsert(
+            [c.id for c in batch],
+            embedder.dense_docs(texts),
+            embedder.sparse_docs(texts),
+            [
+                payload_for_child(
+                    c,
+                    by_id[c.parent_id],
+                    meta,
+                    tenant_id=tenant_id,
+                    source_id=source_id,
+                    source_sha256=source_sha256,
+                    extractor=extracted.extractor,
+                )
+                for c in batch
+            ],
+        )
+    if superseded_source_ids:
+        store.mark_not_latest(tenant_id, list(superseded_source_ids))
+    # --- Fase C: transaccion corta ---
+    source = db.get(KnowledgeRagSource, source_id)
+    if source is None:
+        raise LookupError(f"knowledge source {source_id} disappeared")
+    db.execute(delete(KnowledgeRagParent).where(KnowledgeRagParent.source_id == source_id))
+    for p in parents:
+        db.add(
+            KnowledgeRagParent(
+                id=p.id,
+                tenant_id=tenant_id,
+                source_id=source_id,
+                ordinal=p.ordinal,
+                text=p.text,
+                text_sha256=p.text_sha256,
+                section_path=list(p.section_path),
+                page_start=p.page_start,
+                page_end=p.page_end,
+            )
+        )
+    source.status = SOURCE_STATUS_INDEXED
+    source.extractor = extracted.extractor
+    source.parent_count = len(parents)
+    source.chunk_count = len(children)
+    source.warnings = list(extracted.warnings)
+    source.error = None
+    source.indexed_at = datetime.now(UTC)
+    db.commit()
+    result = {
+        "status": "ok",
+        "source_id": source_id,
+        "parents": len(parents),
+        "chunks": len(children),
+        "max_chunk_tokens": max(c.token_count for c in children),
+        "warnings": list(extracted.warnings),
+    }
+    db.rollback()
+    return result
+
+
 def parent_resolver(db: Session) -> Callable[[Sequence[str]], dict[str, tuple[str, str]]]:
     def resolve(ids: Sequence[str]) -> dict[str, tuple[str, str]]:
         if not ids:
             return {}
-        rows = db.scalars(select(KnowledgeRagParent).where(KnowledgeRagParent.id.in_(list(ids))))
-        return {r.id: (r.text, r.text_sha256) for r in rows}
+        rows = list(db.scalars(select(KnowledgeRagParent).where(KnowledgeRagParent.id.in_(list(ids)))).all())
+        # La busqueda sigue con reranker/embeddings: cerrar aqui la lectura evita
+        # una transaccion idle durante esos segundos (IdleInTransactionSessionTimeout).
+        resolved = {r.id: (r.text, r.text_sha256) for r in rows}
+        db.rollback()
+        return resolved
 
     return resolve

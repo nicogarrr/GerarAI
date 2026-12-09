@@ -371,3 +371,25 @@ def test_pilot_scoring_recall_precision_and_abstention() -> None:
     assert out["abstention_rate"] == 0.5
     assert out["citation_verifiable_rate"] == 1.0
     assert out["citation_precision"] == pytest.approx(1 / 3)
+
+
+def test_parent_resolver_cierra_la_transaccion_de_lectura(db) -> None:
+    text = "texto del padre"
+    digest = sha256_hex(text)
+    db.add(
+        KnowledgeRagParent(
+            id="parent-1",
+            tenant_id=1,
+            source_id=1,
+            ordinal=0,
+            text=text,
+            text_sha256=digest,
+            section_path=[],
+        )
+    )
+    db.commit()
+    resolved = parent_resolver(db)(["parent-1"])
+    assert resolved == {"parent-1": (text, digest)}
+    # La busqueda sigue con embeddings/reranker: no puede quedar una lectura
+    # abierta durante segundos (IdleInTransactionSessionTimeout).
+    assert db.in_transaction() is False

@@ -47,6 +47,18 @@ def main() -> int:
     parser.add_argument("--top-k", type=int, default=6)
     parser.add_argument("--candidates", type=int, default=0)
     parser.add_argument("--reranker-model", default="")
+    parser.add_argument(
+        "--min-dense-score",
+        type=float,
+        default=0.12,
+        help="Umbral denso para abstener (default 0.12, el de retrieval.py). 0 lo desactiva.",
+    )
+    parser.add_argument(
+        "--min-rerank-score",
+        type=float,
+        default=None,
+        help="Umbral del reranker para abstener; sin valor no se aplica.",
+    )
     parser.add_argument("--tenant-id", type=int, default=1)
     args = parser.parse_args()
 
@@ -167,6 +179,8 @@ def main() -> int:
             rrf_k=settings.rag_rrf_k,
             dense_weight=settings.rag_dense_weight,
             sparse_weight=settings.rag_sparse_weight,
+            min_dense_score=args.min_dense_score,
+            min_rerank_score=args.min_rerank_score,
         )
         responses[case.id] = [c.public(include_context=True) for c in result.citations]
     t_query = time.monotonic() - t1
@@ -186,6 +200,8 @@ def main() -> int:
         "ingest_seconds": round(t_ingest, 1),
         "query_seconds": round(t_query, 1),
         "query_translation": False,
+        "min_dense_score": args.min_dense_score,
+        "min_rerank_score": args.min_rerank_score,
         "notes": (
             "Sin traduccion ES->EN de la consulta (necesita LLM); el cruce de "
             "idiomas lo cubren el e5 multilingue y el BM25. Corpus real del "
@@ -213,6 +229,24 @@ def main() -> int:
             for cit in responses.get(c.id, [])
             if cit.get("number", 99) <= 6
         )
+    ]
+    # Traza de scores por caso: permite calibrar el umbral de abstencion sin
+    # volver a ingerir el corpus entero (la parte cara del piloto).
+    metrics["cases_detail"] = [
+        {
+            "id": case.id,
+            "answerable": case.expected_quote is not None,
+            "abstained": not responses.get(case.id),
+            "citations": [
+                {
+                    "number": citation.get("number"),
+                    "title": citation.get("title"),
+                    "scores": citation.get("scores"),
+                }
+                for citation in responses.get(case.id, [])
+            ],
+        }
+        for case in cases
     ]
     print(json.dumps(metrics, indent=2, ensure_ascii=False))
     if args.out:
