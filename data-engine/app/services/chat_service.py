@@ -2174,6 +2174,30 @@ class ChatService:
         if contribution is not None:
             contribution.context = context_echo
             return contribution
+        # Tier 2 composicional: solo cuando la consulta combina explícitamente
+        # múltiples dominios (rotación A->B, abogado del diablo, consejo de gestores).
+        from app.services.brain_compositional_planner import (
+            is_compositional_query,
+            run_compositional_plan,
+        )
+
+        page_ticker = page_context.ticker if page_context is not None else None
+        if is_compositional_query(question or "", db=db, ticker=ticker or page_ticker):
+            try:
+                compositional = await run_compositional_plan(
+                    db,
+                    question=question or "",
+                    provider=self.provider,
+                    ticker=ticker or page_ticker,
+                    user_id=str(db.info.get("user_id") or db.info.get("actor") or "chat-user"),
+                )
+            except Exception:  # noqa: BLE001 - fail closed hacia Tier 1 / flujo normal
+                logger.warning("compositional planner failed", exc_info=True)
+                db.rollback()
+                compositional = None
+            if compositional is not None:
+                compositional.context = context_echo
+                return compositional
         # Tu IRPF al vender va antes que los datos de empresa, el ticker
         # desconocido o el contexto personal: tengas el valor o no, se
         # responde a esa pregunta y no a otra.

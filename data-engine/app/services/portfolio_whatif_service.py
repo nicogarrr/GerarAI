@@ -30,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from types import SimpleNamespace
@@ -44,7 +45,7 @@ from app.services.dividend_projection_service import DividendProjectionService
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 
-MAX_MODIFICATIONS_PER_SIMULATION = 1
+MAX_MODIFICATIONS_PER_SIMULATION = 2
 _CACHE_TTL_SECONDS = 120
 _CACHE_MAX_ENTRIES = 32
 
@@ -57,7 +58,7 @@ class WhatIfModification:
     divisa de la posición; obligatorio para valorar una aportación."""
 
     ticker: str
-    action: str  # "sell" | "contribute"
+    action: str  # "sell" | "contribute" | "buy"
     quantity: Decimal
     price: Decimal | None = None
 
@@ -66,23 +67,37 @@ class WhatIfError(ValueError):
     """La modificación no se puede simular (ticker ausente, sobreventa…)."""
 
 
-def _fingerprint(modification: WhatIfModification | None, rows: list[tuple[Position, Company]]) -> str:
+def _serialize_mod(modification: WhatIfModification) -> dict[str, Any]:
+    return {
+        "ticker": modification.ticker.upper(),
+        "action": modification.action.strip().lower(),
+        "quantity": float(modification.quantity),
+        "price": None if modification.price is None else float(modification.price),
+    }
+
+
+def _fingerprint(
+    modifications: Sequence[WhatIfModification],
+    rows: list[tuple[Position, Company]],
+    *,
+    tenant_scope: str = "",
+) -> str:
     state = [
         [company.ticker, str(position.quantity), str(position.market_value_base)]
         for position, company in rows
     ]
     raw = json.dumps(
         {
-            "modification": (
-                None
-                if modification is None
-                else {
-                    "ticker": modification.ticker,
-                    "action": modification.action,
-                    "quantity": str(modification.quantity),
-                    "price": None if modification.price is None else str(modification.price),
+            "tenant_scope": tenant_scope,
+            "modifications": [
+                {
+                    "ticker": mod.ticker.upper(),
+                    "action": mod.action.strip().lower(),
+                    "quantity": str(mod.quantity),
+                    "price": None if mod.price is None else str(mod.price),
                 }
-            ),
+                for mod in modifications
+            ],
             "positions": sorted(state),
         },
         sort_keys=True,
@@ -152,26 +167,40 @@ def _snapshot(
 
 
 class PortfolioWhatIfService:
-    """Recomputación en memoria de la cartera con una posición modificada."""
+    """Recomputación en memoria de la cartera con hasta dos modificaciones (p. ej. rotación)."""
 
     def simulate(
         self,
         db: Session,
         modification: WhatIfModification | None = None,
         *,
+        modifications: Sequence[WhatIfModification] | None = None,
         months: int = 12,
     ) -> dict[str, Any]:
-        if modification is not None:
-            if modification.action not in {"sell", "contribute"}:
-                raise WhatIfError(f"Acción no válida: {modification.action!r} (sell | contribute).")
-            if modification.quantity <= 0:
+        if modification is not None and modifications is not None:
+            raise WhatIfError("Pasa 'modification' o 'modifications', no ambos.")
+        mods: list[WhatIfModification] = (
+            [modification] if modification is not None else list(modifications or ())
+        )
+        if len(mods) > MAX_MODIFICATIONS_PER_SIMULATION:
+            raise WhatIfError(
+                f"Máximo {MAX_MODIFICATIONS_PER_SIMULATION} modificaciones por simulación."
+            )
+        for mod in mods:
+            action = (mod.action or "").strip().lower()
+            if action not in {"sell", "contribute", "buy"}:
+                raise WhatIfError(
+                    f"Acción no válida: {mod.action!r} (sell | contribute | buy)."
+                )
+            if mod.quantity <= 0:
                 raise WhatIfError("La cantidad debe ser positiva.")
-            if modification.price is not None and modification.price <= 0:
+            if mod.price is not None and mod.price <= 0:
                 raise WhatIfError("El precio debe ser positivo.")
         rows = list(
             db.execute(select(Position, Company).join(Company, Position.company_id == Company.id)).all()
         )
-        fingerprint = _fingerprint(modification, rows)
+        tenant_scope = str(db.info.get("tenant_id") or "")
+        fingerprint = _fingerprint(mods, rows, tenant_scope=tenant_scope)
         cached = _cache.get(fingerprint)
         if cached is not None and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
             result = dict(cached[1])
@@ -181,7 +210,9 @@ class PortfolioWhatIfService:
         fx = PortfolioFXService()
         base_currency = fx.base_currency(db)
         today = local_today()
-        by_ticker = {company.ticker.upper(): (position, company) for position, company in rows}
+        by_ticker: dict[str, tuple[Any, Company]] = {
+            company.ticker.upper(): (position, company) for position, company in rows
+        }
 
         # Dividendo anual por acción (bruto, divisa base) de la cartera real:
         # project() replica los últimos 12 meses, así que es lineal en cantidad.
@@ -194,30 +225,53 @@ class PortfolioWhatIfService:
             )
         dividend_sin_datos = {t.upper() for t in projection["coverage"]["sin_datos"]}
 
-        target: tuple[Position, Company] | None = None
-        if modification is not None:
-            target = by_ticker.get(modification.ticker.upper())
-            if target is None:
-                raise WhatIfError(
-                    f"{modification.ticker} no está en la cartera: la fase 1 solo "
-                    "simula vender o aportar a una posición ya existente."
-                )
-            position, _company = target
-            if modification.action == "sell" and modification.quantity > Decimal(str(position.quantity)):
-                raise WhatIfError(
-                    f"No se pueden vender {modification.quantity} de {modification.ticker}: "
-                    f"la cartera tiene {position.quantity}."
-                )
+        extra_rows: list[tuple[Any, Company]] = []
+        sim_quantities = {company.ticker.upper(): Decimal(str(position.quantity)) for position, company in rows}
+        for mod in mods:
+            key = mod.ticker.strip().upper()
+            action = mod.action.strip().lower()
+            target = by_ticker.get(key)
+            if action == "sell":
+                if target is None:
+                    raise WhatIfError(
+                        f"{mod.ticker} no está en la cartera: solo se puede vender una posición existente."
+                    )
+                held = sim_quantities.get(key, Decimal("0"))
+                if mod.quantity > held:
+                    raise WhatIfError(
+                        f"No se pueden vender {mod.quantity} de {mod.ticker}: "
+                        f"la cartera tiene {held}."
+                    )
+                sim_quantities[key] = held - mod.quantity
+            else:
+                if target is None:
+                    # En una rotación (p. ej. vender A para comprar B), permitimos aportar
+                    # a una compañía conocida del catálogo; nunca se inventa precio.
+                    company_row = db.scalar(select(Company).where(Company.ticker == key))
+                    if company_row is None or len(mods) < 2:
+                        raise WhatIfError(
+                            f"{mod.ticker} no está en la cartera: una aportación individual "
+                            "solo simula una posición ya existente."
+                        )
+                    synthetic_pos = SimpleNamespace(
+                        id=-int(company_row.id),
+                        currency=(company_row.currency or base_currency).upper(),
+                        market_value_base=None,
+                    )
+                    by_ticker[key] = (synthetic_pos, company_row)
+                    extra_rows.append((synthetic_pos, company_row))
+                sim_quantities[key] = sim_quantities.get(key, Decimal("0")) + mod.quantity
 
-        # Tipo de cambio para valorar la modificación con precio explícito.
+        all_rows: list[tuple[Any, Company]] = [*rows, *extra_rows]
+        # Tipo de cambio para valorar modificaciones con precio explícito.
         fx_table = fx.fx_table(
             db,
-            currencies={position.currency for position, _ in rows},
+            currencies={position.currency for position, _ in all_rows},
             base_currency=base_currency,
             as_of_max=today,
         )
 
-        def convert_to_base(position: Position, amount_native: Decimal) -> float | None:
+        def convert_to_base(position: Any, amount_native: Decimal) -> float | None:
             rate = fx.rate_from_table(
                 fx_table, quote_currency=position.currency, base_currency=base_currency, as_of=today
             )
@@ -226,6 +280,9 @@ class PortfolioWhatIfService:
         def build_snapshot(
             quantities: dict[str, Decimal],
             values: dict[str, float | None],
+            snapshot_rows: list[tuple[Any, Company]],
+            *,
+            price_missing: set[str] | None = None,
         ) -> dict[str, Any]:
             items: list[dict[str, Any]] = []
             exposure_rows: list[tuple[Any, Company]] = []
@@ -235,14 +292,16 @@ class PortfolioWhatIfService:
             dividend_positions: list[dict[str, Any]] = []
             dividend_total: float | None = None
             dividend_missing: set[str] = set()
-            for position, company in rows:
+            unpriced = price_missing or set()
+            for position, company in snapshot_rows:
                 ticker = company.ticker
-                if ticker.upper() not in quantities:
-                    continue  # vendida por completo: fuera del cálculo
-                quantity = quantities[ticker.upper()]
-                value = values.get(ticker.upper())
+                key = ticker.upper()
+                if key not in quantities:
+                    continue  # vendida por completo o no añadida: fuera del cálculo
+                quantity = quantities[key]
+                value = values.get(key)
                 if value is None:
-                    if position.market_value_base is None:
+                    if key not in unpriced and position.market_value_base is None:
                         missing_fx.append(ticker)
                     else:
                         valuation_sin_datos.append(ticker)
@@ -250,12 +309,12 @@ class PortfolioWhatIfService:
                     {"ticker": ticker, "quantity": quantity, "value_base": value, "_position": position}
                 )
                 if value is not None:
-                    base_values[ticker.upper()] = value
+                    base_values[key] = value
                     exposure_rows.append(
                         (SimpleNamespace(id=position.id, currency=position.currency), company)
                     )
-                per_share = per_share_gross_base.get(ticker.upper())
-                if ticker.upper() in dividend_sin_datos or per_share is None:
+                per_share = per_share_gross_base.get(key)
+                if key in dividend_sin_datos or per_share is None:
                     dividend_missing.add(ticker)
                     dividend_positions.append(
                         {"ticker": ticker, "annual_gross_base": None, "label": "SIN_DATOS"}
@@ -286,47 +345,58 @@ class PortfolioWhatIfService:
             )
             for position, company in rows
         }
-        current = build_snapshot(current_quantities, current_values)
+        current = build_snapshot(current_quantities, current_values, rows)
 
         hypothetical_quantities = dict(current_quantities)
         hypothetical_values = dict(current_values)
-        if modification is not None and target is not None:
-            position, company = target
-            key = company.ticker.upper()
-            old_quantity = Decimal(str(position.quantity))
-            if modification.action == "sell":
-                new_quantity = old_quantity - modification.quantity
+        price_missing: set[str] = set()
+        for mod in mods:
+            key = mod.ticker.strip().upper()
+            action = mod.action.strip().lower()
+            position, _company = by_ticker[key]
+            old_quantity = hypothetical_quantities.get(key, Decimal("0"))
+            old_value = hypothetical_values.get(key)
+            if action == "sell":
+                new_quantity = old_quantity - mod.quantity
                 if new_quantity == 0:
                     hypothetical_quantities.pop(key, None)
                     hypothetical_values.pop(key, None)
+                    price_missing.discard(key)
                 else:
                     hypothetical_quantities[key] = new_quantity
-                    if modification.price is not None:
+                    if mod.price is not None:
                         hypothetical_values[key] = convert_to_base(
-                            position, new_quantity * modification.price
+                            position, new_quantity * mod.price
                         )
-                    elif current_values[key] is not None and old_quantity > 0:
+                    elif old_value is not None and old_quantity > 0:
                         # Sin precio de venta: se reescala la valoración
                         # registrada (precio de mercado actual), no se inventa
                         # un precio; la venta no cambia el precio por acción.
-                        hypothetical_values[key] = current_values[key] * float(new_quantity / old_quantity)
-            else:  # contribute
-                hypothetical_quantities[key] = old_quantity + modification.quantity
-                if modification.price is None:
+                        hypothetical_values[key] = old_value * float(new_quantity / old_quantity)
+            else:  # contribute / buy
+                hypothetical_quantities[key] = old_quantity + mod.quantity
+                if mod.price is None:
                     # SIN_DATOS: el último cierre no es el precio de compra.
                     # La posición queda sin valor hipotético (excluida de
                     # totales y pesos, como missing_fx en intelligence).
                     hypothetical_values[key] = None
+                    price_missing.add(key)
                 else:
-                    added = convert_to_base(position, modification.quantity * modification.price)
+                    added = convert_to_base(position, mod.quantity * mod.price)
                     if added is None:
                         hypothetical_values[key] = None
-                    elif current_values[key] is None:
+                    elif old_value is None:
                         hypothetical_values[key] = added
                     else:
-                        hypothetical_values[key] = current_values[key] + added
-        hypothetical = build_snapshot(hypothetical_quantities, hypothetical_values)
+                        hypothetical_values[key] = old_value + added
+        hypothetical = build_snapshot(
+            hypothetical_quantities,
+            hypothetical_values,
+            all_rows,
+            price_missing=price_missing,
+        )
 
+        serialized_mods = [_serialize_mod(mod) for mod in mods]
         result: dict[str, Any] = {
             "as_of": today.isoformat(),
             "base_currency": base_currency,
@@ -334,23 +404,15 @@ class PortfolioWhatIfService:
             "cached": False,
             "fingerprint": fingerprint,
             "max_modifications": MAX_MODIFICATIONS_PER_SIMULATION,
-            "modification": (
-                None
-                if modification is None
-                else {
-                    "ticker": modification.ticker.upper(),
-                    "action": modification.action,
-                    "quantity": float(modification.quantity),
-                    "price": None if modification.price is None else float(modification.price),
-                }
-            ),
+            "modification": serialized_mods[0] if len(serialized_mods) == 1 else None,
+            "modifications": serialized_mods,
             "current": current,
             "hypothetical": hypothetical,
             "limitations": [
                 "Simulación desechable sobre la cartera real: no modifica posiciones, operaciones ni ningún dato guardado.",
                 "No es una predicción: la concentración y el dividendo se recomputan con los datos actuales.",
                 "No incluye impuestos (para el impuesto de una venta, ver la simulación de venta) ni costes de broker.",
-                "La fase 1 simula una sola modificación sobre una posición ya en cartera; sin beta ni correlaciones.",
+                "Simula hasta dos modificaciones (p. ej. venta de A y compra/aportación en B); sin beta ni correlaciones.",
             ],
         }
         if len(_cache) >= _CACHE_MAX_ENTRIES:
