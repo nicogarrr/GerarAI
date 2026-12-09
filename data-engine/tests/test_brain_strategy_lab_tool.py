@@ -425,3 +425,17 @@ def test_supervivencia_y_libro_en_ingles_exactos(db, monkeypatch):
     assert ("Holdout ledger (all strategies, not only this one): 1 final evaluation(s) with result, "
             "1 other attempt(s) (in progress, failed or short sample) that also spent holdout; "
             "contaminated from the second attempt.") in _lineas(db)
+
+
+def test_varias_estrategias_sin_nombre_lista_cada_una_una_vez(db, monkeypatch):
+    for key in ("b", "a", "b", "a", "a"):
+        _verdict(db, strategy_key=key)
+    assert _ask(db) == "No nombras estrategia y tengo varias guardadas (a, b); nómbrala."
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    assert _ask(db) == "You name no strategy and I have several saved (a, b); name one."
+
+
+def test_sin_veredictos_mensaje_exacto_en_ingles(db, monkeypatch):
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    assert _ask(db) == ("I have no saved Strategy Lab verdict yet "
+                        "(gap declared; verdicts are saved when a run closes).")
