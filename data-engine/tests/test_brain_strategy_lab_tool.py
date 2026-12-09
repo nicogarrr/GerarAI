@@ -215,3 +215,65 @@ def test_wiring_excepcion_hace_rollback(db, monkeypatch):
     monkeypatch.undo()  # devolver el tool real antes de la segunda pregunta
     resp2 = _chat(db, "¿hay overfitting en mi estrategia?")
     assert resp2 is not None and resp2.answer
+
+
+def _ask(db, q="¿cómo salió el backtest?"):
+    return answer_strategy_lab_question(db, q).answer
+
+
+def _holdout(db, n):
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    for i in range(1, n + 1):
+        db.add(E(tenant_id=1, huella=f"h{i}", nombre=f"n{i}", orden=i, estado="ok", resultado={}))
+    db.commit()
+
+
+def test_coste_equilibrio_y_holdout_sin_evaluar(db):
+    _verdict(db, raw={"lote": {"coste_lado_bp": 10.0, "coste_equilibrio_bp_lado": 25.5}})
+    out = _ask(db)
+    assert "Coste por lado: 10 bp (supuesto editable); coste de equilibrio: 25.5 bp." in out
+    assert "Holdout sin evaluar todavía." in out and "Sesgo de supervivencia: NO_MEDIDO." in out
+
+
+def test_equilibrio_no_calculable(db):
+    _verdict(db, raw={"lote": {"coste_lado_bp": 10.0, "coste_equilibrio_bp_lado": None}})
+    assert "coste de equilibrio: no calculable." in _ask(db)
+
+
+def test_sin_lote_no_inventa_coste(db):
+    _verdict(db, raw={})
+    out = _ask(db)
+    assert "Coste por lado" not in out and "Holdout sin evaluar" in out
+
+
+def test_libro_holdout_una_y_varias(db):
+    _verdict(db)
+    _holdout(db, 1)
+    assert "Libro del holdout: 1 evaluación(es) final(es)." in _ask(db)
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    db.add(E(tenant_id=1, huella="h2", nombre="n2", orden=2, estado="ok", resultado={}))
+    db.commit()
+    assert "2 evaluación(es) final(es); contaminado desde la segunda." in _ask(db)
+
+
+def test_libro_de_otro_tenant_no_cuenta(db):
+    _verdict(db)
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    db.info["tenant_id"] = 2
+    db.add(E(tenant_id=2, huella="x", nombre="n", orden=1, estado="ok", resultado={}))
+    db.commit()
+    db.info["tenant_id"] = 1
+    assert "Holdout sin evaluar" in _ask(db)
+
+
+def test_ingles_coste_y_holdout(db, monkeypatch):
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    _verdict(db, raw={"lote": {"coste_lado_bp": 10.0, "coste_equilibrio_bp_lado": None}})
+    _holdout(db, 2)
+    out = _ask(db)
+    assert "Cost per side: 10 bp (editable assumption); break-even cost: not computable." in out
+    assert "Holdout ledger: 2 final evaluation(s) so far; contaminated from the second one." in out
+    assert "Survivorship bias: NOT MEASURED." in out
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    _verdict(db, strategy_key="otra", raw={"lote": {"coste_lado_bp": 5.0, "coste_equilibrio_bp_lado": 7.0}})
+    assert "break-even cost: 7 bp" in _ask(db, "dsr de otra")

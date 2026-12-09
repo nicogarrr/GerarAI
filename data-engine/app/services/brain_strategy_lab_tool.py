@@ -27,6 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
+from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry
 from app.models.strategy_lab_verdict import StrategyLabVerdict
 from app.schemas import ChatResponse
 from app.services.brain_candles_tool import _english
@@ -90,6 +91,36 @@ def _find_verdict(db: Session, question: str) -> StrategyLabVerdict | None:
     return None
 
 
+def _cost_and_holdout_lines(db: Session, row: StrategyLabVerdict, en: bool) -> list[str]:
+    """Coste por lado y de equilibrio guardados, y cuántas evaluaciones de holdout lleva el libro."""
+    out: list[str] = []
+    lote = (row.raw or {}).get("lote") or {}
+    coste = lote.get("coste_lado_bp")
+    equilibrio = lote.get("coste_equilibrio_bp_lado")
+    if coste is not None:
+        if equilibrio is None:
+            eq = "not computable" if en else "no calculable"
+        else:
+            eq = f"{_fmt_num(equilibrio)} bp"
+        if en:
+            out.append(f"Cost per side: {_fmt_num(coste)} bp (editable assumption); break-even cost: {eq}.")
+        else:
+            out.append(f"Coste por lado: {_fmt_num(coste)} bp (supuesto editable); coste de equilibrio: {eq}.")
+    usos = db.scalars(
+        select(StrategyLabHoldoutEntry.orden).where(*tenant_filters(db, StrategyLabHoldoutEntry))
+    ).all()
+    if usos:
+        n = len(usos)
+        if en:
+            out.append(f"Holdout ledger: {n} final evaluation(s) so far" + ("; contaminated from the second one." if n > 1 else "."))
+        else:
+            out.append(f"Libro del holdout: {n} evaluación(es) final(es)" + ("; contaminado desde la segunda." if n > 1 else "."))
+    else:
+        out.append("Holdout not evaluated yet." if en else "Holdout sin evaluar todavía.")
+    out.append("Survivorship bias: NOT MEASURED." if en else "Sesgo de supervivencia: NO_MEDIDO.")
+    return out
+
+
 def answer_strategy_lab_question(db: Session, question: str) -> ChatResponse | None:
     """Veredicto guardado del Laboratorio, o ``None`` si no es su pregunta."""
     text = (question or "").strip()
@@ -150,6 +181,7 @@ def answer_strategy_lab_question(db: Session, question: str) -> ChatResponse | N
             lines.append(f"Saved verdict ({day}): {verdict}, DSR {_fmt_num(row.dsr)}{trials}.")
         else:
             lines.append(f"Veredicto guardado ({day}): {verdict}, DSR {_fmt_num(row.dsr)}{trials}.")
+    lines.extend(_cost_and_holdout_lines(db, row, en))
     if row.avisos:
         lines.append("Engine warnings (verbatim):" if en else "Avisos del motor (verbatim):")
         lines.extend(f"- {a}" for a in row.avisos)
