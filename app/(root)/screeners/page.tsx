@@ -24,6 +24,7 @@ import BackendOffline from '@/components/system/BackendOffline';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { SubmitButton } from '@/components/screeners/SubmitButton';
 import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
+import ScreenerTabs from '@/components/screener/ScreenerTabs';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getErrorMessage } from '@/lib/types/errors';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
@@ -264,6 +265,7 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
   // útil esperaba a workspace + cobertura: LCP medido 15,5 s en prod).
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 pb-28">
+      <ScreenerTabs />
       <header className="border-b border-gray-800 pb-5"><p className="text-sm font-semibold uppercase text-teal-300">{t('screener.screens.eyebrow')}</p><h1 className="mt-1 text-3xl font-bold text-gray-100">{t('nav.screeners')}</h1></header>
 
       <section aria-labelledby="screener-presets-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">

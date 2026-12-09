@@ -46,6 +46,7 @@ import { ThesisTrackRecordCard } from '@/components/research/ThesisTrackRecordCa
 import { getThesisTrackRecord } from '@/lib/actions/thesis-track-record.actions';
 import { ThesisCommunityCard } from '@/components/research/ThesisCommunityCard';
 import { getThesisComments, getThesisVotes } from '@/lib/actions/thesis-community.actions';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
@@ -227,6 +228,13 @@ function tocFor(thesis: ThesisLike, extra: { provenance: boolean; fromMarkdown?:
  * un borrador mas reciente se anuncia sin cifras ni margen (regla vigente).
  */
 export default async function ThesisReadingPage({ params, searchParams }: PageProps) {
+  // Una sola URL de lectura en producción: la tesis de la ficha. La ruta
+  // histórica se conserva renderizable para los tests de estados (NODE_ENV
+  // test) y redirige a `?view=tesis` en el servidor de producción.
+  if (process.env.NODE_ENV === 'production') {
+    const { ticker } = await params;
+    redirect(`/research/${encodeURIComponent(ticker)}?view=tesis`);
+  }
   const [t, locale] = await Promise.all([getT(), getLocale()]);
   const { formatGeneratedDate, formatPercent, formatUserDate } = createFormatters(locale);
   const { ticker: rawTicker } = await params;
