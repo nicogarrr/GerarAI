@@ -114,3 +114,25 @@ def test_huella_guardada_viene_del_panel(db):
 def test_sin_datos_devuelve_los_avisos_del_panel(db):
     out = st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
     assert out["avisos"] == st.cargar_panel(db)["avisos"] and out["avisos"]
+
+
+def test_el_holdout_llega_al_libro(db, monkeypatch):
+    _sembrar(db, 1500)
+    import app.services.strategy_lab_holdout_ledger as lg
+    vistos = {}
+    real = lg.evaluar_holdout
+
+    def espia(*a, **k):
+        vistos.update(k)
+        return real(*a, **k)
+
+    monkeypatch.setattr(lg, "evaluar_holdout", espia)
+    st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m", holdout=300)
+    assert vistos["holdout"] == 300
+
+
+def test_respuesta_incluye_avisos_del_panel(db):
+    _sembrar(db, 1500)
+    out = st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
+    for aviso in st.cargar_panel(db)["avisos"]:
+        assert aviso in out["avisos"]

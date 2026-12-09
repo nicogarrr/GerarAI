@@ -1,8 +1,8 @@
 """strategy_lab_holdout_entries: libro del holdout del Strategy Lab por tenant.
 
 Aditiva y reversible. Si la tabla ya existe (``init_db`` ejecuta ``create_all``) solo se adopta cuando
-las columnas coinciden por nombre; si no, falla sin tocar nada. Downgrade solo borra una tabla creada
-aqui: nunca una adoptada.
+las columnas coinciden por nombre; si no, falla sin tocar nada. Downgrade borra la tabla si existe,
+adoptada o creada aqui (no lleva registro de adopcion).
 """
 
 import sqlalchemy as sa

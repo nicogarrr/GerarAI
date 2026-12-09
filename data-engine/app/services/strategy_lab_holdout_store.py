@@ -5,6 +5,8 @@ Reglas:
   intento (igual que ``HoldoutLedger``). Un worker concurrente con la misma huella choca con la
   restriccion unica y recibe ``HoldoutYaUsado``.
 - Sin los 8 ETFs y DTB3 (``datos_pendientes``) no se reserva nada: no se gasta holdout sin datos.
+- Limite declarado: con ``tenant_id`` NULL las unicas (tenant, huella) y (tenant, orden) no se aplican en
+  Postgres (NULL no colisiona): la proteccion contra carrera solo funciona con tenant. Hoy todo corre con tenant.
 - La huella incluye los datos, la candidata y el holdout: otros datos son otra evaluacion.
 """
 from __future__ import annotations
