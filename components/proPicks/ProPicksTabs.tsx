@@ -58,6 +58,9 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
     const [activeTab, setActiveTab] = useState<string>(initialTab);
+    // Tres grupos visibles; los antiguos tabs viven como subvistas dentro de
+    // su grupo para no perder ningun flujo.
+    const topTab = activeTab === 'estrategia' ? 'estrategia' : activeTab === 'backtest' || activeTab === 'paper' ? 'backtest' : 'picks';
     const [currentStrategy, setCurrentStrategy] = useState<string>(merged[0]?.id ?? 'adaptive');
     const [walkForward, setWalkForward] = useState<WalkForwardBacktestResult | null>(null);
     const [loading, setLoading] = useState(false);
@@ -159,7 +162,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     }, [activeTab, currentStrategy, cachedStrategyPicks, latestRunAsOf, locale]);
 
     return (
-        <Tabs value={activeTab} onValueChange={handleTabChange} className="mt-6 w-full min-w-0">
+        <Tabs value={topTab} onValueChange={(tab) => handleTabChange(tab === 'picks' ? 'picks' : tab === 'backtest' ? 'backtest' : 'estrategia')} className="mt-6 w-full min-w-0">
             {shared ? (
                 <p role="status" className="mb-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
                     {t('propicks.page.sharedSelection')}
@@ -176,30 +179,13 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                 <TabsTrigger value="picks" className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2.5 text-sm data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300 sm:px-3">
                     {t('propicks.tabs.picks')}
                 </TabsTrigger>
-                <TabsTrigger value="joyas" className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2.5 text-sm data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300 sm:px-3">
-                    {t('propicks.tabs.gems')}
-                </TabsTrigger>
-                <TabsTrigger value="deepvalue" className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2.5 text-sm data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300 sm:px-3">
-                    {t('propicks.tabs.deepValue')}
-                </TabsTrigger>
                 <TabsTrigger value="estrategia" className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2.5 text-sm data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300 sm:px-3">
                     {t('propicks.tabs.strategy')}
                 </TabsTrigger>
                 <TabsTrigger value="backtest" className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2.5 text-sm data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300 sm:px-3">
                     {t('propicks.tabs.backtest')}
                 </TabsTrigger>
-                <TabsTrigger value="paper" className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2.5 text-sm data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300 sm:px-3">{t('propicks.tabs.paper')}</TabsTrigger>
-                <TabsTrigger value="radar" className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2.5 text-sm data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300 sm:px-3">{t('propicks.tabs.radar')}</TabsTrigger>
-                <TabsTrigger value="oportunidades" className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2.5 text-sm data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300 sm:px-3">{t('propicks.tabs.dca')}</TabsTrigger>
             </TabsList>
-
-            <TabsContent value="paper" className="mt-6"><PaperTradingView locale={locale} /></TabsContent>
-            <TabsContent value="radar" className="mt-6">
-                {activeTab === 'radar' && <RadarGlobalView />}
-            </TabsContent>
-            <TabsContent value="oportunidades" className="mt-6">
-                {activeTab === 'oportunidades' && <RadarDcaView />}
-            </TabsContent>
 
             {/* forceMount: Radix desmonta el panel inactivo y EnhancedProPicksContent
                 se sembraba con initialPicks del SSR; al generar/actualizar la
@@ -212,16 +198,31 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                 propio, Tester 6). contentProps se expande después, así que este
                 `hidden` explícito manda: montado siempre, visible solo en su
                 pestaña. */}
-            <TabsContent value="picks" forceMount hidden={activeTab !== 'picks'} className="mt-6">
-                <EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} />
-            </TabsContent>
-
-            <TabsContent value="joyas" className="mt-6">
+            <TabsContent value="picks" forceMount hidden={topTab !== 'picks'} className="mt-6">
+                <div role="group" aria-label={t('propicks.tabs.picks')} className="mb-4 flex flex-nowrap gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {([
+                        ['picks', 'propicks.tabs.picks'],
+                        ['joyas', 'propicks.tabs.gems'],
+                        ['deepvalue', 'propicks.tabs.deepValue'],
+                        ['radar', 'propicks.tabs.radar'],
+                        ['oportunidades', 'propicks.tabs.dca'],
+                    ] as const).map(([view, key]) => (
+                        <button
+                            key={view}
+                            type="button"
+                            onClick={() => handleTabChange(view)}
+                            aria-pressed={activeTab === view}
+                            className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-1.5 text-sm transition-colors ${activeTab === view ? 'bg-surface-2 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/70' : 'text-gray-400 hover:bg-surface-2/60 hover:text-gray-100'}`}
+                        >
+                            {t(key)}
+                        </button>
+                    ))}
+                </div>
+                <div hidden={activeTab !== 'picks'}><EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} /></div>
                 {activeTab === 'joyas' && <GemsView />}
-            </TabsContent>
-
-            <TabsContent value="deepvalue" className="mt-6">
                 {activeTab === 'deepvalue' && <DeepValueView />}
+                {activeTab === 'radar' && <RadarGlobalView />}
+                {activeTab === 'oportunidades' && <RadarDcaView />}
             </TabsContent>
 
             {/* Selector + ficha + rebalanceo son la MISMA estrategia con dos
@@ -259,6 +260,12 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
             </TabsContent>
 
             <TabsContent value="backtest" className="mt-6 space-y-4">
+                <div role="group" aria-label={t('propicks.tabs.backtest')} className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {([['backtest', 'propicks.tabs.backtest'], ['paper', 'propicks.tabs.paper']] as const).map(([view, key]) => (
+                        <button key={view} type="button" onClick={() => handleTabChange(view)} aria-pressed={activeTab === view} className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-1.5 text-sm transition-colors ${activeTab === view ? 'bg-surface-2 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/70' : 'text-gray-400 hover:bg-surface-2/60 hover:text-gray-100'}`}>{t(key)}</button>
+                    ))}
+                </div>
+                {activeTab === 'backtest' && (<>
                 {/* Track record vivo de las selecciones reales (snapshots
                     mensuales point-in-time), encima del baseline walk-forward:
                     es la evidencia que de verdad le importa a Nico. */}
@@ -322,6 +329,8 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                 )}
 
                 <DcaBacktestPanel />
+                </>)}
+                {activeTab === 'paper' && <PaperTradingView locale={locale} />}
             </TabsContent>
         </Tabs>
     );

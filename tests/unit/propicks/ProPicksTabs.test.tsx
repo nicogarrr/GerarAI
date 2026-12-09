@@ -61,7 +61,18 @@ const strategies = [
 ];
 
 function openTab(name: string) {
-    fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+    const tab = screen.queryByRole('tab', { name });
+    if (tab) {
+        fireEvent.mouseDown(tab, { button: 0 });
+        return;
+    }
+    let button = screen.queryByRole('button', { name });
+    if (!button) {
+        const group = name === 'Resultados simulados de la IA' ? /Backtest/ : /Selección IA/;
+        fireEvent.mouseDown(screen.getByRole('tab', { name: group }), { button: 0 });
+        button = screen.getByRole('button', { name });
+    }
+    fireEvent.click(button);
 }
 
 beforeEach(() => {
@@ -75,13 +86,8 @@ describe('ProPicksTabs', () => {
         render(<ProPicksTabs strategies={strategies} initialPicks={[pick('A'), pick('B')]} generatedAt="2026-10-27" passedCount={7} />);
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
             'Selección IA',
-            'Joyas',
-            'Valor profundo',
             'Estrategia y rebalanceo',
             'Backtest',
-            'Resultados simulados de la IA',
-            'Radar global',
-            'Oportunidades DCA',
         ]);
         expect(screen.getByRole('tab', { name: 'Selección IA' })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByTestId('picks')).toHaveTextContent('picks:2 run:2026-10-27 passed:7');
@@ -234,6 +240,6 @@ describe('ProPicksTabs', () => {
 
 it('el enlace desde la cuenta demo abre directamente los resultados de IA', async () => {
     render(<ProPicksTabs strategies={strategies} initialPicks={[]} initialTab="paper" />);
-    expect(screen.getByRole('tab', { name: 'Resultados simulados de la IA' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Resultados simulados de la IA' })).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByText('vista-paper')).toBeInTheDocument();
 });
