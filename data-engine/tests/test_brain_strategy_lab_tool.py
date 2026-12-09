@@ -383,3 +383,12 @@ def test_veredictos_usan_el_predicado_explicito_de_tenant(db, monkeypatch):
     monkeypatch.setattr(tool, "tenant_filters", lambda s, *m: [m[0].tenant_id == 99] if m == (StrategyLabVerdict,)
                         else real(s, *m))
     assert "No tengo ningún veredicto del Laboratorio guardado" in _ask(db)
+
+
+def test_formatos_exactos():
+    dia = datetime(2026, 12, 5, 13, 0, tzinfo=UTC)
+    assert tool._fmt_day(dia, False) == "05/12/2026" and tool._fmt_day(dia, True) == "2026-12-05"
+    assert tool._fmt_day(None, False) == "N/D" and tool._fmt_day(None, True) == "N/D"
+    assert tool._fmt_num(None) == "N/D"
+    assert (tool._fmt_num(0.97), tool._fmt_num(1.0), tool._fmt_num(10), tool._fmt_num(0.12345)) == (
+        "0.97", "1", "10", "0.1235")
