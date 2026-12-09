@@ -622,7 +622,70 @@ def valuation_method_lines(valuation: dict) -> list[str]:
 _SKEPTIC_LABELS = "_esceptico_labels"
 
 
-async def _run_thesis_experts(db: Session, ticker: str, *, reasoner=None) -> dict:
+def _esceptico_context(db: Session | None, ticker: str) -> tuple[float | None, dict | None]:
+    """Resuelve ``market_cap_usd`` y ``consensus_reconciliation`` desde la BD para el escéptico (fail-safe)."""
+    if db is None or not hasattr(db, "scalars"):
+        return None, None
+    market_cap_usd: float | None = None
+    consensus_reconciliation: dict | None = None
+    try:
+        company = resolve_company(db, ticker)
+        if company is None:
+            return None, None
+        from datetime import date
+
+        from app.models import FinancialFact, ThesisVersion
+
+        mc_fact = db.scalars(
+            select(FinancialFact)
+            .where(
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric == "market_cap",
+                FinancialFact.unit == "USD",
+            )
+            .order_by(FinancialFact.id.desc())
+        ).first()
+        if mc_fact is not None and mc_fact.value is not None and mc_fact.value.is_finite() and mc_fact.value > 0:
+            market_cap_usd = float(mc_fact.value)
+        else:
+            try:
+                from app.services.shareholder_irr_service import starting_point
+                from app.services.user_sotp_service import convert_amount
+
+                sp, _h, _w, _c = starting_point(db, company, today=date.today())
+                raw_cap = float(sp.market_cap) * 1_000_000.0
+                if raw_cap > 0:
+                    if sp.currency == "USD":
+                        market_cap_usd = raw_cap
+                    else:
+                        conv = convert_amount(db, raw_cap, sp.currency, "USD", date.today())
+                        if conv is not None and conv[0] > 0:
+                            market_cap_usd = float(conv[0])
+            except Exception:  # noqa: BLE001
+                market_cap_usd = None
+
+        latest_tv = db.scalars(
+            select(ThesisVersion)
+            .where(ThesisVersion.company_id == company.id)
+            .order_by(ThesisVersion.version.desc(), ThesisVersion.id.desc())
+        ).first()
+        if latest_tv is not None and isinstance(latest_tv.valuation_basis, dict):
+            cc = latest_tv.valuation_basis.get("consensus_check")
+            if isinstance(cc, dict) and cc.get("status") not in (None, "disabled", "sin_consenso", "no_comparable"):
+                consensus_reconciliation = dict(cc)
+    except Exception:  # noqa: BLE001 - el escéptico sigue sin estos extras
+        return market_cap_usd, consensus_reconciliation
+    return market_cap_usd, consensus_reconciliation
+
+
+async def _run_thesis_experts(
+    db: Session,
+    ticker: str,
+    *,
+    reasoner=None,
+    market_cap_usd: float | None = None,
+    consensus_reconciliation: dict | None = None,
+) -> dict:
     """Etapas del roster, en orden, en la misma sesión y transacción de la tesis."""
     from app.services.expert_team.analyst_blend import run_analyst_blend
     from app.services.expert_team.analyst_notes_source import analyst_notes_source
@@ -660,8 +723,20 @@ async def _run_thesis_experts(db: Session, ticker: str, *, reasoner=None) -> dic
             )
         elif spec.name == "esceptico":
             # Tras el Recopilador (inventario) y la mezcla: juzga cada impulsor con cita literal.
+            mc_usd, rec = market_cap_usd, consensus_reconciliation
+            if mc_usd is None or rec is None:
+                auto_mc, auto_rec = _esceptico_context(db, ticker)
+                mc_usd = mc_usd if mc_usd is not None else auto_mc
+                rec = rec if rec is not None else auto_rec
             result = await run_esceptico(
-                db, ctx=ctx, reasoner=reasoner, spec=spec, enabled=True, extra_sources=notes,
+                db,
+                ctx=ctx,
+                reasoner=reasoner,
+                spec=spec,
+                enabled=True,
+                market_cap_usd=mc_usd,
+                consensus_reconciliation=rec,
+                extra_sources=notes,
             )
             labels = labels_for_reconciliation(result.beliefs)
         else:
@@ -784,7 +859,6 @@ def run_thesis_experts_after_commit(db: Session, ticker: str, *, ran_before: boo
         db.rollback()
         logger.warning("equipo de expertos tras la tesis %s omitido: %s", ticker, type(exc).__name__)
         return {"stages": [], "error": type(exc).__name__}
-    pipeline.pop(_SKEPTIC_LABELS, None)
     try:
         from app.services.company_resolver import resolve_company
 
@@ -1176,6 +1250,7 @@ class ThesisService:
         *,
         stored_evidence_only: bool = False,
         refresh_receipt: dict | None = None,
+        include_deep_narrative: bool = False,
     ) -> ThesisVersion:
         """Persist model, valuation, thesis, evidence, graph and red team atomically.
 
@@ -1196,6 +1271,7 @@ class ThesisService:
                 db, ticker, force_new_version, phase_callback,
                 stored_evidence_only=stored_evidence_only,
                 refresh_receipt=refresh_receipt,
+                include_deep_narrative=include_deep_narrative,
             )
         finally:
             reset_language_scope(_lang_token)
@@ -1209,6 +1285,7 @@ class ThesisService:
         *,
         stored_evidence_only: bool = False,
         refresh_receipt: dict | None = None,
+        include_deep_narrative: bool = False,
     ) -> ThesisVersion:
         # La narrativa se prepara sin transacción de tesis ni sesión en red.
         narrative_sections = prepare_news_narrative(db, ticker)
@@ -1219,6 +1296,7 @@ class ThesisService:
                 prepared_narrative=narrative_sections,
                 stored_evidence_only=stored_evidence_only,
                 refresh_receipt=refresh_receipt,
+                include_deep_narrative=include_deep_narrative,
             )
         except Exception as exc:
             # Guard the savepoint: the phase callback and _generate_atomic both
@@ -1249,6 +1327,7 @@ class ThesisService:
         prepared_narrative=None,
         stored_evidence_only=False,
         refresh_receipt=None,
+        include_deep_narrative: bool = False,
     ) -> ThesisVersion:
         def _phase(name: str) -> None:
             if phase_callback is not None:
@@ -1487,19 +1566,26 @@ class ThesisService:
             "insider": evidence_sources.get("insider") or {},
             "holders": evidence_sources.get("holders") or {},
         }
-        deep_narrative = maybe_deep_narrative(
-            db,
-            company,
-            valuation,
-            long_term_model,
-            hypothesis,
-            news_items,
-            filing_items=filing_items,
-            rag_context=rag_context,
-            financial_facts=list(snapshot.facts.values()),
-            ownership_facts=ownership_fact_lines(
-                {"ticker": company.ticker.upper(), **ownership_evidence}
-            ),
+        from app.core.config import get_settings
+
+        run_deep_narrative = include_deep_narrative or not bool(getattr(get_settings(), "thesis_v2_enabled", True))
+        deep_narrative = (
+            maybe_deep_narrative(
+                db,
+                company,
+                valuation,
+                long_term_model,
+                hypothesis,
+                news_items,
+                filing_items=filing_items,
+                rag_context=rag_context,
+                financial_facts=list(snapshot.facts.values()),
+                ownership_facts=ownership_fact_lines(
+                    {"ticker": company.ticker.upper(), **ownership_evidence}
+                ),
+            )
+            if run_deep_narrative
+            else None
         )
         narrative_model_trace = None
         if deep_narrative:

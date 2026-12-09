@@ -44,7 +44,7 @@ def test_tras_confirmar_corre_sin_transaccion_abierta_y_guarda_la_salida(monkeyp
     out = thesis.run_thesis_experts_after_commit(db, "POOL")
     assert out["stages"][0]["name"] == "esceptico"
     assert order and order[0][1] >= 2  # confirmó la tesis y otra vez justo antes de la llamada
-    assert stored == [(7, {"stages": [{"name": "esceptico", "status": "ok", "beliefs": []}]})]
+    assert stored == [(7, {"stages": [{"name": "esceptico", "status": "ok", "beliefs": []}], thesis._SKEPTIC_LABELS: {"x": 1}})]
 
 
 def test_apagado_o_ya_corrido_no_llama_al_modelo(monkeypatch):
@@ -111,7 +111,7 @@ def test_sin_empresa_no_guarda_pero_confirma_y_devuelve_el_pipeline(monkeypatch)
     monkeypatch.setattr(resolver, "resolve_company", lambda s, t: None)
     out = thesis.run_thesis_experts_after_commit(db, "POOL")
     assert stored == []
-    assert out == {"stages": [{"name": "esceptico", "status": "ok"}]}
+    assert out == {"stages": [{"name": "esceptico", "status": "ok"}], thesis._SKEPTIC_LABELS: {"x": 1}}
     db.commit.assert_called()
     db.rollback.assert_not_called()
 
@@ -172,5 +172,5 @@ def test_un_fallo_al_guardar_no_rompe_y_devuelve_el_pipeline(monkeypatch):
 
     monkeypatch.setattr(resolver, "resolve_company", lambda s, t: SimpleNamespace(id=7))
     out = thesis.run_thesis_experts_after_commit(db, "POOL")
-    assert out == {"stages": [{"name": "esceptico", "status": "ok"}]}
+    assert out == {"stages": [{"name": "esceptico", "status": "ok"}], thesis._SKEPTIC_LABELS: {"x": 1}}
     db.rollback.assert_called_once()

@@ -147,8 +147,12 @@ def _clamp(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
 
 
+CYCLICAL_MIN_YEARS = 7
+CYCLICAL_MAX_YEARS = 10
+
+
 def build_scenarios(sp: StartingPoint, hist: History, *, peer_multiples: Sequence[float] = (),
-                    guidance_growth: float | None = None) -> ScenarioSet:
+                    guidance_growth: float | None = None, cyclical: bool = False) -> ScenarioSet:
     """Los tres escenarios según la regla del docstring. Puro y determinista."""
     out = ScenarioSet(drivers={})
     m0 = sp.multiple
@@ -204,25 +208,44 @@ def build_scenarios(sp: StartingPoint, hist: History, *, peer_multiples: Sequenc
         "guia": guidance_growth, "valores": growth, "anos_6_10": late,
     }
     # margen
-    if margin_last3:
-        mg = {"bear": min(margin_last3), "base": median(margin_last3), "bull": max(margin_last3)}
-        loss_years = [y for y, m in margin_years[-3:] if m <= 0]
+    cyclical_used = cyclical and len(margins) >= CYCLICAL_MIN_YEARS
+    margin_window = margin_years[-CYCLICAL_MAX_YEARS:] if cyclical_used else margin_years[-3:]
+    margin_sample = [m for _, m in margin_window]
+    if cyclical and not cyclical_used and margin_sample:
+        out.warnings.append(
+            f"empresa cíclica con menos de {CYCLICAL_MIN_YEARS} ejercicios de margen: "
+            "se mantiene la ventana estándar de 3 años"
+        )
+    if margin_sample:
+        mg = {"bear": min(margin_sample), "base": median(margin_sample), "bull": max(margin_sample)}
+        loss_years = [y for y, m in margin_window if m <= 0]
         if loss_years and LOSS_MARGIN_RULE and sp.basis in ("pe", "ev_ebitda"):
-            pos = [m for m in margin_last3 if m > 0] or [margin0]
+            pos = [m for m in margin_sample if m > 0] or [margin0]
             keys = SCENARIOS if LOSS_MARGIN_RULE == "both" else ("bear",)
             fixed = {"bear": min(pos), "base": median(pos), "bull": max(pos)}
             mg |= {k: fixed[k] for k in keys}
+            win_label = f"del ciclo de {len(margin_sample)} ejercicios" if cyclical_used else "de los 3 últimos ejercicios"
             out.warnings.append(
                 "pérdidas en " + ", ".join(str(y) for y in loss_years) + ": "
                 + ("los escenarios usan" if LOSS_MARGIN_RULE == "both" else "el bajista usa")
-                + " solo los márgenes positivos de los 3 últimos ejercicios"
-                + ("" if any(m > 0 for m in margin_last3) else " (ninguno: el de partida)")
+                + f" solo los márgenes positivos {win_label}"
+                + ("" if any(m > 0 for m in margin_sample) else " (ninguno: el de partida)")
                 + ", no proyectan pérdidas permanentes")
             out.trace["margen_perdidas"] = {"anos": loss_years, "regla": LOSS_MARGIN_RULE, "positivos": pos}
+        if cyclical_used:
+            out.warnings.append(
+                f"empresa cíclica: margen objetivo normalizado con la mediana de ciclo de "
+                f"{len(margin_sample)} ejercicios ({mg['base']:.1%})"
+            )
     else:
         mg = dict.fromkeys(SCENARIOS, margin0)
         out.warnings.append("sin margen histórico: margen constante")
-    out.trace["margen"] = {"ultimos": margin_last3, "partida": margin0, "valores": mg}
+    out.trace["margen"] = {
+        "ultimos": margin_sample,
+        "partida": margin0,
+        "valores": mg,
+        **({"ciclico": True, "ventana_ciclo": len(margin_sample), "mediana_ciclo": mg["base"]} if cyclical_used else {}),
+    }
     lo_c, hi_c = {"pe": (0.3, 1.5), "pb": (0.0, 1.0)}.get(sp.basis, (0.0, 1.2))
     if conv:
         cv = {"bear": min(conv), "base": median(conv), "bull": max(conv)}

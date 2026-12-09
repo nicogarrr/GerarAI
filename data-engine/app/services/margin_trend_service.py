@@ -1,10 +1,10 @@
 """Margenes anuales y su cambio en puntos porcentuales frente al ejercicio anterior.
 
-Veracidad: solo hechos FY reportados (SEC/ESEF/CNMV) en USD con fuente https. Un margen
-usa ingresos y beneficio del MISMO cierre; sin alguno de los dos no hay margen (no se
-rellena con otro cierre). El cambio en puntos solo se calcula contra el cierre anterior
-consecutivo (350 a 380 dias antes); con un hueco de ejercicios no se compara. Ingresos
-<= 0 no dan margen.
+Veracidad: solo hechos FY reportados (SEC/ESEF/CNMV) en divisa ISO consistente con fuente https.
+Un margen usa ingresos y beneficio del MISMO cierre y la MISMA divisa; sin alguno de los dos en
+la misma moneda no hay margen (no se rellena con otro cierre ni se mezclan divisas). El cambio en
+puntos solo se calcula contra el cierre anterior consecutivo (350 a 380 dias antes) en la misma
+moneda; con un hueco de ejercicios no se compara. Ingresos <= 0 no dan margen.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
+from app.valuation.currency import is_currency_code
 
 MARGINS = {
     "gross_margin": ("gross_profit", "Margen bruto"),
@@ -63,14 +64,15 @@ def build_margin_trend(
         )
         .order_by(FinancialFact.id.desc())
     ).all()
-    by_close: dict[date, dict[str, dict[str, Any]]] = {}
+    by_close_unit: dict[tuple[date, str], dict[str, dict[str, Any]]] = {}
     for fact in rows:
         url = _https_url(fact.source.source_url) if fact.source is not None else None
+        unit = (fact.unit or "").strip().upper()
         if (
             url is None
             or not fact.is_reported
             or fact.source_type not in OFFICIAL_SOURCES
-            or fact.unit != "USD"
+            or not is_currency_code(unit, allow_subunits=False)
             or fact.fiscal_quarter != "FY"
             or not fact.period.endswith(":FY")
             or not fact.value.is_finite()
@@ -82,7 +84,25 @@ def build_margin_trend(
             continue
         if end > today:
             continue
-        by_close.setdefault(end, {}).setdefault(fact.metric, _evidence(fact, url))
+        by_close_unit.setdefault((end, unit), {}).setdefault(fact.metric, _evidence(fact, url))
+    rev_keys = [k for k, parts in by_close_unit.items() if "revenue" in parts]
+    company_ccy = (getattr(company, "currency", None) or "").strip().upper()
+    preferred_ccy = company_ccy if is_currency_code(company_ccy, allow_subunits=False) else "USD"
+    reporting_unit: str | None = None
+    if rev_keys:
+        latest_rev_date, _ = max(rev_keys, key=lambda k: k[0])
+        units_at_latest = [u for d, u in rev_keys if d == latest_rev_date]
+        if preferred_ccy in units_at_latest:
+            reporting_unit = preferred_ccy
+        elif "USD" in units_at_latest:
+            reporting_unit = "USD"
+        else:
+            reporting_unit = sorted(units_at_latest)[0]
+    by_close: dict[date, dict[str, dict[str, Any]]] = (
+        {end: parts for (end, unit), parts in by_close_unit.items() if unit == reporting_unit}
+        if reporting_unit is not None
+        else {}
+    )
     computed: dict[date, dict[str, float | None]] = {}
     for end, parts in by_close.items():
         revenue = parts.get("revenue")
@@ -129,6 +149,7 @@ def build_margin_trend(
         "ticker": company.ticker,
         "status": "DERIVADO" if series else "SIN_DATOS",
         "as_of": today.isoformat(),
+        "unit": reporting_unit or preferred_ccy,
         "unit_change": "pp",
         "series": series,
         "note": (

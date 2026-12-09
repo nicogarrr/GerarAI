@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
+from app.valuation.currency import is_currency_code
 
 # metrica -> (etiqueta, tipo). "charge": el emisor la etiqueta como gasto (positivo =
 # reduce beneficio). "gain_loss": con signo (positivo = plusvalia).
@@ -29,9 +30,9 @@ ITEMS: dict[str, tuple[str, str]] = {
 OFFICIAL_SOURCES = {"SEC", "ESEF", "CNMV"}
 DEFAULT_YEARS = 10
 COVERAGE_NOTE = (
-    "Solo partidas que el emisor etiqueta con estos conceptos, en USD y de fuentes "
-    "oficiales (SEC, ESEF, CNMV); lo no etiquetado o en otra moneda no aparece y no "
-    "significa que no exista."
+    "Solo partidas que el emisor etiqueta con estos conceptos, en moneda de reporte "
+    "consistente (p. ej. USD, EUR, GBP, CHF, CAD) y de fuentes oficiales (SEC, ESEF, CNMV); "
+    "lo no etiquetado o sin moneda válida no aparece y no significa que no exista."
 )
 
 
@@ -66,15 +67,16 @@ def build_non_recurring(
         )
         .order_by(FinancialFact.id.desc())
     ).all()
-    found: dict[tuple[str, str], dict[str, Any]] = {}
+    found: dict[tuple[str, str, str], dict[str, Any]] = {}
     for fact in rows:
         doc = fact.source
         url = _https_url(doc.source_url) if doc is not None else None
+        unit = (fact.unit or "").strip().upper()
         if (
             url is None
             or not fact.is_reported
             or fact.source_type not in OFFICIAL_SOURCES
-            or fact.unit != "USD"
+            or not is_currency_code(unit, allow_subunits=False)
             or fact.fiscal_quarter != "FY"
             or not fact.period.endswith(":FY")
             or not fact.value.is_finite()
@@ -87,9 +89,10 @@ def build_non_recurring(
         if end > today:
             continue
         found.setdefault(
-            (fact.metric, end.isoformat()),
+            (fact.metric, end.isoformat(), unit),
             {
                 "value": float(fact.value),
+                "unit": unit,
                 "fact_id": fact.id,
                 "source": fact.source_type,
                 "source_url": url,
@@ -98,11 +101,11 @@ def build_non_recurring(
         )
     cutoff = today.year - years
     items = []
-    for (metric, end), ev in found.items():
+    for (metric, end, unit), ev in found.items():
         if metric == "net_income" or int(end[:4]) <= cutoff:
             continue
         label, kind = ITEMS[metric]
-        net = found.get(("net_income", end))
+        net = found.get(("net_income", end, unit))
         pct = None
         if net is not None and net["value"] > 0 and ev["value"] != 0:
             pct = abs(ev["value"]) / net["value"] * 100
@@ -114,7 +117,7 @@ def build_non_recurring(
                 "kind": kind,
                 "direction": _direction(kind, ev["value"]),
                 "amount": ev["value"],
-                "unit": "USD",
+                "unit": unit,
                 "pct_of_net_income": pct,
                 "pct_status": "DERIVADO" if pct is not None else "SIN_DATOS",
                 "status": "OFICIAL",

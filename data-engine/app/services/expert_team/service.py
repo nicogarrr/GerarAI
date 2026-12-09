@@ -28,9 +28,10 @@ SPEND_PER_CALL_EUR = 0.02
 
 def provider_reasoner(
     provider: Any | None = None, *, db: Session | None = None, commit_usage: bool = True,
-    temperature: float = 0.2,
+    temperature: float = 0.2, reasoning_effort: str | None = None,
 ) -> Reasoner:
     async def reason(system: str, user: str, max_tokens: int, task: str) -> str:
+        from app.core.config import get_settings
         from app.core.i18n import current_language
         from app.llm import LLMRequest, Message
         from app.services.budget import BudgetController, BudgetExceededError
@@ -62,11 +63,18 @@ def provider_reasoner(
                 # Autoflush puede estar apagado: la siguiente llamada debe ver el gasto.
                 db.flush()
 
+        effort_raw = (
+            reasoning_effort
+            if reasoning_effort is not None
+            else (None if hy4_mode else get_settings().reasoning_effort_for("tesis_profunda"))
+        )
+        effort = (effort_raw or "").strip() or None
         request = LLMRequest(
             messages=[Message("system", system), Message("user", user)],
             task="main_financial_analysis",
             temperature=temperature,
             max_tokens=max_tokens,
+            reasoning_effort=effort,
             metadata={"expert_team_task": task},
         )
         def before_retry() -> None:

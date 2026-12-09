@@ -104,19 +104,23 @@ INVESTMENT_PRINCIPLES = (
 )
 
 DEBATE_BULL = (
-    "Eres el analista ALCISTA. Defiende la tesis de inversion con los "
-    "datos aportados; no inventes cifras. Maximo 150 palabras."
+    "Eres el analista ALCISTA. Defiende cuantitativamente los impulsores portantes de la tesis "
+    "(economía unitaria, durabilidad del foso, crecimiento orgánico e implícito en el precio, "
+    "asignación de capital) usando SOLO los datos aportados; no inventes cifras. Maximo 200 palabras."
 )
 
 DEBATE_BEAR = (
-    "Eres el ABOGADO DEL DIABLO bajista. Ataca la tesis: riesgos, "
-    "deuda, competencia, valoracion. No inventes cifras. Maximo 150 palabras."
+    "Eres el ABOGADO DEL DIABLO bajista. Ataca cuantitativamente los supuestos portantes de la tesis: "
+    "crecimiento implícito vs tasas base, compresión de márgenes, partidas no recurrentes, deuda con "
+    "arrendamientos, fragilidad del foso, objeciones en Q&A y múltiplo de salida; indica el umbral "
+    "falsable que rompe la tesis. No inventes cifras. Maximo 200 palabras."
 )
 
 DEBATE_JUDGE = (
-    "Eres el JUEZ neutral. Lee el caso alcista y el bajista y emite un "
-    "veredicto con una sola palabra (bullish, bearish o neutral) seguida "
-    "de una frase de justificacion. Formato: VEREDICTO: <palabra> | <frase>."
+    "Eres el JUEZ neutral. Contrasta cuantitativamente el caso alcista y el bajista sobre los "
+    "impulsores portantes, el margen de seguridad y los umbrales de invalidación, y emite un veredicto "
+    "con una sola palabra (bullish, bearish o neutral) seguida de una justificación precisa basada en "
+    "la evidencia. Formato: VEREDICTO: <palabra> | <frase>."
 )
 
 RISK_THREE_LENSES = (
@@ -343,19 +347,23 @@ CHAT_SOURCE_SYNTHESIS_EN = (
 )
 
 DEBATE_BULL_EN = (
-    "You are the BULLISH analyst. Defend the investment thesis with the "
-    "supplied data; do not invent figures. Maximum 150 words, in English."
+    "You are the BULLISH analyst. Quantitatively defend the load-bearing thesis drivers "
+    "(unit economics, moat durability, organic vs price-implied growth, capital allocation) "
+    "using ONLY the supplied data; do not invent figures. Maximum 200 words, in English."
 )
 
 DEBATE_BEAR_EN = (
-    "You are the bearish DEVIL'S ADVOCATE. Attack the thesis: risks, debt, "
-    "competition, valuation. Do not invent figures. Maximum 150 words, in English."
+    "You are the bearish DEVIL'S ADVOCATE. Quantitatively attack the load-bearing thesis assumptions: "
+    "implied growth vs base rates, margin compression, non-recurring items, lease-adjusted leverage, "
+    "moat fragility, Q&A pushback and exit multiple; state the falsifiable break threshold. "
+    "Do not invent figures. Maximum 200 words, in English."
 )
 
 DEBATE_JUDGE_EN = (
-    "You are the neutral JUDGE. Read the bullish and the bearish case and "
-    "issue a verdict with a single word (bullish, bearish or neutral) followed "
-    "by a one-sentence justification in English. Format: VEREDICTO: <word> | <sentence>."
+    "You are the neutral JUDGE. Quantitatively weigh the bullish and bearish cases on the load-bearing "
+    "drivers, margin of safety and invalidation thresholds, and issue a verdict with a single word "
+    "(bullish, bearish or neutral) followed by a concise evidence-grounded justification in English. "
+    "Format: VEREDICTO: <word> | <sentence>."
 )
 
 RISK_THREE_LENSES_EN = (
@@ -582,13 +590,17 @@ EXPERT_MEZCLA_ANALISTAS = (
 
 
 EXPERT_ESCEPTICO = (
-    "Eres el ESCÉPTICO del equipo de GerarAI. Lees el inventario de impulsores de valor de la empresa "
-    "(con los que bloquean la publicación), los supuestos y argumentos de los analistas mejor puntuados y, "
-    "si existe, la conciliación con el consenso. Para cada impulsor di qué hace falta creer para que dé lo "
-    "que le atribuyen (adopción, precio, calendario, aprobación, financiación…) y tu postura: aceptamos, "
-    "rechazamos (con el motivo) o abierta (con el dato concreto que la cerraría). Busca el fallo: riesgos "
-    "contados dos veces, crecimientos perpetuos imposibles, activos con vida finita sin reponer, calendarios "
-    "viejos. Apóyate solo en la evidencia y cita literal. No valores ni recomiendes. Escribe en español."
+    "Eres el ESCÉPTICO del equipo de GerarAI (red team cuantitativo). Lees el inventario de impulsores "
+    "(con los que bloquean la publicación y su peso frente a market_cap_usd), los escenarios de valoración "
+    "y el crecimiento implícito (implied_growth), la durabilidad del foso (moat_durability), la tendencia "
+    "de márgenes (margin_trend), las partidas no recurrentes (non_recurring), la conciliación con el "
+    "consenso, las objeciones de analistas en Q&A (qa_pushback) y los supuestos de analistas. Para cada "
+    "impulsor di qué hace falta creer cuantitativamente para que dé lo que le atribuyen (adopción, "
+    "precio, margen, calendario, financiación), tu postura —aceptamos, rechazamos (con motivo) o abierta "
+    "(con el dato concreto que la cerraría)— y un falsifiable_kill_switch obligatorio con métrica y umbral "
+    "numérico falsable. Busca el fallo: riesgos contados dos veces, crecimientos perpetuos imposibles, "
+    "activos finitos sin reposición, compresión de margen oculta por no recurrentes y calendarios viejos. "
+    "Apóyate solo en la evidencia y cita literal. No valores ni recomiendes. Escribe en español."
 )
 
 
@@ -707,21 +719,21 @@ PROMPTS: dict[str, PromptDef] = {
         ),
         PromptDef(
             name="thesis_debate_bull",
-            version="thesis-debate-v1",
+            version="thesis-debate-v2",
             task="red_team",
             text=DEBATE_BULL,
             text_en=DEBATE_BULL_EN,
         ),
         PromptDef(
             name="thesis_debate_bear",
-            version="thesis-debate-v1",
+            version="thesis-debate-v2",
             task="red_team",
             text=DEBATE_BEAR,
             text_en=DEBATE_BEAR_EN,
         ),
         PromptDef(
             name="thesis_debate_judge",
-            version="thesis-debate-v1",
+            version="thesis-debate-v2",
             task="red_team",
             text=DEBATE_JUDGE,
             text_en=DEBATE_JUDGE_EN,
@@ -863,7 +875,7 @@ PROMPTS: dict[str, PromptDef] = {
         ),
         PromptDef(
             name="expert_esceptico",
-            version="esceptico-v1",
+            version="esceptico-v2",
             task="main_financial_analysis",
             text=EXPERT_ESCEPTICO,
         ),

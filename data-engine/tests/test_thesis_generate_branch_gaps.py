@@ -142,7 +142,9 @@ def test_deep_narrative_and_expert_inputs_are_persisted_in_basis(db, monkeypatch
         "provider": "hy4-go-zero",
     })
     monkeypatch.setattr(module, "_expert_inputs_from_pipeline", lambda *a, **k: {"resumen": "x"})
-    version = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    version = service._generate_atomic(
+        db, "POOL", force_new_version=True, stored_evidence_only=True, include_deep_narrative=True,
+    )
     assert version.valuation_basis["expert_inputs"] == {"resumen": "x"}
     narrative = version.valuation_basis["narrative_model"]
     assert narrative["model"] == "go-x"
@@ -471,9 +473,11 @@ def test_published_thesis_same_inputs_never_calls_llm_again(db, monkeypatch):
         return narrative
 
     monkeypatch.setattr(module, "maybe_deep_narrative", spy)
-    first = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    first = service._generate_atomic(
+        db, "POOL", force_new_version=True, stored_evidence_only=True, include_deep_narrative=True,
+    )
     assert len(calls) == 1
-    again = service._generate_atomic(db, "POOL", stored_evidence_only=True)
+    again = service._generate_atomic(db, "POOL", stored_evidence_only=True, include_deep_narrative=True)
     assert again.id == first.id
     assert len(calls) == 1  # sin segunda llamada: ni cuota ni regeneracion
     assert again.narrative_sections == first.narrative_sections

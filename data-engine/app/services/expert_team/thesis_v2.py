@@ -89,17 +89,55 @@ PROMPT = (
     "al nivel de las mejores gestoras value europeas. Escribe en español, con tono institucional y prosa "
     "natural, larga y bien explicada: párrafos completos que razonan (qué es el negocio y cómo gana dinero, "
     "por qué esa cifra importa, qué tendría que pasar para que cambie), nunca listas de viñetas sueltas. "
-    "Cada sección tiene la extensión que necesite (varios párrafos). Sé honesto: di lo que falta, lo que no "
-    "está probado y lo que juega en contra. Te damos: las cifras ya calculadas por el código como MARCADORES "
-    "con su valor, las tablas que el código pinta debajo de cada sección (no las repitas enteras: coméntalas), "
-    "los avisos de datos y pasajes de los informes de la empresa con su documento. Lo cualitativo (negocio, "
-    "sector, ventaja, directivos) apóyalo en esos pasajes; si no hay pasaje, dilo como lectura general del "
-    "sector, sin inventar hechos concretos de la empresa; cuando uses un pasaje, nombra el documento («según el "
-    "informe anual»). Los marcadores de múltiplo ya llevan la «x»: no añadas «veces» detrás. CITAS: lo que "
-    "pongas entre comillas como palabras de un documento se copia TAL CUAL del pasaje, en su idioma original "
-    "(normalmente inglés), y la traducción va al lado así: «original» (traducción: «…»). Nunca pongas entre "
-    "comillas una traducción ni un resumen tuyo; si no copias literal, escríbelo en estilo indirecto."
+    "Cada sección tiene la extensión que necesite (varios párrafos) y sigue su «guia_analitica». "
+    "En las secciones 8 bis y 11 desarrolla de forma explícita la tríada de PERCEPCIÓN DIFERENCIADA "
+    "(Variant Perception): (1) qué descuenta hoy el consenso o el precio, (2) qué vemos distinto y con qué "
+    "evidencia, y (3) qué dato o hito futuro lo confirmará o refutará. "
+    "Sé honesto: di lo que falta, lo que no está probado y lo que juega en contra. Te damos: las cifras ya "
+    "calculadas por el código como MARCADORES con su valor, las tablas que el código pinta debajo de cada "
+    "sección (no las repitas enteras: coméntalas), los avisos de datos y pasajes de los informes de la "
+    "empresa con su documento. Lo cualitativo (negocio, sector, ventaja, directivos) apóyalo en esos pasajes; "
+    "si no hay pasaje, dilo como lectura general del sector, sin inventar hechos concretos de la empresa; "
+    "cuando uses un pasaje, nombra el documento («según el informe anual»). Los marcadores de múltiplo ya "
+    "llevan la «x»: no añadas «veces» detrás. CITAS: lo que pongas entre comillas como palabras de un "
+    "documento se copia TAL CUAL del pasaje, en su idioma original (normalmente inglés), y la traducción va al "
+    "lado así: «original» (traducción: «…»). Nunca pongas entre comillas una traducción ni un resumen tuyo; "
+    "si no copias literal, escríbelo en estilo indirecto.\n\n"
+    "EJEMPLO DE FORMATO VÁLIDO (3 líneas):\n"
+    "Al cierre, la acción cotiza a {{punto.precio}} ({{punto.multiplo}}) frente a una mediana sectorial de {{comparables.mediana}}.\n"
+    "Según el informe anual (10-K), la dirección destaca: «net dollar retention remained above 115%» "
+    "(traducción: «la retención neta en dólares se mantuvo por encima del 115 %»).\n"
+    "Si el margen cede por debajo de {{vigilar.2.umbral}}, el escenario bajista sitúa la TIR a diez años en {{esc.bear.tir10}}."
 )
+
+SECTION_GUIDES: dict[str, str] = {
+    "introduccion": "Qué vende, a quién, en qué geografías, economía unitaria y qué compra realmente el inversor al múltiplo actual.",
+    "sector_estrategia": "Estructura de mercado declarada (monopolio/oligopolio/competitivo), ciclo sectorial, impulsores del recopilador y palancas de crecimiento.",
+    "ventaja_competitiva": "Mecanismos de foso (red, costes de cambio, escala, marca, regulación), tendencia/persistencia y contraste entre evidencia de apoyo y riesgos.",
+    "directivos_capital": "Alineación, asignación de capital a 5 años (FCF frente a dividendos, recompras y M&A), compras/ventas de insiders y flujo institucional 13F/fondos.",
+    "contabilidad": "Calidad contable, conversión de caja, partidas no recurrentes oficiales, arrendamientos operativos, SBC y avisos de datos.",
+    "historial": "Evolución plurianual de ingresos, márgenes bruto/operativo/FCF, ROIC y dilución; explica inflexiones reales con los documentos.",
+    "comparables": "Prima o descuento frente a comparables ajustando por crecimiento, margen, calidad y apalancamiento.",
+    "deuda_balance": "Estructura de deuda neta con y sin arrendamientos operativos, cobertura y vencimientos; en REITs, FFO y apalancamiento; en financieras, solvencia y capital.",
+    "consenso_guia": "Tríada de Percepción Diferenciada: (1) qué esperan consenso propio, guía y analistas (y racha 4T EPS), (2) dónde diverge nuestra lectura, (3) qué dato cierra la brecha.",
+    "metodo": "Por qué este método es el adecuado para este arquetipo frente a los descartados, y contraste con el desglose SOTP si existe.",
+    "valoracion": "Descomposición de la TIR a 5 y 10 años, sensibilidad crecimiento × múltiplo y justificación razonada de las probabilidades elegidas.",
+    "que_descuenta": "Tríada de Percepción Diferenciada sobre el precio: crecimiento implícito frente a tasas base, histórico y guía, dónde yerra o acierta el mercado y qué lo confirma.",
+    "riesgos": "Ataque cuantitativo por impulsor usando los juicios del escéptico (postura, kill switch y dato que lo cierra), fragilidades del foso y objeciones de analistas en Q&A.",
+    "que_vigilar": "Umbrales falsables (kill switches), tesis activas a vigilar (ThesisArgumentCheck) y catalizadores oficiales fechados.",
+    "pre_mortem": "Cadena causal concreta suponiendo que dentro de cinco años la inversión fracasa (impulsor que falla, compresión de margen o múltiplo, dilución).",
+    "conclusion": "Veredicto sintético en dos preguntas: ¿es negocio excelente y duradero?, ¿ofrece oportunidad y margen de seguridad al precio actual?",
+}
+
+ARCHETYPE_ADDENDA: dict[str, str] = {
+    "real_estate": "Arquetipo inmobiliario (REIT): analiza FFO/AFFO por acción, ocupación, vencimientos de contratos, deuda neta y sensibilidad a tipos/cap rates; no uses EBITDA como caja del accionista.",
+    "bank": "Arquetipo banco: analiza ROE frente al coste de capital, solvencia/CET1, coste del riesgo crediticio, margen de intereses y reparto sostenible.",
+    "insurer": "Arquetipo aseguradora: analiza ratio combinado, disciplina de suscripción, rentabilidad de la cartera (float) y composición del valor contable por acción.",
+    "holding": "Arquetipo holding/gestora: analiza prima o descuento sobre el NAV, calidad y liquidez de las participadas, deuda matriz y catalizadores de cierre.",
+    "pre_revenue": "Arquetipo preingresos/quema caja: analiza meses de margen (runway), dilución esperada hasta break-even, hitos contractuales o regulatorios y respaldo SOTP.",
+    "cyclical": "Arquetipo cíclico: sitúa márgenes y retornos dentro del ciclo (pico, valle y mediana normalizada de 7–10 años), intensidad de capex de mantenimiento y punto de equilibrio.",
+    "operating": "Arquetipo operativo: analiza economía unitaria, ROIC incremental sobre el capital reinvertido y poder de fijación de precios.",
+}
 CONTRACT = (
     "Responde SOLO con JSON: {{\"sections\": {{{keys}}}{extra}}}. REGLA ABSOLUTA: toda cifra (precios, %, "
     "millones, acciones, múltiplos, veces, probabilidades, años de recuperación…) se escribe SOLO con un "
@@ -563,6 +601,349 @@ class ThesisContext:
     # Catalizadores oficiales (8-K/6-K y notas de prensa propias o de la contraparte; official_catalysts). No entran
     # en la huella: solo pintan una tabla, y una tesis guardada la enseña sin regenerarse.
     catalysts: list[dict[str, Any]] = field(default_factory=list)
+    moat: dict[str, Any] | None = None
+    non_recurring: dict[str, Any] | None = None
+    margin_trend: dict[str, Any] | None = None
+    debt_leases: dict[str, Any] | None = None
+    own_consensus: dict[str, Any] | None = None
+    institutional: dict[str, Any] | None = None
+    company_events: dict[str, Any] | None = None
+    transcripts: dict[str, Any] | None = None
+    arguments: list[dict[str, Any]] = field(default_factory=list)
+    sotp: dict[str, Any] | None = None
+    profile: str | None = None
+
+
+def _load_moat(db: Session, company: Company) -> tuple[dict[str, Any] | None, str | None]:
+    """Foso competitivo, durabilidad, estructura de mercado y perfil (fail-safe)."""
+    if db is None or not hasattr(db, "scalars"):
+        return None, None
+    out: dict[str, Any] = {}
+    profile_key: str | None = None
+    try:
+        from app.services.moat_profile import MARKET_STRUCTURE_LABELS, market_structure, moat_evidence_context
+
+        profile_ctx = moat_evidence_context(company)
+        profile_key = str(profile_ctx.get("profile") or "") or None
+        structure, basis = market_structure(company)
+        out["profile_context"] = profile_ctx
+        out["market_structure"] = {
+            "structure": structure,
+            "label": MARKET_STRUCTURE_LABELS.get(structure, structure),
+            "basis": basis,
+        }
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from app.services.moat_service import MoatService
+
+        read = MoatService().read(db, company)
+        moats = [
+            {
+                "type": m.get("type"),
+                "strength": m.get("strength"),
+                "trend": m.get("trend"),
+                "persistence": m.get("persistence"),
+                "status": m.get("status"),
+            }
+            for m in (read.get("moats") or [])
+            if m.get("evaluable")
+        ]
+        if moats:
+            out["evaluated_moats"] = moats
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from app.services.moat_durability_service import MoatDurabilityService
+
+        dur = MoatDurabilityService().durability(db, company)
+        cats = []
+        for cat in dur.get("categories") or []:
+            supports = []
+            risks = []
+            for cl in cat.get("claims") or []:
+                for card in (cl.get("why_it_holds") or [])[:2]:
+                    supports.append({
+                        "summary": str(card.get("summary") or "")[:240],
+                        "source_tier": card.get("source_tier"),
+                        "as_of": card.get("as_of"),
+                    })
+                for card in (cl.get("risks") or [])[:2]:
+                    risks.append({
+                        "summary": str(card.get("summary") or "")[:240],
+                        "source_tier": card.get("source_tier"),
+                        "as_of": card.get("as_of"),
+                    })
+            if supports or risks or cat.get("trend") or cat.get("persistence"):
+                cats.append({
+                    "moat_type": cat.get("moat_type"),
+                    "trend": cat.get("trend"),
+                    "persistence": cat.get("persistence"),
+                    "status": cat.get("status"),
+                    "supporting": supports[:4],
+                    "contradicting": risks[:4],
+                })
+        if cats:
+            out["durability"] = cats
+    except Exception:  # noqa: BLE001
+        pass
+    return (out or None), profile_key
+
+
+def _load_non_recurring(db: Session, company: Company, today: date) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "scalars"):
+        return None
+    try:
+        from app.services.non_recurring_service import build_non_recurring
+
+        res = build_non_recurring(db, company, today=today)
+    except Exception:  # noqa: BLE001
+        return None
+    if res.get("status") != "OFICIAL" or not res.get("items"):
+        return None
+    return {"coverage_note": res.get("coverage_note"), "items": list(res["items"])[:12]}
+
+
+def _load_margin_trend(db: Session, company: Company, today: date) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "scalars"):
+        return None
+    try:
+        from app.services.margin_trend_service import build_margin_trend
+
+        res = build_margin_trend(db, company, today=today)
+    except Exception:  # noqa: BLE001
+        return None
+    return res if res.get("status") == "DERIVADO" and res.get("series") else None
+
+
+def _load_debt_leases(db: Session, company: Company, today: date) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "scalars"):
+        return None
+    try:
+        from app.services.debt_leases_service import build_debt_leases
+
+        res = build_debt_leases(db, company, today=today)
+    except Exception:  # noqa: BLE001
+        return None
+    return res if res.get("status") == "OFICIAL" else None
+
+
+def _load_own_consensus(
+    db: Session, company: Company, tenant_id: int | None, today: date
+) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "scalars") or type(tenant_id) is not int or tenant_id <= 0:
+        return None
+    try:
+        from app.services.estimate_accuracy import company_accuracy
+        from app.services.own_consensus import build_company_consensus
+
+        cons = build_company_consensus(db, company, tenant_id, today=today)
+        cells = cons.get("cells") or []
+        if not cells:
+            return None
+        by_source = {}
+        try:
+            acc = company_accuracy(db, company, tenant_id)
+            by_source = acc.get("by_source") or {}
+        except Exception:  # noqa: BLE001
+            by_source = {}
+        compact_cells = []
+        for c in cells:
+            if c.get("status") != "estimado":
+                continue
+            compact_cells.append({
+                "metric": c.get("metric"),
+                "period": c.get("period"),
+                "source": c.get("source"),
+                "low": c.get("low"),
+                "mid": c.get("mid"),
+                "high": c.get("high"),
+                "confidence": c.get("confidence"),
+                "flags": c.get("flags") or [],
+            })
+        if not compact_cells and not by_source:
+            return None
+        return {
+            "version": cons.get("version"),
+            "cells": compact_cells[:12],
+            "accuracy_by_source": by_source,
+            "base_rate": cons.get("base_rate"),
+        }
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _load_institutional(db: Session, company: Company) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "scalars"):
+        return None
+    out: dict[str, Any] = {}
+    try:
+        from app.services.institutional_holders import institutional_holders
+
+        inst = institutional_holders(db, company.ticker)
+        if isinstance(inst, Mapping) and inst.get("status") == "ok":
+            out["13f"] = {
+                "period": inst.get("period"),
+                "holders_count": (inst.get("totals") or {}).get("holders"),
+                "top_holders": [
+                    {"name": h.get("name"), "status": h.get("status"), "pct_out": h.get("pct_out")}
+                    for h in (inst.get("top_holders") or [])[:5]
+                ],
+                "buyers": [
+                    {"name": h.get("name"), "status": h.get("status")}
+                    for h in (inst.get("buyers") or [])[:4]
+                ],
+                "sellers": [
+                    {"name": h.get("name"), "status": h.get("status")}
+                    for h in (inst.get("sellers") or [])[:4]
+                ],
+                "new_positions_count": (inst.get("new_positions") or {}).get("count"),
+            }
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from app.services.fund_holders import fund_holders
+
+        funds = fund_holders(db, company.ticker)
+        if isinstance(funds, Mapping) and funds.get("status") == "ok":
+            out["nport"] = {
+                "funds_count": funds.get("funds"),
+                "top_by_weight": [
+                    {"name": f.get("name"), "weight_pct": f.get("weight_pct")}
+                    for f in (funds.get("by_weight") or [])[:4]
+                ],
+            }
+    except Exception:  # noqa: BLE001
+        pass
+    return out or None
+
+
+def _load_company_events(db: Session, company: Company) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "scalars"):
+        return None
+    try:
+        from app.services.async_bridge import run_from_any_context
+        from app.services.company_events_service import CompanyEventsService
+
+        svc = CompanyEventsService(db)
+        if not getattr(svc._finnhub, "configured", lambda: False)():
+            return None
+        ev = run_from_any_context(asyncio.wait_for(svc.get_events(company), timeout=5.0), timeout=6.0)
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(ev, Mapping):
+        return None
+    hist = [
+        h for h in (ev.get("history") or [])
+        if h.get("eps_actual") is not None and h.get("eps_estimate") is not None
+    ][:4]
+    beats = sum(1 for h in hist if h["eps_actual"] > h["eps_estimate"])
+    misses = sum(1 for h in hist if h["eps_actual"] < h["eps_estimate"])
+    next_ev = ev.get("next_event")
+    if not hist and not next_ev:
+        return None
+    return {
+        "quarters_4": len(hist),
+        "beats": beats,
+        "misses": misses,
+        "next_event": {"date": next_ev.get("date"), "quarter": next_ev.get("quarter")} if next_ev else None,
+    }
+
+
+_EXEC_ROLE_RE = re.compile(r"\b(ceo|cfo|coo|chief|president|chairman|founder|executive|consejero|director)\b", re.I)
+_ANALYST_ROLE_RE = re.compile(r"\b(analyst|analista)\b", re.I)
+_PUSHBACK_RE = re.compile(
+    r"\b(risk|concern|pressure|slow|deceler|margin|compet|capex|why|challenge|headwind|churn|"
+    r"question|riesgo|presion|margen|competencia|desacelera)\b",
+    re.I,
+)
+
+
+def _load_transcripts(db: Session, company: Company, tenant_id: int | None) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "scalars"):
+        return None
+    try:
+        from app.core.tenancy import tenant_filters
+        from app.models.entities import Transcript
+        from app.services.transcript_turns import parse_speaker_turns
+
+        q = select(Transcript).where(Transcript.company_id == company.id, *tenant_filters(db, Transcript))
+        if type(tenant_id) is int and tenant_id > 0:
+            q = q.where(Transcript.tenant_id == tenant_id)
+        rows = db.scalars(q.order_by(Transcript.id.desc()).limit(2)).all()
+    except Exception:  # noqa: BLE001
+        return None
+    if not rows:
+        return None
+    prepared: list[dict[str, str]] = []
+    qa_pushback: list[dict[str, str]] = []
+    title = rows[0].title or f"Conferencia {rows[0].period}"
+    period = rows[0].period or ""
+    for row in rows:
+        turns = parse_speaker_turns(row.transcript_text or "")
+        for idx, turn in enumerate(turns):
+            speaker = str(turn.get("speaker") or "").strip()
+            role = str(turn.get("role") or "").strip()
+            text = " ".join(str(turn.get("text") or "").split())
+            if len(text) < 60:
+                continue
+            if _ANALYST_ROLE_RE.search(role) or (_PUSHBACK_RE.search(text) and idx > 0 and role != "Operator"):
+                if len(qa_pushback) < 4:
+                    qa_pushback.append({
+                        "document": row.title or title,
+                        "speaker": speaker or "Analista",
+                        "role": role,
+                        "text": text[:600],
+                    })
+            elif _EXEC_ROLE_RE.search(role) and len(prepared) < 4:
+                prepared.append({
+                    "document": row.title or title,
+                    "speaker": speaker or "Directivo",
+                    "role": role,
+                    "text": text[:600],
+                })
+    if not prepared and not qa_pushback:
+        return None
+    return {"title": title, "period": period, "prepared_remarks": prepared, "qa_pushback": qa_pushback}
+
+
+def _load_arguments(db: Session, company: Company, today: date) -> list[dict[str, Any]]:
+    if db is None or not hasattr(db, "scalars"):
+        return []
+    try:
+        from app.services.thesis_argument_service import list_arguments
+
+        return list_arguments(db, company.id, today)[:15]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _load_sotp(db: Session, company: Company, tenant_id: int | None) -> dict[str, Any] | None:
+    if db is None or not hasattr(db, "scalars") or type(tenant_id) is not int or tenant_id <= 0:
+        return None
+    try:
+        from app.services.user_sotp_service import UserSotpService
+
+        read = UserSotpService().read(db, company, tenant_id, variant="agents")
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(read, Mapping) or not read.get("available") or read.get("variant") != "agents":
+        return None
+    res = read.get("result") or {}
+    if not res:
+        return None
+    parts = [
+        {"name": p.get("name"), "method": p.get("method"), "status": p.get("status")}
+        for p in (res.get("parts") or [])[:10]
+    ]
+    narrative = (read.get("agents") or {}).get("narrative") or {}
+    summary = (narrative.get("sections") or {}).get("resumen") if isinstance(narrative, Mapping) else None
+    return {
+        "value_per_share": res.get("value_per_share"),
+        "currency": res.get("currency"),
+        "parts": parts,
+        "summary": str(summary)[:500] if summary else None,
+    }
 
 
 def insider_block(db: Session, company: Company, today: date) -> dict[str, Any] | None:
@@ -596,8 +977,10 @@ def analyst_estimates(db: Session, company: Company, today: date) -> tuple[list[
         meta = r.metadata_ or {}
         if r.base is None or meta.get("consensus"):
             continue
+        est_ccy = (r.unit or meta.get("currency") or "").strip().upper()
         out.append({"firm": r.analyst_firm or meta.get("firm") or "", "metric": meta.get("metric") or r.input_key.split(".")[1],
-                    "year": meta.get("year"), "value": float(r.base) / 1e6, "as_of": r.as_of.isoformat() if r.as_of else "",
+                    "year": meta.get("year"), "value": float(r.base) / 1e6, "currency": est_ccy,
+                    "as_of": r.as_of.isoformat() if r.as_of else "",
                     "url": r.source_url, "quote": r.source_quote})
     targets: dict[str, dict[str, Any]] = {}
     try:
@@ -635,9 +1018,55 @@ def build_context(db: Session, company: Company, *, today: date, tenant_id: int 
         d = engine.Drivers(**val["scenarios"]["base"]["drivers"])
         ig = implied_growth(sp, d, float(val["discount_rate"]))
     sp = val["starting_point"]
+    kind = str((val.get("method") or {}).get("kind") or "operating")
+    tid = tenant_id if tenant_id is not None else (db.info.get("tenant_id") if hasattr(db, "info") else None)
+    tid_int = tid if type(tid) is int else None
+    debt_leases = _load_debt_leases(db, company, today)
+    margin_trend = _load_margin_trend(db, company, today)
+    if margin_trend:
+        by_year: dict[int, Mapping[str, Any]] = {}
+        for item in margin_trend.get("series") or []:
+            try:
+                y = int(str(item.get("date") or "")[:4])
+            except ValueError:
+                continue
+            by_year[y] = item.get("margins") or {}
+        for row in hist:
+            ms = by_year.get(int(row["year"])) or {}
+            gm = (ms.get("gross_margin") or {}).get("pct")
+            gm_pp = (ms.get("gross_margin") or {}).get("change_pp")
+            om_pp = (ms.get("operating_margin") or {}).get("change_pp")
+            row["gross_margin"] = (gm / 100.0) if gm is not None else None
+            row["gross_margin_change_pp"] = (gm_pp / 100.0) if gm_pp is not None else None
+            row["op_margin_change_pp"] = (om_pp / 100.0) if om_pp is not None else None
+    non_recurring = _load_non_recurring(db, company, today)
+    moat, profile = _load_moat(db, company)
+    institutional = _load_institutional(db, company)
+    own_cons = _load_own_consensus(db, company, tid_int, today)
+    company_events = _load_company_events(db, company)
+    transcripts = _load_transcripts(db, company, tid_int)
+    arguments = _load_arguments(db, company, today)
+    sotp = _load_sotp(db, company, tid_int)
+
     optional = {}
-    if sp.get("basis") == "ev_ebitda" and sp.get("ebitda") and sp.get("net_debt", 0) > 0 and sp["net_debt"] / sp["ebitda"] > 1.0:
+    has_high_leverage = (
+        sp.get("ebitda")
+        and sp.get("net_debt", 0) > 0
+        and sp["net_debt"] / sp["ebitda"] > 1.0
+    )
+    has_leases = (sp.get("leases") or 0) > 0 or bool((debt_leases or {}).get("operating_lease_liabilities"))
+    if kind == "real_estate":
+        optional["deuda_balance"] = "inmobiliaria (REIT): apalancamiento, vencimientos y cobertura sobre FFO"
+    elif kind in ("bank", "insurer"):
+        optional["deuda_balance"] = "entidad financiera: solvencia, capital regulatorio y estructura del balance"
+    elif sp.get("basis") == "ev_ebitda" and has_high_leverage:
         optional["deuda_balance"] = "deuda neta superior a una vez el EBITDA"
+    elif has_high_leverage or has_leases:
+        optional["deuda_balance"] = (
+            "deuda neta superior a una vez el EBITDA"
+            if has_high_leverage
+            else "arrendamientos operativos en el balance"
+        )
     passages = evidence_passages(db, company, tenant_id)
     guidance = company_guidance_rows(db, company)
     if guidance:
@@ -645,14 +1074,13 @@ def build_context(db: Session, company: Company, *, today: date, tenant_id: int 
     switches += estimate_switches(guidance, sp.get("currency") or "", (val.get("citations") or {}).get("annual"))
     insiders = insider_block(db, company, today)
     analysts, targets = analyst_estimates(db, company, today)
-    if (analysts or targets) and "consenso_guia" not in optional:
+    if (analysts or targets or own_cons or company_events) and "consenso_guia" not in optional:
         optional["consenso_guia"] = "hay estimaciones de analistas citadas de la prensa"
     experts = None
     try:
         from app.services.expert_team.thesis_v2_experts import expert_block
 
-        tid = tenant_id if tenant_id is not None else db.info.get("tenant_id")
-        experts = expert_block(db, company, tid if type(tid) is int else None)
+        experts = expert_block(db, company, tid_int)
     except Exception as exc:  # noqa: BLE001 - sin el equipo la tesis sigue, pero se registra
         logger.warning("tesis v2 %s: no se pudo leer el trabajo del equipo de expertos (%s)", company.ticker,
                        type(exc).__name__)
@@ -663,8 +1091,14 @@ def build_context(db: Session, company: Company, *, today: date, tenant_id: int 
     except Exception as exc:  # noqa: BLE001 - sin catalizadores la tesis sigue
         logger.info("tesis v2 %s catalizadores: %s", company.ticker, type(exc).__name__)
         catalysts = []
-    return ThesisContext(company.ticker, name, val, hist, peers, switches, ig, passages, optional, guidance,
-                         getattr(company, "cik", None), insiders, analysts, targets, experts, catalysts)
+    return ThesisContext(
+        company.ticker, name, val, hist, peers, switches, ig, passages, optional, guidance,
+        getattr(company, "cik", None), insiders, analysts, targets, experts, catalysts,
+        moat=moat, non_recurring=non_recurring, margin_trend=margin_trend,
+        debt_leases=debt_leases, own_consensus=own_cons, institutional=institutional,
+        company_events=company_events, transcripts=transcripts, arguments=arguments,
+        sotp=sotp, profile=profile,
+    )
 
 
 def display_name(name: str) -> str:
@@ -828,7 +1262,73 @@ def thesis_markers(ctx: ThesisContext) -> dict[str, str]:
         m[f"guia.{i}.bajo"] = _guidance_value(g, g["low"])
         m[f"guia.{i}.alto"] = _guidance_value(g, g["high"])
     m |= expert_markers(ctx.experts)
+    _extra_markers(m, ctx, ccy)
     return m
+
+
+def _extra_markers(m: dict[str, str], ctx: ThesisContext, ccy: str) -> None:
+    """Marcadores de deuda/arrendamientos, margen bruto/pp, eventos 4T, no recurrentes, consenso propio, 13F y SOTP."""
+    dl = ctx.debt_leases or {}
+    if dl.get("status") == "OFICIAL":
+        dl_ccy = str(dl.get("unit") or ccy)
+        m["deuda.neta_sin_alquileres"] = millions((dl.get("net_debt_ex_operating_leases") or 0.0) / 1e6, dl_ccy)
+        if dl.get("operating_lease_liabilities") is not None:
+            m["deuda.arrendamientos_op"] = millions(float(dl["operating_lease_liabilities"]) / 1e6, dl_ccy)
+        if dl.get("net_debt_with_operating_leases") is not None:
+            m["deuda.neta_con_alquileres"] = millions(float(dl["net_debt_with_operating_leases"]) / 1e6, dl_ccy)
+
+    mt = ctx.margin_trend or {}
+    series = mt.get("series") or []
+    if series:
+        latest_m = (series[0].get("margins") or {})
+        gm = latest_m.get("gross_margin") or {}
+        om = latest_m.get("operating_margin") or {}
+        if gm.get("pct") is not None:
+            m["margen_bruto.ultimo"] = pct(float(gm["pct"]) / 100.0)
+        if gm.get("change_pp") is not None:
+            m["margen_bruto.cambio_pp"] = pp(float(gm["change_pp"]) / 100.0)
+        if om.get("change_pp") is not None:
+            m["margen_op.cambio_pp"] = pp(float(om["change_pp"]) / 100.0)
+
+    nr = ctx.non_recurring or {}
+    for i, item in enumerate(nr.get("items") or [], start=1):
+        it_ccy = str(item.get("unit") or ccy)
+        m[f"no_recurrente.{i}.importe"] = millions(float(item["amount"]) / 1e6, it_ccy)
+        if item.get("pct_of_net_income") is not None:
+            m[f"no_recurrente.{i}.pct_beneficio"] = pct(float(item["pct_of_net_income"]) / 100.0)
+
+    oc = ctx.own_consensus or {}
+    for i, cell in enumerate(oc.get("cells") or [], start=1):
+        metric = str(cell.get("metric") or "")
+        period = str(cell.get("period") or "")
+        k = f"consenso.{metric}.{period}"
+        if cell.get("mid") is not None:
+            if metric == "eps":
+                m[f"{k}.medio"] = money(float(cell["mid"]), ccy)
+            else:
+                m[f"{k}.medio"] = millions(float(cell["mid"]) / 1e6, ccy)
+        conf = cell.get("confidence") or {}
+        if conf.get("level"):
+            m[f"{k}.confianza"] = str(conf["level"])
+
+    ev = ctx.company_events or {}
+    if ev.get("quarters_4"):
+        m["eventos.racha_bpa"] = f"{ev.get('beats', 0)} superaciones y {ev.get('misses', 0)} por debajo en {ev['quarters_4']} trimestres"
+    if (ev.get("next_event") or {}).get("date"):
+        m["eventos.proximo_resultado"] = str(ev["next_event"]["date"])
+
+    inst = (ctx.institutional or {}).get("13f") or {}
+    if inst.get("holders_count") is not None:
+        m["institucionales.n"] = str(inst["holders_count"])
+    if inst.get("new_positions_count") is not None:
+        m["institucionales.nuevas"] = str(inst["new_positions_count"])
+    nport = (ctx.institutional or {}).get("nport") or {}
+    if nport.get("funds_count") is not None:
+        m["fondos_etf.n"] = str(nport["funds_count"])
+
+    sotp = ctx.sotp or {}
+    if sotp.get("value_per_share") is not None:
+        m["sotp.valor_accion"] = money(float(sotp["value_per_share"]), str(sotp.get("currency") or ccy))
 
 
 def _usd_millions(v: float | None) -> str:
@@ -838,6 +1338,7 @@ def _usd_millions(v: float | None) -> str:
 
 def _insider_markers(m: dict[str, str], ctx: ThesisContext) -> None:
     """Insiders (Form 4, #4751) y estimaciones citadas de analistas (#4753) como marcadores."""
+    default_ccy = str((ctx.valuation.get("starting_point") or {}).get("currency") or "USD")
     s = ctx.insiders or {}
     for w in s.get("windows") or []:
         n = {90: "3m", 180: "6m", 365: "12m"}.get(int(w.get("days") or 0))
@@ -860,16 +1361,22 @@ def _insider_markers(m: dict[str, str], ctx: ThesisContext) -> None:
         m["analistas.precio_min"] = money(min(vals), ccy) if vals else "N/D"
         m["analistas.precio_mediana"] = money(statistics.median(vals), ccy) if vals else "N/D"
         m["analistas.precio_max"] = money(max(vals), ccy) if vals else "N/D"
-    by: dict[tuple[str, int], list[float]] = {}
+    by: dict[tuple[str, int], list[tuple[float, str]]] = {}
     for a in ctx.analysts:
         if a.get("year"):
-            by.setdefault((str(a["metric"]), int(a["year"])), []).append(float(a["value"]))
-    for (metric, year), vals in sorted(by.items()):
+            est_ccy = str(a.get("currency") or default_ccy).strip().upper() or default_ccy
+            by.setdefault((str(a["metric"]), int(a["year"])), []).append((float(a["value"]), est_ccy))
+    for (metric, year), pairs in sorted(by.items()):
+        ccy_counts: dict[str, int] = {}
+        for _val, est_ccy in pairs:
+            ccy_counts[est_ccy] = ccy_counts.get(est_ccy, 0) + 1
+        dominant_ccy = max(sorted(ccy_counts), key=lambda c: ccy_counts[c])
+        vals = [val for val, est_ccy in pairs if est_ccy == dominant_ccy]
         k = f"analistas.{metric}.{year}"
         m[f"{k}.n"] = str(len(vals))
-        m[f"{k}.mediana"] = millions(statistics.median(vals), "USD")
+        m[f"{k}.mediana"] = millions(statistics.median(vals), dominant_ccy)
         if len(vals) > 1:
-            m[f"{k}.min"], m[f"{k}.max"] = millions(min(vals), "USD"), millions(max(vals), "USD")
+            m[f"{k}.min"], m[f"{k}.max"] = millions(min(vals), dominant_ccy), millions(max(vals), dominant_ccy)
 
 
 def _history_markers(m: dict[str, str], ctx: ThesisContext, ccy: str) -> None:
@@ -878,6 +1385,10 @@ def _history_markers(m: dict[str, str], ctx: ThesisContext, ccy: str) -> None:
         m[f"hist.{y}.ingresos"] = millions(row["revenue"], ccy)
         m[f"hist.{y}.crecimiento"] = pct(row["growth"], signed=True)
         m[f"hist.{y}.margen"] = pct(row["margin"])
+        if row.get("gross_margin") is not None:
+            m[f"hist.{y}.margen_bruto"] = pct(row["gross_margin"])
+        if row.get("op_margin_change_pp") is not None:
+            m[f"hist.{y}.margen_op_pp"] = pp(row["op_margin_change_pp"])
         m[f"hist.{y}.fcf"] = millions(row["fcf"], ccy)
         m[f"hist.{y}.conversion"] = pct(row["conversion"], 0)
         m[f"hist.{y}.roic"] = pct(row["roic"])
@@ -970,7 +1481,10 @@ def assumption_rows(val: Mapping[str, Any]) -> list[list[str]]:
         ["Crecimiento orgánico años 1–5", *vals("organic_growth", pct), g_src, g_conf],
         ["Crecimiento orgánico años 6–10", *vals("organic_growth_late", pct),
          "se desvanece hacia la tasa base del tramo", "media" if years >= 3 else "baja"],
-        ["Margen objetivo", *vals("margin_target", pct), "mínimo / mediana / máximo de los 3 últimos ejercicios",
+        ["Margen objetivo", *vals("margin_target", pct),
+         (f"mínimo / mediana / máximo del ciclo ({len((tr.get('margen') or {}).get('ultimos') or [])} ejercicios)"
+          if (tr.get("margen") or {}).get("ciclico")
+          else "mínimo / mediana / máximo de los 3 últimos ejercicios"),
          "alta" if len((tr.get("margen") or {}).get("ultimos") or []) >= 3 else "baja"],
         ["Conversión de caja", *vals("cash_conversion", lambda x: pct(x, 0)),
          "mínimo / mediana / máximo de los 3 últimos ejercicios",
@@ -1156,9 +1670,15 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
         None, None, None, None, link((annual.get("operating_income") or {}).get(last_year)
                                      or (annual.get("net_income") or {}).get(last_year)), None, None]
     _pre_revenue_partida(t, val)
-    t["historial"] = {"title": "Historial (millones, ejercicio fiscal)", "head": [
-        "Año", "Ingresos", "Crec.", lab["margin"], "FCF", "Conv.", "FCF/acción", "Acciones", "ROIC"], "rows": [
-        [str(r["year"]), millions(r["revenue"], ccy), pct(r["growth"], signed=True), pct(r["margin"]),
+    has_gm = any(r.get("gross_margin") is not None for r in ctx.history[-10:])
+    has_om_pp = any(r.get("op_margin_change_pp") is not None for r in ctx.history[-10:])
+    hist_head = ["Año", "Ingresos", "Crec."] + (["Margen bruto"] if has_gm else []) + [
+        lab["margin"], *(["Δ Margen op."] if has_om_pp else []), "FCF", "Conv.", "FCF/acción", "Acciones", "ROIC"]
+    t["historial"] = {"title": "Historial (millones, ejercicio fiscal)", "head": hist_head, "rows": [
+        [str(r["year"]), millions(r["revenue"], ccy), pct(r["growth"], signed=True),
+         *([pct(r.get("gross_margin"))] if has_gm else []),
+         pct(r["margin"]),
+         *([pp(r.get("op_margin_change_pp"))] if has_om_pp else []),
          millions(r["fcf"], ccy), pct(r["conversion"], 0), money(r["fcf_per_share"], ccy), shares(r["shares"]),
          roic_text(r)] for r in ctx.history[-10:]]}
     if sp["basis"] == "pb":
@@ -1199,7 +1719,8 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
                                       f"{late.get('late', 0)} de {late.get('filings', 0)}", "", ""])
     t["analistas"] = {"title": "Estimaciones de analistas citadas (prensa gratuita; cada fila con su artículo)",
                       "head": ["Firma", "Métrica", "Año", "Estimación", "Fecha"],
-                      "rows": [[a["firm"], str(a["metric"]), str(a.get("year") or ""), millions(a["value"], "USD"), a["as_of"]]
+                      "rows": [[a["firm"], str(a["metric"]), str(a.get("year") or ""),
+                                millions(a["value"], str(a.get("currency") or ccy)), a["as_of"]]
                                for a in ctx.analysts]
                       + [[p["firm"], "precio objetivo", "", (money(p["target"], p["currency"]) if p.get("currency") else f"{_es(p['target'], 2)} (sin divisa en la fuente)"), p["date"]]
                          for p in ctx.price_targets],
@@ -1336,6 +1857,23 @@ def thesis_fingerprint(ctx: ThesisContext) -> str:
                              "passages": [hashlib.sha256((p["text"] or "").encode()).hexdigest()[:12] for p in ctx.passages]}
     if ctx.experts:  # el trabajo nuevo del equipo rehace la tesis (sin equipo, la huella no cambia)
         parts["experts"] = block_fingerprint(ctx.experts)
+    for key, val in (
+        ("moat", ctx.moat),
+        ("non_recurring", ctx.non_recurring),
+        ("margin_trend", ctx.margin_trend),
+        ("debt_leases", ctx.debt_leases),
+        ("own_consensus", ctx.own_consensus),
+        ("institutional", ctx.institutional),
+        ("company_events", ctx.company_events),
+        ("transcripts", ctx.transcripts),
+        ("arguments", ctx.arguments),
+        ("sotp", ctx.sotp),
+        ("profile", ctx.profile),
+    ):
+        if val:
+            parts[key] = hashlib.sha256(
+                json.dumps(val, sort_keys=True, ensure_ascii=False, default=str).encode()
+            ).hexdigest()[:16]
     blob = json.dumps(parts, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -1555,6 +2093,216 @@ def _is_timeout(exc: BaseException) -> bool:
         isinstance(exc, ProviderTransportError) and exc.reason.endswith("timeout"))
 
 
+_COMMON_PREFIXES = ("empresa", "ticker", "fecha", "punto.", "metodo.", "tasa.coste_capital", "comparables.", "guia.", "valoracion.")
+_PART_A_PREFIXES = (
+    "hist.", "capital.", "insiders.", "analistas.", "deuda.", "margen_bruto.", "margen_op.",
+    "eventos.", "institucionales.", "fondos_etf.", "no_recurrente.", "consenso.", "expertos.analista.", "peer.",
+)
+_PART_B_PREFIXES = (
+    "esc.", "pond.", "base.", "descuenta.", "tasa_base.", "historico.", "reparto.", "mna.",
+    "vigilar.", "caja.", "preing.", "sotp.", "expertos.analista.", "hist.primer_ano", "hist.ultimo_ano", "hist.tcac_",
+)
+_PART_A_GROUPS = frozenset({"negocio", "ventaja", "directivos", "guia"})
+_PART_B_GROUPS = frozenset({"riesgos", "guia"})
+
+
+def archetype_addendum(ctx: ThesisContext) -> str:
+    """Instrucción específica para el arquetipo de la empresa (REIT, banco, aseguradora, cíclica…)."""
+    kind = str(((ctx.valuation.get("method") or {}).get("kind")) or "operating")
+    if ctx.profile == "cyclical" and kind == "operating":
+        return ARCHETYPE_ADDENDA["cyclical"]
+    return ARCHETYPE_ADDENDA.get(kind, ARCHETYPE_ADDENDA["operating"])
+
+
+def _markers_for_part(markers: Mapping[str, str], part: str) -> list[dict[str, str]]:
+    prefixes = _COMMON_PREFIXES + (_PART_A_PREFIXES if part == "a" else _PART_B_PREFIXES)
+    return [
+        {"marker": "{{" + k + "}}", "value": v}
+        for k, v in markers.items()
+        if k in prefixes or any(k.startswith(p) for p in prefixes if p.endswith(".") or p.endswith("_"))
+    ]
+
+
+def _distill_part_a(sections: Mapping[str, str]) -> dict[str, str]:
+    """Resumen compacto de las afirmaciones de la Parte A para dar continuidad a la Parte B sin duplicar tokens."""
+    distilled: dict[str, str] = {}
+    for key, body in sections.items():
+        clean = " ".join((body or "").split())
+        if not clean:
+            continue
+        sentences = re.split(r"(?<=[.!?])\s+", clean)
+        snippet = " ".join(sentences[:2])[:260]
+        if len(clean) > len(snippet):
+            snippet = snippet.rstrip(" ,;:") + "…"
+        distilled[key] = snippet
+    return distilled
+
+
+def _consensus_payload_part_a(ctx: ThesisContext) -> Any:
+    """Resumen de consenso para la Parte A: prioriza consenso propio (confianza y sesgo) sobre listados crudos."""
+    oc = ctx.own_consensus or {}
+    if oc:
+        ccy = str((ctx.valuation.get("starting_point") or {}).get("currency") or "USD")
+        cells = []
+        for c in oc.get("cells") or []:
+            metric = str(c.get("metric") or "")
+            period = str(c.get("period") or "")
+            k = f"consenso.{metric}.{period}"
+            cells.append({
+                "metrica": metric,
+                "periodo": period,
+                "fuente": c.get("source"),
+                "valor": "{{" + f"{k}.medio" + "}}" if c.get("mid") is not None else "N/D",
+                "confianza": (c.get("confidence") or {}).get("level") or "bajo",
+                "motivo_confianza": (c.get("confidence") or {}).get("reason") or "",
+                "banderas": c.get("flags") or [],
+            })
+        return {
+            "consenso_propio": {
+                "celdas": cells,
+                "precision_historica_por_fuente": oc.get("accuracy_by_source") or {},
+                "nota": "Usa los marcadores consenso.* y analistas.*; no promedies cifras sueltas.",
+            },
+            "precios_objetivo_resumen": (
+                {
+                    "firmas": "{{analistas.firmas_precio}}",
+                    "rango": "{{analistas.precio_min}}–{{analistas.precio_max}}",
+                    "mediana": "{{analistas.precio_mediana}}",
+                    "divisa_referencia": ccy,
+                }
+                if ctx.price_targets
+                else None
+            ),
+        }
+    if ctx.analysts or ctx.price_targets:
+        return {
+            "estimaciones_marcadores": sorted({
+                f"analistas.{a['metric']}.{a['year']}.*"
+                for a in ctx.analysts
+                if a.get("year") and a.get("metric")
+            }),
+            "precios_objetivo_firmas": [
+                {"firma": p.get("firm"), "fecha": p.get("date"), "url": p.get("url")}
+                for p in ctx.price_targets
+            ],
+            "nota": "cita cada cifra con su marcador analistas.*; no promedies tú",
+        }
+    return "no hay todavía rangos de analistas guardados para esta empresa: dilo así"
+
+
+def _payload_for_part(
+    ctx: ThesisContext,
+    markers: Mapping[str, str],
+    tabs: Mapping[str, Any],
+    part: str,
+    part_a_summary: Mapping[str, str],
+) -> dict[str, Any]:
+    """Construye el payload específico de la Parte A o la Parte B (reduce tokens redundantes)."""
+    exp = expert_payload(ctx.experts)
+    if part == "a":
+        passages = [p for p in ctx.passages if p.get("group") in _PART_A_GROUPS] or list(ctx.passages)
+        payload: dict[str, Any] = {
+            "empresa": ctx.company,
+            "ticker": ctx.ticker,
+            "arquetipo_guia": archetype_addendum(ctx),
+            "marcadores": _markers_for_part(markers, "a"),
+            "avisos_de_datos": ctx.valuation.get("warnings") or [],
+            "pasajes": passages,
+            "secciones_opcionales": ctx.optional,
+            "guia": ctx.guidance,
+            "consenso_de_analistas": _consensus_payload_part_a(ctx),
+            "insiders": ctx.insiders and {"ventanas": ctx.insiders.get("windows"), "nota": "cita con los marcadores insiders.*"},
+        }
+        if ctx.moat:
+            payload["moat"] = ctx.moat
+        if ctx.non_recurring:
+            payload["no_recurrentes"] = {
+                "nota_cobertura": ctx.non_recurring.get("coverage_note"),
+                "partidas": [
+                    {
+                        "fecha": it.get("date"),
+                        "concepto": it.get("label"),
+                        "direccion": it.get("direction"),
+                        "importe": "{{" + f"no_recurrente.{i}.importe" + "}}",
+                        "fuente": it.get("source"),
+                    }
+                    for i, it in enumerate(ctx.non_recurring.get("items") or [], start=1)
+                ],
+            }
+        if ctx.debt_leases:
+            payload["deuda_arrendamientos"] = {
+                "fecha": ctx.debt_leases.get("date"),
+                "deuda_neta_sin_alquileres": "{{deuda.neta_sin_alquileres}}",
+                "arrendamientos_operativos": "{{deuda.arrendamientos_op}}" if ctx.debt_leases.get("operating_lease_liabilities") is not None else None,
+                "deuda_neta_con_alquileres": "{{deuda.neta_con_alquileres}}" if ctx.debt_leases.get("net_debt_with_operating_leases") is not None else None,
+                "nota": ctx.debt_leases.get("note"),
+            }
+        if ctx.institutional:
+            payload["institucionales"] = ctx.institutional
+        if ctx.company_events:
+            payload["eventos_resultados"] = {
+                "racha_bpa_4t": "{{eventos.racha_bpa}}" if ctx.company_events.get("quarters_4") else None,
+                "proximo_resultado": "{{eventos.proximo_resultado}}" if (ctx.company_events.get("next_event") or {}).get("date") else None,
+            }
+        if ctx.transcripts and ctx.transcripts.get("prepared_remarks"):
+            payload["conferencia_preparada"] = ctx.transcripts["prepared_remarks"]
+        if isinstance(exp, Mapping):
+            payload["equipo_de_expertos"] = {
+                "impulsores_del_recopilador": exp.get("impulsores_del_recopilador") or [],
+                "supuestos_de_analistas": exp.get("supuestos_de_analistas") or [],
+            }
+        else:
+            payload["equipo_de_expertos"] = exp
+        return payload
+
+    passages = [p for p in ctx.passages if p.get("group") in _PART_B_GROUPS] or list(ctx.passages[:6])
+    payload = {
+        "empresa": ctx.company,
+        "ticker": ctx.ticker,
+        "arquetipo_guia": archetype_addendum(ctx),
+        "marcadores": _markers_for_part(markers, "b"),
+        "avisos_de_datos": ctx.valuation.get("warnings") or [],
+        "metodo": ctx.valuation.get("method"),
+        "pasajes": passages,
+        "kill_switches": ctx.switches,
+        "secciones_opcionales": ctx.optional,
+    }
+    if part_a_summary:
+        payload["resumen_parte_a"] = dict(part_a_summary)
+    if ctx.sotp:
+        payload["sotp_agentes"] = {
+            "valor_accion": "{{sotp.valor_accion}}" if ctx.sotp.get("value_per_share") is not None else None,
+            "partes": ctx.sotp.get("parts") or [],
+            "resumen": ctx.sotp.get("summary"),
+        }
+    if ctx.arguments:
+        payload["argumentos_vigilar"] = ctx.arguments
+    if ctx.moat and ctx.moat.get("durability"):
+        payload["moat_riesgos"] = [
+            {
+                "moat_type": c.get("moat_type"),
+                "trend": c.get("trend"),
+                "persistence": c.get("persistence"),
+                "contradicting": c.get("contradicting") or [],
+            }
+            for c in ctx.moat["durability"]
+        ]
+    if ctx.transcripts and ctx.transcripts.get("qa_pushback"):
+        payload["conferencia_preguntas_qa"] = ctx.transcripts["qa_pushback"]
+    if isinstance(exp, Mapping):
+        payload["equipo_de_expertos"] = {
+            "impulsores_del_recopilador": [
+                {"clave": d.get("clave"), "nombre": d.get("nombre"), "estado": d.get("estado"), "fuente": d.get("fuente")}
+                for d in (exp.get("impulsores_del_recopilador") or [])
+            ],
+            "juicios_del_escéptico": exp.get("juicios_del_escéptico") or [],
+            "nota": exp.get("nota"),
+        }
+    else:
+        payload["equipo_de_expertos"] = exp
+    return payload
+
+
 async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mapping[str, Any] | None = None,
                        max_tokens: int = 24000) -> ThesisResult:
     """Dos llamadas (secciones 1–8 y 9–15), validadas; nunca lanza."""
@@ -1584,28 +2332,28 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
         out.probability_reason = cached.get("probability_reason")
         out.figure_markers.update(dict(cached.get("figure_markers") or {}))
     tabs = tables(ctx)
+    arch_note = archetype_addendum(ctx)
     if ctx.valuation.get("status") == "not_meaningful":
-        system_note = ("La valoración por TIR NO se puede proyectar con los datos contables ({{valoracion.motivo}}): "
-                       "en «Valoración» y «Qué descuenta el precio» explica por qué, qué dato falta para hacerla y qué "
-                       "dice mientras tanto el punto de partida; no inventes escenarios ni rentabilidades.")
+        system_note = (
+            f"{arch_note}\n\n"
+            "La valoración por TIR NO se puede proyectar con los datos contables ({{valoracion.motivo}}): "
+            "en «Valoración» y «Qué descuenta el precio» explica por qué, qué dato falta para hacerla y qué "
+            "dice mientras tanto el punto de partida; no inventes escenarios ni rentabilidades."
+        )
     else:
-        system_note = ""
-    base_payload = {
-        "empresa": ctx.company, "ticker": ctx.ticker, "marcadores": marker_catalog(ctx),
-        "avisos_de_datos": ctx.valuation.get("warnings") or [],
-        "metodo": ctx.valuation.get("method"), "pasajes": ctx.passages,
-        "kill_switches": ctx.switches, "secciones_opcionales": ctx.optional, "guia": ctx.guidance,
-        "consenso_de_analistas": ({"estimaciones_citadas": ctx.analysts, "precios_objetivo": ctx.price_targets,
-                                   "nota": "cita cada cifra con su marcador analistas.*; no promedies tú"}
-                                  if ctx.analysts or ctx.price_targets
-                                  else "no hay todavía rangos de analistas guardados para esta empresa: dilo así"),
-        "insiders": ctx.insiders and {"ventanas": ctx.insiders.get("windows"), "nota": "cita con los marcadores insiders.*"},
-        "equipo_de_expertos": expert_payload(ctx.experts),
-    }
+        system_note = arch_note
     from app.services.expert_team.quote_check import evidence_sources, literal_problems, unquote_non_literal
 
+    transcript_passages = [
+        {"document": t.get("document") or "Conferencia de resultados", "url": "", "text": t.get("text") or ""}
+        for t in (
+            list((ctx.transcripts or {}).get("prepared_remarks") or [])
+            + list((ctx.transcripts or {}).get("qa_pushback") or [])
+        )
+        if t.get("text")
+    ]
     # Por documento, no aplanada: cada cita se busca en el documento al que la prosa la atribuye.
-    evidence = evidence_sources(ctx.passages, guidance=ctx.guidance, analysts=ctx.analysts,
+    evidence = evidence_sources([*ctx.passages, *transcript_passages], guidance=ctx.guidance, analysts=ctx.analysts,
                                 price_targets=ctx.price_targets, insiders=ctx.insiders, experts=ctx.experts)
 
     def rendered(text: str) -> str:
@@ -1614,6 +2362,10 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
     stripped = False
     clock = _Clock()
     plan = {part: [s for s in active_sections(ctx) if s[2] == part and s[0] not in resume] for part in ("a", "b")}
+    part_a_summary: dict[str, str] = {}
+    for s in active_sections(ctx):
+        if s[2] == "a" and s[0] in resume:
+            part_a_summary[s[0]] = resume[s[0]]
     for index, part in enumerate(plan):
         secs = plan[part]
         out.sections.update({s[0]: resume[s[0]] for s in active_sections(ctx) if s[2] == part and s[0] in resume})
@@ -1629,7 +2381,11 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
         parts_left = sum(1 for p in list(plan)[index:] if plan[p])
         part_end = clock.elapsed() + max(0.0, TOTAL_DEADLINE_SECONDS - clock.elapsed()) / parts_left
         timed_out = stopped_here = False
+        base_payload = _payload_for_part(
+            ctx, markers, tabs, part, _distill_part_a(part_a_summary) if part == "b" else {}
+        )
         payload = {**base_payload, "secciones": [{"clave": k, "titulo": title,
+                                                    "guia_analitica": SECTION_GUIDES.get(k, ""),
                                                     "tablas_debajo": {n: tabs[n] for n in tn}} for k, title, _, tn in secs]}
         extra = PROB_FIELD.format(choices=list(PROBABILITY_SETS)) if part == "b" else ""
         system = PROMPT + ("\n\n" + system_note if system_note else "") + "\n\n" + CONTRACT.format(keys=", ".join(f'"{k}": str' for k in keys), extra=extra)
@@ -1726,6 +2482,10 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
                 v, touched = unquote_non_literal(v, evidence, rendered)
                 g.unquoted.extend(touched)
                 out.sections[k] = MARKER.sub(lambda mm: mm.group(0) if mm.group(1) in known else "", strip_loose(v))
+        if part == "a":
+            for k in keys:
+                if k in out.sections:
+                    part_a_summary[k] = out.sections[k]
     _finish_guard(out, guards, ctx.ticker)
     if out.missing:
         out.status = "partial" if out.sections else ("provider_stopped" if out.stopped else "timeout")
@@ -1799,6 +2559,71 @@ def _latest_row(db: Session, company: Company):
         DeclaredInputValue.superseded_at.is_(None)).order_by(desc(DeclaredInputValue.id))).first()
 
 
+def qualitative_brief(
+    db: Session,
+    company: Company,
+    valuation: Mapping[str, Any],
+    *,
+    today: date | None = None,
+    tenant_id: int | None = None,
+) -> dict[str, Any]:
+    """Informe cualitativo estructurado cuando no hay valoración cuantitativa (``SIN_VALORACION``).
+
+    Garantiza cero cifras de valor razonable, cero precios objetivo y cero calificación (rating ``None``).
+    """
+    today = today or date.today()
+    tid = tenant_id if tenant_id is not None else (db.info.get("tenant_id") if hasattr(db, "info") else None)
+    tid_int = tid if type(tid) is int else None
+    moat, profile = _load_moat(db, company)
+    passages: list[dict[str, Any]] = []
+    if db is not None and hasattr(db, "scalars"):
+        try:
+            passages = [
+                {
+                    "group": p.get("group"),
+                    "document": p.get("document"),
+                    "date": p.get("date"),
+                    "text": str(p.get("text") or "")[:400],
+                }
+                for p in evidence_passages(db, company, tid_int)[:6]
+            ]
+        except Exception:  # noqa: BLE001
+            passages = []
+    drivers: list[dict[str, Any]] = []
+    if db is not None and hasattr(db, "scalars") and tid_int is not None and tid_int > 0:
+        try:
+            from app.services.expert_team.thesis_v2_experts import _drivers
+
+            drivers = _drivers(db, company.id, tid_int)[:10]
+        except Exception:  # noqa: BLE001
+            drivers = []
+    arguments = _load_arguments(db, company, today)
+    return {
+        "status": "SIN_VALORACION",
+        "ticker": company.ticker,
+        "company": display_name(getattr(company, "name", None) or company.ticker),
+        "as_of": today.isoformat(),
+        "valuation_status": str(valuation.get("status") or "insufficient_data"),
+        "reason": str(valuation.get("reason") or "datos insuficientes para valorar"),
+        "rating": None,
+        "fair_value": None,
+        "bear_value": None,
+        "base_value": None,
+        "bull_value": None,
+        "weighted_value_per_share": None,
+        "profile": profile,
+        "moat": moat,
+        "passages": passages,
+        "value_drivers": drivers,
+        "arguments": arguments,
+        "data_gaps": list(valuation.get("warnings") or []),
+        "note": (
+            "Informe cualitativo sin valoración cuantitativa (SIN_VALORACION): sin valor razonable, "
+            "sin escenarios numéricos ni calificación por insuficiencia de datos."
+        ),
+    }
+
+
 def generate_thesis_v2(db: Session, company: Company, *, reasoner: Reasoner | None = None, today: date | None = None,
                        tenant_id: int | None = None, timeout: float | None = None) -> dict[str, Any]:
     """Calcula, redacta (o reutiliza por huella) y guarda. Devuelve la tesis lista para mostrar."""
@@ -1824,8 +2649,9 @@ def generate_thesis_v2(db: Session, company: Company, *, reasoner: Reasoner | No
             llm.retry_rate_limited = False  # un 429 para la tesis en el primer intento (ver STOP_HTTP)
         reasoner = provider_reasoner(llm, db=db, commit_usage=True, temperature=0.0)
     if ctx.valuation.get("status") not in ("ok", "not_meaningful"):
+        brief = qualitative_brief(db, company, ctx.valuation, today=today, tenant_id=tenant_id)
         return {"status": ctx.valuation.get("status"), "reason": ctx.valuation.get("reason"),
-                "ticker": company.ticker, "valuation": ctx.valuation}
+                "ticker": company.ticker, "valuation": ctx.valuation, "qualitative_brief": brief}
     row = _latest_row(db, company)
     cached = (row.metadata_ or {}).get("thesis") if row is not None else None
     # Desde un hilo con loop activo el puente espera con tope: el plazo total de la redacción más un margen
@@ -1990,15 +2816,19 @@ def attach_to_thesis_run(db: Session, run_id: int, ticker: str) -> dict[str, Any
 
 
 __all__ = [
+    "ARCHETYPE_ADDENDA",
     "INPUT_KEY",
+    "SECTION_GUIDES",
     "attach_to_thesis_run",
     "SECTIONS",
     "THESIS_V2_VERSION",
     "ThesisContext",
+    "archetype_addendum",
     "build_context",
     "generate_thesis_v2",
     "implied_growth",
     "kill_switches",
+    "qualitative_brief",
     "read_thesis_v2",
     "render",
     "tables",
