@@ -43,6 +43,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
 
+import KnowledgeHubTabs from '@/components/knowledge/KnowledgeHubTabs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -226,6 +227,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 overflow-x-clip md:pr-20">
+      <KnowledgeHubTabs />
       <ExtractionRefresh active={activeJobs.length > 0} />
       <PageHeader
         kicker={t('knowledge.kicker')}
