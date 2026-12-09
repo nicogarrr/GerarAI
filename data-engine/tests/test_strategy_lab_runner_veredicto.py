@@ -44,3 +44,10 @@ def test_sin_coste_no_inventa_bp_y_campos_ausentes_son_none():
         "metodo", "contador_total", "n_sesiones", "fin_exploracion", "metricas", "delta_sharpe_vs_benchmark",
         "bate_benchmark", "rotacion_anual", "coste_equilibrio_bp_lado", "pbo"))
     assert lote["estado_candidata"] == "ok"
+
+
+def test_sin_ningun_aviso_en_las_entradas_queda_lista_vacia():
+    out = rn._resultado_veredicto({"estado": "ok", "dsr": {"veredicto": "x"}}, {})
+    assert out["avisos"] == []
+    sin_dsr = rn._resultado_veredicto({"estado": "ok"}, {})
+    assert sin_dsr["avisos"] == [] and set(sin_dsr) == {"estado", "veredicto", "avisos", "lote"}

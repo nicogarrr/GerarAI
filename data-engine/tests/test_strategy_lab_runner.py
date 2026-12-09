@@ -182,7 +182,7 @@ class TestEjecutarLote:
         _sembrar(db, 1500)
         assert rn.HOLDOUT_SESSIONS != 300
         out = rn.ejecutar_lote(db, 1, holdout=300)
-        assert out["estado"] == "ok" and out["run_key"].endswith("h=300")
+        assert out["estado"] == "ok" and out["run_key"].endswith("seed=0|h=300")
         fila = db.scalars(select(StrategyLabVerdict)).first()
         assert fila.raw["lote"]["fin_exploracion"] == 1500 - 300
 
