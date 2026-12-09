@@ -136,3 +136,15 @@ def test_respuesta_incluye_avisos_del_panel(db):
     out = st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
     for aviso in st.cargar_panel(db)["avisos"]:
         assert aviso in out["avisos"]
+
+
+def test_fila_en_curso_guarda_resultado_vacio(db, monkeypatch):
+    from sqlalchemy import text
+
+    _sembrar(db, 1500)
+    import app.services.strategy_lab_holdout_ledger as lg
+    monkeypatch.setattr(lg, "evaluar_holdout", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    with pytest.raises(RuntimeError):
+        st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
+    fila = db.execute(text("SELECT tenant_id, estado, resultado FROM strategy_lab_holdout_entries")).one()
+    assert fila[0] == 1 and fila[1] == "en_curso" and fila[2] == "{}"
