@@ -67,3 +67,26 @@ def test_post_runs_escribe_solo_en_el_tenant_de_la_sesion(db):
     db.info["tenant_id"] = 2
     assert asyncio.run(route.verdicts(20, db)) == {"count": 0, "verdicts": []}
     db.info["tenant_id"] = 1
+
+
+def test_post_runs_usa_el_tenant_del_contexto_y_es_idempotente(db):
+    from sqlalchemy import select
+
+    from app.models.strategy_lab_verdict import StrategyLabVerdict
+    from app.services.strategy_lab_verdicts import _dedupe_key
+    from tests.test_strategy_lab_runner import _sembrar
+
+    # La sesion rellena tenant_id sola al insertar, asi que un tenant perdido en la ruta no se ve en
+    # tenant_id: se ve en la clave de deduplicacion (incluye el tenant) y en la idempotencia.
+    _sembrar(db, 1500)
+    db.info["tenant_id"] = 2
+    primera = asyncio.run(route.run_lote_endpoint(0, db))
+    filas = db.scalars(select(StrategyLabVerdict)).all()
+    assert len(filas) == 3 and {f.tenant_id for f in filas} == {2}
+    for f in filas:
+        assert f.dedupe_key == _dedupe_key(2, f.run_key)
+    segunda = asyncio.run(route.run_lote_endpoint(0, db))
+    assert all(v["creada"] for v in primera["veredictos"])
+    assert not any(v["creada"] for v in segunda["veredictos"])
+    assert len(db.scalars(select(StrategyLabVerdict)).all()) == 3
+    db.info["tenant_id"] = 1

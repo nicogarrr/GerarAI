@@ -178,7 +178,7 @@ class TestEjecutarLote:
         real = rn.run_lote
 
         def con_aviso(*a, **k):
-            return {**real(*a, **k), "avisos": ["aviso-del-lote"]}
+            return {**real(*a, **k), "avisos": ["aviso-del-lote", "aviso-del-lote"]}
 
         monkeypatch.setattr(rn, "run_lote", con_aviso)
         rn.ejecutar_lote(db, 1)
@@ -193,3 +193,13 @@ class TestEjecutarLote:
             StrategyLabVerdict.strategy_key == "hmp04_erc_filtro12m")).one()
         assert fila.raw["lote"]["estado_candidata"] == "muestra_insuficiente"
         assert fila.dsr is None
+
+
+def test_run_key_y_dedupe_usan_el_tenant_dado(db):
+    from app.services.strategy_lab_verdicts import _dedupe_key
+
+    _sembrar(db, 1500)
+    out = rn.ejecutar_lote(db, 1)
+    for fila in db.scalars(select(StrategyLabVerdict)).all():
+        assert fila.tenant_id == 1
+        assert fila.dedupe_key == _dedupe_key(1, f"{out['run_key']}|{fila.strategy_key}")
