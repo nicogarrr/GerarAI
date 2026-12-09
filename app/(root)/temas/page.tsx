@@ -40,6 +40,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return i18nPageMetadata('themes.page.metaTitle', 'themes.page.metaDescription');
 }
 
+import MarketsHubTabs from '@/components/market/MarketsHubTabs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -429,6 +430,7 @@ export default async function TemasPage({ searchParams }: PageProps) {
   // medido 7,3 s en prod a 390px, 31-oct-2026).
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-5">
+      <MarketsHubTabs />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold text-gray-100">{t('themes.page.title')}</h1>
         <ThemeOrderToggle order={order} />
