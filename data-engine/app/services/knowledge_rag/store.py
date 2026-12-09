@@ -207,6 +207,19 @@ class KnowledgeStore:
             self.collection, points_selector=FilterSelector(filter=Filter(must=must)), wait=True
         )
 
+    def mark_not_latest(self, tenant_id: int | None, source_ids: list[int]) -> None:
+        """``is_latest=False`` en los puntos de las fuentes dadas (versiones de tesis sustituidas)."""
+        if not source_ids:
+            return
+        from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
+
+        must: Any = [FieldCondition(key="source_id", match=MatchAny(any=list(source_ids)))]
+        if tenant_id is not None:
+            must.append(FieldCondition(key="tenant_id", match=MatchValue(value=tenant_id)))
+        self.client.set_payload(
+            self.collection, payload={"is_latest": False}, points=Filter(must=must), wait=True
+        )
+
     def delete_tenant(self, tenant_id: int) -> int:
         """Borra todos los puntos del tenant en esta coleccion (idempotente).
 

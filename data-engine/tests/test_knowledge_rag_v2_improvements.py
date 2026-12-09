@@ -288,3 +288,85 @@ def test_chunking_defaults_table_header_preservation_and_abbreviations() -> None
         assert by_parent[child.parent_id].text[child.char_start : child.char_end] == child.text
         assert child.embed_text.endswith(child.text)
         assert header in child.embed_text
+
+
+def test_thesis_ingest_enriches_payload_and_new_version_supersedes_older(tmp_path: Path) -> None:
+    """Tesis exportadas (``app://theses/<TICKER>/v<N>``): el payload lleva de verdad
+    ticker/entity_kind/is_latest, y la version nueva retira el latest de las anteriores."""
+    db = _db()
+    store = KnowledgeStore(QdrantClient(":memory:"), "k_thesis_latest")
+    store.ensure_collection()
+
+    marks: list[tuple[int | None, list[int]]] = []
+    orig_mark = store.mark_not_latest
+
+    def spy_mark(tenant_id, source_ids):
+        marks.append((tenant_id, list(source_ids)))
+        orig_mark(tenant_id, source_ids)
+
+    store.mark_not_latest = spy_mark
+
+    def ingest_version(ticker: str, version: int, text: str) -> int:
+        p = tmp_path / f"thesis-{ticker.lower()}-v{version}.md"
+        p.write_text(text)
+        meta = _meta(
+            title=f"Tesis {ticker} v{version} (publicada)",
+            source_uri=f"app://theses/{ticker}/v{version}",
+            doc_type=DocType.MEMO,
+            as_of=None,
+            published_date=date(2026, 1, version),
+        )
+        reg = register_source(
+            db, path=p, relative_path=f"theses/thesis-{ticker.lower()}-v{version}.md", meta=meta, tenant_id=1
+        )
+        index_source(
+            db,
+            reg.source.id,
+            path=p,
+            store=store,
+            embedder=FakeEmbedder(),
+            extractor=lambda _p, t=text: ExtractedDocument([Section(("Cap",), [Block(t, page=1)])], "fake"),
+            counter=fake_count,
+            config=ChunkConfig(child_max_tokens=50, child_overlap_tokens=10, parent_max_tokens=160),
+        )
+        return reg.source.id
+
+    try:
+        v1 = ingest_version("AAPL", 1, "Apple services revenue expanded margin.")
+        msft = ingest_version("MSFT", 1, "Microsoft cloud revenue expanded margin.")
+        v2 = ingest_version("AAPL", 2, "Apple services revenue expanded margin, latest version.")
+        points, _ = store.client.scroll("k_thesis_latest", limit=100, with_payload=True)
+        by_source: dict[int, set] = {}
+        for pt in points:
+            by_source.setdefault(pt.payload["source_id"], set()).add(
+                (pt.payload["ticker"], pt.payload["entity_kind"], pt.payload["is_latest"])
+            )
+        assert by_source[v1] == {("AAPL", "thesis", False)}
+        assert by_source[v2] == {("AAPL", "thesis", True)}
+        # La sucesion es por documento (mismo ticker): otras tesis no se tocan.
+        assert by_source[msft] == {("MSFT", "thesis", True)}
+        # Solo la v1 de AAPL se marca, con su tenant explicito.
+        assert marks == [(1, [v1])]
+
+        res = search_knowledge(
+            "services revenue margin",
+            tenant_id=1,
+            store=store,
+            embedder=FakeEmbedder(),
+            resolve_parents=parent_resolver(db),
+            filters=SearchFilters(corpus="any", ticker="AAPL", entity_kind="thesis", is_latest=True),
+        )
+        assert {c.title for c in res.citations} == {"Tesis AAPL v2 (publicada)"}
+    finally:
+        db.close()
+
+
+def test_thesis_source_version_parse() -> None:
+    from app.services.knowledge_rag.ingest import _thesis_source_version
+
+    assert _thesis_source_version("app://theses/AAPL/v2") == ("AAPL", 2)
+    assert _thesis_source_version("app://theses/brk.b/v10") == ("BRK.B", 10)
+    assert _thesis_source_version("https://example.org/doc.pdf") is None
+    assert _thesis_source_version("app://theses/") is None
+    assert _thesis_source_version("app://theses//v2") is None
+    assert _thesis_source_version("app://theses/AAPL/vx") is None

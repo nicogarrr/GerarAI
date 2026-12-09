@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -152,6 +152,17 @@ def metadata_from_source(source: KnowledgeRagSource) -> SourceMetadata:
     ).validate()
 
 
+def _thesis_source_version(source_uri: str) -> tuple[str, int] | None:
+    """(ticker, version) si la fuente es una tesis exportada (``app://theses/<TICKER>/v<N>``)."""
+    rest = source_uri.removeprefix("app://theses/")
+    if rest == source_uri:
+        return None
+    ticker, sep, version = rest.rpartition("/v")
+    if not sep or not ticker or not version.isdigit():
+        return None
+    return ticker.upper(), int(version)
+
+
 def mark_failed(db: Session, source_id: int, message: str) -> None:
     """Estado terminal ``failed`` con motivo (nunca se deja 'queued' eterno)."""
     db.rollback()
@@ -195,6 +206,31 @@ def index_source(
         return {"status": "skipped", "reason": "already_indexed", "source_id": source_id}
     meta = metadata_from_source(source)
     tenant_id, sha256 = source.tenant_id, source.sha256
+    superseded_source_ids: list[int] = []
+    thesis_family = _thesis_source_version(source.source_uri)
+    if thesis_family is not None:
+        # La exportacion de tesis no persiste ticker/entity_kind/is_latest en el
+        # registro (no hay columnas): se recomputan aqui desde source_uri para que
+        # el payload los lleve de verdad, y la version nueva retira el "latest"
+        # de las anteriores del mismo documento y tenant.
+        ticker, version = thesis_family
+        siblings = db.scalars(
+            select(KnowledgeRagSource).where(
+                KnowledgeRagSource.tenant_id == tenant_id,
+                KnowledgeRagSource.source_uri.like(f"app://theses/{ticker}/v%"),
+                KnowledgeRagSource.id != source_id,
+            )
+        ).all()
+        sibling_versions = {
+            s.id: found[1] for s in siblings if (found := _thesis_source_version(s.source_uri)) is not None
+        }
+        meta = replace(
+            meta,
+            ticker=ticker,
+            entity_kind="thesis",
+            is_latest=not any(v > version for v in sibling_versions.values()),
+        )
+        superseded_source_ids = [sid for sid, v in sibling_versions.items() if v < version]
     source.status = SOURCE_STATUS_PROCESSING
     source.error = None
     db.commit()
@@ -237,6 +273,8 @@ def index_source(
                     for c in batch
                 ],
             )
+        if superseded_source_ids:
+            store.mark_not_latest(tenant_id, superseded_source_ids)
         # --- Fase C: transaccion corta ---
         source = db.get(KnowledgeRagSource, source_id)
         if source is None:
