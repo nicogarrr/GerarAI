@@ -408,3 +408,20 @@ def test_lineas_exactas_del_libro_en_es_y_en(db, monkeypatch):
     assert "Holdout ledger: unavailable (migration pending)." in _lineas(db)
     monkeypatch.setattr(tool, "_english", lambda: False)
     assert "Libro del holdout: no disponible (migración pendiente)." in _lineas(db)
+
+
+def test_supervivencia_y_libro_en_ingles_exactos(db, monkeypatch):
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    _verdict(db)
+    assert "Sesgo de supervivencia: NO_MEDIDO." in _lineas(db)
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    assert "Survivorship bias: NOT MEASURED." in _lineas(db)
+    db.add(E(tenant_id=1, huella="a", nombre="n", orden=1, estado="ok", resultado={}))
+    db.commit()
+    assert ("Holdout ledger (all strategies, not only this one): 1 final evaluation(s) with result."
+            in _lineas(db))
+    db.add(E(tenant_id=1, huella="b", nombre="n", orden=2, estado="en_curso", resultado={}))
+    db.commit()
+    assert ("Holdout ledger (all strategies, not only this one): 1 final evaluation(s) with result, "
+            "1 other attempt(s) (in progress, failed or short sample) that also spent holdout; "
+            "contaminated from the second attempt.") in _lineas(db)
