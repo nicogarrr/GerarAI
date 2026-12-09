@@ -57,7 +57,7 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
     ),
     "strategy_lab_runner_lote": (
         "app/services/strategy_lab_runner.py",
-        ["tests/test_strategy_lab_runner.py::TestEjecutarLote"],
+        ["tests/test_strategy_lab_runner_lote.py"],
     ),
     "strategy_lab_holdout_store": (
         "app/services/strategy_lab_holdout_store.py",
