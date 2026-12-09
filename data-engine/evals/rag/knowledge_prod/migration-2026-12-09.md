@@ -21,8 +21,12 @@
   `public_domain` si la licencia lo dice); el resto queda en `unknown`.
 - `published_date` solo si el legacy la tenia. `as_of` no se rellena.
 - No se re-extrajo ningun PDF con Docling: se reconstruyo un
-  `ExtractedDocument` desde `knowledge_chunks` (seccion y pagina incluidas) y
-  se paso por el mismo chunking padre/hijo y embeddings del pipeline v2.
+  `ExtractedDocument` desde `knowledge_chunks` (seccion y pagina incluidas).
+- La corrida usa `--direct-chunks`: cada chunk legacy (<=2.500 caracteres,
+  dentro de la ventana de e5-large) se guarda 1:1 como padre e hijo. Es el
+  `shortcut` declarado para evitar 20.391 hijos (3.344 padres) y quedarse en
+  5.889 puntos, manteniendo offsets, pagina y cita exacta. El re-chunking
+  200/900 queda disponible para un reindex de precision posterior.
 
 ## Backup previo
 
@@ -46,6 +50,11 @@ python scripts/run_knowledge_eval.py --tenant-id 2 --out /tmp/prod-eval.json
 El lote se ejecuto en dos shards (`--document-ids-file`) con procesos de baja
 prioridad para no quitar CPU a produccion. Cada documento es idempotente: una
 fuente ya `indexed` se salta y un fallo se marca `failed` sin detener el lote.
+
+El chunking de control sobre esos 124 documentos da **3.344 padres y
+20.391 hijos** con el modo de precision; las 27 citas literales del golden
+set se comprobaron contra los padres resultantes: **0 fallos**. Con
+`--direct-chunks` el indice queda en 5.889 padres/hijos 1:1.
 
 ## Resultados
 

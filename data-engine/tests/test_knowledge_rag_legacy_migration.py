@@ -256,6 +256,42 @@ def test_invalid_language_fails_without_stopping_the_library() -> None:
         db.close()
 
 
+def test_direct_chunks_guarda_un_padre_y_un_hijo_por_chunk() -> None:
+    engine = _engine()
+    db = _db(engine)
+    store = _store("legacy_direct")
+    try:
+        document = _document(db)
+        _chunks(db, document, [
+            ("Primer chunk legacy con su pagina.", "Intro", 1),
+            ("Segundo chunk legacy de otra seccion.", "Margen", 2),
+        ])
+        item = migrate_document(
+            db,
+            document,
+            store=store,
+            embedder=FakeEmbedder(),
+            counter=fake_count,
+            config=CONFIG,
+            direct_chunks=True,
+        )
+        assert item.status == "migrated", item.detail
+        source = db.scalar(select(KnowledgeRagSource))
+        assert source.extractor == "legacy-chunks-direct"
+        assert source.parent_count == source.chunk_count == 2
+        points, _ = store.client.scroll(store.collection, limit=100, with_payload=True)
+        assert len(points) == 2
+        assert {point.payload["text"] for point in points} == {
+            "Primer chunk legacy con su pagina.",
+            "Segundo chunk legacy de otra seccion.",
+        }
+        assert {point.payload["page_start"] for point in points} == {1, 2}
+        verification = verify_migration(db, tenant_id=2, store=store, documents=[document])
+        assert verification["match"] is True
+    finally:
+        db.close()
+
+
 def test_select_legacy_documents_excludes_own_thesis_and_empty_chunks_are_skipped() -> None:
     engine = _engine()
     db = _db(engine)

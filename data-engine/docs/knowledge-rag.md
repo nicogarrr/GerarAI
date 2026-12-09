@@ -224,6 +224,14 @@ Docling habria costado horas y perdido paginas ya resueltas, asi que
 el MISMO pipeline de indexado v2: chunking padre/hijo, e5-large, BM25 y Qdrant
 `knowledge_rag_v2`.
 
+La corrida de 2026-12-09 usa `--direct-chunks`: conserva cada chunk legacy
+1:1 como padre e hijo. Es un `shortcut: chunks legacy (<=2.500 caracteres,
+dentro de la ventana de e5-large) en vez de re-trocear a 200/900; revisar si
+se necesita precision@1 o si el corpus crece`. Mantiene offsets, pagina,
+seccion y verificacion de cita exacta, y evita 3,5x mas puntos (20.391 hijos
+frente a 5.889). El modo con re-chunking v2 sigue disponible para un reindex
+de precision posterior.
+
 Reglas de procedencia, sin inventar datos:
 
 - `source_sha256` es el checksum del fichero original cuando existe; si no, el

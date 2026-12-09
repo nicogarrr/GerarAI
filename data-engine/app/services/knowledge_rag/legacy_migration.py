@@ -22,10 +22,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models import KnowledgeChunk, KnowledgeDocument
@@ -38,11 +39,15 @@ from app.models.knowledge_rag import (
 from app.services.knowledge_rag.chunking import ChunkConfig
 from app.services.knowledge_rag.domain import (
     Block,
+    ChildChunk,
     DocType,
     ExtractedDocument,
+    ParentChunk,
     Section,
     SourceMetadata,
+    payload_for_child,
     sha256_hex,
+    stable_id,
 )
 from app.services.knowledge_rag.embedding import Embedder
 from app.services.knowledge_rag.ingest import (
@@ -202,6 +207,137 @@ def extracted_from_chunks(document: KnowledgeDocument, chunks: Sequence[Knowledg
     )
 
 
+def index_legacy_chunks_source(
+    db: Session,
+    source_id: int,
+    *,
+    document: KnowledgeDocument,
+    chunks: Sequence[KnowledgeChunk],
+    meta: SourceMetadata,
+    source_sha256: str,
+    store: KnowledgeStore,
+    embedder: Embedder,
+    counter: TokenCounter,
+    embed_batch: int = 16,
+) -> dict[str, Any]:
+    """Indexa 1:1 los chunks legacy como padres e hijos.
+
+    shortcut: el chunk legacy (<=2.500 caracteres, dentro de la ventana de
+    e5-large) se conserva literal en vez de re-trocearlo a 200/900 tokens;
+    revisar si se necesita precision@1 o si el corpus crece. Mantiene offsets,
+    pagina y verificacion de cita exacta, y evita 3,5x mas puntos.
+    """
+    db.rollback()
+    tenant_id = document.tenant_id
+    parents: list[ParentChunk] = []
+    children: list[ChildChunk] = []
+    namespace = f"{tenant_id if tenant_id is not None else 'none'}:{source_id}:{source_sha256}"
+    for index, chunk in enumerate(chunks):
+        text = (chunk.content or "").strip()
+        if not text:
+            continue
+        section_path = ((chunk.section_title or "").strip(),) if (chunk.section_title or "").strip() else ()
+        parent_id = stable_id(namespace, "legacy-p", index)
+        child_id = stable_id(namespace, "legacy-c", index)
+        page = chunk.page_number
+        text_hash = sha256_hex(text)
+        parents.append(
+            ParentChunk(
+                id=parent_id,
+                ordinal=index,
+                text=text,
+                text_sha256=text_hash,
+                section_path=section_path,
+                page_start=page,
+                page_end=page,
+            )
+        )
+        children.append(
+            ChildChunk(
+                id=child_id,
+                parent_id=parent_id,
+                ordinal=index,
+                text=text,
+                embed_text=f"{meta.title}: {text}",
+                char_start=0,
+                char_end=len(text),
+                text_sha256=text_hash,
+                section_path=section_path,
+                page_start=page,
+                page_end=page,
+                bboxes=[],
+                token_count=max(int(counter(text)), 1),
+            )
+        )
+    if not children:
+        raise ValueError("legacy document has no text chunks")
+
+    store.ensure_collection()
+    store.delete_source(tenant_id, source_id)
+    by_id = {parent.id: parent for parent in parents}
+    batch_size = max(int(embed_batch), 1)
+    for start in range(0, len(children), batch_size):
+        batch = children[start : start + batch_size]
+        texts = [child.embed_text for child in batch]
+        store.upsert(
+            [child.id for child in batch],
+            embedder.dense_docs(texts, batch_size=batch_size),
+            embedder.sparse_docs(texts),
+            [
+                payload_for_child(
+                    child,
+                    by_id[child.parent_id],
+                    meta,
+                    tenant_id=tenant_id,
+                    source_id=source_id,
+                    source_sha256=source_sha256,
+                    extractor="legacy-chunks-direct",
+                )
+                for child in batch
+            ],
+        )
+
+    source = db.get(KnowledgeRagSource, source_id)
+    if source is None:
+        raise LookupError(f"knowledge source {source_id} disappeared")
+    db.execute(delete(KnowledgeRagParent).where(KnowledgeRagParent.source_id == source_id))
+    for parent in parents:
+        db.add(
+            KnowledgeRagParent(
+                id=parent.id,
+                tenant_id=tenant_id,
+                source_id=source_id,
+                ordinal=parent.ordinal,
+                text=parent.text,
+                text_sha256=parent.text_sha256,
+                section_path=list(parent.section_path),
+                page_start=parent.page_start,
+                page_end=parent.page_end,
+            )
+        )
+    source.status = SOURCE_STATUS_INDEXED
+    source.extractor = "legacy-chunks-direct"
+    source.parent_count = len(parents)
+    source.chunk_count = len(children)
+    source.warnings = [
+        "shortcut: chunks legacy 1:1 (<=2.500 caracteres, ventana e5-large); "
+        "re-trocear a 200/900 si se necesita mas precision",
+    ]
+    source.error = None
+    source.indexed_at = datetime.now(UTC)
+    db.commit()
+    result = {
+        "status": "ok",
+        "source_id": source_id,
+        "parents": len(parents),
+        "chunks": len(children),
+        "max_chunk_tokens": max(child.token_count for child in children),
+        "warnings": list(source.warnings),
+    }
+    db.rollback()
+    return result
+
+
 def select_legacy_documents(
     db: Session,
     *,
@@ -231,6 +367,7 @@ def migrate_document(
     config: ChunkConfig,
     skip_existing: bool = True,
     embed_batch: int = 16,
+    direct_chunks: bool = False,
 ) -> MigrationItem:
     chunks = list(
         db.scalars(
@@ -246,7 +383,6 @@ def migrate_document(
     try:
         meta = metadata_for(document)
         sha = legacy_sha256(document, chunks)
-        extracted = extracted_from_chunks(document, chunks)
         registered = register_source_record(
             db,
             sha256=sha,
@@ -264,19 +400,34 @@ def migrate_document(
         source.error = None
         db.commit()
         db.rollback()
-        result = index_extracted_source(
-            db,
-            source.id,
-            extracted=extracted,
-            tenant_id=document.tenant_id,
-            source_sha256=sha,
-            meta=meta,
-            store=store,
-            embedder=embedder,
-            counter=counter,
-            config=config,
-            embed_batch=embed_batch,
-        )
+        if direct_chunks:
+            result = index_legacy_chunks_source(
+                db,
+                source.id,
+                document=document,
+                chunks=chunks,
+                meta=meta,
+                source_sha256=sha,
+                store=store,
+                embedder=embedder,
+                counter=counter,
+                embed_batch=embed_batch,
+            )
+        else:
+            extracted = extracted_from_chunks(document, chunks)
+            result = index_extracted_source(
+                db,
+                source.id,
+                extracted=extracted,
+                tenant_id=document.tenant_id,
+                source_sha256=sha,
+                meta=meta,
+                store=store,
+                embedder=embedder,
+                counter=counter,
+                config=config,
+                embed_batch=embed_batch,
+            )
     except Exception as exc:  # noqa: BLE001 - un documento roto no detiene la migracion
         if source is not None:
             mark_failed(db, source.id, f"{type(exc).__name__}: {exc}")
@@ -310,6 +461,7 @@ def migrate_library(
     apply: bool = True,
     skip_existing: bool = True,
     embed_batch: int = 16,
+    direct_chunks: bool = False,
     progress: Callable[[int, int, MigrationItem], None] | None = None,
 ) -> MigrationSummary:
     db.info["tenant_id"] = tenant_id
@@ -339,6 +491,7 @@ def migrate_library(
                 config=config,
                 skip_existing=skip_existing,
                 embed_batch=embed_batch,
+                direct_chunks=direct_chunks,
             )
         summary.items.append(item)
         if item.status == "migrated":

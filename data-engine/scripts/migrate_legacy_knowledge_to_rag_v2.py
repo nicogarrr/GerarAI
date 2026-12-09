@@ -61,6 +61,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         default=16,
         help="Hijos por lote de embeddings durante la migracion (default 16).",
     )
+    parser.add_argument(
+        "--direct-chunks",
+        action="store_true",
+        help="Conserva los chunks legacy 1:1 (shortcut) en vez de re-trocear a 200/900.",
+    )
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit debe ser >= 1")
@@ -135,6 +140,7 @@ def main(argv: list[str] | None = None, *, db=None, store=None, embedder=None, c
             apply=args.apply,
             skip_existing=not args.reindex_indexed,
             embed_batch=args.embed_batch,
+            direct_chunks=args.direct_chunks,
             progress=_print_progress,
         )
         report = summary.as_dict()
