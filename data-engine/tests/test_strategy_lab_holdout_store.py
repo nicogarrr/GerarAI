@@ -76,7 +76,7 @@ def test_reserva_concurrente_choca_con_unica(db, monkeypatch):
     monkeypatch.setattr(st, "_filas", lambda d, t: [])
     db.add(Entry(tenant_id=1, huella=huella, nombre="x", orden=1, estado="ok", resultado={}))
     db.commit()
-    with pytest.raises(HoldoutYaUsado, match="al mismo tiempo"):
+    with pytest.raises(HoldoutYaUsado, match="^otra evaluacion reservo el holdout al mismo tiempo$"):
         st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
     assert _n(db) == 1
 
