@@ -111,7 +111,7 @@ def _pesos_spy_vol(precios, tipos, m: int, vol_objetivo: float) -> list[float]:
 
 def _motor_mensual(fechas: Sequence, precios: Mapping[str, Sequence[float]], tipos, a: int, b: int,
                    universo: Sequence[str], pesos_fn: Callable, coste: float, spread: float,
-                   min_hist: int) -> list[float]:
+                   min_hist: int, turnover_acum: list | None = None) -> list[float]:
     """Simula desde el dia 0 (V=1, todo caja) y devuelve los retornos diarios netos de [a, b).
 
     Rebalancea al dia siguiente de cada cierre de mes con historia suficiente; entre rebalanceos las
@@ -128,6 +128,8 @@ def _motor_mensual(fechas: Sequence, precios: Mapping[str, Sequence[float]], tip
         if t - 1 in fines:
             w = pesos_fn(precios, tipos, t - 1)
             turnover = sum(abs(w[i] - porciones[i] / valor) for i in range(len(universo)))
+            if turnover_acum is not None and t >= a:
+                turnover_acum.append(turnover)
             valor *= 1 - coste * turnover
             porciones = [wi * valor for wi in w]
             caja = valor - sum(porciones)
@@ -142,31 +144,57 @@ def _motor_mensual(fechas: Sequence, precios: Mapping[str, Sequence[float]], tip
     return out
 
 
+def _turnover_anual(fechas, precios, tipos, a, b, universo, pesos_fn, coste, spread,
+                    min_hist) -> float:
+    """Rotacion anualizada en [a, b): suma del turnover de los rebalanceos ejecutados en la ventana."""
+    acum: list = []
+    _motor_mensual(fechas, precios, tipos, a, b, universo, pesos_fn, coste, spread, min_hist,
+                   turnover_acum=acum)
+    return sum(acum) * TRADING_DAYS / (b - a)
+
+
 def hmp04_erc_filtro12m(coste: float = COSTE_LADO) -> Candidata:
     """#4 v2: ERC (cov 252d) + filtro de tendencia 12m contra T-bill, caja por activo. 8 ETFs."""
+    pf = lambda p, tp, m: _pesos_erc_filtro(p, tp, ETFS_8, m, None, 1.0)  # noqa: E731
+
     def f(fechas, precios, tipos, a, b):
-        return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8,
-                              lambda p, tp, m: _pesos_erc_filtro(p, tp, ETFS_8, m, None, 1.0),
-                              coste, SPREAD_PRESTAMO, N_COV)
+        return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
+
+    def tf(fechas, precios, tipos, a, b):
+        return _turnover_anual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
+
     return Candidata("hmp04_erc_filtro12m", f, n_pruebas=1, warmup=WARMUP_ERC,
-                     avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=86)))
+                     avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=86)),
+                     turnover_fn=tf, coste_lado=coste)
 
 
 def hmp09_erc_filtro12m_vol10(coste: float = COSTE_LADO) -> Candidata:
     """#9: la #4 v2 escalada a 10 % de vol (vol 6m), tope 2x; el prestamo paga T-bill + 0,5 %."""
+    pf = lambda p, tp, m: _pesos_erc_filtro(p, tp, ETFS_8, m, 0.10, 2.0)  # noqa: E731
+
     def f(fechas, precios, tipos, a, b):
-        return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8,
-                              lambda p, tp, m: _pesos_erc_filtro(p, tp, ETFS_8, m, 0.10, 2.0),
-                              coste, SPREAD_PRESTAMO, N_COV)
+        return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
+
+    def tf(fechas, precios, tipos, a, b):
+        return _turnover_anual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
+
     return Candidata("hmp09_erc_filtro12m_vol10", f, n_pruebas=1, warmup=WARMUP_ERC,
-                     avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=213)))
+                     avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=213)),
+                     turnover_fn=tf, coste_lado=coste)
 
 
 def benchmark_spy_vol10(coste: float = COSTE_LADO) -> Candidata:
     """Benchmark obligatorio: SPY a 10 % de vol (vol 6m), tope 1x, resto en T-bill."""
+    pf = lambda p, tp, m: _pesos_spy_vol(p, tp, m, 0.10)  # noqa: E731
+
     def f(fechas, precios, tipos, a, b):
-        return _motor_mensual(fechas, precios, tipos, a, b, ("SPY",),
-                              lambda p, tp, m: _pesos_spy_vol(p, tp, m, 0.10),
-                              coste, SPREAD_PRESTAMO, N_VOL)
+        return _motor_mensual(fechas, precios, tipos, a, b, ("SPY",), pf, coste, SPREAD_PRESTAMO,
+                              N_VOL)
+
+    def tf(fechas, precios, tipos, a, b):
+        return _turnover_anual(fechas, precios, tipos, a, b, ("SPY",), pf, coste, SPREAD_PRESTAMO,
+                               N_VOL)
+
     return Candidata("benchmark_spy_vol10", f, n_pruebas=1, warmup=WARMUP_VOL,
-                     es_benchmark=True, avisos=(AVISO_SUPERVIVENCIA,))
+                     es_benchmark=True, avisos=(AVISO_SUPERVIVENCIA,),
+                     turnover_fn=tf, coste_lado=coste)

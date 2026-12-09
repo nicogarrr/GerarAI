@@ -43,6 +43,8 @@ class Candidata:
     warmup: int = 0
     es_benchmark: bool = False
     avisos: tuple = ()
+    turnover_fn: Callable[[Series, Panel, Panel | None, int, int], float] | None = None
+    coste_lado: float = 0.001
 
 
 def _max_dd(rets: Series) -> float:
@@ -92,6 +94,11 @@ def _check_candidata(c: Candidata) -> None:
         raise ValueError("n_pruebas debe ser un entero >= 1")
     if isinstance(c.warmup, bool) or not isinstance(c.warmup, int) or c.warmup < 0:
         raise ValueError("warmup debe ser un entero >= 0")
+    if c.turnover_fn is not None and not callable(c.turnover_fn):
+        raise ValueError("turnover_fn debe ser callable o None")
+    if isinstance(c.coste_lado, bool) or not isinstance(c.coste_lado, (int, float)) \
+            or not math.isfinite(c.coste_lado) or c.coste_lado < 0:
+        raise ValueError("coste_lado debe ser un numero finito >= 0")
 
 
 def _llamar(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None, corte: int, a: int, b: int
@@ -155,7 +162,8 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
         row: dict[str, Any] = {"nombre": c.nombre, "es_benchmark": c.es_benchmark, "n_pruebas": c.n_pruebas,
                                "warmup": c.warmup, "estado": "ok", "metricas": None, "dsr": None,
                                "delta_sharpe_vs_benchmark": None, "bate_benchmark": None,
-                               "avisos": list(c.avisos)}
+                               "avisos": list(c.avisos), "rotacion_anual": None,
+                               "coste_equilibrio_bp_lado": None}
         out["candidatas"].append(row)
         a = c.warmup
         if fin - a < MIN_SESSIONS:
@@ -176,6 +184,15 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
             continue
         row["metricas"] = _metricas(rets)
         row["_rets"] = rets
+        if c.turnover_fn is not None:
+            rot = c.turnover_fn(fechas[:fin], {s: v[:fin] for s, v in precios.items()},
+                                None if tipos is None else {s: v[:fin] for s, v in tipos.items()},
+                                a, fin)
+            if not isinstance(rot, (int, float)) or isinstance(rot, bool) or not math.isfinite(rot) or rot < 0:
+                row["avisos"].append("turnover_fn no devolvio un numero finito >= 0: sin coste de equilibrio.")
+            else:
+                row["rotacion_anual"] = rot
+                row["_rot"] = rot
         sr = _sr_diario(rets)
         if sr is not None:
             pool.append(sr)
@@ -198,6 +215,7 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
             si = annual_sharpe(comunes[name])
             row["delta_sharpe_vs_benchmark"] = None if si is None or sb is None else si - sb
             row["bate_benchmark"] = None if si is None or sb is None else si > sb
+    _costes_equilibrio(out, candidatas, viable, bench)
     cand = {k: v for k, v in comunes.items() if bench is None or k != bench.nombre}
     if len(cand) >= 2:
         out["pbo"] = pbo_cscv(cand, seed=seed)
@@ -207,7 +225,46 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
         if row["metricas"] is not None:
             row["dsr"] = deflated_sharpe(row["_rets"], pool, total)
         row.pop("_rets", None)
+        row.pop("_rot", None)
     return out
+
+
+def _costes_equilibrio(out: dict, candidatas: Sequence[Candidata], viable: dict[str, list[float]],
+                       bench: Candidata | None) -> None:
+    """Coste de equilibrio por candidata: c* = c0 + (ret_i - ret_b) / (T_i - T_b), en pb por lado.
+
+    Lineal en el coste (declarado, aproximacion): con retornos netos anuales aritmeticos y rotacion
+    anual, el neto de i empata al del benchmark cuando el coste por lado sube de c0 a c*. None cuando
+    no hay benchmark viable, la candidata no declara rotacion, o su rotacion no supera a la del
+    benchmark (la ventaja no depende del coste: c* no es finito).
+    """
+    if bench is None or bench.nombre not in viable:
+        for row in out["candidatas"]:
+            if row["metricas"] is not None:
+                row["avisos"].append("Sin benchmark viable: coste de equilibrio no calculable.")
+        return
+    rb = sum(viable[bench.nombre]) / len(viable[bench.nombre]) * TRADING_DAYS
+    filas = {row["nombre"]: row for row in out["candidatas"]}
+    tb = filas[bench.nombre].get("_rot")
+    por_nombre = {c.nombre: c for c in candidatas}
+    for nombre, rets in viable.items():
+        if nombre == bench.nombre:
+            continue
+        row = filas[nombre]
+        ti = row.get("_rot")
+        if tb is None:
+            row["avisos"].append("El benchmark no declara rotacion: coste de equilibrio no calculable.")
+            continue
+        if ti is None:
+            row["avisos"].append("Sin rotacion declarada: coste de equilibrio no calculable.")
+            continue
+        if ti <= tb + 1e-12:
+            row["avisos"].append(
+                "La rotacion no supera a la del benchmark: no hay coste de equilibrio finito.")
+            continue
+        ri = sum(rets) / len(rets) * TRADING_DAYS
+        c0 = por_nombre[nombre].coste_lado
+        row["coste_equilibrio_bp_lado"] = (c0 + (ri - rb) / (ti - tb)) * 10000
 
 
 def evaluar_holdout(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None = None, *,

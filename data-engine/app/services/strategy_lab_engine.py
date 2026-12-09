@@ -275,6 +275,12 @@ def run_strategy(template: str, params: Mapping[str, object], prices: Prices, be
     bench = _benchmark_equity(calendar, benchmark, start)
     if bench is None:
         avisos.append("Sin precio del benchmark en la fecha de inicio: comparación no disponible.")
+    rotacion = sum(t for _, t in net["trades"]) / years
+    equilibrio, aviso_eq = _coste_equilibrio(_metrics(calendar, gross["equity"], start),
+                                             _metrics(calendar[start:], bench, 0) if bench else None,
+                                             rotacion)
+    if aviso_eq:
+        avisos.append(aviso_eq)
     return _round({
         "plantilla": template,
         "parametros": dict(params),
@@ -287,7 +293,8 @@ def run_strategy(template: str, params: Mapping[str, object], prices: Prices, be
         "benchmark": _metrics(calendar[start:], bench, 0) if bench else None,
         "costes_totales": net["costs"],
         "operaciones": len(net["trades"]),
-        "rotacion_anual": sum(t for _, t in net["trades"]) / years,
+        "rotacion_anual": rotacion,
+        "coste_equilibrio_bp_lado": equilibrio,
         "inferencia_sharpe": sharpe_inference(returns, frequency="daily", periods_per_year=TRADING_DAYS,
                                               risk_free_per_period=0.0, trials=None),
         "eventos": net["events"],
@@ -295,10 +302,27 @@ def run_strategy(template: str, params: Mapping[str, object], prices: Prices, be
     })
 
 
+def _coste_equilibrio(bruto: dict, benchmark: dict | None, rotacion_anual: float
+                      ) -> tuple[float | None, str | None]:
+    """Coste por lado (bp) al que el neto anual empataria al benchmark, con aproximacion lineal en el
+    coste sobre el turnover real (el compounding es de segundo orden). El benchmark es comprar y
+    mantener: sin turnover ni coste. None cuando no esta definido."""
+    if benchmark is None or benchmark.get("cagr") is None or bruto.get("cagr") is None:
+        return None, None  # la comparacion ya avisa por si misma
+    if rotacion_anual <= 1e-12:
+        return None, "Sin rotación: el coste de equilibrio no está definido (la estrategia apenas opera)."
+    if bruto["cagr"] <= benchmark["cagr"]:
+        return None, ("El bruto ya queda por debajo del benchmark: no hay coste de equilibrio positivo; "
+                      "la ventaja no existe antes de costes.")
+    return 10000 * (bruto["cagr"] - benchmark["cagr"]) / rotacion_anual, (
+        "Coste de equilibrio: aproximación lineal sobre el turnover real; a mayor coste por lado que "
+        "ese valor, el neto cae por debajo del benchmark.")
+
+
 def _empty(template: str, params: Mapping[str, object], costs: CostAssumptions, avisos: list[str]) -> dict:
     return {"plantilla": template, "parametros": dict(params),
             "supuestos": {"etiqueta": ASSUMPTION_LABEL, "comision_bps": costs.commission_bps,
                           "slippage_bps": costs.slippage_bps, "version": costs.version},
             "inicio": None, "fin": None, "bruto": None, "neto": None, "benchmark": None,
-            "costes_totales": None, "operaciones": 0, "rotacion_anual": None, "inferencia_sharpe": None,
-            "eventos": [], "avisos": avisos}
+            "costes_totales": None, "operaciones": 0, "rotacion_anual": None, "coste_equilibrio_bp_lado": None,
+            "inferencia_sharpe": None, "eventos": [], "avisos": avisos}

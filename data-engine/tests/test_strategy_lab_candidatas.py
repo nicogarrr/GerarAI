@@ -535,3 +535,115 @@ class TestDeclaracionesA2:
         assert c.AVISO_SELECCION_PREVIA.format(n=86) in filas["hmp04_erc_filtro12m"]["avisos"]
         assert c.AVISO_SELECCION_PREVIA.format(n=213) in filas["hmp09_erc_filtro12m_vol10"]["avisos"]
         assert filas["benchmark_spy_vol10"]["avisos"] == [c.AVISO_SUPERVIVENCIA]
+
+
+class TestTurnoverAnual:
+    """Rotacion anualizada: suma del turnover de rebalanceos ejecutados en [a, b) * 252 / (b - a)."""
+
+    def test_frontera_ejecucion_en_dia_a(self):
+        # Cierre de mes en a-1: el rebalanceo se ejecuta en t = a y su turnover cuenta.
+        fechas = fechas_desde(dt.date(2019, 12, 31), 400)  # 31 ene 2020 = indice 31
+        precios = panel_constante(("S0",), 400)
+        a = 32
+        rot = c._turnover_anual(fechas, precios, None, a, 400, ("S0",),
+                                lambda p, tp, m: [1.0], 0.001, 0.005, 30)
+        assert rot == pytest.approx(1.0 * 252 / (400 - a), rel=1e-12)
+
+    def test_sin_rebalanceos_rotacion_cero(self):
+        fechas = fechas_desde(dt.date(2019, 12, 31), 400)
+        precios = panel_constante(("S0",), 400)
+        rot = c._turnover_anual(fechas, precios, None, 32, 400, ("S0",),
+                                lambda p, tp, m: [0.0], 0.001, 0.005, 30)
+        assert rot == 0.0
+
+    def test_tbill_mueve_el_turnover_medido(self):
+        # Pesos 0,5 constantes: la caja crece al T-bill y el rebalanceo de febrero recompra.
+        fechas = fechas_desde(dt.date(2020, 1, 15), 60)  # cierres: 31 ene (16), 29 feb (45)
+        precios = panel_constante(("S0",), 60)
+        tipos = {"TBILL": [0.02] * 60}
+        a, b = 17, 60
+        rot = c._turnover_anual(fechas, precios, tipos, a, b, ("S0",),
+                                lambda p, tp, m: [0.5], 0.001, 0.005, 1)
+        r = 0.02 / 252
+        t2 = 0.5 - 1.0 / (1.0 + (1.0 + r) ** 29)  # drift de la caja entre ejecuciones
+        esperado = (0.5 + t2) * 252 / (b - a)
+        assert rot == pytest.approx(esperado, rel=1e-9)
+        # Con tipos None la caja no crece: el segundo rebalanceo no tiene turnover.
+        rot_sin = c._turnover_anual(fechas, precios, None, a, b, ("S0",),
+                                    lambda p, tp, m: [0.5], 0.001, 0.005, 1)
+        assert rot_sin == pytest.approx(0.5 * 252 / (b - a), rel=1e-9)
+
+    def test_hmp04_panel_plano_todo_a_caja(self):
+        # Con precios planos y T-bill 0,02 ningun activo bate al T-bill: pesos 0, turnover 0.
+        n = 600
+        fechas = fechas_desde(dt.date(2020, 1, 1), n)
+        precios = panel_constante(c.ETFS_8, n)
+        tipos = {"TBILL": [0.02] * n}
+        cand = c.hmp04_erc_filtro12m()
+        assert cand.turnover_fn(fechas, precios, tipos, cand.warmup, 500) == 0.0
+        assert cand.coste_lado == 0.001
+
+    def test_benchmark_despliegue_inicial_exacto(self):
+        # SPY plano: k = 1, un unico rebalanceo con turnover 1 (desde caja) y despues 0.
+        n = 600
+        fechas = fechas_desde(dt.date(2020, 1, 1), n)
+        precios = panel_constante(("SPY",), n)
+        tipos = {"TBILL": [0.02] * n}
+        bench = c.benchmark_spy_vol10()
+        rot = bench.turnover_fn(fechas, precios, tipos, bench.warmup, 500)
+        assert rot == pytest.approx(1.0 * 252 / (500 - bench.warmup), rel=1e-12)
+
+    def test_lote_expone_rotacion_y_equilibrio(self):
+        n = 600
+        fechas = fechas_desde(dt.date(2020, 1, 1), n)
+        precios = panel_constante(c.ETFS_8, n)
+        tipos = {"TBILL": [0.02] * n}
+        res = run_lote([c.hmp04_erc_filtro12m(), c.hmp09_erc_filtro12m_vol10(),
+                        c.benchmark_spy_vol10()],
+                       fechas, precios, tipos, holdout=100)
+        filas = {r["nombre"]: r for r in res["candidatas"]}
+        assert filas["hmp04_erc_filtro12m"]["rotacion_anual"] == 0.0
+        assert filas["hmp09_erc_filtro12m_vol10"]["rotacion_anual"] == 0.0
+        assert filas["hmp09_erc_filtro12m_vol10"]["coste_equilibrio_bp_lado"] is None
+        assert filas["benchmark_spy_vol10"]["rotacion_anual"] == pytest.approx(
+            1.0 * 252 / (500 - 127), rel=1e-9)
+        # Rotacion de hmp04 (0) no supera a la del benchmark: equilibrio no finito.
+        assert filas["hmp04_erc_filtro12m"]["coste_equilibrio_bp_lado"] is None
+        assert ("La rotacion no supera a la del benchmark: no hay coste de equilibrio finito."
+                in filas["hmp04_erc_filtro12m"]["avisos"])
+
+
+class TestTurnoverFactoriasTipos:
+    """El turnover_fn de cada factoria pasa los tipos al motor (mutantes tipos=None)."""
+
+    def _panel_dos_tendencias(self, n):
+        precios = panel_constante(c.ETFS_8, n)
+        tendencia = [100.0 * 1.001 ** i for i in range(n)]
+        precios["SPY"] = list(tendencia)
+        precios["EFA"] = list(tendencia)
+        return precios
+
+    @pytest.mark.parametrize("factoria", [c.hmp04_erc_filtro12m, c.hmp09_erc_filtro12m_vol10])
+    def test_tbill_cambia_rotacion(self, factoria):
+        n = 400
+        fechas = fechas_desde(dt.date(2020, 1, 1), n)
+        precios = self._panel_dos_tendencias(n)
+        cand = factoria()
+        con = cand.turnover_fn(fechas, precios, {"TBILL": [0.10] * n}, cand.warmup, n)
+        sin = cand.turnover_fn(fechas, precios, None, cand.warmup, n)
+        assert con != sin
+
+    def test_tbill_cambia_rotacion_benchmark(self):
+        n = 400
+        fechas = fechas_desde(dt.date(2020, 1, 1), n)
+        precios = {"SPY": pat("SPY", n, 0.02, -0.02)}
+        bench = c.benchmark_spy_vol10()
+        con = bench.turnover_fn(fechas, precios, {"TBILL": [0.10] * n}, bench.warmup, n)
+        sin = bench.turnover_fn(fechas, precios, None, bench.warmup, n)
+        assert con != sin
+
+    @pytest.mark.parametrize("factoria", [c.hmp04_erc_filtro12m, c.hmp09_erc_filtro12m_vol10,
+                                          c.benchmark_spy_vol10])
+    def test_coste_lado_editable_llega_a_la_candidata(self, factoria):
+        assert factoria(coste=0.003).coste_lado == 0.003
+        assert factoria().coste_lado == 0.001

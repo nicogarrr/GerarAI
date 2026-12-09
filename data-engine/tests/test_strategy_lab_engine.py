@@ -373,6 +373,61 @@ class TestMetricasBorde:
         assert eng._benchmark_equity(cal, [(cal[0], 10.0), (cal[4], "x")], 0) == pytest.approx([1.0] * 5)
 
 
+class TestCosteEquilibrio:
+    def test_formula_exacta_unitaria(self):
+        bruto = {"cagr": 0.12}
+        bench = {"cagr": 0.04}
+        valor, aviso = eng._coste_equilibrio(bruto, bench, 2.0)
+        assert valor == pytest.approx(10000 * 0.08 / 2.0)  # 400 bp por lado
+        assert "aproximación lineal" in aviso
+
+    def test_none_sin_benchmark_o_sin_cagr(self):
+        assert eng._coste_equilibrio({"cagr": 0.1}, None, 1.0) == (None, None)
+        assert eng._coste_equilibrio({"cagr": None}, {"cagr": 0.05}, 1.0) == (None, None)
+        assert eng._coste_equilibrio({"cagr": 0.1}, {"cagr": None}, 1.0) == (None, None)
+
+    def test_none_sin_rotacion_con_aviso_exacto(self):
+        valor, aviso = eng._coste_equilibrio({"cagr": 0.1}, {"cagr": 0.05}, 0.0)
+        assert valor is None
+        assert aviso == "Sin rotación: el coste de equilibrio no está definido (la estrategia apenas opera)."
+
+    def test_none_si_el_bruto_ya_pierde(self):
+        valor, aviso = eng._coste_equilibrio({"cagr": 0.03}, {"cagr": 0.05}, 1.0)
+        assert valor is None
+        assert aviso.startswith("El bruto ya queda por debajo del benchmark")
+        assert eng._coste_equilibrio({"cagr": 0.05}, {"cagr": 0.05}, 1.0)[0] is None  # empate: sin ventaja
+
+    def test_end_to_end_valor_y_propiedad(self):
+        # A sube 0,01 %/dia, B plano, rebalanceo mensual 50/50; benchmark plano. Ventaja bruta
+        # pequena: el equilibrio cae en el rango realista de bp, donde la aproximacion lineal es fina.
+        n = 260
+        cal = days(n)
+        px = {"A": series([100.0 * 1.0001 ** i for i in range(n)]), "B": series([50.0] * n)}
+        out = eng.run_strategy("rebalance", {"frequency": "mensual"}, px, px["B"])
+        # Los campos de salida van redondeados a 6 decimales: la recombinacion pierde precision
+        esperado = 10000 * (out["bruto"]["cagr"] - out["benchmark"]["cagr"]) / out["rotacion_anual"]
+        assert out["coste_equilibrio_bp_lado"] == pytest.approx(esperado, rel=1e-4)
+        r_star = out["coste_equilibrio_bp_lado"]
+        assert r_star > 0
+        # Propiedad de cierre: al coste de equilibrio el neto empata al benchmark (2o orden, compounding)
+        mitad = r_star / 2
+        out_eq = eng.run_strategy("rebalance", {"frequency": "mensual"}, px, px["B"],
+                                  CostAssumptions(mitad, mitad))
+        assert out_eq["neto"]["cagr"] == pytest.approx(out["benchmark"]["cagr"], abs=2e-3)
+        # A un 10 % menos de coste gana al benchmark; a un 10 % mas, pierde
+        for factor, gana in ((0.9, True), (1.1, False)):
+            c = r_star * factor / 2
+            out_f = eng.run_strategy("rebalance", {"frequency": "mensual"}, px, px["B"],
+                                     CostAssumptions(c, c))
+            assert (out_f["neto"]["cagr"] > out["benchmark"]["cagr"]) == gana
+
+    def test_aviso_en_salida_cuando_no_hay_equilibrio(self):
+        n = 70
+        px = {"A": series([10.0] * n)}
+        out = eng.run_strategy("rebalance", {"frequency": "mensual"}, px, px["A"])
+        assert out["avisos"][-1].startswith("El bruto ya queda por debajo del benchmark")
+
+
 class TestSalidaExacta:
     def test_resultado_vacio_completo(self):
         px = {"A": series([100 + i for i in range(100)])}
@@ -382,7 +437,8 @@ class TestSalidaExacta:
             "supuestos": {"etiqueta": "supuesto", "comision_bps": 2, "slippage_bps": 3,
                           "version": "supuesto-v1|comision_bps=2|slippage_bps=3"},
             "inicio": None, "fin": None, "bruto": None, "neto": None, "benchmark": None,
-            "costes_totales": None, "operaciones": 0, "rotacion_anual": None, "inferencia_sharpe": None,
+            "costes_totales": None, "operaciones": 0, "rotacion_anual": None,
+            "coste_equilibrio_bp_lado": None, "inferencia_sharpe": None,
             "eventos": [],
             "avisos": out["avisos"],
         }
@@ -492,7 +548,10 @@ class TestRunStrategyExacto:
         assert out["benchmark"]["sesiones"] == out["neto"]["sesiones"]
         assert out["benchmark"]["retorno_total"] == 0.0
         assert out["eventos"] == []
-        assert out["avisos"] == AVISOS
+        assert out["coste_equilibrio_bp_lado"] is None  # bruto = benchmark = 0: sin ventaja que medir
+        assert out["avisos"] == AVISOS + [
+            "El bruto ya queda por debajo del benchmark: no hay coste de equilibrio positivo; "
+            "la ventaja no existe antes de costes."]
 
     def test_aviso_de_benchmark_exacto(self):
         px = {"A": series([10.0 + i for i in range(70)])}
@@ -567,3 +626,40 @@ class TestAuditoriaA3:
         wiggle = [1.0, 1.001, 1.0, 1.001, 1.0]
         out = eng._metrics(days(5), wiggle, 0)
         assert out["volatilidad_anual"] is not None and out["sharpe_anual"] is not None
+
+class TestCosteEquilibrioCierreMutantes:
+    def test_frontera_rotacion_exactamente_epsilon(self):
+        from app.services.strategy_lab_engine import _coste_equilibrio
+        valor, aviso = _coste_equilibrio({"cagr": 0.10}, {"cagr": 0.05}, 1e-12)
+        assert valor is None
+        assert aviso == ("Sin rotación: el coste de equilibrio no está definido "
+                         "(la estrategia apenas opera).")
+        # Justo por encima de la frontera si hay valor.
+        valor2, _ = _coste_equilibrio({"cagr": 0.10}, {"cagr": 0.05}, 1e-12 + 1e-13)
+        assert valor2 is not None
+
+    def test_aviso_aproximacion_lineal_texto_exacto(self):
+        from app.services.strategy_lab_engine import _coste_equilibrio
+        valor, aviso = _coste_equilibrio({"cagr": 0.12}, {"cagr": 0.05}, 2.0)
+        assert valor == pytest.approx(350.0)
+        assert aviso == ("Coste de equilibrio: aproximación lineal sobre el turnover real; a mayor "
+                         "coste por lado que ese valor, el neto cae por debajo del benchmark.")
+
+    def test_metricas_benchmark_desde_el_inicio(self):
+        # Benchmark con tendencia: las metricas usan la curva completa desde el indice 0.
+        n = 260
+        px = {"A": series([100.0 * 1.002 ** i for i in range(n)]),
+              "B": series([50.0 * 1.001 ** i for i in range(n)])}
+        out = eng.run_strategy("rebalance", {"frequency": "mensual"}, px, px["B"],
+                               CostAssumptions(5.0, 5.0))
+        i0 = (date.fromisoformat(out["inicio"]) - D0).days
+        assert out["benchmark"]["retorno_total"] == pytest.approx(1.001 ** (n - 1 - i0) - 1,
+                                                                  rel=1e-6)
+        fin = date.fromisoformat(out["fin"])
+        years = (fin - date.fromisoformat(out["inicio"])).days / 365.25
+        assert out["benchmark"]["cagr"] == pytest.approx(
+            (1.001 ** (n - 1 - i0)) ** (1 / years) - 1, rel=1e-6)
+        # El coste de equilibrio usa las metricas del benchmark desde el indice 0 de su curva.
+        cagr_b = (1.001 ** (n - 1 - i0)) ** (1 / years) - 1
+        esperado_eq = 10000 * (out["bruto"]["cagr"] - cagr_b) / out["rotacion_anual"]
+        assert out["coste_equilibrio_bp_lado"] == pytest.approx(esperado_eq, rel=1e-4)

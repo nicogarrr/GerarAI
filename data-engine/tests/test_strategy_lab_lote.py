@@ -70,6 +70,11 @@ class TestValidacion:
         ({"funcion": None}, "^funcion debe ser callable$"),
         ({"n_pruebas": 0}, "^n_pruebas debe ser un entero >= 1$"), ({"n_pruebas": 1.5}, "^n_pruebas debe ser un entero >= 1$"), ({"n_pruebas": True}, "^n_pruebas debe ser un entero >= 1$"),
         ({"warmup": -1}, "^warmup debe ser un entero >= 0$"), ({"warmup": 0.5}, "^warmup debe ser un entero >= 0$"), ({"warmup": True}, "^warmup debe ser un entero >= 0$"),
+        ({"turnover_fn": 3}, "^turnover_fn debe ser callable o None$"),
+        ({"coste_lado": -0.1}, "^coste_lado debe ser un numero finito >= 0$"),
+        ({"coste_lado": True}, "^coste_lado debe ser un numero finito >= 0$"),
+        ({"coste_lado": float("nan")}, "^coste_lado debe ser un numero finito >= 0$"),
+        ({"coste_lado": "x"}, "^coste_lado debe ser un numero finito >= 0$"),
     ])
     def test_candidata(self, kw, msg):
         args = {"nombre": "x", "funcion": f_precio("S0"), **kw}
@@ -296,7 +301,8 @@ class TestFronterasYContrato:
                             "candidatas", "pbo", "avisos"}
         assert set(out["candidatas"][0]) == {"nombre", "es_benchmark", "n_pruebas", "warmup", "estado",
                                              "metricas", "dsr", "delta_sharpe_vs_benchmark",
-                                             "bate_benchmark", "avisos"}
+                                             "bate_benchmark", "avisos", "rotacion_anual",
+                                             "coste_equilibrio_bp_lado"}
         assert out["avisos"][0] == "Resultado historico: no es una prediccion ni un consejo de inversion."
         h = l.evaluar_holdout(l.Candidata("mom", f_precio("S0")), FECHAS, PRECIOS)
         assert set(h) == {"metodo", "estado", "nombre", "metricas", "avisos"}
@@ -456,3 +462,197 @@ class TestHoldoutParametrico:
         c = [l.Candidata("p", f_precio("S0"), warmup=1)]
         assert l.run_lote(c, FECHAS, PRECIOS, holdout=200)["fin_exploracion"] == N - 200
         assert l.run_lote(c, FECHAS, PRECIOS)["fin_exploracion"] == N - 504
+
+
+def f_const(r):
+    def f(fechas, precios, tipos, a, b):
+        return [r] * (b - a)
+    return f
+
+
+def t_const(x):
+    def tf(fechas, precios, tipos, a, b):
+        return x
+    return tf
+
+
+class TestCosteEquilibrioLote:
+    """c* = c0 + (ret_i - ret_b) / (T_i - T_b), en pb por lado (lineal en el coste, declarado)."""
+
+    def test_valor_exacto(self):
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(1.0)),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_const(4.0), coste_lado=0.001)]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        filas = {r["nombre"]: r for r in out["candidatas"]}
+        ri, rb = 0.001 * 252, 0.0002 * 252
+        esperado = (0.001 + (ri - rb) / (4.0 - 1.0)) * 10000
+        assert filas["cand"]["coste_equilibrio_bp_lado"] == pytest.approx(esperado, rel=1e-9)
+        assert filas["cand"]["rotacion_anual"] == 4.0
+        assert filas["bench"]["rotacion_anual"] == 1.0
+        assert filas["bench"]["coste_equilibrio_bp_lado"] is None
+        assert filas["cand"]["avisos"] == []
+
+    def test_coste_lado_editable_entra_en_la_formula(self):
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(1.0)),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_const(4.0), coste_lado=0.002)]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        ri, rb = 0.001 * 252, 0.0002 * 252
+        assert fila["coste_equilibrio_bp_lado"] == pytest.approx(
+            (0.002 + (ri - rb) / 3.0) * 10000, rel=1e-9)
+
+    def test_sin_turnover_declarado(self):
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(1.0)),
+                 l.Candidata("cand", f_const(0.001))]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        assert fila["rotacion_anual"] is None
+        assert fila["coste_equilibrio_bp_lado"] is None
+        assert fila["avisos"] == ["Sin rotacion declarada: coste de equilibrio no calculable."]
+
+    def test_rotacion_no_supera_benchmark(self):
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(4.0)),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_const(4.0))]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        assert fila["coste_equilibrio_bp_lado"] is None
+        assert fila["avisos"] == [
+            "La rotacion no supera a la del benchmark: no hay coste de equilibrio finito."]
+
+    def test_sin_benchmark(self):
+        out = l.run_lote([l.Candidata("cand", f_const(0.001), turnover_fn=t_const(4.0))],
+                         FECHAS, PRECIOS)
+        fila = out["candidatas"][0]
+        assert fila["coste_equilibrio_bp_lado"] is None
+        assert "Sin benchmark viable: coste de equilibrio no calculable." in fila["avisos"]
+
+    def test_benchmark_sin_rotacion(self):
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_const(4.0))]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        assert fila["coste_equilibrio_bp_lado"] is None
+        assert fila["avisos"] == [
+            "El benchmark no declara rotacion: coste de equilibrio no calculable."]
+
+    def test_turnover_invalido(self):
+        def t_mal(fechas, precios, tipos, a, b):
+            return float("nan")
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(1.0)),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_mal)]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        assert fila["rotacion_anual"] is None
+        assert fila["coste_equilibrio_bp_lado"] is None
+        assert fila["avisos"] == [
+            "turnover_fn no devolvio un numero finito >= 0: sin coste de equilibrio.",
+            "Sin rotacion declarada: coste de equilibrio no calculable."]
+
+
+class TestCosteEquilibrioLoteExtra:
+    def test_candidata_fronteras_validas(self):
+        # coste_lado = 0 es valido (frontera); turnover_fn None es valido.
+        l.run_lote([l.Candidata("x", f_precio("S0"), coste_lado=0.0)], FECHAS, PRECIOS)
+
+    def test_turnover_fn_recibe_datos_truncados(self):
+        vistos = {}
+        def tf(fechas, precios, tipos, a, b):
+            vistos.update(n=len(fechas), a=a, b=b,
+                          np=len(precios["S0"]), nt=len(tipos["TBILL"]))
+            return 4.0
+        tipos = {"TBILL": [0.02] * N}
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, warmup=2,
+                             turnover_fn=t_const(1.0)),
+                 l.Candidata("cand", f_const(0.001), warmup=7, turnover_fn=tf)]
+        l.run_lote(cands, FECHAS, PRECIOS, tipos)
+        assert vistos == {"n": FIN, "a": 7, "b": FIN, "np": FIN, "nt": FIN}
+
+    def test_turnover_bool_es_invalido(self):
+        def t_bool(fechas, precios, tipos, a, b):
+            return True
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(1.0)),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_bool)]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        assert fila["rotacion_anual"] is None
+        assert fila["avisos"] == [
+            "turnover_fn no devolvio un numero finito >= 0: sin coste de equilibrio.",
+            "Sin rotacion declarada: coste de equilibrio no calculable."]
+
+    def test_turnover_cero_es_valido(self):
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(1.0)),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_const(0.0))]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        assert fila["rotacion_anual"] == 0.0
+        assert fila["avisos"] == [
+            "La rotacion no supera a la del benchmark: no hay coste de equilibrio finito."]
+
+    def test_continue_no_break_con_varias_candidatas(self):
+        # La primera candidata no declara rotacion; la segunda aun asi obtiene su c*.
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(1.0)),
+                 l.Candidata("cand1", f_const(0.001)),
+                 l.Candidata("cand2", f_const(0.001), turnover_fn=t_const(4.0), coste_lado=0.001)]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        filas = {r["nombre"]: r for r in out["candidatas"]}
+        assert filas["cand1"]["coste_equilibrio_bp_lado"] is None
+        ri, rb = 0.001 * 252, 0.0002 * 252
+        assert filas["cand2"]["coste_equilibrio_bp_lado"] == pytest.approx(
+            (0.001 + (ri - rb) / 3.0) * 10000, rel=1e-9)
+
+    def test_frontera_rotacion_igual_a_benchmark(self):
+        # ti == tb + 1e-12 exactamente: no supera (frontera del <=).
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(4.0)),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_const(4.0 + 1e-12))]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        assert fila["coste_equilibrio_bp_lado"] is None
+        assert fila["avisos"] == [
+            "La rotacion no supera a la del benchmark: no hay coste de equilibrio finito."]
+
+    def test_rotacion_apenas_superior_da_valor(self):
+        # ti = tb + 0,5: supera con claridad; se calcula c*.
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(4.0)),
+                 l.Candidata("cand", f_const(0.001), turnover_fn=t_const(4.5), coste_lado=0.001)]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        fila = {r["nombre"]: r for r in out["candidatas"]}["cand"]
+        ri, rb = 0.001 * 252, 0.0002 * 252
+        assert fila["coste_equilibrio_bp_lado"] == pytest.approx(
+            (0.001 + (ri - rb) / 0.5) * 10000, rel=1e-9)
+
+    def test_claves_exactas_con_turnover(self):
+        # Las claves privadas no se filtran al resultado.
+        out = l.run_lote([l.Candidata("bench", f_const(0.0002), es_benchmark=True,
+                                      turnover_fn=t_const(1.0)),
+                          l.Candidata("cand", f_const(0.001), turnover_fn=t_const(4.0))],
+                         FECHAS, PRECIOS)
+        for fila in out["candidatas"]:
+            assert set(fila) == {"nombre", "es_benchmark", "n_pruebas", "warmup", "estado",
+                                 "metricas", "dsr", "delta_sharpe_vs_benchmark",
+                                 "bate_benchmark", "avisos", "rotacion_anual",
+                                 "coste_equilibrio_bp_lado"}
+
+
+    def test_benchmark_sin_rotacion_con_varias_candidatas(self):
+        # continue (no break): ambas candidatas reciben el aviso.
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True),
+                 l.Candidata("cand1", f_const(0.001), turnover_fn=t_const(4.0)),
+                 l.Candidata("cand2", f_const(0.002), turnover_fn=t_const(4.0))]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        filas = {r["nombre"]: r for r in out["candidatas"]}
+        for nombre in ("cand1", "cand2"):
+            assert filas[nombre]["avisos"] == [
+                "El benchmark no declara rotacion: coste de equilibrio no calculable."]
+
+    def test_rotacion_no_supera_con_varias_candidatas(self):
+        # continue (no break): cand1 cae en la frontera y cand2 aun obtiene su c*.
+        cands = [l.Candidata("bench", f_const(0.0002), es_benchmark=True, turnover_fn=t_const(4.0)),
+                 l.Candidata("cand1", f_const(0.001), turnover_fn=t_const(4.0)),
+                 l.Candidata("cand2", f_const(0.001), turnover_fn=t_const(8.0), coste_lado=0.001)]
+        out = l.run_lote(cands, FECHAS, PRECIOS)
+        filas = {r["nombre"]: r for r in out["candidatas"]}
+        assert filas["cand1"]["avisos"] == [
+            "La rotacion no supera a la del benchmark: no hay coste de equilibrio finito."]
+        ri, rb = 0.001 * 252, 0.0002 * 252
+        assert filas["cand2"]["coste_equilibrio_bp_lado"] == pytest.approx(
+            (0.001 + (ri - rb) / 4.0) * 10000, rel=1e-9)
