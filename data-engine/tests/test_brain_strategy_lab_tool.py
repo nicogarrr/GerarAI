@@ -439,3 +439,26 @@ def test_sin_veredictos_mensaje_exacto_en_ingles(db, monkeypatch):
     monkeypatch.setattr(tool, "_english", lambda: True)
     assert _ask(db) == ("I have no saved Strategy Lab verdict yet "
                         "(gap declared; verdicts are saved when a run closes).")
+
+
+_TRACE = {"path": "strategy_lab", "provider_calls": 0, "generated": False}
+
+
+def test_respuesta_sin_veredicto_completa(db):
+    r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
+    assert r.answer == "No tengo ningún veredicto del Laboratorio guardado todavía (hueco declarado; se guardan al cerrar un run)."
+    assert (r.confidence, r.insufficient_data, r.llm_trace, r.sources) == (0.2, True, _TRACE, [])
+
+
+def test_respuesta_con_veredicto_completa(db):
+    _verdict(db, strategy_key="hmp04")
+    r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
+    assert (r.confidence, r.insufficient_data, r.llm_trace) == (0.85, False, _TRACE)
+    assert r.sources == [{"kind": "strategy_lab_verdict", "title": "Veredicto Lab hmp04", "url": "/strategy-lab"}]
+
+
+def test_varias_sin_nombre_respuesta_completa(db):
+    _verdict(db, strategy_key="a")
+    _verdict(db, strategy_key="b")
+    r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
+    assert (r.confidence, r.insufficient_data, r.llm_trace, r.sources) == (0.2, True, _TRACE, [])
