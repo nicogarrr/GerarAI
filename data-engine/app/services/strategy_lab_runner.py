@@ -29,6 +29,7 @@ from app.services.strategy_lab_candidatas import (
     hmp04_erc_filtro12m,
     hmp09_erc_filtro12m_vol10,
 )
+from app.services.strategy_lab_checks import comprobaciones
 from app.services.strategy_lab_lote import run_lote
 from app.services.strategy_lab_prereg import estado_prereg
 from app.services.strategy_lab_validation import HOLDOUT_SESSIONS
@@ -97,6 +98,7 @@ def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any],
         "pbo": lote.get("pbo"),
         "prereg": prereg,
         "auditoria": fila.get("auditoria"),
+        "comprobaciones": comprobaciones(fila, lote, prereg),
     }
     return base
 

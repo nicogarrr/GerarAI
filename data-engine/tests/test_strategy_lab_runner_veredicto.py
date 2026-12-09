@@ -30,7 +30,9 @@ def test_sin_dsr_ni_estado_declara_no_declarado():
 
 
 def test_bloque_lote_exacto():
-    assert rn._resultado_veredicto(FILA, LOTE)["lote"] == {
+    lote = rn._resultado_veredicto(FILA, LOTE)["lote"]
+    assert lote.pop("comprobaciones")["n_comprobaciones"] == 9
+    assert lote == {
         "metodo": "lote_v1", "contador_total": 7, "n_sesiones": 1500, "fin_exploracion": 996,
         "estado_candidata": "ok", "metricas": {"sharpe": 0.5}, "delta_sharpe_vs_benchmark": 0.1,
         "bate_benchmark": True, "rotacion_anual": 1.5, "coste_lado_bp": 10.0,
