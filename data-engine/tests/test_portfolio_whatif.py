@@ -26,6 +26,7 @@ from app.services.portfolio_whatif_service import (
     WhatIfError,
     WhatIfModification,
     _cache,
+    _fingerprint,
 )
 
 
@@ -203,3 +204,14 @@ def test_cache_por_fingerprint_del_payload(db):
     assert second["cached"] is True
     assert second["fingerprint"] == first["fingerprint"]
     assert second["hypothetical"] == first["hypothetical"]
+
+
+def test_fingerprint_incluye_tenant_scope():
+    # Borrar tenant_scope del fingerprint haria que la cache compartiera
+    # resultados entre tenants (fuga cross-tenant silenciosa): este test lo fija.
+    mod = WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("1"))
+    rows: list = []
+    assert _fingerprint([mod], rows, tenant_scope="tenant-a") != _fingerprint(
+        [mod], rows, tenant_scope="tenant-b"
+    )
+    assert _fingerprint([mod], rows) == _fingerprint([mod], rows, tenant_scope="")

@@ -196,9 +196,12 @@ class PortfolioWhatIfService:
                 raise WhatIfError("La cantidad debe ser positiva.")
             if mod.price is not None and mod.price <= 0:
                 raise WhatIfError("El precio debe ser positivo.")
-        rows = list(
-            db.execute(select(Position, Company).join(Company, Position.company_id == Company.id)).all()
-        )
+        rows: list[tuple[Position, Company]] = [
+            (position, company)
+            for position, company in db.execute(
+                select(Position, Company).join(Company, Position.company_id == Company.id)
+            ).all()
+        ]
         tenant_scope = str(db.info.get("tenant_id") or "")
         fingerprint = _fingerprint(mods, rows, tenant_scope=tenant_scope)
         cached = _cache.get(fingerprint)
