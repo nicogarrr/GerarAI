@@ -185,7 +185,7 @@ def test_latest_fact_wins_for_same_close(setup):
     "kw",
     [
         {"source_type": "seed"},
-        {"unit": "EUR"},
+        {"unit": "shares"},
         {"quarter": "Q1"},
         {"reported": False},
         {"period": "2025-12-31:Q4"},

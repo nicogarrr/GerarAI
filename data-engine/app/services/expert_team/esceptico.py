@@ -57,12 +57,13 @@ QUOTE_CHARS = 1500
 
 ESCEPTICO_CONTRACT = (
     'Responde SOLO con JSON: {"beliefs": [{"driver_key": str (uno del inventario), '
-    '"hace_falta_creer": str (qué tiene que pasar para que el impulsor dé lo que le atribuyen), '
+    '"hace_falta_creer": str (qué tiene que pasar cuantitativamente para que el impulsor dé lo que le atribuyen), '
     '"postura": "aceptamos|rechazamos|abierta", "motivo": str (obligatorio si rechazamos), '
-    '"dato_que_lo_cierra": str|null (obligatorio si abierta), "inputs": [str] (inputs del modelo '
-    'a los que afecta, opcional), "citations": ["ev-N"], "source_quote": str (literal, copiada de '
-    "la evidencia citada)}]}. Un juicio por impulsor; todos los que bloquean la publicación deben "
-    "tener juicio. Sin evidencia no hay juicio; no inventes cifras."
+    '"dato_que_lo_cierra": str|null (obligatorio si abierta), '
+    '"falsifiable_kill_switch": str (obligatorio: métrica y umbral numérico falsable que invalida el impulsor), '
+    '"inputs": [str] (inputs del modelo a los que afecta, opcional), "citations": ["ev-N"], '
+    '"source_quote": str (literal, copiada de la evidencia citada)}]}. Un juicio por impulsor; todos los que '
+    "bloquean la publicación deben tener juicio. Sin evidencia no hay juicio; no inventes cifras."
 )
 
 ExtraSource = Callable[[RunContext, Sequence[str]], Any]
@@ -77,6 +78,7 @@ class DriverBelief:
     posture: str
     reason: str = ""
     closing_data: str | None = None
+    falsifiable_kill_switch: str | None = None
     inputs: tuple[str, ...] = ()
     source_url: str | None = None
     source_quote: str | None = None
@@ -89,6 +91,7 @@ class DriverBelief:
             "postura": self.posture,
             "motivo": self.reason,
             "dato_que_lo_cierra": self.closing_data,
+            "falsifiable_kill_switch": self.falsifiable_kill_switch,
             "inputs": list(self.inputs),
             "fuente": self.source_url,
             "cita": self.source_quote,
@@ -301,6 +304,7 @@ def parse_beliefs(
         posture = str(raw.get("postura") or "").strip()
         reason = _text(raw.get("motivo"))
         closing = _text(raw.get("dato_que_lo_cierra")) or None
+        kill_switch = _text(raw.get("falsifiable_kill_switch")) or None
         if not must:
             problems.append(f"{label}: falta «qué hace falta creer»")
         if posture not in POSTURES:
@@ -309,6 +313,8 @@ def parse_beliefs(
             problems.append(f"{label}: rechazar exige motivo")
         if posture == "abierta" and not closing:
             problems.append(f"{label}: una postura abierta exige el dato que la cierra")
+        if not kill_switch:
+            problems.append(f"{label}: falta «falsifiable_kill_switch»")
         citations = [c for c in raw.get("citations") or () if isinstance(c, str)]
         cited = [ledger.get(c) for c in citations]
         cited = [e for e in cited if e is not None and e.expert == expert]
@@ -329,6 +335,7 @@ def parse_beliefs(
                 posture=posture,
                 reason=reason,
                 closing_data=closing,
+                falsifiable_kill_switch=kill_switch,
                 inputs=inputs,
                 source_url=urls[0] if urls else None,
                 source_quote=str(raw.get("source_quote") or "").strip() or None,
@@ -371,6 +378,121 @@ def labels_for_reconciliation(beliefs: Sequence[DriverBelief]) -> dict[str, Step
 # ---------------------------------------------------------------------------
 
 
+def _load_skeptic_context(
+    db: Session,
+    company: Company,
+    *,
+    tenant_id: int | None,
+    valuation_scenarios: Mapping[str, Any] | None = None,
+    implied_growth: float | None = None,
+    moat_durability: Mapping[str, Any] | None = None,
+    margin_trend: Mapping[str, Any] | None = None,
+    non_recurring: Mapping[str, Any] | None = None,
+    qa_pushback: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Recoge contexto cuantitativo y cualitativo adicional para el escéptico (fail-safe)."""
+    from datetime import date
+
+    extra: dict[str, Any] = {}
+    today = date.today()
+    if valuation_scenarios is not None:
+        extra["valuation_scenarios"] = dict(valuation_scenarios)
+    if implied_growth is not None:
+        extra["implied_growth"] = float(implied_growth)
+    if (valuation_scenarios is None or implied_growth is None) and hasattr(db, "scalars"):
+        try:
+            from app.services.expert_team.thesis_v2 import implied_growth as _calc_ig
+            from app.services.shareholder_irr_service import value_company
+            from app.valuation import shareholder_irr as engine
+
+            val = value_company(db, company, today=today)
+            if val.get("status") == "ok" and val.get("scenarios"):
+                if valuation_scenarios is None:
+                    extra["valuation_scenarios"] = {
+                        k: {
+                            "label": s.get("label"),
+                            "drivers": s.get("drivers"),
+                            "irr_5": ((s.get("horizons") or {}).get("5") or {}).get("irr"),
+                            "irr_10": ((s.get("horizons") or {}).get("10") or {}).get("irr"),
+                        }
+                        for k, s in (val.get("scenarios") or {}).items()
+                        if isinstance(s, Mapping)
+                    }
+                if implied_growth is None and val.get("discount_rate") and val.get("starting_point"):
+                    sp = engine.StartingPoint(
+                        **{k: val["starting_point"][k] for k in engine.StartingPoint.__dataclass_fields__}
+                    )
+                    d = engine.Drivers(**val["scenarios"]["base"]["drivers"])
+                    ig = _calc_ig(sp, d, float(val["discount_rate"]))
+                    if ig is not None:
+                        extra["implied_growth"] = float(ig)
+        except Exception:  # noqa: BLE001
+            pass
+
+    if moat_durability is not None:
+        extra["moat_durability"] = dict(moat_durability)
+    elif hasattr(db, "scalars"):
+        try:
+            from app.services.moat_durability_service import MoatDurabilityService
+
+            dur = MoatDurabilityService().durability(db, company)
+            cats = [
+                {
+                    "moat_type": c.get("moat_type"),
+                    "trend": c.get("trend"),
+                    "persistence": c.get("persistence"),
+                    "risks": [
+                        r.get("summary")
+                        for cl in (c.get("claims") or [])
+                        for r in (cl.get("risks") or [])[:2]
+                    ][:4],
+                }
+                for c in (dur.get("categories") or [])
+            ]
+            if cats:
+                extra["moat_durability"] = {"categories": cats}
+        except Exception:  # noqa: BLE001
+            pass
+
+    if margin_trend is not None:
+        extra["margin_trend"] = dict(margin_trend)
+    elif hasattr(db, "scalars"):
+        try:
+            from app.services.margin_trend_service import build_margin_trend
+
+            mt = build_margin_trend(db, company, today=today)
+            if mt.get("status") == "DERIVADO" and mt.get("series"):
+                extra["margin_trend"] = {"unit": mt.get("unit"), "series": list(mt["series"])[:3]}
+        except Exception:  # noqa: BLE001
+            pass
+
+    if non_recurring is not None:
+        extra["non_recurring"] = dict(non_recurring)
+    elif hasattr(db, "scalars"):
+        try:
+            from app.services.non_recurring_service import build_non_recurring
+
+            nr = build_non_recurring(db, company, today=today)
+            if nr.get("status") == "OFICIAL" and nr.get("items"):
+                extra["non_recurring"] = {"items": list(nr["items"])[:6]}
+        except Exception:  # noqa: BLE001
+            pass
+
+    if qa_pushback is not None:
+        if qa_pushback:
+            extra["qa_pushback"] = list(qa_pushback)
+    elif hasattr(db, "scalars"):
+        try:
+            from app.services.expert_team.thesis_v2 import _load_transcripts
+
+            tr = _load_transcripts(db, company, tenant_id)
+            if tr and tr.get("qa_pushback"):
+                extra["qa_pushback"] = tr["qa_pushback"]
+        except Exception:  # noqa: BLE001
+            pass
+    return extra
+
+
 async def run_esceptico(
     db: Session,
     *,
@@ -379,6 +501,12 @@ async def run_esceptico(
     market_cap_usd: float | Decimal | None = None,
     extra_sources: Sequence[ExtraSource] = (),
     consensus_reconciliation: Mapping[str, Any] | None = None,
+    valuation_scenarios: Mapping[str, Any] | None = None,
+    implied_growth: float | None = None,
+    moat_durability: Mapping[str, Any] | None = None,
+    margin_trend: Mapping[str, Any] | None = None,
+    non_recurring: Mapping[str, Any] | None = None,
+    qa_pushback: Sequence[Mapping[str, Any]] | None = None,
     spec: ExpertSpec | None = None,
     tools: Mapping[str, ToolSpec] | None = None,
     enabled: bool | None = None,
@@ -427,8 +555,23 @@ async def run_esceptico(
         "publication_check": check.as_dict(),
         "evidence": evidence,
     }
+    if market_cap_usd is not None:
+        payload["market_cap_usd"] = float(market_cap_usd)
     if consensus_reconciliation:
         payload["consensus_reconciliation"] = dict(consensus_reconciliation)
+    payload.update(
+        _load_skeptic_context(
+            db,
+            company,
+            tenant_id=ctx.tenant_id,
+            valuation_scenarios=valuation_scenarios,
+            implied_growth=implied_growth,
+            moat_durability=moat_durability,
+            margin_trend=margin_trend,
+            non_recurring=non_recurring,
+            qa_pushback=qa_pushback,
+        )
+    )
     system = f"{prompt.text}\n\n{ESCEPTICO_CONTRACT}"
     beliefs: list[DriverBelief] = []
     for _ in range(MAX_ATTEMPTS):

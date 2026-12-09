@@ -44,6 +44,27 @@ def _jsonable(value: Any) -> Any:
     return str(value)
 
 
+def _serialize_labels(raw: Any) -> dict[str, dict[str, str]]:
+    """Convierte las etiquetas de conciliación del escéptico (``StepLabel`` o dict) a JSON estable."""
+    if not isinstance(raw, Mapping):
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    for key, val in raw.items():
+        if hasattr(val, "label"):
+            out[str(key)] = {
+                "label": str(getattr(val, "label", "") or ""),
+                "reason": str(getattr(val, "reason", "") or ""),
+            }
+        elif isinstance(val, Mapping):
+            out[str(key)] = {
+                "label": str(val.get("label") or ""),
+                "reason": str(val.get("reason") or ""),
+            }
+        else:
+            out[str(key)] = {"label": str(val), "reason": ""}
+    return out
+
+
 def store_pipeline(db: Session, company_id: int, pipeline: Mapping[str, Any] | None, *, today: date | None = None) -> bool:
     """Guarda la salida del pipeline de expertos de esta tesis (sustituye a la anterior). No commitea."""
     from app.models.declared_input_value import DeclaredInputValue
@@ -51,19 +72,27 @@ def store_pipeline(db: Session, company_id: int, pipeline: Mapping[str, Any] | N
     if not isinstance(pipeline, Mapping) or not pipeline.get("stages"):
         return False
     stages = _jsonable(pipeline.get("stages") or [])
-    blob = json.dumps(stages, sort_keys=True, ensure_ascii=False, default=str)
+    skeptic_labels = _serialize_labels(pipeline.get("_esceptico_labels") or pipeline.get("skeptic_labels"))
+    fp_input: Any = {"stages": stages, "skeptic_labels": skeptic_labels} if skeptic_labels else stages
+    blob = json.dumps(fp_input, sort_keys=True, ensure_ascii=False, default=str)
     fp = hashlib.sha256(blob.encode()).hexdigest()
     prev = _latest(db, company_id)
     if prev is not None and prev.fingerprint == fp:
         return False
     if prev is not None:
         prev.superseded_at = datetime.now(UTC)
+    metadata: dict[str, Any] = {
+        "stages": stages,
+        "consensus": _jsonable(pipeline.get("consensus")),
+        "consensus_source": pipeline.get("consensus_source"),
+    }
+    if skeptic_labels:
+        metadata["skeptic_labels"] = skeptic_labels
     db.add(DeclaredInputValue(
         company_id=company_id, input_key=EXPERTS_KEY, segment_key="", base=Decimal("0"), unit="ratio",
         status="derivado", method="derive", as_of=today or date.today(), model_family="expert_team",
         fingerprint=fp, source_quote="Salida del equipo de expertos (Recopilador, mezcla de analistas, escéptico)",
-        metadata_={"stages": stages, "consensus": _jsonable(pipeline.get("consensus")),
-                   "consensus_source": pipeline.get("consensus_source")},
+        metadata_=metadata,
     ))
     db.flush()
     return True
@@ -125,6 +154,7 @@ def expert_block(db: Session, company: Any, tenant_id: int | None) -> dict[str, 
         "impulsores": _drivers(db, company.id, tenant_id),
         "supuestos_de_analistas": _analyst_inputs(db, company.id),
         "esceptico": [dict(b) for b in beliefs],
+        "etiquetas_esceptico": dict(meta.get("skeptic_labels") or {}),
         "etapas": {str(st.get("name")): st.get("status") for st in meta.get("stages") or [] if isinstance(st, Mapping)},
         "fecha": row.as_of.isoformat() if row is not None and row.as_of else None,
     }
@@ -184,15 +214,21 @@ def experts_table(block: Mapping[str, Any] | None) -> dict[str, Any]:
     rows: list[list[str]] = []
     links: list[str | None] = []
     beliefs = {str(b.get("driver_key")): b for b in (block or {}).get("esceptico") or []}
+
+    def _detail(b: Mapping[str, Any]) -> str:
+        base = str(b.get("motivo") or b.get("dato_que_lo_cierra") or "")
+        ks = str(b.get("falsifiable_kill_switch") or "").strip()
+        return f"{base} · Kill switch: {ks}".strip(" ·") if ks else base
+
     for d in (block or {}).get("impulsores") or []:
         b = beliefs.pop(str(d.get("clave")), None) or {}
         rows.append([str(d.get("nombre") or d.get("clave")), str(d.get("estado") or ""),
                      str(b.get("hace_falta_creer") or ""), str(b.get("postura") or "sin juicio"),
-                     str(b.get("motivo") or b.get("dato_que_lo_cierra") or "")])
+                     _detail(b)])
         links.append(b.get("fuente") or d.get("fuente"))
     for key, b in beliefs.items():
         rows.append([key, "", str(b.get("hace_falta_creer") or ""), str(b.get("postura") or ""),
-                     str(b.get("motivo") or b.get("dato_que_lo_cierra") or "")])
+                     _detail(b)])
         links.append(b.get("fuente"))
     return {"title": "Equipo de expertos: impulsores y juicio del escéptico (cada fila con su fuente)",
             "head": ["Impulsor", "Estado", "Qué hace falta creer", "Postura", "Motivo o dato que lo cierra"],

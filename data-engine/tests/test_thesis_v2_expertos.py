@@ -94,8 +94,9 @@ def test_la_tesis_v2_recibe_el_trabajo_del_equipo_y_lo_pinta():
 
     res = asyncio.run(T.write_thesis(reasoner=reasoner, ctx=ctx))
     assert res.status == "ok"
-    assert seen[0]["juicios_del_escéptico"][0]["postura"] == "abierta"
     assert seen[0]["impulsores_del_recopilador"][0]["nombre"] == "Contrato AT&T"
+    assert "juicios_del_escéptico" not in seen[0]
+    assert seen[1]["juicios_del_escéptico"][0]["postura"] == "abierta"
     shown = T.present(ctx, {"sections": res.sections}, T.thesis_markers(ctx))
     riesgos = next(s for s in shown["sections"] if s["key"] == "riesgos")
     table = next(t for t in riesgos["tables"] if t["title"].startswith("Equipo de expertos"))

@@ -166,7 +166,7 @@ def test_directions(setup):
     "kw",
     [
         {"source_type": "seed"},
-        {"unit": "EUR"},
+        {"unit": "shares"},
         {"quarter": "Q1"},
         {"reported": False},
         {"period": "2025-12-31:Q4"},

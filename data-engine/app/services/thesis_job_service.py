@@ -1088,15 +1088,8 @@ def run_thesis_job(run_id: int) -> None:
                     auto_publish_swept_thesis(db, thesis)
                 except (Exception, TimeLimitExceeded):  # noqa: BLE001 - la tesis ya esta confirmada
                     logger.warning("autopublicacion omitida tras la tesis %s", thesis.id)
-            # Desglose por partes de los agentes, DESPUÉS de confirmar la tesis:
-            # nunca la bloquea ni la revierte (attach_to_thesis_run no lanza).
-            try:
-                from app.services.sotp_agents_job import attach_to_thesis_run
-
-                attach_to_thesis_run(db, run_id, payload["ticker"], thesis.id)
-            except (Exception, TimeLimitExceeded):  # noqa: BLE001 - la tesis ya está confirmada
-                logger.warning("propuesta SOTP de los agentes omitida tras la tesis %s", thesis.id)
-            # Equipo de expertos (Recopilador, mezcla de analistas, escéptico) para la tesis v2: misma regla.
+            # Equipo de expertos (Recopilador, mezcla de analistas, escéptico) antes de SOTP y tesis v2:
+            # SOTP lee los impulsores del Recopilador y la tesis v2 puede incluir el resumen SOTP.
             # Si EXPERT_TEAM_ENABLED ya lo corrió antes de valorar (tesis no de seguimiento), no se repite.
             try:
                 from app.core.config import get_settings as _settings
@@ -1108,6 +1101,14 @@ def run_thesis_job(run_id: int) -> None:
                 )
             except (Exception, TimeLimitExceeded):  # noqa: BLE001 - la tesis ya está confirmada
                 logger.warning("equipo de expertos omitido tras la tesis %s", thesis.id)
+            # Desglose por partes de los agentes, DESPUÉS del equipo de expertos (ve value_drivers)
+            # y ANTES de la tesis v2: nunca bloquea ni revierte (attach_to_thesis_run no lanza).
+            try:
+                from app.services.sotp_agents_job import attach_to_thesis_run
+
+                attach_to_thesis_run(db, run_id, payload["ticker"], thesis.id)
+            except (Exception, TimeLimitExceeded):  # noqa: BLE001 - la tesis ya está confirmada
+                logger.warning("propuesta SOTP de los agentes omitida tras la tesis %s", thesis.id)
             # Tesis v2 (TIR para el accionista, nivel comité): misma regla, nunca bloquea la tesis.
             try:
                 from app.services.expert_team.thesis_v2 import attach_to_thesis_run

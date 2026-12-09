@@ -313,7 +313,7 @@ class ExpertTeam:
         try:
             prompt = get_prompt(self.judge_prompt, lang=ctx.lang)
             text = await asyncio.wait_for(
-                self.reasoner(prompt.text, user, 200, "expert_team.judge"), timeout=max(0.0, self.judge_timeout_s)
+                self.reasoner(prompt.text, user, 800, "expert_team.judge"), timeout=max(0.0, self.judge_timeout_s)
             )
         except TimeoutError:
             return {"label": "neutral", "rationale": "", "source": "timeout"}

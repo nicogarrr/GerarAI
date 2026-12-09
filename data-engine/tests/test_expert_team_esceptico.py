@@ -132,6 +132,7 @@ def _good_items(ids: dict[str, str]) -> list[dict]:
             "postura": "abierta",
             "motivo": "",
             "dato_que_lo_cierra": "ingresos reconocidos del contrato en el próximo 10-Q",
+            "falsifiable_kill_switch": "ingresos del contrato < 20 M$ en dos trimestres consecutivos",
             "inputs": ["subscribers"],
             "citations": [ids["contrato_mayorista_socio_a"], ids["subscribers"]],
             "source_quote": CONTRACT_QUOTE,
@@ -141,6 +142,7 @@ def _good_items(ids: dict[str, str]) -> list[dict]:
             "hace_falta_creer": "que el espectro se pueda vender o usar en el país B",
             "postura": "aceptamos",
             "motivo": "licencias en vigor",
+            "falsifiable_kill_switch": "revocación o caducidad de licencias en el país B",
             "citations": [ids["espectro_pais_b"]],
             "source_quote": SPECTRUM_QUOTE,
         },
@@ -182,7 +184,7 @@ def _run(db, llm, **kw):
 def test_rol_registrado_con_prompt_versionado() -> None:
     spec = esceptico_expert()
     assert [s.name for s in pipeline_experts()] == ["recopilador", "mezcla_analistas", "esceptico"]
-    assert prompt_registry.PROMPTS[spec.prompt_name].version == "esceptico-v1"
+    assert prompt_registry.PROMPTS[spec.prompt_name].version == "esceptico-v2"
 
 
 def test_flag_apagado_no_llama(db) -> None:
@@ -256,6 +258,7 @@ def test_fuente_extra_de_argumentos(db) -> None:
         (lambda i: i[0].update(driver_key="inventado"), "no es un impulsor del inventario"),
         (lambda i: i[0].update(postura="quizá"), "postura no válida"),
         (lambda i: i[0].update(dato_que_lo_cierra=None), "exige el dato que la cierra"),
+        (lambda i: i[0].update(falsifiable_kill_switch=""), "falsifiable_kill_switch"),
         (lambda i: i[1].update(postura="rechazamos", motivo=""), "rechazar exige motivo"),
         (lambda i: i[0].update(hace_falta_creer=""), "qué hace falta creer"),
         (lambda i: i.pop(0), "bloquean la publicación sin juicio"),

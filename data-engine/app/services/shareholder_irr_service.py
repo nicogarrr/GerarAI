@@ -1009,11 +1009,27 @@ def guidance_growth(db: Session, company: Company, last_year: int, revenue_last:
                     "as_of": row.as_of.isoformat() if row.as_of else None}
 
 
+def _is_cyclical(company: Company) -> bool:
+    try:
+        from app.services.moat_profile import financial_quality_profile
+
+        if financial_quality_profile(company)[0] == "cyclical":
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    ctype = (getattr(company, "company_type", None) or "").lower()
+    return any(w in ctype for w in ("cyclical", "ciclic", "mining", "commodity"))
+
+
 def fingerprint(sp: engine.StartingPoint, hist: rules.History, peers: Sequence[Mapping[str, Any]],
-                guidance: float | None) -> str:
-    blob = json.dumps({"engine": engine.ENGINE_VERSION, "rules": rules.RULES_VERSION, "svc": SERVICE_VERSION,
-                       "sp": asdict(sp), "hist": asdict(hist), "peers": list(peers), "guidance": guidance},
-                      sort_keys=True, default=str, ensure_ascii=False)
+                guidance: float | None, *, cyclical: bool = False) -> str:
+    payload: dict[str, Any] = {
+        "engine": engine.ENGINE_VERSION, "rules": rules.RULES_VERSION, "svc": SERVICE_VERSION,
+        "sp": asdict(sp), "hist": asdict(hist), "peers": list(peers), "guidance": guidance,
+    }
+    if cyclical:
+        payload["cyclical"] = True
+    blob = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -1023,9 +1039,11 @@ def _result_dict(res: Mapping[int, engine.HorizonResult]) -> dict[str, Any]:
 
 def run_valuation(sp: engine.StartingPoint, hist: rules.History, *, peer_multiples: Sequence[float] = (),
                   guidance_growth: float | None = None, probability_choice: str | None = None,
-                  discount_rate: float | None = None) -> dict[str, Any]:
+                  discount_rate: float | None = None, cyclical: bool = False) -> dict[str, Any]:
     """Todo el cálculo puro: escenarios, TIR, descomposición, sensibilidad y ponderada."""
-    scen = rules.build_scenarios(sp, hist, peer_multiples=peer_multiples, guidance_growth=guidance_growth)
+    scen = rules.build_scenarios(
+        sp, hist, peer_multiples=peer_multiples, guidance_growth=guidance_growth, cyclical=cyclical
+    )
     results = {k: engine.evaluate(sp, d) for k, d in scen.drivers.items()}
     prob_key, probs = rules.probabilities(probability_choice)
     growths, mults = rules.sensitivity_axes(sp, scen)
@@ -1093,7 +1111,8 @@ def value_company(db: Session, company: Company, *, today: date | None = None,
     # La guía de ingresos no es la de un valor contable: con la base pb no se usa.
     guidance, guidance_cite = guidance_growth(db, company, last_year, sp.revenue) if sp.basis != "pb" else (None, None)
     cites["guidance"] = guidance_cite
-    fp = fingerprint(sp, hist, peers, guidance)
+    cyclical = _is_cyclical(company)
+    fp = fingerprint(sp, hist, peers, guidance, cyclical=cyclical)
     rate = rate_source = None
     try:
         from app.services.expert_team.sotp_valuer import _capm_cost_of_equity
@@ -1105,7 +1124,7 @@ def value_company(db: Session, company: Company, *, today: date | None = None,
         rate = None
     try:
         out = run_valuation(sp, hist, peer_multiples=multiples, guidance_growth=guidance,
-                            probability_choice=probability_choice, discount_rate=rate)
+                            probability_choice=probability_choice, discount_rate=rate, cyclical=cyclical)
     except ValueError as exc:
         return {"status": "not_meaningful", "reason": redact_secrets(str(exc)), "ticker": company.ticker, "method": cites["method"],
                 "starting_point": {**asdict(sp), "market_cap": sp.market_cap, "net_debt": sp.net_debt,

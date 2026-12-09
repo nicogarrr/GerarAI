@@ -1,11 +1,11 @@
-"""Deuda neta con y sin arrendamientos operativos, del MISMO cierre y con fuente.
+"""Deuda neta con y sin arrendamientos operativos, del MISMO cierre, MISMA divisa y con fuente.
 
-Veracidad: solo hechos FY reportados (SEC/ESEF/CNMV) en USD con fuente https. Todas
-las partidas de una cifra deben ser del mismo cierre; si la deuda o la caja faltan en
-el ultimo cierre que tiene deuda, no se mezcla con otro cierre: ``SIN_DATOS``. El
-pasivo por arrendamiento operativo se suma aparte y solo si el emisor lo declara en ese
-cierre; sin el, no hay cifra "con arrendamientos" (no se supone cero). El detalle de
-cada partida lleva su URL y fecha de presentacion.
+Veracidad: solo hechos FY reportados (SEC/ESEF/CNMV) en divisa ISO consistente con fuente https.
+Todas las partidas de una cifra deben ser del mismo cierre y la misma moneda; si la deuda o la
+caja faltan en el ultimo cierre que tiene deuda, no se mezcla con otro cierre ni divisa: ``SIN_DATOS``.
+El pasivo por arrendamiento operativo se suma aparte y solo si el emisor lo declara en ese cierre y
+moneda; sin el, no hay cifra "con arrendamientos" (no se supone cero). El detalle de cada partida
+lleva su URL y fecha de presentacion.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact
+from app.valuation.currency import is_currency_code
 
 METRICS = ("total_debt", "cash_and_equivalents", "short_term_investments", "operating_lease_liabilities")
 OFFICIAL_SOURCES = {"SEC", "ESEF", "CNMV"}
@@ -54,14 +55,15 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
         )
         .order_by(FinancialFact.id.desc())
     ).all()
-    by_close: dict[str, dict[str, dict[str, Any]]] = {}
+    by_close: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
     for fact in rows:
         url = _https_url(fact.source.source_url) if fact.source is not None else None
+        unit = (fact.unit or "").strip().upper()
         if (
             url is None
             or not fact.is_reported
             or fact.source_type not in OFFICIAL_SOURCES
-            or fact.unit != "USD"
+            or not is_currency_code(unit, allow_subunits=False)
             or fact.fiscal_quarter != "FY"
             or not fact.period.endswith(":FY")
             or not fact.value.is_finite()
@@ -73,13 +75,18 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
             continue
         if end > today:
             continue
-        by_close.setdefault(end.isoformat(), {}).setdefault(fact.metric, _evidence(fact, url))
-    base = {"ticker": company.ticker, "as_of": today.isoformat(), "unit": "USD"}
-    closes = sorted((c for c, m in by_close.items() if "total_debt" in m), reverse=True)
-    if not closes:
+        by_close.setdefault((end.isoformat(), unit), {}).setdefault(fact.metric, _evidence(fact, url))
+    company_ccy = (getattr(company, "currency", None) or "").strip().upper()
+    default_unit = company_ccy if is_currency_code(company_ccy, allow_subunits=False) else "USD"
+    base = {"ticker": company.ticker, "as_of": today.isoformat(), "unit": default_unit}
+    debt_closes = [key for key, m in by_close.items() if "total_debt" in m]
+    if not debt_closes:
         return {**base, "status": "SIN_DATOS", "date": None, "parts": {}, "reason": "sin_deuda_total"}
-    close = closes[0]
-    parts = by_close[close]
+    # Si hay varias divisas en el cierre mas reciente, preferir la divisa de la empresa (si no, USD, y si no orden alfabetico).
+    debt_closes.sort(key=lambda k: (k[0], k[1] == default_unit, k[1] == "USD", k[1]), reverse=True)
+    close, unit = debt_closes[0]
+    base["unit"] = unit
+    parts = by_close[(close, unit)]
     if "cash_and_equivalents" not in parts:
         return {
             **base,
