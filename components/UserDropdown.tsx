@@ -11,7 +11,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { BrainCircuit, ChevronDown, CircleHelp, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { BrainCircuit, ChevronDown, CircleHelp, Download, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { signOut } from "@/lib/actions/auth.actions";
 import { toast } from "sonner";
 import { runSignOut } from "@/lib/auth/sign-out-flow";
@@ -92,6 +92,14 @@ const UserDropdown = ({ user }: { user: User }) => {
                     <BrainCircuit aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
                     {t('shell.user.aiModel')}
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                    onClick={() => router.push("/export")}
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                >
+                    <Download aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                    {t('nav.items.export')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
                     onClick={() => router.push("/settings")}
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
