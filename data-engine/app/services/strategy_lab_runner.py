@@ -96,6 +96,7 @@ def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any],
         "coste_equilibrio_bp_lado": fila.get("coste_equilibrio_bp_lado"),
         "pbo": lote.get("pbo"),
         "prereg": prereg,
+        "auditoria": fila.get("auditoria"),
     }
     return base
 

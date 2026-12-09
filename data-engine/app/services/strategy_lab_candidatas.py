@@ -24,6 +24,7 @@ N_FILTRO = 252
 N_VOL = 126
 WARMUP_ERC = 253
 WARMUP_VOL = 127
+RETRASO_EXTRA = 1  # sesiones extra entre senal y ejecucion en la prueba de fragilidad (ademas del t+1)
 
 AVISO_SUPERVIVENCIA = (
     "Sesgo de supervivencia NO_MEDIDO: universo actual de ETFs sin bajas ni delistings "
@@ -111,14 +112,14 @@ def _pesos_spy_vol(precios, tipos, m: int, vol_objetivo: float) -> list[float]:
 
 def _motor_mensual(fechas: Sequence, precios: Mapping[str, Sequence[float]], tipos, a: int, b: int,
                    universo: Sequence[str], pesos_fn: Callable, coste: float, spread: float,
-                   min_hist: int, turnover_acum: list | None = None) -> list[float]:
+                   min_hist: int, turnover_acum: list | None = None, retraso: int = 0) -> list[float]:
     """Simula desde el dia 0 (V=1, todo caja) y devuelve los retornos diarios netos de [a, b).
 
     Rebalancea al dia siguiente de cada cierre de mes con historia suficiente; entre rebalanceos las
     porciones derrapan a precio de mercado; el coste es ``coste`` por unidad de turnover; la caja
     positiva remunera al T-bill y la negativa (prestamo) paga T-bill + spread.
     """
-    fines = {m for m in _fines_de_mes(fechas, b) if m >= min_hist}
+    fines = {m + retraso for m in _fines_de_mes(fechas, b) if m >= min_hist}
     valor = 1.0
     porciones = [0.0] * len(universo)
     caja = 1.0
@@ -126,7 +127,7 @@ def _motor_mensual(fechas: Sequence, precios: Mapping[str, Sequence[float]], tip
     for t in range(1, b):
         valor_inicio = valor
         if t - 1 in fines:
-            w = pesos_fn(precios, tipos, t - 1)
+            w = pesos_fn(precios, tipos, t - 1 - retraso)
             turnover = sum(abs(w[i] - porciones[i] / valor) for i in range(len(universo)))
             if turnover_acum is not None and t >= a:
                 turnover_acum.append(turnover)
@@ -160,12 +161,16 @@ def hmp04_erc_filtro12m(coste: float = COSTE_LADO) -> Candidata:
     def f(fechas, precios, tipos, a, b):
         return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
 
+    def fr(fechas, precios, tipos, a, b):
+        return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV,
+                              retraso=RETRASO_EXTRA)
+
     def tf(fechas, precios, tipos, a, b):
         return _turnover_anual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
 
     return Candidata("hmp04_erc_filtro12m", f, n_pruebas=1, warmup=WARMUP_ERC,
                      avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=86)),
-                     turnover_fn=tf, coste_lado=coste)
+                     turnover_fn=tf, coste_lado=coste, funcion_retraso=fr)
 
 
 def hmp09_erc_filtro12m_vol10(coste: float = COSTE_LADO) -> Candidata:
@@ -175,12 +180,16 @@ def hmp09_erc_filtro12m_vol10(coste: float = COSTE_LADO) -> Candidata:
     def f(fechas, precios, tipos, a, b):
         return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
 
+    def fr(fechas, precios, tipos, a, b):
+        return _motor_mensual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV,
+                              retraso=RETRASO_EXTRA)
+
     def tf(fechas, precios, tipos, a, b):
         return _turnover_anual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
 
     return Candidata("hmp09_erc_filtro12m_vol10", f, n_pruebas=1, warmup=WARMUP_ERC,
                      avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=213)),
-                     turnover_fn=tf, coste_lado=coste)
+                     turnover_fn=tf, coste_lado=coste, funcion_retraso=fr)
 
 
 def benchmark_spy_vol10(coste: float = COSTE_LADO) -> Candidata:
@@ -191,10 +200,14 @@ def benchmark_spy_vol10(coste: float = COSTE_LADO) -> Candidata:
         return _motor_mensual(fechas, precios, tipos, a, b, ("SPY",), pf, coste, SPREAD_PRESTAMO,
                               N_VOL)
 
+    def fr(fechas, precios, tipos, a, b):
+        return _motor_mensual(fechas, precios, tipos, a, b, ("SPY",), pf, coste, SPREAD_PRESTAMO,
+                              N_VOL, retraso=RETRASO_EXTRA)
+
     def tf(fechas, precios, tipos, a, b):
         return _turnover_anual(fechas, precios, tipos, a, b, ("SPY",), pf, coste, SPREAD_PRESTAMO,
                                N_VOL)
 
     return Candidata("benchmark_spy_vol10", f, n_pruebas=1, warmup=WARMUP_VOL,
                      es_benchmark=True, avisos=(AVISO_SUPERVIVENCIA,),
-                     turnover_fn=tf, coste_lado=coste)
+                     turnover_fn=tf, coste_lado=coste, funcion_retraso=fr)

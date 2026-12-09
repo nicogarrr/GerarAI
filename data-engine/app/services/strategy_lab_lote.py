@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from statistics import pstdev
 from typing import Any
 
+from app.services import strategy_lab_audit as audit
 from app.services.strategy_lab_engine import TRADING_DAYS
 from app.services.strategy_lab_overfitting import TrialCounter, deflated_sharpe
 from app.services.strategy_lab_pbo import pbo_cscv
@@ -45,6 +46,7 @@ class Candidata:
     avisos: tuple = ()
     turnover_fn: Callable[[Series, Panel, Panel | None, int, int], float] | None = None
     coste_lado: float = 0.001
+    funcion_retraso: Callable[[Series, Panel, Panel | None, int, int], list[float]] | None = None
 
 
 def _max_dd(rets: Series) -> float:
@@ -163,7 +165,7 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
                                "warmup": c.warmup, "estado": "ok", "metricas": None, "dsr": None,
                                "delta_sharpe_vs_benchmark": None, "bate_benchmark": None,
                                "avisos": list(c.avisos), "rotacion_anual": None,
-                               "coste_equilibrio_bp_lado": None}
+                               "coste_equilibrio_bp_lado": None, "auditoria": None}
         out["candidatas"].append(row)
         a = c.warmup
         if fin - a < MIN_SESSIONS:
@@ -184,6 +186,7 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
             continue
         row["metricas"] = _metricas(rets)
         row["_rets"] = rets
+        row["auditoria"] = _auditoria(c, rets, fechas, precios, tipos, a, fin)
         if c.turnover_fn is not None:
             rot = c.turnover_fn(fechas[:fin], {s: v[:fin] for s, v in precios.items()},
                                 None if tipos is None else {s: v[:fin] for s, v in tipos.items()},
@@ -226,6 +229,34 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
             row["dsr"] = deflated_sharpe(row["_rets"], pool, total)
         row.pop("_rets", None)
         row.pop("_rot", None)
+    return out
+
+
+def _auditoria(c: Candidata, rets: list[float], fechas: Series, precios: Panel, tipos: Panel | None,
+               a: int, fin: int) -> dict[str, Any]:
+    """Drawdown con duracion, regimenes, mercado y retraso extra de una candidata viable (PR-B).
+
+    Son controles DESCRIPTIVOS: no suman al contador de pruebas (no eligen nada) ni cambian el DSR."""
+    spy = precios.get("SPY")
+    out: dict[str, Any] = {"drawdown": audit.dd_detalle(rets), "regimenes": None, "vs_mercado": None,
+                           "retraso": audit.retraso(rets, None)}
+    if spy is None:
+        out["nota"] = "Sin SPY en el panel: regimenes y mercado no calculables."
+    else:
+        out["regimenes"] = audit.regimenes(rets, spy, a)
+        out["vs_mercado"] = audit.vs_mercado(rets, spy, a, fin)
+    if c.funcion_retraso is not None:
+        try:
+            rr = list(c.funcion_retraso(fechas[:fin], {s: v[:fin] for s, v in precios.items()},
+                                        None if tipos is None else {s: v[:fin] for s, v in tipos.items()}, a, fin))
+        except Exception as exc:
+            out["retraso"] = {"estado": "error", "nota": f"{type(exc).__name__}: {exc}"}
+        else:
+            if len(rr) != fin - a or not all(math.isfinite(x) for x in rr):
+                out["retraso"] = {"estado": "retornos_no_validos",
+                                  "nota": "La variante con retraso devolvio longitud o valores no validos."}
+            else:
+                out["retraso"] = audit.retraso(rets, rr)
     return out
 
 

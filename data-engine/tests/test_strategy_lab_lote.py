@@ -301,7 +301,7 @@ class TestFronterasYContrato:
                             "candidatas", "pbo", "avisos"}
         assert set(out["candidatas"][0]) == {"nombre", "es_benchmark", "n_pruebas", "warmup", "estado",
                                              "metricas", "dsr", "delta_sharpe_vs_benchmark",
-                                             "bate_benchmark", "avisos", "rotacion_anual",
+                                             "bate_benchmark", "avisos", "rotacion_anual", "auditoria",
                                              "coste_equilibrio_bp_lado"}
         assert out["avisos"][0] == "Resultado historico: no es una prediccion ni un consejo de inversion."
         h = l.evaluar_holdout(l.Candidata("mom", f_precio("S0")), FECHAS, PRECIOS)
@@ -629,7 +629,7 @@ class TestCosteEquilibrioLoteExtra:
         for fila in out["candidatas"]:
             assert set(fila) == {"nombre", "es_benchmark", "n_pruebas", "warmup", "estado",
                                  "metricas", "dsr", "delta_sharpe_vs_benchmark",
-                                 "bate_benchmark", "avisos", "rotacion_anual",
+                                 "bate_benchmark", "avisos", "rotacion_anual", "auditoria",
                                  "coste_equilibrio_bp_lado"}
 
 
