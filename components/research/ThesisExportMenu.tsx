@@ -62,7 +62,7 @@ export default function ThesisExportMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuItem asChild className="min-h-[44px] sm:min-h-0">
-          <a href={`/research/${encoded}/tesis`}>
+          <a href={`/research/${encoded}?view=tesis`}>
             <BookOpen className="mr-2 h-4 w-4" />
             {t('research.thesisExport.read')}
           </a>

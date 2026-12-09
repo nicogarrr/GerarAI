@@ -288,5 +288,11 @@
     "newMatchesTodayOne": "{count} nueva hoy",
     "newMatchesTodayMany": "{count} nuevas hoy",
     "newMatchesHelp": "Cuando una empresa entra por primera vez en un screener guardado, llega un aviso agregado por screener y día (en la app y, si lo activas en Ajustes → Avisos, por Telegram). Volver a entrar tras salir avisa de nuevo; seguir dentro, no."
+  },
+  "tabs": {
+    "aria": "Secciones del screener",
+    "explore": "Explorar",
+    "saved": "Mis filtros",
+    "moat": "Ranking de fosos"
   }
 }

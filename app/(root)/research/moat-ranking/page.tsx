@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { MoatRankingTable } from '@/components/research/MoatRankingTable';
+import ScreenerTabs from '@/components/screener/ScreenerTabs';
 import { PageHeader } from '@/components/ui/page-header';
 import { getResearchMoatRanking } from '@/lib/actions/research.actions';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
@@ -19,6 +20,7 @@ export default async function MoatRankingPage() {
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-6">
+      <ScreenerTabs />
       <PageHeader title={t('research.moat.ranking.title')} />
       {ranking && (ranking.evaluated.length > 0 || ranking.not_evaluable.length > 0) ? (
         <>

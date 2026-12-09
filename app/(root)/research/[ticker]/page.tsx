@@ -1768,47 +1768,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <InstitutionalHoldersPanel data={institutions} locale={locale} />
         <InstitutionalActivitySection ticker={ticker} query={query} locale={locale} />
         <FundHoldersPanel data={funds} locale={locale} />
-        <Panel title={t('research.fichaInsidersPanel')}>
-          {insiderFilings === null || insiderFilings.status !== 'ok' || insiderFilings.filings.length === 0 ? (
-            insiderFilings?.foreign_issuer ? (
-              <EmptyState
-                description={t('research.fichaForeignIssuerDesc')}
-                title={t('research.fichaForeignIssuerTitle')}
-              />
-            ) : (
-              <EmptyState title={t('research.fichaNoInsiderTrades')} />
-            )
-          ) : (
-            <ul className="space-y-3">
-              {insiderFilings.filings.map((filing) => (
-                <li className="rounded-lg border border-gray-800 p-3 text-sm" key={filing.accession_number}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-gray-300">
-                      {filing.form}{filing.is_amendment ? t('research.fichaAmendmentSuffix') : ''} · {filing.filing_date ? fmt.formatDate(filing.filing_date) : t('research.fichaUnknownDate')}
-                    </span>
-                    {safeHttpUrl(filing.source_url) ? (
-                      <a className="relative whitespace-nowrap text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-[''] hover:text-teal-200" href={safeHttpUrl(filing.source_url) ?? undefined} rel="noopener noreferrer" target="_blank">{t('research.fichaOriginalForm4')}</a>
-                    ) : null}
-                  </div>
-                  <ul className="mt-2 space-y-1 text-xs text-gray-400">
-                    {filing.transactions.slice(0, 6).map((tx, index) => (
-                      <li key={`${filing.accession_number}-${index}`}>
-                        {insiderName(tx.insider)} · {insiderRole(tx.role, tx.officer_title, locale)} · {insiderCodeLabel(tx.code, t)}
-                        {typeof tx.shares === 'number' ? t('research.fichaTxSharesSuffix', { count: fmt.formatNumber(tx.shares) }) : ''}
-                        {typeof tx.value === 'number' && Number.isFinite(tx.value) ? ` · ${tx.currency && isValidCurrencyCode(tx.currency) ? fmt.formatPrice(tx.value, tx.currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : fmt.formatNumber(tx.value, { maximumFractionDigits: 0 })}` : ''}
-                        {tx.currency == null && typeof tx.value === 'number' ? t('research.fichaTxNoCurrencySuffix') : ''}
-                        {tx.tx_date ? ` · ${fmt.formatDate(tx.tx_date)}` : ''}
-                      </li>
-                    ))}
-                  </ul>
-                  {filing.transactions.length > 6 ? (
-                    <p className="mt-1 text-xs text-gray-500">{t('research.fichaTxShown', { total: fmt.formatNumber(filing.transactions.length, { maximumFractionDigits: 0 }) })}</p>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
       </div>
     );
   };
@@ -2138,7 +2097,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   if (activeView === 'overview') {
     sections = [
       { node: <DeferredResearchSection build={buildOverviewContent} /> },
-      await optionalSection('noticias', t('research.fichaSecNoticias'), buildNoticiasSection),
     ];
   } else if (activeView === 'thesis') {
     sections = [{ node: await buildThesisContent() }];

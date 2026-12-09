@@ -24,6 +24,7 @@ import { RefreshCcw } from 'lucide-react';
 import FollowButton from '@/components/screener/FollowButton';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import SectorSelect from '@/components/screener/SectorSelect';
+import ScreenerTabs from '@/components/screener/ScreenerTabs';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
 
 export const dynamic = 'force-dynamic';
@@ -228,6 +229,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full max-w-full min-w-0 space-y-6 overflow-x-clip">
+      <ScreenerTabs />
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
         {universeSize ? (
