@@ -44,10 +44,10 @@ describe('asView', () => {
     });
     it('las claves de módulo abren la entrada de su pestaña', () => {
         expect(asView('thesis')).toBe('thesis');
-        expect(asView('moat')).toBe('valuation');
+        expect(asView('moat')).toBe('thesis');
         expect(asView('capital')).toBe('financials');
         expect(asView('terminal')).toBe('financials');
-        expect(asView('noticias')).toBe('overview');
+        expect(asView('noticias')).toBe('documents');
         expect(asView('holders')).toBe('changes');
         expect(asView('chat')).toBe('documents');
     });
@@ -80,7 +80,7 @@ describe('tabHref / moduleHref / viewAnchor / tabOfView', () => {
         const capital = MODULES.find((m) => m.key === 'capital')!;
         const overview = MODULES.find((m) => m.key === 'overview')!;
         expect(moduleHref('AAPL', thesis)).toBe('/research/AAPL?view=tesis');
-        expect(moduleHref('AAPL', moat)).toBe('/research/AAPL?view=valoracion#foso');
+        expect(moduleHref('AAPL', moat)).toBe('/research/AAPL?view=tesis#foso');
         expect(moduleHref('AAPL', capital)).toBe('/research/AAPL?view=finanzas#dilucion');
         expect(moduleHref('AAPL', overview)).toBe('/research/AAPL');
     });
@@ -88,7 +88,7 @@ describe('tabHref / moduleHref / viewAnchor / tabOfView', () => {
         expect(viewAnchor('moat')).toBe('foso');
         expect(viewAnchor('thesis')).toBeUndefined();
         expect(viewAnchor('valoracion')).toBeUndefined();
-        expect(tabOfView('moat')).toBe('valoracion');
+        expect(tabOfView('moat')).toBe('tesis');
         expect(tabOfView('documents')).toBe('fuentes');
     });
 });
@@ -100,10 +100,10 @@ describe('canonicalViewUrl: una URL por contenido', () => {
         expect(canonicalViewUrl('AAPL', 'valoracion')).toBeNull();
     });
     it('las claves de módulo redirigen a su pestaña con ancla', () => {
-        expect(canonicalViewUrl('AAPL', 'moat')).toBe('/research/AAPL?view=valoracion#foso');
+        expect(canonicalViewUrl('AAPL', 'moat')).toBe('/research/AAPL?view=tesis#foso');
         expect(canonicalViewUrl('AAPL', 'thesis')).toBe('/research/AAPL?view=tesis');
         expect(canonicalViewUrl('AAPL', 'overview')).toBe('/research/AAPL');
-        expect(canonicalViewUrl('AAPL', 'noticias')).toBe('/research/AAPL#noticias');
+        expect(canonicalViewUrl('AAPL', 'noticias')).toBe('/research/AAPL?view=fuentes#noticias');
     });
     it('los grupos históricos redirigen a su pestaña', () => {
         expect(canonicalViewUrl('AAPL', 'numeros')).toBe('/research/AAPL?view=finanzas');

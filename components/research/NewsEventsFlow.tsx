@@ -32,14 +32,13 @@ function carrilHref(lane: NewsLane, ticker?: string | null): string {
   return text ? `/research/news?${text}` : '/research/news';
 }
 
-/** Paginación dentro de la ficha de empresa: las noticias son una sección
- *  del Resumen (/research/T?pagina=N#noticias); el usuario no sale del
+/** Paginación dentro de la ficha de empresa: las noticias viven en Fuentes
+ *  (/research/T?view=fuentes&pagina=N#noticias); el usuario no sale del
  *  contexto de la acción. */
 function fichaNewsPageHref(ticker: string, page: number): string {
-  const query = new URLSearchParams();
+  const query = new URLSearchParams({ view: 'fuentes' });
   if (page > 1) query.set('pagina', String(page));
-  const text = query.toString();
-  return `/research/${encodeURIComponent(ticker)}${text ? `?${text}` : ''}#noticias`;
+  return `/research/${encodeURIComponent(ticker)}?${query.toString()}#noticias`;
 }
 
 /** Sentido noticia → cambio: una noticia material abre el seguimiento de la

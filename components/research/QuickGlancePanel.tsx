@@ -107,7 +107,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       : null;
     rows.push(
       <Row
-        href="#analistas"
+        href={`/research/${tk}?view=valoracion#analistas`}
         key="analistas"
         label={t('research.glance.analystsLabel')}
         note={recorrido !== null ? t('research.glance.medianUpside', { pct: formatPercent(recorrido, { digits: 1, signDisplay: 'always' }) }) : undefined}
@@ -272,7 +272,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   if (moatTrace?.score_comparable !== false && moatEvaluable > 0 && typeof moatPassed === 'number') {
     rows.push(
       <Row
-        href={`/research/${tk}?view=valoracion#foso`}
+        href={`/research/${tk}?view=tesis#foso`}
         key="foso"
         label={t('research.glance.moatLabel')}
         note={t('research.glance.moatChecksNote', { total: moatTotal || moatEvaluable })}

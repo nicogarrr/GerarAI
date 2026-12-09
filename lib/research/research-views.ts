@@ -36,7 +36,7 @@ export type TabKey = (typeof TABS)[number]['key'];
  */
 export const MODULES = [
   { key: 'overview', tab: 'resumen' },
-  { key: 'noticias', tab: 'resumen', anchor: 'noticias' },
+  { key: 'noticias', tab: 'fuentes', anchor: 'noticias' },
   { key: 'thesis', tab: 'tesis' },
   { key: 'financials', tab: 'finanzas' },
   { key: 'terminal', tab: 'finanzas', anchor: 'terminal', path: 'financial-terminal' },
@@ -44,9 +44,9 @@ export const MODULES = [
   { key: 'valuation', tab: 'valoracion' },
   { key: 'model', tab: 'valoracion', anchor: 'modelo' },
   { key: 'supuestos', tab: 'valoracion', anchor: 'supuestos', path: 'driver-assumptions' },
-  { key: 'market-opportunity', tab: 'valoracion', anchor: 'oportunidad' },
-  { key: 'peers', tab: 'valoracion', anchor: 'comparables' },
-  { key: 'moat', tab: 'valoracion', anchor: 'foso' },
+  { key: 'market-opportunity', tab: 'tesis', anchor: 'oportunidad' },
+  { key: 'peers', tab: 'tesis', anchor: 'comparables' },
+  { key: 'moat', tab: 'tesis', anchor: 'foso' },
   { key: 'changes', tab: 'seguimiento' },
   { key: 'holders', tab: 'seguimiento', anchor: 'superinversores' },
   { key: 'insiders', tab: 'seguimiento', anchor: 'insiders' },
@@ -55,7 +55,7 @@ export const MODULES = [
   { key: 'lecciones', tab: 'seguimiento', anchor: 'lecciones', path: 'decision-lessons' },
   { key: 'documents', tab: 'fuentes' },
   { key: 'sources', tab: 'fuentes', anchor: 'fuentes' },
-  { key: 'chat', tab: 'fuentes', anchor: 'chat' },
+  { key: 'chat', tab: 'fuentes' },
 ] as const;
 
 export type View = (typeof MODULES)[number]['key'];
@@ -112,14 +112,12 @@ export function asView(value: string | undefined): View {
 }
 
 /**
- * Los bloques de analistas/historial/DCA de la cabecera de la ficha solo se
- * renderizan en Resumen y Finanzas: montados en TODAS las pestañas empujaban
- * el contenido propio de cada una ~1588px hacia abajo en móvil (medido por
- * Piloto en Tesis, 18-nov-2026). La identidad, la navegación y la cotización
- * compacta sí quedan en todas.
+ * Los bloques de analistas/historial/DCA solo se renderizan en Valoración
+ * (sección #analistas): fuera de la cabecera compartida para no empujar el
+ * contenido propio de Resumen, Tesis o Finanzas hacia abajo en móvil.
  */
 export function showAnalystBlocks(view: View): boolean {
-  return view === 'overview' || view === 'financials';
+  return view === 'valuation';
 }
 
 /**
