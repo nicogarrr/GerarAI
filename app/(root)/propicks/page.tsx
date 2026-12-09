@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { generateEnhancedProPicksWithRun, getAvailableStrategies } from '@/lib/actions/proPicks.actions';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import ProPicksTabs from '@/components/proPicks/ProPicksTabs';
@@ -69,6 +70,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
                     <p>{t('propicks.page.methodFunnel')}</p>
                     <p>{t('propicks.page.methodBacktest')}</p>
                 </MethodologyDisclosure>
+                <Link className="mt-3 inline-block text-sm text-blue-400 underline" href="/propicks/estrategias">{t('propicks.audit.title')}</Link>
             </div>
 
             {/* Picks IA + Backtesting por estrategia */}
