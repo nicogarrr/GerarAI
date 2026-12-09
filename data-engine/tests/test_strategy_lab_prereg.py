@@ -280,3 +280,12 @@ def test_filtro_de_tenant_explicito_sin_filtro_de_sesion(db):
     assert pr.estado_prereg(db, 2, "hmp04_erc_filtro12m", _panel())["estado"] == "preregistrada"
     _, creada = _reg(db, tenant=1)
     assert creada
+
+
+def test_sha_canonico_no_depende_del_orden_de_claves(db):
+    a, _ = _reg(db, reglas={"b": 1, "a": {"y": 2, "x": 3}})
+    b, creada = _reg(db, reglas={"a": {"x": 3, "y": 2}, "b": 1})
+    assert not creada and a.id == b.id and a.sha == b.sha
+    assert pr._sha("n", HIP, {"b": 1, "a": 2}, [], "v", "h") == pr._sha(
+        "n", HIP, {"a": 2, "b": 1}, [], "v", "h"
+    )
