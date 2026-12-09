@@ -8,6 +8,8 @@ from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from urllib.parse import urlparse
 
+import httpx
+
 from app.services.connectors import (
     ConnectorResult,
     GDELTConnector,
@@ -413,12 +415,33 @@ class FeedIngestionService:
             }
 
         _release_before_fetch(db)
-        if is_sec_host:
-            content, content_type = await (self._sec_client or SECClient()).filing_document(url)
-        else:
-            content, content_type, final_url = await fetch_public_url_async(
-                url, max_bytes=MAX_DOCUMENT_BYTES, timeout=30
+        try:
+            if is_sec_host:
+                content, content_type = await (self._sec_client or SECClient()).filing_document(url)
+            else:
+                content, content_type, final_url = await fetch_public_url_async(
+                    url, max_bytes=MAX_DOCUMENT_BYTES, timeout=30
+                )
+        except httpx.HTTPStatusError as exc:
+            # EV-5015 (firma #5005): un redirect IR roto (p.ej. una empresa
+            # Squarespace que manda /news a un host AWS en /press-releases
+            # que devuelve 404) hacia reventar con HTTPStatusError y el
+            # worker lo reintentaba, inflando error_events con ruido. Un 404
+            # al descargar un documento se salta con motivo registrado; el
+            # resto de errores HTTP sigue propagando (comportamiento previo).
+            if exc.response.status_code != 404:
+                raise
+            logger.info(
+                "documento saltado: 404 al descargar (status %s): %s",
+                exc.response.status_code,
+                url,
             )
+            return {
+                "status": "skipped",
+                "reason": "skipped_not_found",
+                "status_code": exc.response.status_code,
+                "ticker": ticker,
+            }
 
         from app.services.document_ingestion_service import DocumentIngestionService
         from app.services.ir_content_guard import soft_404
