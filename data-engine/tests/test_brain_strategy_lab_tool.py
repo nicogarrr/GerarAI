@@ -340,3 +340,46 @@ def test_libro_usa_el_predicado_explicito_de_tenant(db, monkeypatch):
     # Un predicado explicito que excluye la fila gana: la capa de la sesion no sustituye a la explicita.
     monkeypatch.setattr(tool, "tenant_filters", lambda s, *m: [E.tenant_id == 99] if m == (E,) else real(s, *m))
     assert "(ninguna estrategia)" in _ask(db)
+
+
+def test_varias_corridas_de_la_misma_estrategia_da_la_mas_reciente(db):
+    _verdict(db, strategy_key="hmp04", dsr=0.1, as_of=datetime(2026, 1, 1, tzinfo=UTC))
+    _verdict(db, strategy_key="hmp04", dsr=0.2, as_of=datetime(2026, 2, 1, tzinfo=UTC))
+    _verdict(db, strategy_key="otra", dsr=0.3)
+    out = _ask(db, "dsr de hmp04")
+    assert "**hmp04**" in out and "DSR 0.2," in out
+
+
+def test_dos_estrategias_nombradas_no_se_adivina(db):
+    _verdict(db, strategy_key="hmp04")
+    _verdict(db, strategy_key="hmp09")
+    out = _ask(db, "dsr de hmp04 y hmp09")
+    assert "nómbrala" in out and "**" not in out
+
+
+def test_orden_por_fecha_y_luego_id_con_nulos_al_final(db):
+    _verdict(db, dsr=0.1, as_of=datetime(2026, 3, 1, tzinfo=UTC))   # id menor, fecha mas reciente
+    _verdict(db, dsr=0.2, as_of=datetime(2026, 1, 1, tzinfo=UTC))
+    _verdict(db, dsr=0.3, as_of=None)
+    assert "DSR 0.1," in _ask(db)
+
+
+def test_desempate_por_id_con_la_misma_fecha(db):
+    mismo = datetime(2026, 3, 1, tzinfo=UTC)
+    _verdict(db, dsr=0.1, as_of=mismo)
+    _verdict(db, dsr=0.2, as_of=mismo)
+    assert "DSR 0.2," in _ask(db)
+
+
+def test_pregunta_vacia_en_find_verdict_no_nombra_nada(db):
+    _verdict(db, strategy_key="xxxx")
+    _verdict(db, strategy_key="otra")
+    assert tool._find_verdict(db, None) is None
+
+
+def test_veredictos_usan_el_predicado_explicito_de_tenant(db, monkeypatch):
+    _verdict(db)
+    real = tool.tenant_filters
+    monkeypatch.setattr(tool, "tenant_filters", lambda s, *m: [m[0].tenant_id == 99] if m == (StrategyLabVerdict,)
+                        else real(s, *m))
+    assert "No tengo ningún veredicto del Laboratorio guardado" in _ask(db)

@@ -81,10 +81,9 @@ def _find_verdict(db: Session, question: str) -> StrategyLabVerdict | None:
         return None
     q = (question or "").lower()
     named = [r for r in rows if r.strategy_key.lower() in q]
-    if len(named) == 1:
-        return named[0]
-    if len(named) > 1:
-        return None
+    if named:
+        # Varias corridas de la misma estrategia: la más reciente. Varias estrategias nombradas: no se adivina.
+        return named[0] if len({r.strategy_key for r in named}) == 1 else None
     keys = {r.strategy_key for r in rows}
     if len(keys) == 1:
         return rows[0]
