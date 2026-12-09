@@ -4,6 +4,7 @@ import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import UserDropdown from '@/components/UserDropdown';
 import SearchCommand from '@/components/SearchCommand';
 import MobileNav from '@/components/MobileNav';
+import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
 import { Bell } from 'lucide-react';
 import { getT } from '@/lib/i18n/server';
 
@@ -33,6 +34,9 @@ const Header = async ({ user, initialStocks }: { user: User; initialStocks?: Sto
                 </div>
 
                 <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <div className="sm:hidden">
+                        <HeaderBrainButton />
+                    </div>
                     <div className="sm:hidden">
                         <SearchCommand
                             renderAs="icon"

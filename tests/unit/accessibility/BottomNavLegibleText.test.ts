@@ -16,14 +16,29 @@ function src(path: string): string {
     return readFileSync(join(ROOT, path), 'utf8');
 }
 
-describe('BottomNav: etiqueta legible desde 360 px sin colisión en 320 px', () => {
-    it('las dos variantes de etiqueta llevan text-[11px] min-[360px]:text-xs', () => {
+describe('HubNav: una sola barra en /inversores/canales', () => {
+    it('no pinta la barra de Inversores cuando la ruta pertenece a Biblioteca', () => {
+        const s = src('app/(root)/inversores/_components/HubNav.tsx');
+        expect(s).toContain('pathname.startsWith("/inversores/canales")');
+        expect(s).toContain('return null');
+    });
+});
+
+describe('BottomNav: cinco destinos, etiqueta legible y Cerebro fuera de la rejilla', () => {
+    it('la etiqueta lleva text-[11px] min-[360px]:text-xs', () => {
         const s = src('components/layout/BottomNav.tsx');
-        expect(s.match(/text-\[11px\] font-medium min-\[360px\]:text-xs/g)?.length ?? 0).toBe(2);
+        expect(s.match(/text-\[11px\] font-medium min-\[360px\]:text-xs/g)?.length ?? 0).toBe(1);
+    });
+
+    it('la rejilla es de 5 columnas y no incrusta el Cerebro', () => {
+        const s = src('components/layout/BottomNav.tsx');
+        expect(s).toContain('grid-cols-5');
+        expect(s).not.toContain("'cerebro'");
+        expect(s).not.toContain('openBrain');
     });
 
     it('el área táctil min-h-14 (56 px) sigue intacta', () => {
         const s = src('components/layout/BottomNav.tsx');
-        expect(s.match(/min-h-14/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+        expect(s.match(/min-h-14/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
     });
 });

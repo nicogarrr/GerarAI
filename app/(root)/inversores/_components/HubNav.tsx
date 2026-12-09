@@ -28,6 +28,9 @@ const LEARN_PREFIXES = [
 export function HubNav() {
   const pathname = usePathname();
   const t = useT();
+  // /inversores/canales pertenece al hub Biblioteca: alli manda el subnav de
+  // knowledge y esta barra de Inversores sobra (doble barra, 18-nov-2026).
+  if (pathname.startsWith("/inversores/canales")) return null;
   const active = LEARN_PREFIXES.some((prefix) => pathname.startsWith(prefix))
     ? "/inversores/aprender"
     : (SECTIONS.find(
