@@ -5,7 +5,7 @@ import { render, screen } from '@testing-library/react';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/taxes.actions', () => ({
-    regenerateTaxReport: vi.fn(), getTaxReport: vi.fn(), getTaxHoldings: vi.fn(), previewTaxFiling: vi.fn(),
+    regenerateTaxReport: vi.fn(), getTaxReport: vi.fn(), getTaxHoldings: vi.fn(), getTaxHarvest: vi.fn(), previewTaxFiling: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));

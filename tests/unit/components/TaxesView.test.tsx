@@ -10,6 +10,7 @@ vi.mock('@/lib/actions/taxes.actions', () => ({
     regenerateTaxReport: regen,
     getTaxReport: getReport,
     getTaxHoldings: getHoldings,
+    getTaxHarvest: vi.fn(),
     previewTaxFiling: vi.fn(),
     getTaxAdvisorPack: getAdvisorPack,
 }));
@@ -29,6 +30,10 @@ const report = {
 function view(props: Partial<React.ComponentProps<typeof TaxesView>> = {}) {
     return render(<TaxesView initialHoldings={[]} initialReport={report} initialThresholds720={null}
         initialFile720={null} year={2025} {...props} />);
+}
+
+function openTab(name: string) {
+    fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
 }
 
 describe('TaxesView informe', () => {
@@ -119,6 +124,7 @@ describe('TaxesView posiciones y exportacion', () => {
 
     it('pagina de 10 en 10', () => {
         view({ initialHoldings: holdings });
+        openTab('IRPF y operaciones');
         expect(screen.getByText(/1 \/ 2 · 12 posiciones/)).toBeInTheDocument();
         expect(screen.getAllByText('T00').length).toBeGreaterThan(0);
         expect(screen.queryAllByText('T11')).toHaveLength(0);
@@ -131,12 +137,14 @@ describe('TaxesView posiciones y exportacion', () => {
 
     it('cantidades fraccionadas con coma espanola', () => {
         view({ initialHoldings: holdings.slice(0, 1) });
+        openTab('IRPF y operaciones');
         expect(screen.getAllByText('6,0572').length).toBeGreaterThan(0);
         expect(screen.queryAllByText('6.0572')).toHaveLength(0);
     });
 
     it('sin posiciones ni informe el boton exportar esta desactivado', () => {
         view({ initialReport: null });
+        openTab('IRPF y operaciones');
         expect(screen.getByRole('button', { name: /Exportar resumen/ })).toBeDisabled();
     });
 
@@ -146,6 +154,7 @@ describe('TaxesView posiciones y exportacion', () => {
         (URL as any).revokeObjectURL = vi.fn();
         vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
         view({ initialHoldings: [{ ticker: '=HYPERLINK("x")', cost_basis: -10, currency: 'EUR' }] });
+        openTab('IRPF y operaciones');
         fireEvent.click(screen.getByRole('button', { name: /Exportar resumen/ }));
         const text = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsText(blob!); });
         expect(text.startsWith('informe_fiscal,2025')).toBe(true);

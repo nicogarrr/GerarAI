@@ -252,10 +252,10 @@
     "noFileReason": "El generador no ha producido fichero y no ha devuelto el motivo del bloqueo; revisa los registros excluidos y la revisión manual de arriba para saber qué falta.",
     "completeData": "Completar datos fiscales",
     "missingIsin": "Sin ISIN (necesario para declarar el valor): {tickers}",
-    "shortPosition": "posición corta, no cuenta como bien en el 720"
+    "shortPosition": "posición corta, no cuenta como bien en el 720",
+    "notGenerated": "Todavía no hay chequeo del Modelo 720 para este ejercicio. Genera el informe fiscal para calcularlo."
   },
   "harvest": {
-    "link": "Cosecha fiscal",
     "metaTitle": "Cosecha fiscal",
     "metaDescription": "Candidatos a cosecha fiscal de fin de año: minusvalías latentes, ganancia realizada compensable y ahorro estimado.",
     "eyebrow": "Fiscal · Borrador",
@@ -297,7 +297,9 @@
     "sinDatosTitle": "Sin datos",
     "fiscalUnavailable": "Escenario fiscal no disponible",
     "methodTitle": "Método y fuentes",
-    "backToTaxes": "Volver a Impuestos"
+    "backToTaxes": "Volver a Impuestos",
+    "loading": "Cargando cosecha fiscal…",
+    "loadError": "No se pudo cargar la cosecha fiscal. Inténtalo de nuevo."
   },
   "notice": {
     "title": "Orientativo, no es asesoramiento fiscal",
@@ -390,5 +392,12 @@
       "c_cuentas": "cuentas",
       "c_inmuebles": "inmuebles"
     }
+  },
+  "tabs": {
+    "summary": "Resumen y checklist",
+    "irpf": "IRPF y operaciones",
+    "modelo720": "Modelo 720",
+    "harvest": "Cosecha fiscal",
+    "ariaLabel": "Secciones de impuestos"
   }
 }

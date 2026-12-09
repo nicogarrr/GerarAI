@@ -252,10 +252,10 @@
     "noFileReason": "The generator produced no file and returned no reason for the blockage; check the excluded records and the manual review above to learn what is missing.",
     "completeData": "Complete tax data",
     "missingIsin": "No ISIN (needed to declare the security): {tickers}",
-    "shortPosition": "short position, it does not count as an asset in the 720"
+    "shortPosition": "short position, it does not count as an asset in the 720",
+    "notGenerated": "There is no Modelo 720 check for this tax year yet. Generate the tax report to compute it."
   },
   "harvest": {
-    "link": "Tax-loss harvesting",
     "metaTitle": "Tax-loss harvesting",
     "metaDescription": "Year-end tax-loss harvesting candidates: unrealised losses, realised gains they could offset and the estimated saving.",
     "eyebrow": "Tax · Draft",
@@ -297,7 +297,9 @@
     "sinDatosTitle": "No data",
     "fiscalUnavailable": "Tax scenario unavailable",
     "methodTitle": "Method and sources",
-    "backToTaxes": "Back to Taxes"
+    "backToTaxes": "Back to Taxes",
+    "loading": "Loading tax-loss harvesting…",
+    "loadError": "Tax-loss harvesting could not be loaded. Try again."
   },
   "notice": {
     "title": "Indicative only, not tax advice",
@@ -390,5 +392,12 @@
       "c_cuentas": "accounts",
       "c_inmuebles": "real estate"
     }
+  },
+  "tabs": {
+    "summary": "Summary and checklist",
+    "irpf": "IRPF and transactions",
+    "modelo720": "Modelo 720",
+    "harvest": "Tax-loss harvesting",
+    "ariaLabel": "Tax sections"
   }
 }

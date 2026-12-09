@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('next/dynamic', () => ({ default: () => () => <div data-testid="nav-chart" /> }));
 vi.mock('@/lib/actions/taxes.actions', () => ({
-    regenerateTaxReport: vi.fn(), getTaxReport: vi.fn(), getTaxHoldings: vi.fn(), previewTaxFiling: vi.fn(),
+    regenerateTaxReport: vi.fn(), getTaxReport: vi.fn(), getTaxHoldings: vi.fn(), getTaxHarvest: vi.fn(), previewTaxFiling: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
