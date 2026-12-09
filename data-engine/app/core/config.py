@@ -329,7 +329,7 @@ class Settings(BaseSettings):
     # Puertas de abstencion. El denso de e5 vive en 0,7-0,9 incluso para ruido;
     # el discriminador real es el reranker (logits). 0.12 es el default
     # historico de retrieval; el umbral de reranker se fija con el piloto.
-    knowledge_rag_min_dense_score: float = Field(default=0.12, ge=0.0, le=1.0)
+    knowledge_rag_min_dense_score: float = Field(default=0.12, ge=-1.0, le=1.0)
     knowledge_rag_min_rerank_score: float | None = None
     # Traduccion de consulta ES->EN (F372): si la pregunta parece espanol se
     # busca TAMBIEN con su traduccion al ingles (la biblioteca mezcla doctrina
