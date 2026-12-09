@@ -23,7 +23,7 @@ def _h(word: str, mod: int) -> int:
 class FakeEmbedder:
     dims = 384
 
-    def dense_docs(self, texts: list[str]) -> list[list[float]]:
+    def dense_docs(self, texts: list[str], batch_size: int = 5) -> list[list[float]]:
         return self.dense(texts)
 
     def dense_query(self, text: str) -> list[float]:

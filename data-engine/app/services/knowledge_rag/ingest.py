@@ -291,6 +291,7 @@ def index_extracted_source(
     counter: TokenCounter,
     config: ChunkConfig,
     superseded_source_ids: Sequence[int] = (),
+    embed_batch: int = EMBED_BATCH,
 ) -> dict[str, Any]:
     """Trocea, embebe y guarda un documento YA extraido (fases B y C).
 
@@ -312,12 +313,13 @@ def index_extracted_source(
     store.ensure_collection()
     store.delete_source(tenant_id, source_id)
     by_id = {p.id: p for p in parents}
-    for i in range(0, len(children), EMBED_BATCH):
-        batch = children[i : i + EMBED_BATCH]
+    batch_size = max(int(embed_batch), 1)
+    for i in range(0, len(children), batch_size):
+        batch = children[i : i + batch_size]
         texts = [c.embed_text for c in batch]
         store.upsert(
             [c.id for c in batch],
-            embedder.dense_docs(texts),
+            embedder.dense_docs(texts, batch_size=batch_size),
             embedder.sparse_docs(texts),
             [
                 payload_for_child(

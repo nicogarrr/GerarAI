@@ -169,7 +169,7 @@ def test_retrieval_usa_dense_query_e_ingesta_dense_docs(tmp_path) -> None:
         def __init__(self) -> None:
             self.calls: list[str] = []
 
-        def dense_docs(self, texts):
+        def dense_docs(self, texts, batch_size=5):
             self.calls.append("docs")
             return super().dense_docs(texts)
 

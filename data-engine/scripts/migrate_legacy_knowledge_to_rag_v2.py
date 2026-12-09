@@ -55,6 +55,12 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="Reindexa tambien fuentes ya indexadas (por defecto se saltan).",
     )
     parser.add_argument("--output", default="", help="Ruta del informe JSON.")
+    parser.add_argument(
+        "--embed-batch",
+        type=int,
+        default=16,
+        help="Hijos por lote de embeddings durante la migracion (default 16).",
+    )
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit debe ser >= 1")
@@ -128,6 +134,7 @@ def main(argv: list[str] | None = None, *, db=None, store=None, embedder=None, c
             documents=documents,
             apply=args.apply,
             skip_existing=not args.reindex_indexed,
+            embed_batch=args.embed_batch,
             progress=_print_progress,
         )
         report = summary.as_dict()

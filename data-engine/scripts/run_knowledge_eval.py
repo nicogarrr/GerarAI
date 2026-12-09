@@ -134,12 +134,12 @@ def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     reranker_model = "" if args.no_reranker else (args.reranker_model or settings.knowledge_rag_reranker_model)
     min_dense = (
-        float(settings.knowledge_rag_min_dense_score)
+        float(getattr(settings, "knowledge_rag_min_dense_score", 0.12))
         if args.min_dense_score is None
         else args.min_dense_score
     )
     min_rerank = (
-        settings.knowledge_rag_min_rerank_score
+        getattr(settings, "knowledge_rag_min_rerank_score", None)
         if args.min_rerank_score is None
         else args.min_rerank_score
     )

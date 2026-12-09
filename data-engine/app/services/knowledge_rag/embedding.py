@@ -31,7 +31,7 @@ class Embedder(Protocol):
     # Cuerpos de Protocol: nunca se ejecutan, solo definen firmas (no medibles).
     dims: int
 
-    def dense_docs(self, texts: list[str]) -> list[list[float]]: ...  # pragma: no cover
+    def dense_docs(self, texts: list[str], batch_size: int = 5) -> list[list[float]]: ...  # pragma: no cover
 
     def dense_query(self, text: str) -> list[float]: ...  # pragma: no cover
 

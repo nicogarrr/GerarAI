@@ -230,6 +230,7 @@ def migrate_document(
     counter: TokenCounter,
     config: ChunkConfig,
     skip_existing: bool = True,
+    embed_batch: int = 16,
 ) -> MigrationItem:
     chunks = list(
         db.scalars(
@@ -274,6 +275,7 @@ def migrate_document(
             embedder=embedder,
             counter=counter,
             config=config,
+            embed_batch=embed_batch,
         )
     except Exception as exc:  # noqa: BLE001 - un documento roto no detiene la migracion
         if source is not None:
@@ -307,6 +309,7 @@ def migrate_library(
     documents: Iterable[KnowledgeDocument] | None = None,
     apply: bool = True,
     skip_existing: bool = True,
+    embed_batch: int = 16,
     progress: Callable[[int, int, MigrationItem], None] | None = None,
 ) -> MigrationSummary:
     db.info["tenant_id"] = tenant_id
@@ -335,6 +338,7 @@ def migrate_library(
                 counter=counter,
                 config=config,
                 skip_existing=skip_existing,
+                embed_batch=embed_batch,
             )
         summary.items.append(item)
         if item.status == "migrated":
