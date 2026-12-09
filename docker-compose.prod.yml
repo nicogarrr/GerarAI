@@ -103,6 +103,9 @@ x-web-push-env: &web-push-env
 x-llm-env: &llm-env
   LLM_ENABLED: ${LLM_ENABLED:-true}
   LLM_PROVIDER: ${LLM_PROVIDER:-opencode-go}
+  # Equipo de expertos (recopilador, mezcla de analistas, escéptico y tesis v2).
+  # Apagado por defecto en el repo; producción lo enciende con EXPERT_TEAM_ENABLED=1.
+  EXPERT_TEAM_ENABLED: ${EXPERT_TEAM_ENABLED:-0}
   # Cifrado en reposo de las claves LLM por tenant (>=32 bytes). Sin ella la
   # API rechaza guardar claves con 503 y la UI muestra "cifrado no disponible".
   LLM_SETTINGS_ENCRYPTION_KEY: ${LLM_SETTINGS_ENCRYPTION_KEY:-}
