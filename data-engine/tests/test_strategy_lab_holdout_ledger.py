@@ -85,3 +85,43 @@ class TestSerializacion:
     def test_rechaza_inconsistente(self, data):
         with pytest.raises(ValueError):
             h.HoldoutLedger.from_dict(data)
+
+
+class TestContenidoExacto:
+    def test_entrada_guarda_nombre_estado_orden_y_huella(self):
+        led = h.HoldoutLedger()
+        led.evaluar(cand("alfa"), "h1", FECHAS, PRECIOS)
+        led.evaluar(cand("beta"), "h2", FECHAS, PRECIOS, holdout=10)
+        assert led.to_dict() == {"version": 1, "entradas": [
+            {"huella": "h1", "nombre": "alfa", "orden": 1, "estado": "ok"},
+            {"huella": "h2", "nombre": "beta", "orden": 2, "estado": "muestra_insuficiente"},
+        ]}
+
+    def test_estado_provisional_si_falla_dentro(self):
+        led = h.HoldoutLedger()
+        with pytest.raises(Exception):
+            led.evaluar(cand(), "h1", [], PRECIOS)
+        assert led.to_dict()["entradas"][0]["estado"] is None
+
+    def test_tipos_llegan_a_la_candidata(self):
+        def f_tipos(fechas, precios, tipos, a, b):
+            return [tipos["TB"][t] / 252 for t in range(a, b)]
+        led = h.HoldoutLedger()
+        out = led.evaluar(l.Candidata("t", f_tipos), "h1", FECHAS, PRECIOS, {"TB": [0.02] * N})
+        assert out["estado"] == "ok"
+        assert out["metricas"]["retorno_anual_aritmetico"] == pytest.approx(0.02)
+
+    def test_mensajes_de_error(self):
+        led = h.HoldoutLedger()
+        with pytest.raises(ValueError, match=r"^huella obligatoria: identifica candidata, parametros y panel$"):
+            led.evaluar(cand(), "", FECHAS, PRECIOS)
+        led.evaluar(cand(), "h1", FECHAS, PRECIOS)
+        with pytest.raises(h.HoldoutYaUsado, match=r"^la huella h1 ya consumio su evaluacion sobre el holdout$"):
+            led.evaluar(cand(), "h1", FECHAS, PRECIOS)
+        with pytest.raises(ValueError, match=r"^version de libro no soportada$"):
+            h.HoldoutLedger.from_dict({"version": 9})
+        with pytest.raises(ValueError, match=r"^libro inconsistente: huella repetida u orden roto$"):
+            h.HoldoutLedger.from_dict({"version": 1, "entradas": [{"huella": "x", "orden": 3}]})
+
+    def test_libro_sin_entradas(self):
+        assert h.HoldoutLedger.from_dict({"version": 1}).evaluaciones() == 0

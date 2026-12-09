@@ -49,7 +49,7 @@ class HoldoutLedger:
         res = evaluar_holdout(c, fechas, precios, tipos, holdout=holdout)
         entrada["estado"] = res.get("estado")
         res = dict(res)
-        res["avisos"] = list(res.get("avisos", []))
+        res["avisos"] = list(res["avisos"])
         res["orden_holdout"] = entrada["orden"]
         res["contaminado"] = entrada["orden"] > 1
         if res["contaminado"]:
