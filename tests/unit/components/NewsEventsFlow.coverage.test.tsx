@@ -18,8 +18,8 @@ describe('NewsEventsFlow cobertura de ramas',()=>{
   render(await view({events:[event(1),event(2)], hasMore:true, lane:'empresa', page:2, ticker:'ASTS', portfolioTickers:[], watchlistTickers:[], inFicha:true}));
   const navs=screen.getAllByRole('navigation');
   const prev=within(navs[0]).getByRole('link',{name:/Anterior/});
-  expect(prev).toHaveAttribute('href','/research/ASTS#noticias');
-  expect(within(navs[0]).getByRole('link',{name:/Siguiente/})).toHaveAttribute('href','/research/ASTS?pagina=3#noticias');
+  expect(prev).toHaveAttribute('href','/research/ASTS?view=fuentes#noticias');
+  expect(within(navs[0]).getByRole('link',{name:/Siguiente/})).toHaveAttribute('href','/research/ASTS?view=fuentes&pagina=3#noticias');
   // Contador de página singular/plural en ficha.
   expect(screen.getByText(/2 eventos en la página 2/)).toBeInTheDocument();
  });
