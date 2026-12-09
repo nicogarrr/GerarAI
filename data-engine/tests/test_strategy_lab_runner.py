@@ -116,6 +116,32 @@ class TestCargarPanel:
         db.commit()
         out = rn.cargar_panel(db)
         assert out["estado"] == "datos_pendientes" and out["faltan"] == ["fechas_comunes"]
+        assert out["avisos"] == rn.AVISOS
+
+    def test_frontera_del_hueco_de_tbill_y_conteo_exacto(self, db):
+        import hashlib
+
+        dias = [D0, D0 + timedelta(days=7), D0 + timedelta(days=8), D0 + timedelta(days=9),
+                D0 + timedelta(days=20), D0 + timedelta(days=31)]
+        for k, sym in enumerate(ETFS_8):
+            for i, d in enumerate(dias):
+                px = Decimal(100 + i + k)
+                db.add(BenchmarkPrice(symbol=sym, date=d, close=px, adj_close=px, source="t"))
+        for d, v in ((D0, "2.0"), (D0 + timedelta(days=30), "3.0")):
+            db.add(BenchmarkPrice(symbol="DTB3", date=d, close=Decimal(v), adj_close=Decimal(v), source="fred"))
+        db.commit()
+        out = rn.cargar_panel(db)
+        # hueco 0 y 7 dias se quedan; 8, 9 y 20 se descartan (3, contados de uno en uno); tras descartar
+        # se sigue: el dia 31 usa el T-bill del dia 30 (hueco 1).
+        assert out["fechas"] == [dias[0], dias[1], dias[5]]
+        assert out["descartadas_tbill"] == 3
+        assert out["tipos"]["TBILL"] == [0.02, 0.02, 0.03]
+        esperado = hashlib.sha256("|".join([
+            "lote_runner_v1",
+            *(f"{s}:{','.join(repr(float(v)) for v in out['precios'][s])}" for s in ETFS_8),
+            ",".join(repr(v) for v in out["tipos"]["TBILL"]),
+            ",".join(d.isoformat() for d in out["fechas"])]).encode()).hexdigest()
+        assert out["huella"] == esperado
 
     def test_huella_cambia_con_los_datos(self, db):
         _sembrar(db, 120)
