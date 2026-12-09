@@ -79,4 +79,8 @@ describe('StrategyAuditCard', () => {
         await show({ ...base, warnings: [] });
         expect(screen.queryByText('aviso x')).toBeNull();
     });
+    it('pre-registro con registered=false sigue siendo exploratoria', async () => {
+        await show({ ...base, prereg: { registered: false, sha: 'abc', registeredAt: null, dataUntil: null, newData: null, rulesChanged: null } });
+        expect(screen.getByTestId('audit-exploratory')).toBeInTheDocument();
+    });
 });
