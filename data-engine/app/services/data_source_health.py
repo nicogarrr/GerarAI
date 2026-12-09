@@ -208,6 +208,16 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "kraken_market": DataSourceStatus(
+                name="Kraken (precio y volumen spot cripto)",
+                is_primary=True,
+                fallback_source=None,
+            ),
+            "coinbase_market": DataSourceStatus(
+                name="Coinbase Exchange (precio spot cripto, contraste)",
+                is_primary=False,
+                fallback_source=None,
+            ),
             "treasury": DataSourceStatus(
                 name="Curva de tipos del Tesoro de EE. UU. (CSV diario)",
                 is_primary=True,
