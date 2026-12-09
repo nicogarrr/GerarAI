@@ -19,9 +19,9 @@ from app.services.expert_team import ExpertTeam, RunContext, build_tools, defaul
 
 TODAY = date(2026, 11, 1)
 EXPECTED_TOOLS = {
-    "fundamental": ("financial_facts",),
-    "valuation": ("valuation_engine",),
-    "risk": ("risk_events", "portfolio_concentration"),
+    "fundamental": ("financial_facts", "investment_principles_and_lessons"),
+    "valuation": ("valuation_engine", "investment_principles_and_lessons"),
+    "risk": ("risk_events", "portfolio_concentration", "investment_principles_and_lessons"),
     "news": ("news_events",),
     "tax": ("user_position", "irpf_savings_bands", "sale_tax_estimate"),
 }

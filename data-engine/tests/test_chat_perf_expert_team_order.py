@@ -25,6 +25,7 @@ TOOL_NAMES = (
     "user_position",
     "irpf_savings_bands",
     "sale_tax_estimate",
+    "investment_principles_and_lessons",
 )
 
 
@@ -134,11 +135,15 @@ def test_evidence_ids_follow_roster_order():
     result, _, _ = _run(3)
     ids = {s["tool"]: s["id"] for s in result.sources}
     assert ids["financial_facts"] == "ev-1"
-    assert ids["valuation_engine"] == "ev-2"
-    assert ids["risk_events"] == "ev-3"
-    assert ids["portfolio_concentration"] == "ev-4"
-    assert ids["news_events"] == "ev-5"
-    assert ids["user_position"] == "ev-6"
+    assert ids["valuation_engine"] == "ev-3"
+    assert ids["risk_events"] == "ev-5"
+    assert ids["portfolio_concentration"] == "ev-6"
+    assert ids["news_events"] == "ev-8"
+    assert ids["user_position"] == "ev-9"
+    # La tool de principios la comparten fundamental, valoración y riesgo:
+    # una ejecución (y un id) por experto, en el orden del plantel.
+    runs = [s["id"] for s in result.sources if s["tool"] == "investment_principles_and_lessons"]
+    assert runs == ["ev-2", "ev-4", "ev-7"]
 
 
 def test_expert_timeout_still_counts_evidence_time():
