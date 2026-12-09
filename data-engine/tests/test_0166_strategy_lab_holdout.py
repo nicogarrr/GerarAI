@@ -9,7 +9,7 @@ from alembic.operations import Operations
 
 from app.models.entities import Base
 
-RUTA = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0166_strategy_lab_holdout_entries.py"
+RUTA = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0166_strategy_lab_holdout.py"
 
 
 def _cargar():
@@ -37,7 +37,7 @@ def engine():
 
 def test_encadenada_tras_0165():
     mod = _cargar()
-    assert (mod.revision, mod.down_revision) == ("0166_strategy_lab_holdout_entries", "0165_market_bars")
+    assert (mod.revision, mod.down_revision) == ("0166_strategy_lab_holdout", "0165_market_bars")
 
 
 def test_up_down(engine):
