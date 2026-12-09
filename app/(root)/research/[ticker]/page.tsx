@@ -208,6 +208,7 @@ import { assertTickerShape } from '@/lib/research/assert-ticker-shape';
 import { renderWithRateLimit } from '@/lib/research/render-with-rate-limit';
 import { createSsrTimer, MW_START_HEADER, type SsrTimer } from '@/lib/home/ssr-timing';
 
+import ShortsSummary from '@/components/research/ShortsSummary';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 export const maxDuration = 60;
@@ -2121,6 +2122,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       await optionalSection('superinversores', t('research.fichaSecSuperinversores'), buildHoldersSection),
       await optionalSection('insiders', t('research.insidersV2.title'), buildInsidersSection),
       await optionalSection('politicos', t('research.politicos.title'), buildPoliticosSection),
+      await optionalSection('cortos', t('research.publicShorts.title', { ticker }), async () => <ShortsSummary ticker={ticker} />),
       await optionalSection('directiva', t('research.fichaSecDirectiva'), buildDirectivaSection),
       await optionalSection('incentivos', t('research.managementAlignment.title'), async () => <ManagementAlignmentSection data={await getManagementAlignment(ticker)} locale={locale} />),
       await optionalSection('lecciones', t('research.fichaSecLecciones'), buildLeccionesSection),
