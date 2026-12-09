@@ -939,5 +939,12 @@
     "notPersisted": "Nada de lo que simules aquí se guarda: tu cartera no cambia.",
     "limits": "Límites: una sola modificación sobre una posición que ya tienes; sin beta ni correlaciones; sin impuestos ni costes de broker.",
     "disclaimer": "Investigación, no asesoramiento financiero: esto no es una recomendación de compra o venta."
+  },
+  "riskTabs": {
+    "aria": "Secciones de riesgo de cartera",
+    "exposures": "Exposiciones y X-Ray",
+    "performance": "Rendimiento y correlaci?n",
+    "stress": "Estr?s hist?rico",
+    "whatIf": "Simulador What-If"
   }
 }

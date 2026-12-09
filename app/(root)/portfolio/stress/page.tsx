@@ -8,6 +8,7 @@ import type { HistoricalStressReport } from '@/types/historical-stress';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
 
+import PortfolioRiskTabs from '@/components/portfolio/PortfolioRiskTabs';
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
     const ti = await getT();
@@ -29,6 +30,7 @@ export default async function HistoricalStressPage({ searchParams }: { searchPar
         throw error;
     }
         return <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-6">
+            <PortfolioRiskTabs />
             <header className="border-b border-gray-800 pb-5">
                 <Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href="/portfolio/intelligence">{ti('portfolio.stressPage.intelligenceLink')}</Link>
                 <h1 className="mt-3 text-3xl font-bold text-gray-100">{ti('portfolio.stressPage.title')}</h1>
