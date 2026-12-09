@@ -232,7 +232,7 @@ def test_coste_equilibrio_y_holdout_sin_evaluar(db):
     _verdict(db, raw={"lote": {"coste_lado_bp": 10.0, "coste_equilibrio_bp_lado": 25.5}})
     out = _ask(db)
     assert "Coste por lado: 10 bp (supuesto editable); coste de equilibrio: 25.5 bp." in out
-    assert "Holdout sin evaluar todavía." in out and "Sesgo de supervivencia: NO_MEDIDO." in out
+    assert "Holdout sin evaluar todavía (ninguna estrategia)." in out and "Sesgo de supervivencia: NO_MEDIDO." in out
 
 
 def test_equilibrio_no_calculable(db):
@@ -243,17 +243,17 @@ def test_equilibrio_no_calculable(db):
 def test_sin_lote_no_inventa_coste(db):
     _verdict(db, raw={})
     out = _ask(db)
-    assert "Coste por lado" not in out and "Holdout sin evaluar" in out
+    assert "Coste por lado" not in out and "Holdout sin evaluar todavía (ninguna estrategia)" in out
 
 
 def test_libro_holdout_una_y_varias(db):
     _verdict(db)
     _holdout(db, 1)
-    assert "Libro del holdout: 1 evaluación(es) final(es)." in _ask(db)
+    assert "Libro del holdout (todas las estrategias, no solo esta): 1 evaluación(es) final(es) con resultado." in _ask(db)
     from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
     db.add(E(tenant_id=1, huella="h2", nombre="n2", orden=2, estado="ok", resultado={}))
     db.commit()
-    assert "2 evaluación(es) final(es); contaminado desde la segunda." in _ask(db)
+    assert "2 evaluación(es) final(es) con resultado; contaminado desde el segundo intento." in _ask(db)
 
 
 def test_libro_de_otro_tenant_no_cuenta(db):
@@ -263,7 +263,7 @@ def test_libro_de_otro_tenant_no_cuenta(db):
     db.add(E(tenant_id=2, huella="x", nombre="n", orden=1, estado="ok", resultado={}))
     db.commit()
     db.info["tenant_id"] = 1
-    assert "Holdout sin evaluar" in _ask(db)
+    assert "Holdout sin evaluar todavía (ninguna estrategia)" in _ask(db)
 
 
 def test_ingles_coste_y_holdout(db, monkeypatch):
@@ -272,8 +272,51 @@ def test_ingles_coste_y_holdout(db, monkeypatch):
     _holdout(db, 2)
     out = _ask(db)
     assert "Cost per side: 10 bp (editable assumption); break-even cost: not computable." in out
-    assert "Holdout ledger: 2 final evaluation(s) so far; contaminated from the second one." in out
+    assert "Holdout ledger (all strategies, not only this one): 2 final evaluation(s) with result; contaminated from the second attempt." in out
     assert "Survivorship bias: NOT MEASURED." in out
     monkeypatch.setattr(tool, "_english", lambda: True)
     _verdict(db, strategy_key="otra", raw={"lote": {"coste_lado_bp": 5.0, "coste_equilibrio_bp_lado": 7.0}})
     assert "break-even cost: 7 bp" in _ask(db, "dsr de otra")
+
+
+def test_intentos_no_finales_no_cuentan_como_finales(db):
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    _verdict(db)
+    for i, estado in enumerate(["ok", "en_curso", "muestra_insuficiente"], start=1):
+        db.add(E(tenant_id=1, huella=f"q{i}", nombre=f"n{i}", orden=i, estado=estado, resultado={}))
+    db.commit()
+    out = _ask(db)
+    assert "1 evaluación(es) final(es) con resultado, 2 otro(s) intento(s) (en curso, fallidos o sin muestra)" in out
+    assert "contaminado desde el segundo intento." in out
+    db.query(E).delete()
+    db.add(E(tenant_id=1, huella="z", nombre="n", orden=1, estado="en_curso", resultado={}))
+    db.commit()
+    assert "0 evaluación(es) final(es) con resultado, 1 otro(s) intento(s)" in _ask(db)
+
+
+def test_sin_tabla_del_libro_degrada(db):
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    _verdict(db)
+    E.__table__.drop(db.get_bind())
+    out = _ask(db)
+    assert "Libro del holdout: no disponible (migración pendiente)." in out and "Veredicto guardado" in out
+
+
+def test_sin_tabla_del_libro_ingles(db, monkeypatch):
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    _verdict(db)
+    E.__table__.drop(db.get_bind())
+    assert "Holdout ledger: unavailable (migration pending)." in _ask(db)
+
+
+def test_libro_filtra_por_tenant_explicitamente(db):
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    _verdict(db)
+    for i, tenant in enumerate([2, 2, 3], start=1):
+        db.info["tenant_id"] = tenant
+        db.add(E(tenant_id=tenant, huella=f"t{i}", nombre="n", orden=i, estado="ok", resultado={}))
+        db.commit()
+    db.info["tenant_id"] = 1
+    # La sesion de test no acota sola (solo lo hace la de la app): el filtro explicito es lo que aisla.
+    assert "(ninguna estrategia)" in _ask(db)

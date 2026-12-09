@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -91,6 +91,38 @@ def _find_verdict(db: Session, question: str) -> StrategyLabVerdict | None:
     return None
 
 
+def _holdout_lines(db: Session, en: bool) -> list[str]:
+    """Estado del libro del holdout del tenant (todas las estrategias, no solo la preguntada).
+
+    Solo cuentan como evaluaciones finales las filas con estado ``ok``; el resto (en curso, fallidas o
+    sin muestra) se cuenta aparte como intentos, porque también gastan el holdout. Sin la tabla
+    (migración 0166 sin aplicar) degrada a «no disponible» en vez de fallar.
+    """
+    if not inspect(db.get_bind()).has_table(StrategyLabHoldoutEntry.__tablename__):
+        return ["Holdout ledger: unavailable (migration pending)." if en else
+                "Libro del holdout: no disponible (migración pendiente)."]
+    estados = db.scalars(
+        select(StrategyLabHoldoutEntry.estado).where(*tenant_filters(db, StrategyLabHoldoutEntry))
+    ).all()
+    if not estados:
+        return ["Holdout not evaluated yet (any strategy)." if en else "Holdout sin evaluar todavía (ninguna estrategia)."]
+    finales = sum(1 for e in estados if e == "ok")
+    otros = len(estados) - finales
+    if en:
+        txt = f"Holdout ledger (all strategies, not only this one): {finales} final evaluation(s) with result"
+        if otros:
+            txt += f", {otros} other attempt(s) (in progress, failed or short sample) that also spent holdout"
+        if len(estados) > 1:
+            txt += "; contaminated from the second attempt"
+    else:
+        txt = f"Libro del holdout (todas las estrategias, no solo esta): {finales} evaluación(es) final(es) con resultado"
+        if otros:
+            txt += f", {otros} otro(s) intento(s) (en curso, fallidos o sin muestra) que también gastan holdout"
+        if len(estados) > 1:
+            txt += "; contaminado desde el segundo intento"
+    return [txt + "."]
+
+
 def _cost_and_holdout_lines(db: Session, row: StrategyLabVerdict, en: bool) -> list[str]:
     """Coste por lado y de equilibrio guardados, y cuántas evaluaciones de holdout lleva el libro."""
     out: list[str] = []
@@ -106,17 +138,7 @@ def _cost_and_holdout_lines(db: Session, row: StrategyLabVerdict, en: bool) -> l
             out.append(f"Cost per side: {_fmt_num(coste)} bp (editable assumption); break-even cost: {eq}.")
         else:
             out.append(f"Coste por lado: {_fmt_num(coste)} bp (supuesto editable); coste de equilibrio: {eq}.")
-    usos = db.scalars(
-        select(StrategyLabHoldoutEntry.orden).where(*tenant_filters(db, StrategyLabHoldoutEntry))
-    ).all()
-    if usos:
-        n = len(usos)
-        if en:
-            out.append(f"Holdout ledger: {n} final evaluation(s) so far" + ("; contaminated from the second one." if n > 1 else "."))
-        else:
-            out.append(f"Libro del holdout: {n} evaluación(es) final(es)" + ("; contaminado desde la segunda." if n > 1 else "."))
-    else:
-        out.append("Holdout not evaluated yet." if en else "Holdout sin evaluar todavía.")
+    out.extend(_holdout_lines(db, en))
     out.append("Survivorship bias: NOT MEASURED." if en else "Sesgo de supervivencia: NO_MEDIDO.")
     return out
 
