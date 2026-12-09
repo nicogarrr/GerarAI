@@ -43,7 +43,11 @@ def _lote(**over):
 @pytest.fixture
 def llamadas(monkeypatch):
     registro = []
-    monkeypatch.setattr(rn, "cargar_panel", lambda db: PANEL)
+    def panel(sesion):
+        assert isinstance(sesion, Session)
+        return PANEL
+
+    monkeypatch.setattr(rn, "cargar_panel", panel)
 
     def falso(candidatas, fechas, precios, tipos, **k):
         registro.append((candidatas, fechas, precios, tipos, k))
@@ -75,6 +79,9 @@ def test_salida_exacta(db, llamadas):
     filas = db.scalars(select(StrategyLabVerdict).order_by(StrategyLabVerdict.id)).all()
     assert [f.run_key for f in filas] == [f"{base}|{n}" for n in (
         "hmp04_erc_filtro12m", "hmp09_erc_filtro12m_vol10", "benchmark_spy_vol10")]
+    from app.services.strategy_lab_verdicts import _dedupe_key
+
+    assert [f.dedupe_key for f in filas] == [_dedupe_key(1, f.run_key) for f in filas]
     assert [f.strategy_key for f in filas] == [v["estrategia"] for v in out["veredictos"]]
     assert all(f.tenant_id == 1 and f.as_of == datetime(2020, 1, 3) for f in filas)
     assert [f.raw["lote"]["coste_lado_bp"] for f in filas] == pytest.approx([10.0, 10.0, 10.0])
