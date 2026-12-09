@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import unicodedata
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from sqlalchemy import case, or_, select
 from sqlalchemy.orm import Session
@@ -302,13 +303,95 @@ def _iter_strings(node: object):
             yield from _iter_strings(v)
 
 
+def build_citation_deep_link(
+    *,
+    source_url: str | None = None,
+    chunk_id: int | str | None = None,
+    page_start: int | None = None,
+    thesis_version: int | str | None = None,
+    ticker: str | None = None,
+    cik: str | None = None,
+    accession: str | None = None,
+) -> str | None:
+    """Construye una URL deep-link segura con ``#page=``, ``#chunk-``,
+    ``thesis_version`` o URL de índice SEC EDGAR cuando hay metadatos.
+    """
+    base: str | None = None
+    raw = (source_url or "").strip()
+    if raw:
+        try:
+            parsed_raw = urlsplit(raw)
+        except ValueError:
+            parsed_raw = None
+        if parsed_raw is not None and (
+            (parsed_raw.scheme in {"http", "https"} and parsed_raw.hostname and not parsed_raw.username)
+            or (not parsed_raw.scheme and not parsed_raw.netloc and raw.startswith("/research/"))
+        ):
+            base = raw
+
+    if base is None and cik and accession:
+        digits = "".join(ch for ch in str(cik) if ch.isdigit())
+        acc = str(accession).strip()
+        if digits and int(digits) and acc:
+            from app.services.sec_filing_evidence import derive_index_url
+
+            base = derive_index_url(digits, acc)
+
+    if base is None and ticker and thesis_version is not None:
+        clean_ticker = str(ticker).strip().upper()
+        if clean_ticker:
+            base = f"/research/{quote(clean_ticker, safe='')}?view=tesis"
+
+    if base is None:
+        return None
+
+    parsed = urlsplit(base)
+    query = parsed.query
+    if thesis_version is not None and "thesis_version=" not in query:
+        param = f"thesis_version={quote(str(thesis_version), safe='')}"
+        query = f"{query}&{param}" if query else param
+
+    fragment = parsed.fragment
+    if not fragment:
+        if type(page_start) is int and page_start >= 1:
+            fragment = f"page={page_start}"
+        elif chunk_id is not None and str(chunk_id).strip():
+            fragment = f"chunk-{str(chunk_id).strip()}"
+
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, fragment))
+
+
 def _citation(chunk, document, quote: str) -> dict:
-    pages = {b.get("page") for b in (chunk.metadata_ or {}).get("block_metadata", [])
+    chunk_meta = getattr(chunk, "metadata_", None) or {}
+    doc_meta = getattr(document, "metadata_", None) or {}
+    locator = getattr(chunk, "source_locator", None) or {}
+    pages = {b.get("page") for b in chunk_meta.get("block_metadata", [])
              if isinstance(b, dict) and isinstance(b.get("page"), int)}
     page = chunk.page_number if len(pages) <= 1 else None
+    raw_page_start = page if type(page) is int else locator.get("page_start") or chunk_meta.get("page_start")
+    page_start = raw_page_start if type(raw_page_start) is int and raw_page_start >= 1 else None
+    thesis_version = (
+        doc_meta.get("thesis_version")
+        or doc_meta.get("thesis_version_id")
+        or locator.get("thesis_version")
+    )
+    deep_link = build_citation_deep_link(
+        source_url=document.source_url,
+        chunk_id=chunk.id,
+        page_start=page_start,
+        thesis_version=thesis_version,
+        ticker=getattr(document, "ticker", None) or doc_meta.get("ticker"),
+        cik=doc_meta.get("cik") or locator.get("cik"),
+        accession=(
+            doc_meta.get("accession")
+            or doc_meta.get("accession_number")
+            or locator.get("accession")
+            or locator.get("accession_number")
+        ),
+    )
     return {"chunk_id": chunk.id, "document_id": document.id, "title": document.title,
             "author": document.author, "page_number": page,
-            "chunk_index": chunk.chunk_index, "quote": quote, "source_url": document.source_url,
+            "chunk_index": chunk.chunk_index, "quote": quote, "source_url": deep_link,
             "publication_date": document.publication_date.isoformat() if document.publication_date else None,
             "document_type": document.document_type}
 

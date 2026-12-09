@@ -34,6 +34,11 @@ class SearchFilters:
     published_to: date | None = None
     as_of_from: date | None = None
     as_of_to: date | None = None
+    tickers: tuple[str, ...] = ()
+    ticker: str | None = None
+    entity_kinds: tuple[str, ...] = ()
+    entity_kind: str | None = None
+    is_latest: bool | None = None
     include_public: bool = False
     public_only: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
@@ -96,6 +101,26 @@ def build_filter(tenant_id: int | None, filters: SearchFilters):
                 ),
             )
         )
+    ticker_values = list(
+        dict.fromkeys(
+            t.strip().upper()
+            for t in (*filters.tickers, *([filters.ticker] if filters.ticker else []))
+            if t and t.strip()
+        )
+    )
+    if ticker_values:
+        must.append(FieldCondition(key="ticker", match=MatchAny(any=ticker_values)))
+    entity_kind_values = list(
+        dict.fromkeys(
+            k.strip()
+            for k in (*filters.entity_kinds, *([filters.entity_kind] if filters.entity_kind else []))
+            if k and k.strip()
+        )
+    )
+    if entity_kind_values:
+        must.append(FieldCondition(key="entity_kind", match=MatchAny(any=entity_kind_values)))
+    if filters.is_latest is not None:
+        must.append(FieldCondition(key="is_latest", match=MatchValue(value=bool(filters.is_latest))))
     return Filter(must=must, should=should or None)
 
 
@@ -143,6 +168,9 @@ class KnowledgeStore:
             "doc_type": PayloadSchemaType.KEYWORD,
             "corpus": PayloadSchemaType.KEYWORD,
             "public_shared": PayloadSchemaType.BOOL,
+            "ticker": PayloadSchemaType.KEYWORD,
+            "entity_kind": PayloadSchemaType.KEYWORD,
+            "is_latest": PayloadSchemaType.BOOL,
         }
         for key, schema in indexes.items():
             self.client.create_payload_index(self.collection, field_name=key, field_schema=schema)

@@ -7,11 +7,10 @@ un .txt al inbox y se registra con el pipeline de ingesta existente; el
 
 PUNTO DE LLAMADA (decisión documentada): ``record_lab_verdict`` hace flush
 y deja el commit al llamador, y ``register_source`` COMMITE la sesión al
-registrar la fuente. Por eso la exportación NO se engancha dentro de
-``record_lab_verdict`` (adelantaría el commit del trabajo en curso del
-llamador). El cierre de run que persista un veredicto debe llamar, después
-de su commit, a ``export_hook(db, verdict)``. Hoy no existe en el repo un
-endpoint de cierre de run del Laboratorio: cuando llegue, ese es su hook.
+registrar la fuente. Por eso la exportación se engancha en el límite de
+persistencia con commit (``persist_lab_verdict`` o
+``record_lab_verdict(..., commit=True)``) DESPUÉS del commit de la fila,
+siguiendo el mismo patrón hermano que ProPicks (PR-I).
 
 Reglas:
 - Texto narrativo en español con la fecha del run; si el run no tiene
@@ -117,13 +116,17 @@ def export_verdict_summary(
     source_id = result.source.id
     if dispatch is None:
 
-        def dispatch(sid: int, *, tenant_id: int | None) -> None:
+        def _default_dispatch(sid: int, *, tenant_id: int | None) -> None:
             from app.workers.knowledge_rag_actors import ingest_knowledge_source
 
             ingest_knowledge_source.send(sid, tenant_id=tenant_id, user_id=None)
 
+        dispatch_fn = _default_dispatch
+    else:
+        dispatch_fn = dispatch
+
     try:
-        dispatch(source_id, tenant_id=verdict.tenant_id)
+        dispatch_fn(source_id, tenant_id=verdict.tenant_id)
     except Exception:  # noqa: BLE001 - la cola caída no rompe al llamador
         logger.warning("strategy lab rag dispatch failed", exc_info=True)
         return {"status": "queued", "source_id": source_id, "dispatched": False}
@@ -131,8 +134,12 @@ def export_verdict_summary(
 
 
 def export_hook(db: Session, verdict: StrategyLabVerdict) -> None:
-    """Hook de cierre: exporta y NUNCA rompe al llamador."""
+    """Hook de cierre: exporta y NUNCA rompe al llamador ni deja sesión sucia."""
     try:
         export_verdict_summary(db, verdict)
     except Exception:  # noqa: BLE001 - la exportación no puede romper un cierre
+        try:
+            db.rollback()
+        except Exception:
+            pass
         logger.warning("strategy lab rag export failed", exc_info=True)

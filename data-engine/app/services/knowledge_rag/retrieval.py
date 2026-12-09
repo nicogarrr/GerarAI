@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 # parent_id -> (texto del padre, sha256 del padre)
 ParentResolver = Callable[[Sequence[str]], dict[str, tuple[str, str]]]
 
+DEFAULT_MIN_DENSE_SCORE = 0.12
+
 
 @dataclass
 class SearchResult:
@@ -47,9 +49,13 @@ def _fuse_query_variants(per_query: list[list[FusedHit]], *, k: int) -> list[Fus
         for rank, hit in enumerate(ranking, start=1):
             entry = combined.setdefault(hit.point_id, FusedHit(point_id=hit.point_id, fused_score=0.0))
             entry.fused_score += 1.0 / (k + rank)
-            if entry.dense_rank is None and hit.dense_rank is not None:
+            if hit.dense_score is not None and (
+                entry.dense_score is None or hit.dense_score > entry.dense_score
+            ):
                 entry.dense_rank, entry.dense_score = hit.dense_rank, hit.dense_score
-            if entry.sparse_rank is None and hit.sparse_rank is not None:
+            if hit.sparse_score is not None and (
+                entry.sparse_score is None or hit.sparse_score > entry.sparse_score
+            ):
                 entry.sparse_rank, entry.sparse_score = hit.sparse_rank, hit.sparse_score
     return sorted(combined.values(), key=lambda h: (-h.fused_score, h.point_id))
 
@@ -61,6 +67,24 @@ def _overlaps(a: dict[str, Any], b: dict[str, Any]) -> bool:
     hi = min(a["char_end"], b["char_end"])
     shorter = min(a["char_end"] - a["char_start"], b["char_end"] - b["char_start"]) or 1
     return (hi - lo) / shorter > 0.5
+
+
+def _passes_relevance_gate(
+    node: Any,
+    *,
+    min_dense_score: float,
+    min_rerank_score: float | None,
+) -> bool:
+    meta = node.node.metadata
+    if min_dense_score > 0.0:
+        dense = meta.get("dense_score")
+        if dense is None or float(dense) < min_dense_score:
+            return False
+    if min_rerank_score is not None:
+        rerank = meta.get("rerank_score")
+        if rerank is not None and float(rerank) < min_rerank_score:
+            return False
+    return True
 
 
 def search_knowledge(
@@ -78,6 +102,8 @@ def search_knowledge(
     dense_weight: float = 1.0,
     sparse_weight: float = 1.0,
     query_variants: Sequence[str] = (),
+    min_dense_score: float = DEFAULT_MIN_DENSE_SCORE,
+    min_rerank_score: float | None = None,
 ) -> SearchResult:
     if not query.strip():
         raise ValueError("query is empty")
@@ -127,9 +153,24 @@ def search_knowledge(
             excluded_llm_metadata_keys=list(p),
         )
         nodes.append(NodeWithScore(node=node, score=hit.fused_score))
-    bundle = QueryBundle(query_str=query)
+    bundle = QueryBundle(
+        query_str=query,
+        custom_embedding_strs=queries if len(queries) > 1 else None,
+    )
     for post in postprocessors:
         nodes = post.postprocess_nodes(nodes, bundle)
+    candidates_count = len(nodes)
+    if nodes and (min_dense_score > 0.0 or min_rerank_score is not None):
+        nodes = [
+            n
+            for n in nodes
+            if _passes_relevance_gate(
+                n,
+                min_dense_score=min_dense_score,
+                min_rerank_score=min_rerank_score,
+            )
+        ]
+    gated_all = bool(candidates_count and not nodes)
 
     # Seleccion con relleno: si un padre no se resuelve o la cita no verifica,
     # se descarta y se sigue con el siguiente candidato hasta tener top_k citas
@@ -224,13 +265,18 @@ def search_knowledge(
                 verification=result.checks,
             )
         )
-    notes = [] if citations else ["no verified passages: answer must abstain"]
+    if citations:
+        notes = []
+    elif gated_all:
+        notes = ["no relevant passages above threshold: answer must abstain"]
+    else:
+        notes = ["no verified passages: answer must abstain"]
     return SearchResult(
         query=query,
         citations=citations,
         context=format_context(citations),
         dropped_unverified=dropped,
-        candidates=len(nodes),
+        candidates=candidates_count,
         notes=notes,
         query_variants=queries[1:],
     )

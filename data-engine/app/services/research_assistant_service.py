@@ -22,6 +22,7 @@ from app.models import (
     ResearchReview,
     ThesisVersion,
 )
+from app.services.knowledge_chat import build_citation_deep_link
 from app.services.text_clip import clip_words
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.valuation.margin_convention import historical_margin_note
@@ -233,7 +234,98 @@ def _rank(citations: list[dict], question: str, ticker: str, company_name: str |
     return [citation for score, citation in ranked if score == best]
 
 
+def _rag_document_citations(
+    db: Session, company: Company, tenant_id: int, question: str
+) -> list[dict]:
+    """Recuperacion hibrida via ``unified_retrieval`` cuando esta disponible.
+
+    Solo devuelve pasajes verificados (v2 por hash) o chunks rehidratados de
+    ``DocumentChunk`` de la empresa en Postgres. Si el RAG esta apagado, vacio
+    o falla, devuelve ``[]`` para que el flujo SQL/lexico actue de respaldo.
+    """
+    if is_general_question(question, company.ticker):
+        return []
+    try:
+        from app.services.unified_retrieval import retrieve_unified
+
+        result = retrieve_unified(
+            question,
+            tenant_id=tenant_id,
+            db=db,
+            limit=6,
+            ticker=company.ticker,
+            include_lexical=False,
+        )
+    except Exception:  # noqa: BLE001 - respaldo SQL limpio ante cualquier fallo RAG
+        return []
+    if result.abstain or not result.passages:
+        return []
+
+    legacy_ids = [
+        p.entity_id
+        for p in result.passages
+        if p.origin == "legacy_vector" and type(p.entity_id) is int
+    ]
+    hydrated: dict[int, tuple[DocumentChunk, Document]] = {}
+    if legacy_ids:
+        for chunk, doc in db.execute(
+            select(DocumentChunk, Document)
+            .join(Document, DocumentChunk.document_id == Document.id)
+            .where(
+                DocumentChunk.id.in_(legacy_ids),
+                DocumentChunk.tenant_id == tenant_id,
+                Document.tenant_id == tenant_id,
+                Document.company_id == company.id,
+            )
+        ).all():
+            hydrated[chunk.id] = (chunk, doc)
+
+    citations: list[dict] = []
+    for p in result.passages:
+        if p.origin == "knowledge_rag_v2" and p.verified:
+            url = build_citation_deep_link(
+                source_url=_url(p.source_uri),
+                chunk_id=p.point_id,
+                page_start=p.page_number,
+                ticker=company.ticker,
+            )
+            citations.append(
+                {
+                    "id": p.label or f"document_chunk:kr:{p.point_id}",
+                    "kind": "document_chunk",
+                    "source": p.title or f"Documento {company.ticker}",
+                    "url": url,
+                    "as_of": p.as_of or p.published_date or "fecha sin datos",
+                    "excerpt": clip_words(p.text, 450, ellipsis=""),
+                }
+            )
+        elif p.origin == "legacy_vector" and type(p.entity_id) is int:
+            pair = hydrated.get(p.entity_id)
+            if pair is None:
+                continue
+            chunk, doc = pair
+            safe_url = _url(doc.source_url)
+            if not safe_url or not doc.published_at:
+                continue
+            citations.append(
+                {
+                    "id": f"document_chunk:{chunk.id}",
+                    "kind": "document_chunk",
+                    "source": doc.title,
+                    "url": build_citation_deep_link(
+                        source_url=safe_url,
+                        chunk_id=chunk.id,
+                        page_start=getattr(chunk, "page_number", None),
+                    ),
+                    "as_of": doc.published_at.isoformat(),
+                    "excerpt": clip_words(chunk.text, 450, ellipsis=""),
+                }
+            )
+    return citations
+
+
 def _evidence(db: Session, company: Company, tenant_id: int, question: str) -> list[dict]:
+    rag_citations = _rag_document_citations(db, company, tenant_id, question)
     citations = []
     facts = db.scalars(select(FinancialFact).where(
         FinancialFact.tenant_id == tenant_id, FinancialFact.company_id == company.id,
@@ -278,10 +370,29 @@ def _evidence(db: Session, company: Company, tenant_id: int, question: str) -> l
         if not _url(doc.source_url) or not doc.published_at:
             continue
         citations.append({"id": f"document_chunk:{chunk.id}", "kind": "document_chunk",
-                          "source": doc.title, "url": _url(doc.source_url),
+                          "source": doc.title,
+                          "url": build_citation_deep_link(
+                              source_url=_url(doc.source_url),
+                              chunk_id=chunk.id,
+                              page_start=getattr(chunk, "page_number", None),
+                          ),
                           "as_of": doc.published_at.isoformat(), "excerpt": clip_words(chunk.text, 450, ellipsis="")})
     citations.extend(_thesis_citations(db, company, tenant_id))
-    return _rank(citations, question, company.ticker, company.name)
+    ranked_sql = _rank(citations, question, company.ticker, company.name)
+    if not rag_citations:
+        return ranked_sql
+    seen_ids = {c["id"] for c in rag_citations}
+    seen_excerpts = {" ".join((c.get("excerpt") or "").split()).lower() for c in rag_citations}
+    merged = list(rag_citations)
+    for item in ranked_sql:
+        excerpt_key = " ".join((item.get("excerpt") or "").split()).lower()
+        if item["id"] in seen_ids or (excerpt_key and excerpt_key in seen_excerpts):
+            continue
+        seen_ids.add(item["id"])
+        if excerpt_key:
+            seen_excerpts.add(excerpt_key)
+        merged.append(item)
+    return merged
 
 
 def _money(value, currency: str | None) -> str:

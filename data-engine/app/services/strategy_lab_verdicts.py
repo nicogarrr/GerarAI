@@ -60,12 +60,15 @@ def record_lab_verdict(
     strategy_key: str,
     result: dict,
     as_of: datetime | None = None,
+    commit: bool = False,
 ) -> tuple[StrategyLabVerdict, bool]:
     """Guarda el veredicto de un run. Devuelve (fila, creada).
 
     ``result`` es la salida de ``deflated_sharpe`` (o equivalente); los
     campos ausentes se guardan como NULL declarado. Un ``run_key`` ya
-    guardado devuelve la fila existente con ``creada=False``.
+    guardado devuelve la fila existente con ``creada=False``. Con
+    ``commit=True`` confirma la fila y dispara ``export_hook(db, row)`` al
+    cierre (misma convención hermana que ProPicks PR-I).
     """
     if not isinstance(run_key, str) or not run_key.strip():
         raise ValueError("run_key es obligatorio")
@@ -114,4 +117,31 @@ def record_lab_verdict(
         row.tenant_id = tenant_id
     db.add(row)
     db.flush()
+    if commit:
+        db.commit()
+        db.refresh(row)
+        from app.services.strategy_lab_rag_export import export_hook
+
+        export_hook(db, row)
     return row, True
+
+
+def persist_lab_verdict(
+    db: Session,
+    tenant_id: int | None,
+    *,
+    run_key: str,
+    strategy_key: str,
+    result: dict,
+    as_of: datetime | None = None,
+) -> tuple[StrategyLabVerdict, bool]:
+    """Cierre de run: persiste el veredicto con commit y lo exporta al RAG."""
+    return record_lab_verdict(
+        db,
+        tenant_id,
+        run_key=run_key,
+        strategy_key=strategy_key,
+        result=result,
+        as_of=as_of,
+        commit=True,
+    )

@@ -34,8 +34,11 @@ opt-in y no es de este modulo.
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import logging
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -78,6 +81,8 @@ class RetrievedPassage:
     source_id: int | str | None = None
     entity_id: int | None = None
     point_id: str | None = None
+    as_of: str | None = None
+    published_date: str | None = None
     # Contexto del padre (v2): el texto amplio que rodea la cita, para el prompt.
     context: str | None = None
 
@@ -127,19 +132,176 @@ def _dedupe(passages: list[RetrievedPassage]) -> list[RetrievedPassage]:
     return out
 
 
-def _default_knowledge_search(
-    question: str, tenant_id: int, limit: int
-) -> tuple[list[RetrievedPassage], int]:
-    """Pata v2: ``search_knowledge`` con citas verificadas por hash.
+_DATED_CUES_RE = re.compile(
+    r"(?i)\b(?:propicks|strategy\s*lab|veredictos?|backtest(?:ing)?|overfitting|dsr|"
+    r"10-?k|10-?q|20-?f|filing|trimestre|resultados\s+20\d{2})\b"
+)
+_EVERGREEN_CUES_RE = re.compile(
+    r"(?i)\b(?:cartas?|libros?|memos?|doctrina|principios?)\b"
+)
+_TICKER_TOKEN_RE = re.compile(r"\b[A-Z][A-Z0-9]{0,5}(?:\.[A-Z]{1,4})?\b")
+_INVESTOR_AUTHOR_ALIASES: dict[str, tuple[str, ...]] = {
+    "buffett": ("buffett", "warren buffett", "warren e. buffett"),
+    "munger": ("munger", "charlie munger", "charles t. munger"),
+    "graham": ("graham", "benjamin graham", "ben graham"),
+    "marks": ("marks", "howard marks"),
+    "klarman": ("klarman", "seth klarman"),
+    "lynch": ("lynch", "peter lynch"),
+    "fisher": ("fisher", "philip fisher", "phil fisher"),
+    "templeton": ("templeton", "john templeton", "sir john templeton"),
+}
 
-    Sin traduccion ES->EN de la consulta (es asincrona y depende del LLM):
-    el endpoint directo ``/api/knowledge-rag/query`` la mantiene; aqui el
-    e5 multilingue y el BM25 cubren el cruce de idiomas de forma parcial.
+
+def _infer_corpus(question: str, authors: tuple[str, ...]) -> str:
+    dated = bool(_DATED_CUES_RE.search(question or ""))
+    evergreen = bool(_EVERGREEN_CUES_RE.search(question or "")) or bool(authors)
+    if dated and not evergreen:
+        return "dated"
+    if evergreen and not dated:
+        return "evergreen"
+    return "any"
+
+
+def _extract_author_keys(question: str) -> tuple[str, ...]:
+    from app.services.library_context import named_investors
+
+    keys: list[str] = []
+    for inv in named_investors(question):
+        for alias in _INVESTOR_AUTHOR_ALIASES.get(inv, (inv,)):
+            if alias not in keys:
+                keys.append(alias)
+    return tuple(keys)
+
+
+def _extract_ticker(question: str, db: Any, explicit_ticker: str | None) -> str | None:
+    if explicit_ticker and explicit_ticker.strip():
+        return explicit_ticker.strip().upper()
+    if db is None or not hasattr(db, "scalars"):
+        return None
+    tokens = sorted(set(_TICKER_TOKEN_RE.findall(question or "")))
+    if not tokens:
+        return None
+    try:
+        from sqlalchemy import select
+
+        from app.models.entities import Company
+
+        matched = sorted(
+            {
+                str(t).upper()
+                for t in db.scalars(select(Company.ticker).where(Company.ticker.in_(tokens))).all()
+                if t
+            }
+        )
+    except Exception:  # noqa: BLE001 - nunca romper recuperacion por fallo de catalogo
+        return None
+    return matched[0] if len(matched) == 1 else None
+
+
+def _build_knowledge_filters(
+    question: str,
+    *,
+    db: Any = None,
+    ticker: str | None = None,
+    filters: Any = None,
+) -> Any:
+    from app.services.knowledge_rag.store import SearchFilters
+
+    if filters is not None:
+        return filters
+    authors = _extract_author_keys(question)
+    resolved_ticker = _extract_ticker(question, db, ticker)
+    if not (ticker and ticker.strip()) and authors:
+        # Si la pregunta nombra un autor (p. ej. "Buffett sobre AAPL"), filtrar
+        # simultaneamente por author AND ticker excluiria cartas sin ticker.
+        resolved_ticker = None
+    corpus = _infer_corpus(question, authors)
+    return SearchFilters(
+        corpus=corpus,
+        authors=authors,
+        ticker=resolved_ticker,
+        include_public=True,
+    )
+
+
+def _translate_query(question: str, settings: Any) -> list[str]:
+    if not getattr(settings, "knowledge_rag_query_translation", True):
+        return []
+    from app.services.knowledge_rag import query_translation
+
+    async def _run() -> tuple[str | None, str | None]:
+        return await query_translation.english_variant(question, settings=settings)
+
+    try:
+        try:
+            asyncio.get_running_loop()
+            in_loop = True
+        except RuntimeError:
+            in_loop = False
+        if not in_loop:
+            variant, _note = asyncio.run(_run())
+        else:
+            timeout = float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0)) + 1.0
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                variant, _note = pool.submit(asyncio.run, _run()).result(timeout=timeout)
+    except Exception:  # noqa: BLE001 - la traduccion es expansion opcional, nunca rompe
+        logger.debug("unified retrieval query translation skipped", exc_info=True)
+        return []
+    return [variant] if variant else []
+
+
+def _public_aware_parent_resolver(
+    db: Any, tenant_id: int
+) -> Callable[[Sequence[str]], dict[str, tuple[str, str]]]:
+    """Resuelve padres propios del tenant o de fuentes con derechos publicos.
+
+    Defense-in-depth: aunque Qdrant filtra por ``public_shared=True``, Postgres
+    revalida que el padre sea del tenant o de una fuente ``PUBLIC_SHARED_RIGHTS``.
+    """
+    from sqlalchemy import or_, select
+
+    from app.models.knowledge_rag import KnowledgeRagParent, KnowledgeRagSource
+    from app.services.knowledge_rag.domain import PUBLIC_SHARED_RIGHTS
+
+    public_rights = sorted(PUBLIC_SHARED_RIGHTS)
+
+    def resolve(ids: Sequence[str]) -> dict[str, tuple[str, str]]:
+        if not ids:
+            return {}
+        rows = db.scalars(
+            select(KnowledgeRagParent)
+            .join(KnowledgeRagSource, KnowledgeRagSource.id == KnowledgeRagParent.source_id)
+            .where(
+                KnowledgeRagParent.id.in_(list(ids)),
+                or_(
+                    KnowledgeRagParent.tenant_id == tenant_id,
+                    KnowledgeRagSource.rights.in_(public_rights),
+                ),
+            )
+            .execution_options(include_all_tenants=True)
+        )
+        return {r.id: (r.text, r.text_sha256) for r in rows}
+
+    return resolve
+
+
+def _default_knowledge_search(
+    question: str,
+    tenant_id: int,
+    limit: int,
+    *,
+    db: Any = None,
+    ticker: str | None = None,
+    filters: Any = None,
+) -> tuple[list[RetrievedPassage], int]:
+    """Pata v2: ``search_knowledge`` con citas verificadas por hash, filtros
+    enrutados (corpus ``any``/inferido, corpus publico compartido, autor y
+    ticker) y traduccion ES->EN cuando esta habilitada.
     """
     from app.core.config import get_settings
     from app.services.knowledge_rag import runtime
     from app.services.knowledge_rag.ingest import parent_resolver
-    from app.services.knowledge_rag.retrieval import search_knowledge
+    from app.services.knowledge_rag.retrieval import DEFAULT_MIN_DENSE_SCORE, search_knowledge
 
     settings = get_settings()
     if not settings.knowledge_rag_enabled:
@@ -157,23 +319,47 @@ def _default_knowledge_search(
         ) from exc
     if not (info.points_count or 0):
         raise _KnowledgeSkipped("knowledge_rag_v2 vacia: sin corpus indexado")
-    from app.core.database import SessionLocal
 
-    with SessionLocal() as db:
-        db.info["tenant_id"] = tenant_id
-        result = search_knowledge(
+    resolved_filters = _build_knowledge_filters(question, db=db, ticker=ticker, filters=filters)
+    query_variants = _translate_query(question, settings)
+    min_dense_score = float(
+        getattr(settings, "knowledge_rag_min_dense_score", DEFAULT_MIN_DENSE_SCORE)
+    )
+    min_rerank_score = getattr(settings, "knowledge_rag_min_rerank_score", None)
+
+    def _run_with_session(session: Any):
+        session.info["tenant_id"] = tenant_id
+        resolver = (
+            _public_aware_parent_resolver(session, tenant_id)
+            if (resolved_filters.include_public or resolved_filters.public_only)
+            else parent_resolver(session)
+        )
+        return search_knowledge(
             question,
             tenant_id=tenant_id,
             store=store,
             embedder=runtime.make_embedder(settings),
-            resolve_parents=parent_resolver(db),
+            resolve_parents=resolver,
+            filters=resolved_filters,
             top_k=limit,
             candidates=settings.knowledge_rag_candidates,
             postprocessors=runtime.make_postprocessors(settings, limit * 2),
             rrf_k=settings.rag_rrf_k,
             dense_weight=settings.rag_dense_weight,
             sparse_weight=settings.rag_sparse_weight,
+            query_variants=query_variants,
+            min_dense_score=min_dense_score,
+            min_rerank_score=min_rerank_score,
         )
+
+    if db is not None and hasattr(db, "scalars"):
+        result = _run_with_session(db)
+    else:
+        from app.core.database import SessionLocal
+
+        with SessionLocal() as session:
+            result = _run_with_session(session)
+
     passages = [
         RetrievedPassage(
             origin="knowledge_rag_v2",
@@ -191,6 +377,8 @@ def _default_knowledge_search(
             page_number=citation.page_start,
             source_id=citation.source_id,
             point_id=str(citation.chunk_id),
+            as_of=citation.as_of,
+            published_date=citation.published_date,
         )
         for citation in result.citations
     ]
@@ -205,7 +393,13 @@ class _KnowledgeSkipped(_KnowledgeDisabled):
     """La pata v2 se salta sin tocar el embedder: indice caido o vacio."""
 
 
-def _default_legacy_search(question: str, tenant_id: int, limit: int) -> list[RetrievedPassage]:
+def _default_legacy_search(
+    question: str,
+    tenant_id: int,
+    limit: int,
+    *,
+    ticker: str | None = None,
+) -> list[RetrievedPassage]:
     """Pata legacy: ``RAGIndex`` sobre ``portfolio_research_documents``.
 
     El texto es el del payload Qdrant (sin verificar): el llamante rehidrata
@@ -213,8 +407,14 @@ def _default_legacy_search(question: str, tenant_id: int, limit: int) -> list[Re
     """
     from app.services.rag import RAGIndex
 
+    entity_type = "document_chunk" if ticker else "knowledge_chunk"
     hits = RAGIndex().search(
-        question, ticker=None, tenant_id=tenant_id, entity_type="knowledge_chunk", limit=limit
+        question,
+        ticker=ticker,
+        tenant_id=tenant_id,
+        entity_type=entity_type,
+        limit=limit,
+        include_public=not bool(ticker),
     )
     passages = []
     for hit in hits:
@@ -277,6 +477,8 @@ def retrieve_unified(
     legacy_search: LegacySearch | None = None,
     lexical_search: LexicalSearch | None = None,
     include_lexical: bool = True,
+    ticker: str | None = None,
+    filters: Any = None,
 ) -> UnifiedResult:
     """Una sola frontera: v2 verificado, luego legacy, luego lexico.
 
@@ -294,13 +496,22 @@ def retrieve_unified(
     merged: list[RetrievedPassage] = []
     dropped_unverified = 0
 
-    knowledge_fn = knowledge_search if knowledge_search is not None else _default_knowledge_search
     if db is None and knowledge_search is None:
         # Sin sesion no hay resolucion de padres: la pata v2 no puede citar.
         notes.append("knowledge_rag_v2 omitido: sin sesion para resolver padres")
     else:
         try:
-            found, dropped = knowledge_fn(question, tenant_id, limit)
+            if knowledge_search is not None:
+                found, dropped = knowledge_search(question, tenant_id, limit)
+            else:
+                found, dropped = _default_knowledge_search(
+                    question,
+                    tenant_id,
+                    limit,
+                    db=db,
+                    ticker=ticker,
+                    filters=filters,
+                )
             merged.extend(found)
             dropped_unverified += dropped
         except _KnowledgeDisabled as exc:
@@ -309,9 +520,11 @@ def retrieve_unified(
             logger.warning("Unified retrieval: knowledge_rag_v2 fallo: %s", type(exc).__name__)
             notes.append(f"knowledge_rag_v2 no disponible ({type(exc).__name__})")
 
-    legacy_fn = legacy_search if legacy_search is not None else _default_legacy_search
     try:
-        merged.extend(legacy_fn(question, tenant_id, max(limit, 20)))
+        if legacy_search is not None:
+            merged.extend(legacy_search(question, tenant_id, max(limit, 20)))
+        else:
+            merged.extend(_default_legacy_search(question, tenant_id, max(limit, 20), ticker=ticker))
     except Exception as exc:  # noqa: BLE001 - idem
         logger.warning("Unified retrieval: legacy_vector fallo: %s", type(exc).__name__)
         notes.append(f"legacy_vector no disponible ({type(exc).__name__})")
