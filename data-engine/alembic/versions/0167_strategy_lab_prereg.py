@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0167_strategy_lab_prereg"
-down_revision = "0166_strategy_lab_holdout_entries"
+down_revision = "0166_strategy_lab_holdout"
 branch_labels = None
 depends_on = None
 
