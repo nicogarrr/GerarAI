@@ -31,3 +31,37 @@ export async function getCriptoSentiment(): Promise<CriptoSentimentResult> {
     await requireAuthenticatedUser();
     return researchRequest<CriptoSentimentResult>('/api/cripto/sentimiento');
 }
+
+export type CriptoMarketItem = {
+    simbolo: string;
+    nombre: string;
+    /** Posición por volumen USD 24 h en Kraken; null si Kraken no devuelve la moneda. */
+    rank: number | null;
+    precio_usd: number | null;
+    precio_procedencia: 'OFICIAL' | 'INFERIDO' | 'SIN_DATOS';
+    /** Volumen base 24 h x VWAP 24 h de Kraken: INFERIDO, no lo publica Kraken. */
+    volumen_usd_24h: number | null;
+    volumen_procedencia: 'OFICIAL' | 'INFERIDO' | 'SIN_DATOS';
+    precio_contraste_usd: number | null;
+    divergencia_pct: number | null;
+    estado: 'ok' | 'sin_datos';
+    aviso: string | null;
+};
+
+export type CriptoMarketResult = {
+    status: 'ok' | 'partial' | 'unavailable';
+    fuente: 'Kraken';
+    fuente_url: string;
+    contraste: 'Coinbase Exchange';
+    contraste_url: string;
+    /** Hora de lectura (ISO, UTC): ninguna de las dos APIs publica la hora del dato. */
+    leido: string | null;
+    aviso: string | null;
+    items: CriptoMarketItem[];
+};
+
+/** GET /api/cripto/mercado: ranking por volumen (Kraken) con contraste de precio (Coinbase). */
+export async function getCriptoMarket(): Promise<CriptoMarketResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CriptoMarketResult>('/api/cripto/mercado');
+}
