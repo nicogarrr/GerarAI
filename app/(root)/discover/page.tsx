@@ -8,7 +8,6 @@ import { i18nPageTitle } from '@/lib/i18n/metadata';
 import { Skeleton } from '@/components/ui/skeleton';
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
-import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -54,7 +53,6 @@ export default async function Discover() {
             <DiscoverIdeasBlock />
           </Suspense>
           <Suspense fallback={<BlockSkeleton />}>
-            <DiscoverWeekBlock />
           </Suspense>
         </div>
       </div>

@@ -11,7 +11,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { BrainCircuit, ChevronDown, CircleHelp, Download, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { BrainCircuit, ChevronDown, CircleHelp, Download, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { signOut } from "@/lib/actions/auth.actions";
 import { toast } from "sonner";
 import { runSignOut } from "@/lib/auth/sign-out-flow";
@@ -98,6 +98,14 @@ const UserDropdown = ({ user }: { user: User }) => {
                 >
                     <Download aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
                     {t('nav.items.export')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="bg-gray-700/50" />
+                <DropdownMenuItem
+                    onClick={() => router.push("/paper-trading")}
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                >
+                    <FlaskConical aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                    {t('nav.items.cuentaDemo')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
