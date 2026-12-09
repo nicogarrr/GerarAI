@@ -34,7 +34,7 @@ def test_bloque_lote_exacto():
         "metodo": "lote_v1", "contador_total": 7, "n_sesiones": 1500, "fin_exploracion": 996,
         "estado_candidata": "ok", "metricas": {"sharpe": 0.5}, "delta_sharpe_vs_benchmark": 0.1,
         "bate_benchmark": True, "rotacion_anual": 1.5, "coste_lado_bp": 10.0,
-        "coste_equilibrio_bp_lado": 25.0, "pbo": {"valor": 0.2}}
+        "coste_equilibrio_bp_lado": 25.0, "pbo": {"valor": 0.2}, "prereg": None}
 
 
 def test_sin_coste_no_inventa_bp_y_campos_ausentes_son_none():
@@ -42,7 +42,7 @@ def test_sin_coste_no_inventa_bp_y_campos_ausentes_son_none():
     assert lote["coste_lado_bp"] is None
     assert all(lote[k] is None for k in (
         "metodo", "contador_total", "n_sesiones", "fin_exploracion", "metricas", "delta_sharpe_vs_benchmark",
-        "bate_benchmark", "rotacion_anual", "coste_equilibrio_bp_lado", "pbo"))
+        "bate_benchmark", "rotacion_anual", "coste_equilibrio_bp_lado", "pbo", "prereg"))
     assert lote["estado_candidata"] == "ok"
 
 
@@ -51,3 +51,10 @@ def test_sin_ningun_aviso_en_las_entradas_queda_lista_vacia():
     assert out["avisos"] == []
     sin_dsr = rn._resultado_veredicto({"estado": "ok"}, {})
     assert sin_dsr["avisos"] == [] and set(sin_dsr) == {"estado", "veredicto", "avisos", "lote"}
+
+
+def test_prereg_se_guarda_tal_cual_en_el_bloque_lote():
+    prereg = {"estado": "preregistrada", "sha": "ab" * 32, "datos_nuevos": True}
+    assert rn._resultado_veredicto(FILA, LOTE, prereg)["lote"]["prereg"] == prereg
+    expl = {"estado": "exploratoria", "aviso": "x"}
+    assert rn._resultado_veredicto(FILA, LOTE, expl)["lote"]["prereg"] is expl

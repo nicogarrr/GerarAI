@@ -3,8 +3,9 @@
 Reglas:
 - La fila es inmutable (la ORM bloquea UPDATE y DELETE) y se identifica por un sha256 de su contenido
   canonico. Registrar lo mismo dos veces devuelve la fila existente (idempotente). Cambiar una regla es
-  OTRA fila: la anterior queda como rastro. Limite declarado: un UPDATE/DELETE por SQL directo no pasa por
-  la ORM; la inmutabilidad es de aplicacion, no de base de datos.
+  OTRA fila: la anterior queda como rastro. Limite declarado: la inmutabilidad es de APLICACION, no de base
+  de datos: un UPDATE/DELETE por SQL directo o masivo (``query.update()``, ``delete()`` sin cargar la fila)
+  no dispara los eventos de la ORM y no se bloquea.
 - ``estado_prereg`` compara con el momento del RUN: solo cuenta un pre-registro creado ANTES (<=) del run,
   del mismo tenant y de la misma candidata. Sin el, el run es "exploratoria" y se etiqueta asi, visible.
 - Los datos crecen cada dia: ``datos_nuevos`` indica si el panel del run llega mas alla de ``datos_hasta``.
