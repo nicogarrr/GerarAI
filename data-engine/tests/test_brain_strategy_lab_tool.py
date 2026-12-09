@@ -482,3 +482,14 @@ def test_estado_desconocido_en_ingles_y_espanol(db, monkeypatch):
     assert "Veredicto guardado: el motor devolvió un estado no reconocido (raro); no lo traduzco." in _lineas(db)
     monkeypatch.setattr(tool, "_english", lambda: True)
     assert "Saved verdict: the engine returned an unrecognized state (raro); I don't translate it." in _lineas(db)
+
+
+def test_cabecera_y_lineas_de_avisos_exactas(db, monkeypatch):
+    _verdict(db, avisos=["uno", "dos"])
+    assert _lineas(db)[-3:] == ["Avisos del motor (verbatim):", "- uno", "- dos"]
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    assert _lineas(db)[-3:] == ["Engine warnings (verbatim):", "- uno", "- dos"]
+    db.query(StrategyLabVerdict).delete()
+    _verdict(db, avisos=[])
+    assert not any("verbatim" in linea for linea in _lineas(db))
+    assert tool.answer_strategy_lab_question(db, "¿cómo salió el backtest?").sources[0]["url"] == "/strategy-lab"
