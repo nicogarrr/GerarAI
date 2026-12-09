@@ -97,3 +97,20 @@ def test_filas_ordenadas_por_orden_no_por_insercion(db):
         db.add(Entry(tenant_id=1, huella=f"h{orden}", nombre=f"n{orden}", orden=orden, estado="ok", resultado={}))
     db.commit()
     assert [f.orden for f in st._filas(db, 1)] == [1, 2, 3]
+
+
+def test_huella_depende_de_datos_candidata_y_holdout(db):
+    a = st._huella("p1", "n", 504)
+    assert a != st._huella("p2", "n", 504) and a != st._huella("p1", "m", 504) and a != st._huella("p1", "n", 300)
+    assert len(a) == 64
+
+
+def test_huella_guardada_viene_del_panel(db):
+    _sembrar(db, 1500)
+    out = st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m", holdout=300)
+    assert out["huella"] == st._huella(st.cargar_panel(db)["huella"], "hmp04_erc_filtro12m", 300)
+
+
+def test_sin_datos_devuelve_los_avisos_del_panel(db):
+    out = st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
+    assert out["avisos"] == st.cargar_panel(db)["avisos"] and out["avisos"]

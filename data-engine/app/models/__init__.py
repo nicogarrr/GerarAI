@@ -367,4 +367,5 @@ from app.models.market_bar import MarketGap as MarketGap  # noqa: E402
 __all__.append("MarketBar")
 __all__.append("MarketGap")
 from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as StrategyLabHoldoutEntry  # noqa: E402
+
 __all__.append("StrategyLabHoldoutEntry")
