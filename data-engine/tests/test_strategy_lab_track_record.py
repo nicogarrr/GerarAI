@@ -111,6 +111,7 @@ class TestAvisos:
         assert out["avisos"] == ["aviso del motor", tr.NO_MEDIDO_IGUAL_RIESGO, tr.AVISO_SUPUESTO,
                                  tr.NO_MEDIDO_SUPERVIVENCIA]
         assert "NO_MEDIDO" in tr.NO_MEDIDO_IGUAL_RIESGO and "NO_MEDIDO" in tr.NO_MEDIDO_SUPERVIVENCIA
+        assert out["benchmark_igual_riesgo"] is None
 
     def test_benchmark_igual_riesgo_medido_quita_el_aviso(self):
         igual = {"cagr": 0.07, "sharpe_anual": 0.4, "retorno_total": 0.15, "volatilidad_anual": 0.15,
