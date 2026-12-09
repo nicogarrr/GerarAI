@@ -48,4 +48,21 @@ describe('ProPicks track record display',()=>{
   expect(screen.getByRole('row',{name:/^SINDIV/})).not.toHaveTextContent('93.9');
   expect(screen.getByRole('row',{name:/^CONDIV/})).toHaveTextContent(/93,90/);expect(screen.getByRole('row',{name:/^CONDIV/})).not.toHaveTextContent('divisa no declarada');
  });
+ it('shows the fixed measurement notices only when there is history, and tolerates an old backend without them',async()=>{
+  const avisos=['Solo hacia delante: aviso A.','Histórico retroactivo: NO_MEDIDO (no PIT).'];
+  mocks.load.mockResolvedValueOnce(data([pick()],{avisos_pit:avisos}));const {unmount}=render(<TrackRecordView/>);
+  const lista=await screen.findByRole('list',{name:'Límites de medición'});expect(within(lista).getAllByRole('listitem')).toHaveLength(2);
+  expect(within(lista).getByText(/NO_MEDIDO \(no PIT\)/)).toBeVisible();unmount();
+  mocks.load.mockResolvedValueOnce(data([pick()]));render(<TrackRecordView/>);
+  await screen.findByRole('table');expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
+ });
+ it('hides the notices on an empty history',async()=>{
+  mocks.load.mockResolvedValue(data([],{snapshots_count:0,avisos_pit:['Aviso.']}));render(<TrackRecordView/>);
+  await screen.findByText('Aún no hay histórico');expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
+ });
+ it('hides the notices when a refresh fails',async()=>{
+  mocks.load.mockResolvedValueOnce(data([pick()],{avisos_pit:['Aviso A.']})).mockResolvedValueOnce({error:'No se pudo cargar el histórico de selecciones.'});render(<TrackRecordView/>);
+  await screen.findByRole('list',{name:'Límites de medición'});fireEvent.click(screen.getByRole('button',{name:'Actualizar'}));
+  expect(await screen.findByText('No se pudo cargar el histórico de selecciones.')).toBeVisible();expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
+ });
 });

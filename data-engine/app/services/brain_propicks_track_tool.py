@@ -194,6 +194,10 @@ def answer_propicks_track_question(db: Session, question: str) -> ChatResponse |
             if en
             else f"Con {count} {'mes' if count == 1 else 'meses'} de historial no hay muestra suficiente para concluir."
         )
+    from app.services.propicks_track_record_service import AVISOS_PIT, AVISOS_PIT_EN
+
+    lines.append("Measurement limits:" if en else "Límites de medición:")
+    lines.extend(f"• {aviso}" for aviso in (AVISOS_PIT_EN if en else AVISOS_PIT))
     lines.append(
         "It is the saved history of your own funnel, not a promise of future returns."
         if en

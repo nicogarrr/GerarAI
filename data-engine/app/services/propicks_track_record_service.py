@@ -299,6 +299,27 @@ def _pick_return(
     return _pct(Decimal(str(end_row.close)), entry_price)
 
 
+
+# Avisos de medicion del track record (revision de lookahead, riesgos A-D). Texto fijo, sin cifras:
+# declara lo que NO esta medido para que la tabla no se lea como validacion historica.
+AVISOS_PIT = [
+    "Solo hacia delante: cada selección se congela una vez al mes (el primer congelado del mes gana) "
+    "y no se edita después.",
+    "Histórico retroactivo: NO_MEDIDO (no PIT). No se reconstruye ningún periodo anterior: los "
+    "fundamentales se fechan por cuándo los guardamos, no por su fecha de presentación.",
+    "Entrada al último cierre guardado en el snapshot, sin retraso de ejecución. Rentabilidades brutas: "
+    "sin costes ni impuestos.",
+]
+# Misma lista para el chat en inglés (mismo orden, mismo contenido).
+AVISOS_PIT_EN = [
+    "Forward only: each selection is frozen once a month (the first freeze of the month wins) and is "
+    "not edited afterwards.",
+    "Retroactive history: NOT MEASURED (not point-in-time). No earlier period is reconstructed: "
+    "fundamentals are dated by when we stored them, not by their filing date.",
+    "Entry at the last close stored in the snapshot, with no execution delay. Gross returns: "
+    "no costs or taxes.",
+]
+
 def _exit_index(picks_by_month: list[dict[str, dict]], idx: int, ticker: str) -> int | None:
     """Primer snapshot posterior a `idx` en el que el ticker ya no esta, o None si sigue.
 
@@ -327,6 +348,7 @@ def build_track_record(
             "horizon_days": HORIZON_DAYS,
             "spy": {"available": False, "source": "sin_datos", "latest_date": None},
             "picks": [],
+            "avisos_pit": list(AVISOS_PIT),
         }
 
     months = [s.month for s in snapshots]
@@ -490,4 +512,5 @@ def build_track_record(
             "latest_date": spy_latest_date,
         },
         "picks": rows,
+        "avisos_pit": list(AVISOS_PIT),
     }

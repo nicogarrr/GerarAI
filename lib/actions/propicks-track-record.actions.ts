@@ -33,6 +33,8 @@ export interface TrackRecordResponse {
   horizon_days: number;
   spy: { available: boolean; source: string; latest_date: string | null };
   picks: TrackRecordPick[];
+  /** Avisos fijos de medición (NO_MEDIDO PIT, sin retraso de ejecución, brutas); ausente en backends antiguos. */
+  avisos_pit?: string[];
 }
 
 /** Ganadores anteriores: track record vivo desde los snapshots mensuales congelados. */

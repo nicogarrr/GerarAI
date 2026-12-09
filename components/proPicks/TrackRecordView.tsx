@@ -172,6 +172,14 @@ export default function TrackRecordView() {
                     )}
                 </div>
             )}
+
+            {data && !error && data.snapshots_count > 0 && data.avisos_pit && data.avisos_pit.length > 0 && (
+                <ul aria-label="Límites de medición" className="mt-3 list-disc space-y-1 pl-5 text-xs leading-5 text-gray-500">
+                    {data.avisos_pit.map((aviso) => (
+                        <li key={aviso}>{aviso}</li>
+                    ))}
+                </ul>
+            )}
         </Card>
     );
 }

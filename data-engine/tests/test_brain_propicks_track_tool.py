@@ -415,3 +415,31 @@ def test_fila_sin_dato_de_precio_no_lleva_aviso_de_moneda(db):
     fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
     assert "sin dato de precio" in fila
     assert "Retorno en" not in fila and "Cotiza" not in fila
+
+
+def test_chat_incluye_los_limites_de_medicion_en_espanol(db):
+    from app.services.propicks_track_record_service import AVISOS_PIT
+
+    _seed(db)
+    r = _ask(db)
+    assert "Límites de medición:" in r.answer
+    for aviso in AVISOS_PIT:
+        assert f"• {aviso}" in r.answer
+    # Van antes del cierre «no es una promesa».
+    assert r.answer.index("Límites de medición:") < r.answer.index("no una promesa")
+
+
+def test_chat_incluye_los_limites_de_medicion_en_ingles(db, monkeypatch):
+    from app.services.propicks_track_record_service import AVISOS_PIT, AVISOS_PIT_EN
+
+    _seed(db)
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    r = _ask(db, "how has ProPicks performed? track record")
+    assert "Measurement limits:" in r.answer
+    for aviso in AVISOS_PIT_EN:
+        assert f"• {aviso}" in r.answer
+    assert not any(a in r.answer for a in AVISOS_PIT)
+
+
+def test_sin_snapshots_no_hay_limites_que_contar(db):
+    assert "Límites de medición" not in _ask(db).answer

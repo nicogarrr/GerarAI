@@ -275,3 +275,40 @@ def test_currency_note_del_snapshot_se_reenvia_y_solo_cuando_existe():
         by = {p["ticker"]: p for p in out["picks"]}
         assert by["NOCCY"]["currency"] is None and by["NOCCY"]["currency_note"] == "divisa no declarada"
         assert by["WITHCCY"]["currency"] == "USD" and "currency_note" not in by["WITHCCY"]
+
+
+def test_avisos_pit_siempre_presentes_y_declaran_no_medido():
+    from app.services.propicks_track_record_service import AVISOS_PIT
+
+    assert len(AVISOS_PIT) == 3
+    assert AVISOS_PIT[0] == (
+        "Solo hacia delante: cada selección se congela una vez al mes (el primer congelado del mes gana) "
+        "y no se edita después."
+    )
+    assert "NO_MEDIDO (no PIT)" in AVISOS_PIT[1]
+    assert "se fechan por cuándo los guardamos, no por su fecha de presentación" in AVISOS_PIT[1]
+    assert "sin retraso de ejecución" in AVISOS_PIT[2] and "sin costes ni impuestos" in AVISOS_PIT[2]
+    assert "al cierre del mes" not in AVISOS_PIT[0]
+    with _db() as db:
+        vacio = build_track_record(db, today=TODAY)
+    assert vacio["avisos_pit"] == AVISOS_PIT
+
+
+def test_avisos_pit_con_snapshots_y_copia_independiente():
+    from app.services.propicks_track_record_service import AVISOS_PIT
+
+    with _db() as db:
+        _seed_two_months(db)
+        out = build_track_record(db, today=TODAY)
+    assert out["avisos_pit"] == AVISOS_PIT
+    out["avisos_pit"].append("x")
+    assert len(AVISOS_PIT) == 3
+
+
+def test_avisos_pit_en_ingles_mismo_numero_y_orden():
+    from app.services.propicks_track_record_service import AVISOS_PIT, AVISOS_PIT_EN
+
+    assert len(AVISOS_PIT_EN) == len(AVISOS_PIT)
+    assert "first freeze of the month wins" in AVISOS_PIT_EN[0]
+    assert "NOT MEASURED" in AVISOS_PIT_EN[1] and "filing date" in AVISOS_PIT_EN[1]
+    assert "no costs or taxes" in AVISOS_PIT_EN[2]
