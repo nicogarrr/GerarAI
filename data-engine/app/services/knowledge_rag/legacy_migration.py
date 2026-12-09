@@ -29,7 +29,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import KnowledgeChunk, KnowledgeDocument
-from app.models.knowledge_rag import SOURCE_STATUS_INDEXED, SOURCE_STATUS_PROCESSING
+from app.models.knowledge_rag import (
+    SOURCE_STATUS_INDEXED,
+    SOURCE_STATUS_PROCESSING,
+    KnowledgeRagParent,
+    KnowledgeRagSource,
+)
 from app.services.knowledge_rag.chunking import ChunkConfig
 from app.services.knowledge_rag.domain import (
     Block,
@@ -342,3 +347,90 @@ def migrate_library(
         if progress is not None:
             progress(index, total, item)
     return summary
+
+
+def verify_migration(
+    db: Session,
+    *,
+    tenant_id: int,
+    store: KnowledgeStore,
+    documents: Iterable[KnowledgeDocument],
+) -> dict[str, Any]:
+    """Comprueba fuentes indexadas, padres en Postgres y puntos en Qdrant."""
+    selected = list(documents)
+    shas: list[str] = []
+    for document in selected:
+        chunks = list(
+            db.scalars(
+                select(KnowledgeChunk)
+                .where(KnowledgeChunk.knowledge_document_id == document.id)
+                .order_by(KnowledgeChunk.chunk_index)
+            ).all()
+        )
+        if chunks:
+            shas.append(legacy_sha256(document, chunks))
+    unique_shas = list(dict.fromkeys(shas))
+
+    sources = list(
+        db.scalars(
+            select(KnowledgeRagSource).where(
+                KnowledgeRagSource.tenant_id == tenant_id,
+                KnowledgeRagSource.sha256.in_(unique_shas),
+            )
+        ).all()
+    ) if unique_shas else []
+    source_ids = [source.id for source in sources]
+    errors: list[str] = []
+    if len(sources) != len(unique_shas):
+        errors.append(f"fuentes registradas {len(sources)} != documentos con chunks {len(unique_shas)}")
+    for source in sources:
+        if source.status != SOURCE_STATUS_INDEXED:
+            errors.append(f"source {source.id} en estado {source.status}")
+
+    expected_points = sum(source.chunk_count for source in sources)
+    expected_parents = sum(source.parent_count for source in sources)
+    points = 0
+    parents = 0
+    if source_ids:
+        from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
+
+        points = int(
+            store.client.count(
+                collection_name=store.collection,
+                count_filter=Filter(
+                    must=[
+                        FieldCondition(key="tenant_id", match=MatchValue(value=tenant_id)),
+                        FieldCondition(key="source_id", match=MatchAny(any=source_ids)),
+                    ]
+                ),
+                exact=True,
+            ).count
+        )
+        parents = int(
+            db.scalar(
+                select(func.count())
+                .select_from(KnowledgeRagParent)
+                .where(
+                    KnowledgeRagParent.tenant_id == tenant_id,
+                    KnowledgeRagParent.source_id.in_(source_ids),
+                )
+            )
+            or 0
+        )
+    if points != expected_points:
+        errors.append(f"puntos Qdrant {points} != chunks declarados {expected_points}")
+    if parents != expected_parents:
+        errors.append(f"padres Postgres {parents} != padres declarados {expected_parents}")
+
+    return {
+        "tenant_id": tenant_id,
+        "documents_with_chunks": len(unique_shas),
+        "sources": len(sources),
+        "source_ids": source_ids,
+        "points": points,
+        "expected_points": expected_points,
+        "parents": parents,
+        "expected_parents": expected_parents,
+        "match": not errors,
+        "errors": errors,
+    }

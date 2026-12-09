@@ -28,6 +28,7 @@ from app.services.knowledge_rag.legacy_migration import (
     migrate_library,
     rights_for,
     select_legacy_documents,
+    verify_migration,
 )
 from app.services.knowledge_rag.store import KnowledgeStore
 from tests.knowledge_rag_helpers import FakeEmbedder, fake_count
@@ -215,6 +216,11 @@ def test_migrate_document_indexes_children_parents_and_public_payload() -> None:
         )
         assert again.status == "skipped" and again.detail == "ya indexado"
         assert len(store.client.scroll(store.collection, limit=100)[0]) == len(points)
+
+        verification = verify_migration(db, tenant_id=2, store=store, documents=[document])
+        assert verification["match"] is True
+        assert verification["points"] == verification["expected_points"] == source.chunk_count
+        assert verification["parents"] == verification["expected_parents"] == source.parent_count
     finally:
         db.close()
 
