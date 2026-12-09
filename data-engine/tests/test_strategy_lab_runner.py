@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -154,10 +154,36 @@ class TestEjecutarLote:
 
     def test_holdout_no_se_usa_en_la_exploracion(self, db):
         _sembrar(db, 1500)
-        out = rn.ejecutar_lote(db, 1, holdout=504)
-        assert out["estado"] == "ok"
+        assert rn.HOLDOUT_SESSIONS != 300
+        out = rn.ejecutar_lote(db, 1, holdout=300)
+        assert out["estado"] == "ok" and out["run_key"].endswith("h=300")
         fila = db.scalars(select(StrategyLabVerdict)).first()
-        assert fila.raw["lote"]["fin_exploracion"] == 1500 - 504
+        assert fila.raw["lote"]["fin_exploracion"] == 1500 - 300
+
+    def test_el_holdout_llega_a_run_lote(self, db, monkeypatch):
+        _sembrar(db, 1500)
+        vistos = {}
+        real = rn.run_lote
+
+        def espia(*a, **k):
+            vistos.update(k)
+            return real(*a, **k)
+
+        monkeypatch.setattr(rn, "run_lote", espia)
+        rn.ejecutar_lote(db, 1, holdout=300, seed=7)
+        assert vistos["holdout"] == 300 and vistos["seed"] == 7
+
+    def test_avisos_del_lote_se_guardan_en_el_veredicto(self, db, monkeypatch):
+        _sembrar(db, 1500)
+        real = rn.run_lote
+
+        def con_aviso(*a, **k):
+            return {**real(*a, **k), "avisos": ["aviso-del-lote"]}
+
+        monkeypatch.setattr(rn, "run_lote", con_aviso)
+        rn.ejecutar_lote(db, 1)
+        for fila in db.scalars(select(StrategyLabVerdict)).all():
+            assert fila.avisos.count("aviso-del-lote") == 1
 
     def test_candidata_sin_muestra_se_guarda_no_calculable(self, db):
         _sembrar(db, 700)

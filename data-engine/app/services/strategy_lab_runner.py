@@ -83,7 +83,7 @@ def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any]) -> dict[str
     dsr = fila.get("dsr")
     base: dict[str, Any] = dict(dsr) if isinstance(dsr, dict) else {
         "estado": fila.get("estado") or "no_declarado", "veredicto": "no_calculable", "avisos": []}
-    base["avisos"] = [*base.get("avisos", []), *fila.get("avisos", [])]
+    base["avisos"] = list(dict.fromkeys([*base.get("avisos", []), *fila.get("avisos", []), *lote.get("avisos", [])]))
     base["lote"] = {
         "metodo": lote.get("metodo"), "contador_total": lote.get("contador_total"),
         "n_sesiones": lote.get("n_sesiones"), "fin_exploracion": lote.get("fin_exploracion"),

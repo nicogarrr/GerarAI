@@ -8,8 +8,8 @@ from app.core.database import get_db
 from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
 from app.models.strategy_lab_verdict import StrategyLabVerdict
-from app.services.strategy_lab_runner import ejecutar_lote
 from app.services.strategy_lab_data_quality import ticker_report, universe_report
+from app.services.strategy_lab_runner import ejecutar_lote
 
 router = APIRouter()
 

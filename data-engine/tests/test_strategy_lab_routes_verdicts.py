@@ -5,8 +5,8 @@ import asyncio
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.api.routes import strategy_lab as route
 from app.models.entities import Base
@@ -51,3 +51,19 @@ def test_post_runs_sin_datos_no_escribe(db):
     out = asyncio.run(route.run_lote_endpoint(0, db))
     assert out["estado"] == "datos_pendientes" and out["veredictos"] == []
     assert asyncio.run(route.verdicts(20, db))["count"] == 0
+
+
+def test_post_runs_escribe_solo_en_el_tenant_de_la_sesion(db):
+    from sqlalchemy import select
+
+    from app.models.strategy_lab_verdict import StrategyLabVerdict
+    from tests.test_strategy_lab_runner import _sembrar
+
+    _sembrar(db, 1500)
+    out = asyncio.run(route.run_lote_endpoint(0, db))
+    assert out["estado"] == "ok" and len(out["veredictos"]) == 3
+    assert {r.tenant_id for r in db.scalars(select(StrategyLabVerdict)).all()} == {1}
+    assert asyncio.run(route.verdicts(20, db))["count"] == 3
+    db.info["tenant_id"] = 2
+    assert asyncio.run(route.verdicts(20, db)) == {"count": 0, "verdicts": []}
+    db.info["tenant_id"] = 1
