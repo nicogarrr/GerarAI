@@ -1,7 +1,9 @@
+'use client';
+
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { formatMoney, formatPrice } from '@/lib/format';
-import { getT } from '@/lib/i18n/server';
+import { useT } from '@/lib/i18n/client';
 import type { TaxRecord } from '@/lib/actions/taxes.actions';
 
 type HarvestCandidate = {
@@ -65,17 +67,20 @@ function eur(value: number | null): string {
     return value === null ? '—' : formatMoney(value, 'EUR');
 }
 
-/** Vista de solo lectura del escaneo de cosecha fiscal (componente de servidor). */
-export default async function TaxHarvestView({
+/** Vista de solo lectura del escaneo de cosecha fiscal. */
+export default function TaxHarvestView({
     harvest,
     year,
     force,
+    onForce,
 }: {
     harvest: TaxRecord | null;
     year: number;
     force: boolean;
+    /** En /taxes recalcula dentro de la pestaña; /taxes/cosecha lo hace por URL. */
+    onForce?: () => void;
 }) {
-    const t = await getT();
+    const t = useT();
 
     if (!harvest) {
         return (
@@ -95,12 +100,22 @@ export default async function TaxHarvestView({
                         {t('taxes.harvest.outOfSeasonNext', { date: harvest.next_season })}
                     </p>
                 ) : null}
-                <Link
-                    href="/taxes/cosecha?force=1"
-                    className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20"
-                >
-                    {t('taxes.harvest.forceButton')}
-                </Link>
+                {onForce ? (
+                    <button
+                        type="button"
+                        onClick={onForce}
+                        className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20"
+                    >
+                        {t('taxes.harvest.forceButton')}
+                    </button>
+                ) : (
+                    <Link
+                        href="/taxes/cosecha?force=1"
+                        className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20"
+                    >
+                        {t('taxes.harvest.forceButton')}
+                    </Link>
+                )}
             </div>
         );
     }

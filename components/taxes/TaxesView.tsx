@@ -4,10 +4,11 @@ import { downloadBlob } from '@/lib/download-blob';
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, FileText, Receipt, RotateCcw, CheckCircle2, AlertTriangle, Clock, Inbox, RefreshCw } from 'lucide-react';
+import { Download, FileText, Receipt, RotateCcw, CheckCircle2, AlertTriangle, Clock, Inbox, RefreshCw, Landmark } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { taxText } from '@/lib/taxes/tax-text';
 import {
     formatRecordValue,
@@ -18,7 +19,9 @@ import {
 import { getTaxAdvisorPack, getTaxHoldings, getTaxReport, regenerateTaxReport } from '@/lib/actions/taxes.actions';
 import { FilingSection, Modelo720Section } from '@/components/taxes/FilingSections';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
+import TaxHarvestTab from '@/components/taxes/TaxHarvestTab';
 import { recordDetailKey } from '@/components/taxes/record-detail-key';
+import { asTaxTab, type TaxTab } from '@/lib/taxes/tabs';
 import { reportForYear, type ReportOverride } from '@/lib/taxes/report-state';
 import { isValidCurrencyCode, USER_TZ } from '@/lib/format';
 import { useT, useFormat } from '@/lib/i18n/client';
@@ -37,6 +40,7 @@ interface TaxesViewProps {
     initialThresholds720Unavailable?: boolean;
     year: number;
     userId?: string;
+    initialTab?: TaxTab;
 }
 
 /** Contexto de copy y formato ligado al locale activo: las funciones puras
@@ -333,11 +337,15 @@ function isEmptyTaxYear(report: unknown, holdings: readonly unknown[]): boolean 
     return ['dividends', 'realized', 'misc'].every((key) => Array.isArray(r[key]) && (r[key] as unknown[]).length === 0);
 }
 
-export default function TaxesView({ initialHoldings, initialReport, initialThresholds720, initialFile720, initialThresholds720Unavailable, year, userId }: TaxesViewProps) {
+export default function TaxesView({ initialHoldings, initialReport, initialThresholds720, initialFile720, initialThresholds720Unavailable, year, userId, initialTab = 'resumen' }: TaxesViewProps) {
     const router = useRouter();
     const ti = useT();
     const f = useFormat();
     const i18n: TaxI18n = { t: ti, f };
+    const [activeTab, setActiveTab] = useState<TaxTab>(initialTab);
+    // La cosecha solo se pide cuando se abre su pestaña; después se conserva
+    // montada y oculta para no repetir el escaneo al volver.
+    const [harvestVisited, setHarvestVisited] = useState(initialTab === 'cosecha');
     const [regenerating, setRegenerating] = useState(false);
     const [refreshingReport, setRefreshingReport] = useState(false);
     const [downloadingPack, setDownloadingPack] = useState(false);
@@ -360,7 +368,22 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
         const parsed = Number.parseInt(next, 10);
         if (!Number.isInteger(parsed)) return;
         setHoldingPage(0);
-        router.push(`/taxes?year=${parsed}`);
+        const query = new URLSearchParams({ year: String(parsed) });
+        if (activeTab !== 'resumen') query.set('tab', activeTab);
+        router.push(`/taxes?${query.toString()}`);
+    };
+
+    const handleTabChange = (value: string) => {
+        const tab = asTaxTab(value);
+        setActiveTab(tab);
+        if (tab === 'cosecha') setHarvestVisited(true);
+        // La pestaña queda en la URL para que un enlace directo abra lo mismo.
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            if (tab === 'resumen') url.searchParams.delete('tab');
+            else url.searchParams.set('tab', tab);
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        }
     };
 
     const handleRegenerate = async () => {
@@ -498,9 +521,6 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                     </select>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                    <Link href="/taxes/cosecha" className="inline-flex min-h-11 items-center rounded-lg border border-gray-600 px-3 font-medium text-gray-300 hover:text-teal-400">
-                        {ti('taxes.harvest.link')}
-                    </Link>
                     {userId ? <ImportIBKRButton userId={userId} /> : null}
                 </div>
             </div>
@@ -534,291 +554,345 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                     </div>
                 </div>
             ) : null}
-            <Card key={recordDetailKey(year, reportKey)} className="rounded-xl border-gray-700/60">
-                <CardHeader className="flex flex-col gap-3 border-b border-gray-700/50 pb-4 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
-                    <div className="flex items-center gap-3">
-                        <FileText className="h-5 w-5 text-teal-400" />
-                        <div>
-                            <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
-                                {ti('taxes.report.title', { year })}
-                            </CardTitle>
-                            <CardDescription className="mt-0.5 text-sm text-gray-500">
-                                {ti('taxes.report.description')}
-                            </CardDescription>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={handleRefreshReport}
-                            disabled={refreshingReport}
-                            className="gap-2 text-gray-400 hover:text-teal-400"
-                        >
-                            <RefreshCw className={`h-4 w-4 ${refreshingReport ? 'animate-spin' : ''}`} aria-hidden="true" />
-                            {ti('taxes.cockpit.refreshReport')}
-                        </Button>
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={handleDownloadAdvisorPack}
-                            disabled={downloadingPack || !report}
-                            className="gap-2 border-teal-800 text-teal-300 hover:border-teal-600"
-                        >
-                            <Download className="h-4 w-4" />
-                            {ti('taxes.advisorPack')}
-                        </Button>
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={handleRegenerate}
-                            disabled={regenerating}
-                            className="gap-2 border-gray-600 text-gray-300 hover:text-teal-400"
-                        >
-                            <RotateCcw className={`h-4 w-4 ${regenerating ? 'animate-spin' : ''}`} />
-                            {ti('taxes.regenerate')}
-                        </Button>
-                    </div>
-                </CardHeader>
-                <CardContent className="space-y-5 pt-4">
-                    {!displayReport ? (
-                        <EmptyState icon={Inbox} title={ti('taxes.noReport')} />
-                    ) : (
-                        <>
-                            <section aria-label={ti('taxes.cockpit.kpiTitle')}>
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                                    {[
-                                        {
-                                            label: ti('taxes.cockpit.kpiRealizedGain'),
-                                            value: displayReport[ti('taxes.labels.totalRealizedGainBase')] ?? ti('common.na'),
-                                        },
-                                        {
-                                            label: ti('taxes.cockpit.kpiDividendsGross'),
-                                            value: displayReport[ti('taxes.labels.totalDividendsBase')] ?? ti('common.na'),
-                                        },
-                                        {
-                                            label: ti('taxes.cockpit.kpiWithholding'),
-                                            value: displayReport[ti('taxes.labels.totalWithholdingBase')] ?? ti('common.na'),
-                                        },
-                                        {
-                                            label: ti('taxes.cockpit.kpiNetBase'),
-                                            value: displayReport[ti('taxes.labels.netTaxableBase')] ?? ti('common.na'),
-                                        },
-                                    ].map((kpi) => (
-                                        <div
-                                            key={kpi.label}
-                                            className="rounded-xl border border-gray-700/60 bg-surface-2/60 p-3.5"
-                                        >
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                                                {kpi.label}
-                                            </p>
-                                            <p className="mt-1.5 text-lg font-semibold tabular-nums text-gray-100">
-                                                {formatRecordValue(kpi.value, ti)}
-                                            </p>
-                                        </div>
-                                    ))}
-                                </div>
-                            </section>
+            <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-4">
+                <TabsList
+                    aria-label={ti('taxes.tabs.ariaLabel')}
+                    className="flex w-full max-w-full min-w-0 justify-start gap-1 overflow-x-auto p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                    <TabsTrigger value="resumen" className="min-h-11 flex-none whitespace-nowrap px-3 text-sm sm:min-h-0">
+                        {ti('taxes.tabs.summary')}
+                    </TabsTrigger>
+                    <TabsTrigger value="irpf" className="min-h-11 flex-none whitespace-nowrap px-3 text-sm sm:min-h-0">
+                        {ti('taxes.tabs.irpf')}
+                    </TabsTrigger>
+                    <TabsTrigger value="modelo720" className="min-h-11 flex-none whitespace-nowrap px-3 text-sm sm:min-h-0">
+                        {ti('taxes.tabs.modelo720')}
+                    </TabsTrigger>
+                    <TabsTrigger value="cosecha" className="min-h-11 flex-none whitespace-nowrap px-3 text-sm sm:min-h-0">
+                        {ti('taxes.tabs.harvest')}
+                    </TabsTrigger>
+                </TabsList>
 
-                            <section
-                                aria-labelledby="tax-readiness-heading"
-                                className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4"
-                            >
-                                <h3 id="tax-readiness-heading" className="mb-3 text-sm font-semibold text-gray-100">
-                                    {ti('taxes.cockpit.readinessTitle')}
-                                </h3>
-                                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                    {[
-                                        {
-                                            key: 'base-currency',
-                                            label: ti('taxes.cockpit.checkBaseCurrency'),
-                                            state: baseCurrency === 'EUR' ? 'ok' as const : 'review' as const,
-                                            detail: baseCurrency === 'EUR' ? 'EUR' : ti('taxes.cockpit.checkBaseCurrencyFail', { currency: baseCurrency }),
-                                        },
-                                        {
-                                            key: 'fx',
-                                            label: ti('taxes.cockpit.checkFx'),
-                                            state: fxIncomplete ? 'review' as const : 'ok' as const,
-                                            detail: missingFxList.length > 0 ? ti('taxes.cockpit.checkFxMissing', { tickers: missingFxList.join(', ') }) : null,
-                                        },
-                                        {
-                                            key: 'manual-review',
-                                            label: ti('taxes.cockpit.checkManualReview'),
-                                            state: hasManualReview ? 'review' as const : 'ok' as const,
-                                            detail: hasManualReview
-                                                ? ti('taxes.cockpit.checkManualReviewIssues', {
-                                                    count: Math.max(1, filingManualReview.length + (summaryRaw.manual_review === true ? 1 : 0)),
-                                                })
-                                                : null,
-                                        },
-                                        {
-                                            key: 'inconsistent-cash',
-                                            label: ti('taxes.cockpit.checkInconsistentCash'),
-                                            state: inconsistentCash.length > 0 ? 'review' as const : 'ok' as const,
-                                            detail: inconsistentCash.length > 0 ? ti('taxes.cockpit.countRows', { count: inconsistentCash.length }) : null,
-                                        },
-                                        {
-                                            key: 'zero-cost',
-                                            label: ti('taxes.cockpit.checkZeroCostBuys'),
-                                            state: zeroCostBuys.length > 0 ? 'review' as const : 'ok' as const,
-                                            detail: zeroCostBuys.length > 0 ? ti('taxes.cockpit.countItems', { count: zeroCostBuys.length }) : null,
-                                        },
-                                        {
-                                            key: 'over-sell',
-                                            label: ti('taxes.cockpit.checkOverSell'),
-                                            state: uncoveredIssues.length > 0 ? 'review' as const : 'ok' as const,
-                                            detail: uncoveredIssues.length > 0 ? uncoveredIssues.join(', ') : null,
-                                        },
-                                        {
-                                            key: 'tme',
-                                            label: ti('taxes.cockpit.checkTme'),
-                                            state: tmeManual !== null ? 'ok' as const : 'pending' as const,
-                                            detail: tmeManual !== null
-                                                ? ti('taxes.cockpit.checkTmeApplied', {
-                                                    percent: f.formatNumber(tmeManual, { maximumFractionDigits: 2 }),
-                                                })
-                                                : ti('taxes.cockpit.checkTmePending'),
-                                        },
-                                        {
-                                            key: 'modelo720',
-                                            label: ti('taxes.cockpit.checkModelo720'),
-                                            state: modelo720Ready ? 'ok' as const : 'pending' as const,
-                                            detail: initialFile720?.available === true
-                                                ? ti('taxes.cockpit.checkModelo720Ready')
-                                                : modelo720Ready
-                                                    ? ti('taxes.cockpit.checkModelo720NotRequired')
-                                                    : null,
-                                            href: modelo720Ready ? null : '/settings#fiscal',
-                                        },
-                                    ].map((item) => {
-                                        const badgeClass = item.state === 'ok'
-                                            ? 'border-teal-500/40 bg-teal-500/10 text-teal-300'
-                                            : item.state === 'review'
-                                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                                                : 'border-gray-600/70 bg-surface-2 text-gray-300';
-                                        const badgeLabel = item.state === 'ok'
-                                            ? ti('taxes.cockpit.statusOk')
-                                            : item.state === 'review'
-                                                ? ti('taxes.cockpit.statusReview')
-                                                : ti('taxes.cockpit.statusPending');
-                                        return (
-                                            <li
-                                                key={item.key}
-                                                className="flex items-start justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-0/70 px-3 py-2.5 text-xs"
-                                            >
-                                                <div className="min-w-0">
-                                                    <span className="font-medium text-gray-200">{item.label}</span>
-                                                    {item.detail ? (
-                                                        <p className="mt-0.5 text-gray-400">{item.detail}</p>
-                                                    ) : null}
-                                                    {item.href ? (
-                                                        <Link
-                                                            href={item.href}
-                                                            className="mt-1 inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0"
-                                                        >
-                                                            {ti('taxes.cockpit.checkModelo720CompleteLink')}
-                                                        </Link>
-                                                    ) : null}
-                                                </div>
-                                                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${badgeClass}`}>
-                                                    {item.state === 'ok' ? (
-                                                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                                                    ) : item.state === 'review' ? (
-                                                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                                                    ) : (
-                                                        <Clock className="h-3 w-3" aria-hidden="true" />
-                                                    )}
-                                                    {badgeLabel}
-                                                </span>
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
-                            </section>
-
-                            <div>
-                                <div className="mb-2">
-                                    <h3 id="tax-details-heading" className="text-sm font-semibold text-gray-200">{ti('taxes.cockpit.detailsTitle')}</h3>
-                                    <p className="text-xs text-gray-500">{ti('taxes.cockpit.detailsDescription')}</p>
-                                </div>
-                                <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-700/50 bg-gray-700/40 sm:grid-cols-2">
-                                    {detailEntries.map(([key, value]) => (
-                                        <div key={key} className="flex flex-col gap-1 bg-surface-0/70 p-3.5">
-                                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{key}</span>
-                                            <span className="break-words text-sm text-gray-200">
-                                                {formatRecordValue(value, ti)}
-                                            </span>
-                                        </div>
-                                    ))}
+                <TabsContent value="resumen" forceMount hidden={activeTab !== 'resumen'} className="m-0 space-y-6">
+                    <Card key={recordDetailKey(year, reportKey)} className="rounded-xl border-gray-700/60">
+                        <CardHeader className="flex flex-col gap-3 border-b border-gray-700/50 pb-4 sm:flex-row sm:items-center sm:justify-between sm:space-y-0">
+                            <div className="flex items-center gap-3">
+                                <FileText className="h-5 w-5 text-teal-400" />
+                                <div>
+                                    <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
+                                        {ti('taxes.report.title', { year })}
+                                    </CardTitle>
+                                    <CardDescription className="mt-0.5 text-sm text-gray-500">
+                                        {ti('taxes.report.description')}
+                                    </CardDescription>
                                 </div>
                             </div>
-                        </>
-                    )}
-                </CardContent>
-            </Card>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={handleRefreshReport}
+                                    disabled={refreshingReport}
+                                    className="gap-2 text-gray-400 hover:text-teal-400"
+                                >
+                                    <RefreshCw className={`h-4 w-4 ${refreshingReport ? 'animate-spin' : ''}`} aria-hidden="true" />
+                                    {ti('taxes.cockpit.refreshReport')}
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={handleDownloadAdvisorPack}
+                                    disabled={downloadingPack || !report}
+                                    className="gap-2 border-teal-800 text-teal-300 hover:border-teal-600"
+                                >
+                                    <Download className="h-4 w-4" />
+                                    {ti('taxes.advisorPack')}
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={handleRegenerate}
+                                    disabled={regenerating}
+                                    className="gap-2 border-gray-600 text-gray-300 hover:text-teal-400"
+                                >
+                                    <RotateCcw className={`h-4 w-4 ${regenerating ? 'animate-spin' : ''}`} />
+                                    {ti('taxes.regenerate')}
+                                </Button>
+                            </div>
+                        </CardHeader>
+                        <CardContent className="space-y-5 pt-4">
+                            {!displayReport ? (
+                                <EmptyState icon={Inbox} title={ti('taxes.noReport')} />
+                            ) : (
+                                <>
+                                    <section aria-label={ti('taxes.cockpit.kpiTitle')}>
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                            {[
+                                                {
+                                                    label: ti('taxes.cockpit.kpiRealizedGain'),
+                                                    value: displayReport[ti('taxes.labels.totalRealizedGainBase')] ?? ti('common.na'),
+                                                },
+                                                {
+                                                    label: ti('taxes.cockpit.kpiDividendsGross'),
+                                                    value: displayReport[ti('taxes.labels.totalDividendsBase')] ?? ti('common.na'),
+                                                },
+                                                {
+                                                    label: ti('taxes.cockpit.kpiWithholding'),
+                                                    value: displayReport[ti('taxes.labels.totalWithholdingBase')] ?? ti('common.na'),
+                                                },
+                                                {
+                                                    label: ti('taxes.cockpit.kpiNetBase'),
+                                                    value: displayReport[ti('taxes.labels.netTaxableBase')] ?? ti('common.na'),
+                                                },
+                                            ].map((kpi) => (
+                                                <div
+                                                    key={kpi.label}
+                                                    className="rounded-xl border border-gray-700/60 bg-surface-2/60 p-3.5"
+                                                >
+                                                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                                                        {kpi.label}
+                                                    </p>
+                                                    <p className="mt-1.5 text-lg font-semibold tabular-nums text-gray-100">
+                                                        {formatRecordValue(kpi.value, ti)}
+                                                    </p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </section>
 
-            <FilingSection
-                key={`filing-${year}-${reportKey}`}
-                filing={(report?.filing as DataRecord | undefined) ?? null}
-                year={year}
-                dividends={Array.isArray(report?.dividends) ? (report.dividends as DataRecord[]) : []}
-                realized={Array.isArray(report?.realized) ? (report.realized as DataRecord[]) : []}
-                onPreview={(fresh) => setOverride({ year, report: fresh })}
-                onReset={() => setOverride(null)}
-            />
+                                    <section
+                                        aria-labelledby="tax-readiness-heading"
+                                        className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4"
+                                    >
+                                        <h3 id="tax-readiness-heading" className="mb-3 text-sm font-semibold text-gray-100">
+                                            {ti('taxes.cockpit.readinessTitle')}
+                                        </h3>
+                                        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                            {[
+                                                {
+                                                    key: 'base-currency',
+                                                    label: ti('taxes.cockpit.checkBaseCurrency'),
+                                                    state: baseCurrency === 'EUR' ? 'ok' as const : 'review' as const,
+                                                    detail: baseCurrency === 'EUR' ? 'EUR' : ti('taxes.cockpit.checkBaseCurrencyFail', { currency: baseCurrency }),
+                                                },
+                                                {
+                                                    key: 'fx',
+                                                    label: ti('taxes.cockpit.checkFx'),
+                                                    state: fxIncomplete ? 'review' as const : 'ok' as const,
+                                                    detail: missingFxList.length > 0 ? ti('taxes.cockpit.checkFxMissing', { tickers: missingFxList.join(', ') }) : null,
+                                                },
+                                                {
+                                                    key: 'manual-review',
+                                                    label: ti('taxes.cockpit.checkManualReview'),
+                                                    state: hasManualReview ? 'review' as const : 'ok' as const,
+                                                    detail: hasManualReview
+                                                        ? ti('taxes.cockpit.checkManualReviewIssues', {
+                                                            count: Math.max(1, filingManualReview.length + (summaryRaw.manual_review === true ? 1 : 0)),
+                                                        })
+                                                        : null,
+                                                },
+                                                {
+                                                    key: 'inconsistent-cash',
+                                                    label: ti('taxes.cockpit.checkInconsistentCash'),
+                                                    state: inconsistentCash.length > 0 ? 'review' as const : 'ok' as const,
+                                                    detail: inconsistentCash.length > 0 ? ti('taxes.cockpit.countRows', { count: inconsistentCash.length }) : null,
+                                                },
+                                                {
+                                                    key: 'zero-cost',
+                                                    label: ti('taxes.cockpit.checkZeroCostBuys'),
+                                                    state: zeroCostBuys.length > 0 ? 'review' as const : 'ok' as const,
+                                                    detail: zeroCostBuys.length > 0 ? ti('taxes.cockpit.countItems', { count: zeroCostBuys.length }) : null,
+                                                },
+                                                {
+                                                    key: 'over-sell',
+                                                    label: ti('taxes.cockpit.checkOverSell'),
+                                                    state: uncoveredIssues.length > 0 ? 'review' as const : 'ok' as const,
+                                                    detail: uncoveredIssues.length > 0 ? uncoveredIssues.join(', ') : null,
+                                                },
+                                                {
+                                                    key: 'tme',
+                                                    label: ti('taxes.cockpit.checkTme'),
+                                                    state: tmeManual !== null ? 'ok' as const : 'pending' as const,
+                                                    detail: tmeManual !== null
+                                                        ? ti('taxes.cockpit.checkTmeApplied', {
+                                                            percent: f.formatNumber(tmeManual, { maximumFractionDigits: 2 }),
+                                                        })
+                                                        : ti('taxes.cockpit.checkTmePending'),
+                                                },
+                                                {
+                                                    key: 'modelo720',
+                                                    label: ti('taxes.cockpit.checkModelo720'),
+                                                    state: modelo720Ready ? 'ok' as const : 'pending' as const,
+                                                    detail: initialFile720?.available === true
+                                                        ? ti('taxes.cockpit.checkModelo720Ready')
+                                                        : modelo720Ready
+                                                            ? ti('taxes.cockpit.checkModelo720NotRequired')
+                                                            : null,
+                                                    href: modelo720Ready ? null : '/settings#fiscal',
+                                                },
+                                            ].map((item) => {
+                                                const badgeClass = item.state === 'ok'
+                                                    ? 'border-teal-500/40 bg-teal-500/10 text-teal-300'
+                                                    : item.state === 'review'
+                                                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                                                        : 'border-gray-600/70 bg-surface-2 text-gray-300';
+                                                const badgeLabel = item.state === 'ok'
+                                                    ? ti('taxes.cockpit.statusOk')
+                                                    : item.state === 'review'
+                                                        ? ti('taxes.cockpit.statusReview')
+                                                        : ti('taxes.cockpit.statusPending');
+                                                return (
+                                                    <li
+                                                        key={item.key}
+                                                        className="flex items-start justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-0/70 px-3 py-2.5 text-xs"
+                                                    >
+                                                        <div className="min-w-0">
+                                                            <span className="font-medium text-gray-200">{item.label}</span>
+                                                            {item.detail ? (
+                                                                <p className="mt-0.5 text-gray-400">{item.detail}</p>
+                                                            ) : null}
+                                                            {item.href ? (
+                                                                <Link
+                                                                    href={item.href}
+                                                                    className="mt-1 inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0"
+                                                                >
+                                                                    {ti('taxes.cockpit.checkModelo720CompleteLink')}
+                                                                </Link>
+                                                            ) : null}
+                                                        </div>
+                                                        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${badgeClass}`}>
+                                                            {item.state === 'ok' ? (
+                                                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                                            ) : item.state === 'review' ? (
+                                                                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                                            ) : (
+                                                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                                            )}
+                                                            {badgeLabel}
+                                                        </span>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </section>
 
-            <Modelo720Section thresholds={initialThresholds720} file720={initialFile720} unavailable={initialThresholds720Unavailable} />
+                                    <div>
+                                        <div className="mb-2">
+                                            <h3 id="tax-details-heading" className="text-sm font-semibold text-gray-200">{ti('taxes.cockpit.detailsTitle')}</h3>
+                                            <p className="text-xs text-gray-500">{ti('taxes.cockpit.detailsDescription')}</p>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-700/50 bg-gray-700/40 sm:grid-cols-2">
+                                            {detailEntries.map(([key, value]) => (
+                                                <div key={key} className="flex flex-col gap-1 bg-surface-0/70 p-3.5">
+                                                    <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{key}</span>
+                                                    <span className="break-words text-sm text-gray-200">
+                                                        {formatRecordValue(value, ti)}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </CardContent>
+                    </Card>
 
-            <RecordList
-                key={`holdings-${year}-${currentHoldingPage}`}
-                title={ti('taxes.holdings.title')}
-                titleAs="h2"
-                description={ti('taxes.holdings.description')}
-                icon={<Receipt className="h-5 w-5 text-teal-400" />}
-                records={initialHoldings.slice(currentHoldingPage * 10, (currentHoldingPage + 1) * 10)}
-                fetchRecords={async () => (await getTaxHoldings()).slice(currentHoldingPage * 10, (currentHoldingPage + 1) * 10)}
-                columns={['ticker', 'quantity', 'cost_basis', 'market_value', 'unrealized_pnl']}
-                columnLabels={{
-                    ticker: ti('taxes.holdings.ticker'),
-                    quantity: ti('taxes.holdings.quantity'),
-                    cost_basis: ti('taxes.holdings.costBasis'),
-                    market_value: ti('taxes.holdings.marketValue'),
-                    unrealized_pnl: ti('taxes.holdings.unrealizedPnl'),
-                    currency: ti('taxes.holdings.currency'),
-                }}
-                emptyMessage={ti('taxes.holdings.empty')}
-                formatColumns={Object.fromEntries([
-                    // Cantidades fraccionadas (IBKR) con separadores del
-                    // locale activo: «6.0572» crudo -> «6,0572» en es-ES.
-                    // Hasta 6 decimales reales.
-                    ['quantity', (value: unknown) => f.formatNumber(value as number | string, { maximumFractionDigits: 6 })],
-                    ...TAX_HOLDING_MONEY_COLUMNS.map((column) => [
-                        column,
-                        (value: unknown, record: DataRecord) => formatHoldingCell(column, value, record, f.locale),
-                    ]),
-                ])}
-                linkColumns={{ ticker: (record) => researchHrefFor(record) }}
-                footer={
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                            downloadTaxSummary(initialHoldings, report, year, ti);
-                            toast.success(ti('taxes.toastExported', { year }));
+                </TabsContent>
+
+                <TabsContent value="irpf" forceMount hidden={activeTab !== 'irpf'} className="m-0 space-y-6">
+                    <FilingSection
+                        key={`filing-${year}-${reportKey}`}
+                        filing={(report?.filing as DataRecord | undefined) ?? null}
+                        year={year}
+                        dividends={Array.isArray(report?.dividends) ? (report.dividends as DataRecord[]) : []}
+                        realized={Array.isArray(report?.realized) ? (report.realized as DataRecord[]) : []}
+                        onPreview={(fresh) => setOverride({ year, report: fresh })}
+                        onReset={() => setOverride(null)}
+                    />
+
+                    <RecordList
+                        key={`holdings-${year}-${currentHoldingPage}`}
+                        title={ti('taxes.holdings.title')}
+                        titleAs="h2"
+                        description={ti('taxes.holdings.description')}
+                        icon={<Receipt className="h-5 w-5 text-teal-400" />}
+                        records={initialHoldings.slice(currentHoldingPage * 10, (currentHoldingPage + 1) * 10)}
+                        fetchRecords={async () => (await getTaxHoldings()).slice(currentHoldingPage * 10, (currentHoldingPage + 1) * 10)}
+                        columns={['ticker', 'quantity', 'cost_basis', 'market_value', 'unrealized_pnl']}
+                        columnLabels={{
+                            ticker: ti('taxes.holdings.ticker'),
+                            quantity: ti('taxes.holdings.quantity'),
+                            cost_basis: ti('taxes.holdings.costBasis'),
+                            market_value: ti('taxes.holdings.marketValue'),
+                            unrealized_pnl: ti('taxes.holdings.unrealizedPnl'),
+                            currency: ti('taxes.holdings.currency'),
                         }}
-                        disabled={initialHoldings.length === 0 && !report}
-                        className="gap-2 border-gray-600 text-gray-300 hover:text-teal-400"
-                    >
-                        <Download className="h-4 w-4" />
-                        {ti('taxes.holdings.export')}
-                    </Button>
-                }
-            />
-            {holdingPages > 1 && <nav aria-label={ti('taxes.holdings.navAria')} className="flex items-center justify-between gap-2">
-                <Button size="sm" variant="outline" disabled={currentHoldingPage === 0} onClick={() => setHoldingPage(currentHoldingPage - 1)}>{ti('taxes.holdings.prev')}</Button>
-                <span className="text-xs text-gray-400">{currentHoldingPage + 1} / {holdingPages} · {f.formatCount(initialHoldings.length, ti('taxes.holdings.position'), ti('taxes.holdings.positionPlural'))}</span>
-                <Button size="sm" variant="outline" disabled={currentHoldingPage + 1 >= holdingPages} onClick={() => setHoldingPage(currentHoldingPage + 1)}>{ti('taxes.holdings.next')}</Button>
-            </nav>}
+                        emptyMessage={ti('taxes.holdings.empty')}
+                        formatColumns={Object.fromEntries([
+                            // Cantidades fraccionadas (IBKR) con separadores del
+                            // locale activo: «6.0572» crudo -> «6,0572» en es-ES.
+                            // Hasta 6 decimales reales.
+                            ['quantity', (value: unknown) => f.formatNumber(value as number | string, { maximumFractionDigits: 6 })],
+                            ...TAX_HOLDING_MONEY_COLUMNS.map((column) => [
+                                column,
+                                (value: unknown, record: DataRecord) => formatHoldingCell(column, value, record, f.locale),
+                            ]),
+                        ])}
+                        linkColumns={{ ticker: (record) => researchHrefFor(record) }}
+                        footer={
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                    downloadTaxSummary(initialHoldings, report, year, ti);
+                                    toast.success(ti('taxes.toastExported', { year }));
+                                }}
+                                disabled={initialHoldings.length === 0 && !report}
+                                className="gap-2 border-gray-600 text-gray-300 hover:text-teal-400"
+                            >
+                                <Download className="h-4 w-4" />
+                                {ti('taxes.holdings.export')}
+                            </Button>
+                        }
+                    />
+                    {holdingPages > 1 && <nav aria-label={ti('taxes.holdings.navAria')} className="flex items-center justify-between gap-2">
+                        <Button size="sm" variant="outline" disabled={currentHoldingPage === 0} onClick={() => setHoldingPage(currentHoldingPage - 1)}>{ti('taxes.holdings.prev')}</Button>
+                        <span className="text-xs text-gray-400">{currentHoldingPage + 1} / {holdingPages} · {f.formatCount(initialHoldings.length, ti('taxes.holdings.position'), ti('taxes.holdings.positionPlural'))}</span>
+                        <Button size="sm" variant="outline" disabled={currentHoldingPage + 1 >= holdingPages} onClick={() => setHoldingPage(currentHoldingPage + 1)}>{ti('taxes.holdings.next')}</Button>
+                    </nav>}
+                </TabsContent>
+
+                <TabsContent value="modelo720" forceMount hidden={activeTab !== 'modelo720'} className="m-0 space-y-6">
+                    {initialThresholds720 || initialThresholds720Unavailable ? (
+                        <Modelo720Section thresholds={initialThresholds720} file720={initialFile720} unavailable={initialThresholds720Unavailable} />
+                    ) : (
+                        <Card className="rounded-xl border-gray-700/60">
+                            <CardHeader className="border-b border-gray-700/50 pb-4">
+                                <div className="flex items-center gap-3">
+                                    <Landmark className="h-5 w-5 text-teal-400" />
+                                    <div>
+                                        <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
+                                            {ti('taxes.modelo720.title')}
+                                        </CardTitle>
+                                        <CardDescription className="mt-0.5 text-sm text-gray-500">
+                                            {ti('taxes.modelo720.descCheck')}
+                                        </CardDescription>
+                                    </div>
+                                </div>
+                            </CardHeader>
+                            <CardContent className="pt-4">
+                                <p role="status" className="text-sm text-gray-400">
+                                    {ti('taxes.modelo720.notGenerated')}
+                                </p>
+                            </CardContent>
+                        </Card>
+                    )}
+                </TabsContent>
+
+                <TabsContent value="cosecha" forceMount hidden={activeTab !== 'cosecha'} className="m-0">
+                    {harvestVisited ? <TaxHarvestTab year={currentYear} /> : null}
+                </TabsContent>
+            </Tabs>
         </div>
     );
 }

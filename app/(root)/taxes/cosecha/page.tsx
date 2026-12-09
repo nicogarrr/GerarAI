@@ -77,7 +77,7 @@ export default async function TaxHarvestPage({ searchParams }: PageProps) {
             <TaxHarvestView harvest={harvest} year={fiscalYear} force={force} />
 
             <p className="text-sm text-gray-500">
-                <Link href="/taxes" className="text-teal-300 underline underline-offset-2">
+                <Link href="/taxes?tab=cosecha" className="text-teal-300 underline underline-offset-2">
                     {t('taxes.harvest.backToTaxes')}
                 </Link>
             </p>

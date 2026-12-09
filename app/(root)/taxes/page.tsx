@@ -11,6 +11,7 @@ import { USER_TZ } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { isAppError, isAuthError } from '@/lib/types/errors';
+import { asTaxTab } from '@/lib/taxes/tabs';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -24,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 type PageProps = {
-    searchParams: Promise<{ year?: string }>;
+    searchParams: Promise<{ year?: string; tab?: string }>;
 };
 
 const MIN_YEAR = 2000;
@@ -69,7 +70,9 @@ export default async function TaxesPage({ searchParams }: PageProps) {
     } catch {
         return redirectToSignIn();
     }
-    const fiscalYear = asFiscalYear((await searchParams)?.year);
+    const params = await searchParams;
+    const fiscalYear = asFiscalYear(params.year);
+    const initialTab = asTaxTab(params.tab);
     const [holdingsRead, reportRead, thresholdsRead, fileRead, assistantRead] = await Promise.all([
         read(getTaxHoldings(), [] as TaxRecord[]),
         read(getTaxReport(fiscalYear), null as TaxRecord | null),
@@ -131,7 +134,7 @@ export default async function TaxesPage({ searchParams }: PageProps) {
 
             <TaxAssistant assistant={assistantRead.value} t={t} />
 
-            <TaxesView initialHoldings={holdings} initialReport={report} initialThresholds720={thresholds720} initialFile720={file720} initialThresholds720Unavailable={thresholds720Unavailable} year={fiscalYear} userId={userId} />
+            <TaxesView initialHoldings={holdings} initialReport={report} initialThresholds720={thresholds720} initialFile720={file720} initialThresholds720Unavailable={thresholds720Unavailable} year={fiscalYear} userId={userId} initialTab={initialTab} />
         </main>
     );
 }

@@ -11,6 +11,7 @@ const { push, refresh, regen, getReport, getHoldings, getAdvisorPack } = vi.hois
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
 vi.mock('@/lib/actions/taxes.actions', () => ({
+    getTaxHarvest: vi.fn(),
     regenerateTaxReport: regen,
     getTaxReport: getReport,
     getTaxHoldings: getHoldings,
@@ -211,6 +212,7 @@ describe('TaxesView IRPF Filing Cockpit', () => {
                 year={2025}
             />,
         );
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'IRPF y operaciones' }), { button: 0 });
         const divToggle = screen.getByRole('button', { name: /Dividendos por valor \(1\)/i });
         const realToggle = screen.getByRole('button', { name: /Ganancias realizadas FIFO \(1\)/i });
         expect(divToggle).toHaveAttribute('aria-expanded', 'false');

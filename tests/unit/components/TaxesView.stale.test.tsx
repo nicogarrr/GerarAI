@@ -6,7 +6,7 @@ const { push, refresh, regen, getReport, toastSuccess } = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
 vi.mock('@/lib/actions/taxes.actions', () => ({
-    regenerateTaxReport: regen, getTaxReport: getReport, getTaxHoldings: vi.fn(), previewTaxFiling: vi.fn(),
+    regenerateTaxReport: regen, getTaxReport: getReport, getTaxHoldings: vi.fn(), getTaxHarvest: vi.fn(), previewTaxFiling: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
