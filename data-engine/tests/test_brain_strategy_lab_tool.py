@@ -392,3 +392,19 @@ def test_formatos_exactos():
     assert tool._fmt_num(None) == "N/D"
     assert (tool._fmt_num(0.97), tool._fmt_num(1.0), tool._fmt_num(10), tool._fmt_num(0.12345)) == (
         "0.97", "1", "10", "0.1235")
+
+
+def _lineas(db, q="¿cómo salió el backtest?"):
+    return _ask(db, q).split("\n")
+
+
+def test_lineas_exactas_del_libro_en_es_y_en(db, monkeypatch):
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    _verdict(db)
+    assert "Holdout sin evaluar todavía (ninguna estrategia)." in _lineas(db)
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    assert "Holdout not evaluated yet (any strategy)." in _lineas(db)
+    E.__table__.drop(db.get_bind())
+    assert "Holdout ledger: unavailable (migration pending)." in _lineas(db)
+    monkeypatch.setattr(tool, "_english", lambda: False)
+    assert "Libro del holdout: no disponible (migración pendiente)." in _lineas(db)
