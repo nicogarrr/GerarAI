@@ -320,3 +320,23 @@ def test_libro_filtra_por_tenant_explicitamente(db):
     db.info["tenant_id"] = 1
     # La sesion de test no acota sola (solo lo hace la de la app): el filtro explicito es lo que aisla.
     assert "(ninguna estrategia)" in _ask(db)
+
+
+def test_libro_usa_el_predicado_explicito_de_tenant(db, monkeypatch):
+    from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as E
+    _verdict(db)
+    db.add(E(tenant_id=1, huella="a", nombre="n", orden=1, estado="ok", resultado={}))
+    db.commit()
+    pedidos = []
+    real = tool.tenant_filters
+
+    def espia(sesion, *modelos):
+        pedidos.append(modelos)
+        return real(sesion, *modelos)
+
+    monkeypatch.setattr(tool, "tenant_filters", espia)
+    assert "1 evaluación(es) final(es)" in _ask(db)
+    assert (E,) in pedidos
+    # Un predicado explicito que excluye la fila gana: la capa de la sesion no sustituye a la explicita.
+    monkeypatch.setattr(tool, "tenant_filters", lambda s, *m: [E.tenant_id == 99] if m == (E,) else real(s, *m))
+    assert "(ninguna estrategia)" in _ask(db)
