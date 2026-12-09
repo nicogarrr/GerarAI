@@ -148,3 +148,20 @@ def test_fila_en_curso_guarda_resultado_vacio(db, monkeypatch):
         st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
     fila = db.execute(text("SELECT tenant_id, estado, resultado FROM strategy_lab_holdout_entries")).one()
     assert fila[0] == 1 and fila[1] == "en_curso" and fila[2] == "{}"
+
+
+def test_el_tbill_llega_al_libro(db, monkeypatch):
+    _sembrar(db, 1500)
+    import app.services.strategy_lab_holdout_ledger as lg
+    vistos = []
+    real = lg.evaluar_holdout
+
+    def espia(*a, **k):
+        vistos.append(a)
+        return real(*a, **k)
+
+    monkeypatch.setattr(lg, "evaluar_holdout", espia)
+    st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
+    panel = st.cargar_panel(db)
+    c, fechas, precios, tipos = vistos[0]
+    assert tipos == panel["tipos"] and tipos["TBILL"] and fechas == panel["fechas"] and precios == panel["precios"]
