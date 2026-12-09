@@ -134,7 +134,7 @@ class TestCargarPanel:
         # hueco 0 y 7 dias se quedan; 8, 9 y 20 se descartan (3, contados de uno en uno); tras descartar
         # se sigue: el dia 31 usa el T-bill del dia 30 (hueco 1).
         assert out["fechas"] == [dias[0], dias[1], dias[5]]
-        assert out["descartadas_tbill"] == 3
+        assert out["descartadas_tbill"] == 3 and out["avisos"] == rn.AVISOS
         assert out["tipos"]["TBILL"] == [0.02, 0.02, 0.03]
         esperado = hashlib.sha256("|".join([
             "lote_runner_v1",
